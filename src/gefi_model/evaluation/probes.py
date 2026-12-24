@@ -99,7 +99,7 @@ def probe_repository(
         log.expect("search_returns_cited_bytes", cited and len(hits) <= limit, "a hit is uncited, stale or over limit")
         again = index.search(repo, commit, query, limit)
         log.expect("search_is_repeatable", [h.reference.locator for h in hits] == [h.reference.locator for h in again])
-    nothing = index.search(repo, commit, "zq7xv-no-such-text-anywhere-91c4", limit)
+    nothing = index.search(repo, commit, "zq7xvkkpwj91c4", limit)
     log.expect("no_invented_hit", not nothing, "a nonsense query returned sources")
     return log.report()
 

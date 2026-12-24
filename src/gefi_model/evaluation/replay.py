@@ -64,12 +64,15 @@ class ReplayEvaluator:
         identity: str = "evaluator-1",
         clock: Callable[[], datetime] = _now,
         valid_hours: int = 12,
+        task_id: str | None = None,
     ) -> None:
+        """`task_id` is needed for an executor that checks it against a grant. A candidate carries only its digest."""
         self._executor = executor
         self._budget = budget
         self._principal = Principal(kind="service", id=identity)
         self._clock = clock
         self._valid = timedelta(hours=valid_hours)
+        self._task_id = task_id
 
     @property
     def integration(self) -> Integration:
@@ -99,6 +102,9 @@ class ReplayEvaluator:
         if result.integration is not self._executor.integration:
             why = ("integration_mismatch", "Executor and result disagree about being a mock")
             return None, self._review(candidate, execution, None, "rejected", why)
+        if result.status in ("refused", "unavailable", "cancelled", "timed_out") and result.failure is not None:
+            why = (result.failure.code, f"The executor did not finish: {result.status}")
+            return None, self._review(candidate, execution, None, "inconclusive", why)
         try:
             report = TestReport.model_validate_json(canonical_bytes(result.output))
         except (ValidationError, GefiModelError):
@@ -136,7 +142,7 @@ class ReplayEvaluator:
         return ToolRequest(
             request_id=f"replay-{key[:32]}",
             idempotency_key=key,
-            task_id=f"task-{candidate.task_digest[:32]}",
+            task_id=self._task_id or f"task-{candidate.task_digest[:32]}",
             task_digest=candidate.task_digest,
             plan_digest=candidate.plan_digest,
             step_id="independent-replay",

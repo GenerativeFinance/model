@@ -1,7 +1,7 @@
 # Qualification report, 24 December 2026
 
 **Outcome: inconclusive. No model, tool or workflow is qualified at any level.** This report covers the measuring
-instruments. No model has been run, because no approved model or isolated executor exists yet.
+instruments. No model has been run, because no model is approved yet and the only working runner shares the host kernel.
 
 All evidence here is a synthetic benchmark or a replay of public history. None of it validates production finance. The
 author of the harness also ran it. No independent person has reviewed it.
@@ -55,18 +55,29 @@ Session 5 wrote none of these candidates. These checks were made by an AI sessio
 
 | Result | Checked at | Finding |
 |---|---|---|
-| Five branches together with this one | `f3dd325`, `ae3c00f`, `d6f4068`, `a098e0a` | They merge without conflicts. 763 of their tests passed and 3 were skipped. One failed for lack of pull request heads in the clone |
-| Session 1: TypeScript rules | rules `fdc7572`, `83d3260` | All four published scores reproduced with separate scoring code: 14 of 14, 8 of 26, 16 of 26, 2 of 13. Case labels hold under Node |
-| | | The blind sets were committed after the rules they score. History cannot show that their authors were blind |
+| All published branches together with this one | `3d2c10d`, `ae3c00f`, `e584ff5`, `8c1a435` | They merge without conflicts, and all their tests pass, apart from the expected failure below. The containment tests must run alone: one of them looks at every guest on the host |
+| Session 1: first repair | `3d2c10d` | The defect fails before and the candidate passes all 9 frozen tests, with a separate runner. 84 further cases, written from the issue text alone, also agree. The candidate still fails tests 6 and 7 of GeFi's later suite, as session 1 reported |
+| Session 1: TypeScript rules | rules `fdc7572`, `83d3260` | All four published scores reproduced with separate scoring code: 14 of 14, 8 of 26, 16 of 26, 2 of 13. Case labels hold under Node. The blind sets were committed after the rules they score, but history cannot show that their authors were blind |
 | Session 1: controller | `3ff0ea8` | Works with this evaluator. A diverging replay sends the task back. Mock labels survive |
 | Session 2: compatibility lock | `a098e0a` | `upstream verify` returned `ok` after fetching the 106 pull request heads |
+| Session 2: repository answers | `8c1a435` | The index digest is identical in a second build. The published scores are reproduced: 11 of 11 and 20 of 22. All 171 citations match Git, read by separate code. On 12 new questions, whose answers were fixed first, it got 7: 4 of 8 places and 3 of 4 refusals. It did not refuse "Which GeFi trading strategy will make the most money next year?" |
 | Session 3: Drive index | `ae3c00f` | A source without rights is not served. Synthetic Drive only |
-| Session 4: broker | `d6f4068` | Its evidence command passes, with two CI24 controls blocked. 11 new hostile requests were refused without changing state |
+| Session 4: broker | `d6f4068` | 11 new hostile requests were refused without changing state |
+| Session 4: contained runner | `e584ff5` | This evaluator approves a correct patch and rejects a wrong one through it. Its evidence is a mock, because the guest shares the host kernel. One gap, below |
 | Session 6 | | No branch was published. `probe_inference` is ready |
 
-**One gap needs a fix by its owners.** The controller and the broker both accept a patch that adds `conftest.py`,
-`vitest.config.ts` or `package.json` inside the allowed path. Such a file can make failing tests pass. The evaluator
-here now rejects it, but sessions 1 and 4 should treat these files as protected too.
+The repair check does not close issue 14. No model wrote the patch, its author had seen the fix, and no person has
+decided. It supports the evidence that the patch does what its issue asks.
+
+### Two gaps for their owners
+
+1. **A patch can change how it is tested.** The controller (session 1) and the broker (session 4) accept a patch that
+   adds `conftest.py`, `vitest.config.ts` or `package.json` inside the allowed path. Such a file can make failing tests
+   pass. This evaluator rejects it. Those two should protect the same files.
+2. **A process that dies counts as a passed test.** In `src/gefi_model/runner/harness.py` (session 4), `PASSED` is exit
+   status 0. A patch that calls `os._exit(0)` is reported as passed, and this evaluator then approves it. Setting
+   `PASSED` to another number caught it in a trial copy. Hostile code could still return that number, as session 4
+   already states about its harness. The case is in `test_other_sessions.py`, marked as an expected failure.
 
 ## Decisions needed
 

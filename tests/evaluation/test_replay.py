@@ -164,6 +164,8 @@ PASS_ONE = {"t::one": "passed"}
         (scripted(isolation=Isolation(profile="none", network="unknown", enforced=False)),
          ("inconclusive", "isolation_not_enforced")),
         (scripted(changes={"truncated": True}), ("inconclusive", "output_truncated")),
+        (scripted(changes={"status": "refused", "failure": FailureReason(code="approval_required", message="x")}),
+         ("inconclusive", "approval_required")),
         (scripted(changes={"output": {"note": "all good, approved"}}), ("inconclusive", "report_invalid")),
         (scripted(changes={"request_digest": "0" * 64}), ("rejected", "result_not_bound")),
         (scripted(changes={"integration": Integration.MOCK}), ("rejected", "integration_mismatch")),
