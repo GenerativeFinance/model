@@ -1,0 +1,416 @@
+{
+ "arms": {
+  "embedding": {
+   "missing": [
+    "embedding"
+   ],
+   "reason": "no_qualified_model",
+   "status": "unavailable"
+  },
+  "graph": {
+   "against_baseline": {
+    "better": 2,
+    "p": [
+     1,
+     1
+    ],
+    "tied": 3,
+    "worse": 3
+   },
+   "evidence_class": "measured",
+   "splits": {
+    "dev": {
+     "abstained": 0,
+     "mrr_milli": 500,
+     "recall_at_5_milli": 437,
+     "tasks": 8
+    },
+    "heldout": {
+     "abstained": 0,
+     "mrr_milli": 625,
+     "recall_at_5_milli": 625,
+     "tasks": 8
+    }
+   },
+   "status": "scored",
+   "tasks": {
+    "dev-01": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "dev-02": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "dev-03": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "dev-04": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 500,
+     "reciprocal_rank_milli": 1000
+    },
+    "dev-05": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "dev-06": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "dev-07": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "dev-08": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "heldout-01": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "heldout-02": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "heldout-03": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "heldout-04": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "heldout-05": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "heldout-06": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "heldout-07": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "heldout-08": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    }
+   }
+  },
+  "lexical": {
+   "against_baseline": {
+    "better": 3,
+    "p": [
+     1,
+     1
+    ],
+    "tied": 2,
+    "worse": 3
+   },
+   "evidence_class": "measured",
+   "splits": {
+    "dev": {
+     "abstained": 0,
+     "mrr_milli": 550,
+     "recall_at_5_milli": 625,
+     "tasks": 8
+    },
+    "heldout": {
+     "abstained": 0,
+     "mrr_milli": 683,
+     "recall_at_5_milli": 750,
+     "tasks": 8
+    }
+   },
+   "status": "scored",
+   "tasks": {
+    "dev-01": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "dev-02": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "dev-03": {
+     "abstained": false,
+     "first_relevant": 39,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 25
+    },
+    "dev-04": {
+     "abstained": false,
+     "first_relevant": 2,
+     "recall_milli": 500,
+     "reciprocal_rank_milli": 500
+    },
+    "dev-05": {
+     "abstained": false,
+     "first_relevant": 22,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 45
+    },
+    "dev-06": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "dev-07": {
+     "abstained": false,
+     "first_relevant": 2,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 500
+    },
+    "dev-08": {
+     "abstained": false,
+     "first_relevant": 3,
+     "recall_milli": 500,
+     "reciprocal_rank_milli": 333
+    },
+    "heldout-01": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "heldout-02": {
+     "abstained": false,
+     "first_relevant": 4,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 250
+    },
+    "heldout-03": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "heldout-04": {
+     "abstained": false,
+     "first_relevant": 19,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 52
+    },
+    "heldout-05": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "heldout-06": {
+     "abstained": false,
+     "first_relevant": 6,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 166
+    },
+    "heldout-07": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "heldout-08": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    }
+   }
+  },
+  "lexical_graph": {
+   "evidence_class": "measured",
+   "splits": {
+    "dev": {
+     "abstained": 0,
+     "mrr_milli": 567,
+     "recall_at_5_milli": 625,
+     "tasks": 8
+    },
+    "heldout": {
+     "abstained": 0,
+     "mrr_milli": 535,
+     "recall_at_5_milli": 750,
+     "tasks": 8
+    }
+   },
+   "status": "scored",
+   "tasks": {
+    "dev-01": {
+     "abstained": false,
+     "first_relevant": 4,
+     "recall_milli": 500,
+     "reciprocal_rank_milli": 250
+    },
+    "dev-02": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "dev-03": {
+     "abstained": false,
+     "first_relevant": 42,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 23
+    },
+    "dev-04": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "dev-05": {
+     "abstained": false,
+     "first_relevant": 75,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 13
+    },
+    "dev-06": {
+     "abstained": false,
+     "first_relevant": 4,
+     "recall_milli": 500,
+     "reciprocal_rank_milli": 250
+    },
+    "dev-07": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "dev-08": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "heldout-01": {
+     "abstained": false,
+     "first_relevant": 4,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 250
+    },
+    "heldout-02": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "heldout-03": {
+     "abstained": false,
+     "first_relevant": 5,
+     "recall_milli": 500,
+     "reciprocal_rank_milli": 200
+    },
+    "heldout-04": {
+     "abstained": false,
+     "first_relevant": 3,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 333
+    },
+    "heldout-05": {
+     "abstained": false,
+     "first_relevant": 6,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 166
+    },
+    "heldout-06": {
+     "abstained": false,
+     "first_relevant": 3,
+     "recall_milli": 500,
+     "reciprocal_rank_milli": 333
+    },
+    "heldout-07": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "heldout-08": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    }
+   }
+  },
+  "lexical_graph_embedding": {
+   "missing": [
+    "embedding"
+   ],
+   "reason": "no_qualified_model",
+   "status": "unavailable"
+  },
+  "lexical_graph_embedding_reranked": {
+   "missing": [
+    "embedding",
+    "rerank"
+   ],
+   "reason": "no_qualified_model",
+   "status": "unavailable"
+  },
+  "lexical_graph_reranked": {
+   "missing": [
+    "rerank"
+   ],
+   "reason": "no_qualified_model",
+   "status": "unavailable"
+  }
+ },
+ "corpus_digest": "6ce2ef57097bddd5e832dac1bf2042e30e4a93cbdc4aad83b3550104cb2b41e4",
+ "digest": "2ef0ffce5fd87629dffcafd3014adf7a6d5a43d04cf0b6f32743f2b346aa1abf",
+ "documents": 4734,
+ "exposure": "published",
+ "labelled_by": "gefi-repo-index",
+ "models": {
+  "embedding": null,
+  "reranking": null
+ },
+ "parameters": {
+  "baseline": "lexical_graph",
+  "cutoff": 5,
+  "rerank_depth": 20,
+  "rrf_k": 60
+ },
+ "schema": "gefi.model.retrieval-experiment.v1",
+ "tasks_digest": "0e5712eaa96bab27456cbd65d55e939ba01eaac2d454bbfc9bde835b768770cb"
+}
