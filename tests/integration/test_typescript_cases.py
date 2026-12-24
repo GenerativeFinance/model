@@ -4,27 +4,15 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+from node_support import node_or_skip
 
 ROOT = Path(__file__).resolve().parents[2] / "cases" / "ts"
 SETS = {"first-author": ROOT, "second-author": ROOT / "second-author", "third-author": ROOT / "third-author"}
-
-
-def node() -> str:
-    found = shutil.which("node")
-    if found:
-        version = subprocess.run([found, "--version"], capture_output=True, text=True, check=True).stdout
-        major, minor, *_ = map(int, version.strip().lstrip("v").split("."))
-        if (major, minor) >= (22, 18):
-            return found
-    if os.environ.get("CI"):
-        pytest.fail("CI must provide Node 22.18 or later")
-    pytest.skip("needs Node 22.18 or later, which runs TypeScript directly")
 
 
 def run(executable: str, test: Path, variant: str) -> tuple[int, str]:
@@ -42,7 +30,7 @@ def run(executable: str, test: Path, variant: str) -> tuple[int, str]:
 
 @pytest.mark.parametrize("name", SETS)
 def test_seeded_defects_are_real_and_corrected_twins_pass(name: str) -> None:
-    executable = node()
+    executable = node_or_skip()
     jobs = [
         (test.parent, variant, test)
         for test in sorted(SETS[name].glob("*/regression.test.mjs"))
@@ -62,7 +50,7 @@ def test_seeded_defects_are_real_and_corrected_twins_pass(name: str) -> None:
 
 
 def test_two_tenant_trace_passes_only_on_the_corrected_code() -> None:
-    executable, trace = node(), ROOT / "two-tenant" / "trace.test.mjs"
+    executable, trace = node_or_skip(), ROOT / "two-tenant" / "trace.test.mjs"
     assert run(executable, trace, "clean")[0] == 0
     code, output = run(executable, trace, "seeded")
     assert code != 0

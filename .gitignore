@@ -17,3 +17,4 @@ build/
 *.safetensors
 .env
 .env.*
+gefi-model.toml
