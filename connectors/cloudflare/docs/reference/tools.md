@@ -960,7 +960,8 @@ Answer: `denied/approval_required`. This operation needs a new human approval. P
 | `response_too_large` | `unavailable` | The answer is larger than allowed. | Say what is missing. Repeat only if `retryable`. |
 | `response_interrupted` | `unavailable` | Cloudflare's answer was cut off. | Say what is missing. Repeat only if `retryable`. |
 | `operation_quarantined` | `unavailable` | The operation changed upstream and awaits review. | Say what is missing. Repeat only if `retryable`. |
-| `rate_limited` | `rate_limited` | Cloudflare's rate limit is reached. | Wait `retryAfterMs`, then repeat once. |
+| `rate_limited` | `rate_limited` | The rate limit for requests to Cloudflare is reached. | Wait `retryAfterMs`, then repeat once. |
+| `connector_busy` | `rate_limited` | The connector is handling too many requests. | Wait `retryAfterMs`, then repeat once. |
 | `state_not_read` | `conflict` | The present state was not read before the change. | Read the state of the job before anything else. |
 | `plan_changed` | `stale` | The plan is unknown or differs from its digest. | Read the state again and start over. |
 | `source_changed` | `stale` | The resource changed since the given revision. | Read the state again and start over. |

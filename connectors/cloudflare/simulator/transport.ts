@@ -40,7 +40,7 @@ function registerDocuments(provider: SimulatedProvider): void {
   const rows: Readonly<Record<string, (variables: JsonObject) => readonly JsonObject[]>> = {
     'graphql.workers.invocations': (v) => (v['scriptName'] !== 'worker-a' ? [] : hours.map(time).filter((at) => within(at, v)).map((datetime) => ({
       sum: { requests: v['tag'] === ACCOUNT.a ? 600 : 7, errors: v['tag'] === ACCOUNT.a ? 6 : 0, subrequests: 0 },
-      quantiles: { cpuTimeP50: 900, cpuTimeP99: 4200 }, dimensions: { datetime, status: 'success' },
+      avg: { sampleInterval: 1 }, quantiles: { cpuTimeP50: 900, cpuTimeP99: 4200 }, dimensions: { datetime, status: 'success' },
     }))),
     'graphql.d1.analytics': (v) => (v['databaseId'] !== fakeUuid('a:db') || v['tag'] !== ACCOUNT.a ? [] : [{
       sum: { readQueries: 40, writeQueries: 4, rowsRead: 900, rowsWritten: 12 }, dimensions: { date: '2025-12-31' },

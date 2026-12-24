@@ -4,15 +4,15 @@
  "base": "3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89",
  "sessions": {
   "A": {
-   "sha": "8ea8a515a0d27570d34265653b1c1f81b57296a2",
+   "sha": "74956efdab58c91691a3f620285c0c5113815579",
    "review": "Session F, an agent, read the code and the test changes since the earlier pin fee030e before running it. Not an independent acceptance.",
-   "files": 94,
+   "files": 95,
    "outside_owned_paths": [],
    "conflicts": [],
    "status": "combined",
    "tests": {
     "status": "passed",
-    "pass": 292,
+    "pass": 294,
     "fail": 0,
     "cancelled": 0,
     "skipped": 0
@@ -26,11 +26,19 @@
    "conflicts": [],
    "status": "combined",
    "tests": {
-    "status": "passed",
-    "pass": 68,
-    "fail": 0,
+    "status": "failed",
+    "pass": 62,
+    "fail": 6,
     "cancelled": 0,
-    "skipped": 1
+    "skipped": 1,
+    "detail": [
+     "not ok 13 - an approved deployment runs once, with its state checked before each step",
+     "not ok 14 - a change is refused when anything about it differs from what was approved",
+     "not ok 16 - a lost answer blocks the resource until it is settled, and nothing is sent again, also after a restart",
+     "not ok 18 - a repeated change gets no credential, also when its first run is over",
+     "not ok 19 - a state that moves between two steps stops the second one, and the result is unknown",
+     "not ok 20 - an approval that is used many times at once is spent once"
+    ]
    }
   },
   "C": {

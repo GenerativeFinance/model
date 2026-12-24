@@ -43,7 +43,7 @@ export interface ConnectorHostParts {
 
 /** What each stop of the MCP server is called in Session A's contract. */
 const STOPPED: Readonly<Record<string, Reason>> = {
-  not_granted: 'capability_missing', grant_changed: 'scope_revoked', revoked: 'scope_revoked', too_many_calls: 'rate_limited',
+  not_granted: 'capability_missing', grant_changed: 'scope_revoked', revoked: 'scope_revoked', too_many_calls: 'connector_busy',
   deadline: 'deadline_exceeded', cancelled: 'cancelled', result_rejected: 'output_invalid', connector_fault: 'internal',
 };
 const reasonOf = (code: FailureCode, detail: string): Reason =>

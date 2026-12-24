@@ -115,9 +115,6 @@ test('A: each of its request builders and parsers works against the simulator', 
     queue_id: 'queue', dns_record_id: 'dns_record', route_id: 'worker_route', app_id: 'access_app', policy_id: 'access_policy',
   };
   const PROTOCOL: Readonly<Record<string, string>> = { 'graphql.workers.invocations': 'worker', 'graphql.d1.analytics': 'd1_database', 'graphql.zones.firewall_events': 'zone', 'r2.objects.list': 'r2_bucket' };
-  // Open finding for Session A. The SDK writes nested values as `metadata[main_module]` form fields, and its own text asks for
-  // one JSON part. Whether the live API takes the bracket form is not known. Remove an entry when the builder changes.
-  const MISMATCH = new Set(['workers.versions.create', 'workers.settings.edit']);
   const context = simulated.simulatedContext({ capabilities: ['R', 'S', 'P', 'D', 'H', 'X'] });
   for (const operation of core.OPERATIONS.values()) {
     if (operation.state === 'unavailable' || operation.audience === 'wrangler') continue;
@@ -146,11 +143,6 @@ test('A: each of its request builders and parsers works against the simulator', 
         if (operation.mutates) {
           await assert.rejects(gateway.mutate(operation.id, change), { reason: 'state_not_read' });
           await gateway.list('queues.list', { target }, page, (item) => ({ key: JSON.stringify(item), value: item }));
-        }
-        if (MISMATCH.has(operation.id)) {
-          await assert.rejects(gateway.mutate(operation.id, change), { reason: 'provider_rejected' });
-          assert.equal(provider.effects.length, 0);
-          return;
         }
         if (operation.mutates) {
           await gateway.mutate(operation.id, change);

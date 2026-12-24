@@ -5,8 +5,8 @@ Nothing is qualified, merged or deployed, and no issue can be closed.**
 
 ## Summary
 
-- The code of all six sessions fits in one tree without a conflict. Everything type-checks and all tests
-  pass.
+- The code of all six sessions fits in one tree without a conflict. Everything type-checks. All tests pass
+  except **six in Session B**, whose test data still uses the old form of a Worker upload.
 - **Reading works from end to end**: MCP client, schema check, Session B's policy and ledger, Session A's adapter, the simulator,
   redaction, audit record, answer. A search over Session C's scan works the same way.
 - **One approved change works from end to end, with a stand-in handler.** A queue setting was changed through Session B's approval
@@ -21,8 +21,8 @@ Nothing is qualified, merged or deployed, and no issue can be closed.**
 | Session | Branch | Commit | Pull request | Own tests in the joined tree |
 | --- | --- | --- | --- | --- |
 | Base | `main` | `3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89` | | |
-| A core | `cf/a-core` | `8ea8a515a0d27570d34265653b1c1f81b57296a2` | [91](https://github.com/GenerativeFinance/model/pull/91), draft | 292 passed |
-| B security | `cf/b-policy` | `966f5a694b1ab2c39138e9c85f454e9b0e9487c8` | [93](https://github.com/GenerativeFinance/model/pull/93), draft | 68 passed, 1 skipped |
+| A core | `cf/a-core` | `74956efdab58c91691a3f620285c0c5113815579` | [91](https://github.com/GenerativeFinance/model/pull/91), draft | 294 passed |
+| B security | `cf/b-policy` | `966f5a694b1ab2c39138e9c85f454e9b0e9487c8` | [93](https://github.com/GenerativeFinance/model/pull/93), draft | 62 passed, **6 failed**, 1 skipped |
 | C discovery | `cf/c-discovery` | `7396210f3c389be4004e654826904e35e4323c28` | [95](https://github.com/GenerativeFinance/model/pull/95), draft | 147 passed, 1 skipped |
 | D operations | `cf/d-operations` | `dc2adbb5632a9031f15e35cb9f1d6a8cf9c5295b` | [94](https://github.com/GenerativeFinance/model/pull/94), draft | 87 passed |
 | E monitoring | `cf/e-monitoring` | `6fdcb78db7a9b1d2baa9a83c2a627dd130366443` | [92](https://github.com/GenerativeFinance/model/pull/92), draft | 114 passed |
@@ -35,7 +35,7 @@ in a folder:
 python3 -I evaluation/integrate.py --pins evaluation/pins.json --tooling FOLDER_WITH_NODE_MODULES
 ```
 
-It exits with 0.
+It exits with 1, because of those six tests.
 
 ## Issues
 
@@ -67,20 +67,19 @@ It exits with 0.
 | --- | --- | --- | --- |
 | 1 | B, D | B reads `gefi.cloudflare.plan.v1`: one resource and one operation. D writes `gefi.cloudflare.change-plan.d1`, which can hold several changes and has no profile digest or resource key | Agree on one format. The state digest should be D's `stateDigest`, and the plan should name the digest of every body to send |
 | 2 | B | `policy/connector.ts` translates 5 of 18 tools. `cf_verify_identity`, `cf_metrics`, `cf_health` and `cf_events` are listed to clients and then always `policy_denied` | Translate them, or leave them out of what the host offers |
-| 3 | A | `scope.find` in `transport/invoke.ts` searches all resources again for each item. A page of 100 from 10,000 Workers takes about 1,750 ms | Index `context.resources` by kind and native id once per call. Tried on a copy: about 50 ms, and all 292 tests of A pass |
-| 4 | A | `workers.versions.create` and `workers.settings.edit` send nested values as `metadata[main_module]` form fields. Cloudflare's documentation asks for one JSON part | Send one JSON part named `metadata` or `settings`. Whether the live API takes the other form is unknown |
-| 5 | A | A busy server answers `rate_limited`, whose text blames Cloudflare | Add a reason of its own |
+| 3 | B | Six tests in `tests/B/connector.test.ts` fail against A `74956ef`, which now accepts only `{ metadata, files? }` for `workers.versions.create` | Send `{ metadata: {} }` in lines 109, 177 and 179. Tried on a copy: all 18 tests of the file pass |
+| 4 | E | Session A's query now returns `avg.sampleInterval`, but `metrics/connector.ts` still sets `sampleInterval: null` and `sampling: "unknown"`, so health can never be `healthy` | Read the interval from the rows. The simulator returns 1 |
+| 5 | A | The slow search, the upload format, the busy reason and the missing sample interval, reported on PR 91 | Fixed in `74956ef` and confirmed here. The live API has not confirmed the upload format or the new field |
 | 6 | Owner, then D and B | A release plan of D covers several Workers under one approval. A's contract allows it, but `cf_deploy` takes one bundle, and B's plan names one resource | An owner decides. Until then A asks for one Worker and one approval per `cf_deploy` |
 | 7 | D | No handlers for `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`, `cf_rollback`, `cf_job`. The kinds `queue_consumer`, `ruleset`, `worker_secret` and `zone_setting` have no name in A's contract | Implement `ToolHandlers` and `PlanPort`; agree on names with A |
 | 8 | B, C, D | Three sets of resource names, such as `d1` and `d1_database` | One table of names |
 | 9 | C | No `cf_worker_source` handler | Add the handler |
-| 10 | E, A | Health can never be `healthy`, because the Worker query does not ask for the sample interval | A adds `avg { sampleInterval }` |
 
 ## Recommended order
 
 1. A decision on findings 1 and 6 by the owner and Sessions B and D. It shapes everything after it.
 2. Independent review and merge of PR 91 (A).
-3. PR 93 (B). An independent security reviewer is needed.
+3. PR 93 (B) after finding 3 is fixed. An independent security reviewer is needed.
 4. PR 95 (C) and PR 92 (E), in any order. They only read.
 5. PR 94 (D), after its handlers exist.
 6. F last, with new pins.

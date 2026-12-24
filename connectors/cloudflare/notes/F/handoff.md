@@ -20,7 +20,7 @@ Read [report.md](report.md) for the state of all sessions and [pull-requests.md]
 | What | Commit |
 | --- | --- |
 | Base | `main` at `3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89` |
-| Needs | Session A, PR 91, at `8ea8a515a0d27570d34265653b1c1f81b57296a2` |
+| Needs | Session A, PR 91, at `74956efdab58c91691a3f620285c0c5113815579` |
 | Tested with | the pins in `evaluation/pins.json` |
 
 ## Commands
