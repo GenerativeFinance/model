@@ -40,7 +40,8 @@ export async function describeSchema(scan: Scan, place: Place, database: Ref, id
   if (pending !== null) attrs["migrations_pending"] = pending;
   if (status === "unknown") scan.gap("ledger_missing", "d1_database", place, null, database);
 
-  if (scan.gateOpen("d1.schema", id)) {
+  if (!scan.gateOpen("d1.schema", id)) scan.gap("approval_required", "d1_database", place, "d1.schema", database);
+  else {
     const result = await scan.single("d1.schema", place, {
       path: { database_id: id },
       query: { template: SCHEMA_STATEMENT.id },

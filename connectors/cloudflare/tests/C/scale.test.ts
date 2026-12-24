@@ -22,6 +22,7 @@ test("the full allowed inventory is found in 100 estates of different shapes", a
     const world = buildWorld({ workers: 12 + upTo(4), stores: upTo(12), records: upTo(30), routes: upTo(12), pages: upTo(5) }, upTo(20));
     const { snapshot } = await scan(world);
     assert.deepEqual(difference(world.ledger, keysOf(snapshot)), { missing: 0, surplus: 0 }, `estate ${index}`);
-    assert.ok(!world.foreign.some((name) => JSON.stringify(snapshot).includes(name)));
+    const text = JSON.stringify(snapshot);
+    assert.ok(!world.foreign.some((name) => text.includes(name)));
   }
 });

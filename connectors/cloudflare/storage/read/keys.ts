@@ -5,7 +5,7 @@ import { num, str } from "../../inventory/text.ts";
 import type { Ref } from "../../inventory/types.ts";
 
 export async function summarizeObjects(scan: Scan, place: Place, bucket: Ref, name: string): Promise<void> {
-  if (!scan.gateOpen("r2.objects", name)) return;
+  if (!scan.gateOpen("r2.objects", name)) return scan.gap("approval_required", "r2_bucket", place, "r2.objects", bucket);
   const prefixes = scan.scope.approvals?.r2Prefixes?.[name] ?? [];
   let objects = 0;
   let bytes = 0;
@@ -37,7 +37,7 @@ export async function summarizeObjects(scan: Scan, place: Place, bucket: Ref, na
 }
 
 export async function summarizeKeys(scan: Scan, place: Place, namespace: Ref, id: string): Promise<void> {
-  if (!scan.gateOpen("kv.keys", id)) return;
+  if (!scan.gateOpen("kv.keys", id)) return scan.gap("approval_required", "kv_namespace", place, "kv.keys", namespace);
   const page = await readGated(scan, place, namespace, "kv.keys", { namespace_id: id }, {});
   if (page === null) return;
   const known = scan.scope.approvals?.kvGroups ?? [];

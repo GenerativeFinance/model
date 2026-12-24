@@ -58,8 +58,9 @@ test("rows, extra columns or extra statements in a schema answer are refused", a
 
 test("without approval there is no schema, key or object read", async () => {
   const cloud = demoCloud();
-  await scan({ cloud });
+  const { snapshot } = await scan({ cloud });
   assert.deepEqual(cloud.calls.filter((call) => ["d1.schema", "kv.keys", "r2.objects"].includes(call.operation)), []);
+  assert.deepEqual(snapshot.gaps.filter((gap) => gap.code === "approval_required").map((gap) => gap.operation).sort(), ["d1.schema", "kv.keys", "r2.objects"]);
 });
 
 test("a prefix grants its own subtree and nothing beside it", () => {

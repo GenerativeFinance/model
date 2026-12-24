@@ -2,7 +2,7 @@ import { canonicalJson, compareText, digestOf } from "./canonical.ts";
 import { InventoryError } from "./errors.ts";
 import { edgeKey } from "./identity.ts";
 import type { Snapshot } from "./snapshot.ts";
-import type { AttrValue, EdgeKind, Ref, ResourceEdge, ResourceKind, ResourceNode } from "./types.ts";
+import type { AttrValue, EdgeKind, Gap, Ref, ResourceEdge, ResourceKind, ResourceNode } from "./types.ts";
 
 export interface NodeSummary {
   readonly ref: Ref;
@@ -56,7 +56,8 @@ export function compareSnapshots(base: Snapshot, next: Snapshot): Drift {
   const added: NodeSummary[] = [];
   const changed: NodeChange[] = [];
   const unverified: (NodeSummary & { fields: readonly string[] })[] = [];
-  const gapsBefore = subjectsWithGaps(base);
+  const unreadBefore = unreadFields(base);
+  const unreadNow = unreadFields(next);
   const gapsNow = subjectsWithGaps(next);
   let unchanged = 0;
   for (const node of next.nodes) {
@@ -68,7 +69,7 @@ export function compareSnapshots(base: Snapshot, next: Snapshot): Drift {
     const fields = old.revision === node.revision ? [] : changedFields(old, node);
     // A field that vanished along with a failed read was not removed; it was not read.
     const unread = fields.filter(
-      (item) => (item.after === null && gapsNow.has(node.ref)) || (item.before === null && gapsBefore.has(node.ref)),
+      (item) => (item.after === null && unreadNow(node.ref, item.field)) || (item.before === null && unreadBefore(node.ref, item.field)),
     );
     const real = fields.filter((item) => !unread.includes(item));
     if (unread.length > 0) unverified.push({ ...summary(node), fields: unread.map((item) => item.field) });
@@ -189,8 +190,31 @@ function incompleteReads(snapshot: Snapshot): ReadonlySet<string> {
   return reads;
 }
 
+/**
+ * Reads that only add the named fields to a record already seen. A gap in one of them says nothing about other fields
+ * or about relationships. Any read that is not listed here is taken to matter for everything.
+ */
+const SIDE_READS: Readonly<Record<string, readonly string[]>> = {
+  "d1.schema": ["schema_digest", "schema_objects", "migration_status"],
+  ledger_missing: ["migration_status", "migrations_applied", "migrations_pending"],
+  "workers.source": ["source_match", "source_digest"],
+  "r2.objects": [],
+  "kv.keys": [],
+};
+
+function sideRead(gap: Gap): readonly string[] | undefined {
+  const key = gap.operation ?? gap.code;
+  return Object.hasOwn(SIDE_READS, key) ? SIDE_READS[key] : undefined;
+}
+
 function subjectsWithGaps(snapshot: Snapshot): ReadonlySet<Ref> {
-  return new Set(snapshot.gaps.flatMap((gap) => (gap.subject === null ? [] : [gap.subject])));
+  return new Set(snapshot.gaps.flatMap((gap) => (gap.subject === null || sideRead(gap) !== undefined ? [] : [gap.subject])));
+}
+
+function unreadFields(snapshot: Snapshot): (ref: Ref, field: string) => boolean {
+  const all = subjectsWithGaps(snapshot);
+  const some = new Set(snapshot.gaps.flatMap((gap) => (gap.subject === null ? [] : (sideRead(gap) ?? []).map((field) => `${gap.subject}|${field}`))));
+  return (ref, field) => all.has(ref) || some.has(`${ref}|${field}`);
 }
 
 function changedFields(before: ResourceNode, after: ResourceNode): NodeChange["fields"] {

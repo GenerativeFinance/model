@@ -149,3 +149,14 @@ test("a zone read that fails leaves its records unknown", async () => {
   assert.ok(drift.unknown.some((item) => item.kind === "zone"));
   assert.ok(fakeId("q-a").length === 32);
 });
+
+test("a routine gap in a side read does not hide a real change", async () => {
+  const cloud = demoCloud();
+  const base = (await scan({ cloud })).snapshot;
+  cloud.list("r2.list", ACCOUNT_A, [{ name: "bucket-a", location: "WEUR", storage_class: "InfrequentAccess", jurisdiction: "default" }]);
+  delete cloud.rows("d1.list", ACCOUNT_A)[0]!["jurisdiction"];
+  const drift = compareSnapshots(base, (await scan({ cloud })).snapshot);
+  assert.ok(base.gaps.some((gap) => gap.code === "approval_required" && gap.kind === "d1_database"));
+  assert.deepEqual(drift.changed.map((item) => [item.label, item.fields.map((field) => field.field)]), [["db-a", ["jurisdiction"]], ["bucket-a", ["storage_class"]]]);
+  assert.deepEqual(drift.unverified, []);
+});
