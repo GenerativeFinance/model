@@ -32,17 +32,19 @@ rule (`stateDigest` in `plans/plan.ts`).
 
 ## Peer branches, merged in a throwaway worktree
 
-At `cf/b-policy` `8d60734`, `cf/c-discovery` `acbfc20`, `cf/d-operations` `06e1179`, `cf/e-monitoring` `6fdcb78`,
-`cf/f-integration` `5a411fd`: no file conflicts. Own tests of A, C, D and E pass. The type check has 4 errors and 45 test
-lines fail in B and F, because these two still use the contracts of `fee030e`.
+At `cf/b-policy` `966f5a6`, `cf/c-discovery` `7396210`, `cf/d-operations` `dc2adbb`, `cf/e-monitoring` `6fdcb78`,
+`cf/f-integration` `681cfea`: no file conflicts, no type errors, and every session's own tests pass.
 
 | Session | What still has to happen |
 | --- | --- |
-| B | Implement `beforeChange`. `tests/B/connector.test.ts`: add `plan`, and expect cleaned text instead of `output_invalid` |
+| B | Policy, budget, journal, replay and `beforeChange` are in place. It reads another plan format than session D writes (below) |
 | C | Its reader can take `scope.gateway.list` with `limit: 100` |
 | D | Provide `PlanPort`. Handlers for `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`, `cf_rollback`, `cf_job` |
-| E | Nothing found. Its tests pass in the merged tree |
-| F | `tests/F/integration/a-core.test.ts`: read first, then pass `observedDigest`, and supply a `PlanPort`. Accept `account.id` on `GET /zones` (documented in the pinned schema) |
+| E | Nothing found |
+| F | Accept `account.id` on `GET /zones` (documented in the pinned schema) |
+
+**Plan format.** B reads `gefi.cloudflare.plan.v1` (one resource, one operation), D writes `gefi.cloudflare.change-plan.d1`
+(several changes). The connector passes a plan on without reading it, so B and D have to agree. Decision 3 below comes first.
 
 Answers to session B's other points:
 
