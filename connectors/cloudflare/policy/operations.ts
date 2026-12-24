@@ -72,12 +72,13 @@ const WRITE: Partial<Record<Kind, string>> = {
 const rules = new Map<string, Rule>();
 function add(operation: Operation, kind: Kind, permission: string | undefined, risk: Risk, phase: Rule["phase"]): void {
   if (permission === undefined) return;
-  const scope = isZoneKind(kind) ? "zone" : "account";
+  // Zones are listed for an account. Everything else about them belongs to the zone.
+  const scope = isZoneKind(kind) && !(operation === "list" && kind === "zone") ? "zone" : "account";
   rules.set(`${operation}:${kind}`, Object.freeze({ operation, kind, permission, scope, risk, phase }));
 }
 
 for (const kind of KINDS) {
-  add("list", kind, READ[kind], "R", 1);
+  add("list", kind, kind === "zone" ? "Zone Zone Read" : READ[kind], "R", 1); // The provider has two names for zones.
   add("inspect", kind, READ[kind], "R", 1);
 }
 add("inspect_schema", "d1", "D1 Read", "S", 1);

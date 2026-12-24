@@ -1,24 +1,25 @@
 /**
  * The ports that Session A's connector asks this session for (model#61, `contracts/v1/ports.ts`), backed by the ledger.
  *
- * Reads only. A change needs its state read back right before it is sent, and its plan. These ports carry neither, so
- * every change is refused here and stays with `Gate` until Sessions A and D have agreed on that step.
+ * A change runs only for a plan of this policy (`documents.ts`) and an operation in `CHANGES`. Its state is compared
+ * right before it is sent. What the handler sends is recorded as a digest, but whether it carries out the plan is the
+ * handler's responsibility: this policy cannot tell that from the body.
  *
  * Only types are imported from Session A, so this file also loads in a tree that does not have its contracts.
  */
 import { randomUUID } from "node:crypto";
 import type {
-  Allowed, AuditRecord, AuthorizationRequest, BudgetPort, CredentialPort, HostContext, HostContextInput, JournalPort, Kind as ToolKind,
-  Operation as Registered, PolicyPort, Privilege, RedactorPort, Refused, ResourceBinding,
+  Allowed, approvalSubjectDigest, AuditRecord, AuthorizationRequest, BudgetPort, CredentialPort, HostContext, HostContextInput, JournalPort, Kind as ToolKind,
+  Operation as Registered, PendingChange, PolicyPort, Privilege, RedactorPort, Refused, ReplayPort, ResourceBinding,
 } from "../index.ts"; // prettier-ignore
 import { cleanText, echoes, type Redaction } from "../audit/redact.ts";
 import type { Credentials } from "../identity/credentials.ts";
 import { PRINCIPAL, type Principal, type Profile, type References, type Target } from "../identity/profile.ts";
 import type { Secret } from "../identity/vault.ts";
 import { digest, type Json } from "./canonical.ts";
-import type { ReadRequest } from "./documents.ts";
-import type { Admission, Caller, Ledger } from "./ledger.ts";
-import type { Kind, Operation } from "./operations.ts";
+import { type ChangeRequest, parsePlan, type Plan, type ReadRequest } from "./documents.ts";
+import { type Admission, type Caller, type Ledger, SETTLE_SECONDS } from "./ledger.ts";
+import { isChange, type Kind, type Operation, riskIn, type Rule, RULES } from "./operations.ts";
 import { codeOf, Denied, type Reason } from "./reasons.ts";
 import { type Env, NAME, seconds } from "./shape.ts";
 
@@ -30,7 +31,28 @@ export const KIND_OF: Readonly<Partial<Record<ToolKind, Kind>>> = {
 }; // prettier-ignore
 const NAME_OF = new Map(Object.entries(KIND_OF).map(([theirs, mine]) => [mine, theirs as ToolKind]));
 
+/**
+ * The registered operations that carry out each kind of change, by tool. One permission covers several operations, so
+ * the permission alone would let an approved deployment delete the Worker.
+ *
+ * Left out: `create`, because its target does not exist yet, and `cf_rollback`, because a plan does not name the
+ * version, so the reviewer would not have seen it.
+ */
+export const CHANGES: Readonly<Partial<Record<string, Readonly<Record<string, readonly string[]>>>>> = {
+  cf_deploy: { "deploy:worker": ["workers.versions.create", "workers.deployments.create"] },
+  cf_apply: {
+    "update:worker": ["workers.settings.edit"], "rotate_secret:worker": ["workers.secrets.put"], "update:queue": ["queues.edit"],
+    "update:kv": ["kv.namespaces.update"], "migrate:d1": ["d1.query.write"], "update:worker_route": ["workers.routes.update"],
+    "update:dns_record": ["dns.records.edit"], "update:ruleset": ["zones.rulesets.update"], "update:access_app": ["access.apps.update"],
+    "update:access_policy": ["access.policies.update"], "retire:dns_record": ["dns.records.delete"], "retire:worker_route": ["workers.routes.delete"],
+    "retire:worker": ["workers.scripts.delete"], "retire:d1": ["d1.databases.delete"], "retire:r2": ["r2.buckets.delete"],
+    "retire:kv": ["kv.namespaces.delete"], "retire:queue": ["queues.delete"],
+  },
+}; // prettier-ignore
+
 const SESSION_SECONDS = 900;
+/** A running claim outlives the longest call by the time that a lost answer may take. */
+const CLAIM_SECONDS = 30 + SETTLE_SECONDS;
 const CALLS_PER_REQUEST = 32;
 const API = "https://api.cloudflare.com";
 
@@ -40,6 +62,8 @@ const WITHDRAWN = ["halted", "epoch_stale", "profile_revoked", "principal_revoke
 function publicReason(code: Reason): Refused["reason"] {
   if (SCOPE.includes(code)) return "profile_mismatch";
   if (WITHDRAWN.includes(code)) return "scope_revoked";
+  if (code === "approval_required") return code;
+  if (code.startsWith("approval_") || code.startsWith("plan_") || code === "reviewer_denied") return "approval_mismatch";
   return code === "sensitive_view_denied" ? "capability_missing" : "policy_denied";
 }
 
@@ -50,14 +74,23 @@ interface Session {
   readonly expires: number;
   readonly resources: string;
 }
+interface Used {
+  readonly handle: string;
+  readonly generation: number;
+}
 /** One authorized call, from `authorize` to its outcome record. */
 interface Open {
   readonly lease: string;
   readonly admission: Admission | null;
+  /** The operations of the change, or of the read. */
   readonly operations: readonly string[];
+  /** For a change: the reads that show its state. They use the reader's credential. */
+  readonly stateReads: readonly string[];
   readonly zone: string | null;
   readonly secrets: Secret[];
-  credential: { readonly handle: string; readonly generation: number } | null;
+  credential: Used | null;
+  /** Set once the attempt is recorded as sent. */
+  sent: boolean;
   starting: Promise<void> | null;
 }
 
@@ -66,6 +99,8 @@ export interface AuthorityParts {
   readonly references: References;
   readonly credentials: Credentials;
   readonly clock: () => number;
+  /** Session A's function. The approval that this policy checked is stated in Session A's terms with it. */
+  readonly approvalSubjectDigest: typeof approvalSubjectDigest;
   /** Session A's register. It decides which permission an operation needs; this policy must agree. */
   readonly operations: ReadonlyMap<string, Registered>;
 }
@@ -81,7 +116,11 @@ export class ConnectorAuthority {
   }
 
   readonly ports = {
-    policy: { authorize: (r) => this.#authorize(r), isCurrent: (c, d) => Promise.resolve(this.#isCurrent(c, d)) } satisfies PolicyPort,
+    policy: { authorize: (r) => this.#authorize(r), isCurrent: (c, d) => Promise.resolve(this.#isCurrent(c, d)), beforeChange: (c, d, change) => Promise.resolve(this.#beforeChange(c, d, change)) } satisfies PolicyPort,
+    replay: {
+      claim: (key, requestDigest) => Promise.resolve().then(() => this.#p.ledger.claim(key, requestDigest, CLAIM_SECONDS)),
+      finish: (key, to) => Promise.resolve().then(() => this.#p.ledger.settleClaim(key, to.state === "released" ? null : (to as { state: "done"; response: Json } | { state: "unknown" }))),
+    } satisfies ReplayPort,
     budget: { reserve: (c, n) => Promise.resolve(this.#reserve(c, n)), settle: (r, n) => Promise.resolve().then(() => this.#settle(r.id, n)) } satisfies BudgetPort,
     credentials: { headersFor: (c, need) => this.#headers(c, need) } satisfies CredentialPort,
     redactor: { redact: (data) => Promise.resolve().then(() => this.#redact(data)) } satisfies RedactorPort,
@@ -101,10 +140,10 @@ export class ConnectorAuthority {
     const id = `lease-${randomUUID().replaceAll("-", "").slice(0, 24)}`;
     const resources = this.#bindings(profile);
     this.#sessions.set(id, { caller, project, environment, expires, resources: digest(resources as unknown as Json) });
-    const held = new Set(rules.map((r) => r.risk));
+    const held = new Set(rules.map((r) => riskIn(r, environment)));
     return {
       principal: { kind: principal.kind, alias: principal.id }, project, assignments: [{ profile: project, env: environment }],
-      capabilities: (["R", "S"] as const).filter((r) => held.has(r)) satisfies Privilege[], policyRevision: this.#revision(profile),
+      capabilities: (["R", "S", "D", "H", "X"] as const).filter((r) => held.has(r)) satisfies Privilege[], policyRevision: this.#revision(profile),
       lease: { id, fencingToken: this.#p.ledger.status().epoch, expiresAtMs: expires * 1000 },
       vaultBinding: `vault-${digest([project, environment]).slice(0, 24)}`, resources,
     }; // prettier-ignore
@@ -154,32 +193,49 @@ export class ConnectorAuthority {
       recorded = true;
       let profile: Profile;
       let operations: string[] = [];
+      let stateReads: string[] = [];
+      let approval: Allowed["approval"] = null;
       let zone: string | null = null;
       if (wanted === "local") ({ profile } = ledger.permitted(s.caller, s.project, s.environment));
       else {
-        admission = ledger.admit(s.caller, { ...wanted, contract: "gefi.cloudflare.request.v1", profile: s.project, environment: s.environment, limit: 1, cursor: null, request_id: request.call.input.requestId, deadline_ms: request.call.input.deadlineMs } as ReadRequest, (p, ref) => references.resolve(p, ref), null);
+        const { plan, tool, ...rest } = wanted;
+        const common = { contract: "gefi.cloudflare.request.v1", profile: s.project, environment: s.environment, request_id: request.call.input.requestId, deadline_ms: request.call.input.deadlineMs };
+        const asked = plan ? ({ ...common, ...rest } as ChangeRequest) : ({ ...common, ...rest, limit: 1, cursor: null } as ReadRequest);
+        admission = ledger.admit(s.caller, asked, (p, ref) => references.resolve(p, ref), plan);
         const { rule, target } = admission;
         profile = admission.profile;
-        if ((rule.risk === "S") !== (request.privilege === "S")) throw new Denied("operation_denied");
+        if (!plan && (rule.risk === "S") !== (request.privilege === "S")) throw new Denied("operation_denied");
+        const mine = plan ? (CHANGES[tool]?.[`${rule.operation}:${rule.kind}`] ?? []) : null;
         // Both sessions must name the same permission. What they do not agree on is left out.
         operations = request.operations.filter((id) => {
           const o = this.#p.operations.get(id);
-          return o !== undefined && !o.mutates && o.audience === "rest" && o.permission === rule.permission;
+          return o !== undefined && o.audience === "rest" && o.permission === rule.permission && (mine ? o.mutates && mine.includes(id) : !o.mutates);
         });
         if (operations.length === 0) throw new Denied("operation_unregistered");
         const alias = target.type === "scope" ? (target.kind === "zone" ? target.alias : null) : target.resource.zone;
         zone = profile.zones.find((z) => z.alias === alias)?.id ?? null;
         await credentials.select(profile, rule, zone);
+        if (plan) {
+          const reading = RULES.get(`inspect:${rule.kind}`);
+          stateReads = request.operations.filter((id) => {
+            const o = this.#p.operations.get(id);
+            return o !== undefined && o.audience === "rest" && !o.mutates && o.permission === reading?.permission;
+          });
+          const { bound } = admission;
+          const terms = { privilege: riskIn(rule, s.environment), nonce: digest(bound.approval_digest), expiresAtMs: Math.min(bound.approval_expires!, bound.plan_expires!) * 1000, maxCostUnits: CALLS_PER_REQUEST };
+          const subjectDigest = this.#p.approvalSubjectDigest(request.subject!, [...operations, ...stateReads], terms);
+          approval = { ref: bound.approval_id!, approver: bound.reviewer!, ...terms, subjectDigest };
+        }
       }
       const revision = this.#revision(profile);
       if (revision !== context.policyRevision) throw new Denied("epoch_stale");
       const ref = `authz-${randomUUID()}`;
-      this.#open.set(ref, { lease: context.lease.id, admission, operations, zone, secrets: [], credential: null, starting: null });
+      this.#open.set(ref, { lease: context.lease.id, admission, operations, stateReads, zone, secrets: [], credential: null, sent: false, starting: null });
       const maxCostUnits = admission ? CALLS_PER_REQUEST : 0;
-      return { decision: "allow", policyRevision: revision, authorizationRef: ref, operations, expiresAtMs: context.lease.expiresAtMs, maxCostUnits, approval: null };
+      return { decision: "allow", policyRevision: revision, authorizationRef: ref, operations: [...operations, ...stateReads], expiresAtMs: context.lease.expiresAtMs, maxCostUnits, approval };
     } catch (error) {
       const code = codeOf(error);
-      if (admission) ledger.finish(admission.attempt, "cancelled", { reason: code });
+      if (admission && !admission.earlier) ledger.finish(admission.attempt, "cancelled", { reason: code });
       else if (!recorded) ledger.refuse(null, code);
       return { decision: "deny", policyRevision: context.policyRevision, reason: publicReason(code) };
     }
@@ -198,31 +254,73 @@ export class ConnectorAuthority {
 
   #may(open: Open, s: Session, revision: string): boolean {
     const { ledger } = this.#p;
-    if (open.admission) return ledger.stillAuthorized(open.admission.attempt, open.credential?.handle ?? null, open.credential?.generation) === null;
+    // A repeated change runs nothing again. Its caller may only be told what became of it.
+    if (open.admission?.earlier) return !ledger.status().halted && this.#revision(ledger.permitted(s.caller, s.project, s.environment).profile) === revision;
+    if (open.admission) return ledger.stillAuthorized(open.admission.attempt, open.sent ? open.credential!.handle : null, open.credential?.generation) === null;
     return this.#revision(ledger.permitted(s.caller, s.project, s.environment).profile) === revision;
   }
 
-  /** The credential for one request. The first one is recorded as sent before the credential leaves this module. */
+  /** The last question before a change is sent. The first yes is recorded as sent, before the provider is called. */
+  #beforeChange(context: HostContext, decision: Allowed, change: PendingChange): boolean {
+    const { ledger } = this.#p;
+    try {
+      const s = this.#session(context);
+      const open = this.#open.get(decision.authorizationRef);
+      const admission = open?.admission;
+      // A repetition never has a credential, so it ends here as well.
+      if (!open || !admission || open.lease !== context.lease.id || !open.credential) return false;
+      const { attempt, bound, target } = admission;
+      if (!isChange(admission.rule) || !open.operations.includes(change.operationId) || change.target.ref !== target.ref) return false;
+      const { handle, generation } = open.credential;
+      if (!open.sent) {
+        ledger.dispatch(attempt, generation, handle, change.observedDigest);
+        open.sent = true;
+      }
+      // The same comparison again for every further step of one change.
+      if (change.observedDigest !== bound.before_digest || ledger.stillAuthorized(attempt, handle, generation) !== null) return false;
+      const project = { name: s.project, environment: s.environment, keepDays: admission.profile.retention.evidence_days };
+      ledger.note(project, {
+        event: "connector_change", outcome: "allowed", actor: s.caller.principal.id, task: s.caller.task, operation: change.operationId, target: target.ref,
+        attempt, plan_digest: bound.plan_digest, approval_id: bound.approval_id, reviewer: bound.reviewer,
+      }, { operation: change.operationId, target: target.ref, observed: change.observedDigest, body: change.bodyDigest }); // prettier-ignore
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The credential for one request. A read is recorded as sent before its credential leaves this module. */
   async #headers(context: HostContext, need: Parameters<CredentialPort["headersFor"]>[1]): Promise<Readonly<Record<string, string>>> {
     const { ledger, credentials } = this.#p;
     this.#session(context);
     const { request, permission } = need;
-    const open = [...this.#open.values()].find(
-      (o) => o.lease === context.lease.id && o.operations.includes(request.operationId) && o.admission?.rule.permission === permission,
-    );
+    const ruleFor = (o: Open): Rule | undefined => {
+      if (o.lease !== context.lease.id || !o.admission || o.admission.earlier) return undefined;
+      const { rule } = o.admission;
+      const found = o.operations.includes(request.operationId) ? rule : o.stateReads.includes(request.operationId) ? RULES.get(`inspect:${rule.kind}`) : undefined;
+      return found?.permission === permission ? found : undefined;
+    };
+    const open = [...this.#open.values()].find((o) => ruleFor(o) !== undefined);
     if (!open?.admission) throw new Denied("operation_denied");
-    const { attempt, profile, rule, target } = open.admission;
+    const rule = ruleFor(open)!;
+    const { attempt, profile, target } = open.admission;
+    const change = isChange(open.admission.rule);
+    const stateRead = change && rule !== open.admission.rule;
     const operation = this.#p.operations.get(request.operationId)!;
     if (request.method !== operation.method || request.audience !== "rest" || !inside(request.url, operation.path, profile.account.id, open.zone, target.type === "resource" ? target.resource.id : null))
       throw new Denied("resource_unknown");
-    const lease = await credentials.lease(profile, rule, open.zone, open.credential?.generation);
+    const lease = await credentials.lease(profile, rule, open.zone, stateRead ? undefined : open.credential?.generation);
     try {
-      open.starting ??= Promise.resolve().then(() => {
-        ledger.dispatch(attempt, lease.generation, lease.handle, null);
-        open.credential = { handle: lease.handle, generation: lease.generation };
-      });
-      await open.starting;
-      const why = ledger.stillAuthorized(attempt, lease.handle, lease.generation);
+      if (!stateRead) open.credential ??= { handle: lease.handle, generation: lease.generation };
+      if (!change) {
+        open.starting ??= Promise.resolve().then(() => {
+          ledger.dispatch(attempt, lease.generation, lease.handle, null);
+          open.sent = true;
+        });
+        await open.starting;
+      }
+      // A change is recorded as sent in `beforeChange`, which comes after this and sees its state.
+      const why = ledger.stillAuthorized(attempt, open.sent ? open.credential!.handle : null, open.credential?.generation);
       if (why) throw new Denied(why);
       open.secrets.push(lease.secret); // Kept until the outcome, to look for it in the answer.
       return { authorization: lease.secret.use((raw) => `Bearer ${raw}`) };
@@ -272,20 +370,21 @@ export class ConnectorAuthority {
     const open = record.authorizationRef === null ? undefined : this.#open.get(record.authorizationRef);
     const s = open ? this.#sessions.get(open.lease) : undefined;
     const attempt = open?.admission?.attempt ?? null;
+    const repeated = open?.admission?.earlier != null;
     const done = record.outcome === "ok" || record.outcome === "partial";
     if (record.phase === "outcome" && record.authorizationRef !== null) {
       this.#open.delete(record.authorizationRef);
       open?.secrets.forEach((secret) => secret.destroy());
-      if (attempt !== null) {
+      if (attempt !== null && !repeated) {
         if (ledger.stateOf(attempt) === "reserved") ledger.finish(attempt, "cancelled", done ? {} : { reason: "internal" });
-        else ledger.finish(attempt, done ? "succeeded" : "failed", done ? {} : { reason: "internal" });
+        else ledger.finish(attempt, done ? "succeeded" : record.outcome === "unknown_effect" ? "unknown" : "failed", done ? {} : { reason: "internal" });
       }
     }
     const project = s ? { name: s.project, environment: s.environment, keepDays: open?.admission?.profile.retention.evidence_days ?? 1 } : null;
-    const outcome = record.phase === "decision" ? "allowed" : done ? "succeeded" : record.decision === "deny" ? "denied" : "failed";
+    const outcome = record.phase === "decision" ? "allowed" : done ? "succeeded" : record.decision === "deny" ? "denied" : record.outcome === "unknown_effect" ? "unknown" : "failed";
     const id = ledger.note(project, {
       event: `connector_${record.phase}`, outcome, actor: record.actor, task: s?.caller.task ?? null, operation: record.tool,
-      target: record.targets.length === 1 ? record.targets[0]! : null, attempt, plan_digest: record.planDigest, request_digest: record.requestDigest,
+      target: record.targets.length === 1 ? record.targets[0]! : null, attempt, plan_digest: record.planDigest, approval_id: open?.admission?.bound.approval_id ?? null, request_digest: record.requestDigest,
       response_digest: record.responseDigest,
     }, record as unknown as Json); // prettier-ignore
     return { auditId: `audit-${id.slice(0, 40)}` };
@@ -293,8 +392,23 @@ export class ConnectorAuthority {
 }
 
 /** Session A's tool call in the terms of this policy. */
-function translate({ call, targets, subject, privilege }: AuthorizationRequest, context: HostContext): { operation: Operation; kind: Kind; ref: string } | "local" {
+type Wanted = { readonly operation: Operation; readonly kind: Kind; readonly ref: string; readonly tool: string } & (
+  | { readonly plan: null }
+  | { readonly plan: Plan; readonly plan_digest: string; readonly approval_id: string; readonly idempotency_key: string }
+);
+function translate({ call, targets, subject, privilege, plan: stored }: AuthorizationRequest, context: HostContext): Wanted | "local" {
+  if (call.tool === "cf_apply" || call.tool === "cf_deploy") {
+    const plan = parsePlan(stored);
+    const { input } = call;
+    if (!CHANGES[call.tool]![`${plan.operation}:${plan.kind}`]) throw new Denied("operation_unregistered");
+    if (call.tool === "cf_deploy" && call.input.bundleDigest !== plan.artifact_digest) throw new Denied("plan_mismatch");
+    return {
+      operation: plan.operation, kind: plan.kind, ref: plan.ref, tool: call.tool, plan, plan_digest: input.planDigest, approval_id: input.approvalRef,
+      idempotency_key: digest(input.idempotencyKey).slice(0, 32),
+    }; // prettier-ignore
+  }
   if (subject !== null || !["R", "S"].includes(privilege)) throw new Denied("operation_unregistered");
+  const read = { tool: call.tool, plan: null };
   const kindOf = (kind: ToolKind): Kind => {
     const mine = Object.hasOwn(KIND_OF, kind) ? KIND_OF[kind] : undefined;
     if (!mine) throw new Denied("operation_unregistered");
@@ -307,17 +421,17 @@ function translate({ call, targets, subject, privilege }: AuthorizationRequest, 
     case "cf_list": {
       // Without a parent it is the account. A profile has exactly one.
       const ref = targets[0]?.ref ?? context.resources.find((r) => r.kind === "account")?.ref;
-      return { operation: "list", kind: kindOf(call.input.kind), ref: ref ?? "" };
+      return { ...read, operation: "list", kind: kindOf(call.input.kind), ref: ref ?? "" };
     }
     case "cf_inspect": {
       const [target] = targets;
       const kind = kindOf(target!.kind);
       const { view } = call.input;
       const operation = kind === "d1" && (view === "schema" || view === "migrations") ? "inspect_schema" : kind === "kv" && view === "keys" ? "inspect_keys" : "inspect";
-      return { operation, kind, ref: target!.ref };
+      return { ...read, operation, kind, ref: target!.ref };
     }
     case "cf_worker_source":
-      return { operation: "read_source", kind: "worker", ref: targets[0]!.ref };
+      return { ...read, operation: "read_source", kind: "worker", ref: targets[0]!.ref };
     default:
       throw new Denied("operation_unregistered");
   }

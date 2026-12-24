@@ -27,17 +27,25 @@ happen. If the record cannot be written, nothing runs.
 | Entry | Covers | State |
 |---|---|---|
 | `Gate.invoke` | Reads and changes, in this policy's own request format | Complete against a mock provider |
-| `ConnectorAuthority.ports` | Reads through Session A's `createConnector().invoke` | Complete for the reads below, against a mock transport |
+| `ConnectorAuthority.ports` | Reads, and changes for a plan of this policy, through Session A's `createConnector().invoke` | Complete for the operations below, against a mock transport |
 
-**Session A's ports.** `policy/connector.ts` implements `PolicyPort`, `JournalPort`, `BudgetPort`, `CredentialPort` and
-`RedactorPort`. The host passes `authority.contextFor(caller, …)` to `createHostContext`. A context from elsewhere, or
-one that was changed, is refused. Both registers must name the same permission for an operation, or it is left out.
+**Session A's ports.** `policy/connector.ts` implements `PolicyPort`, `JournalPort`, `BudgetPort`, `CredentialPort`,
+`RedactorPort` and `ReplayPort`. The host passes `authority.contextFor(caller, …)` to `createHostContext`. A context from
+elsewhere, or one that was changed, is refused. Both registers must name the same permission for an operation, or it is
+left out.
 
-- Reads: `cf_capabilities`, `cf_search`, `cf_list`, `cf_inspect` and `cf_worker_source`, for the kinds in `KIND_OF`.
-- **Changes are always refused there.** They need the resource's state read back right before sending, and the plan. The
-  ports carry neither. Sessions A and D have to agree on that step first.
-- `ReplayPort` is not implemented. Session A refuses changes without it. `Gate` has its own protection from repeats.
-- Metrics, events, cost, health, identity checks, assessment and planning are refused: this policy has no rule for them.
+- **Reads:** `cf_capabilities`, `cf_search`, `cf_list`, `cf_inspect` and `cf_worker_source`, for the kinds in `KIND_OF`.
+- **Changes:** `cf_deploy` and `cf_apply`, for the operations in `CHANGES`. One permission covers many operations, so each
+  kind of change names its own. An approved deployment cannot delete the Worker.
+- **State:** the handler reads the state with the reader's credential. `beforeChange` compares its digest with the plan
+  before every step. If a step moves the state that the digest covers, the next step is refused.
+- **Repeats:** the same call again gets the recorded answer. It never gets a credential, even if the replay store is lost.
+- **Refused:** `cf_rollback`, because a plan does not name the version and its reviewer would not have seen it. `create`,
+  because its target does not exist yet. Metrics, events, cost, health, identity, assessment and planning, because this
+  policy has no rule for them.
+
+**What the handler is trusted with.** It computes the state digest and writes the body. The policy records the body's
+digest and cannot tell whether the body carries out the plan. That needs a rule shared with Session D.
 
 **For other sessions**
 

@@ -31,6 +31,9 @@ CREATE TABLE attempts (attempt TEXT PRIMARY KEY, project TEXT NOT NULL, environm
 CREATE UNIQUE INDEX one_open_change ON attempts (resource_key) WHERE change = 1 AND state IN ('reserved','dispatched','unknown');
 CREATE TRIGGER attempts_terminal BEFORE UPDATE ON attempts WHEN OLD.state IN ('succeeded','failed','cancelled','withheld') BEGIN SELECT RAISE(ABORT, 'terminal'); END;
 CREATE TABLE usage (project TEXT NOT NULL, environment TEXT NOT NULL, day INTEGER NOT NULL, calls INTEGER NOT NULL, cost INTEGER NOT NULL, unbudgeted INTEGER NOT NULL, PRIMARY KEY (project, environment, day)) STRICT;
+CREATE TABLE claims (key TEXT PRIMARY KEY, request_digest TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('running','done','unknown')), until INTEGER NOT NULL, response TEXT) STRICT;
+CREATE TRIGGER claims_final BEFORE UPDATE ON claims WHEN OLD.state != 'running' OR NEW.request_digest != OLD.request_digest BEGIN SELECT RAISE(ABORT, 'final'); END;
+CREATE TRIGGER claims_kept BEFORE DELETE ON claims WHEN OLD.state != 'running' BEGIN SELECT RAISE(ABORT, 'final'); END;
 CREATE TABLE withdrawals (node TEXT NOT NULL, identity TEXT NOT NULL, PRIMARY KEY (node, identity)) STRICT;
 CREATE TRIGGER withdrawals_no_update BEFORE UPDATE ON withdrawals BEGIN SELECT RAISE(ABORT, 'final'); END;
 CREATE TRIGGER withdrawals_no_delete BEFORE DELETE ON withdrawals BEGIN SELECT RAISE(ABORT, 'final'); END;
@@ -347,6 +350,32 @@ export class Ledger {
     const used = this.usage(profile.project, profile.environment, now);
     if (used.calls >= profile.budget.calls_per_day || used.cost + cost > profile.budget.cost_microusd_per_day) throw new Denied("budget_exhausted");
     this.#use(profile.project, profile.environment, now, 1, cost);
+  }
+
+  /** Claim the connector's idempotency key. A claim whose time is over may have changed something, so it is unknown. */
+  claim(key: string, requestDigest: string, seconds: number): { state: "new" | "running" | "unknown" | "conflict" } | { state: "done"; response: Json } {
+    return this.#decide("claimed", (draft, now) => {
+      draft.request_digest = DIGEST(requestDigest);
+      const row = this.#db.prepare("SELECT request_digest, state, until, response FROM claims WHERE key = ?").get(DIGEST(key));
+      if (!row) {
+        this.#db.prepare("INSERT INTO claims VALUES (?, ?, 'running', ?, NULL)").run(key, requestDigest, now + seconds);
+        return { state: "new" };
+      }
+      if (row.request_digest !== requestDigest) return { state: "conflict" };
+      if (row.state === "done") return { state: "done", response: JSON.parse(String(row.response)) as Json };
+      return { state: row.state === "running" && now < Number(row.until) ? "running" : "unknown" };
+    });
+  }
+
+  /** Close a claim. `null` releases it: the provider certainly did nothing. */
+  settleClaim(key: string, to: { readonly state: "done"; readonly response: Json } | { readonly state: "unknown" } | null): void {
+    this.#decide("claim_closed", (draft) => {
+      const changed = to
+        ? this.#db.prepare("UPDATE claims SET state = ?, response = ? WHERE key = ? AND state = 'running'").run(to.state, to.state === "done" ? canonical(to.response) : null, key).changes
+        : this.#db.prepare("DELETE FROM claims WHERE key = ? AND state = 'running'").run(key).changes;
+      if (Number(changed) !== 1) throw new Denied("attempt_unknown");
+      draft.outcome = to === null ? "cancelled" : to.state === "done" ? "succeeded" : "unknown";
+    }, { whileHalted: true });
   }
 
   /** Hold calls for one piece of work. After a crash they stay used, so a restart never gives a project more. */

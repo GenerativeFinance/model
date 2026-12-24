@@ -284,7 +284,7 @@ export class Gate {
     for (const item of Array.isArray(body) ? (body as Json[]) : []) {
       if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
       const { id, ...rest } = item as { readonly [key: string]: Json };
-      const ref = typeof id === "string" ? references.of(profile, rule.kind, id, zone) : null;
+      const ref = typeof id === "string" ? references.of(profile, rule.kind, id, rule.kind === "zone" ? (profile.zones.find((z) => z.id === id)?.alias ?? null) : zone) : null;
       if (ref === null) continue;
       const { data, redaction } = redact(shape, rest, link);
       for (const key of Object.keys(total) as (keyof Redaction)[]) total[key] += redaction[key];
