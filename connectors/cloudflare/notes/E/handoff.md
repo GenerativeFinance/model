@@ -8,7 +8,7 @@ Metrics, health, events, cost, incidents and supervised automation (issues 75, 7
 
 | Needs | State | Used for |
 | --- | --- | --- |
-| Session A, pull request 91, `fee030e` | open draft | contract types, `invoke`, package files. `metrics/connector.ts` type-checks only next to it |
+| Session A, pull request 91, `74956ef` | open draft | contract types, `invoke`, package files. `metrics/connector.ts` type-checks only next to it |
 | Session B, `cf/b-policy` | open branch | `ApprovalPort`, `DecisionPort`, durable journal and lease store |
 | Session C, `cf/c-discovery` | open branch | binding readings, assigned targets |
 | Model pull request 89, `c9555a3` | open draft | `gefi.model.release-review.v1`, read by `metrics/readings.ts` |
@@ -45,15 +45,15 @@ Node 22.18 or newer. On this branch alone:
 node --test connectors/cloudflare/tests/E/*.test.ts
 ```
 
-106 pass. 8 are skipped because they need session A's package. With pull request 91 merged into a scratch tree:
+107 pass. 10 are skipped because they need session A's package. With pull request 91 merged into a scratch tree:
 
 ```bash
 npm ci --ignore-scripts && npx tsc -p tsconfig.json && node --test "tests/*/**/*.test.ts"
 ```
 
-All 114 tests of E pass and none is skipped. 244 tests of A pass and 5 of its own are skipped. The strict type check and the build are clean. Branches B, C, D and F merge without conflicts; their code was not run together with this.
+All 117 tests of E pass and none is skipped. 259 tests of A pass and 5 of its own are skipped. The strict type check and the build are clean. Branches B, C, D and F merge without conflicts; their code was not run together with this.
 
-A scratch script broke 64 single rules, one at a time. The first run found nine that no test noticed; tests were added. One more turned out to be a check that a later line repeats, and was removed. The script is not in the repository.
+A scratch script broke 70 single rules, one at a time. The first run found nine that no test noticed; tests were added. One more turned out to be a check that a later line repeats, and was removed. The script is not in the repository.
 
 ## Shadow windows (simulated)
 
@@ -78,10 +78,12 @@ Processing took under 10 ms at the median, without any network time.
 
 **Read these numbers with care.** Window 1 was used to repair rules: its first run named 51 of 57 causes, two wrongly, and called six unrepaired cost cases recovered. Window 2 was generated only after commit `7584736` froze the rules, and its first run is the one shown. But the same author wrote the simulator, the generator and the detector, and both windows use the same eleven patterns with other numbers. The windows are therefore not independent in the sense of issue 84, and a perfect score mostly shows that the code does what its author expected.
 
+One rule changed after the freeze: rows with different sample intervals now count by their effective sample size, because many exact rows could vouch for traffic estimated from a few. Both windows give the same results digest before and after. They contain no mixed intervals, so they do not test this rule; unit tests do.
+
 ## Not done, and known limits
 
 - `not_run`: live reads, entitlement checks, real latency and cost, a reviewer's labels, scheduled operation, restart of a durable lease or case store (the ones here are in memory).
-- The Worker query of pull request 91 returns no sample interval. `cf_health` for a Worker can therefore say `degraded`, `unhealthy` or `unknown`, and never `healthy`. Request to session A: add `avg { sampleInterval }` to the query.
+- `cf_health` can call a Worker `healthy` only with a sample interval in every row and an owned health endpoint. Session A added `avg { sampleInterval }` to its query, but Cloudflare documents that field for another dataset. The provider's schema must confirm it before a live query. Without it the answer is `unknown`.
 - The contract has no state for a wrong configuration (sent as `degraded` with the reason `configuration_mismatch`) and no group field in a metric sample, so `metric: "status"` is refused.
 - The queries in `metrics/templates.ts` cover more than the register of pull request 91 (memory, wall time, queue operations). They need its review before `invoke` can use them.
 - Database errors exist only in Cloudflare's SQL API, which the register does not list. They are reported as unavailable.
@@ -98,6 +100,6 @@ Rollback: close the pull request. Nothing imports these folders and no resource 
 
 ## Next
 
-1. Session A: the sample interval, and a review of the additional queries.
+1. Session A: a review of the additional queries. Someone with an approved account: confirm the sample interval field.
 2. Session B: connect approvals, decisions, journal and leases.
 3. An independent person: new incident cases and labels, written without looking at `tests/E/generate.ts`.

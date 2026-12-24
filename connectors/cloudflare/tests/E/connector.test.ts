@@ -28,9 +28,9 @@ async function setup(reply: Reply, parts: Partial<ConnectorParts> = {}, capabili
   const call = (tool: string, input: object, context = kit.demoContext({ capabilities })): Promise<Result> => connector.invoke(context, { tool, input: { ...kit.common(), ...input } }, ports);
   return { call, transport, kit };
 }
-const rows = (values: readonly (readonly [number, number, number, number?])[]): Json => ({
-  data: { viewer: { accounts: [{ workersInvocationsAdaptive: values.map(([minute, requests, errors, cpu = 100]) => ({
-    sum: { requests, errors, subrequests: 0 }, quantiles: { cpuTimeP50: 1, cpuTimeP99: cpu }, dimensions: { datetime: iso(START - 3_600_000 + minute * 60_000), status: errors ? "scriptThrewException" : "success" },
+const rows = (values: readonly (readonly [number, number, number, number?])[], interval: number | null | ((index: number) => number) = null): Json => ({
+  data: { viewer: { accounts: [{ workersInvocationsAdaptive: values.map(([minute, requests, errors, cpu = 100], index) => ({
+    sum: { requests, errors, subrequests: 0 }, ...(interval === null ? {} : { avg: { sampleInterval: typeof interval === "number" ? interval : interval(index) } }), quantiles: { cpuTimeP50: 1, cpuTimeP99: cpu }, dimensions: { datetime: iso(START - 3_600_000 + minute * 60_000), status: errors ? "scriptThrewException" : "success" },
   })) }] } }, errors: null,
 });
 const every = Array.from({ length: 12 }, (_, i) => [i * 5, 100, 0] as const);
@@ -75,6 +75,30 @@ test("health stays unknown without an endpoint and without sampling data, and sh
   assert.equal(data(await call("cf_health", ask)).state, "unknown");
   assert.equal(reason(await call("cf_health", { ...ask, checkId: "other-check" })), "resource_not_assigned");
   assert.equal(transport.requests.length, 1);
+});
+
+test("with a sample interval, health says healthy only if the counted rows prove it", { skip }, async () => {
+  const probe = async () => ({ checkId: "ready", observedAt: START, status: 200, ready: true, version: null });
+  const ask = { ref: "ref-a", checkId: "ready", window };
+  const state = async (reply: Json): Promise<[string, string[]]> => { const d = data(await (await setup(() => reply, { probe })).call("cf_health", ask)); return [d.state, d.reasons]; };
+  const many = every.map(([minute]) => [minute, 100_000, 0] as const);
+  assert.deepEqual(await state(rows(every, 1)), ["healthy", []]);
+  assert.deepEqual(await state(rows(many, 10)), ["healthy", []]);
+  assert.deepEqual(await state(rows(every, 10)), ["unknown", ["availability_sample_cannot_confirm_target"]]);
+  assert.equal((await state(rows(every.map(([minute]) => [minute, 100, 5] as const), 1)))[0], "degraded");
+  assert.equal((await state(rows(every.slice(0, 6), 1)))[0], "unknown");
+  // 1200 exact requests do not vouch for 120000 requests that were estimated from 12 rows.
+  const mixed = [...every, ...every.map(([minute]) => [minute + 1, 10_000, 0] as const)];
+  assert.equal((await state(rows(mixed, (index) => (index < 12 ? 1 : 10_000))))[0], "unknown");
+  assert.equal((await state(rows(mixed, (index) => (index < 12 ? 1 : 10))))[0], "healthy");
+});
+
+test("counts say whether they are exact, and an impossible interval is refused", { skip }, async () => {
+  const ask = { refs: ["ref-a"], metric: "requests", window, bucketSeconds: 300, page };
+  const exact = await (await setup(() => rows(every, 1))).call("cf_metrics", ask), sampled = await (await setup(() => rows(every, 4))).call("cf_metrics", ask);
+  assert.deepEqual([exact.status, data(exact).samples[0].sampled], ["ok", false]);
+  assert.deepEqual([sampled.status, data(sampled).samples[0].sampled], ["ok", true]);
+  for (const bad of [0, 0.5, -1]) assert.equal(reason(await (await setup(() => rows(every, bad))).call("cf_metrics", ask)), "provider_schema_changed");
 });
 
 test("events keep fixed words only", { skip }, async () => {

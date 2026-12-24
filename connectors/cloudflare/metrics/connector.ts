@@ -1,5 +1,5 @@
 /**
- * Tool handlers of this session for the connector contract of session A (pull request 91, head fee030e).
+ * Tool handlers of this session for the connector contract of session A (pull request 91, head 74956ef).
  *
  * All imports from the contract are types, so this file runs without that package, but it type-checks only next to it.
  * The host passes `fail`, which makes the contract's own error class. Handlers read only through `scope.gateway`.
@@ -26,7 +26,7 @@ export interface ConnectorParts {
 
 type Sample = ToolData<"cf_metrics">["samples"][number];
 type Event = ToolData<"cf_events">["events"][number];
-interface Counted { readonly at: number; readonly values: Readonly<Record<string, number>>; readonly status: string | null }
+interface Counted { readonly at: number; readonly values: Readonly<Record<string, number>>; readonly status: string | null; readonly interval: number | null }
 
 const FIVE = 5 * MINUTE;
 const codeOf = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^[^a-z]+|_+$/g, "").slice(0, 64) || "other";
@@ -62,14 +62,16 @@ export function createHandlers({ fail, checks, probe, draft }: ConnectorParts): 
     const { value, gaps } = await scope.gateway.read("graphql.workers.invocations", { target, body });
     const rows = list(value).map((raw): Counted => {
       const row = object(raw), sum = object(row["sum"]), dimensions = object(row["dimensions"]), quantiles = object(row["quantiles"]);
+      const interval = object(row["avg"] ?? {})["sampleInterval"] ?? null;
+      if (interval !== null && (typeof interval !== "number" || !Number.isFinite(interval) || interval < 1)) throw changed();
       const at = time(dimensions["datetime"]), { status } = dimensions, p99 = quantiles["cpuTimeP99"];
       if (at < window.from || at >= window.to || typeof status !== "string" || typeof p99 !== "number" || !Number.isFinite(p99) || p99 < 0) throw changed();
-      return { at, status, values: { requests: whole(sum["requests"]), errors: whole(sum["errors"]), cpu: p99 } };
+      return { at, status, interval, values: { requests: whole(sum["requests"]), errors: whole(sum["errors"]), cpu: p99 } };
     });
     return { rows, gaps };
   }
 
-  /** The query of the contract reports no sample interval, so a count can be an estimate and says so. */
+  /** Without a sample interval nobody can tell a count from an estimate. The result says so. */
   const UNKNOWN_SAMPLING = "sampling_unknown";
 
   function bucketed(ref: string, rows: readonly Counted[], key: string, unit: string, window: Window, size: number, whole_: boolean): { samples: Sample[]; gaps: string[] } {
@@ -78,7 +80,7 @@ export function createHandlers({ fail, checks, probe, draft }: ConnectorParts): 
       const from = window.from + Math.floor((row.at - window.from) / size) * size;
       groups.set(from, [...(groups.get(from) ?? []), row]);
     }
-    const samples: Sample[] = [], gaps: string[] = rows.length ? [UNKNOWN_SAMPLING] : [];
+    const samples: Sample[] = [], gaps: string[] = rows.some((row) => row.interval === null) ? [UNKNOWN_SAMPLING] : [];
     for (let from = window.from; from < window.to; from += size) {
       const found = groups.get(from);
       // An absent bucket can mean no traffic or no data. It gets no sample, and never a zero.
@@ -86,7 +88,7 @@ export function createHandlers({ fail, checks, probe, draft }: ConnectorParts): 
       // Percentiles of several rows have no common percentile.
       if (key === "cpu" && found.length > 1) { gaps.push("percentile_not_mergeable"); continue; }
       const value = found.reduce((sum, row) => sum + (row.values[key] ?? 0), 0);
-      samples.push({ ref, at: stamp(from), value: key === "cpu" ? String(Math.round(value)) : String(value), unit, sampled: true, coverage: whole_ && from + size <= window.to ? "full" : "partial" });
+      samples.push({ ref, at: stamp(from), value: key === "cpu" ? String(Math.round(value)) : String(value), unit, sampled: found.some((row) => row.interval !== 1), coverage: whole_ && from + size <= window.to ? "full" : "partial" });
     }
     return { samples, gaps };
   }
@@ -117,7 +119,7 @@ export function createHandlers({ fail, checks, probe, draft }: ConnectorParts): 
     }
     if (metric === "security") {
       const { value, gaps } = await scope.gateway.read("graphql.zones.firewall_events", { target, body });
-      const rows = list(value).map((raw): Counted => ({ at: time(object(raw)["datetime"]), status: null, values: { events: 1 } }));
+      const rows = list(value).map((raw): Counted => ({ at: time(object(raw)["datetime"]), status: null, interval: null, values: { events: 1 } }));
       if (rows.some((row) => row.at < window.from || row.at >= window.to)) throw changed();
       const made = bucketed(ref, rows, "events", "events", window, size, gaps.length === 0);
       return { samples: made.samples, gaps: [...gaps, ...made.gaps] };
@@ -142,15 +144,25 @@ export function createHandlers({ fail, checks, probe, draft }: ConnectorParts): 
   };
 
   function series(ref: string, rows: readonly Counted[], metric: "requests" | "errors", window: Window, now: number, partial: boolean): Series {
-    const sums = new Map<string, Point>();
+    const groups = new Map<string, Counted[]>();
     for (const row of rows) {
-      const from = window.from + Math.floor((row.at - window.from) / FIVE) * FIVE, key = `${from}/${row.status}`;
-      sums.set(key, { from, to: from + FIVE, group: row.status, value: (sums.get(key)?.value ?? 0) + (row.values[metric] ?? 0), sampleInterval: null });
+      const key = `${window.from + Math.floor((row.at - window.from) / FIVE) * FIVE}/${row.status}`;
+      groups.set(key, [...(groups.get(key) ?? []), row]);
     }
-    const points = [...sums.values()].sort((a, b) => a.from - b.from || byText(a.group ?? "", b.group ?? ""));
+    const points = [...groups.values()].map((group): Point => {
+      const [first] = group as [Counted, ...Counted[]], from = window.from + Math.floor((first.at - window.from) / FIVE) * FIVE;
+      const value = group.reduce((sum, row) => sum + (row.values[metric] ?? 0), 0);
+      const known = group.flatMap((row) => (row.interval === null ? [] : [row.interval]));
+      // Weighted by value, so that `effectiveCount` of the joined points equals that of the rows.
+      const weighted = group.reduce((sum, row) => sum + (row.values[metric] ?? 0) * (row.interval ?? 1), 0);
+      const joint = value > 0 ? weighted / value : Math.max(1, ...known);
+      return { from, to: from + FIVE, group: first.status, value, sampleInterval: known.length < group.length ? null : joint };
+    }).sort((x, y) => x.from - y.from || byText(x.group ?? "", y.group ?? ""));
+    const intervals = points.map((point) => point.sampleInterval);
+    const sampling = !points.length || intervals.includes(null) ? "unknown" : intervals.every((each) => each === 1) ? "exact" : "sampled";
     const buckets = (window.to - window.from) / FIVE, seen = new Set(points.map((p) => p.from)).size;
     return {
-      ref, metric, statistic: "total", unit: "count", window, bucketMs: FIVE, points, gaps: [], coverageBps: Math.floor((seen * 10_000) / buckets), sampling: "unknown",
+      ref, metric, statistic: "total", unit: "count", window, bucketMs: FIVE, points, gaps: [], coverageBps: Math.floor((seen * 10_000) / buckets), sampling,
       state: seen === 0 ? "unavailable" : seen < buckets || partial ? "partial" : "complete", reason: seen === 0 ? "not_reported" : null,
       observedAt: now, newest: points.at(-1)?.to ?? null, source: null,
     };

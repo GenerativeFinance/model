@@ -282,12 +282,22 @@ export function slice(series: Series, window: Window): Series {
   };
 }
 
+/**
+ * How many equally weighted rows would say as much as these (Kish). With one interval it is value / interval. A few rows
+ * that stand for most of the traffic pull it down, so many exact rows cannot vouch for them.
+ */
+export function effectiveCount(items: readonly { readonly value: number; readonly interval: number }[]): number {
+  const value = items.reduce((sum, item) => sum + item.value, 0);
+  const squares = items.reduce((sum, item) => sum + item.value * item.interval, 0);
+  return squares > 0 ? (value * value) / squares : 0;
+}
+
 export interface Total {
   /** Sum over what was reported. Null when nothing was. */
   readonly value: number | null;
   readonly missingBuckets: number;
   readonly estimate: boolean;
-  /** Rows that were actually counted, from the provider's sample interval. Null when that is unknown. */
+  /** Effective number of counted rows, from the provider's sample intervals. Null when one is unknown. */
   readonly counted: number | null;
 }
 
@@ -302,7 +312,7 @@ export function total(series: Series, keep: (group: string | null) => boolean = 
     missingBuckets: series.state === "unavailable" ? buckets : buckets - known,
     estimate: series.sampling !== "exact",
     counted: kept.some((p) => p.sampleInterval === null) ? null
-      : Math.floor(kept.reduce((sum, p) => sum + must(p.value, "value") / must(p.sampleInterval, "interval"), 0)),
+      : Math.floor(effectiveCount(kept.map((p) => ({ value: must(p.value, "value"), interval: must(p.sampleInterval, "interval") })))),
   };
 }
 

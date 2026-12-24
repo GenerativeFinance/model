@@ -1,5 +1,6 @@
 import { DAY, HOUR, MINUTE, byText, digest } from "../metrics/basics.ts";
 import { shareInterval, type Check } from "../metrics/health.ts";
+import { effectiveCount } from "../metrics/query.ts";
 import type { ServiceFacts, Snapshot } from "./observe.ts";
 
 export type SymptomKind =
@@ -29,17 +30,18 @@ export function onsetOf(facts: ServiceFacts): number | null {
   const { requests, errors, spec } = facts;
   if (!requests || !errors || spec.kind !== "worker") return null;
   const allowed = 10_000 - spec.policy.availability.targetBps;
-  const asked = new Map<number, number>(), counted = new Map<number, number>(), failed = new Map<number, number>();
+  const asked = new Map<number, number>(), rows = new Map<number, { value: number; interval: number }[]>(), failed = new Map<number, number>();
   for (const p of requests.points) {
     asked.set(p.from, (asked.get(p.from) ?? 0) + (p.value ?? 0));
-    counted.set(p.from, (counted.get(p.from) ?? 0) + (p.value ?? 0) / (p.sampleInterval ?? 1));
+    rows.set(p.from, [...(rows.get(p.from) ?? []), { value: p.value ?? 0, interval: p.sampleInterval ?? 1 }]);
   }
   for (const p of errors.points) failed.set(p.from, (failed.get(p.from) ?? 0) + (p.value ?? 0));
   let onset: number | null = null, hole = 0;
   for (let at = requests.window.to - requests.bucketMs; at >= requests.window.from; at -= requests.bucketMs) {
     const all = asked.get(at) ?? 0;
     const share = all === 0 ? 0 : (failed.get(at) ?? 0) / all;
-    const bad = all > 0 && shareInterval(share * (counted.get(at) ?? 0), counted.get(at) ?? 0).low > allowed;
+    const counted = effectiveCount(rows.get(at) ?? []);
+    const bad = all > 0 && shareInterval(share * counted, counted).low > allowed;
     if (bad) { onset = at; hole = 0; } else if ((hole += 1) > LONGEST_HOLE) { if (onset !== null || hole > 6) break; }
   }
   return onset;

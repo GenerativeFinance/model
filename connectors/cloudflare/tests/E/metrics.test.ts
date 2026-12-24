@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DAY, HOUR, MINUTE, SignalError, digest, instant } from "../../metrics/basics.ts";
 import { plan, request, type SignalRequest } from "../../metrics/plan.ts";
-import { peak, query, slice, total, unsupported, type CallBudget, type SignalResponse } from "../../metrics/query.ts";
+import { effectiveCount, peak, query, slice, total, unsupported, type CallBudget, type SignalResponse } from "../../metrics/query.ts";
 import { deploymentReading, queueReading, releaseStatus } from "../../metrics/readings.ts";
 import { TEMPLATES, template, type TemplateId } from "../../metrics/templates.ts";
 import { NOW, SETTINGS, World, scope } from "./world.ts";
@@ -82,6 +82,13 @@ test("an estimate is marked and keeps the number of rows that were counted", asy
   const silent = (await ask(port(() => wrap(six.map((at) => row(at, 1_000, 10, null)))))).series[0]!;
   assert.equal(silent.sampling, "unknown");
   assert.equal(total(silent).counted, null);
+});
+
+test("a few rows that stand for much traffic limit what a sample can prove", () => {
+  assert.equal(effectiveCount([{ value: 1_000, interval: 10 }, { value: 500, interval: 10 }]), 150);
+  assert.equal(effectiveCount([{ value: 0, interval: 5 }]), 0);
+  const mixed = effectiveCount([{ value: 1_200, interval: 1 }, { value: 120_000, interval: 10_000 }]);
+  assert.ok(mixed > 12 && mixed < 13);
 });
 
 test("percentiles are never added", async () => {
