@@ -95,6 +95,12 @@ To repeat the check of session 2's answers, build its index in a checkout of `cl
 uv run python eval/inspections/recheck_answers.py /path/to/that/checkout
 ```
 
+To check the labels of its synthetic regressions in the same checkout:
+
+```bash
+PYTHONPATH=/path/to/that/checkout/src:/path/to/that/checkout/tests uv run python eval/inspections/adjudicate_regressions.py
+```
+
 ## Evaluate a candidate
 
 1. Freeze the plan digest, prompt, tools, retrieval index and budgets. `receipts.check_identity` turns them into one
