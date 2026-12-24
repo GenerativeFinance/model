@@ -45,7 +45,7 @@ class SourceRevision(Contract):
     system: Literal["drive", "git", "web", "register", "fixture"]
     alias: ShortText
     revision: Identifier
-    content_sha256: Digest
+    content_sha256: Digest | None = Field(description="Null until storage is granted and the bytes are read.")
     observed_at: Timestamp
     fresh_until: Timestamp
     registered_by: Identifier

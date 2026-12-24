@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 from gefi_model.canonical import digest
@@ -70,6 +72,14 @@ class AdmissionPolicy:
             members = {identifier(actor, "policy_invalid").casefold() for actor in self.members(role)}
             require(len(members) == len(self.members(role)) and seen.isdisjoint(members), "roles_overlap")
             seen |= members
+
+    @classmethod
+    def load(cls, path: Path) -> AdmissionPolicy:
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            return cls(**{**raw, **{role: frozenset(raw[role]) for role in ROLES}})
+        except (OSError, KeyError, TypeError, ValueError):
+            raise Refused("policy_invalid") from None
 
     def members(self, role: Role) -> frozenset[str]:
         found: frozenset[str] = getattr(self, role)

@@ -1,0 +1,121 @@
+# Drive import
+
+Issue [#8](https://github.com/GenerativeFinance/model/issues/8). Code: `src/gefi_model/adapters/drive`. Rules for what
+may be used after import: [data-policy.md](data-policy.md).
+
+The importer copies approved research files into a private local index and answers searches with an exact citation. It
+only reads: the client has no method that could change a file, a folder or a permission.
+
+## What has and has not been run
+
+| Check | State |
+|---|---|
+| Synthetic Drive: scope, rights, refresh, interruption, withdrawal, hostile files | Tested in CI |
+| Live client: request shape, errors, paging, redirects | Tested in CI against recorded shapes only |
+| PDF parsing | Tested locally with `pypdf` 6. Skipped in CI until `pypdf` is an optional dependency |
+| Import from the live GeFi folder | `not_run`. No Drive API credential with `drive.readonly` is available |
+
+Everything imported from a fixture reports `integration: mock`. It cannot satisfy a live gate.
+
+## Try it
+
+State must be outside any Git worktree, and the command refuses a location inside one.
+
+```bash
+export GEFI_MODEL_STATE_DIR="$HOME/.local/state/gefi-model"
+```
+
+Create `knowledge/policy.json`, `knowledge/guard.json` and `knowledge/scopes/notes.json` below that directory.
+`tests/drive/test_cli.py` writes a working set. The evaluation custodian makes the guard file with
+`HoldoutGuard.seal(...).dump()`. It holds a key, so treat it as private.
+
+```bash
+uv run gefi-model drive-sync --source notes --fixture tests/drive/fixture --dry-run
+```
+
+A dry run reads metadata only and records nothing. Next, import once so that the revisions are known. Every file is
+refused at this point, because no right has been granted. A rights officer then records decisions:
+
+```bash
+uv run gefi-model drive-rights rights.json
+```
+
+```bash
+uv run gefi-model drive-sync --source notes --fixture tests/drive/fixture
+```
+
+The output leaves out titles, file IDs and digests. `--private` shows them. For the live service, replace `--fixture`
+with `--live` and give a short-lived `drive.readonly` access token on standard input. The token is not stored or logged.
+
+## Scope
+
+A scope file names one root and every folder that may be opened.
+
+```json
+{"alias": "notes", "root": "<folder id>", "folders": {"<folder id>": "all"}, "files": [], "excluded": []}
+```
+
+- `all` accepts the files directly in a folder. `listed` accepts only those in `files`.
+- A folder that is not in the list is reported by name and never opened.
+- Shortcuts are never followed. The manifest says whether the target was already in scope.
+- `excluded` comes from the evaluation custodian and wins over everything else.
+
+## One import
+
+1. **Discover.** List the allowed folders and record each file's metadata.
+2. **Check rights.** Storage and indexing must both be granted for this exact revision. If not, no bytes are read.
+3. **Read and parse.** Compare size and digest with the metadata, parse in a separate process, and refuse the whole file
+   if it overlaps protected evaluation content. Finished files are staged, so a retry does not read them again.
+4. **Check again.** Ask for the metadata of every accepted file. Anything that changed is left out.
+5. **Publish.** Replace the previous generation in one transaction. An interruption before this point changes nothing.
+
+A repeat with the same result keeps the same generation and manifest. Two imports at once cannot overwrite each other:
+the second one to finish gets `concurrent_import`.
+
+## Locations and formats
+
+| Format | Read as | Location in a citation |
+|---|---|---|
+| Google Docs, Markdown | Markdown | heading anchor and line range |
+| Google Sheets, XLSX | saved cell values | sheet and cell range |
+| CSV | text | cell range |
+| DOCX | text | heading and paragraph number |
+| PDF | text layer | page |
+
+Formulas are never evaluated or copied, only their saved results. Dates in XLSX appear as serial numbers. Scanned PDF
+pages have no text and give nothing.
+
+## Refresh and withdrawal
+
+A file leaves the index at the next import when it is deleted, moved out of scope, put in the bin, no longer
+downloadable, or no longer granted. Claims that cite a file that cannot be read are stale from that moment.
+
+Search does not wait for the next import. Each hit is checked against current rights, revocations and freshness. If
+Drive cannot be reached, the last import keeps answering until it is older than `fresh_hours`, and then stops.
+
+Callers that cache an answer must register it with `ResearchStore.register_derivative`, using the hit's `source_node` as
+parent. The cache is then invalid as soon as the source is.
+
+## Hostile files
+
+- Archives are limited in size and entry count before anything is expanded. Macros, DTDs, external sheets and duplicate
+  entries are refused.
+- The parser runs with no environment variables, limited CPU time and memory, and hooks that refuse network access, new
+  processes and file writes. **This is a guard, not a sandbox.** It runs as the same user, and native code could get
+  around the hooks. Use it only for files from approved folders until the isolated runner of issue #5 is available.
+- Text that looks like an instruction to a model, and hidden text, is held back until a reviewer clears that exact text.
+  The patterns will miss some. The real protection is that document text is only ever returned as cited data, and no code
+  here acts on it.
+
+## Limits
+
+- The databases are not encrypted by this code. Their directory is `0700` and files are `0600`; put them on an encrypted
+  disk. Issue #8 asks for encrypted storage, so this is open.
+- After a right is withdrawn, text stops being served at once, but its bytes stay on disk until the next import.
+- Files with the same title or content are reported as conflicts and never merged.
+- Images, comments, suggested edits and tracked changes are not imported.
+
+## Undo
+
+Delete the state directory's `drive.db` to remove all imported text. `research.db` holds decisions and the audit trail,
+so keep it. To withdraw one source, call `ResearchStore.revoke` with `source:<file id>`.

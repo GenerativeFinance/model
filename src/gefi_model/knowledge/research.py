@@ -32,7 +32,7 @@ CREATE TABLE sources (
   state TEXT NOT NULL CHECK (state IN ('active', 'revoked'))
 ) STRICT;
 CREATE TABLE revisions (
-  source_id TEXT NOT NULL REFERENCES sources, revision TEXT NOT NULL, content_sha256 TEXT NOT NULL,
+  source_id TEXT NOT NULL REFERENCES sources, revision TEXT NOT NULL, content_sha256 TEXT,
   observed_at TEXT NOT NULL, fresh_until TEXT NOT NULL, registered_by TEXT NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('active', 'revoked')), PRIMARY KEY (source_id, revision)
 ) STRICT;
@@ -95,7 +95,11 @@ class ResearchStore(Store):
     # Sources and rights
 
     def register_source(self, source: SourceRevision) -> bool:
-        """Make one exact revision current; False if it already was. Claims on an earlier revision stop being usable."""
+        """Make one exact revision current; False if nothing changed. Claims on an earlier revision stop being usable.
+
+        A revision may be registered without a digest, so that rights can be decided before any bytes are read. The
+        digest is then filled in once.
+        """
         self.policy.check("producers", source.registered_by)
         require(source.observed_at <= self.now, "observed_in_future")
         key = (source.source_id, source.revision)
@@ -104,9 +108,17 @@ class ResearchStore(Store):
             known = self.row("SELECT * FROM revisions WHERE source_id = ? AND revision = ?", *key)
             require(known_source is None or known_source["state"] == "active", "source_revoked")
             if known:
-                require(known["content_sha256"] == source.content_sha256, "revision_content_conflict")
                 require(known_source["current_revision"] == key[1], "revision_not_current")
-                return False
+                if source.content_sha256 in (None, known["content_sha256"]):
+                    return False
+                require(known["content_sha256"] is None, "revision_content_conflict")
+                self.db.execute(
+                    "UPDATE revisions SET content_sha256 = ? WHERE source_id = ? AND revision = ?",
+                    (source.content_sha256, *key),
+                )
+                detail = {"content_sha256": source.content_sha256}
+                self._audit(source.registered_by, "source_content_recorded", "@".join(key), detail)
+                return True
             if known_source is None:
                 self.db.execute(
                     "INSERT INTO sources VALUES (?, ?, ?, ?, 'active')", (key[0], source.system, source.alias, key[1])
@@ -136,6 +148,18 @@ class ResearchStore(Store):
             ).rowcount
             require(changed, "revision_unknown")
             self._audit(actor, "source_confirmed", f"{source_id}@{revision}", {"fresh_until": fresh_until})
+
+    def mark_unavailable(self, source_id: str, *, actor: str) -> None:
+        """The source cannot be read any more. Its revisions are stale until someone confirms one again."""
+        self.policy.check("producers", actor)
+        with self.transaction():
+            now = self.now
+            changed = self.db.execute(
+                "UPDATE revisions SET fresh_until = ? WHERE source_id = ? AND fresh_until > ?", (now, source_id, now)
+            ).rowcount
+            if changed:
+                self._bump()
+                self._audit(actor, "source_unavailable", source_id)
 
     def decide_right(self, decision: RightsDecision) -> str:
         """Record or change one right. Earlier decisions stay in the audit trail."""

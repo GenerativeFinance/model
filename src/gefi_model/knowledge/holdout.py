@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
 from gefi_model.knowledge.policy import Refused, identifier, require
 from gefi_model.knowledge.storage import Store
@@ -65,6 +67,22 @@ class HoldoutGuard:
         known = families or {}
         items = (Protected(identifier(ref), shingles(text, key), known.get(ref)) for ref, text in texts.items())
         return cls(key, items, digests=digests)
+
+    def dump(self) -> str:
+        """The guard as private JSON. It holds the key, so it must never be committed."""
+        items = [{"ref": i.ref, "shingles": sorted(i.shingles), "family": i.family} for i in self._items]
+        return json.dumps({"key": self._key.hex(), "items": items, "digests": sorted(self._digests)})
+
+    @classmethod
+    def load(cls, path: Path) -> HoldoutGuard:
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            items = [Protected(i["ref"], frozenset(i["shingles"]), i["family"]) for i in raw["items"]]
+            return cls(bytes.fromhex(raw["key"]), items, digests=raw["digests"])
+        except OSError:
+            raise Refused("holdout_guard_unavailable") from None
+        except (KeyError, TypeError, ValueError):
+            raise Refused("holdout_guard_invalid") from None
 
     def overlaps(self, text: str) -> bool:
         """Whether the text covers at least half of the smaller side's windows with any protected item."""

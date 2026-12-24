@@ -11,10 +11,18 @@
       "type": "string"
     },
     "content_sha256": {
-      "description": "SHA-256, lower-case hex.",
-      "pattern": "^[0-9a-f]{64}$(?!\\n)",
-      "title": "Content Sha256",
-      "type": "string"
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null until storage is granted and the bytes are read.",
+      "title": "Content Sha256"
     },
     "contract": {
       "const": "gefi.model.source-revision.v1",
