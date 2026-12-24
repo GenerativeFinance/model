@@ -52,14 +52,15 @@ A job that was recovered stays `failed`, as in GeFi's release module. `TRANSITIO
 
 ### Differences from the other sessions that need a decision
 
-1. **Approval.** Session B's gate and Session A's `ApprovalSubject` cover one resource per call. A release plan here covers
-   several resources under one approval, so that nobody can approve half a release. Either B accepts a plan digest with
-   several resources, or a release is split into several approvals.
+1. **Approval.** Session B's plan document names one resource. A release plan here covers several under one approval, so
+   that nobody can approve half a release. Session A's contract binds an approval to the plan digest and allows both, but
+   `cf_deploy` names a single `bundleDigest`. Either B accepts a plan with several resources, or a release is split.
 2. **State digests.** A plan names the digest from `stateDigest`. B and C must use the same fields: identity, manager,
    project, environment, region and state.
 3. **Names.** B says `d1`, `r2` and `kv`. This part says `d1_database`, `r2_bucket` and `kv_namespace`.
-4. **Handlers.** Session A expects `ToolHandlers` for `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`, `cf_rollback` and
-   `cf_job`. They are not written, because they need the reviewed contracts of model PR 91 and a decision on point 1.
+4. **Handlers.** Session A expects a `PlanPort` and `ToolHandlers` for `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`,
+   `cf_rollback` and `cf_job`. They are not written. They need the contracts of model PR 91, which still change, and a
+   decision on point 1. Each change will have to pass the `stateDigest` that was just read as `observedDigest`.
 5. **Missing rows in the register of issue 60.** There is no row for a first Worker deployment, for a deployment with a
    Durable Object lifecycle change, or for changing or removing a queue consumer or a custom domain. These are refused.
 
