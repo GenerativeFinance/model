@@ -1,0 +1,8 @@
+{
+  "id": "seller-ledger",
+  "defect_class": "duplicate_settlement",
+  "layer": "persistence",
+  "path": "ledger.ts",
+  "anchor": "ledger.balances.set(event.sellerId",
+  "summary": "A redelivered settlement event is credited to the seller balance again because the recorded event IDs are never consulted."
+}

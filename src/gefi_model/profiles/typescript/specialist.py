@@ -30,7 +30,7 @@ from gefi_model.profiles.typescript.rules import RULES, Context, Hit, run_rules
 from gefi_model.profiles.typescript.source import SourceFile
 
 PROFILE = "typescript-specialist"
-PROFILE_VERSION = 1
+PROFILE_VERSION = 2
 
 TOOLS = {
     "typecheck": "tsc --noEmit",

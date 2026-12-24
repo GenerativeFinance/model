@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from gefi_model.profiles.typescript.finding import DefectClass, Layer
@@ -41,7 +41,7 @@ class Hit:
 
 _TENANT = r"\b(?:organi[sz]ation|tenant|org|workspace)(?:Id|ID|_id)\b"
 _IDENTITY = r"\b(?:principal|actor|session|viewer|caller|member|user|me|identity|claims)\b"
-_ROLE = r"(?:\brole\b|\broles\b|\bpermissions?\b)"
+_ROLE = r"(?:\b(?:\w*R|r)oles?\b|\b(?:\w*P|p)ermissions?\b)"
 _GUARD = re.compile(
     r"\b(?:require|assert|authori[sz]e|ensure|check|can|may|must|has|is|allow|allowed|permit|demand|guard|verify)"
     r"[A-Za-z]*(?:Role|Roles|Admin|Owner|Permission|Permissions|Permitted|Access|Allowed|Billing|Grant|Manager|Manage)?"
@@ -78,9 +78,16 @@ def _checks_role(unit: Unit, files: tuple[SourceFile, ...]) -> bool:
     return any(re.search(_ROLE, helper.bare) and "throw" in helper.bare for helper in helpers)
 
 
+def _is_page(file: SourceFile) -> bool:
+    """A file with no routes that builds something to look at."""
+    return not file.routes and bool(
+        re.search(r"\b(?:href|label|text|heading|disabled|className|title)\s*[:=]", file.bare)
+    )
+
+
 def _server_units(files: tuple[SourceFile, ...]) -> Iterator[Unit]:
     """Route handlers, and functions that receive a caller's identity."""
-    for file in files:
+    for file in (f for f in files if not _is_page(f)):
         yield from file.routes
         for function in file.functions:
             inside_route = any(r.start <= function.start < r.end for r in file.routes)
@@ -104,7 +111,7 @@ def cross_tenant_access(files: tuple[SourceFile, ...], context: Context) -> Iter
             for match in _spans(opening, unit.bare):
                 start, end = _call_span(unit, match)
                 call = unit.bare[start:end]
-                if not re.search(by_id, call) or re.search(_TENANT, call):
+                if not re.search(by_id, call) or re.search(_TENANT + r"|\bscoped\w*\s*\(", call):
                     continue
                 line_start = unit.bare.rfind("\n", 0, start) + 1
                 receiver = unit.code[line_start:start]
@@ -152,12 +159,11 @@ def _owner_checked(unit: Unit, line_start: int, end: int) -> bool:
 def client_controlled_tenant(files: tuple[SourceFile, ...], context: Context) -> Iterator[Hit]:
     name = r"(?:organi[sz]ation|tenant|org|workspace)(?:Id|ID|_id)?"
     direct = rf"\.req\.(?:query|header|param)\s*\(\s*[\"'](?:x-)?{name.replace('_id', '[_-]id')}[\"']"
-    for unit in _server_units(files):
+    helpers = [f for file in files for f in file.functions if re.search(direct, f.code) and not _is_page(file)]
+    for unit in (*_server_units(files), *helpers):
         if re.search(r"role\s*===\s*[\"'](?:service|worker|system)[\"']", unit.code):
             continue  # A trusted caller may name the organization it acts for.
-        body = re.findall(
-            r"\b(?:const|let)\s+(\w+)\s*=\s*(?:\w+\.parse\s*\(\s*)?\(?\s*await\s+\w+\.req\.json", unit.code
-        )
+        body = re.findall(r"\b(?:const|let)\s+(\w+)\s*=\s*(?:[\w.]+\s*\(\s*)?\(?\s*await\s+\w+\.req\.json", unit.code)
         patterns = [
             direct,
             rf"\{{[^}}=]*\b{name}\b[^}}=]*\}}\s*=\s*(?:\w+\.parse\s*\(\s*)?\(?\s*await\s+\w+\.req\.json",
@@ -166,7 +172,9 @@ def client_controlled_tenant(files: tuple[SourceFile, ...], context: Context) ->
         for pattern in patterns:
             for match in re.finditer(pattern, unit.code, re.IGNORECASE):
                 around = unit.code[max(0, match.start() - 80) : match.end() + 80]
-                compared = re.search(rf"[!=]==\s*{_IDENTITY}|{_IDENTITY}\.\w+\s*[!=]==", around)
+                compared = re.search(
+                    rf"[!=]==\s*(?:{_IDENTITY}|\w+\.organi[sz]ationId\b)|{_IDENTITY}\.\w+\s*[!=]==", around
+                )
                 if not compared:
                     yield Hit(
                         DefectClass.CLIENT_CONTROLLED_TENANT, unit.file, unit.start + match.start(),
@@ -182,12 +190,22 @@ def _changes_state(unit: Unit) -> bool:
     )
 
 
+def _handler(route: Unit) -> Unit:
+    """The function a route names, as in `app.post("/x", refund(books))`, or the route itself."""
+    named = re.search(r",\s*(\w+)\s*(?:\([^()]*\)\s*)?\)$", route.bare)
+    if named is None or "=>" in route.bare:
+        return route
+    function = next((f for f in route.file.functions if f.name == named[1]), None)
+    return replace(function, method=route.method, route=route.route) if function else route
+
+
 def _unguarded(files: tuple[SourceFile, ...], context: Context) -> Iterator[Unit]:
     if context.central_authorization:
         return
     for file in files:
-        for unit in file.routes:
-            if unit.method != "GET" and _changes_state(unit) and not _checks_role(unit, files):
+        for route in file.routes:
+            unit = _handler(route)
+            if route.method != "GET" and _changes_state(unit) and not _checks_role(unit, files):
                 yield unit
 
 
@@ -196,10 +214,14 @@ def _ui_gates(files: tuple[SourceFile, ...]) -> Iterator[tuple[SourceFile, int, 
     for file in files:
         if file.routes or not re.search(_ROLE, file.bare):
             continue
-        gate = re.search(r"\b(?:disabled|hidden|visible|enabled|show\w*|can\w+|allowed)\b\s*[:=]", file.bare)
+        gate = re.search(
+            rf"\b(?:disabled|hidden|visible|enabled|show\w*|can\w+|allowed)\b\s*[:=]"
+            rf"|\b(?:const\s+\w+\s*=|if\s*\()[^;\n]*{_ROLE}\s*[!=]==",
+            file.bare,
+        )
         if gate is None:
             continue
-        for path in re.finditer(r"[\"'`](/(?:v1|api|internal)/[^\"'`]*)[\"'`]", file.code):
+        for path in re.finditer(r"[\"'`](/[a-z][^\"'`\s]*/[^\"'`\s]*)[\"'`]", file.code):
             yield file, gate.start(), gate.end(), re.sub(r"\$\{[^}]*\}", ":x", path[1]).split("?")[0]
 
 
@@ -225,6 +247,10 @@ def stale_permission(files: tuple[SourceFile, ...], context: Context) -> Iterato
         r"\b(?:session|token|claims|jwt|cookie|cached\w*|\w*[cC]ache\w*)\b"
         r"(?:\??\.\w+)*\??\.(?:role|roles|permissions?)\b"
     )
+    for file in files:
+        # A role kept in a map outlives the membership it was read from.
+        for kept in re.finditer(rf"\b\w+\.set\s*\(\s*\w+\s*,[^()\n]*{_ROLE}[^()\n]*\)", file.bare):
+            yield Hit(DefectClass.STALE_PERMISSION, file, kept.start(), kept.end(), "medium", "role cache")
     for unit in _server_units(files):
         if re.search(r"\bmembers?(?:hips?)?\b\s*[.(]|\bcurrent(?:Principal|Member|Role)\w*\s*\(", unit.bare):
             continue
@@ -287,10 +313,21 @@ def duplicate_settlement(files: tuple[SourceFile, ...], context: Context) -> Ite
         r"|\b\w+\.(?:balance|settled|credited|total|paid)\w*\s*\+="
     )
     guard = (
-        r"\.(?:some|find|has|get|findFirst|exists|includes)\s*\(|\bonConflict\w*"
+        r"\.(?:some|find|has|findFirst|exists|includes)\s*\(|\bonConflict\w*"
         r"|\b(?:seen|processed|already|duplicate|claim)\w*"
     )
+    unused = r"(?:^|[;{}])\s*await\s+[\w.]+\.(?:insertOrIgnore|insertIfAbsent|putIfAbsent|claim\w*)\s*\("
+    effect = r"\.(?:increment|credit|debit|transfer|payOut|release)\w*\s*\("
     for unit in _innermost(files):
+        # The statement that detects a duplicate runs, but nobody looks at its answer.
+        dropped = re.search(unused, unit.bare)
+        if dropped and re.search(effect, unit.bare[dropped.end() :]) and not _nested_in(unit, dropped.end()):
+            first = unit.bare.index("await", dropped.start())
+            yield Hit(
+                DefectClass.DUPLICATE_SETTLEMENT, unit.file, unit.start + first, unit.start + dropped.end(),
+                "medium", unit.name,
+            )  # fmt: skip
+            continue
         event = re.search(r"\b(?:event|webhook|notification|delivery|message|payload|receipt)\w*\b", unit.bare)
         named = re.search(r"settle|webhook|payout|reconcile|deliver", unit.name, re.IGNORECASE)
         if not event and not named:
@@ -365,21 +402,21 @@ def incomplete_entitlement_check(files: tuple[SourceFile, ...], context: Context
 
 
 def display_status_as_settlement(files: tuple[SourceFile, ...], context: Context) -> Iterator[Hit]:
-    paid = r"[\"'`](?:Paid|Settled|Payment (?:received|complete|settled)|Funds received|Payout sent)[^\"'`]*[\"'`]"
+    paid = r"[\"'`](?:Paid|Settled|Payment (?:received|complete|settled)|Funds received|Payout sent)\b[^\"'`]*[\"'`]"
+    decision = re.compile(r"\bif\s*\(|\breturn\b|=(?![=>])|;")
     for file in files:
         if file.routes:
             continue
-        for match in re.finditer(paid, file.code, re.IGNORECASE):
-            statement = max(file.code.rfind(mark, 0, match.start()) for mark in (";", "{", "}", "return"))
-            condition = file.code[max(0, statement) : match.start()]
-            if len(condition.strip()) < 8:  # `{ return "Paid"` - the condition is just before the brace.
-                condition = file.code[max(0, match.start() - 200) : match.start()]
+        for match in re.finditer(paid, file.code):
+            before = file.code[max(0, match.start() - 300) : match.start()]
+            starts = [m.start() for m in decision.finditer(before)]
+            # The nearest `if (` or expression that compares something decides which text is shown.
+            condition = next((before[at:] for at in reversed(starts) if re.search(r"[!=]==", before[at:])), "")
             weak = re.search(r"\b(?:checkout|redirect|session|return|intent|order)\w*(?:\??\.\w+)*\s*[=!]==", condition)
-            strong = re.search(r"settle|receipt|ledger|reconcil|accepted", condition, re.IGNORECASE)
+            strong = re.search(r"settle|receipt\w*\s*[!=]==|ledger|reconcil|accepted", condition, re.IGNORECASE)
             if weak and not strong:
-                yield Hit(
-                    DefectClass.DISPLAY_STATUS_AS_SETTLEMENT, file, match.start(), match.end(), "medium", "page text"
-                )
+                shown = match.start() - len(condition) + weak.start()
+                yield Hit(DefectClass.DISPLAY_STATUS_AS_SETTLEMENT, file, shown, match.end(), "medium", "page text")
 
 
 def _object_keys(file: SourceFile, start: int) -> list[tuple[str, int]]:
@@ -410,7 +447,7 @@ def _accepted_fields(file: SourceFile) -> set[str]:
 def contract_mismatch(files: tuple[SourceFile, ...], context: Context) -> Iterator[Hit]:
     servers = [f for f in files if f.routes]
     for page in (f for f in files if not f.routes):
-        for path in re.finditer(r"[\"'`](/(?:v1|api|internal)/[^\"'`]*)[\"'`]", page.code):
+        for path in re.finditer(r"[\"'`](/[a-z][^\"'`\s]*)[\"'`]", page.code):
             called = re.sub(r"\$\{[^}]*\}", ":x", path[1]).split("?")[0]
             for server in servers:
                 route = next(

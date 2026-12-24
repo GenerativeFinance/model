@@ -17,6 +17,10 @@ _FUNCTION = re.compile(
     r"\bfunction\s*\*?\s*(\w+)\s*(?:<[^>(]*>)?\s*\("
     r"|\b(?:const|let)\s+(\w+)\s*(?::[^=\n]+)?=\s*(?:async\s*)?(?:<[^>(]*>\s*)?(?=\()"
 )
+_METHOD = re.compile(
+    r"(?m)^[ \t]+(?:(?:public|private|protected|static|override)\s+)*(?:async\s+)?\*?#?"
+    r"(?!(?:if|for|while|switch|catch|with|function|return|await|new|constructor|super)\b)(\w+)\s*(?=\()"
+)
 _ARROW = re.compile(r"\s*(?::\s*[^={]+?)?\s*=>\s*")
 _PAIRS = {"(": ")", "[": "]", "{": "}"}
 
@@ -183,8 +187,10 @@ class SourceFile:
         for match in _ROUTE.finditer(self.code):
             start = match.start()
             end = closing(self.bare, self.bare.index("(", start))
-            # `map.get("/x", ...)` is not a route. A handler has a function body or names one.
-            if "=>" in self.bare[start:end] or "function" in self.bare[start:end]:
+            # `http.post("/x", body)` is not a route. A handler has a function body or names a function in this file.
+            inline = "=>" in self.bare[start:end] or "function" in self.bare[start:end]
+            named = re.search(r",\s*(\w+)\s*(?:\([^()]*\)\s*)?\)$", self.bare[start:end])
+            if inline or (named and any(f.name == named[1] for f in self.functions)):
                 found.append(Unit(self, f"{match[1].upper()} {match[3]}", start, end, match[1].upper(), match[3]))
         return tuple(found)
 
@@ -209,7 +215,12 @@ class SourceFile:
                 if body < 0:
                     continue
             found.append(Unit(self, match[1] or match[2], match.start(), closing(self.bare, body)))
-        return tuple(found)
+        for match in _METHOD.finditer(self.bare):
+            opening_brace = re.compile(r"\s*(?::[^{};=]*)?\{").match(self.bare, closing(self.bare, match.end()))
+            if opening_brace is not None:
+                name = match.start(1)
+                found.append(Unit(self, match[1], name, closing(self.bare, opening_brace.end() - 1)))
+        return tuple(sorted(found, key=lambda unit: unit.start))
 
     def _expression_end(self, start: int) -> int:
         index = start

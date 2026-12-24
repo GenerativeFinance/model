@@ -1,0 +1,8 @@
+{
+  "id": "marketplace-fees",
+  "defect_class": "binary_float_money",
+  "layer": "calculation",
+  "path": "fees.ts",
+  "anchor": "saleMinor * (rateBps / 10_000)",
+  "summary": "The fee multiplies the sale by a fractional rate in floating point before flooring, so exact fees can round down a unit and the seller is paid the wrong amount."
+}

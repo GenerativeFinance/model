@@ -1,0 +1,8 @@
+{
+  "id": "purchase-banner",
+  "defect_class": "display_status_as_settlement",
+  "layer": "ui_visibility",
+  "path": "purchase-banner.ts",
+  "anchor": "purchase.checkout.status === \"complete\"",
+  "summary": "The banner says the purchase is paid once the checkout session is complete, although the settlement has not been accepted."
+}

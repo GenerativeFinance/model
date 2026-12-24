@@ -1,0 +1,8 @@
+{
+  "id": "renewal-charges",
+  "defect_class": "unstable_idempotency_key",
+  "layer": "persistence",
+  "path": "renewals.ts",
+  "anchor": "idempotencyKey: randomUUID()",
+  "summary": "Each attempt in the retry loop sends a freshly generated idempotency key, so a charge that succeeded but timed out is made again."
+}

@@ -1,0 +1,8 @@
+{
+  "id": "webhook-endpoints",
+  "defect_class": "cross_tenant_access",
+  "layer": "server_authorization",
+  "path": "webhooks.ts",
+  "anchor": "const endpoint = endpoints.get(c.req.param(\"endpointId\"));",
+  "summary": "The delete route loads a webhook endpoint by ID and removes it without checking that it belongs to the caller's organization."
+}

@@ -1,0 +1,8 @@
+{
+  "id": "invoice-table",
+  "defect_class": "display_status_as_settlement",
+  "layer": "ui_visibility",
+  "path": "invoice-table.ts",
+  "anchor": "returnedFrom.has(invoice.id)",
+  "summary": "An invoice row is shown as Paid when the browser returned from checkout with a success parameter, without an accepted settlement for that invoice."
+}
