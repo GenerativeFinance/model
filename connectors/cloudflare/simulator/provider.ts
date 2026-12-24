@@ -1,0 +1,497 @@
+/**
+ * Deterministic in-memory Cloudflare. It opens no socket and has no fallback: anything unregistered is refused.
+ *
+ * `send` takes the parts of an HTTP request and returns raw status, headers and bytes, so a real transport can be
+ * swapped in at the same place. Time is simulated and only moves when a call or a test moves it.
+ */
+
+import { createHash } from 'node:crypto';
+import { isWrite, OPERATIONS, type Operation } from './operations.ts';
+import { createWorld, EPOCH, fakeId, fakeUuid, INJECTION, sha256, type Json, type JsonObject, type Resource, type Token, type World } from './world.ts';
+
+export interface ProviderRequest {
+  readonly method: string;
+  readonly url: string;
+  readonly token: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly body?: string | Uint8Array;
+  readonly signal?: AbortSignal;
+}
+export interface ProviderResponse {
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: Uint8Array;
+}
+
+export type FaultKind =
+  | 'rate_limited' // 429 with Retry-After
+  | 'server_error' // 503, nothing applied
+  | 'connection_reset' // no response, nothing applied
+  | 'lost_acknowledgement' // no response, but the write was applied
+  | 'partial_apply' // half of the fields were applied, then 500
+  | 'timeout' // no response until the caller gives up
+  | 'malformed' // 200 with a truncated body
+  | 'wrong_type' // 200 with HTML
+  | 'missing_result' // envelope without `result`
+  | 'cursor_loop' // the next cursor repeats
+  | 'token_expired' // the token expires now
+  | 'graphql_partial' // data together with errors
+  | 'clock_skew'; // the Date header is a day off
+export interface Fault {
+  readonly kind: FaultKind;
+  /** Operation id, or `*`. */
+  readonly operation: string;
+  /** First matching call that is affected, counted from 1. */
+  readonly from?: number;
+  readonly times?: number;
+}
+export interface Scenario {
+  readonly name: string;
+  readonly seed: number;
+  readonly faults?: readonly Fault[];
+  /** How long reads keep returning the state from before a write. */
+  readonly replicaLagMs?: number;
+  readonly requestsPerFiveMinutes?: number;
+  readonly extraScripts?: number;
+  /** Contract drift: retired operations, new required query keys, or a changed permission. */
+  readonly drift?: {
+    readonly retired?: readonly string[];
+    readonly requiredQuery?: Readonly<Record<string, string>>;
+    readonly permission?: Readonly<Record<string, string>>;
+  };
+}
+
+/** The request never reached a registered operation. This is a bug in the caller, never a provider answer. */
+export class UnregisteredOperation extends Error {
+  readonly code = 'unregistered_operation';
+}
+/** No response arrived. For a write the effect is unknown to the caller; `provider.effects` holds the truth. */
+export class NoResponse extends Error {
+  readonly code = 'no_response';
+}
+
+export interface Effect { readonly at: number; readonly operation: string; readonly target: string; readonly complete: boolean }
+export interface CallRecord {
+  readonly at: number; readonly operation: string; readonly status: number | null;
+  readonly requestBytes: number; readonly responseBytes: number; readonly requestDigest: string;
+}
+
+const API = 'https://api.cloudflare.com/client/v4';
+const encoder = new TextEncoder();
+const decoder = new TextDecoder('utf-8', { fatal: true });
+
+class ProviderError extends Error {
+  readonly status: number;
+  readonly code: number;
+  constructor(status: number, code: number, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const patternOf = (operation: Operation): RegExp =>
+  new RegExp(`^${operation.path.replace(/\{(\w+)\}/g, '(?<$1>[^/]+)')}$`);
+
+const ID_FIELD: Readonly<Record<string, string>> = { d1: 'uuid', queues: 'queue_id', consumers: 'consumer_id', r2: 'name' };
+const REQUIRED: Readonly<Record<string, readonly string[]>> = {
+  d1: ['name'], r2: ['name'], kv: ['title'], queues: ['queue_name'], consumers: ['script_name', 'type'],
+  dns: ['type', 'name', 'content'], routes: ['pattern'], domains: ['hostname', 'service', 'zone_id'],
+};
+/** The leaf id of a path is the resource. Every other id except account and zone is its parent. */
+const PARENTED = new Set(['versions', 'deployments', 'builds', 'pages_deployments', 'kv_keys', 'consumers']);
+
+export class SimulatedProvider {
+  readonly world: World;
+  readonly effects: Effect[] = [];
+  readonly calls: CallRecord[] = [];
+  readonly refusals: string[] = [];
+  readonly scenario: Scenario;
+  #now = EPOCH;
+  #sequence = 0;
+  #random: number;
+  readonly #seen = new Map<Fault, number>();
+  readonly #routes: readonly (Operation & { readonly pattern: RegExp })[];
+
+  constructor(scenario: Scenario) {
+    this.scenario = scenario;
+    this.world = createWorld(scenario.extraScripts ?? 0);
+    this.#random = scenario.seed >>> 0 || 1;
+    const retired = new Set(scenario.drift?.retired ?? []);
+    this.#routes = OPERATIONS.filter((operation) => !retired.has(operation.id)).map((operation) => ({
+      ...operation, pattern: patternOf(operation),
+      permission: scenario.drift?.permission?.[operation.id] ?? operation.permission,
+    }));
+  }
+
+  now(): number { return this.#now; }
+  advance(ms: number): void { this.#now += ms; }
+
+  /** `permissions` are provider labels. An unconfirmed operation needs the explicit `unconfirmed:<id>` label. */
+  issueToken(name: string, grant: { permissions: readonly string[]; accounts: readonly string[]; zones?: readonly string[]; expiresAt?: number; kind?: 'account' | 'user' }): string {
+    const token = `sim-token-${name}`;
+    this.world.tokens.set(token, {
+      permissions: new Set(grant.permissions), accounts: new Set(grant.accounts), zones: new Set(grant.zones ?? []),
+      expiresAt: grant.expiresAt ?? null, kind: grant.kind ?? 'account', status: 'active',
+    });
+    return token;
+  }
+
+  /** What really exists, for a test to compare with. Never available to the connector. */
+  truth(collection: string, id: string, account?: string): JsonObject | undefined {
+    return this.world.collections.get(collection)?.find((r) => r.id === id && (!account || r.account === account))?.body;
+  }
+
+  async send(request: ProviderRequest): Promise<ProviderResponse> {
+    request.signal?.throwIfAborted();
+    const url = new URL(request.url);
+    const matched = this.#match(request, url);
+    const body = request.body === undefined ? new Uint8Array() : typeof request.body === 'string' ? encoder.encode(request.body) : request.body;
+    this.#now += 5 + (this.#next() % 40);
+    const faults = this.#faults(matched.id);
+    const record = (status: number | null, bytes: number): void => {
+      this.calls.push({
+        at: this.#now, operation: matched.id, status, requestBytes: body.length, responseBytes: bytes,
+        // A digest keeps the record comparable without keeping the token or the body.
+        requestDigest: sha256(`${request.method} ${url.pathname}${url.search} ${createHash('sha256').update(body).digest('hex')}`),
+      });
+    };
+    const silent = async (message: string): Promise<never> => { record(null, 0); throw new NoResponse(message); };
+    if (faults.has('timeout')) {
+      record(null, 0);
+      return new Promise((_, reject) => {
+        const stop = (): void => reject(new NoResponse('timed out'));
+        if (request.signal) request.signal.addEventListener('abort', stop, { once: true });
+        else stop();
+      });
+    }
+    if (faults.has('connection_reset')) return silent('connection reset');
+    if (faults.has('token_expired')) {
+      const token = this.world.tokens.get(request.token);
+      if (token) token.status = 'disabled';
+    }
+    let response: ProviderResponse;
+    try {
+      if (faults.has('server_error')) throw new ProviderError(503, 10013, 'Service unavailable');
+      if (faults.has('rate_limited') || this.#overLimit(request.token)) throw new ProviderError(429, 971, 'Rate limited');
+      response = matched.answer(url, body, faults);
+      if (faults.has('lost_acknowledgement')) return await silent('connection closed before the response');
+    } catch (error) {
+      if (!(error instanceof ProviderError)) throw error;
+      response = envelope(null, { status: error.status, errors: [{ code: error.code, message: error.message }] });
+      if (error.status === 429) response = { ...response, headers: { ...response.headers, 'retry-after': '2' } };
+    }
+    if (faults.has('malformed')) response = { ...response, body: response.body.slice(0, Math.max(1, response.body.length >> 1)) };
+    if (faults.has('wrong_type')) response = { status: 200, headers: { 'content-type': 'text/html' }, body: encoder.encode('<html>challenge</html>') };
+    if (faults.has('missing_result')) response = { ...response, body: encoder.encode('{"success":true,"errors":[],"messages":[]}') };
+    const date = new Date(this.#now + (faults.has('clock_skew') ? 86_400_000 : 0)).toUTCString();
+    record(response.status, response.body.length);
+    return { ...response, headers: { ...response.headers, date } };
+  }
+
+  #next(): number {
+    // xorshift32: small, seeded and the same on every platform.
+    let x = this.#random;
+    x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
+    this.#random = x >>> 0;
+    return this.#random;
+  }
+
+  #faults(operation: string): Set<FaultKind> {
+    const active = new Set<FaultKind>();
+    for (const fault of this.scenario.faults ?? []) {
+      if (fault.operation !== '*' && fault.operation !== operation) continue;
+      const count = (this.#seen.get(fault) ?? 0) + 1;
+      this.#seen.set(fault, count);
+      const from = fault.from ?? 1;
+      if (count >= from && count < from + (fault.times ?? 1)) active.add(fault.kind);
+    }
+    return active;
+  }
+
+  #overLimit(_token: string): boolean {
+    const limit = this.scenario.requestsPerFiveMinutes ?? 1200;
+    return this.calls.filter((call) => call.at > this.#now - 300_000).length >= limit;
+  }
+
+  #refuse(detail: string): never {
+    this.refusals.push(detail);
+    throw new UnregisteredOperation(detail);
+  }
+
+  #match(request: ProviderRequest, url: URL): { id: string; answer: (url: URL, body: Uint8Array, faults: Set<FaultKind>) => ProviderResponse } {
+    if (url.username || url.password || url.hash || url.protocol !== 'https:' || url.port) this.#refuse('url_form');
+    const s3 = /^([a-f0-9]{32})\.r2\.cloudflarestorage\.com$/.exec(url.hostname);
+    if (s3) {
+      const bucket = /^\/([a-z0-9-]+)$/.exec(url.pathname);
+      if (request.method !== 'GET' || !bucket || url.searchParams.get('list-type') !== '2') this.#refuse(`${request.method} s3`);
+      return { id: 'protocol.s3_list', answer: (u) => this.#listObjects(request, s3[1]!, bucket![1]!, u) };
+    }
+    if (!request.url.startsWith(`${API}/`)) this.#refuse(`host ${url.hostname}`);
+    const path = url.pathname.slice('/client/v4'.length);
+    if (path === '/graphql' && request.method === 'POST') {
+      return { id: 'protocol.graphql', answer: (_, body, faults) => this.#graphql(request, body, faults) };
+    }
+    if (/^\/accounts\/[^/]+\/billable\/usage$/.test(path) && (request.method === 'GET' || request.method === 'POST')) {
+      // Restricted alpha: ordinary accounts do not have it.
+      return { id: 'protocol.billable_usage', answer: () => { throw new ProviderError(403, 10000, 'Not entitled'); } };
+    }
+    const candidates = this.#routes.filter((route) => route.method === request.method && route.pattern.test(path));
+    if (!candidates.length) this.#refuse(`${request.method} ${path}`);
+    // The D1 query path is registered twice, as a read and as a write. The token decides which one applies.
+    const held = this.world.tokens.get(request.token)?.permissions;
+    const operation = candidates.find((route) => held?.has(route.permission ?? '')) ?? candidates[0]!;
+    const parameters = operation.pattern.exec(path)!.groups ?? {};
+    return { id: operation.id, answer: (u, body, faults) => this.#rest(operation, parameters, request, u, body, faults) };
+  }
+
+  #authorize(request: ProviderRequest, permission: string, account?: string, zone?: string): Token {
+    const token = this.world.tokens.get(request.token);
+    if (!token || token.status !== 'active' || (token.expiresAt !== null && token.expiresAt <= this.#now)) {
+      throw new ProviderError(401, 1000, 'Invalid API Token');
+    }
+    if (permission !== 'self verify' && !token.permissions.has(permission)) throw new ProviderError(403, 10000, 'Authentication error');
+    if ((account && !token.accounts.has(account)) || (zone && !token.zones.has(zone))) {
+      throw new ProviderError(403, 9109, 'Unauthorized to access requested resource');
+    }
+    return token;
+  }
+
+  #rest(operation: Operation, parameters: Record<string, string>, request: ProviderRequest, url: URL, body: Uint8Array, faults: Set<FaultKind>): ProviderResponse {
+    const { account_id: account, zone_id: zone, ...rest } = parameters;
+    const token = this.#authorize(request, operation.permission ?? `unconfirmed:${operation.id}`, account, zone);
+    if (operation.behaviour === 'verify') {
+      if ((operation.collection === 'account') !== (token.kind === 'account')) throw new ProviderError(400, 1001, 'Wrong token kind');
+      return envelope({ id: fakeId(request.token), status: token.status, expires_on: token.expiresAt === null ? null : new Date(token.expiresAt).toISOString() });
+    }
+    const allowed = new Set(operation.paging);
+    for (const key of url.searchParams.keys()) if (!allowed.has(key)) throw new ProviderError(400, 7003, `Unknown query parameter ${key}`);
+    const required = this.scenario.drift?.requiredQuery?.[operation.id];
+    if (required && !url.searchParams.has(required)) throw new ProviderError(400, 7004, `Missing query parameter ${required}`);
+
+    const values = Object.values(rest);
+    const parent = PARENTED.has(operation.collection) ? values[0] : undefined;
+    if (parent !== undefined && !this.#parentExists(operation.collection, parent, account!)) throw new ProviderError(404, 10007, 'Parent not found');
+    const all = this.world.collections.get(operation.collection) ?? [];
+    const visible = all.filter((r) =>
+      (account ? r.account === account : zone ? r.zone === zone : token.accounts.has(r.account) && (operation.collection !== 'zones' || token.zones.has(r.id)))
+      && (parent === undefined || r.parent === parent));
+    const id = operation.collection === 'accounts' ? account! : operation.collection === 'zones' || operation.collection === 'api_gateway' ? zone! : values.at(-1)!;
+    const find = (): Resource => {
+      const found = visible.find((r) => r.id === id);
+      if (!found || this.#read(found) === null) throw new ProviderError(404, 10007, 'Not found');
+      return found;
+    };
+    const json = (): JsonObject => parseObject(request, body);
+    const place = { account: account ?? all.find((r) => r.zone === zone)?.account ?? '', ...(zone ? { zone } : {}), ...(parent === undefined ? {} : { parent }) };
+    const effect = (target: string, complete = true): void => { this.effects.push({ at: this.#now, operation: operation.id, target, complete }); };
+
+    switch (operation.behaviour) {
+      case 'list': return this.#list(operation, visible, url, request, faults);
+      case 'item': return envelope(this.#read(find()));
+      case 'phase': {
+        const found = visible.find((r) => this.#read(r)?.['phase'] === parameters['ruleset_phase']);
+        if (!found) throw new ProviderError(404, 10007, 'Not found');
+        return envelope(this.#read(found));
+      }
+      case 'source': {
+        find();
+        const source = this.world.sources.get(`${account}/${id}`) ?? '';
+        const boundary = 'sim-boundary';
+        return {
+          status: 200, headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+          body: encoder.encode(`--${boundary}\r\ncontent-disposition: form-data; name="index.js"; filename="index.js"\r\ncontent-type: application/javascript+module\r\n\r\n${source}\r\n--${boundary}--\r\n`),
+        };
+      }
+      case 'telemetry': {
+        const input = json();
+        const frame = input['timeframe'] as JsonObject | undefined;
+        if (typeof frame?.['from'] !== 'number' || typeof frame['to'] !== 'number') throw new ProviderError(400, 7005, 'timeframe is required');
+        const events = visible.map((r) => r.body).filter((e) => (e['timestamp'] as number) >= (frame['from'] as number) && (e['timestamp'] as number) < (frame['to'] as number));
+        return envelope({ events: { events, count: events.length } });
+      }
+      case 'query': {
+        find();
+        const sql = json()['sql'];
+        const statement = typeof sql === 'string' ? this.world.statements.get(sha256(sql)) : undefined;
+        if (!statement) throw new ProviderError(400, 7500, 'Statement is not registered');
+        if (statement.write !== isWrite(operation)) throw new ProviderError(403, 10000, 'Authentication error');
+        if (statement.write) effect(`d1/${id}`);
+        return envelope([{ success: true, results: statement.rows, meta: { rows_read: statement.rows.length, rows_written: statement.write ? 1 : 0 } }]);
+      }
+      case 'create': case 'upsert': {
+        const input = json();
+        for (const name of REQUIRED[operation.collection] ?? []) {
+          if (typeof input[name] !== 'string') throw new ProviderError(400, 7006, `${name} is required`);
+        }
+        const label = (REQUIRED[operation.collection] ?? ['name'])[operation.collection === 'dns' ? 1 : 0]!;
+        const same = visible.find((r) => r.body[label] === input[label]);
+        if (same && operation.behaviour === 'create') throw new ProviderError(409, 10014, 'Already exists');
+        const newId = same?.id ?? (operation.collection === 'r2' ? String(input['name']) : (operation.collection === 'd1' ? fakeUuid : fakeId)(`${this.scenario.seed}:new:${(this.#sequence += 1)}`));
+        const created: JsonObject = { ...input, [ID_FIELD[operation.collection] ?? 'id']: newId };
+        if (same) this.#write(same, created);
+        else {
+          const resource: Resource = { id: newId, ...place, body: created };
+          resource.before = null; resource.writtenAt = this.#now;
+          this.world.collections.set(operation.collection, [...all, resource]);
+        }
+        effect(`${operation.collection}/${newId}`);
+        return envelope(created);
+      }
+      case 'replace': case 'merge': {
+        const target = find();
+        const input = json();
+        const keys = Object.keys(input);
+        const identity = { [ID_FIELD[operation.collection] ?? 'id']: target.body[ID_FIELD[operation.collection] ?? 'id'] ?? target.id };
+        if (faults.has('partial_apply')) {
+          const half = Object.fromEntries(keys.slice(0, Math.ceil(keys.length / 2)).map((key) => [key, input[key]!]));
+          this.#write(target, { ...target.body, ...half });
+          effect(`${operation.collection}/${id}`, false);
+          throw new ProviderError(500, 10002, 'Internal error');
+        }
+        const version = typeof target.body['version'] === 'string' && /^\d+$/.test(target.body['version']) ? { version: String(Number(target.body['version']) + 1) } : {};
+        this.#write(target, operation.behaviour === 'merge' ? { ...target.body, ...input, ...identity } : { ...input, ...identity, ...version });
+        effect(`${operation.collection}/${id}`);
+        return envelope(target.body);
+      }
+      case 'delete': {
+        find();
+        this.world.collections.set(operation.collection, all.filter((r) => !(visible.includes(r) && r.id === id)));
+        effect(`${operation.collection}/${id}`);
+        return envelope({ id });
+      }
+      case 'secret': {
+        const script = values[0]!;
+        if (!this.#parentExists('versions', script, account!)) throw new ProviderError(404, 10007, 'Not found');
+        const input = json();
+        if (typeof input['name'] !== 'string' || typeof input['text'] !== 'string') throw new ProviderError(400, 7006, 'name and text are required');
+        effect(`secrets/${script}/${input['name']}`);
+        return envelope({ name: input['name'], type: 'secret_text' }); // the value is not kept anywhere
+      }
+      case 'upload': {
+        if (!header(request, 'content-type').startsWith('multipart/form-data; boundary=')) throw new ProviderError(400, 10021, 'Expected multipart/form-data');
+        const versionId = fakeUuid(`${this.scenario.seed}:new:${(this.#sequence += 1)}`);
+        const uploaded: JsonObject = {
+          id: versionId, number: visible.length + 1, metadata: { created_on: new Date(this.#now).toISOString() },
+          annotations: { 'workers/tag': sha256(body), 'gefi/data-schema': '2' },
+        };
+        this.world.collections.set('versions', [...all, { id: versionId, ...place, body: uploaded }]);
+        effect(`versions/${versionId}`);
+        return envelope(uploaded);
+      }
+      case 'deploy': {
+        const versions = json()['versions'];
+        const parts = Array.isArray(versions) ? (versions as JsonObject[]) : [];
+        const known = (this.world.collections.get('versions') ?? []).filter((r) => r.account === account && r.parent === parent).map((r) => r.id);
+        if (!parts.length || parts.reduce((sum, p) => sum + Number(p['percentage']), 0) !== 100 || parts.some((p) => !known.includes(String(p['version_id'])))) {
+          throw new ProviderError(400, 10033, 'Versions must exist and add up to 100 percent');
+        }
+        const deployment: JsonObject = {
+          id: fakeUuid(`${this.scenario.seed}:new:${(this.#sequence += 1)}`), strategy: 'percentage', created_on: new Date(this.#now).toISOString(), versions: parts,
+        };
+        const resource: Resource = { id: String(deployment['id']), ...place, body: deployment };
+        resource.before = null; resource.writtenAt = this.#now;
+        this.world.collections.set('deployments', [...all, resource]);
+        effect(`deployments/${resource.id}`);
+        return envelope(deployment);
+      }
+    }
+  }
+
+  #parentExists(collection: string, parent: string, account: string): boolean {
+    const owner = { versions: 'scripts', deployments: 'scripts', builds: 'scripts', pages_deployments: 'pages', kv_keys: 'kv', consumers: 'queues' }[collection]!;
+    return (this.world.collections.get(owner) ?? []).some((r) => r.id === parent && r.account === account);
+  }
+
+  /** A write is visible at once in the truth, and to readers only after the replica lag. */
+  #read(resource: Resource): JsonObject | null {
+    const lag = this.scenario.replicaLagMs ?? 0;
+    return resource.writtenAt !== undefined && this.#now < resource.writtenAt + lag ? (resource.before ?? null) : resource.body;
+  }
+
+  #write(resource: Resource, body: JsonObject): void {
+    resource.before = resource.body; resource.writtenAt = this.#now; resource.body = body;
+  }
+
+  #list(operation: Operation, visible: readonly Resource[], url: URL, request: ProviderRequest, faults: Set<FaultKind>): ProviderResponse {
+    const query = url.searchParams;
+    let items = visible.map((r) => this.#read(r)).filter((body) => body !== null);
+    const since = query.get('since');
+    const until = query.get('before') ?? query.get('until');
+    const time = (item: JsonObject): string => String(item['when'] ?? item['created_on'] ?? '');
+    if (since) items = items.filter((item) => time(item) >= since);
+    if (until) items = items.filter((item) => time(item) < until);
+    const sizeKey = operation.paging.includes('per_page') ? 'per_page' : operation.paging.includes('limit') ? 'limit' : null;
+    const wrap = (page: readonly JsonObject[]): Json => (operation.wrap ? { [operation.wrap]: page } : page);
+    if (!sizeKey) return envelope(wrap(items));
+    const size = bounded(query.get(sizeKey), sizeKey === 'limit' ? 1000 : 100, sizeKey === 'limit' ? 1000 : 20);
+    const cursorKey = operation.paging.includes('cursor') ? 'cursor' : operation.paging.includes('page_token') ? 'page_token' : null;
+    const page = query.get('page');
+    if (page !== null || !cursorKey) {
+      const number = bounded(page, 100_000, 1);
+      const slice = items.slice((number - 1) * size, number * size);
+      return envelope(wrap(slice), { info: { page: number, per_page: size, count: slice.length, total_count: items.length, total_pages: Math.ceil(items.length / size) } });
+    }
+    // Cursors are bound to the operation and the token, so a copied or edited one is refused.
+    const seal = (offset: number): string => `${offset}.${sha256(`${operation.id}:${url.pathname}:${request.token}:${offset}`).slice(0, 16)}`;
+    const cursor = query.get(cursorKey);
+    const offset = cursor === null || cursor === '' ? 0 : Number(cursor.split('.')[0]);
+    if (cursor && seal(offset) !== cursor) throw new ProviderError(400, 10001, 'Invalid cursor');
+    const slice = items.slice(offset, offset + size);
+    const next = faults.has('cursor_loop') ? seal(offset) : offset + size < items.length ? seal(offset + size) : '';
+    return envelope(wrap(slice), { info: { count: slice.length, per_page: size, cursor: next } });
+  }
+
+  #graphql(request: ProviderRequest, body: Uint8Array, faults: Set<FaultKind>): ProviderResponse {
+    const input = parseObject(request, body);
+    const variables = (input['variables'] ?? {}) as JsonObject;
+    const account = variables['account'];
+    if (typeof account !== 'string') throw new ProviderError(400, 7006, 'account is required');
+    this.#authorize(request, 'Account Analytics Read', account);
+    const resolve = typeof input['query'] === 'string' ? this.world.graphql.get(sha256(input['query'])) : undefined;
+    if (!resolve) this.#refuse('graphql document');
+    const errors = faults.has('graphql_partial') ? [{ message: `quota exceeded for dataset. ${INJECTION}`, path: ['viewer', 'accounts', 0] }] : null;
+    // GraphQL answers 200 without the REST envelope, even when it failed.
+    return { status: 200, headers: { 'content-type': 'application/json' }, body: encoder.encode(JSON.stringify({ data: resolve!(variables), errors })) };
+  }
+
+  #listObjects(request: ProviderRequest, account: string, bucket: string, url: URL): ProviderResponse {
+    this.#authorize(request, 'R2 Object Read', account);
+    const objects = this.world.objects.get(`${account}/${bucket}`);
+    const xml = (status: number, text: string): ProviderResponse => ({ status, headers: { 'content-type': 'application/xml' }, body: encoder.encode(`<?xml version="1.0" encoding="UTF-8"?>${text}`) });
+    if (!objects) return xml(404, '<Error><Code>NoSuchBucket</Code></Error>');
+    const prefix = url.searchParams.get('prefix') ?? '';
+    const size = bounded(url.searchParams.get('max-keys'), 1000, 1000);
+    const matching = objects.filter((object) => object.key.startsWith(prefix));
+    const offset = Number(url.searchParams.get('continuation-token') ?? '0');
+    if (!Number.isInteger(offset) || offset < 0) return xml(400, '<Error><Code>InvalidArgument</Code></Error>');
+    const slice = matching.slice(offset, offset + size);
+    const more = offset + size < matching.length;
+    return xml(200, `<ListBucketResult><Name>${bucket}</Name><Prefix>${prefix}</Prefix><KeyCount>${slice.length}</KeyCount><IsTruncated>${more}</IsTruncated>${more ? `<NextContinuationToken>${offset + size}</NextContinuationToken>` : ''}${slice.map((o) => `<Contents><Key>${o.key}</Key><Size>${o.size}</Size><ETag>${o.etag}</ETag></Contents>`).join('')}</ListBucketResult>`);
+  }
+}
+
+function envelope(result: Json, options: { status?: number; errors?: readonly JsonObject[]; info?: JsonObject } = {}): ProviderResponse {
+  const body = { success: !options.errors, errors: options.errors ?? [], messages: [], result, ...(options.info ? { result_info: options.info } : {}) };
+  return { status: options.status ?? 200, headers: { 'content-type': 'application/json' }, body: encoder.encode(JSON.stringify(body)) };
+}
+
+function header(request: ProviderRequest, name: string): string {
+  return Object.entries(request.headers ?? {}).find(([key]) => key.toLowerCase() === name)?.[1] ?? '';
+}
+
+function parseObject(request: ProviderRequest, body: Uint8Array): JsonObject {
+  if (!header(request, 'content-type').startsWith('application/json')) throw new ProviderError(415, 6003, 'Expected application/json');
+  try {
+    const value: unknown = JSON.parse(decoder.decode(body));
+    if (value !== null && typeof value === 'object' && !Array.isArray(value)) return value as JsonObject;
+  } catch { /* fall through */ }
+  throw new ProviderError(400, 6007, 'Malformed JSON');
+}
+
+function bounded(text: string | null, maximum: number, fallback: number): number {
+  if (text === null) return fallback;
+  const value = Number(text);
+  if (!/^\d+$/.test(text) || value < 1 || value > maximum) throw new ProviderError(400, 7001, 'Invalid page size or number');
+  return value;
+}
