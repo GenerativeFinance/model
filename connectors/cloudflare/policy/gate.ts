@@ -165,8 +165,12 @@ export class Gate {
       throw recorded(error);
     }
     if (admission.earlier) return repeated(admission);
+    return within(request.deadline_ms, (deadline) => this.#perform(caller, request, plan, admission, deadline));
+  }
+
+  async #perform(caller: Caller, request: Request, plan: Plan | null, admission: Admission, deadline: AbortSignal): Promise<Omit<Result, "request_id">> {
+    const { ledger } = this.#parts;
     const { attempt, profile, rule, target } = admission;
-    const deadline = AbortSignal.timeout(request.deadline_ms);
     const stop = <T>(work: Promise<T>): Promise<T> => withDeadline(work, deadline);
 
     let lease: Lease | null = null;
@@ -261,7 +265,7 @@ export class Gate {
   async reconcile(attempt: string): Promise<"applied" | "not_applied" | "unresolved"> {
     const { ledger, references } = this.#parts;
     const { bound, profile } = ledger.reconcilable(attempt);
-    const observed = await this.#observe(profile, references.resolve(profile, bound.ref), attempt, AbortSignal.timeout(30_000));
+    const observed = await within(30_000, (signal) => this.#observe(profile, references.resolve(profile, bound.ref), attempt, signal));
     return ledger.reconcile(attempt, observed);
   }
 
@@ -326,6 +330,17 @@ function checkedReply(reply: ProviderReply): ProviderReply {
   const [body, next] = JSON.parse(text) as [Json, unknown];
   if (next !== null && typeof next !== "string") throw new Denied("internal");
   return { outcome: reply.outcome, status, body, next, cost_microusd: cost };
+}
+
+/** Unlike `AbortSignal.timeout`, this timer keeps the process alive until the attempt has its outcome. */
+async function within<T>(ms: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await work(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function withDeadline<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {

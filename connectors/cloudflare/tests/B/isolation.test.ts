@@ -70,7 +70,14 @@ test("a profile that takes over, contradicts, encodes or widens something is ref
     ["an endless validity", "document_malformed", (p) => void (p.expires_at = stamp(NOW + 200 * 86_400))],
     ["no end of validity", "document_malformed", (p) => void (p.expires_at = "9999-12-31T23:59:60Z")],
   ];
-  for (const [name, code, edit] of cases) assert.throws(() => w.ledger.activateProfile(sign("issuer", profileOf("demo-gefi", "dev", edit))), { code }, name);
+  for (const [name, code, edit] of cases) {
+    // As a next version, so that no case is refused only because its version is known.
+    const newer = (p: Draft): void => {
+      if (!name.startsWith("the same version")) p.version = 2;
+      edit(p);
+    };
+    assert.throws(() => w.ledger.activateProfile(sign("issuer", profileOf("demo-gefi", "dev", newer))), { code }, name);
+  }
   const next = profileOf("demo-gefi", "dev", (p) => void (p.version = 2));
   assert.throws(() => w.ledger.activateProfile(sign("operator", next)), { code: "signer_role_denied" });
   w.ledger.activateProfile(sign("issuer", next));
