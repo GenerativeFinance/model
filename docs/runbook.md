@@ -170,8 +170,8 @@ what was not run. The author of a change does not review it.
 - `Operations.start_run` is not called by the controller yet, so caps bind only programs that use this package.
 - No adapter for a knowledge store is part of this repository's main line. The command line therefore registers knowledge
   withdrawals but cannot apply them, and restores such stores only with `--omit`.
-- If a restored store never knew an item, someone can import it again. It is then served until the next health check or
-  start, which finds it and withdraws it. Knowledge stores should ask the register before they admit a source.
+- A restored store may never have held a withdrawn item. Restore tells it anyway, and the store must then refuse a later
+  import. The research store of [PR 31](https://github.com/GenerativeFinance/model/pull/31) can do so since `3b9c4f1`.
 - The register and the note protect against loss and mistakes. They do not protect against someone who can change the state,
   the register and the note together.
 - Names given with `--by` and `--actor` are claims.
@@ -196,4 +196,5 @@ who the second operator is, and any repository beyond the two.
 
 One further check was made by hand and is not in this repository. The restore was run against the research store of
 [PR 31](https://github.com/GenerativeFinance/model/pull/31) at `2d75876`, with a trial adapter and synthetic claims. The
-raw backup served a claim whose source was withdrawn later, and the restored store did not.
+raw backup served a claim whose source was withdrawn later, and the restored store did not. At `3b9c4f1` it also refused to
+import a withdrawn source that it had never held.

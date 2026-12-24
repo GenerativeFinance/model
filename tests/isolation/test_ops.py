@@ -586,6 +586,22 @@ def test_a_withdrawal_that_a_crash_cut_short_is_finished(site: Site, ops: Operat
     assert site.knowledge.served() == ["lesson-b"]
 
 
+def test_an_item_the_restored_store_never_held_cannot_be_imported(site: Site, ops: Operations) -> None:
+    manifest = site.back_up("b1", ops)
+    site.knowledge.add("lesson-late")
+    head = ops.withdraw(knowledge_item("lesson-late"), actor="op", reason="rights")
+    shutil.rmtree(site.folder)
+    assert restored(site, manifest, head).withdrawals_replayed == 0  # it was not served
+    with pytest.raises(sqlite3.IntegrityError):
+        site.knowledge.add("lesson-late")
+
+
+def test_restarting_adds_no_audit_entries(site: Site, ops: Operations) -> None:
+    head = ops.withdraw(grant_item(D1), actor="op", reason="cancelled")
+    before = ops.ledger.verify_audit()
+    assert site.operations(head).ledger.verify_audit() == before
+
+
 def test_a_withdrawal_is_applied_even_without_a_usable_register(site: Site, ops: Operations) -> None:
     ops.trust.path.write_bytes(b"x" * 5000)
     refused("chain_broken", lambda: ops.withdraw(knowledge_item("lesson-a"), actor="op", reason="rights"))
