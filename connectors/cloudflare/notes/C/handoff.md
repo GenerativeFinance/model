@@ -65,11 +65,11 @@ This is not the independent review that the issues ask for.
 
 | Session | Read as text at | Contact point |
 | --- | --- | --- |
-| A | `fee030e243dfaabecc296bb9f528cd6b42842228` | `inventoryHandlers` fits `ToolHandlers`. Type-checked against `contracts/v1` with A's own compiler settings, and 313 answers validated against the generated JSON Schemas with Ajv. No code of A was run |
+| A | `390a8808a2795341b05838192d5ac0b50a4fe437` | `inventoryHandlers` fits `ToolHandlers`. Type-checked against `contracts/v1` with A's own compiler settings, and 313 answers validated against the generated JSON Schemas with Ajv. No code of A was run |
 | B | `8d60734f81a4bb6c8f99f791a776da09023ee325` | Two gaps. `PolicyPort` in `inventory/ports.ts` asks one yes or no question for each read and each resource, so B's gate needs a small adapter. `posture/model.ts` wants its own snapshot shape, which nobody has agreed with us yet |
 | D | `06e11795c1ab9a5af31b783df99db419938a57de` | `plans/plan.ts` describes an `Inventory` port. We can supply `ref`, `kind`, `region` and `dependents`. We do not know `manager`, `revision` as a number, or secret revisions. `affectedBy` can fill `blastRadius` |
 | E | `6fdcb78db7a9b1d2baa9a83c2a627dd130366443` | Wants an adapter for `retry_inventory_read`. A repeated `runScan` does that. Not connected |
-| F | `5a411fd381d3616da616c072f87fd6138ae08afc` | All 49 provider paths, methods, permissions and paging modes agreed with the simulator's table at `62c806d`. Since then only query names and one S3 label changed there. `r2.objects` (S3) is extra here |
+| F | `0eb111e98cf4b6ba72d4f18b466d5ea52984c2e7` | All 49 provider paths, methods, permissions and paging modes agreed with the simulator's table at `62c806d`. Since then only query names and one S3 label changed there. `r2.objects` (S3) is extra here |
 
 Connect the handlers like this:
 
