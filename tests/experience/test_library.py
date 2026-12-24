@@ -562,7 +562,7 @@ def test_a_note_id_is_used_once(lab: Lab) -> None:
 
 def test_a_note_needs_one_cause_and_a_probe_needs_a_full_run(lab: Lab) -> None:
     two(lab)
-    third = repair(category="dependency", failing="1" * 40, fixing="2" * 40)
+    third = repair(category="dependency", failing="3" * 40, fixing="4" * 40)
     lab.admitted(third, "l3", cause={"category": "dependency", "explanation": "Another reason."})
     refuses("causes_differ", lab.library.propose_note, "n1", ["l1", "l3"], actor="writer")
     empty: dict[str, Any] = {"counts": dict.fromkeys(("collected", "passed", "failed", "skipped"), 0)}
