@@ -42,15 +42,22 @@ export interface Host {
   grant(): Grant | null;
   invoke(context: CallContext, tool: string, input: JsonRecord): Promise<unknown>;
   /** Audit a call that this server stopped, and return the connector's envelope for it. */
-  refuse(context: CallContext, tool: string, input: unknown, code: FailureCode, detail: string): unknown;
+  refuse(context: CallContext, tool: string, input: unknown, code: FailureCode, detail: string): unknown | Promise<unknown>;
   /** Diagnostics hold names, codes and durations only. Never arguments, results or provider text. */
   log(entry: LogEntry): void;
 }
-export interface Limits { readonly maxDeadlineMs: number; readonly maxConcurrent: number; readonly maxResultBytes: number; readonly pageSize: number }
-export const LIMITS: Limits = { maxDeadlineMs: 30_000, maxConcurrent: 8, maxResultBytes: 256 * 1024, pageSize: 50 };
+export interface Limits { readonly maxDeadlineMs: number; readonly maxConcurrent: number; readonly maxResultBytes: number; readonly pageSize: number;
+  /** How long the host may take after a deadline or a cancellation to report the outcome itself. Zero when it cannot. */
+  readonly graceMs: number;
+}
+export const LIMITS: Limits = { maxDeadlineMs: 30_000, maxConcurrent: 8, maxResultBytes: 256 * 1024, pageSize: 50, graceMs: 0 };
 
 const TOOL_NAME = /^cf_[a-z]+(_[a-z]+)*$/;
 const GENERIC = /(^|_)(exec|execute|eval|shell|sql|query|script|request|fetch|http|raw|api|code|run)(_|$)/;
+
+/** Every object a caller can send has to list its fields. The root may offer several such objects. */
+const isClosed = (schema: unknown): boolean =>
+  isRecord(schema) && (Array.isArray(schema['oneOf']) ? schema['oneOf'].length > 0 && schema['oneOf'].every(isClosed) : schema['type'] === 'object' && schema['additionalProperties'] === false);
 
 class ProtocolError extends Error {
   readonly code: number;
@@ -80,7 +87,7 @@ export class McpServer {
     for (const definition of catalogue) {
       if (!TOOL_NAME.test(definition.name) || GENERIC.test(definition.name)) throw new Error(`tool_name_refused: ${definition.name}`);
       if (tools.has(definition.name)) throw new Error(`tool_duplicate: ${definition.name}`);
-      if (definition.inputSchema['type'] !== 'object' || definition.inputSchema['additionalProperties'] !== false) throw new Error(`tool_input_not_closed: ${definition.name}`);
+      if (definition.inputSchema['type'] !== 'object' || !isClosed(definition.inputSchema)) throw new Error(`tool_input_not_closed: ${definition.name}`);
       tools.set(definition.name, { definition, input: compile(definition.inputSchema as Schema), output: compile(definition.outputSchema as Schema) });
     }
     this.#tools = tools;
@@ -204,11 +211,12 @@ export class McpServer {
       principal: this.#principal!, policyRevision: grant?.policyRevision ?? this.#revision!, correlationId: randomUUID(),
       deadlineAt: Date.now() + budget, signal: call.controller.signal,
     };
-    const answer = (value: unknown, code: string): JsonRecord => {
+    const answer = (value: unknown, code: string): Promise<JsonRecord> => {
       this.#host.log({ event: 'call', tool: definition.name, code, ms: Math.round(performance.now() - started), correlationId: context.correlationId });
       return this.#result(tool, value, context, input);
     };
-    const refuse = (code: FailureCode, detail: string): JsonRecord => answer(this.#host.refuse(context, definition.name, input, code, detail), code);
+    const refuse = async (code: FailureCode, detail: string): Promise<JsonRecord> =>
+      answer(await this.#host.refuse(context, definition.name, input, code, detail), code);
 
     if (!grant?.tools.has(definition.name)) return refuse('denied', 'not_granted');
     const issues = tool.input(input);
@@ -216,32 +224,45 @@ export class McpServer {
     if (this.#active.size >= this.#limits.maxConcurrent) return refuse('rate_limited', 'too_many_calls');
 
     this.#active.set(id, call);
-    const timer = setTimeout(() => this.#stop(call, 'deadline'), budget);
+    // A host that enforces the deadline itself gets the time to say what happened. This timer is then the backstop.
+    const timer = setTimeout(() => this.#stop(call, 'deadline'), budget + this.#limits.graceMs);
+    let work: Promise<unknown> | undefined;
     try {
       const stopped = new Promise<never>((_, reject) => call.controller.signal.addEventListener('abort', () => reject(new Error('stopped')), { once: true }));
       stopped.catch(() => {});
-      const value = await Promise.race([this.#host.invoke(context, definition.name, input as JsonRecord), stopped]);
+      work = this.#host.invoke(context, definition.name, input as JsonRecord);
+      work.catch(() => {});
+      const value = await Promise.race([work, stopped]);
       // The grant may have been withdrawn while the call ran. Its result is then no longer theirs to see.
       const now = this.#host.grant();
-      if (!now?.tools.has(definition.name) || now.policyRevision !== grant.policyRevision || now.principal !== grant.principal) return refuse(definition.mutating ? 'unknown_effect' : 'denied', 'grant_changed');
-      return answer(value, 'answered');
+      if (!now?.tools.has(definition.name) || now.policyRevision !== grant.policyRevision || now.principal !== grant.principal) return await refuse(definition.mutating ? 'unknown_effect' : 'denied', 'grant_changed');
+      return await answer(value, 'answered');
     } catch {
+      const own = call.reason === 'cancelled' ? await this.#outcome(work) : undefined;
       if (call.reason === 'cancelled') {
-        // MCP sends no response to a cancelled request. The refusal is still audited.
-        this.#host.refuse(context, definition.name, input, definition.mutating ? 'unknown_effect' : 'timeout', 'cancelled');
+        // MCP sends no response to a cancelled request. The call is still audited, by the host or here.
+        if (own === undefined) await this.#host.refuse(context, definition.name, input, definition.mutating ? 'unknown_effect' : 'timeout', 'cancelled');
         this.#host.log({ event: 'call', tool: definition.name, code: 'cancelled', correlationId: context.correlationId });
         return null;
       }
       // A stopped change may or may not have happened, so it is never reported as a plain failure.
-      if (call.reason) return refuse(definition.mutating ? 'unknown_effect' : call.reason === 'deadline' ? 'timeout' : 'denied', call.reason);
-      return refuse(definition.mutating ? 'unknown_effect' : 'internal', 'connector_fault');
+      if (call.reason) return await refuse(definition.mutating ? 'unknown_effect' : call.reason === 'deadline' ? 'timeout' : 'denied', call.reason);
+      return await refuse(definition.mutating ? 'unknown_effect' : 'internal', 'connector_fault');
     } finally {
       clearTimeout(timer);
       this.#active.delete(id);
     }
   }
 
-  #result(tool: { definition: ToolDefinition; output: Validate }, value: unknown, context: CallContext, input: unknown): JsonRecord {
+  /** The host's own account of a call that was stopped, if it arrives within the grace period. */
+  async #outcome(work: Promise<unknown> | undefined): Promise<unknown> {
+    if (!work || !this.#limits.graceMs) return undefined;
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), this.#limits.graceMs); });
+    try { return await Promise.race([work, late]); } catch { return undefined; } finally { clearTimeout(timer); }
+  }
+
+  async #result(tool: { definition: ToolDefinition; output: Validate }, value: unknown, context: CallContext, input: unknown): Promise<JsonRecord> {
     let text: string | undefined;
     let structured: unknown = value;
     const usable = (): boolean => {
@@ -251,7 +272,7 @@ export class McpServer {
     if (!usable()) {
       // Never pass on a result that breaks its own contract, and never say what was in it.
       this.#host.log({ event: 'result_rejected', tool: tool.definition.name, code: 'internal', correlationId: context.correlationId });
-      structured = this.#host.refuse(context, tool.definition.name, input, tool.definition.mutating ? 'unknown_effect' : 'internal', 'result_rejected');
+      structured = await this.#host.refuse(context, tool.definition.name, input, tool.definition.mutating ? 'unknown_effect' : 'internal', 'result_rejected');
       if (!usable()) throw new Error('refusal envelope does not match the output schema');
     }
     return {

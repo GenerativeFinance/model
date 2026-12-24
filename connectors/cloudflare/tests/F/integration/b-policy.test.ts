@@ -25,7 +25,7 @@ const options = { skip: present ? false : 'Session B is not in this checkout' };
 /** Every reason of B needs one public code of issue #59. A missing entry fails the first test. */
 const CODE: Readonly<Record<string, string>> = {
   request_malformed: 'invalid', document_malformed: 'invalid', identifier_malformed: 'invalid', cursor_invalid: 'invalid', operation_unregistered: 'invalid',
-  state_changed: 'stale', plan_expired: 'stale', epoch_stale: 'stale', profile_expired: 'stale',
+  state_changed: 'stale', snapshot_stale: 'stale', plan_expired: 'stale', epoch_stale: 'stale', profile_expired: 'stale',
   approval_consumed: 'conflict', approval_conflict: 'conflict', idempotency_conflict: 'conflict', resource_busy: 'conflict', plan_mismatch: 'conflict', profile_conflict: 'conflict',
   budget_exhausted: 'rate_limited', cost_exceeded: 'rate_limited',
   credential_unavailable: 'unavailable', credential_inactive: 'unavailable', credential_changed: 'unavailable', halted: 'unavailable', settle_time_not_reached: 'unavailable',

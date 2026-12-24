@@ -18,7 +18,6 @@ const BODIES: Readonly<Record<string, JsonObject>> = {
   'storage_change.post.d1.query': { sql: MIGRATION_SQL },
   'signal.post.telemetry': { timeframe: { from: EPOCH - 3_600_000, to: EPOCH }, view: 'events' },
   'release.post.deployments': { strategy: 'percentage', versions: [{ version_id: uuid('v2'), percentage: 100 }] },
-  'release.patch.script_settings': { logpush: true },
   'release.put.secrets': { name: 'SIGNING_KEY', text: 'synthetic-value', type: 'secret_text' },
   'release.post.routes': { pattern: 'zone-a.example/new/*', script: 'worker-a' },
   'release.put.domains': { hostname: 'new.zone-a.example', service: 'worker-a', zone_id: ZONE.a },
@@ -31,6 +30,8 @@ const BODIES: Readonly<Record<string, JsonObject>> = {
 };
 export const MULTIPART = '--b\r\ncontent-disposition: form-data; name="metadata"\r\n\r\n{"main_module":"index.js"}\r\n--b--\r\n';
 
+export const MULTIPART_SETTINGS = '--b\r\ncontent-disposition: form-data; name="settings"\r\n\r\n{"logpush":true}\r\n--b--\r\n';
+
 /** `foreign` targets the second project, which the token does not cover. */
 export function requestFor(operation: Operation, token: string, foreign = false): ProviderRequest {
   const path = operation.path.replace(/\{(\w+)\}/g, (_, name: string) =>
@@ -39,7 +40,9 @@ export function requestFor(operation: Operation, token: string, foreign = false)
       : name === 'ruleset_id' ? id(operation.collection === 'account_rulesets' ? 'acl' : 'waf') : PARAMETERS[name]!);
   const base = { method: operation.method, url: API + path, token };
   if (operation.method === 'GET' || operation.method === 'DELETE') return base;
-  if (operation.behaviour === 'upload') return { ...base, headers: { 'content-type': 'multipart/form-data; boundary=b' }, body: MULTIPART };
+  if (operation.behaviour === 'upload' || operation.collection === 'script_settings') {
+    return { ...base, headers: { 'content-type': 'multipart/form-data; boundary=b' }, body: operation.behaviour === 'upload' ? MULTIPART : MULTIPART_SETTINGS };
+  }
   return { ...base, headers: { 'content-type': 'application/json' }, body: JSON.stringify(BODIES[operation.id] ?? { note: 'synthetic' }) };
 }
 

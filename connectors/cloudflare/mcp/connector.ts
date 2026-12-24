@@ -1,0 +1,111 @@
+/**
+ * Session A's connector behind the MCP server. This file holds no policy: it lists the reviewed tools a caller can use,
+ * passes calls to `invoke`, and records the calls that the MCP server itself stopped.
+ */
+
+import { readFileSync } from 'node:fs';
+import { covers } from '../contracts/v1/approval.ts';
+import { API_VERSION, CONTRACT, ConnectorError, isToolName, REASONS, REGISTRY_DIGEST, RequestId, timestamp, TOOL_NAMES, TOOLS } from '../index.ts';
+import type { AuditRecord, Clock, FailureResult, HostContext, Invoke, Ports, Reason, ToolName } from '../index.ts';
+import { BUILT_IN } from '../transport/handlers.ts';
+import { LIMITS, type CallContext, type FailureCode, type Grant, type Host, type JsonRecord, type Limits, type LogEntry, type ToolDefinition } from './server.ts';
+
+const GENERATED = new URL('../contracts/v1/generated/', import.meta.url);
+const document = (name: string): JsonRecord => {
+  const { $schema: _, ...schema } = JSON.parse(readFileSync(new URL(name, GENERATED), 'utf8')) as JsonRecord;
+  return schema;
+};
+
+/** The published schemas as MCP tools. MCP wants `type: object` at the root, which a schema of alternatives does not state. */
+export function connectorCatalogue(): ToolDefinition[] {
+  const failure = document('failure.json');
+  return TOOL_NAMES.map((name) => {
+    const { purpose, mutates } = TOOLS[name];
+    return {
+      name, title: name.slice(3).replaceAll('_', ' '), description: purpose, mutating: mutates, destructive: mutates,
+      inputSchema: { type: 'object', ...document(`${name}.input.json`) },
+      outputSchema: { type: 'object', oneOf: [document(`${name}.result.json`), failure] },
+    };
+  });
+}
+
+/** `invoke` needs up to two seconds after a deadline to record the outcome. Its own answer is better than a guess. */
+export const CONNECTOR_LIMITS: Limits = { ...LIMITS, graceMs: 2_500 };
+
+export interface ConnectorHostParts {
+  readonly invoke: Invoke;
+  /** Asked again for every call. Null once the caller is revoked. */
+  readonly context: () => HostContext | null;
+  readonly ports: Ports;
+  readonly clock: Clock;
+  readonly log?: (entry: LogEntry) => void;
+}
+
+/** What each stop of the MCP server is called in Session A's contract. */
+const STOPPED: Readonly<Record<string, Reason>> = {
+  not_granted: 'capability_missing', grant_changed: 'scope_revoked', revoked: 'scope_revoked', too_many_calls: 'rate_limited',
+  deadline: 'deadline_exceeded', cancelled: 'cancelled', result_rejected: 'output_invalid', connector_fault: 'internal',
+};
+const reasonOf = (code: FailureCode, detail: string): Reason =>
+  code === 'unknown_effect' ? 'mutation_outcome_unknown' : code === 'invalid' ? 'request_malformed' : STOPPED[detail] ?? 'internal';
+
+export class ConnectorHost implements Host {
+  readonly #parts: ConnectorHostParts;
+  /** Kept after a revocation, so that the refusal still names who was refused. */
+  #last: HostContext | null = null;
+
+  constructor(parts: ConnectorHostParts) { this.#parts = parts; }
+
+  #context(): HostContext | null {
+    const context = this.#parts.context();
+    if (context) this.#last = context;
+    return context;
+  }
+
+  grant(): Grant | null {
+    const context = this.#context();
+    if (!context || this.#parts.clock.now() >= context.lease.expiresAtMs) return null;
+    const handlers = { ...BUILT_IN, ...this.#parts.ports.handlers };
+    const usable = (name: ToolName): boolean =>
+      handlers[name] !== undefined && TOOLS[name].privileges.some((needed) => context.capabilities.some((held) => covers(held, needed)));
+    return { principal: `${context.project}/${context.principal.alias}`, policyRevision: context.policyRevision, tools: new Set(TOOL_NAMES.filter(usable)) };
+  }
+
+  async invoke(call: CallContext, tool: string, input: JsonRecord): Promise<unknown> {
+    const context = this.#context();
+    if (!context) throw new Error('no context');
+    return this.#parts.invoke(context, { tool, input }, this.#parts.ports, call.signal);
+  }
+
+  async refuse(_: CallContext, tool: string, input: unknown, code: FailureCode, detail: string): Promise<FailureResult> {
+    const { clock, ports } = this.#parts;
+    const context = this.#last;
+    const field = (name: string): unknown => (typeof input === 'object' && input !== null ? (input as JsonRecord)[name] : undefined);
+    const requestId = RequestId.safeParse(field('requestId')).data ?? null;
+    const name = isToolName(tool) ? tool : null;
+    const integration = ports.transport?.integration ?? 'mock';
+    let error = new ConnectorError(reasonOf(code, detail), code === 'rate_limited' ? { retryAfterMs: 1000 } : {});
+    const record: AuditRecord = {
+      phase: 'decision', at: timestamp(clock.now()), requestId, tool: name, actor: context?.principal.alias ?? null, project: context?.project ?? null, env: null,
+      decision: 'deny', outcome: error.code, reason: error.reason, operations: [], targets: [], policyRevision: context?.policyRevision ?? null,
+      authorizationRef: null, approvalRef: null, planDigest: null, requestDigest: null, responseDigest: null, costUnits: 0, integration,
+    };
+    let auditId: string | null = null;
+    let stop = (): void => {};
+    try {
+      if (!ports.journal) throw new ConnectorError('dependency_missing');
+      const late = new Promise<never>((_resolve, reject) => { stop = clock.after(2000, () => reject(new Error('journal'))); });
+      auditId = (await Promise.race([ports.journal.append(record), late])).auditId;
+    } catch {
+      // Whether a change happened matters more to the caller than whether the refusal was recorded.
+      if (error.code !== 'unknown_effect') error = new ConnectorError('audit_failed');
+    } finally { stop(); }
+    return {
+      contract: CONTRACT, tool: name, requestId, observedAt: timestamp(clock.now()), integration,
+      source: { registry: REGISTRY_DIGEST, apiVersion: API_VERSION, revision: null }, policyRevision: context?.policyRevision ?? null, auditId, costUnits: 0, status: 'error',
+      error: { code: error.code, reason: error.reason, message: REASONS[error.reason][1], retryable: error.retryable, retryAfterMs: error.retryAfterMs ?? null },
+    };
+  }
+
+  log(entry: LogEntry): void { this.#parts.log?.(entry); }
+}

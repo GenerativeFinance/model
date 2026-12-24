@@ -2,9 +2,10 @@
 
     python3 evaluation/integrate.py --pins evaluation/pins.json --tooling DIR [--out FILE]
 
-A pin names one exact commit, and code runs only when the pin says who read it. DIR holds node_modules with TypeScript
-and Node's types. When Session A's package files are in the pins, they are used as they are. No branch changes, and
-nothing is fetched, pushed or installed.
+A pin names one exact commit. Code runs only when `reviewed_sha`, which a reader writes after reading, is that commit.
+Never derive either value from a branch name. DIR holds the node_modules that Session A's lock file gives. When Session
+A's package files are in the pins, they are used as they are. No branch changes, and nothing is fetched, pushed or
+installed.
 """
 
 from __future__ import annotations
@@ -13,15 +14,17 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 BASE = "connectors/cloudflare/"
 #: Owned paths from model issue #48, below connectors/cloudflare/.
 OWNED = {
-    "A": ["architecture/", "contracts/", "registry/", "transport/", "package", "tsconfig", "index.ts", "src/", "tests/A/", "tests/run", "notes/A/", "docs/architecture/", "README.md", ".gitignore"],
+    "A": ["architecture/", "contracts/", "registry/", "transport/", "package", "tsconfig", "index.ts", "src/", "tests/A/", "tests/run", "notes/A/", "docs/architecture/", "testing.ts", "README.md", ".gitignore", ".npmrc"],
     "B": ["identity/", "policy/", "audit/", "posture/", "tests/B/", "notes/B/"],
     "C": ["inventory/", "workers/read/", "storage/read/", "compute/read/", "edge/read/", "tests/C/", "notes/C/"],
     "D": ["plans/", "release/", "changes/", "tests/D/", "notes/D/"],
@@ -58,6 +61,7 @@ def main() -> int:
     parser.add_argument("--pins", required=True, type=Path)
     parser.add_argument("--tooling", required=True, type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--working-tree", action="store_true", help="add Session F's files as they are now, also uncommitted")
     options = parser.parse_args()
     pins = json.loads(options.pins.read_text())
     root = Path(git("rev-parse", "--show-toplevel").strip())
@@ -70,11 +74,11 @@ def main() -> int:
         try:
             for pin in pins["sessions"]:
                 name, sha = pin["session"], pin["sha"]
-                entry: dict[str, Any] = {"sha": sha, "reviewed_by": pin.get("reviewed_by")}
+                entry: dict[str, Any] = {"sha": sha, "review": pin.get("review")}
                 report["sessions"][name] = entry
-                if not re.fullmatch(r"[0-9a-f]{40}", sha) or not pin.get("reviewed_by"):
+                if not re.fullmatch(r"[0-9a-f]{40}", sha) or pin.get("reviewed_sha") != sha or not pin.get("review"):
                     entry["status"] = "refused"
-                    report["problems"].append(f"{name}: needs a full commit and a reviewer")
+                    report["problems"].append(f"{name}: needs a full commit that somebody read")
                     continue
                 files = git("diff", "--name-only", "--diff-filter=d", f"{base}...{sha}", cwd=root).split()
                 outside = [f for f in files if not any(f.startswith(BASE + p) for p in OWNED[name])]
@@ -87,19 +91,39 @@ def main() -> int:
                 taken |= dict.fromkeys(files, name)
                 git("checkout", "--quiet", sha, "--", *files, cwd=tree)
                 entry["status"] = "combined"
+            if options.working_tree:
+                for path in git("ls-files", "--cached", "--others", "--exclude-standard", "--", BASE, cwd=root).split():
+                    if (root / path).is_file():
+                        (tree / path).parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(root / path, tree / path)
+                report["sessions"]["F"] = {"sha": None, "review": "working tree", "status": "combined"}
             work = tree / BASE
             (work / "node_modules").symlink_to((options.tooling / "node_modules").resolve())
             if not (work / "package.json").exists():
                 (work / "package.json").write_text('{"private": true, "type": "module"}')
                 report["package"] = "temporary, because Session A has none in these pins"
-            config = work / "tsconfig.integration.json"
-            config.write_text(json.dumps({"compilerOptions": COMPILER, "include": ["./**/*.ts"]}))
-            report["typecheck"] = run(["node", "node_modules/typescript/bin/tsc", "-p", config.name], work)
+            config = work / "tsconfig.json"
+            if not config.exists():
+                config.write_text(json.dumps({"compilerOptions": COMPILER, "include": ["./**/*.ts"]}))
+            node = ["node", "--no-warnings"]
+            jobs: dict[tuple[str, str], list[str]] = {("typecheck", ""): ["node", "node_modules/typescript/bin/tsc", "-p", config.name]}
+            if (work / "contracts/generate.ts").exists():
+                jobs["generated_contracts", ""] = [*node, "contracts/generate.ts", "--check"]
             for name, entry in report["sessions"].items():
-                tests = sorted(str(p.relative_to(work)) for p in (work / "tests" / name).glob("*.test.ts"))
-                entry["tests"] = run(["node", "--no-warnings", "--test", *tests], work) if entry["status"] == "combined" and tests else {"status": "not_run"}
+                tests = sorted(str(p.relative_to(work)) for p in (work / "tests" / name).rglob("*.test.ts") if "integration" not in p.parts)
+                entry["tests"] = {"status": "not_run"}
+                if entry["status"] == "combined" and tests:
+                    jobs["sessions", name] = [*node, "--test", *tests]
             for path in sorted((work / "tests/F/integration").glob("*.test.ts")):
-                report.setdefault("cross_session", {})[path.name.removesuffix(".test.ts")] = run(["node", "--no-warnings", "--test", str(path.relative_to(work))], work)
+                jobs["cross_session", path.name.removesuffix(".test.ts")] = [*node, "--test", str(path.relative_to(work))]
+            with ThreadPoolExecutor(4) as pool:
+                for (group, name), result in zip(jobs, pool.map(lambda command: run(command, work), jobs.values()), strict=True):
+                    if group == "sessions":
+                        report[group][name]["tests"] = result
+                    elif name:
+                        report.setdefault(group, {})[name] = result
+                    else:
+                        report[group] = result
         finally:
             git("worktree", "remove", "--force", str(tree), cwd=root)
     report["missing_sessions"] = sorted(set(OWNED) - set(report["sessions"]))
@@ -107,7 +131,7 @@ def main() -> int:
     if options.out:
         options.out.write_text(text)
     print(text, end="")
-    failed = report["typecheck"]["status"] == "failed" or any(e.get("tests", {}).get("status") == "failed" for e in report["sessions"].values())
+    failed = any(report.get(k, {}).get("status") == "failed" for k in ("typecheck", "generated_contracts")) or any(e.get("tests", {}).get("status") == "failed" for e in report["sessions"].values())
     failed = failed or any(r["status"] == "failed" for r in report.get("cross_session", {}).values())
     return 1 if failed or report["problems"] else 0
 

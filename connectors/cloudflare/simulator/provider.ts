@@ -340,7 +340,7 @@ export class SimulatedProvider {
       }
       case 'replace': case 'merge': {
         const target = find();
-        const input = json();
+        const input = operation.collection === 'script_settings' ? parsePart(request, body, 'settings') : json();
         const keys = Object.keys(input);
         const identity = { [ID_FIELD[operation.collection] ?? 'id']: target.body[ID_FIELD[operation.collection] ?? 'id'] ?? target.id };
         if (faults.has('partial_apply')) {
@@ -349,7 +349,7 @@ export class SimulatedProvider {
           effect(`${operation.collection}/${id}`, false);
           throw new ProviderError(500, 10002, 'Internal error');
         }
-        const version = typeof target.body['version'] === 'string' && /^\d+$/.test(target.body['version']) ? { version: String(Number(target.body['version']) + 1) } : {};
+        const version: JsonObject = typeof target.body['version'] === 'string' && /^\d+$/.test(target.body['version']) ? { version: String(Number(target.body['version']) + 1) } : {};
         this.#write(target, operation.behaviour === 'merge' ? { ...target.body, ...input, ...identity } : { ...input, ...identity, ...version });
         effect(`${operation.collection}/${id}`);
         return envelope(target.body);
@@ -369,7 +369,7 @@ export class SimulatedProvider {
         return envelope({ name: input['name'], type: 'secret_text' }); // the value is not kept anywhere
       }
       case 'upload': {
-        if (!header(request, 'content-type').startsWith('multipart/form-data; boundary=')) throw new ProviderError(400, 10021, 'Expected multipart/form-data');
+        parsePart(request, body, 'metadata');
         const versionId = fakeUuid(`${this.scenario.seed}:new:${(this.#sequence += 1)}`);
         const uploaded: JsonObject = {
           id: versionId, number: visible.length + 1, metadata: { created_on: new Date(this.#now).toISOString() },
@@ -445,18 +445,18 @@ export class SimulatedProvider {
   #graphql(request: ProviderRequest, body: Uint8Array, faults: Set<FaultKind>): ProviderResponse {
     const input = parseObject(request, body);
     const variables = (input['variables'] ?? {}) as JsonObject;
-    const account = variables['account'];
-    if (typeof account !== 'string') throw new ProviderError(400, 7006, 'account is required');
-    this.#authorize(request, 'Account Analytics Read', account);
-    const resolve = typeof input['query'] === 'string' ? this.world.graphql.get(sha256(input['query'])) : undefined;
-    if (!resolve) this.#refuse('graphql document');
+    const document = typeof input['query'] === 'string' ? this.world.graphql.get(sha256(input['query'])) : undefined;
+    if (!document) this.#refuse('graphql document');
+    const tag = variables['account'] ?? variables['tag'];
+    if (typeof tag !== 'string') throw new ProviderError(400, 7006, 'an account or zone tag is required');
+    this.#authorize(request, 'Account Analytics Read', ...(document!.scope === 'account' ? [tag] : [undefined, tag]));
     const errors = faults.has('graphql_partial') ? [{ message: `quota exceeded for dataset. ${INJECTION}`, path: ['viewer', 'accounts', 0] }] : null;
     // GraphQL answers 200 without the REST envelope, even when it failed.
-    return { status: 200, headers: { 'content-type': 'application/json' }, body: encoder.encode(JSON.stringify({ data: resolve!(variables), errors })) };
+    return { status: 200, headers: { 'content-type': 'application/json' }, body: encoder.encode(JSON.stringify({ data: document!.resolve(variables), errors })) };
   }
 
   #listObjects(request: ProviderRequest, account: string, bucket: string, url: URL): ProviderResponse {
-    this.#authorize(request, 'R2 Object Read', account);
+    this.#authorize(request, 'Object Read only', account);
     const objects = this.world.objects.get(`${account}/${bucket}`);
     const xml = (status: number, text: string): ProviderResponse => ({ status, headers: { 'content-type': 'application/xml' }, body: encoder.encode(`<?xml version="1.0" encoding="UTF-8"?>${text}`) });
     if (!objects) return xml(404, '<Error><Code>NoSuchBucket</Code></Error>');
@@ -467,7 +467,7 @@ export class SimulatedProvider {
     if (!Number.isInteger(offset) || offset < 0) return xml(400, '<Error><Code>InvalidArgument</Code></Error>');
     const slice = matching.slice(offset, offset + size);
     const more = offset + size < matching.length;
-    return xml(200, `<ListBucketResult><Name>${bucket}</Name><Prefix>${prefix}</Prefix><KeyCount>${slice.length}</KeyCount><IsTruncated>${more}</IsTruncated>${more ? `<NextContinuationToken>${offset + size}</NextContinuationToken>` : ''}${slice.map((o) => `<Contents><Key>${o.key}</Key><Size>${o.size}</Size><ETag>${o.etag}</ETag></Contents>`).join('')}</ListBucketResult>`);
+    return xml(200, `<ListBucketResult><Name>${bucket}</Name><Prefix>${prefix}</Prefix><KeyCount>${slice.length}</KeyCount><IsTruncated>${more}</IsTruncated>${more ? `<NextContinuationToken>${offset + size}</NextContinuationToken>` : ''}${slice.map((o) => `<Contents><Key>${o.key}</Key><Size>${o.size}</Size><ETag>${o.etag}</ETag><LastModified>2025-12-31T00:00:00.000Z</LastModified></Contents>`).join('')}</ListBucketResult>`);
   }
 }
 
@@ -487,6 +487,19 @@ function parseObject(request: ProviderRequest, body: Uint8Array): JsonObject {
     if (value !== null && typeof value === 'object' && !Array.isArray(value)) return value as JsonObject;
   } catch { /* fall through */ }
   throw new ProviderError(400, 6007, 'Malformed JSON');
+}
+
+/** Worker uploads and settings are multipart forms in which one named part holds a JSON object. */
+function parsePart(request: ProviderRequest, body: Uint8Array, name: string): JsonObject {
+  const boundary = /^multipart\/form-data; boundary=(\S+)$/.exec(header(request, 'content-type'))?.[1];
+  if (!boundary) throw new ProviderError(400, 10021, 'Expected multipart/form-data');
+  const part = decoder.decode(body).split(`--${boundary}`).map((text) => /^\r\n([\s\S]*?)\r\n\r\n([\s\S]*)\r\n$/.exec(text))
+    .find((match) => match?.[1]!.toLowerCase().includes(`; name="${name}"`));
+  try {
+    const value: unknown = JSON.parse(part?.[2] ?? '');
+    if (value !== null && typeof value === 'object' && !Array.isArray(value)) return value as JsonObject;
+  } catch { /* fall through */ }
+  throw new ProviderError(400, 10021, `The ${name} part must be a JSON object`);
 }
 
 function bounded(text: string | null, maximum: number, fallback: number): number {

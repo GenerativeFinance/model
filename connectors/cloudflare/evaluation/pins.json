@@ -1,0 +1,9 @@
+{
+  "base": "3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89",
+  "sessions": [
+    { "session": "A", "branch": "cf/a-core", "sha": "70d6026ca243267e55de18c297e485bb2ec92c11", "reviewed_sha": "70d6026ca243267e55de18c297e485bb2ec92c11", "review": "Session F, an agent, read it before running it. Not an independent acceptance." },
+    { "session": "B", "branch": "cf/b-policy", "sha": "19b213cca15f8890359f9d86af18a615c1fd1ab1", "reviewed_sha": "19b213cca15f8890359f9d86af18a615c1fd1ab1", "review": "Session F, an agent, read it before running it. The earlier revision fce6e10 was run once before it had been read completely; it was read afterwards. Not an independent acceptance." },
+    { "session": "C", "branch": "cf/c-discovery", "sha": "d0d555e467fcf5cf9a995b7501ac9eb19ed2a4ff", "reviewed_sha": "d0d555e467fcf5cf9a995b7501ac9eb19ed2a4ff", "review": "Session F, an agent, read the scan, ports, adapters and types, and searched the rest for input and output. Not an independent acceptance." },
+    { "session": "D", "branch": "cf/d-operations", "sha": "06e11795c1ab9a5af31b783df99db419938a57de", "reviewed_sha": "06e11795c1ab9a5af31b783df99db419938a57de", "review": "Session F, an agent, read it before running it. Not an independent acceptance." }
+  ]
+}

@@ -33,7 +33,8 @@ export interface World {
   readonly objects: Map<string, readonly { key: string; size: number; etag: string }[]>;
   /** SQL that a reviewed migration registered, by SHA-256. Everything else is refused. */
   readonly statements: Map<string, { write: boolean; rows: readonly JsonObject[] }>;
-  readonly graphql: Map<string, (variables: JsonObject) => Json>;
+  /** Registered documents by SHA-256. The scope says whether the tag in the variables names an account or a zone. */
+  readonly graphql: Map<string, { scope: 'account' | 'zone'; resolve: (variables: JsonObject) => Json }>;
 }
 
 export const EPOCH = Date.parse('2026-01-01T00:00:00Z');
@@ -161,8 +162,8 @@ export function createWorld(extraScripts = 0): World {
       [sha256(SCHEMA_SQL), { write: false, rows: [{ name: 'jobs', type: 'table' }, { name: 'runs', type: 'table' }] }],
       [sha256(MIGRATION_SQL), { write: true, rows: [] }],
     ]),
-    graphql: new Map([[sha256(REQUESTS_DOCUMENT), () => ({
+    graphql: new Map([[sha256(REQUESTS_DOCUMENT), { scope: 'account', resolve: () => ({
       viewer: { accounts: [{ requests: [{ sum: { requests: 1200, errors: 12 } }] }] },
-    })]]),
+    }) }]]),
   };
 }

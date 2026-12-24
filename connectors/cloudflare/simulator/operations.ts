@@ -27,7 +27,7 @@ type Row = readonly [string, string, string, string, string | null, string, Beha
 const ROWS: readonly Row[] = [
   ['scope.get.accounts', 'scope', 'GET', '/accounts', null, 'page per_page', 'list', 'accounts', null],
   ['scope.get.accounts.item', 'scope', 'GET', '/accounts/{account_id}', 'Account Settings Read', '', 'item', 'accounts', null],
-  ['scope.get.zones', 'scope', 'GET', '/zones', 'Zone Zone Read', 'page per_page', 'list', 'zones', null],
+  ['scope.get.zones', 'scope', 'GET', '/zones', 'Zone Zone Read', 'account.id page per_page', 'list', 'zones', null],
   ['scope.get.zones.item', 'scope', 'GET', '/zones/{zone_id}', 'Zone Read', '', 'item', 'zones', null],
   ['scope.get.registrations', 'scope', 'GET', '/accounts/{account_id}/registrar/registrations', null, 'cursor per_page', 'list', 'registrations', null],
   ['scope.get.verify_account', 'scope', 'GET', '/accounts/{account_id}/tokens/verify', 'self verify', '', 'verify', 'account', null],
@@ -78,7 +78,7 @@ const ROWS: readonly Row[] = [
   ['signal.post.telemetry', 'signal', 'POST', '/accounts/{account_id}/workers/observability/telemetry/query', 'Workers Observability Write', '', 'telemetry', 'telemetry', null],
   ['signal.get.queue_metrics.item', 'signal', 'GET', '/accounts/{account_id}/queues/{queue_id}/metrics', 'Queues Metadata Read', '', 'item', 'queue_metrics', null],
   ['signal.get.billing', 'signal', 'GET', '/accounts/{account_id}/billing/history', 'Billing Read', 'page per_page', 'list', 'billing', null],
-  ['signal.get.subscriptions', 'signal', 'GET', '/accounts/{account_id}/subscriptions', 'Billing Read', '', 'list', 'subscriptions', null],
+  ['signal.get.subscriptions', 'signal', 'GET', '/accounts/{account_id}/subscriptions', 'Billing Read', 'page per_page', 'list', 'subscriptions', null],
   ['release.post.versions', 'release', 'POST', '/accounts/{account_id}/workers/scripts/{script_name}/versions', 'Workers Scripts Write', '', 'upload', 'versions', null],
   ['release.post.deployments', 'release', 'POST', '/accounts/{account_id}/workers/scripts/{script_name}/deployments', 'Workers Scripts Write', '', 'deploy', 'deployments', null],
   ['release.patch.script_settings', 'release', 'PATCH', '/accounts/{account_id}/workers/scripts/{script_name}/settings', 'Workers Scripts Write', '', 'merge', 'script_settings', null],
@@ -121,7 +121,7 @@ export const OPERATIONS: readonly Operation[] = ROWS.map(
 /** Protocols outside the REST table. They are registered separately and have their own grants. */
 export const PROTOCOLS = [
   { id: 'protocol.graphql', permission: 'Account Analytics Read' },
-  { id: 'protocol.s3_list', permission: 'R2 Object Read' },
+  { id: 'protocol.s3_list', permission: 'Object Read only' },
   { id: 'protocol.billable_usage', permission: 'Billing Read' },
 ] as const;
 
