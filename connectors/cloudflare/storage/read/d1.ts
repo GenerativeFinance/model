@@ -81,6 +81,8 @@ export function schemaDigest(objects: readonly { readonly type: string; readonly
 }
 
 function schemaObjects(result: Record<string, unknown>): readonly (readonly string[])[] | null {
+  // An answer without a result list is a failed read, not an empty database.
+  if (!Array.isArray(result["results"]) || result["success"] === false) return null;
   const rows: (readonly [string, string, string, string | null])[] = [];
   for (const row of list(result, "results")) {
     if (!isRecord(row)) return null;

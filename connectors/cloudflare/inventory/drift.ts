@@ -76,6 +76,13 @@ export function compareSnapshots(base: Snapshot, next: Snapshot): Drift {
     else if (unread.length === 0) unchanged += 1;
   }
 
+  const baseOwners = new Map<Ref, Ref[]>();
+  for (const edge of base.edges) {
+    if (edge.kind !== "placed_in") continue;
+    const owners = baseOwners.get(edge.to);
+    if (owners === undefined) baseOwners.set(edge.to, [edge.from]);
+    else owners.push(edge.from);
+  }
   const verdicts = new Map<Ref, RemovalBasis | UnknownReason>();
   const verdictFor = (node: ResourceNode): RemovalBasis | UnknownReason => {
     const known = verdicts.get(node.ref);
@@ -85,7 +92,12 @@ export function compareSnapshots(base: Snapshot, next: Snapshot): Drift {
     return verdict;
   };
   const absence = (node: ResourceNode): RemovalBasis | UnknownReason => {
-    if (node.identity === "derived") return "complete_scan";
+    if (node.identity === "derived") {
+      // A place exists only through what is placed in it, so it is gone only when every one of those is settled.
+      const owners = (baseOwners.get(node.ref) ?? []).map((ref) => before.get(ref) as ResourceNode);
+      const settled = owners.every((owner) => (after.has(owner.ref) ? !gapsNow.has(owner.ref) : isRemoval(verdictFor(owner))));
+      return settled ? "complete_scan" : "scan_incomplete";
+    }
     const account = next.accounts.find((item) => item.alias === node.account);
     if (account === undefined || (node.zone !== null && !account.zones.includes(node.zone))) return "scope_changed";
     const cell = cells.get(node.cell);
@@ -111,7 +123,7 @@ export function compareSnapshots(base: Snapshot, next: Snapshot): Drift {
 
   const edges = compareEdges(base, next, after, (ref) => {
     const node = before.get(ref);
-    return node !== undefined && isRemoval(verdictFor(node));
+    return node !== undefined && !after.has(ref) && isRemoval(verdictFor(node));
   });
   const order = (a: NodeSummary, b: NodeSummary): number => compareText(a.kind, b.kind) || compareText(a.label, b.label) || compareText(a.ref, b.ref);
   return {

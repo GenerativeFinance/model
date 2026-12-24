@@ -100,6 +100,8 @@ async function readModels(scan: Scan, place: Place): Promise<Read> {
       attrs: { service: "workers_ai_model", model: name, task: str(rec(item, "task"), "name"), availability: "listed" },
     });
   }
+  // An `ai` binding can call any model, and which one is decided in code.
+  if (models.items.length > 0) scan.gap("link_missing", "ai_service", place, "ai.models");
   return [models, ["catalogue entries are offers, not deployments"]];
 }
 

@@ -221,6 +221,13 @@ function evidence(graph: ResourceGraph, subject: ResourceNode, kinds: readonly R
     if (item.targetKind !== subject.kind || from.account !== subject.account || item.status === "missing") continue;
     found.push({ kind: from.kind, account: from.account, zone: from.zone, reason: item.status, operation: null, subject: item.from });
   }
+  // So might a record that names no target, or a kind whose callers no read can show.
+  for (const gap of graph.snapshot.gaps) {
+    const relevant = gap.subject === null ? gap.operation === subject.provenance.operation : gap.subject !== subject.ref;
+    if (gap.code === "link_missing" && gap.kind === subject.kind && gap.account === subject.account && relevant) {
+      found.push({ kind: gap.kind, account: gap.account, zone: gap.zone, reason: gap.code, operation: gap.operation, subject: gap.subject });
+    }
+  }
   return found;
 }
 

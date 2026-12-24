@@ -192,7 +192,7 @@ function sourceNames(input: ReconcileInput, declarations: readonly Declaration[]
     const reads = new Map<string, Evidence>();
     for (const { path: file, text } of sourceOf(input.files, [root])) {
       for (const [index, line] of text.split("\n").entries()) {
-        for (const match of line.replace(/\/\/.*$/u, "").matchAll(/\benv\??\.([A-Z][A-Z0-9_]+)\b/gu)) {
+        for (const match of line.replace(/\/\/.*$/u, "").matchAll(/\benv\??\.([A-Z][A-Z0-9_]*)\b/gu)) {
           const name = match[1] as string;
           if (!reads.has(name)) reads.set(name, { path: file, line: index + 1 });
         }
@@ -300,7 +300,9 @@ function declaredTypes(input: ReconcileInput): ReadonlyMap<string, string> {
   const types = new Map<string, string>();
   const roots = [...input.typeRoots, ...input.declarations.flatMap((item) => item.source.sourceRoot ?? [])];
   for (const { text } of sourceOf(input.files, roots)) {
-    for (const match of text.matchAll(/^\s*(?:readonly\s+)?([A-Z][A-Z0-9_]+)\??:\s*([A-Za-z]+)/gmu)) {
+    // Some code spells the Workers AI binding out by its one method instead of importing `Ai`.
+    for (const match of text.matchAll(/^\s*([A-Z][A-Z0-9_]*)\??:\s*\{\s*run:/gmu)) types.set(match[1] as string, "Ai");
+    for (const match of text.matchAll(/^\s*(?:readonly\s+)?([A-Z][A-Z0-9_]*)\??:\s*([A-Za-z]+)/gmu)) {
       const [, name = "", type = ""] = match;
       if (!types.has(name) || BINDING_TYPES.test(type)) types.set(name, type);
     }
