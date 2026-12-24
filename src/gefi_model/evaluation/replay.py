@@ -6,6 +6,7 @@ outcomes as the writer reported. It runs nothing itself; the executor of issue #
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
@@ -29,6 +30,13 @@ from gefi_model.errors import GefiModelError
 from gefi_model.ports import Blobs, Executor, TestManifest, TestReport
 
 from .canonical import EvalError, canonical_bytes, digest, sha256_hex
+
+# Files that decide which tests run or what a pass means. A patch can add one far from every protected test.
+_RUNNER_FILES = re.compile(
+    r"(^|/)(conftest\.py|pytest\.ini|tox\.ini|setup\.cfg|pyproject\.toml|sitecustomize\.py|usercustomize\.py|[^/]+\.pth"
+    r"|package\.json|tsconfig[^/]*\.json|(vitest|vite|jest)[^/]*\.config\.[a-z]+|\.npmrc|\.mocharc[^/]*"
+    r"|cargo\.toml|build\.rs|\.cargo/.+)$"
+)
 
 
 def _now() -> datetime:
@@ -118,6 +126,8 @@ class ReplayEvaluator:
         touched = _patched_paths(blobs[candidate.patch_digest])
         if touched & {item.path.casefold() for item in manifest.protected}:
             return "protected_test_changed", "The patch changes a file that judges it"
+        if any(_RUNNER_FILES.search(path) for path in touched):
+            return "test_runner_changed", "The patch changes how tests run; a person must judge it"
         return None
 
     def _request(self, candidate: CandidateBinding, execution: ExecutionReceipt) -> ToolRequest:

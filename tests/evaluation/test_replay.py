@@ -188,6 +188,15 @@ def test_a_patch_may_not_touch_the_files_that_judge_it(patch: bytes) -> None:
     assert executor.calls == 0
 
 
+@pytest.mark.parametrize(
+    "path", ["src/conftest.py", "app/Pytest.ini", "web/vitest.config.ts", "package.json", "crates/x/build.rs"]
+)
+def test_a_patch_may_not_change_how_tests_run(path: str) -> None:
+    executor = Scripted()
+    assert verdict(executor, PATCH.replace(b"src/a.py", path.encode())) == ("rejected", "test_runner_changed")
+    assert executor.calls == 0
+
+
 def test_changed_or_missing_bytes_are_refused_before_running() -> None:
     executor = Scripted()
     candidate, blobs = bound()
