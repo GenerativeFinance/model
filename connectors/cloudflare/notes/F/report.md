@@ -1,0 +1,109 @@
+# Integration report
+
+State on 2026-12-24. **Everything is `integration: mock`. No Cloudflare account, token, network request or model was used.
+Nothing is qualified, merged or deployed, and no issue can be closed.**
+
+## Summary
+
+- The code of all six sessions fits in one tree without a conflict. Everything passes except **two tests and one type error in
+  Session B**, which still expects Session A's older change contract.
+- **Reading works from end to end**: MCP client, schema check, Session B's policy and ledger, Session A's adapter, the simulator,
+  redaction, audit record, answer. A search over Session C's scan works the same way.
+- **Changing does not work from end to end.** Session B refuses all changes, and Session D has no handlers behind the connector.
+  This is safe, but it is the largest gap.
+- All five gates of issue 48 are `not_met`. A mock result can never meet one; the code enforces that.
+
+## Revisions tested together
+
+| Session | Branch | Commit | Pull request | Own tests in the joined tree |
+| --- | --- | --- | --- | --- |
+| Base | `main` | `3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89` | | |
+| A core | `cf/a-core` | `a1c4a90aedb55a2fab70b28c0ff945f67ea37c89` | [91](https://github.com/GenerativeFinance/model/pull/91), draft | 292 passed |
+| B security | `cf/b-policy` | `8d60734f81a4bb6c8f99f791a776da09023ee325` | [93](https://github.com/GenerativeFinance/model/pull/93), draft | 58 passed, **2 failed**, 1 skipped |
+| C discovery | `cf/c-discovery` | `acbfc206c627d40f97f58c411729cfb31968d1b7` | none | 130 passed, 1 skipped |
+| D operations | `cf/d-operations` | `19d26d438a8a874da2020c3bb25cb2ece4923021` | none | 87 passed |
+| E monitoring | `cf/e-monitoring` | `6fdcb78db7a9b1d2baa9a83c2a627dd130366443` | [92](https://github.com/GenerativeFinance/model/pull/92), draft | 114 passed |
+| F integration | `cf/f-integration` | the commit that holds this file | see the handoff | 37 passed, and 145 across sessions |
+
+The raw result is in [integration.json](integration.json). To repeat it, with the packages of Session A's lock file installed
+in a folder:
+
+```bash
+python3 -I evaluation/integrate.py --pins evaluation/pins.json --tooling FOLDER_WITH_NODE_MODULES
+```
+
+It exits with 1, because of the two failures in Session B.
+
+## Issues
+
+"Built" means that code and tests exist on the branch. It is no acceptance. **Independent review is `not_run` for every row.**
+
+| Issue | Session | State | What is missing |
+| --- | --- | --- | --- |
+| #48 | all | Open | Every gate |
+| #49, #52 | B | Epics, open | Independent security review |
+| #50 | C | Epic, open | Read-only canary |
+| #51, #57 | D, E | Epics, open | The change path, approved lab |
+| #53 | E | Epic, open | Independent shadow windows |
+| #54, #55, #56 | F | Epics, open | Holdouts, live clients, second operator |
+| #58, #59, #60, #61 | A | Built, PR 91 | Review; owner decisions on unconfirmed permissions; live transcript |
+| #62, #63, #64, #70 | B | Built, PR 93 | Change path, new contract of A, independent labels for posture cases |
+| #65, #66, #67, #68, #69 | C | Built, no PR | PR, review, `cf_worker_source` handler, live scan |
+| #71, #72, #73, #74 | D | Built, no PR | PR, review, handlers for six tools, approval of several resources, lab |
+| #75, #76, #77, #78, #84 | E | Built, PR 92 | Independent windows, real rates and alerts |
+| #79 | F | Built | Transcript with an official remote client. HTTP is specified only |
+| #80 | F | Built | Claude Code and a local model choosing calls themselves; an owner's mapping for the controller |
+| #81 | F | Built | Comparison of the simulator with Cloudflare |
+| #82 | F | Built | Private holdouts for tool choice and configuration questions, independent review |
+| #83 | F | Built | A new developer trying it; owners for the deprecation period |
+| #85 | F | Built | Tabletop with a second person; real names, regions and escalation contacts |
+
+## Findings for the owners
+
+| # | For | Finding | Precise fix |
+| --- | --- | --- | --- |
+| 1 | B | `tests/B/connector.test.ts` does not type-check (line 148, `plan` is missing), and tests "changes are refused, also with a real approval…" and "provider text is screened…" fail against A `a1c4a90` | Add `plan: null`. Expect `dependency_missing` or implement `beforeChange`. Expect cleaned text instead of `output_invalid` |
+| 2 | B | `policy/connector.ts` translates 5 of 18 tools. `cf_verify_identity`, `cf_metrics`, `cf_health` and `cf_events` are listed to clients and then always `policy_denied` | Translate them, or leave them out of what the host offers |
+| 3 | A | `scope.find` in `transport/invoke.ts` searches all resources again for each item. A page of 100 from 10,000 Workers takes about 1,750 ms | Index `context.resources` by kind and native id once per call. Tried on a copy: about 50 ms, and all 292 tests of A pass |
+| 4 | A | `workers.versions.create` and `workers.settings.edit` send nested values as `metadata[main_module]` form fields. Cloudflare's documentation asks for one JSON part | Send one JSON part named `metadata` or `settings`. Whether the live API takes the other form is unknown |
+| 5 | A | A busy server answers `rate_limited`, whose text blames Cloudflare | Add a reason of its own |
+| 6 | D, A, B | A release needs one approval for several resources. A and B bind an approval to one resource | Decide: a plan digest that covers several resources, or several approvals |
+| 7 | D | No handlers for `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`, `cf_rollback`, `cf_job`. The kinds `queue_consumer`, `ruleset`, `worker_secret` and `zone_setting` have no name in A's contract | Implement `ToolHandlers` and `PlanPort`; agree on names with A |
+| 8 | B, C, D | Three different sets of names and state digests (`d1` and `d1_database`; `stateDigest`) | One rule for the digest. `beforeChange` depends on it |
+| 9 | C | No `cf_worker_source` handler. The template for `d1.schema` sends an id without SQL | Add both |
+| 10 | E, A | Health can never be `healthy`, because the Worker query does not ask for the sample interval | A adds `avg { sampleInterval }` |
+
+## Recommended order
+
+1. A decision on findings 6 and 8 by the owners of A, B and D. It shapes everything after it.
+2. Independent review and merge of PR 91 (A).
+3. PR 93 (B) after finding 1 is fixed. An independent security reviewer is needed.
+4. C and PR 92 (E), in any order. They only read.
+5. D, after its handlers exist.
+6. F last, with new pins.
+
+The PRs 27 to 33 and 86 to 90 do not block this. Their order is in [pull-requests.md](pull-requests.md).
+
+**No integrated candidate branch was made.** Session B fails against the present Session A, and findings 6 to 8 need their owners.
+
+## Checks of Session F
+
+| Check | Result |
+| --- | --- |
+| Type check of the joined tree | 1 error, in Session B's tests |
+| Tests of F and across sessions | 182 passed, 0 failed |
+| Python bridge tests, with GeFi's real contracts of PR 27 | 12 passed |
+| Inventory suite, core of Session A | 105 of 105 cases |
+| Foreign, forged and malformed calls | 1,000 of 1,000 refused, with no provider request |
+| Audit records | 120 of 120 |
+| Runbook drill by a program | 7 of 7, under one second |
+| Python bridge, Codex 0.180.0 and the official TypeScript SDK 1.32.3 | The same four calls with the same answers |
+| Claude Code 2.1.358 | Connects. The calls are `not_run`, because it needs a model |
+| Local model with MLX | `not_run` |
+| Tool choice and configuration questions, 100 private cases each | `not_run`. The cases must be written and held by someone else |
+| Live canary, lab deployment, real recovery | `not_run` |
+
+## A mistake to know about
+
+Session F once ran a revision of Session B (`fce6e10`) before it had been read completely. It ran in a throwaway folder without
+credentials and was read afterwards. Nothing harmful was found. `integrate.py` now refuses a commit without a stated review.

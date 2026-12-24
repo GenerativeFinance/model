@@ -1,0 +1,166 @@
+{
+ "contract": "cf.integration.report.v1",
+ "integration": "mock",
+ "base": "3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89",
+ "sessions": {
+  "A": {
+   "sha": "a1c4a90aedb55a2fab70b28c0ff945f67ea37c89",
+   "review": "Session F, an agent, read the code and the test changes since the earlier pin fee030e before running it. Not an independent acceptance.",
+   "files": 94,
+   "outside_owned_paths": [],
+   "conflicts": [],
+   "status": "combined",
+   "tests": {
+    "status": "passed",
+    "pass": 292,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   }
+  },
+  "B": {
+   "sha": "8d60734f81a4bb6c8f99f791a776da09023ee325",
+   "review": "Session F, an agent, read it before running it. The earlier revision fce6e10 was run once before it had been read completely; it was read afterwards. Not an independent acceptance.",
+   "files": 37,
+   "outside_owned_paths": [],
+   "conflicts": [],
+   "status": "combined",
+   "tests": {
+    "status": "failed",
+    "pass": 58,
+    "fail": 2,
+    "cancelled": 0,
+    "skipped": 1,
+    "detail": [
+     "not ok 13 - changes are refused, also with a real approval, until the state check has a place in these ports",
+     "not ok 17 - provider text is screened, and an answer with the credential is refused"
+    ]
+   }
+  },
+  "C": {
+   "sha": "acbfc206c627d40f97f58c411729cfb31968d1b7",
+   "review": "Session F, an agent, read the scan, ports, adapters, types and the new handlers and tests, and searched the rest for input and output. Not an independent acceptance.",
+   "files": 56,
+   "outside_owned_paths": [],
+   "conflicts": [],
+   "status": "combined",
+   "tests": {
+    "status": "passed",
+    "pass": 130,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 1
+   }
+  },
+  "D": {
+   "sha": "19d26d438a8a874da2020c3bb25cb2ece4923021",
+   "review": "Session F, an agent, read it before running it. Not an independent acceptance.",
+   "files": 38,
+   "outside_owned_paths": [],
+   "conflicts": [],
+   "status": "combined",
+   "tests": {
+    "status": "passed",
+    "pass": 87,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   }
+  },
+  "E": {
+   "sha": "6fdcb78db7a9b1d2baa9a83c2a627dd130366443",
+   "review": "Session F, an agent, read the connector handlers, the automation engine, autonomy, the issue draft and the health types, and searched every other file for input, output and processes before running it. Not an independent acceptance.",
+   "files": 46,
+   "outside_owned_paths": [],
+   "conflicts": [],
+   "status": "combined",
+   "tests": {
+    "status": "passed",
+    "pass": 114,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   }
+  },
+  "F": {
+   "sha": null,
+   "review": "working tree of the commit that adds this file",
+   "status": "combined",
+   "tests": {
+    "status": "passed",
+    "pass": 37,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   }
+  }
+ },
+ "problems": [],
+ "typecheck": {
+  "status": "failed",
+  "detail": [
+   "tests/B/connector.test.ts(148,38): error TS2741: Property 'plan' is missing in type '{ context: HostContext; call: { tool: \"cf_inspect\"; input: never; }; privilege: \"R\" | \"S\"; operations: string[]; targets: ResourceBinding[]; subject: never"
+  ],
+  "errors_by_file": {
+   "tests/B/connector.test.ts": 1
+  },
+  "errors_by_session": {
+   "B": 1
+  }
+ },
+ "generated_contracts": {
+  "status": "passed"
+ },
+ "cross_session": {
+  "a-core": {
+   "status": "passed",
+   "pass": 114,
+   "fail": 0,
+   "cancelled": 0,
+   "skipped": 0
+  },
+  "b-policy": {
+   "status": "passed",
+   "pass": 5,
+   "fail": 0,
+   "cancelled": 0,
+   "skipped": 0
+  },
+  "c-discovery": {
+   "status": "passed",
+   "pass": 10,
+   "fail": 0,
+   "cancelled": 0,
+   "skipped": 0
+  },
+  "core-suite": {
+   "status": "passed",
+   "pass": 3,
+   "fail": 0,
+   "cancelled": 0,
+   "skipped": 0
+  },
+  "d-operations": {
+   "status": "passed",
+   "pass": 2,
+   "fail": 0,
+   "cancelled": 0,
+   "skipped": 0
+  },
+  "e-monitoring": {
+   "status": "passed",
+   "pass": 5,
+   "fail": 0,
+   "cancelled": 0,
+   "skipped": 0
+  },
+  "full-stack": {
+   "status": "passed",
+   "pass": 6,
+   "fail": 0,
+   "cancelled": 0,
+   "skipped": 0
+  }
+ },
+ "missing_sessions": []
+}

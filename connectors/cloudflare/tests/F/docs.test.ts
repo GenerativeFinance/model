@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = new URL('../../', import.meta.url);
 const at = (path: string): URL => new URL(path, root);
 const present = (...paths: string[]) => { const gone = paths.filter((p) => !existsSync(at(p))); return { skip: gone.length ? `not in this checkout: ${gone.join(', ')}` : false }; };
-const pages = ['docs/reference', 'docs/runbooks'].flatMap((folder) => readdirSync(at(folder)).filter((f) => f.endsWith('.md')).map((f) => `${folder}/${f}`));
+const pages = ['docs/reference', 'docs/runbooks', 'notes/F'].flatMap((folder) => readdirSync(at(folder)).filter((f) => f.endsWith('.md')).map((f) => `${folder}/${f}`));
 const load = (path: string): Promise<any> => import(at(path).href);
 const blocks = (text: string, language: string): string[] => [...text.matchAll(new RegExp(`^ *\`\`\`${language}\\n([\\s\\S]*?)^ *\`\`\``, 'gm'))].map((m) => m[1]!);
 

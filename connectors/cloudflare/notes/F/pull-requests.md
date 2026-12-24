@@ -1,0 +1,49 @@
+# Review of the engineering pull requests
+
+Session F read these pull requests, their descriptions and the parts that the connector touches, on 2026-12-24. **This is
+not an approval.** An agent wrote it, and Session F is also the author of PR 33. None of the pull requests has an
+independent review by a person.
+
+## Dependency order
+
+```text
+main 3ce8c2f
+├── 27 foundation, contracts
+│   ├── 28 controller ── 29 TypeScript review ── 30 supervised repair
+│   ├── 31 knowledge and adaptation
+│   ├── 32 repository index and diagnosis
+│   ├── 33 local inference, routing, capacity
+│   └── 86 broker ── 87 supervisor ── 88 protocol review ── 89 reliability ── 90 operations
+└── 91 connector core (A)
+    ├── 93 security (B)          imports the types of 91
+    ├── C, branch cf/c-discovery  no import; its types are checked against 91
+    ├── D, branch cf/d-operations no import of any other branch
+    ├── 92 monitoring (E)        imports the types of 91, reads formats of 89 and 90
+    └── F, branch cf/f-integration imports 91, tests all of them
+```
+
+The connector does not need PR 27 to 90 to build or test. It shares formats with them, listed below.
+
+## What each one gives, and its limits for the connector
+
+| PR | Head | Interface that the connector meets | Limit |
+| --- | --- | --- | --- |
+| [27](https://github.com/GenerativeFinance/model/pull/27) | `1a7c8fa` | `gefi.model.tool-request.v1`, `tool-result.v1`, stable error codes, `ownership.toml` | Freezes the contracts on merge. Has no owner entry for `connectors/cloudflare/` |
+| [28](https://github.com/GenerativeFinance/model/pull/28) | `3ff0ea8` | Task journal, leases, human decision | Principals are claimed names. Planner and executor are mocks |
+| [29](https://github.com/GenerativeFinance/model/pull/29) | `f3dd325` | none | Found 8 of 26 and 2 of 13 blind cases |
+| [30](https://github.com/GenerativeFinance/model/pull/30) | `242a036` | Review packet that stops at a person | Author had seen the fix. `integration: mock` |
+| [31](https://github.com/GenerativeFinance/model/pull/31) | `3b9c4f1` | none | Also edits `ownership.toml` |
+| [32](https://github.com/GenerativeFinance/model/pull/32) | `a4721bc` | Citations by commit, path and line | Also edits `ownership.toml` |
+| [33](https://github.com/GenerativeFinance/model/pull/33) | `611f74b` | Local model adapter that `LocalModelHost` could call | No real model was run. Also edits `ownership.toml` |
+| [86](https://github.com/GenerativeFinance/model/pull/86) | `d6f4068` | Grants, approvals, canonical digests. Session B's match byte for byte | HMAC keys: whoever verifies can also sign. No capability for Cloudflare |
+| [87](https://github.com/GenerativeFinance/model/pull/87) | `7fb9f90` | none yet. Real Wrangler or Terraform runs would need it | Namespace prototype only |
+| [88](https://github.com/GenerativeFinance/model/pull/88) | `c3cc7a4` | none | |
+| [89](https://github.com/GenerativeFinance/model/pull/89) | `c9555a3` | Release review format, read by Session E | Records only. Never says that a live system matches |
+| [90](https://github.com/GenerativeFinance/model/pull/90) | `737f7b9` | Limits, usage, halt status and trust register, read by Sessions B, D and E | Its closed list of systems has no `cloudflare` |
+
+## Merge risks
+
+- PRs 31, 32 and 33 each edit `ownership.toml`. Merge them one after another and resolve that file with Session 1.
+- PRs 29, 30 and 87 to 90 build on the head before them. Merging out of order brings unreviewed code along.
+- No pull request adds `connectors/cloudflare/` to `ownership.toml`, and root CI does not run the connector's tests. Issue 48
+  forbids both changes here, so an owner has to decide them after the merge.
