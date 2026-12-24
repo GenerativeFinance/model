@@ -23,7 +23,7 @@ from gefi_model.policy.common import Denied
 from gefi_model.policy.grants import run_subject
 from gefi_model.policy.ledger import GRANT_REVOCATION, HALT_RELEASE, Ledger
 from gefi_model.policy.signing import Key, Keyring, Role, sign
-from gefi_model.policy.source import MemorySource
+from gefi_model.policy.source import MemorySource, Source
 
 Json = dict[str, Any]
 FIXTURES = Path(__file__).with_name("fixtures") / "denials.v1.json"
@@ -67,7 +67,7 @@ class World:
     def __init__(self, folder: Path) -> None:
         self.now, self.path = NOW, folder / "ledger.sqlite3"
         self.commands: dict[str, str | None] = dict(COMMANDS)
-        self.source = MemorySource("GenerativeFinance/model", BASE_SHA, FILES)
+        self.source: Source = MemorySource("GenerativeFinance/model", BASE_SHA, FILES)
         self.caller = Caller(Principal(kind="agent", id="agent-1"), "session-1")
         self.open()
 
@@ -230,7 +230,8 @@ def _change(world: World, changes: Json, grant: str | None) -> None:
     if changes.get("revoke") and grant:
         world.revoke(grant)
     if "base_sha" in changes:
-        world.source.base_sha = changes["base_sha"]
+        world.source = MemorySource("GenerativeFinance/model", changes["base_sha"], FILES)
+        world.open()
     if "command_digest" in changes:
         world.commands["unit-tests"] = changes["command_digest"]
     principal = {**world.caller.principal.to_wire(), **changes.get("principal", {})}

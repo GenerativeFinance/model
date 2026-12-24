@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -78,6 +79,21 @@ class Broker:
             _spend(tx, "calls", 1)
             return {"manifest": manifest, "candidate_digest": identity, "run_subjects": subjects}
 
+    def replace_candidate(self, caller: Caller, grant_digest: str, files: Mapping[str, bytes]) -> None:
+        """Make `files` the whole proposal, or change nothing. For a host that holds a patch, not for a model.
+
+        Every file passes the same checks and spends the same budget as a proposal made one at a time.
+        """
+        with self._ledger.decision("replace_candidate") as tx:
+            grant = self._enter(tx, caller, grant_digest)
+            if "patch_propose" not in grant.capabilities:
+                raise Denied("operation_denied")
+            tx.conn.execute("DELETE FROM proposals WHERE grant_digest = ?", (grant_digest,))
+            for path, content in files.items():
+                self._store(tx, grant, path, content)
+            tx.resource = None
+            _spend(tx, "calls", 1)
+
     def _enter(self, tx: Transaction, caller: Caller, grant_digest: str) -> Grant:
         grant = tx.live_grant(matching(grant_digest, SHA256))
         if (caller.principal, caller.session) != (grant.principal, grant.session):
@@ -119,15 +135,18 @@ class Broker:
         }
 
     def _propose(self, tx: Transaction, grant: Grant, body: dict[str, Any]) -> dict[str, Any]:
-        path = tx.resource = path_key(body["path"])
-        if is_protected(path, grant.repo):
-            raise Denied("path_protected")
-        if not in_scope(path, grant.write_paths):
-            raise Denied("path_out_of_scope")
         try:
             content = base64.b64decode(body["content_base64"], validate=True)
         except (binascii.Error, ValueError, TypeError):
             raise Denied("request_malformed") from None
+        return self._store(tx, grant, body["path"], content)
+
+    def _store(self, tx: Transaction, grant: Grant, path: object, content: bytes) -> dict[str, Any]:
+        path = tx.resource = path_key(path)
+        if is_protected(path, grant.repo):
+            raise Denied("path_protected")
+        if not in_scope(path, grant.write_paths):
+            raise Denied("path_out_of_scope")
         if has_secret(content):
             raise Denied("secret_material_detected")
         rows = tx.conn.execute(
@@ -143,8 +162,9 @@ class Broker:
         if any(in_scope(folded, (other,)) or in_scope(other, (folded,)) for other in others):
             raise Denied("path_malformed")  # Two names for one file, or a file used as a folder, on the target host.
         parts = path.split("/")
-        if any(self._source.read("/".join(parts[:depth]), None) is not None for depth in range(1, len(parts))):
-            raise Denied("resource_type_forbidden")  # A parent is a file at the base commit; a link raises itself.
+        for depth in range(1, len(parts)):
+            if not self._source.is_folder("/".join(parts[:depth])):
+                break  # Nothing below a missing folder exists either.
         before = self._source.read(path, None)
         tx.conn.execute(
             "INSERT INTO proposals VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET content = excluded.content",
