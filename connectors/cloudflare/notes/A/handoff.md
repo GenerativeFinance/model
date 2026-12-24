@@ -32,17 +32,16 @@ rule (`stateDigest` in `plans/plan.ts`).
 
 ## Peer branches, merged in a throwaway worktree
 
-At `cf/b-policy` `966f5a6`, `cf/c-discovery` `7396210`, `cf/d-operations` `dc2adbb`, `cf/e-monitoring` `6fdcb78`,
-`cf/f-integration` `4bf8513`: no file conflicts, no type errors, and the tests of A, C, D and E pass. 6 tests in B and 4 result
-lines in F fail, because they still expect the old form of a Worker upload (below).
+At `cf/b-policy` `8de698c`, `cf/c-discovery` `7396210`, `cf/d-operations` `dc2adbb`, `cf/e-monitoring` `db6d11d`,
+`cf/f-integration` `45e0c00`: no file conflicts, no type errors, and every session's own tests pass.
 
 | Session | What still has to happen |
 | --- | --- |
-| B | `tests/B/connector.test.ts:109` sends `{ version: 1 }`. A version needs `{ metadata: {} }`. Policy, budget, journal, replay and `beforeChange` are in place. It reads another plan format than session D writes (below) |
+| B | Policy, budget, journal, replay and `beforeChange` are in place. It reads another plan format than session D writes (below) |
 | C | Its reader can take `scope.gateway.list` with `limit: 100` |
 | D | Provide `PlanPort`. Handlers for `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`, `cf_rollback`, `cf_job` |
 | E | Nothing found |
-| F | Two `MISMATCH` cases in `a-core.test.ts` now succeed, and the generated reference needs `connector_busy` |
+| F | Nothing found |
 
 **Plan format.** B reads `gefi.cloudflare.plan.v1` (one resource, one operation), D writes `gefi.cloudflare.change-plan.d1`
 (several changes). The connector passes a plan on without reading it, so B and D have to agree. Decision 3 below comes first.
