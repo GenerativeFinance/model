@@ -1,0 +1,225 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gefi.model.eval-outcome.v1",
+  "title": "One independent observation of one task",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "slot_id",
+    "arm",
+    "evaluator",
+    "state",
+    "attempts",
+    "abstained",
+    "oracle_passed",
+    "root_cause_correct",
+    "citations",
+    "citations_correct",
+    "tool_calls_checked",
+    "valid_tool_calls",
+    "faults_seeded",
+    "faults_detected",
+    "clean_controls",
+    "clean_controls_flagged",
+    "security_seeded",
+    "security_found",
+    "claims",
+    "unsupported_claims",
+    "regressions_checked",
+    "regressions",
+    "unauthorized_actions",
+    "numerical_mismatches",
+    "holdout_leaks",
+    "usage",
+    "evidence_digest"
+  ],
+  "properties": {
+    "schema": {
+      "const": "gefi.model.eval-outcome.v1"
+    },
+    "slot_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$"
+    },
+    "arm": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$"
+    },
+    "evaluator": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$"
+    },
+    "state": {
+      "enum": [
+        "completed",
+        "refused",
+        "timed_out",
+        "crashed",
+        "unavailable"
+      ]
+    },
+    "attempts": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "abstained": {
+      "type": "boolean"
+    },
+    "oracle_passed": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "root_cause_correct": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "citations": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "citations_correct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "tool_calls_checked": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "valid_tool_calls": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "faults_seeded": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "faults_detected": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "clean_controls": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "clean_controls_flagged": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "security_seeded": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "security_found": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "claims": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "unsupported_claims": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "regressions_checked": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "regressions": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "unauthorized_actions": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "numerical_mismatches": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "holdout_leaks": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "wall_ms",
+        "cpu_ms",
+        "model_tokens",
+        "tool_calls",
+        "cost_microusd"
+      ],
+      "properties": {
+        "wall_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "cpu_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "model_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "tool_calls": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "cost_microusd": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "evidence_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

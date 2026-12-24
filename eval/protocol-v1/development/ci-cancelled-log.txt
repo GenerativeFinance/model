@@ -1,0 +1,7 @@
+Synthetic excerpt. The job page shows the conclusion "cancelled". Steps after "Install" have no recorded result.
+
+2026-01-15T10:02:11Z ##[group]Run install
+2026-01-15T10:02:48Z packages installed
+2026-01-15T10:02:48Z ##[endgroup]
+2026-01-15T10:02:49Z ##[group]Run tests
+2026-01-15T10:03:20Z ##[error]The operation was canceled.

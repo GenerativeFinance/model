@@ -1,0 +1,1460 @@
+{
+ "schema": "gefi.model.cash-cases.v1",
+ "model": "GF-M38",
+ "model_version": "runway-1.0.0",
+ "author": "session-05 (AI)",
+ "independent_human_review": "absent",
+ "cases": [
+  {
+   "case_id": "R01-exact-zero",
+   "topic": "zero_cash",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "30000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "20000",
+    "projection.periods.1.closingMinor": "10000",
+    "projection.periods.2.closingMinor": "0",
+    "projection.zeroCashCrossing": {
+     "status": "observed",
+     "date": "2026-03-31",
+     "pointIndex": 3
+    },
+    "projection.thresholdCrossing": {
+     "status": "not_reached",
+     "date": null,
+     "pointIndex": null
+    },
+    "projection.staticRunway": {
+     "status": "finite",
+     "numerator": "30000",
+     "denominator": "10000",
+     "unit": "months"
+    },
+    "projection.currentNetBurnMinor": "10000",
+    "projection.points.3.closingMinor": "0"
+   },
+   "derivation": "30000 less 10000 at each of three month ends leaves exactly 0 on 31 March. Zero counts as exhausted cash. A threshold of 0 is not breached, because a breach needs cash strictly below it. The static ratio is not reduced."
+  },
+  {
+   "case_id": "R02-one-minor-unit-short",
+   "topic": "zero_cash",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "29999",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "19999",
+    "projection.periods.1.closingMinor": "9999",
+    "projection.periods.2.closingMinor": "-1",
+    "projection.zeroCashCrossing": {
+     "status": "observed",
+     "date": "2026-03-31",
+     "pointIndex": 3
+    },
+    "projection.thresholdCrossing": {
+     "status": "observed",
+     "date": "2026-03-31",
+     "pointIndex": 3
+    },
+    "projection.periods.2.openingMinor": "9999"
+   },
+   "derivation": "One cent less than R01 ends at -1, so both the zero test and the strict threshold test trigger."
+  },
+  {
+   "case_id": "R03-one-minor-unit-spare",
+   "topic": "zero_cash",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "30001",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "20001",
+    "projection.periods.1.closingMinor": "10001",
+    "projection.periods.2.closingMinor": "1",
+    "projection.zeroCashCrossing": {
+     "status": "not_reached",
+     "date": null,
+     "pointIndex": null
+    },
+    "projection.thresholdCrossing": {
+     "status": "not_reached",
+     "date": null,
+     "pointIndex": null
+    }
+   },
+   "derivation": "One cent more than R01 ends at 1. Neither test triggers."
+  },
+  {
+   "case_id": "R04-threshold-equality",
+   "topic": "negative_and_zero_cash",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "100000",
+     "thresholdMinor": "70000",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "90000",
+    "projection.periods.1.closingMinor": "80000",
+    "projection.periods.2.closingMinor": "70000",
+    "projection.thresholdCrossing": {
+     "status": "not_reached",
+     "date": null,
+     "pointIndex": null
+    },
+    "projection.zeroCashCrossing": {
+     "status": "not_reached",
+     "date": null,
+     "pointIndex": null
+    }
+   },
+   "derivation": "Cash equal to the operating threshold is not a breach."
+  },
+  {
+   "case_id": "R05-hire-half-even-ties",
+   "topic": "rounding",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-04-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "100",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [
+     {
+      "id": "a",
+      "startDate": "2026-04-16",
+      "endExclusive": null,
+      "monthlyCostMinor": "1"
+     },
+     {
+      "id": "b",
+      "startDate": "2026-04-16",
+      "endExclusive": null,
+      "monthlyCostMinor": "3"
+     },
+     {
+      "id": "c",
+      "startDate": "2026-04-16",
+      "endExclusive": null,
+      "monthlyCostMinor": "5"
+     }
+    ],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2026-03-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "hiringCostByPeriodMinor": [
+     "4"
+    ],
+    "projection.periods.0.closingMinor": "96",
+    "projection.points.1.outflowsMinor": "4"
+   },
+   "derivation": "15 of 30 days: 0.5, 1.5 and 2.5 round to 0, 2 and 2. Half-up would give 6 and half-down 3."
+  },
+  {
+   "case_id": "R06-leap-day-hire",
+   "topic": "dated_transactions",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2028-02-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "1000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [
+     {
+      "id": "a",
+      "startDate": "2028-02-29",
+      "endExclusive": null,
+      "monthlyCostMinor": "2900"
+     }
+    ],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2028-01-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "hiringCostByPeriodMinor": [
+     "100"
+    ],
+    "projection.periods.0.closingMinor": "900",
+    "projection.points.1.date": "2028-02-29",
+    "projection.endExclusive": "2028-03-01"
+   },
+   "derivation": "One of 29 days in February 2028: 2900/29 = 100, posted on 29 February."
+  },
+  {
+   "case_id": "R07-mid-february-hire",
+   "topic": "hiring",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-02-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "5000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [
+     {
+      "id": "a",
+      "startDate": "2026-02-15",
+      "endExclusive": null,
+      "monthlyCostMinor": "2800"
+     }
+    ],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2026-01-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "hiringCostByPeriodMinor": [
+     "1400"
+    ],
+    "projection.periods.0.closingMinor": "3600",
+    "projection.points.1.date": "2026-02-28"
+   },
+   "derivation": "Days 15 to 28 are 14 of 28: 1400."
+  },
+  {
+   "case_id": "R08-breach-before-late-funding",
+   "topic": "funding",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 2,
+     "openingCashMinor": "1000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "800",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": [
+      {
+       "id": "tax",
+       "date": "2026-02-10",
+       "amountMinor": "-500",
+       "currency": "USD"
+      }
+     ]
+    },
+    "hires": [],
+    "funding": [
+     {
+      "id": "seed",
+      "date": "2026-02-20",
+      "amountMinor": "5000"
+     }
+    ],
+    "fundingScenarioId": "seed-late",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "200",
+    "projection.periods.1.closingMinor": "3900",
+    "projection.zeroCashCrossing": {
+     "status": "observed",
+     "date": "2026-02-10",
+     "pointIndex": 2
+    },
+    "projection.thresholdCrossing": {
+     "status": "observed",
+     "date": "2026-02-10",
+     "pointIndex": 2
+    },
+    "projection.points.2.closingMinor": "-300",
+    "projection.points.3.closingMinor": "4700",
+    "projection.periods.1.inflowsMinor": "5000",
+    "projection.periods.1.outflowsMinor": "1300",
+    "fundingScenarioId": "seed-late"
+   },
+   "derivation": "200 on 31 January, less 500 on 10 February is -300. Funding on 20 February brings 4700, and payments leave 3900. Month-end figures alone hide the shortfall."
+  },
+  {
+   "case_id": "R09-same-day-netting",
+   "topic": "funding",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "100",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "500",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [
+     {
+      "id": "bridge",
+      "date": "2026-01-31",
+      "amountMinor": "400"
+     }
+    ],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "0",
+    "projection.zeroCashCrossing": {
+     "status": "observed",
+     "date": "2026-01-31",
+     "pointIndex": 1
+    },
+    "projection.thresholdCrossing": {
+     "status": "not_reached",
+     "date": null,
+     "pointIndex": null
+    },
+    "projection.points.1.inflowsMinor": "400",
+    "projection.points.1.outflowsMinor": "500"
+   },
+   "derivation": "100 + 400 - 500 = 0. Movements on one date net together."
+  },
+  {
+   "case_id": "R10-collection-delay",
+   "topic": "collection_timing",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "10",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "1000",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 30,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "10",
+    "projection.periods.1.closingMinor": "10",
+    "projection.periods.2.closingMinor": "2010",
+    "projection.pendingReceiptsMinor": "1000",
+    "projection.currentNetBurnMinor": "-1000",
+    "projection.staticRunway": {
+     "status": "unbounded",
+     "numerator": null,
+     "denominator": null,
+     "unit": "months"
+    }
+   },
+   "derivation": "31 January + 30 days is 2 March, 28 February + 30 is 30 March, and 31 March + 30 is 30 April, after the horizon. Two receipts arrive in March and one stays pending."
+  },
+  {
+   "case_id": "R11-zero-opening-cash",
+   "topic": "zero_cash",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "0",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "0",
+    "projection.zeroCashCrossing": {
+     "status": "observed",
+     "date": "2026-01-01",
+     "pointIndex": 0
+    },
+    "projection.thresholdCrossing": {
+     "status": "not_reached",
+     "date": null,
+     "pointIndex": null
+    },
+    "projection.currentNetBurnMinor": "0",
+    "projection.staticRunway": {
+     "status": "unbounded",
+     "numerator": null,
+     "denominator": null,
+     "unit": "months"
+    }
+   },
+   "derivation": "Opening cash is tested before any posting. Zero burn has no finite static runway."
+  },
+  {
+   "case_id": "R12-growth-half-even",
+   "topic": "rounding",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "10",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "1",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 500000,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "11",
+    "projection.periods.1.closingMinor": "13",
+    "projection.periods.2.closingMinor": "16"
+   },
+   "derivation": "Receipts are 1, then 1.5 rounded to the even 2, then 3."
+  },
+  {
+   "case_id": "R13-above-double-precision",
+   "topic": "minor_units",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "9007199254740993",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "1",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "9007199254740992"
+   },
+   "derivation": "2^53 + 1 is not representable as a double. Exact arithmetic gives 2^53."
+  },
+  {
+   "case_id": "R14-stale-with-warning",
+   "topic": "stale_observation",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "30000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-01",
+    "maxAgeDays": 7,
+    "stalePolicy": "allow_with_warning"
+   },
+   "expected": {
+    "dataFreshness.ageDays": 31,
+    "dataFreshness.status": "stale",
+    "warnings": [
+     "stale_source_observation"
+    ],
+    "projection.periods.0.closingMinor": "20000",
+    "projection.periods.1.closingMinor": "10000",
+    "projection.periods.2.closingMinor": "0"
+   },
+   "derivation": "1 December to 1 January is 31 days, more than 7. The policy allows the result with a warning."
+  },
+  {
+   "case_id": "R15-stale-blocked",
+   "topic": "stale_observation",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "30000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-24",
+    "maxAgeDays": 7,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "STALE_INPUT"
+   },
+   "derivation": "24 December to 1 January is 8 days."
+  },
+  {
+   "case_id": "R16-age-at-limit",
+   "topic": "stale_observation",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "30000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-25",
+    "maxAgeDays": 7,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "dataFreshness.ageDays": 7,
+    "dataFreshness.status": "fresh",
+    "warnings": []
+   },
+   "derivation": "Exactly 7 days is still within a 7-day limit."
+  },
+  {
+   "case_id": "R17-future-observation",
+   "topic": "stale_observation",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "30000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2026-01-02",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "FUTURE_OBSERVATION"
+   },
+   "derivation": "An observation dated after the start cannot support the opening balance."
+  },
+  {
+   "case_id": "R18a-amount-refused",
+   "topic": "decimal_input",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "100,00",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INVALID_AMOUNT"
+   },
+   "derivation": "Decimal comma."
+  },
+  {
+   "case_id": "R18b-amount-refused",
+   "topic": "decimal_input",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "100.00",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INVALID_AMOUNT"
+   },
+   "derivation": "Decimal point: the kernel takes minor units only."
+  },
+  {
+   "case_id": "R18c-amount-refused",
+   "topic": "decimal_input",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "1e5",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INVALID_AMOUNT"
+   },
+   "derivation": "Exponent form."
+  },
+  {
+   "case_id": "R18d-amount-refused",
+   "topic": "decimal_input",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "0100",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INVALID_AMOUNT"
+   },
+   "derivation": "Leading zero."
+  },
+  {
+   "case_id": "R18e-amount-refused",
+   "topic": "decimal_input",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "-0",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INVALID_AMOUNT"
+   },
+   "derivation": "Negative zero."
+  },
+  {
+   "case_id": "R18f-amount-refused",
+   "topic": "decimal_input",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": " 100",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INVALID_AMOUNT"
+   },
+   "derivation": "Leading space."
+  },
+  {
+   "case_id": "R18g-amount-refused",
+   "topic": "decimal_input",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "100\n",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INVALID_AMOUNT"
+   },
+   "derivation": "Trailing newline."
+  },
+  {
+   "case_id": "R18h-amount-refused",
+   "topic": "decimal_input",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": 100,
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INVALID_AMOUNT"
+   },
+   "derivation": "A JSON number, not a string."
+  },
+  {
+   "case_id": "R18i-amount-refused",
+   "topic": "missing_observation",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": null,
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INVALID_AMOUNT"
+   },
+   "derivation": "A missing observation must not become zero."
+  },
+  {
+   "case_id": "R19-event-currency",
+   "topic": "currency_error",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "30000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": [
+      {
+       "id": "x",
+       "date": "2026-01-10",
+       "amountMinor": "1",
+       "currency": "EUR"
+      }
+     ]
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "CURRENCY_MISMATCH"
+   },
+   "derivation": "A euro event cannot post to a dollar ledger. No conversion is implied."
+  },
+  {
+   "case_id": "R20-invalid-leap-date",
+   "topic": "dated_transactions",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "30000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [
+     {
+      "id": "a",
+      "startDate": "2026-02-29",
+      "endExclusive": null,
+      "monthlyCostMinor": "1"
+     }
+    ],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INVALID_DATE"
+   },
+   "derivation": "2026 is not a leap year."
+  },
+  {
+   "case_id": "R21-start-mid-month",
+   "topic": "dated_transactions",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-02",
+     "horizonMonths": 3,
+     "openingCashMinor": "30000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "PERIOD_START_REQUIRED"
+   },
+   "derivation": "A horizon starts on the first day of a month."
+  },
+  {
+   "case_id": "R22-int64-overflow",
+   "topic": "minor_units",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "9223372036854775807",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "1",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "AMOUNT_RANGE"
+   },
+   "derivation": "2^63 - 1 plus 1 is outside the range and must not wrap."
+  },
+  {
+   "case_id": "R23-hire-both-ends",
+   "topic": "hiring",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "20000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [
+     {
+      "id": "a",
+      "startDate": "2026-01-21",
+      "endExclusive": "2026-03-11",
+      "monthlyCostMinor": "6200"
+     }
+    ],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "hiringCostByPeriodMinor": [
+     "2200",
+     "6200",
+     "2000"
+    ],
+    "projection.periods.0.closingMinor": "17800",
+    "projection.periods.1.closingMinor": "11600",
+    "projection.periods.2.closingMinor": "9600"
+   },
+   "derivation": "11 of 31 days is 2200, all of February is 6200, and 10 of 31 days is 2000. The end date is exclusive."
+  },
+  {
+   "case_id": "R24-zero-funding",
+   "topic": "funding",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "30000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [
+     {
+      "id": "a",
+      "date": "2026-02-01",
+      "amountMinor": "0"
+     }
+    ],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "FUNDING_AMOUNT"
+   },
+   "derivation": "A funding event of nothing is an input error."
+  },
+  {
+   "case_id": "R25-funding-after-horizon",
+   "topic": "funding",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "30000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [
+     {
+      "id": "a",
+      "date": "2026-04-01",
+      "amountMinor": "5"
+     }
+    ],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "EVENT_OUTSIDE_HORIZON"
+   },
+   "derivation": "The horizon end is exclusive. Late funding is refused, not dropped."
+  },
+  {
+   "case_id": "R26-zero-decimal-currency",
+   "topic": "minor_units",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "JPY",
+     "minorDigits": 0,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "1000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "300",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "700",
+    "projection.periods.1.closingMinor": "400",
+    "projection.periods.2.closingMinor": "100",
+    "projection.minorDigits": 0,
+    "projection.currency": "JPY"
+   },
+   "derivation": "Yen have no minor digits. The integers are whole yen."
+  },
+  {
+   "case_id": "R27-year-end",
+   "topic": "dated_transactions",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-12-01",
+     "horizonMonths": 2,
+     "openingCashMinor": "150",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "100",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2026-11-30",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "50",
+    "projection.periods.1.closingMinor": "-50",
+    "projection.zeroCashCrossing": {
+     "status": "observed",
+     "date": "2027-01-31",
+     "pointIndex": 2
+    },
+    "projection.periods.1.startDate": "2027-01-01",
+    "projection.endExclusive": "2027-02-01"
+   },
+   "derivation": "The horizon crosses the year end. Cash turns negative on 31 January 2027."
+  },
+  {
+   "case_id": "R28-clean-control",
+   "topic": "control",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "500000",
+     "thresholdMinor": "100000",
+     "monthlyReceiptsMinor": "50000",
+     "monthlyPaymentsMinor": "120000",
+     "growthPpm": 100000,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [
+     {
+      "id": "eng",
+      "startDate": "2026-02-01",
+      "endExclusive": null,
+      "monthlyCostMinor": "28000"
+     }
+    ],
+    "funding": [
+     {
+      "id": "a",
+      "date": "2026-03-15",
+      "amountMinor": "100000"
+     }
+    ],
+    "fundingScenarioId": "base",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "430000",
+    "projection.periods.1.closingMinor": "337000",
+    "projection.periods.2.closingMinor": "349500",
+    "hiringCostByPeriodMinor": [
+     "0",
+     "28000",
+     "28000"
+    ],
+    "projection.zeroCashCrossing": {
+     "status": "not_reached",
+     "date": null,
+     "pointIndex": null
+    },
+    "projection.thresholdCrossing": {
+     "status": "not_reached",
+     "date": null,
+     "pointIndex": null
+    },
+    "projection.pendingReceiptsMinor": "0",
+    "projection.reconciliationResidualMinor": "0"
+   },
+   "derivation": "Receipts 50000, 55000 and 60500. January: -70000. February: 55000 - 120000 - 28000 = -93000. March: 60500 - 120000 - 28000 + 100000 = 12500."
+  },
+  {
+   "case_id": "R29-unknown-field",
+   "topic": "missing_observation",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "30000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block",
+    "note": "x"
+   },
+   "expected": {
+    "error": "INPUT_FIELDS"
+   },
+   "derivation": "Unknown fields are refused, so a misspelled input cannot be ignored."
+  },
+  {
+   "case_id": "R30-negative-payments",
+   "topic": "sign_error",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "30000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "-10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "NEGATIVE_DOMAIN"
+   },
+   "derivation": "Payments are entered as positive outflows. A negative one would add cash."
+  }
+ ]
+}

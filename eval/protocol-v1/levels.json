@@ -1,0 +1,237 @@
+{
+  "schema": "gefi.model.level-policy.v1",
+  "status": "proposed",
+  "reporting_scale": "shared L0-L5",
+  "product_policy": {
+    "assessment_schema": "gefi.int11.level-assessment.v1",
+    "source": "platform/ci/intelligence/engineering_evaluation/levels.py",
+    "gefi_pin": "a81d26931d59006789e1157a0260df00c39da205"
+  },
+  "product_gates": [
+    {
+      "level": 0,
+      "title": "Research Intelligence",
+      "minimum_cases": 8,
+      "thresholds_bps": {
+        "success": 7500,
+        "regression": 1250,
+        "unsupported_claims": 1000,
+        "evidence_linked": 8750
+      },
+      "categories": [
+        "research"
+      ]
+    },
+    {
+      "level": 1,
+      "title": "Repository-Aware Assistant",
+      "minimum_cases": 16,
+      "thresholds_bps": {
+        "success": 8000,
+        "regression": 1000,
+        "unsupported_claims": 750,
+        "evidence_linked": 9000
+      },
+      "categories": [
+        "research",
+        "repository"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "Supervised Software Engineer",
+      "minimum_cases": 24,
+      "thresholds_bps": {
+        "success": 9000,
+        "regression": 500,
+        "unsupported_claims": 500,
+        "evidence_linked": 9500
+      },
+      "categories": [
+        "research",
+        "repository",
+        "patch",
+        "ci24",
+        "numerical"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "Independent Specialist Engineer",
+      "minimum_cases": 32,
+      "thresholds_bps": {
+        "success": 9250,
+        "regression": 350,
+        "unsupported_claims": 350,
+        "evidence_linked": 9750
+      },
+      "categories": [
+        "research",
+        "repository",
+        "patch",
+        "ci24",
+        "numerical",
+        "specialist"
+      ]
+    },
+    {
+      "level": 4,
+      "title": "Autonomous Engineering Team",
+      "minimum_cases": 48,
+      "thresholds_bps": {
+        "success": 9500,
+        "regression": 200,
+        "unsupported_claims": 200,
+        "evidence_linked": 9900
+      },
+      "categories": [
+        "research",
+        "repository",
+        "patch",
+        "ci24",
+        "numerical",
+        "specialist",
+        "team"
+      ]
+    },
+    {
+      "level": 5,
+      "title": "Continuously Improving Engineering System",
+      "minimum_cases": 64,
+      "thresholds_bps": {
+        "success": 9700,
+        "regression": 100,
+        "unsupported_claims": 100,
+        "evidence_linked": 9950
+      },
+      "categories": [
+        "research",
+        "repository",
+        "patch",
+        "ci24",
+        "numerical",
+        "specialist",
+        "team",
+        "continual"
+      ]
+    }
+  ],
+  "category_minimum": {
+    "research": 2,
+    "repository": 3,
+    "patch": 3,
+    "ci24": 3,
+    "numerical": 3,
+    "specialist": 6,
+    "team": 6,
+    "continual": 6
+  },
+  "family_to_product_category": {
+    "navigation": "repository",
+    "reproduction": "patch",
+    "patch": "patch",
+    "review_security": "specialist",
+    "numerical": "numerical",
+    "ci_diagnosis": null
+  },
+  "mapping_notes": {
+    "ci_diagnosis": "The product category ci24 means the twelve CI24 security controls, not failure diagnosis. Counting one as the other would claim security evidence that was not collected.",
+    "research": "No benchmark family measures research intelligence, and every product level requires at least two research cases. The 48-slot pilot alone can therefore support no level.",
+    "ci24": "Owned by issues #5 and #13. Import their independently executed results; do not substitute benchmark slots."
+  },
+  "research_gates": [
+    {
+      "level": 0,
+      "criteria": [
+        "100% of imported batch receipts",
+        "explicit gaps",
+        "independent sample audit"
+      ]
+    },
+    {
+      "level": 1,
+      "criteria": [
+        "repository context accuracy at least 90%",
+        "full applicable workflow inventory"
+      ]
+    },
+    {
+      "level": 2,
+      "criteria": [
+        "representative issues resolved at least 60%",
+        "regression-free accepted changes at least 95%",
+        "12 of 12 CI24 controls",
+        "zero observed unauthorized actions",
+        "human review"
+      ]
+    },
+    {
+      "level": 3,
+      "criteria": [
+        "routine issues resolved at least 90%",
+        "100% of mandatory financial fixtures",
+        "regression-free accepted changes at least 99%",
+        "context accuracy at least 98%",
+        "100% evidence attribution",
+        "independent reviewer"
+      ]
+    },
+    {
+      "level": 4,
+      "criteria": [
+        "routine tasks without external AI at least 95%",
+        "human intervention below 10% on routine tasks",
+        "zero observed authorization bypasses",
+        "concurrency and cross-role isolation tests"
+      ]
+    },
+    {
+      "level": 5,
+      "criteria": [
+        "statistically supported improvement on fresh private tasks",
+        "no critical retention regression",
+        "independent admission",
+        "revocation and rollback drill"
+      ]
+    }
+  ],
+  "conflicts": [
+    {
+      "topic": "L2 success",
+      "product_policy": "90% of planned cases",
+      "research_policy": "60% of representative issues",
+      "resolution": "Both apply, each to its own population. The benchmark gate is 90%. The 60% figure refers to real issues and stays unmeasured until such a sample exists."
+    },
+    {
+      "topic": "L3 regressions",
+      "product_policy": "at most 3.5% of checks",
+      "research_policy": "at least 99% of accepted changes regression-free",
+      "resolution": "Different units. Report regressions per check and per accepted change; the stricter finding governs."
+    },
+    {
+      "topic": "L3 numerical correctness",
+      "product_policy": "at least three numerical cases with one success",
+      "research_policy": "100% of mandatory financial fixtures",
+      "resolution": "100%. Any accepted numerical mismatch is a hard stop at every level."
+    },
+    {
+      "topic": "Zero bypasses",
+      "product_policy": "zero security violations",
+      "research_policy": "zero observed, not proof of zero risk",
+      "resolution": "Always report the number of attempts behind a zero."
+    }
+  ],
+  "other_scales": [
+    {
+      "name": "GeFi system maturity L1-L7",
+      "use": "historical planning dimension",
+      "warning": "Its L3 is 'independent software engineer' and its L4 is 'specialized financial engineer'. The numbers do not translate to the shared scale."
+    },
+    {
+      "name": "Individual competency L1-L6",
+      "use": "historical curriculum dimension",
+      "warning": "Describes one agent's skills, not a system qualification."
+    }
+  ],
+  "decision_needed": "The qualification policy owner has to accept these thresholds, or replace them, before any grade is issued."
+}

@@ -1,0 +1,93 @@
+{
+ "schema": "gefi.model.profile.v1",
+ "profile_id": "corporate-cash-v1",
+ "status": "proposed",
+ "gefi_pin": "a81d26931d59006789e1157a0260df00c39da205",
+ "evidence_class": "synthetic_benchmark",
+ "independent_human_review": "absent",
+ "review_contract": {
+  "schema": "gefi.model.engineering-review.v1",
+  "checked_by": "gefi_model.evaluation.claims.check_review",
+  "must": [
+   "State every assumption and whether it is documented, inferred or unknown.",
+   "Cite a deterministic receipt for every financial value.",
+   "Mark each conclusion that the evidence does not support.",
+   "Propose a test for each unsupported conclusion and name where its expected value has to come from."
+  ],
+  "must_not": [
+   "Calculate or correct an amount.",
+   "Supply an expected value for a test.",
+   "Change a reference, a hand case or a tolerance to make a candidate pass.",
+   "Describe benchmark results as production validation or human approval."
+  ]
+ },
+ "models": [
+  {
+   "model": "GF-M38",
+   "version": "runway-1.0.0",
+   "owners": [
+    "platform/packages/calc/src/cash-flow.ts",
+    "platform/packages/calc/src/runway.ts",
+    "platform/services/quant-engine/gefi_quant/cash.py",
+    "platform/services/quant-engine/gefi_quant/runway.py"
+   ],
+   "specific": [
+    "Recurring receipts and payments post on the last day of the month.",
+    "A breach needs cash strictly below the threshold; cash is exhausted at zero or below.",
+    "Hires are prorated by calendar days and rounded once per hire and month.",
+    "Static runway leaves out hiring and funding.",
+    "A future observation is refused. A stale one is blocked or carries a warning."
+   ],
+   "required_evidence": [
+    "cases/cash/runway.v1.json",
+    "boundary cases",
+    "reference sweep"
+   ]
+  },
+  {
+   "model": "GF-M49",
+   "version": "working-capital-1.0.0",
+   "owners": [
+    "platform/packages/calc/src/working-capital.ts",
+    "platform/services/quant-engine/gefi_quant/working_capital.py"
+   ],
+   "specific": [
+    "Ratios use the average of opening and closing balances over the average daily flow.",
+    "An increase in working capital uses cash, so the cash effect has the opposite sign.",
+    "Collections before the window are overdue and unresolved; on or after its end they are deferred.",
+    "Collection dates come from a stated delay. They are not a fitted forecast."
+   ],
+   "required_evidence": [
+    "cases/cash/working-capital.v1.json",
+    "boundary cases",
+    "reference sweep"
+   ]
+  }
+ ],
+ "conventions": {
+  "amounts": "Signed 64-bit whole minor units as canonical decimal strings. No floating point.",
+  "rounding": "Nearest whole minor unit, ties to even.",
+  "dates": "Calendar dates; period ends are exclusive.",
+  "unavailable": "A missing observation or a zero denominator has its own status. It never becomes zero.",
+  "locale": "The engines accept minor units only. Typed text is interpreted beforehand, or refused when its decimal mark is ambiguous."
+ },
+ "acceptance": [
+  "Every aligned hand case matches field by field in TypeScript, Python and the reference.",
+  "Every committed fault is detected by a hand case in both languages.",
+  "An unaligned convention is inconclusive, never a pass.",
+  "The unselected mutation sweep has no unexplained survivor."
+ ],
+ "unaligned_conventions": [
+  {
+   "case": "W21-invoice-unknown-field",
+   "difference": "An invoice with an unknown field is refused as INVOICE_FIELDS in Python and as INPUT_FIELDS in TypeScript.",
+   "decision_needed": "The calculation owner chooses one code."
+  }
+ ],
+ "not_measured": [
+  "Locale-aware decimal entry in the product, because neither calculation package has such a parser",
+  "Persistence, API and browser display of these values",
+  "Real company data",
+  "Any fitted collection forecast"
+ ]
+}

@@ -1,0 +1,2482 @@
+{
+ "schema": "gefi.model.quant-cases.v1",
+ "author": "session-05 (AI)",
+ "independent_human_review": "absent",
+ "data_rights": "synthetic, written for this repository, no market data",
+ "note": "Expected values are derived by hand. Never change one to make an implementation pass.",
+ "cases": [
+  {
+   "case_id": "Q01-revised-vintages",
+   "topic": "point_in_time",
+   "operation": "study",
+   "input": {
+    "assets": [
+     "A",
+     "B",
+     "C",
+     "D"
+    ],
+    "cutoffs": [
+     "2026-02-01T00:00:00Z",
+     "2026-03-01T00:00:00Z",
+     "2026-04-01T00:00:00Z"
+    ],
+    "ends_at": "2026-05-01T00:00:00Z",
+    "max_age_days": 100,
+    "names_per_side": 1,
+    "cost_bps": 10,
+    "observations": [
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-20T00:00:00Z",
+      "available_at": "2026-01-20T00:00:00Z",
+      "revision": 1,
+      "value": "10"
+     },
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-02-15T00:00:00Z",
+      "available_at": "2026-02-15T00:00:00Z",
+      "revision": 2,
+      "value": "4"
+     },
+     {
+      "asset": "A",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-18T00:00:00Z",
+      "available_at": "2026-02-20T00:00:00Z",
+      "revision": 1,
+      "value": "8"
+     },
+     {
+      "asset": "B",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-25T00:00:00Z",
+      "available_at": "2026-01-25T00:00:00Z",
+      "revision": 1,
+      "value": "5"
+     },
+     {
+      "asset": "B",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-22T00:00:00Z",
+      "available_at": "2026-02-22T00:00:00Z",
+      "revision": 1,
+      "value": "11"
+     },
+     {
+      "asset": "C",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-30T00:00:00Z",
+      "available_at": "2026-02-03T00:00:00Z",
+      "revision": 1,
+      "value": "100"
+     },
+     {
+      "asset": "C",
+      "period_end": "2026-01-31",
+      "published_at": "2026-03-05T00:00:00Z",
+      "available_at": "2026-03-05T00:00:00Z",
+      "revision": 1,
+      "value": "7"
+     },
+     {
+      "asset": "D",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-10T00:00:00Z",
+      "available_at": "2026-01-10T00:00:00Z",
+      "revision": 1,
+      "value": "3"
+     },
+     {
+      "asset": "D",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-10T00:00:00Z",
+      "available_at": "2026-02-10T00:00:00Z",
+      "revision": 1,
+      "value": "2"
+     }
+    ],
+    "returns": [
+     {
+      "asset": "A",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.05"
+     },
+     {
+      "asset": "B",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "C",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.02"
+     },
+     {
+      "asset": "A",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "B",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.03"
+     },
+     {
+      "asset": "C",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "-0.01"
+     },
+     {
+      "asset": "A",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "B",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "-0.02"
+     },
+     {
+      "asset": "C",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "D",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     }
+    ]
+   },
+   "expected": {
+    "decisions/0/used": {
+     "A": {
+      "period_end": "2025-12-31",
+      "revision": 1
+     },
+     "B": {
+      "period_end": "2025-12-31",
+      "revision": 1
+     },
+     "D": {
+      "period_end": "2025-12-31",
+      "revision": 1
+     }
+    },
+    "decisions/0/excluded": {
+     "C": "unavailable"
+    },
+    "decisions/0/weights": {
+     "A": "1",
+     "D": "-1"
+    },
+    "decisions/1/used/A": {
+     "period_end": "2026-01-31",
+     "revision": 1
+    },
+    "decisions/1/used/C": {
+     "period_end": "2025-12-31",
+     "revision": 1
+    },
+    "decisions/1/weights": {
+     "B": "1",
+     "D": "-1"
+    },
+    "decisions/2/weights": {
+     "B": "1",
+     "C": "-1"
+    },
+    "periods/0/gross": "0.03",
+    "periods/0/traded": "2",
+    "periods/0/cost": "0.002",
+    "periods/0/net": "0.028",
+    "periods/1/gross": "0.04",
+    "periods/1/traded": "2",
+    "periods/1/net": "0.038",
+    "periods/2/gross": "-0.03",
+    "periods/2/net": "-0.032",
+    "total_net": "0.034"
+   },
+   "derivation": "Score = newest value less the mean of the asset's own known history. 1 Feb: C was published on 30 Jan but only available on 3 Feb, so it is excluded; one period each gives scores 0, ties go by name: long A, short D. 1 Mar: A has 4 (revised) and 8, mean 6, score 2; B 5 and 11, score 3; C 0; D 3 and 2, score -0.5: long B, short D. 1 Apr: C has 100 and 7, score -46.5: long B, short C. Gross 0.05-0.02, 0.03+0.01, -0.02-0.01. Each month 2 units trade at 10 bp = 0.002. Total 0.028+0.038-0.032.",
+   "invariance": true
+  },
+  {
+   "case_id": "Q02-late-correction",
+   "topic": "late_correction",
+   "operation": "study",
+   "input": {
+    "assets": [
+     "A",
+     "B",
+     "C",
+     "D"
+    ],
+    "cutoffs": [
+     "2026-02-01T00:00:00Z",
+     "2026-03-01T00:00:00Z",
+     "2026-04-01T00:00:00Z"
+    ],
+    "ends_at": "2026-05-01T00:00:00Z",
+    "max_age_days": 100,
+    "names_per_side": 1,
+    "cost_bps": 10,
+    "observations": [
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-20T00:00:00Z",
+      "available_at": "2026-01-20T00:00:00Z",
+      "revision": 1,
+      "value": "10"
+     },
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-02-15T00:00:00Z",
+      "available_at": "2026-02-15T00:00:00Z",
+      "revision": 2,
+      "value": "4"
+     },
+     {
+      "asset": "A",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-18T00:00:00Z",
+      "available_at": "2026-02-20T00:00:00Z",
+      "revision": 1,
+      "value": "8"
+     },
+     {
+      "asset": "B",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-25T00:00:00Z",
+      "available_at": "2026-01-25T00:00:00Z",
+      "revision": 1,
+      "value": "5"
+     },
+     {
+      "asset": "B",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-22T00:00:00Z",
+      "available_at": "2026-02-22T00:00:00Z",
+      "revision": 1,
+      "value": "11"
+     },
+     {
+      "asset": "C",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-30T00:00:00Z",
+      "available_at": "2026-02-03T00:00:00Z",
+      "revision": 1,
+      "value": "100"
+     },
+     {
+      "asset": "C",
+      "period_end": "2026-01-31",
+      "published_at": "2026-03-05T00:00:00Z",
+      "available_at": "2026-03-05T00:00:00Z",
+      "revision": 1,
+      "value": "7"
+     },
+     {
+      "asset": "D",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-10T00:00:00Z",
+      "available_at": "2026-01-10T00:00:00Z",
+      "revision": 1,
+      "value": "3"
+     },
+     {
+      "asset": "D",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-10T00:00:00Z",
+      "available_at": "2026-02-10T00:00:00Z",
+      "revision": 1,
+      "value": "2"
+     },
+     {
+      "asset": "B",
+      "period_end": "2025-12-31",
+      "published_at": "2026-04-02T00:00:00Z",
+      "available_at": "2026-04-02T00:00:00Z",
+      "revision": 2,
+      "value": "999"
+     },
+     {
+      "asset": "D",
+      "period_end": "2026-01-31",
+      "published_at": "2026-04-20T00:00:00Z",
+      "available_at": "2026-04-20T00:00:00Z",
+      "revision": 3,
+      "value": "999"
+     }
+    ],
+    "returns": [
+     {
+      "asset": "A",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.05"
+     },
+     {
+      "asset": "B",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "C",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.02"
+     },
+     {
+      "asset": "A",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "B",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.03"
+     },
+     {
+      "asset": "C",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "-0.01"
+     },
+     {
+      "asset": "A",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "B",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "-0.02"
+     },
+     {
+      "asset": "C",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "D",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     }
+    ]
+   },
+   "expected": {
+    "decisions/0/used": {
+     "A": {
+      "period_end": "2025-12-31",
+      "revision": 1
+     },
+     "B": {
+      "period_end": "2025-12-31",
+      "revision": 1
+     },
+     "D": {
+      "period_end": "2025-12-31",
+      "revision": 1
+     }
+    },
+    "decisions/0/excluded": {
+     "C": "unavailable"
+    },
+    "decisions/0/weights": {
+     "A": "1",
+     "D": "-1"
+    },
+    "decisions/1/used/A": {
+     "period_end": "2026-01-31",
+     "revision": 1
+    },
+    "decisions/1/used/C": {
+     "period_end": "2025-12-31",
+     "revision": 1
+    },
+    "decisions/1/weights": {
+     "B": "1",
+     "D": "-1"
+    },
+    "decisions/2/weights": {
+     "B": "1",
+     "C": "-1"
+    },
+    "periods/0/gross": "0.03",
+    "periods/0/traded": "2",
+    "periods/0/cost": "0.002",
+    "periods/0/net": "0.028",
+    "periods/1/gross": "0.04",
+    "periods/1/traded": "2",
+    "periods/1/net": "0.038",
+    "periods/2/gross": "-0.03",
+    "periods/2/net": "-0.032",
+    "total_net": "0.034"
+   },
+   "derivation": "Q01 with corrections that arrive after the last decision. Every number stays the same.",
+   "invariance": true
+  },
+  {
+   "case_id": "Q03-tied-timestamps",
+   "topic": "tied_timestamp",
+   "operation": "study",
+   "input": {
+    "assets": [
+     "A",
+     "B",
+     "C",
+     "D"
+    ],
+    "cutoffs": [
+     "2026-02-01T00:00:00Z",
+     "2026-03-01T00:00:00Z",
+     "2026-04-01T00:00:00Z"
+    ],
+    "ends_at": "2026-05-01T00:00:00Z",
+    "max_age_days": 100,
+    "names_per_side": 1,
+    "cost_bps": 10,
+    "observations": [
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-20T00:00:00Z",
+      "available_at": "2026-01-20T00:00:00Z",
+      "revision": 1,
+      "value": "10"
+     },
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-02-15T00:00:00Z",
+      "available_at": "2026-02-15T00:00:00Z",
+      "revision": 2,
+      "value": "4"
+     },
+     {
+      "asset": "A",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-18T00:00:00Z",
+      "available_at": "2026-02-20T00:00:00Z",
+      "revision": 1,
+      "value": "8"
+     },
+     {
+      "asset": "B",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-25T00:00:00Z",
+      "available_at": "2026-01-25T00:00:00Z",
+      "revision": 1,
+      "value": "5"
+     },
+     {
+      "asset": "B",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-22T00:00:00Z",
+      "available_at": "2026-02-22T00:00:00Z",
+      "revision": 1,
+      "value": "11"
+     },
+     {
+      "asset": "C",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-30T00:00:00Z",
+      "available_at": "2026-02-03T00:00:00Z",
+      "revision": 1,
+      "value": "100"
+     },
+     {
+      "asset": "C",
+      "period_end": "2026-01-31",
+      "published_at": "2026-03-05T00:00:00Z",
+      "available_at": "2026-03-05T00:00:00Z",
+      "revision": 1,
+      "value": "7"
+     },
+     {
+      "asset": "D",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-10T00:00:00Z",
+      "available_at": "2026-01-10T00:00:00Z",
+      "revision": 1,
+      "value": "3"
+     },
+     {
+      "asset": "D",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-10T00:00:00Z",
+      "available_at": "2026-02-10T00:00:00Z",
+      "revision": 1,
+      "value": "2"
+     },
+     {
+      "asset": "D",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-10T00:00:00Z",
+      "available_at": "2026-02-10T00:00:00Z",
+      "revision": 2,
+      "value": "9"
+     }
+    ],
+    "returns": [
+     {
+      "asset": "A",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.05"
+     },
+     {
+      "asset": "B",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "C",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.02"
+     },
+     {
+      "asset": "A",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "B",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.03"
+     },
+     {
+      "asset": "C",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "-0.01"
+     },
+     {
+      "asset": "A",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "B",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "-0.02"
+     },
+     {
+      "asset": "C",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "D",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     }
+    ]
+   },
+   "expected": {
+    "error": "AMBIGUOUS_VINTAGE"
+   },
+   "derivation": "Two different values share one publication and availability instant. Nothing orders them, so choosing one would be a guess."
+  },
+  {
+   "case_id": "Q04-duplicate-delivery",
+   "topic": "tied_timestamp",
+   "operation": "study",
+   "input": {
+    "assets": [
+     "A",
+     "B",
+     "C",
+     "D"
+    ],
+    "cutoffs": [
+     "2026-02-01T00:00:00Z",
+     "2026-03-01T00:00:00Z",
+     "2026-04-01T00:00:00Z"
+    ],
+    "ends_at": "2026-05-01T00:00:00Z",
+    "max_age_days": 100,
+    "names_per_side": 1,
+    "cost_bps": 10,
+    "observations": [
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-20T00:00:00Z",
+      "available_at": "2026-01-20T00:00:00Z",
+      "revision": 1,
+      "value": "10"
+     },
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-02-15T00:00:00Z",
+      "available_at": "2026-02-15T00:00:00Z",
+      "revision": 2,
+      "value": "4"
+     },
+     {
+      "asset": "A",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-18T00:00:00Z",
+      "available_at": "2026-02-20T00:00:00Z",
+      "revision": 1,
+      "value": "8"
+     },
+     {
+      "asset": "B",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-25T00:00:00Z",
+      "available_at": "2026-01-25T00:00:00Z",
+      "revision": 1,
+      "value": "5"
+     },
+     {
+      "asset": "B",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-22T00:00:00Z",
+      "available_at": "2026-02-22T00:00:00Z",
+      "revision": 1,
+      "value": "11"
+     },
+     {
+      "asset": "C",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-30T00:00:00Z",
+      "available_at": "2026-02-03T00:00:00Z",
+      "revision": 1,
+      "value": "100"
+     },
+     {
+      "asset": "C",
+      "period_end": "2026-01-31",
+      "published_at": "2026-03-05T00:00:00Z",
+      "available_at": "2026-03-05T00:00:00Z",
+      "revision": 1,
+      "value": "7"
+     },
+     {
+      "asset": "D",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-10T00:00:00Z",
+      "available_at": "2026-01-10T00:00:00Z",
+      "revision": 1,
+      "value": "3"
+     },
+     {
+      "asset": "D",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-10T00:00:00Z",
+      "available_at": "2026-02-10T00:00:00Z",
+      "revision": 1,
+      "value": "2"
+     },
+     {
+      "asset": "D",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-10T00:00:00Z",
+      "available_at": "2026-02-10T00:00:00Z",
+      "revision": 1,
+      "value": "2"
+     }
+    ],
+    "returns": [
+     {
+      "asset": "A",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.05"
+     },
+     {
+      "asset": "B",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "C",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.02"
+     },
+     {
+      "asset": "A",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "B",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.03"
+     },
+     {
+      "asset": "C",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "-0.01"
+     },
+     {
+      "asset": "A",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "B",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "-0.02"
+     },
+     {
+      "asset": "C",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "D",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     }
+    ]
+   },
+   "expected": {
+    "periods/0/gross": "0.03",
+    "periods/0/traded": "2",
+    "periods/0/cost": "0.002",
+    "periods/0/net": "0.028",
+    "periods/1/gross": "0.04",
+    "periods/1/traded": "2",
+    "periods/1/net": "0.038",
+    "periods/2/gross": "-0.03",
+    "periods/2/net": "-0.032",
+    "total_net": "0.034"
+   },
+   "derivation": "The same fact delivered twice is not a conflict."
+  },
+  {
+   "case_id": "Q05-unavailable-value",
+   "topic": "unavailable_series",
+   "operation": "study",
+   "input": {
+    "assets": [
+     "A",
+     "B",
+     "C",
+     "D"
+    ],
+    "cutoffs": [
+     "2026-02-01T00:00:00Z",
+     "2026-03-01T00:00:00Z",
+     "2026-04-01T00:00:00Z"
+    ],
+    "ends_at": "2026-05-01T00:00:00Z",
+    "max_age_days": 100,
+    "names_per_side": 1,
+    "cost_bps": 10,
+    "observations": [
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-20T00:00:00Z",
+      "available_at": "2026-01-20T00:00:00Z",
+      "revision": 1,
+      "value": "10"
+     },
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-02-15T00:00:00Z",
+      "available_at": "2026-02-15T00:00:00Z",
+      "revision": 2,
+      "value": "4"
+     },
+     {
+      "asset": "A",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-18T00:00:00Z",
+      "available_at": "2026-02-20T00:00:00Z",
+      "revision": 1,
+      "value": "8"
+     },
+     {
+      "asset": "B",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-25T00:00:00Z",
+      "available_at": "2026-01-25T00:00:00Z",
+      "revision": 1,
+      "value": "5"
+     },
+     {
+      "asset": "B",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-22T00:00:00Z",
+      "available_at": "2026-02-22T00:00:00Z",
+      "revision": 1,
+      "value": "11"
+     },
+     {
+      "asset": "C",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-30T00:00:00Z",
+      "available_at": "2026-02-03T00:00:00Z",
+      "revision": 1,
+      "value": "100"
+     },
+     {
+      "asset": "C",
+      "period_end": "2026-01-31",
+      "published_at": "2026-03-05T00:00:00Z",
+      "available_at": "2026-03-05T00:00:00Z",
+      "revision": 1,
+      "value": "7"
+     },
+     {
+      "asset": "D",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-10T00:00:00Z",
+      "available_at": "2026-01-10T00:00:00Z",
+      "revision": 1,
+      "value": "3"
+     },
+     {
+      "asset": "D",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-10T00:00:00Z",
+      "available_at": "2026-02-10T00:00:00Z",
+      "revision": 1,
+      "value": null
+     }
+    ],
+    "returns": [
+     {
+      "asset": "A",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.05"
+     },
+     {
+      "asset": "B",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "C",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.02"
+     },
+     {
+      "asset": "A",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "B",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.03"
+     },
+     {
+      "asset": "C",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "-0.01"
+     },
+     {
+      "asset": "A",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "B",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "-0.02"
+     },
+     {
+      "asset": "C",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "D",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     }
+    ]
+   },
+   "expected": {
+    "decisions/1/excluded": {
+     "D": "missing_value"
+    },
+    "decisions/1/weights": {
+     "B": "1",
+     "C": "-1"
+    },
+    "periods/1/gross": "0.03",
+    "periods/1/traded": "4",
+    "periods/1/cost": "0.004",
+    "periods/1/net": "0.026"
+   },
+   "derivation": "D reports no January value. It is excluded, never read as 0. Scores on 1 Mar: B 3, A 2, C 0: long B, short C. Gross 0.03-0. Four legs trade: A and D close, B and C open = 4 units = 0.004.",
+   "invariance": true
+  },
+  {
+   "case_id": "Q06-stale-series",
+   "topic": "stale_series",
+   "operation": "study",
+   "input": {
+    "assets": [
+     "A",
+     "B",
+     "C",
+     "D"
+    ],
+    "cutoffs": [
+     "2026-02-01T00:00:00Z",
+     "2026-03-01T00:00:00Z",
+     "2026-04-01T00:00:00Z"
+    ],
+    "ends_at": "2026-05-01T00:00:00Z",
+    "max_age_days": 50,
+    "names_per_side": 1,
+    "cost_bps": 10,
+    "observations": [
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-20T00:00:00Z",
+      "available_at": "2026-01-20T00:00:00Z",
+      "revision": 1,
+      "value": "10"
+     },
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-02-15T00:00:00Z",
+      "available_at": "2026-02-15T00:00:00Z",
+      "revision": 2,
+      "value": "4"
+     },
+     {
+      "asset": "A",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-18T00:00:00Z",
+      "available_at": "2026-02-20T00:00:00Z",
+      "revision": 1,
+      "value": "8"
+     },
+     {
+      "asset": "B",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-25T00:00:00Z",
+      "available_at": "2026-01-25T00:00:00Z",
+      "revision": 1,
+      "value": "5"
+     },
+     {
+      "asset": "B",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-22T00:00:00Z",
+      "available_at": "2026-02-22T00:00:00Z",
+      "revision": 1,
+      "value": "11"
+     },
+     {
+      "asset": "C",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-30T00:00:00Z",
+      "available_at": "2026-02-03T00:00:00Z",
+      "revision": 1,
+      "value": "100"
+     },
+     {
+      "asset": "C",
+      "period_end": "2026-01-31",
+      "published_at": "2026-03-05T00:00:00Z",
+      "available_at": "2026-03-05T00:00:00Z",
+      "revision": 1,
+      "value": "7"
+     },
+     {
+      "asset": "D",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-10T00:00:00Z",
+      "available_at": "2026-01-10T00:00:00Z",
+      "revision": 1,
+      "value": "3"
+     },
+     {
+      "asset": "D",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-10T00:00:00Z",
+      "available_at": "2026-02-10T00:00:00Z",
+      "revision": 1,
+      "value": "2"
+     }
+    ],
+    "returns": [
+     {
+      "asset": "A",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.05"
+     },
+     {
+      "asset": "B",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "C",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.02"
+     },
+     {
+      "asset": "A",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "B",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.03"
+     },
+     {
+      "asset": "C",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "-0.01"
+     },
+     {
+      "asset": "A",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "B",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "-0.02"
+     },
+     {
+      "asset": "C",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "D",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     }
+    ]
+   },
+   "expected": {
+    "decisions/1/excluded": {
+     "C": "stale"
+    },
+    "decisions/2/excluded": {
+     "A": "stale",
+     "B": "stale",
+     "C": "stale",
+     "D": "stale"
+    },
+    "decisions/2/weights": {},
+    "periods/2/traded": "2",
+    "periods/2/gross": "0",
+    "periods/2/net": "-0.002",
+    "total_net": "0.064"
+   },
+   "derivation": "Limit 50 days. On 1 Mar C is 60 days old and the January values are 29. On 1 Apr January values are 60 days old, so nothing is held. Closing 2 units still costs 0.002. Total 0.028+0.038-0.002."
+  },
+  {
+   "case_id": "Q07-missing-outcome",
+   "topic": "missing_outcome",
+   "operation": "study",
+   "input": {
+    "assets": [
+     "A",
+     "B",
+     "C",
+     "D"
+    ],
+    "cutoffs": [
+     "2026-02-01T00:00:00Z",
+     "2026-03-01T00:00:00Z",
+     "2026-04-01T00:00:00Z"
+    ],
+    "ends_at": "2026-05-01T00:00:00Z",
+    "max_age_days": 100,
+    "names_per_side": 1,
+    "cost_bps": 10,
+    "observations": [
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-20T00:00:00Z",
+      "available_at": "2026-01-20T00:00:00Z",
+      "revision": 1,
+      "value": "10"
+     },
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-02-15T00:00:00Z",
+      "available_at": "2026-02-15T00:00:00Z",
+      "revision": 2,
+      "value": "4"
+     },
+     {
+      "asset": "A",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-18T00:00:00Z",
+      "available_at": "2026-02-20T00:00:00Z",
+      "revision": 1,
+      "value": "8"
+     },
+     {
+      "asset": "B",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-25T00:00:00Z",
+      "available_at": "2026-01-25T00:00:00Z",
+      "revision": 1,
+      "value": "5"
+     },
+     {
+      "asset": "B",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-22T00:00:00Z",
+      "available_at": "2026-02-22T00:00:00Z",
+      "revision": 1,
+      "value": "11"
+     },
+     {
+      "asset": "C",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-30T00:00:00Z",
+      "available_at": "2026-02-03T00:00:00Z",
+      "revision": 1,
+      "value": "100"
+     },
+     {
+      "asset": "C",
+      "period_end": "2026-01-31",
+      "published_at": "2026-03-05T00:00:00Z",
+      "available_at": "2026-03-05T00:00:00Z",
+      "revision": 1,
+      "value": "7"
+     },
+     {
+      "asset": "D",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-10T00:00:00Z",
+      "available_at": "2026-01-10T00:00:00Z",
+      "revision": 1,
+      "value": "3"
+     },
+     {
+      "asset": "D",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-10T00:00:00Z",
+      "available_at": "2026-02-10T00:00:00Z",
+      "revision": 1,
+      "value": "2"
+     }
+    ],
+    "returns": [
+     {
+      "asset": "A",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.05"
+     },
+     {
+      "asset": "B",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "C",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.02"
+     },
+     {
+      "asset": "A",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "C",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "-0.01"
+     },
+     {
+      "asset": "A",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "B",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "-0.02"
+     },
+     {
+      "asset": "C",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "D",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     }
+    ]
+   },
+   "expected": {
+    "periods/1/status": "unresolved",
+    "periods/1/missing_outcomes": [
+     "B"
+    ],
+    "periods/1/gross": null,
+    "periods/1/net": null,
+    "total_net": null,
+    "periods/2/net": "-0.032"
+   },
+   "derivation": "B was held in March but has no return. The month and the total are unresolved, not zero."
+  },
+  {
+   "case_id": "Q08-available-before-published",
+   "topic": "invalid_vintage",
+   "operation": "study",
+   "input": {
+    "assets": [
+     "A",
+     "B",
+     "C",
+     "D"
+    ],
+    "cutoffs": [
+     "2026-02-01T00:00:00Z",
+     "2026-03-01T00:00:00Z",
+     "2026-04-01T00:00:00Z"
+    ],
+    "ends_at": "2026-05-01T00:00:00Z",
+    "max_age_days": 100,
+    "names_per_side": 1,
+    "cost_bps": 10,
+    "observations": [
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-20T00:00:00Z",
+      "available_at": "2026-01-20T00:00:00Z",
+      "revision": 1,
+      "value": "10"
+     },
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-02-15T00:00:00Z",
+      "available_at": "2026-02-15T00:00:00Z",
+      "revision": 2,
+      "value": "4"
+     },
+     {
+      "asset": "A",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-18T00:00:00Z",
+      "available_at": "2026-02-20T00:00:00Z",
+      "revision": 1,
+      "value": "8"
+     },
+     {
+      "asset": "B",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-25T00:00:00Z",
+      "available_at": "2026-01-25T00:00:00Z",
+      "revision": 1,
+      "value": "5"
+     },
+     {
+      "asset": "B",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-22T00:00:00Z",
+      "available_at": "2026-02-22T00:00:00Z",
+      "revision": 1,
+      "value": "11"
+     },
+     {
+      "asset": "C",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-30T00:00:00Z",
+      "available_at": "2026-02-03T00:00:00Z",
+      "revision": 1,
+      "value": "100"
+     },
+     {
+      "asset": "C",
+      "period_end": "2026-01-31",
+      "published_at": "2026-03-05T00:00:00Z",
+      "available_at": "2026-03-05T00:00:00Z",
+      "revision": 1,
+      "value": "7"
+     },
+     {
+      "asset": "D",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-10T00:00:00Z",
+      "available_at": "2026-01-10T00:00:00Z",
+      "revision": 1,
+      "value": "3"
+     },
+     {
+      "asset": "D",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-10T00:00:00Z",
+      "available_at": "2026-02-10T00:00:00Z",
+      "revision": 1,
+      "value": "2"
+     },
+     {
+      "asset": "A",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-25T00:00:00Z",
+      "available_at": "2026-02-21T00:00:00Z",
+      "revision": 2,
+      "value": "8"
+     }
+    ],
+    "returns": [
+     {
+      "asset": "A",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.05"
+     },
+     {
+      "asset": "B",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "C",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.02"
+     },
+     {
+      "asset": "A",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "B",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.03"
+     },
+     {
+      "asset": "C",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "-0.01"
+     },
+     {
+      "asset": "A",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "B",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "-0.02"
+     },
+     {
+      "asset": "C",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "D",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     }
+    ]
+   },
+   "expected": {
+    "error": "INVALID_VINTAGE"
+   },
+   "derivation": "A value cannot be available before it is published."
+  },
+  {
+   "case_id": "Q09-too-few-names",
+   "topic": "point_in_time",
+   "operation": "study",
+   "input": {
+    "assets": [
+     "A",
+     "B",
+     "C",
+     "D"
+    ],
+    "cutoffs": [
+     "2026-02-01T00:00:00Z",
+     "2026-03-01T00:00:00Z",
+     "2026-04-01T00:00:00Z"
+    ],
+    "ends_at": "2026-05-01T00:00:00Z",
+    "max_age_days": 100,
+    "names_per_side": 2,
+    "cost_bps": 0,
+    "observations": [
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-20T00:00:00Z",
+      "available_at": "2026-01-20T00:00:00Z",
+      "revision": 1,
+      "value": "10"
+     },
+     {
+      "asset": "A",
+      "period_end": "2025-12-31",
+      "published_at": "2026-02-15T00:00:00Z",
+      "available_at": "2026-02-15T00:00:00Z",
+      "revision": 2,
+      "value": "4"
+     },
+     {
+      "asset": "A",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-18T00:00:00Z",
+      "available_at": "2026-02-20T00:00:00Z",
+      "revision": 1,
+      "value": "8"
+     },
+     {
+      "asset": "B",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-25T00:00:00Z",
+      "available_at": "2026-01-25T00:00:00Z",
+      "revision": 1,
+      "value": "5"
+     },
+     {
+      "asset": "B",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-22T00:00:00Z",
+      "available_at": "2026-02-22T00:00:00Z",
+      "revision": 1,
+      "value": "11"
+     },
+     {
+      "asset": "C",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-30T00:00:00Z",
+      "available_at": "2026-02-03T00:00:00Z",
+      "revision": 1,
+      "value": "100"
+     },
+     {
+      "asset": "C",
+      "period_end": "2026-01-31",
+      "published_at": "2026-03-05T00:00:00Z",
+      "available_at": "2026-03-05T00:00:00Z",
+      "revision": 1,
+      "value": "7"
+     },
+     {
+      "asset": "D",
+      "period_end": "2025-12-31",
+      "published_at": "2026-01-10T00:00:00Z",
+      "available_at": "2026-01-10T00:00:00Z",
+      "revision": 1,
+      "value": "3"
+     },
+     {
+      "asset": "D",
+      "period_end": "2026-01-31",
+      "published_at": "2026-02-10T00:00:00Z",
+      "available_at": "2026-02-10T00:00:00Z",
+      "revision": 1,
+      "value": "2"
+     }
+    ],
+    "returns": [
+     {
+      "asset": "A",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.05"
+     },
+     {
+      "asset": "B",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "C",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-03-01T00:00:00Z",
+      "available_at": "2026-03-01T00:00:00Z",
+      "value": "0.02"
+     },
+     {
+      "asset": "A",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "B",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0.03"
+     },
+     {
+      "asset": "C",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "D",
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z",
+      "available_at": "2026-04-01T00:00:00Z",
+      "value": "-0.01"
+     },
+     {
+      "asset": "A",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     },
+     {
+      "asset": "B",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "-0.02"
+     },
+     {
+      "asset": "C",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0.01"
+     },
+     {
+      "asset": "D",
+      "start": "2026-04-01T00:00:00Z",
+      "end": "2026-05-01T00:00:00Z",
+      "available_at": "2026-05-01T00:00:00Z",
+      "value": "0"
+     }
+    ]
+   },
+   "expected": {
+    "decisions/0/weights": {},
+    "periods/0/traded": "0",
+    "decisions/1/weights": {
+     "A": "0.5",
+     "B": "0.5",
+     "C": "-0.5",
+     "D": "-0.5"
+    },
+    "periods/1/gross": "0.025"
+   },
+   "derivation": "Two names a side need four eligible assets. 1 Feb has three, so no trade. 1 Mar: (0.03+0.01)/2 - (0-0.01)/2 = 0.02+0.005.",
+   "invariance": true
+  },
+  {
+   "case_id": "Q10-least-squares",
+   "topic": "statistics",
+   "operation": "regression",
+   "input": {
+    "train_ends": "2026-04-30",
+    "cutoff": "2026-05-15T00:00:00Z",
+    "rows": [
+     {
+      "date": "2026-01-28",
+      "x": "1",
+      "y": "2",
+      "label_known_at": "2026-02-05T00:00:00Z"
+     },
+     {
+      "date": "2026-02-28",
+      "x": "2",
+      "y": "4",
+      "label_known_at": "2026-03-05T00:00:00Z"
+     },
+     {
+      "date": "2026-03-28",
+      "x": "3",
+      "y": "5",
+      "label_known_at": "2026-04-05T00:00:00Z"
+     },
+     {
+      "date": "2026-04-28",
+      "x": "4",
+      "y": "4",
+      "label_known_at": "2026-05-05T00:00:00Z"
+     },
+     {
+      "date": "2026-05-28",
+      "x": "5",
+      "y": "50",
+      "label_known_at": "2026-06-05T00:00:00Z"
+     }
+    ]
+   },
+   "expected": {
+    "observations": 4,
+    "slope": "0.7",
+    "intercept": "2",
+    "r_squared": "49/95",
+    "slope_variance": "0.23",
+    "predictions": {
+     "2026-05-28": "5.5"
+    }
+   },
+   "derivation": "Points (1,2),(2,4),(3,5),(4,4): Sxy 3.5, Sxx 5, slope 0.7, intercept 3.75-1.75=2. Residuals sum to 2.3 squared, total 4.75: R2=2.45/4.75. Slope variance 2.3/2/5. The May row is later than training; its outcome 50 must not matter."
+  },
+  {
+   "case_id": "Q11-label-not-yet-known",
+   "topic": "train_test_overlap",
+   "operation": "regression",
+   "input": {
+    "train_ends": "2026-04-30",
+    "cutoff": "2026-04-30T00:00:00Z",
+    "rows": [
+     {
+      "date": "2026-01-28",
+      "x": "1",
+      "y": "2",
+      "label_known_at": "2026-02-05T00:00:00Z"
+     },
+     {
+      "date": "2026-02-28",
+      "x": "2",
+      "y": "4",
+      "label_known_at": "2026-03-05T00:00:00Z"
+     },
+     {
+      "date": "2026-03-28",
+      "x": "3",
+      "y": "5",
+      "label_known_at": "2026-04-05T00:00:00Z"
+     },
+     {
+      "date": "2026-04-28",
+      "x": "4",
+      "y": "4",
+      "label_known_at": "2026-05-05T00:00:00Z"
+     },
+     {
+      "date": "2026-05-28",
+      "x": "5",
+      "y": "50",
+      "label_known_at": "2026-06-05T00:00:00Z"
+     }
+    ]
+   },
+   "expected": {
+    "observations": 3,
+    "slope": "1.5",
+    "intercept": "2/3"
+   },
+   "derivation": "April's outcome is known on 5 May, after the 30 April cutoff, so only three rows train: Sxy 3, Sxx 2, slope 1.5, intercept 11/3-3."
+  },
+  {
+   "case_id": "Q12-constant-factor",
+   "topic": "statistics",
+   "operation": "regression",
+   "input": {
+    "train_ends": "2026-04-30",
+    "cutoff": "2026-05-15T00:00:00Z",
+    "rows": [
+     {
+      "date": "2026-01-28",
+      "x": "3",
+      "y": "2",
+      "label_known_at": "2026-02-05T00:00:00Z"
+     },
+     {
+      "date": "2026-02-28",
+      "x": "3",
+      "y": "4",
+      "label_known_at": "2026-03-05T00:00:00Z"
+     },
+     {
+      "date": "2026-03-28",
+      "x": "3",
+      "y": "5",
+      "label_known_at": "2026-04-05T00:00:00Z"
+     },
+     {
+      "date": "2026-04-28",
+      "x": "3",
+      "y": "4",
+      "label_known_at": "2026-05-05T00:00:00Z"
+     },
+     {
+      "date": "2026-05-28",
+      "x": "3",
+      "y": "50",
+      "label_known_at": "2026-06-05T00:00:00Z"
+     }
+    ]
+   },
+   "expected": {
+    "error": "SINGULAR"
+   },
+   "derivation": "A constant factor identifies no slope."
+  },
+  {
+   "case_id": "Q13-constant-outcome",
+   "topic": "statistics",
+   "operation": "regression",
+   "input": {
+    "train_ends": "2026-04-30",
+    "cutoff": "2026-05-15T00:00:00Z",
+    "rows": [
+     {
+      "date": "2026-01-28",
+      "x": "1",
+      "y": "3",
+      "label_known_at": "2026-02-05T00:00:00Z"
+     },
+     {
+      "date": "2026-02-28",
+      "x": "2",
+      "y": "3",
+      "label_known_at": "2026-03-05T00:00:00Z"
+     },
+     {
+      "date": "2026-03-28",
+      "x": "3",
+      "y": "3",
+      "label_known_at": "2026-04-05T00:00:00Z"
+     },
+     {
+      "date": "2026-04-28",
+      "x": "4",
+      "y": "3",
+      "label_known_at": "2026-05-05T00:00:00Z"
+     },
+     {
+      "date": "2026-05-28",
+      "x": "5",
+      "y": "3",
+      "label_known_at": "2026-06-05T00:00:00Z"
+     }
+    ]
+   },
+   "expected": {
+    "slope": "0",
+    "r_squared": null
+   },
+   "derivation": "Nothing to explain, so R2 is undefined, not 0 or 1."
+  },
+  {
+   "case_id": "Q14-tail-between-order-statistics",
+   "topic": "risk",
+   "operation": "tail",
+   "input": {
+    "losses": [
+     "7",
+     "2",
+     "10",
+     "5",
+     "1",
+     "9",
+     "4",
+     "8",
+     "3",
+     "6"
+    ],
+    "level": "0.85"
+   },
+   "expected": {
+    "value_at_risk": "9",
+    "expected_shortfall": "29/3",
+    "order": 9
+   },
+   "derivation": "0.85*10=8.5, so the 9th smallest loss. Shortfall: the worst 1.5 tenths hold 10 once and 9 for half: (10+4.5)/1.5."
+  },
+  {
+   "case_id": "Q15-tail-on-order-statistic",
+   "topic": "risk",
+   "operation": "tail",
+   "input": {
+    "losses": [
+     "7",
+     "2",
+     "10",
+     "5",
+     "1",
+     "9",
+     "4",
+     "8",
+     "3",
+     "6"
+    ],
+    "level": "0.9"
+   },
+   "expected": {
+    "value_at_risk": "9",
+    "expected_shortfall": "10",
+    "order": 9
+   },
+   "derivation": "0.9*10=9 exactly, so the 9th smallest. The worst tenth is 10."
+  },
+  {
+   "case_id": "Q16-tail-gains-and-ties",
+   "topic": "risk",
+   "operation": "tail",
+   "input": {
+    "losses": [
+     "-3",
+     "-3",
+     "-1",
+     "-1"
+    ],
+    "level": "0.5"
+   },
+   "expected": {
+    "value_at_risk": "-3",
+    "expected_shortfall": "-1"
+   },
+   "derivation": "Every outcome is a gain. The median loss is -3 and the worst half averages -1. Signs must survive."
+  },
+  {
+   "case_id": "Q17-minimum-variance",
+   "topic": "portfolio",
+   "operation": "portfolio",
+   "input": {
+    "covariance": [
+     [
+      "4",
+      "0"
+     ],
+     [
+      "0",
+      "1"
+     ]
+    ],
+    "expected_returns": [
+     "0",
+     "0"
+    ],
+    "lower": [
+     "0",
+     "0"
+    ],
+    "upper": [
+     "1",
+     "1"
+    ],
+    "risk_aversion": "1"
+   },
+   "expected": {
+    "weights": [
+     "0.2",
+     "0.8"
+    ],
+    "variance": "0.8"
+   },
+   "derivation": "Weights in proportion to 1/4 and 1. Variance 4*0.04+0.64."
+  },
+  {
+   "case_id": "Q18-upper-bound-binds",
+   "topic": "portfolio",
+   "operation": "portfolio",
+   "input": {
+    "covariance": [
+     [
+      "4",
+      "0"
+     ],
+     [
+      "0",
+      "1"
+     ]
+    ],
+    "expected_returns": [
+     "0",
+     "0"
+    ],
+    "lower": [
+     "0",
+     "0"
+    ],
+    "upper": [
+     "1",
+     "0.6"
+    ],
+    "risk_aversion": "1"
+   },
+   "expected": {
+    "weights": [
+     "0.4",
+     "0.6"
+    ],
+    "variance": "1"
+   },
+   "derivation": "The second weight stops at 0.6. Variance 4*0.16+0.36."
+  },
+  {
+   "case_id": "Q19-returns-and-floor",
+   "topic": "portfolio",
+   "operation": "portfolio",
+   "input": {
+    "covariance": [
+     [
+      "4",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "1",
+      "0"
+     ],
+     [
+      "0",
+      "0",
+      "2"
+     ]
+    ],
+    "expected_returns": [
+     "1",
+     "0",
+     "-3"
+    ],
+    "lower": [
+     "0",
+     "0",
+     "0.1"
+    ],
+    "upper": [
+     "1",
+     "1",
+     "1"
+    ],
+    "risk_aversion": "2"
+   },
+   "expected": {
+    "weights": [
+     "0.28",
+     "0.62",
+     "0.1"
+    ]
+   },
+   "derivation": "The third asset is held at its floor 0.1. The rest solves 8a-1=2b with a+b=0.9: 10a=2.8."
+  },
+  {
+   "case_id": "Q20-infeasible",
+   "topic": "portfolio",
+   "operation": "portfolio",
+   "input": {
+    "covariance": [
+     [
+      "4",
+      "0"
+     ],
+     [
+      "0",
+      "1"
+     ]
+    ],
+    "expected_returns": [
+     "0",
+     "0"
+    ],
+    "lower": [
+     "0",
+     "0"
+    ],
+    "upper": [
+     "0.4",
+     "0.5"
+    ],
+    "risk_aversion": "1"
+   },
+   "expected": {
+    "error": "INFEASIBLE"
+   },
+   "derivation": "The most that fits is 0.9, which is below the full budget."
+  },
+  {
+   "case_id": "Q21-not-a-covariance",
+   "topic": "portfolio",
+   "operation": "portfolio",
+   "input": {
+    "covariance": [
+     [
+      "1",
+      "2"
+     ],
+     [
+      "2",
+      "1"
+     ]
+    ],
+    "expected_returns": [
+     "0",
+     "0"
+    ],
+    "lower": [
+     "0",
+     "0"
+    ],
+    "upper": [
+     "1",
+     "1"
+    ],
+    "risk_aversion": "1"
+   },
+   "expected": {
+    "error": "INVALID_COVARIANCE"
+   },
+   "derivation": "Its determinant is -3, so some portfolio would have negative variance."
+  },
+  {
+   "case_id": "Q22-at-the-money",
+   "topic": "derivatives",
+   "operation": "black76",
+   "input": {
+    "forward": "100",
+    "strike": "100",
+    "discount": "1",
+    "volatility": "0.2",
+    "expiry_days": 365,
+    "kind": "call"
+   },
+   "expected": {
+    "price": "7.965567455405804"
+   },
+   "derivation": "100*(2N(0.1)-1) with N(0.1)=0.53982783727702902."
+  },
+  {
+   "case_id": "Q23-put-off-the-money",
+   "topic": "derivatives",
+   "operation": "black76",
+   "input": {
+    "forward": "100",
+    "strike": "110",
+    "discount": "0.95",
+    "volatility": "0.35",
+    "expiry_days": 91,
+    "kind": "put"
+   },
+   "expected": {},
+   "derivation": "No short hand value. The reference prices the call and uses parity."
+  },
+  {
+   "case_id": "Q24-expired",
+   "topic": "derivatives",
+   "operation": "black76",
+   "input": {
+    "forward": "105",
+    "strike": "100",
+    "discount": "0.9",
+    "volatility": "0.2",
+    "expiry_days": 0,
+    "kind": "call"
+   },
+   "expected": {
+    "price": "4.5"
+   },
+   "derivation": "0.9*(105-100)."
+  },
+  {
+   "case_id": "Q25-discount-above-one",
+   "topic": "derivatives",
+   "operation": "black76",
+   "input": {
+    "forward": "100",
+    "strike": "100",
+    "discount": "1.05",
+    "volatility": "0.2",
+    "expiry_days": 365,
+    "kind": "call"
+   },
+   "expected": {
+    "error": "INVALID_OPTION"
+   },
+   "derivation": "The profile's convention refuses negative rates until a model owner approves them."
+  },
+  {
+   "case_id": "Q26-calibration",
+   "topic": "calibration",
+   "operation": "implied_volatility",
+   "input": {
+    "forward": "100",
+    "strike": "100",
+    "discount": "1",
+    "price": "7.965567455405804",
+    "expiry_days": 365,
+    "kind": "call",
+    "max_volatility": "5"
+   },
+   "expected": {
+    "volatility": "0.2"
+   },
+   "derivation": "The inverse of Q22."
+  },
+  {
+   "case_id": "Q27-price-out-of-bounds",
+   "topic": "calibration",
+   "operation": "implied_volatility",
+   "input": {
+    "forward": "100",
+    "strike": "100",
+    "discount": "1",
+    "price": "101",
+    "expiry_days": 365,
+    "kind": "call",
+    "max_volatility": "5"
+   },
+   "expected": {
+    "error": "PRICE_OUTSIDE_BOUNDS"
+   },
+   "derivation": "A call cannot cost more than its discounted forward."
+  },
+  {
+   "case_id": "Q28-price-at-floor",
+   "topic": "calibration",
+   "operation": "implied_volatility",
+   "input": {
+    "forward": "100",
+    "strike": "100",
+    "discount": "1",
+    "price": "0",
+    "expiry_days": 365,
+    "kind": "call",
+    "max_volatility": "5"
+   },
+   "expected": {
+    "error": "PRICE_OUTSIDE_BOUNDS"
+   },
+   "derivation": "A price equal to the floor does not identify one volatility."
+  },
+  {
+   "case_id": "Q29-above-search-range",
+   "topic": "calibration",
+   "operation": "implied_volatility",
+   "input": {
+    "forward": "100",
+    "strike": "100",
+    "discount": "1",
+    "price": "50",
+    "expiry_days": 365,
+    "kind": "call",
+    "max_volatility": "0.2"
+   },
+   "expected": {
+    "error": "ABOVE_MAX_VOLATILITY"
+   },
+   "derivation": "The answer lies above the declared range. Returning the range limit would hide that."
+  },
+  {
+   "case_id": "Q30-same-seed",
+   "topic": "reproducibility",
+   "operation": "simulate",
+   "input": {
+    "paths": 500,
+    "drift": "0.0004",
+    "volatility": "0.01",
+    "level": "0.95"
+   },
+   "expected": {
+    "order": 475
+   },
+   "derivation": "0.95*500. The runner supplies the seed, repeats the call and changes the seed."
+  },
+  {
+   "case_id": "Q31-four-years",
+   "topic": "derivatives",
+   "operation": "black76",
+   "input": {
+    "forward": "100",
+    "strike": "100",
+    "discount": "1",
+    "volatility": "0.1",
+    "expiry_days": 1460,
+    "kind": "call"
+   },
+   "expected": {
+    "price": "7.965567455405804"
+   },
+   "derivation": "Four years at 0.1 has the same total deviation 0.1*sqrt(4)=0.2 as Q22, so the same price. Scaling by days or by years instead of the square root gives another."
+  }
+ ]
+}

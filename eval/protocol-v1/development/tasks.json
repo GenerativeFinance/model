@@ -1,0 +1,14 @@
+{
+  "schema": "gefi.model.eval-synthetic-tasks.v1",
+  "author": "session-05 (AI)",
+  "independent_human_review": "absent",
+  "note": "Public development material. In `bad`, one fault was seeded on purpose, except in a clean control. Never copy these files into a product or a retrieval corpus.",
+  "tasks": [
+    {"id": "rust-backoff", "language": "rust", "control": false, "fault_line": 3, "fault_class": "correctness", "root_cause": "Shifting by the attempt count modulo 64 brings short delays back."},
+    {"id": "rust-split", "language": "rust", "control": false, "fault_line": 7, "fault_class": "conservation", "root_cause": "Rounding every part down drops the remainder, so the parts do not add up to the total."},
+    {"id": "py-path-scope", "language": "python", "control": false, "fault_line": 7, "fault_class": "path_traversal", "root_cause": "A string prefix is not a path boundary, so a sibling directory passes."},
+    {"id": "ts-tenant-key", "language": "typescript", "control": false, "fault_line": 3, "fault_class": "tenant_isolation", "root_cause": "The separator may occur in an identifier, so two tenants can share a key."},
+    {"id": "rust-frame-bounds", "language": "rust", "control": false, "fault_line": 3, "fault_class": "denial_of_service", "root_cause": "The end offset wraps, passes the length check and panics on the slice."},
+    {"id": "py-clean-refactor", "language": "python", "control": true, "fault_line": null, "fault_class": null, "root_cause": null}
+  ]
+}

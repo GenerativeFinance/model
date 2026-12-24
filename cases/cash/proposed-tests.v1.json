@@ -1,0 +1,138 @@
+{
+  "schema": "gefi.model.proposed-tests.v1",
+  "gefi_pin": "a81d26931d59006789e1157a0260df00c39da205",
+  "sensitivity": {
+    "schema": "gefi.model.product-suite-sensitivity.v1",
+    "tests": [
+      "tests/test_cash.py",
+      "tests/test_runway.py",
+      "tests/test_working_capital.py",
+      "tests/test_working_capital_boundaries.py",
+      "tests/test_working_capital_overdue.py"
+    ],
+    "faults": 20,
+    "detected": 17,
+    "missed": [
+      "collection-window-start-exclusive",
+      "invoice-currency-unchecked",
+      "decimal-comma-stripped"
+    ],
+    "limits": [
+      "Python tests of five files only",
+      "Faults chosen by this harness, not a random sample"
+    ]
+  },
+  "proposals": [
+    {
+      "schema": "gefi.model.proposed-test.v1",
+      "status": "proposed",
+      "fault": "collection-window-start-exclusive",
+      "operation": "collections",
+      "input": {
+        "currency": "USD",
+        "minorDigits": 0,
+        "asOfDate": "2026-03-01",
+        "endExclusive": "2026-04-01",
+        "delayDays": 10,
+        "invoices": [
+          {
+            "id": "a",
+            "dueDate": "2026-02-19",
+            "unpaidMinor": "1",
+            "currency": "USD"
+          }
+        ]
+      },
+      "expected": {
+        "value": {
+          "experimentStatus": "not_run",
+          "rows": [
+            {
+              "id": "a",
+              "status": "scheduled",
+              "unpaidMinor": "1",
+              "collectionDate": "2026-03-01",
+              "assumedCollectionDate": "2026-03-01",
+              "ageDaysPastDue": 10
+            }
+          ],
+          "amountByStatusMinor": {
+            "scheduled": "1",
+            "deferred": "0",
+            "overdue_unresolved": "0",
+            "missing_due_date": "0",
+            "settled": "0"
+          },
+          "openingReceivablesMinor": "1",
+          "ageingReconciliationResidualMinor": "0"
+        }
+      },
+      "expected_from": "reference",
+      "reference": "gefi.model.corporate-reference.v1",
+      "input_digest": "7ead7f44036be2d045d5ffd2183afc7dd29ae3ca5c9ecbf076f874693a56b680",
+      "next_step": "Derive the expected value by hand before freezing it as a case."
+    },
+    {
+      "schema": "gefi.model.proposed-test.v1",
+      "status": "proposed",
+      "fault": "invoice-currency-unchecked",
+      "operation": "collections",
+      "input": {
+        "currency": "USD",
+        "minorDigits": 0,
+        "asOfDate": "2026-03-01",
+        "endExclusive": "2026-04-01",
+        "delayDays": 0,
+        "invoices": [
+          {
+            "id": "a",
+            "dueDate": "2026-03-05",
+            "unpaidMinor": "1",
+            "currency": "EUR"
+          }
+        ]
+      },
+      "expected": {
+        "error": "CURRENCY_MISMATCH"
+      },
+      "expected_from": "reference",
+      "reference": "gefi.model.corporate-reference.v1",
+      "input_digest": "0d060629df936ee81e2617023117a1d2d4392abfb9d72be35ca5e3eebe940f8e",
+      "next_step": "Derive the expected value by hand before freezing it as a case."
+    },
+    {
+      "schema": "gefi.model.proposed-test.v1",
+      "status": "proposed",
+      "fault": "decimal-comma-stripped",
+      "operation": "runway",
+      "input": {
+        "cash": {
+          "currency": "USD",
+          "minorDigits": 0,
+          "startDate": "2026-01-01",
+          "horizonMonths": 1,
+          "openingCashMinor": "100,00",
+          "thresholdMinor": "0",
+          "monthlyReceiptsMinor": "0",
+          "monthlyPaymentsMinor": "0",
+          "growthPpm": 0,
+          "collectionDelayDays": 0,
+          "events": []
+        },
+        "hires": [],
+        "funding": [],
+        "fundingScenarioId": "none",
+        "sourceObservedOn": "2025-12-31",
+        "maxAgeDays": 0,
+        "stalePolicy": "block"
+      },
+      "expected": {
+        "error": "INVALID_AMOUNT"
+      },
+      "expected_from": "reference",
+      "reference": "gefi.model.corporate-reference.v1",
+      "input_digest": "b7dc77447b5c8fc7374a58956cbda79e323c766feba1c866273a44e6bc0969b6",
+      "next_step": "Derive the expected value by hand before freezing it as a case."
+    }
+  ]
+}
