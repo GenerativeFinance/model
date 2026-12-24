@@ -40,7 +40,7 @@
     "state": "not_appointed"
   },
   "custodian": {
-    "state": "not_appointed",
+    "state": "appointed_by_the_user_themselves_tasks_not_written",
     "must_not_be": [
       "any session that proposes candidates",
       "the author of this harness"
@@ -55,7 +55,7 @@
     }
   },
   "decisions_needed": [
-    "Appoint an independent custodian for the 24 protected slots.",
+    "Write the 24 protected tasks. See CUSTODIAN.md.",
     "Appoint two judges and one adjudicator.",
     "Accept or change the budgets, thresholds and the five percent error rate."
   ],

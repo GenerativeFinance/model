@@ -785,7 +785,7 @@
    "case_id": "W21-invoice-unknown-field",
    "topic": "cross_language",
    "operation": "collections",
-   "convention": "unaligned",
+   "convention": "decided",
    "input": {
     "currency": "USD",
     "minorDigits": 2,
@@ -805,7 +805,7 @@
    "expected": {
     "error": "INVOICE_FIELDS"
    },
-   "derivation": "Both owners refuse, with different codes: Python INVOICE_FIELDS, TypeScript INPUT_FIELDS. No published convention decides between them, so this stays inconclusive until the product owner does."
+   "derivation": "The user of this programme chose INVOICE_FIELDS on 2026-12-24, because it says that the fault is in an invoice. Python answers so. TypeScript answers INPUT_FIELDS, which is a mismatch."
   },
   {
    "case_id": "W22-rolling-periods",

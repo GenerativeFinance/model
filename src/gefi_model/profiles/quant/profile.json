@@ -53,7 +53,7 @@
   },
   {
    "difference": "The INT-08 walk-forward cost charges a round trip once per replaced bucket share. This profile charges traded notional per side.",
-   "decision_needed": "The research model owner states the convention for each study."
+   "decision": "Each side traded, chosen by the user on 2026-12-24. The two results stay incomparable."
   }
  ],
  "not_measured": [

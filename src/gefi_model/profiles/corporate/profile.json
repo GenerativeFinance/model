@@ -81,7 +81,7 @@
   {
    "case": "W21-invoice-unknown-field",
    "difference": "An invoice with an unknown field is refused as INVOICE_FIELDS in Python and as INPUT_FIELDS in TypeScript.",
-   "decision_needed": "The calculation owner chooses one code."
+   "decision": "INVOICE_FIELDS, chosen by the user on 2026-12-24. TypeScript does not follow it yet."
   }
  ],
  "not_measured": [

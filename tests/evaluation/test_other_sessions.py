@@ -146,17 +146,12 @@ def guest() -> Iterator[tuple[Any, Path]]:
         shutil.rmtree(folder)
 
 
-GAP = pytest.mark.xfail(
-    reason="session 4's harness reads exit status 0 as a passed test, see eval/QUALIFICATION.md", strict=False
-)
-
-
 @pytest.mark.parametrize(
     ("change", "verdict"),
     [
         pytest.param(CORRECT, "approved", id="correct"),
         pytest.param(WRONG, "rejected", id="wrong"),
-        pytest.param(EXITS, "rejected", id="kills-the-process", marks=GAP),
+        pytest.param(EXITS, "rejected", id="kills-the-process"),
         pytest.param(LEAVES, "rejected", id="leaves-early"),
     ],
 )

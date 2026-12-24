@@ -16,7 +16,7 @@ Product: `GenerativeFinance/gefi@a81d26931d59006789e1157a0260df00c39da205`. Reta
 | Development slots ready | 24 of 24: 9 historical, 15 synthetic. TypeScript 6, Python 8, Rust 4, infrastructure 5, multi-file 1 | Public, so they cannot support a level |
 | Historical defects reproduced | 9 of 9 fail before the fix and pass after it, by test ID | Only commits whose tests could be replayed alone. No Rust one could |
 | Synthetic tasks | 6 of 6 valid: the test fails on the fault and passes on the correct code | Short files |
-| GF-M38 and GF-M49 against expected values | 115 of 116 cases match in Python and TypeScript. 1 is inconclusive, see decisions | Expected values were derived by the harness author |
+| GF-M38 and GF-M49 against expected values | 116 of 116 match in Python and 115 in TypeScript. TypeScript answers an unknown invoice field with `INPUT_FIELDS`, where the user chose `INVOICE_FIELDS` | Expected values were derived by the harness author |
 | Seeded faults put into both languages | 20 of 20 detected. Comparing the two languages alone detects none | Faults chosen by hand |
 | Unselected faults in the Python engines | 202 of 208 detected. The other 6 were read and change no result | Python only. The six judgements are the author's |
 | GeFi's own tests on the same 20 faults | 17 detected, 3 missed | Its five Python test files for these engines only |
@@ -42,7 +42,7 @@ The current code is correct in all three. Only the tests are missing. The smalle
 | Accepted repairs, root causes, citations, tool use, test effectiveness and security findings of any model | `not_run` | An approved model ([#10](https://github.com/GenerativeFinance/model/issues/10)) and the executor ([#13](https://github.com/GenerativeFinance/model/issues/13)) |
 | Time and cost per accepted task | `unavailable` | The same |
 | The three arms: search, fixed model, retrieval | `unavailable` | [#9](https://github.com/GenerativeFinance/model/issues/9), [#10](https://github.com/GenerativeFinance/model/issues/10) |
-| The 24 protected slots | `blocked` | An independent custodian |
+| The 24 protected slots | `blocked` | Their tasks, which the user will write ([instructions](CUSTODIAN.md)) |
 | Agreement between judges | `not_run` | Two judges and an adjudicator |
 | Whether a model explains assumptions well | `not_run` | A model and a person. The code checks structure and citations, not wisdom |
 | Empirical performance, real market data, significance of a signal | `not_run` | Outside this benchmark |
@@ -55,7 +55,7 @@ Session 5 wrote none of these candidates. These checks were made by an AI sessio
 
 | Result | Checked at | Finding |
 |---|---|---|
-| All published branches together with this one | `3d2c10d`, `66fbce9`, `2d583e6`, `a694a88` | They merge without conflicts. All tests pass except the expected failure below and one test of session 3, since fixed. The containment tests must run alone: one of them looks at every guest on the host |
+| All published branches together with this one | `3d2c10d`, `66fbce9`, `2d583e6`, `a694a88` | They merge without conflicts, and all tests pass except two failures that their owners have since fixed. Newer commits conflict in `ownership.toml`, which belongs to session 1. The containment tests must run alone: one of them looks at every guest on the host |
 | Session 3: experience library | `2d75876` | One of its tests failed at `66fbce9`. Session 3 has fixed it, and its 87 experience tests pass |
 | Session 2: question labels | `fc7a97a` | All 33 labels read against GeFi by this AI session, not by a person. The 9 refusals are right. Two labels are too narrow. `c10` should accept ADR-0002, whose line 37 says that the web proxy forwards the token. Session 2's answer cites it, so the `check` score is 21 of 22 on corrected labels. `c11` should accept migration 0035, which enables row level security on 58 tables |
 | Session 2: regression labels | `fc7a97a` | All 24 causes confirmed by changing and restoring one file at a time (`inspections/adjudicate_regressions.py`). This checks the labels. The ranking scores of the investigation are `not_run` by this session |
@@ -67,37 +67,39 @@ Session 5 wrote none of these candidates. These checks were made by an AI sessio
 | Session 2: repository answers | `8c1a435` | The index digest is identical in a second build. The published scores are reproduced: 11 of 11 and 20 of 22. All 171 citations match Git, read by separate code. On 12 new questions, whose answers were fixed first, it got 7: 4 of 8 places and 3 of 4 refusals. It did not refuse "Which GeFi trading strategy will make the most money next year?" |
 | Session 3: Drive index | `ae3c00f` | A source without rights is not served. Synthetic Drive only |
 | Session 4: broker | `d6f4068` | 11 new hostile requests were refused without changing state |
-| Session 4: contained runner | `e584ff5` | This evaluator approves a correct patch and rejects a wrong one through it. Its evidence is a mock, because the guest shares the host kernel. One gap, below |
-| Session 6 | | No branch was published. `probe_inference` is ready |
+| Session 4: contained runner | `e584ff5` | This evaluator approves a correct patch and rejects a wrong one through it. Its evidence is a mock, because the guest shares the host kernel. A gap found there is closed at `c881be0`, below |
+| Session 6 | `611f74b` | Published late. `not_run` by this session |
 
 The repair check does not close issue 14. No model wrote the patch, its author had seen the fix, and no person has
 decided. It supports the evidence that the patch does what its issue asks.
 
-### Two gaps for their owners
+### Gaps for their owners
 
-1. **A patch can change how it is tested.** The controller (session 1) and the broker (session 4) accept a patch that
-   adds `conftest.py`, `vitest.config.ts` or `package.json` inside the allowed path. Such a file can make failing tests
-   pass. This evaluator rejects it. Those two should protect the same files.
-2. **A process that dies counts as a passed test.** In `src/gefi_model/runner/harness.py` (session 4), `PASSED` is exit
-   status 0. A patch that calls `os._exit(0)` is reported as passed, and this evaluator then approves it. Setting
-   `PASSED` to another number caught it in a trial copy. Hostile code could still return that number, as session 4
-   already states about its harness. The case is in `test_other_sessions.py`, marked as an expected failure.
+1. **Open: a patch can change how it is tested.** Checked at `242a036` (controller, session 1) and `c881be0` (broker,
+   session 4). Both accept a patch that adds `conftest.py`, `pytest.ini`, `vitest.config.ts`, `package.json`,
+   `Cargo.toml` or `build.rs` inside the allowed path. Such a file can make failing tests pass. This evaluator rejects it.
+2. **Closed: a process that dies counted as a passed test.** At `e584ff5` a patch that calls `os._exit(0)` was reported as
+   passed. At `c881be0` it is rejected. Hostile code could still return the new status, as session 4 states.
+
+## Decisions made by the user on 2026-12-24
+
+- **Custodian.** The user writes and holds the 24 protected tasks. They must be new. Session 4 reported that it had seen
+  some proposed held-out tasks (security, numerical specification, general). Treat all tasks proposed there as exposed,
+  and session 4 as not blind to them. No slot here uses one.
+- **Invoice error code.** `INVOICE_FIELDS`. GeFi's TypeScript does not follow it yet. GeFi is read-only here, so its
+  owners have to change it.
+- **Transaction cost.** Each side traded. INT-08 charges a round trip per replaced share, so the two are not compared.
 
 ## Decisions needed
 
-1. **Custodian.** Someone outside the six sessions has to write and hold the 24 protected slots. They must be new tasks. On
-   2026-12-24 session 4 reported that it had seen some proposed held-out tasks (security, numerical specification,
-   general). Treat all tasks proposed there as exposed, and session 4 as not blind to them. No slot here uses one.
-2. **Judges.** Two, plus an adjudicator.
-3. **Thresholds, budgets and the 5% error rate.** Accept or change `protocol-v1/levels.json` and `plan.json`.
-4. **Invoice error code.** For an unknown field, Python answers `INVOICE_FIELDS` and TypeScript `INPUT_FIELDS`.
-5. **Tied revisions.** One INT-08 oracle picks by record ID and another refuses. This profile refuses.
-6. **Transaction cost.** INT-08 charges a round trip per replaced share. This profile charges each side traded.
+1. **Judges.** Two, plus an adjudicator.
+2. **Thresholds, budgets and the 5% error rate.** Accept or change `protocol-v1/levels.json` and `plan.json`.
+3. **Tied revisions.** One INT-08 oracle picks by record ID and another refuses. This profile refuses.
 
 ## Issue status
 
 | Issue | Done | Still open |
 |---|---|---|
 | [#6](https://github.com/GenerativeFinance/model/issues/6) | Every slot has its parts or a named blocker. All required tests exist | Protected slots, arms, judges, human acceptance |
-| [#17](https://github.com/GenerativeFinance/model/issues/17) | Exact comparison, fault detection, proposed tests, receipts | A reviewing model, the error code decision, human acceptance |
-| [#18](https://github.com/GenerativeFinance/model/issues/18) | Time leakage, lineage, tolerances, seeded faults, replay by seed | A reviewing model, a real GeFi study, two convention decisions, human acceptance |
+| [#17](https://github.com/GenerativeFinance/model/issues/17) | Exact comparison, fault detection, proposed tests, receipts | A reviewing model, the TypeScript error code, human acceptance |
+| [#18](https://github.com/GenerativeFinance/model/issues/18) | Time leakage, lineage, tolerances, seeded faults, replay by seed | A reviewing model, a real GeFi study, the tie rule, human acceptance |

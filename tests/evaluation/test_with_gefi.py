@@ -45,7 +45,11 @@ def upstream(product: Path) -> Iterator[Any]:
 
 def test_kernels_match_hand_values_and_reference(product: Path) -> None:
     result = runner.compare(product)
-    assert (result["state"], result["inconclusive"]) == ("passed", ["W21-invoice-unknown-field"])
+    assert (result["state"], result["inconclusive"]) == ("failed", [])
+    # The user chose Python's code on 2026-12-24. TypeScript answers another one. Remove this when GeFi follows.
+    wrong = [row for row in result["cases"] if row["state"] == "failed"]
+    assert [row["case_id"] for row in wrong] == ["W21-invoice-unknown-field"]
+    assert wrong[0]["observed_errors"] == {"typescript": "INPUT_FIELDS", "python": "INVOICE_FIELDS"}
 
 
 def test_shared_faults_are_seen_only_by_expected_values(product: Path) -> None:
