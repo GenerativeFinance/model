@@ -279,6 +279,7 @@ def compare(product: Path, *, seed: int = 20261224, count: int = 150) -> dict[st
             "refusals": sum("error" in e for e in expected[len(cases) :]),
             "deviations": deviations,
         },
+        "inconclusive": [r["case_id"] for r in rows if r["state"] == "inconclusive"],
         "state": "failed" if deviations or any(r["state"] == "failed" for r in rows) else "passed",
     }
 

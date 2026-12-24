@@ -18,6 +18,20 @@ def _upper_tail(successes: int, trials: int, p: Fraction) -> Fraction:
     )
 
 
+def _lower_bps(successes: int, trials: int, half: Fraction) -> int:
+    """The largest p, floored to 1 bp, whose upper tail is at most `half`."""
+    if successes == 0:
+        return 0
+    lo, hi = 0, BPS
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if _upper_tail(successes, trials, Fraction(mid, BPS)) <= half:
+            lo = mid
+        else:
+            hi = mid - 1
+    return lo
+
+
 def clopper_pearson_bps(successes: int, trials: int, confidence_bps: int = 9500) -> tuple[int, int] | None:
     """Two-sided exact interval in basis points, or None when nothing was measured."""
     if trials < 0 or not 0 <= successes <= trials or not 0 < confidence_bps < BPS:
@@ -25,19 +39,7 @@ def clopper_pearson_bps(successes: int, trials: int, confidence_bps: int = 9500)
     if trials == 0:
         return None
     half = Fraction(BPS - confidence_bps, 2 * BPS)
-    # Lower: the largest p (floored to 1 bp) whose upper tail is at most half.
-    lo, hi = 0, BPS
-    while successes and lo < hi:
-        mid = (lo + hi + 1) // 2
-        if _upper_tail(successes, trials, Fraction(mid, BPS)) <= half:
-            lo = mid
-        else:
-            hi = mid - 1
-    low = lo if successes else 0
-    if successes == trials:
-        return low, BPS
-    mirrored = clopper_pearson_bps(trials - successes, trials, confidence_bps)
-    return low, BPS - mirrored[0] if mirrored else BPS
+    return _lower_bps(successes, trials, half), BPS - _lower_bps(trials - successes, trials, half)
 
 
 def minimum_perfect_trials(threshold_bps: int, confidence_bps: int = 9500, limit: int = 5000) -> int | None:
