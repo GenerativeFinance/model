@@ -97,4 +97,5 @@ How to read this:
 
 - Independent adjudication of any cause, synthetic or historical.
 - A real incident from a CI artifact, a TypeScript, Rust or SQL replay, and any replay in the isolated executor.
-- Lessons from Session 3's store. The tests serve invented documents of the same contract.
+- Any real repair lesson: none is admitted yet. Session 3's library at `2d75876` was asked once by hand, in a temporary
+  merge, and its synthetic lesson was read correctly. The tests here serve invented documents of the same contract.
