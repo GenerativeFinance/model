@@ -1,10 +1,10 @@
 {
   "schema": "gefi.model.eval-evidence.v1",
   "code": {
-    "commit": "ec50fc1935192b7c47051aea265e62640e9f3924",
+    "commit": "fc65335f29c246b058867c2f6181f2c59cd3d3c9",
     "clean": true
   },
-  "evaluator_source_digest": "09ab6ab60a7d2abd1cfae46ac5222efb41be5886f7057e2dcf90c819b567ce39",
+  "evaluator_source_digest": "c5717b0bf81de9708ffff9c01c5472bfa9094eb1e9bcc43f4e393f4945049adb",
   "environment": {
     "python": "3.12.3",
     "implementation": "CPython",
