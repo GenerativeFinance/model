@@ -349,6 +349,35 @@ export class Ledger {
     this.#use(profile.project, profile.environment, now, 1, cost);
   }
 
+  /** Hold calls for one piece of work. After a crash they stay used, so a restart never gives a project more. */
+  holdCalls(project: string, environment: Env, calls: number): number {
+    return this.#decide("calls_held", (draft, now) => {
+      Object.assign(draft, { chain: project, environment, budget: { project, environment } });
+      const profile = this.#live(project, environment, now);
+      if (this.usage(project, environment, now).calls + int(0, 1_000_000)(calls) > profile.budget.calls_per_day) throw new Denied("budget_exhausted");
+      this.#use(project, environment, now, calls, 0);
+      return now;
+    });
+  }
+
+  /** Give back what was not used, to the day that paid for it. The caller makes sure that this happens once. */
+  returnCalls(project: string, environment: Env, heldAt: number, calls: number): void {
+    this.#decide("calls_returned", (draft) => {
+      Object.assign(draft, { chain: project, environment });
+      this.#db.prepare("UPDATE usage SET calls = max(0, calls - ?) WHERE project = ? AND environment = ? AND day = ?").run(int(0, 1_000_000)(calls), project, environment, day(heldAt));
+    }, { whileHalted: true });
+  }
+
+  /** Add the connector's own record to a project's chain, or to the host's when no project was established. */
+  note(project: { readonly name: string; readonly environment: Env; readonly keepDays: number } | null, event: Partial<AuditEvent> & Pick<AuditEvent, "event" | "outcome">, record: Json): string {
+    return this.#decide(event.event, (draft, now) => {
+      const chain = project?.name ?? HOST;
+      const kept = this.journal.keep(chain, record, now + (project?.keepDays ?? 1) * 86_400);
+      Object.assign(draft, event, { chain, environment: project?.environment ?? null, record_digest: kept });
+      return kept;
+    }, { whileHalted: true });
+  }
+
   /** Decide one request completely, spend its approval and budget, and open an attempt. */
   admit(caller: Caller, request: Request, resolve: (profile: Profile, ref: string) => Target, plan: Plan | null): Admission {
     return this.#decide("admitted", (draft, now) => {
@@ -479,15 +508,16 @@ export class Ledger {
     });
   }
 
-  /** For the provider adapter between steps, and for the last look before data leaves. Null means: go on. */
-  stillAuthorized(attempt: string, handle: string, generation: number): Reason | null {
+  /** For the provider adapter between steps, and for the last look before data leaves. Null means: go on.
+   * Without a credential it answers for work that has not contacted the provider. */
+  stillAuthorized(attempt: string, handle: string | null, generation = 0): Reason | null {
     try {
       const control = this.status();
       if (control.halted) return "halted";
       const { state, bound } = this.#attempt(attempt);
-      if (state !== "dispatched") return "attempt_unknown";
+      if (state !== (handle === null ? "reserved" : "dispatched")) return "attempt_unknown";
       this.#recheck(bound, Math.max(this.#clock(), control.last_time));
-      return generation < this.lowestUsable(handle) ? "credential_revoked" : null;
+      return handle !== null && generation < this.lowestUsable(handle) ? "credential_revoked" : null;
     } catch (error) {
       return codeOf(error);
     }

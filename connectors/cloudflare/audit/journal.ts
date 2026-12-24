@@ -37,11 +37,13 @@ export interface AuditEvent {
   readonly credential_generation: number | null;
   readonly provider_status: number | null;
   readonly cost_microusd: number | null;
+  /** The connector's own audit record of model#61, kept as evidence until it expires. */
+  readonly record_digest: string | null;
 }
 export const BLANK: Omit<AuditEvent, "event" | "outcome"> = Object.freeze({
   reason: null, environment: null, actor: null, task: null, operation: null, target: null, attempt: null,
   profile_digest: null, plan_digest: null, approval_id: null, reviewer: null, request_digest: null,
-  response_digest: null, credential_generation: null, provider_status: null, cost_microusd: null,
+  response_digest: null, credential_generation: null, provider_status: null, cost_microusd: null, record_digest: null,
 }); // prettier-ignore
 
 export type StoredEvent = AuditEvent & { readonly contract: string; readonly chain: string; readonly seq: number; readonly previous: string | null; readonly at: number; readonly epoch: number };
