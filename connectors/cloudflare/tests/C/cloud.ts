@@ -18,6 +18,7 @@ export const CANARY = "CANARY-do-not-show";
 /** Collections by operation. Child collections use `operation:parent`. */
 export class FakeCloud implements ProviderPort {
   readonly calls: ProviderRequest[] = [];
+  readonly #counts = new Map<OperationId, number>();
   readonly #lists = new Map<string, Json[]>();
   readonly #items = new Map<string, unknown>();
   /** Return a response to replace the real one, or undefined to pass. */
@@ -47,7 +48,9 @@ export class FakeCloud implements ProviderPort {
   async read(request: ProviderRequest): Promise<ProviderResponse> {
     this.calls.push(request);
     const { operation: id, path, query } = request;
-    const replaced = this.fault(request, this.calls.filter((call) => call.operation === id).length);
+    const count = (this.#counts.get(id) ?? 0) + 1;
+    this.#counts.set(id, count);
+    const replaced = this.fault(request, count);
     if (replaced === "throw") throw new Error(`socket failed with ${CANARY}`);
     if (replaced !== undefined) return replaced;
     const owner = path["zone_id"] ?? path["account_id"] ?? "";
