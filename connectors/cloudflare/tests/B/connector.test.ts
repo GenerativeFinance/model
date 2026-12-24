@@ -106,7 +106,7 @@ async function changing(t: TestContext) {
   const run = async (scope: Scope, steps = DEPLOY, target = scope.context.resources.find((r) => r.ref === w.ref("worker-a"))!): Promise<void> => {
     for (const step of steps) {
       const { value } = await scope.gateway.read("workers.settings.get", { target });
-      await scope.gateway.mutate(step, { target, body: { version: 1 }, observedDigest: digest(value) });
+      await scope.gateway.mutate(step, { target, body: { metadata: { version: 1 } }, observedDigest: digest(value) });
     }
   };
   let handle: (scope: Scope) => Promise<void> = (scope) => run(scope);
@@ -174,9 +174,9 @@ test("a change is refused when anything about it differs from what was approved"
     ["a handler that reads another Worker", "dependency_failed", (x) => (x.handler((s) => x.run(s, DEPLOY, s.context.resources.find((r) => r.ref === other(x).ref)!)), deployment(x))],
     ["a handler that changes another Worker", "dependency_failed", (x) => (x.handler(async (s) => {
       await s.gateway.read("workers.settings.get", { target: s.context.resources.find((r) => r.ref === x.w.ref("worker-a"))! });
-      await s.gateway.mutate(DEPLOY[0]!, { target: s.context.resources.find((r) => r.ref === other(x).ref)!, body: {}, observedDigest: digest(SETTINGS) });
+      await s.gateway.mutate(DEPLOY[0]!, { target: s.context.resources.find((r) => r.ref === other(x).ref)!, body: { metadata: {} }, observedDigest: digest(SETTINGS) });
     }), deployment(x))],
-    ["a handler that does not read", "state_not_read", (x) => (x.handler(async (s) => void (await s.gateway.mutate(DEPLOY[0]!, { target: s.context.resources.find((r) => r.ref === x.w.ref("worker-a"))!, body: {}, observedDigest: digest(SETTINGS) }))), deployment(x))],
+    ["a handler that does not read", "state_not_read", (x) => (x.handler(async (s) => void (await s.gateway.mutate(DEPLOY[0]!, { target: s.context.resources.find((r) => r.ref === x.w.ref("worker-a"))!, body: { metadata: {} }, observedDigest: digest(SETTINGS) }))), deployment(x))],
   ]; // prettier-ignore
   for (const [name, reason, act] of cases) {
     const x = await changing(t);

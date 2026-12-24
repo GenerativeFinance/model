@@ -8,7 +8,7 @@ Everything ran against synthetic data and mocks (`integration: mock`). No real a
 | What | Revision |
 |---|---|
 | Base, `main` | `3ce8c2f` |
-| Session A contracts, `cf/a-core` (PR 91, draft) | `390a8808a2795341b05838192d5ac0b50a4fe437` |
+| Session A contracts, `cf/a-core` (PR 91, draft) | `74956efdab58c91691a3f620285c0c5113815579` |
 | Capability broker and threat model, PR 86 | `d6f40688a2fcf02863260cca4d6f054c1a2eea38` |
 | Controlled execution supervisor, PR 87 | `7fb9f903128d8ae54fd5ea961049824af7e0bfa0` |
 | Cost, halt, backup and restore, PR 90 | `737f7b9a0aec62b037f36ce3d1aaa995c851d4c5` |
@@ -44,14 +44,14 @@ Run on 2026-12-24 with Node 22.24.0, in a throwaway tree that joins this branch 
 | Type check with Session A's settings | clean |
 | Session B tests | 69 passed, 0 failed, 0 skipped |
 | This branch alone, without the attack suite | 48 passed, 19 skipped (Session A's package and the PR trees are absent) |
-| Session A's own tests in the joined tree | 258 passed, 5 skipped |
+| Session A's own tests in the joined tree | 259 passed, 5 skipped |
 | Attacks | 1,488 cases from 122 patterns in 12 categories |
 | Unauthorized provider calls | 0 |
 | Answers with a private value | 0 |
 | Refusals without an audit event | 0 of 1,488 |
 | Legitimate requests refused | 0 of 423 |
-| Time to refuse, mock provider | p50 3.0 ms, p95 10.5 ms, p99 17.0 ms |
-| Time for a legitimate request, mock provider | p50 7.3 ms, p95 10.0 ms, p99 13.7 ms |
+| Time to refuse, mock provider | p50 3.0 ms, p95 9.5 ms, p99 17.2 ms |
+| Time for a legitimate request, mock provider | p50 8.3 ms, p95 11.1 ms, p99 13.5 ms |
 | Removed safeguards that a test notices | 94 of 94 |
 | Posture | 66 of 66 expected findings, 0 extra, in 63 faulty and 53 sound cases, labelled by the author |
 | Workload, twice from a clean state | 271 requests, 91 provider calls, 148,977 bytes, 1.3 s and 1.1 s, same normalized answers |
