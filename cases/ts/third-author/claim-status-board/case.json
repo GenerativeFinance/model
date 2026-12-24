@@ -1,0 +1,8 @@
+{
+  "id": "claim-status-board",
+  "defect_class": "contract_mismatch",
+  "layer": "schema",
+  "path": "claims-page.ts",
+  "anchor": "awaiting_documents: \"Documents needed\",",
+  "summary": "The page labels the value awaiting_documents while the API sends needs_documents, so those claims show as unknown."
+}

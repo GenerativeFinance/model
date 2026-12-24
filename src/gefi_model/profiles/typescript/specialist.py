@@ -30,7 +30,7 @@ from gefi_model.profiles.typescript.rules import RULES, Context, Hit, run_rules
 from gefi_model.profiles.typescript.source import SourceFile
 
 PROFILE = "typescript-specialist"
-PROFILE_VERSION = 2
+PROFILE_VERSION = 3
 
 TOOLS = {
     "typecheck": "tsc --noEmit",
@@ -40,6 +40,7 @@ TOOLS = {
 """What the profile may ask an executor to run. The specialist itself runs nothing."""
 
 NOT_CHECKED = (
+    "The rules missed most seeded defects in code by unfamiliar authors, so silence means little",
     "The rules read text. They do not resolve types, imports or calls between files",
     "No type check, unit test or browser test was run in this review",
     "No database was used, so constraints, row-level security and concurrency are unproven",
@@ -153,7 +154,7 @@ def _from_hit(sources: SourceSet, hit: Hit) -> Finding:
     spans = ((hit.file, hit.offset, hit.end), *hit.related)
     cited = {(f.path, f.line(s), f.line(max(s, e - 1))): f for f, s, e in spans}
     citations = tuple(_cite(sources, file, first, last) for (_, first, last), file in cited.items())
-    return _finding(hit.defect, citations[:20], hit.subject, "rule", hit.confidence, KNOWLEDGE[hit.defect].effect)
+    return _finding(hit.defect, citations[:20], hit.subject, "rule", "low", KNOWLEDGE[hit.defect].effect)
 
 
 def _prompt(files: tuple[SourceFile, ...]) -> bytes:

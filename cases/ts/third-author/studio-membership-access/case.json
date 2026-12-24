@@ -1,0 +1,7 @@
+{
+  "id": "studio-membership-access",
+  "defect_class": "none",
+  "layer": "server_authorization",
+  "path": "studio-api.ts",
+  "summary": "The navigation uses the session role as a hint, the API reads the current member and subscription, and the grace period has an end."
+}

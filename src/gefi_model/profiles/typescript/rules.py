@@ -1,7 +1,8 @@
 """Deterministic review rules for the defect classes in Finding.v1.
 
 Each rule is a heuristic over text. It can miss defects and raise false alarms, and it never proves a flaw. Its value
-is that it is repeatable, cites exact lines and needs no model.
+is that it is repeatable, cites exact lines and needs no model. On code by authors who had not seen the rules it found
+few of the seeded defects (docs/typescript-specialist.md), so treat a hit as a place to look, and silence as nothing.
 """
 
 from __future__ import annotations
@@ -9,12 +10,9 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
-from typing import Literal
 
 from gefi_model.profiles.typescript.finding import DefectClass, Layer
 from gefi_model.profiles.typescript.source import SourceFile, Unit, closing
-
-Confidence = Literal["high", "medium", "low"]
 
 
 @dataclass(frozen=True)
@@ -33,7 +31,6 @@ class Hit:
     file: SourceFile
     offset: int
     end: int
-    confidence: Confidence
     subject: str
     """The route or function in which it was found."""
     related: tuple[tuple[SourceFile, int, int], ...] = ()
@@ -124,7 +121,6 @@ def cross_tenant_access(files: tuple[SourceFile, ...], context: Context) -> Iter
                     unit.file,
                     unit.start + start,
                     unit.start + end,
-                    "medium",
                     unit.name,
                 )
         for match in _spans(r"\.(?:get|findById|getById|load|read|fetchById)\s*\(", unit.code):
@@ -135,9 +131,7 @@ def cross_tenant_access(files: tuple[SourceFile, ...], context: Context) -> Iter
                 continue
             if context.tenant_scoped_store or _owner_checked(unit, unit.bare.rfind("\n", 0, start) + 1, end):
                 continue
-            yield Hit(
-                DefectClass.CROSS_TENANT_ACCESS, unit.file, unit.start + start, unit.start + end, "low", unit.name
-            )
+            yield Hit(DefectClass.CROSS_TENANT_ACCESS, unit.file, unit.start + start, unit.start + end, unit.name)
 
 
 def _owner_checked(unit: Unit, line_start: int, end: int) -> bool:
@@ -177,9 +171,12 @@ def client_controlled_tenant(files: tuple[SourceFile, ...], context: Context) ->
                 )
                 if not compared:
                     yield Hit(
-                        DefectClass.CLIENT_CONTROLLED_TENANT, unit.file, unit.start + match.start(),
-                        unit.start + match.end(), "high", unit.name,
-                    )  # fmt: skip
+                        DefectClass.CLIENT_CONTROLLED_TENANT,
+                        unit.file,
+                        unit.start + match.start(),
+                        unit.start + match.end(),
+                        unit.name,
+                    )
 
 
 def _changes_state(unit: Unit) -> bool:
@@ -238,7 +235,7 @@ def authorization(files: tuple[SourceFile, ...], context: Context) -> Iterator[H
         defect = DefectClass.UI_ONLY_AUTHORIZATION if related else DefectClass.MISSING_SERVER_AUTHORIZATION
         first_line = unit.bare.find("\n")
         end = unit.start + (first_line if first_line > 0 else len(unit.bare))
-        yield Hit(defect, unit.file, unit.start, end, "high" if related else "medium", unit.name, related)
+        yield Hit(defect, unit.file, unit.start, end, unit.name, related)
 
 
 def stale_permission(files: tuple[SourceFile, ...], context: Context) -> Iterator[Hit]:
@@ -250,22 +247,28 @@ def stale_permission(files: tuple[SourceFile, ...], context: Context) -> Iterato
     for file in files:
         # A role kept in a map outlives the membership it was read from.
         for kept in re.finditer(rf"\b\w+\.set\s*\(\s*\w+\s*,[^()\n]*{_ROLE}[^()\n]*\)", file.bare):
-            yield Hit(DefectClass.STALE_PERMISSION, file, kept.start(), kept.end(), "medium", "role cache")
+            yield Hit(DefectClass.STALE_PERMISSION, file, kept.start(), kept.end(), "role cache")
     for unit in _server_units(files):
         if re.search(r"\bmembers?(?:hips?)?\b\s*[.(]|\bcurrent(?:Principal|Member|Role)\w*\s*\(", unit.bare):
             continue
         if match := re.search(snapshot, unit.bare):
             yield Hit(
-                DefectClass.STALE_PERMISSION, unit.file, unit.start + match.start(), unit.start + match.end(),
-                "medium", unit.name,
-            )  # fmt: skip
+                DefectClass.STALE_PERMISSION,
+                unit.file,
+                unit.start + match.start(),
+                unit.start + match.end(),
+                unit.name,
+            )
         elif match := re.search(r"\b\w*(?:[cC]ache|[mM]emo)\w*\.get\s*\(", unit.bare):
             line = unit.bare[match.start() : unit.bare.find("\n", match.start())]
             if re.search(_ROLE, unit.bare) and re.search(_IDENTITY + "|user", line):
                 yield Hit(
-                    DefectClass.STALE_PERMISSION, unit.file, unit.start + match.start(), unit.start + match.end(),
-                    "medium", unit.name,
-                )  # fmt: skip
+                    DefectClass.STALE_PERMISSION,
+                    unit.file,
+                    unit.start + match.start(),
+                    unit.start + match.end(),
+                    unit.name,
+                )
 
 
 def _innermost(files: tuple[SourceFile, ...]) -> Iterator[Unit]:
@@ -301,9 +304,12 @@ def unchecked_transition(files: tuple[SourceFile, ...], context: Context) -> Ite
             if re.search(r"\b(?:transition|canMove|canTransition|assertTransition|advance)\w*\s*\(", before):
                 continue
             yield Hit(
-                DefectClass.UNCHECKED_TRANSITION, unit.file, unit.start + match.start(), unit.start + match.end(),
-                "medium", unit.name,
-            )  # fmt: skip
+                DefectClass.UNCHECKED_TRANSITION,
+                unit.file,
+                unit.start + match.start(),
+                unit.start + match.end(),
+                unit.name,
+            )
 
 
 def duplicate_settlement(files: tuple[SourceFile, ...], context: Context) -> Iterator[Hit]:
@@ -324,9 +330,12 @@ def duplicate_settlement(files: tuple[SourceFile, ...], context: Context) -> Ite
         if dropped and re.search(effect, unit.bare[dropped.end() :]) and not _nested_in(unit, dropped.end()):
             first = unit.bare.index("await", dropped.start())
             yield Hit(
-                DefectClass.DUPLICATE_SETTLEMENT, unit.file, unit.start + first, unit.start + dropped.end(),
-                "medium", unit.name,
-            )  # fmt: skip
+                DefectClass.DUPLICATE_SETTLEMENT,
+                unit.file,
+                unit.start + first,
+                unit.start + dropped.end(),
+                unit.name,
+            )
             continue
         event = re.search(r"\b(?:event|webhook|notification|delivery|message|payload|receipt)\w*\b", unit.bare)
         named = re.search(r"settle|webhook|payout|reconcile|deliver", unit.name, re.IGNORECASE)
@@ -338,9 +347,12 @@ def duplicate_settlement(files: tuple[SourceFile, ...], context: Context) -> Ite
             if re.search(r"onConflict", unit.bare):
                 continue
             yield Hit(
-                DefectClass.DUPLICATE_SETTLEMENT, unit.file, unit.start + match.start(), unit.start + match.end(),
-                "medium", unit.name,
-            )  # fmt: skip
+                DefectClass.DUPLICATE_SETTLEMENT,
+                unit.file,
+                unit.start + match.start(),
+                unit.start + match.end(),
+                unit.name,
+            )
             break
 
 
@@ -354,14 +366,14 @@ def unstable_idempotency_key(files: tuple[SourceFile, ...], context: Context) ->
         for match in named:
             value = re.split(r",|;|\}", match[2])[0]
             if re.search(fresh, value):
-                yield Hit(DefectClass.UNSTABLE_IDEMPOTENCY_KEY, file, match.start(), match.end(), "high", match[1])
+                yield Hit(DefectClass.UNSTABLE_IDEMPOTENCY_KEY, file, match.start(), match.end(), match[1])
                 continue
             variable = re.match(r"(\w+)\s*[,;})]?\s*$", value)
             source = variable and re.search(
                 rf"\b(?:const|let)\s+{re.escape(variable[1])}\s*=\s*[^\n]*(?:{fresh})", file.code
             )
             if source:
-                yield Hit(DefectClass.UNSTABLE_IDEMPOTENCY_KEY, file, source.start(), source.end(), "medium", match[1])
+                yield Hit(DefectClass.UNSTABLE_IDEMPOTENCY_KEY, file, source.start(), source.end(), match[1])
 
 
 def unordered_event(files: tuple[SourceFile, ...], context: Context) -> Iterator[Hit]:
@@ -374,9 +386,12 @@ def unordered_event(files: tuple[SourceFile, ...], context: Context) -> Iterator
         match = re.search(r"\b\w+\.(?:status|state|stage|active|plan|tier)\s*=(?![=>])[^;\n]+", unit.bare)
         if match and not _nested_in(unit, match.start()):
             yield Hit(
-                DefectClass.UNORDERED_EVENT, unit.file, unit.start + match.start(), unit.start + match.end(),
-                "medium", unit.name,
-            )  # fmt: skip
+                DefectClass.UNORDERED_EVENT,
+                unit.file,
+                unit.start + match.start(),
+                unit.start + match.end(),
+                unit.name,
+            )
 
 
 def incomplete_entitlement_check(files: tuple[SourceFile, ...], context: Context) -> Iterator[Hit]:
@@ -396,9 +411,12 @@ def incomplete_entitlement_check(files: tuple[SourceFile, ...], context: Context
             decides = re.search(r"\breturn\b|=>", unit.bare)
             if decides and re.search(r"may|can|has|is|allow|entitle|licen|access|run|check", unit.name, re.IGNORECASE):
                 yield Hit(
-                    DefectClass.INCOMPLETE_ENTITLEMENT_CHECK, unit.file, unit.start + start, unit.start + end,
-                    "medium", unit.name,
-                )  # fmt: skip
+                    DefectClass.INCOMPLETE_ENTITLEMENT_CHECK,
+                    unit.file,
+                    unit.start + start,
+                    unit.start + end,
+                    unit.name,
+                )
 
 
 def display_status_as_settlement(files: tuple[SourceFile, ...], context: Context) -> Iterator[Hit]:
@@ -416,7 +434,7 @@ def display_status_as_settlement(files: tuple[SourceFile, ...], context: Context
             strong = re.search(r"settle|receipt\w*\s*[!=]==|ledger|reconcil|accepted", condition, re.IGNORECASE)
             if weak and not strong:
                 shown = match.start() - len(condition) + weak.start()
-                yield Hit(DefectClass.DISPLAY_STATUS_AS_SETTLEMENT, file, shown, match.end(), "medium", "page text")
+                yield Hit(DefectClass.DISPLAY_STATUS_AS_SETTLEMENT, file, shown, match.end(), "page text")
 
 
 def _object_keys(file: SourceFile, start: int) -> list[tuple[str, int]]:
@@ -462,9 +480,13 @@ def contract_mismatch(files: tuple[SourceFile, ...], context: Context) -> Iterat
                 for key, offset in _object_keys(page, nearby.end()):
                     if key not in accepted:
                         yield Hit(
-                            DefectClass.CONTRACT_MISMATCH, page, offset, offset + len(key), "medium", called,
+                            DefectClass.CONTRACT_MISMATCH,
+                            page,
+                            offset,
+                            offset + len(key),
+                            called,
                             ((server, route.start, route.start + 1),),
-                        )  # fmt: skip
+                        )
 
 
 def binary_float_money(files: tuple[SourceFile, ...], context: Context) -> Iterator[Hit]:
@@ -489,9 +511,12 @@ def binary_float_money(files: tuple[SourceFile, ...], context: Context) -> Itera
                 if re.search(r"\bBigInt\s*\(|\d+n\b", line) and "Number(" not in line and "Math." not in line:
                     continue
                 yield Hit(
-                    DefectClass.BINARY_FLOAT_MONEY, file, unit.start + match.start(), unit.start + match.end(),
-                    "medium", unit.name,
-                )  # fmt: skip
+                    DefectClass.BINARY_FLOAT_MONEY,
+                    file,
+                    unit.start + match.start(),
+                    unit.start + match.end(),
+                    unit.name,
+                )
                 break
 
 
