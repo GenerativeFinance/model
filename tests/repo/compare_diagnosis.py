@@ -87,7 +87,7 @@ def main() -> None:
     document = {
         "suite": "synthetic regressions", "cases": len(cases), "budget": budget, "unrelated_changes_at_least": extra,
         "integration": "mock", "indexer": "pinned upstream" if GEFI else "test double",
-        "independent_adjudication": "not_run", "times": "four cases at once on shared cores",
+        "adjudication_by_a_person": "not_run", "times": "four cases at once on shared cores",
         "arms": {arm: summary(r[arm] for r in rows) for arm in ARMS},
     }  # fmt: skip
     print(json.dumps(document, indent=1))

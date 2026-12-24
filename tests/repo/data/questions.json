@@ -1,7 +1,7 @@
 {
  "schema": "gefi.model.development-questions.v1",
  "commit": "a81d26931d59006789e1157a0260df00c39da205",
- "labels": "Written by the author of the code from the source at this commit, before the first run. Public, so never a holdout. Independent review: not_run.",
+ "labels": "Written by the author of the code from the source at this commit, before the first run. Public, so never a holdout. Reviewed on 2026-12-24 by session 5, an AI session, which widened c10 and c11 after the results were known. Review by a person: not_run.",
  "questions": [
   {
    "id": "d01",
@@ -219,7 +219,8 @@
    "question": "How does the web app forward the session token to the API?",
    "expect": {
     "cite_any": [
-     "platform/apps/web/src/lib/control-proxy.ts"
+     "platform/apps/web/src/lib/control-proxy.ts",
+     "platform/docs/architecture/ADR-0002-deployment-and-identity.md"
     ]
    }
   },
@@ -229,6 +230,7 @@
    "question": "Which tables have row level security enabled?",
    "expect": {
     "cite_any": [
+     "platform/packages/db/drizzle/0035_row_level_security.sql",
      "platform/packages/db/drizzle/0036_row_level_security_legacy_tables.sql",
      "platform/packages/db/src/row-level-security.ts"
     ]

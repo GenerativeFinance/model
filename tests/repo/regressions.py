@@ -2,7 +2,8 @@
 
 Every case is a small Python product with a good commit, a failing commit and unrelated changes in between. The cause
 is known because this file injects it. The author of the investigation code wrote the cases, so they show how it
-behaves and not how well it would do on unseen failures. Independent adjudication: not_run.
+behaves and not how well it would do on unseen failures. Session 5, an AI session, confirmed all 24 labels with separate
+code. Adjudication by a person: not_run.
 """
 
 from __future__ import annotations

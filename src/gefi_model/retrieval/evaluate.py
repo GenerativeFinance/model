@@ -117,6 +117,6 @@ def run(index: Index, file: Path) -> dict[str, Any]:
             "sha256": hashlib.sha256(raw).hexdigest(),
             "author": document.get("labels") or document.get("labelling"),
         },
-        "independent_review": "not_run",
+        "review_by_a_person": "not_run",
         **result,
     }  # fmt: skip

@@ -95,7 +95,8 @@ How to read this:
 
 ## Not run
 
-- Independent adjudication of any cause, synthetic or historical.
+- Adjudication by a person. Session 5, an AI session, confirmed the 24 synthetic labels by reverting files with its own
+  code. Nobody else has checked the historical causes.
 - A real incident from a CI artifact, a TypeScript, Rust or SQL replay, and any replay in the isolated executor.
 - Any real repair lesson: none is admitted yet. Session 3's library at `2d75876` was asked once by hand, in a temporary
   merge, and its synthetic lesson was read correctly. The tests here serve invented documents of the same contract.

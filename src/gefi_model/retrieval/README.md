@@ -40,12 +40,13 @@ only a tripwire. The real protection is that nothing here acts on source text.
 All at five results, over the whole indexed repository (11,618 files), 2026-12-24.
 
 **33 development questions** (`tests/repo/data/questions.json`). The author of this code wrote the labels, and the file is
-public, so this is not a holdout. An independent review of the labels is `not_run`.
+public, so this is not a holdout. Session 5, an AI session, reviewed all labels against GeFi: 31 hold, and two were too
+narrow (`c10`, `c11`) and now accept one more file each. Review by a person is `not_run`.
 
 | Split | First run | Now | Note |
 |---|---|---|---|
 | `dev` | 11 of 11 | 11 of 11 | Tuned on these |
-| `check` | **18 of 22** | 20 of 22 | The first number is the unseen one. Two general fixes followed from its misses. |
+| `check` | **18 of 22** | 21 of 22 | The first number is the unseen one, with the first labels. Two general fixes after its misses gave 20. The wider label of `c10` gave the last one, not better code. |
 
 All 9 questions that should be refused were refused, and no others. All 124 citations matched their bytes. Median 86 ms,
 95th percentile 117 ms.
