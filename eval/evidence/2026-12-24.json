@@ -1,0 +1,146 @@
+{
+  "schema": "gefi.model.eval-evidence.v1",
+  "code": {
+    "commit": "ec50fc1935192b7c47051aea265e62640e9f3924",
+    "clean": true
+  },
+  "evaluator_source_digest": "09ab6ab60a7d2abd1cfae46ac5222efb41be5886f7057e2dcf90c819b567ce39",
+  "environment": {
+    "python": "3.12.3",
+    "implementation": "CPython",
+    "system": "Linux",
+    "machine": "x86_64"
+  },
+  "evidence_class": "synthetic_benchmark",
+  "independent_human_acceptance": "absent",
+  "results": [
+    {
+      "command": "uv run gefi-model eval plan",
+      "exit_code": 0,
+      "output_sha256": "ecbb7c7369b71c7bc80a60a73351b9d4527a8ec6bfe2de0c09e63099cd58af74",
+      "facts": {
+        "plan_digest": "cd4de0f11d103597339224a156864fae1318cd0eb7158dc615a079dc3006cdb2",
+        "status": "proposed",
+        "slots": 48,
+        "development": 24,
+        "protected": 24,
+        "ready": 24,
+        "blocked": 1,
+        "development_languages": 5,
+        "development_difficulty": 2,
+        "development_abstentions": 4,
+        "development_sources": 2
+      }
+    },
+    {
+      "command": "uv run gefi-model eval tasks",
+      "exit_code": 0,
+      "output_sha256": "aee35f6f09c9df7eda6924916a452c2edc3d9c238719463328bc0c64c324e7bf",
+      "facts": {
+        "schema": "gefi.model.eval-synthetic-check.v1",
+        "content_digest": "af83be23ad07387a4399b4e37c6773da1f3925633f142aa2a621a42830c7fc82",
+        "rows": 6,
+        "state": "passed"
+      }
+    },
+    {
+      "command": "uv run gefi-model eval replay",
+      "exit_code": 0,
+      "output_sha256": "8516270114dfe602c15b4dcecc7f1002e100866b08caf58bd57b2637a9900705",
+      "facts": {
+        "rows": 9,
+        "navigation": 4,
+        "state": "passed"
+      }
+    },
+    {
+      "command": "uv run gefi-model eval cash compare",
+      "exit_code": 0,
+      "output_sha256": "b09fc99d76512f2fb6413953183d0959426cf18730d77ffe02c222ed117a31f4",
+      "facts": {
+        "schema": "gefi.model.corporate-comparison.v1",
+        "reference": "gefi.model.corporate-reference.v1",
+        "seed": 20261224,
+        "files": 7,
+        "cases_digest": "dee5205765412b389d729d57cdf5c0212398bb9f67fa5cfce1dfc5e0a6f36960",
+        "cases": 116,
+        "sweep": 4,
+        "inconclusive": 1,
+        "state": "passed"
+      }
+    },
+    {
+      "command": "uv run gefi-model eval cash faults",
+      "exit_code": 0,
+      "output_sha256": "d2242d09e1de48dfdf9c8c14a1d26d2f1bf897abfd35b70deede0d3ecadd9e94",
+      "facts": {
+        "schema": "gefi.model.corporate-mutation.v1",
+        "seed": 20261224,
+        "control_clean": true,
+        "mutants": 20,
+        "killed_by_hand_cases": 20,
+        "survivors": 0,
+        "invisible_to_cross_language_check": 20,
+        "rows": 20,
+        "state": "passed"
+      }
+    },
+    {
+      "command": "uv run gefi-model eval cash sweep",
+      "exit_code": 0,
+      "output_sha256": "0475368efaf13d53b540498b0e75bb8cfc7ddbf61095881a964d98575332b1a1",
+      "facts": {
+        "schema": "gefi.model.corporate-sweep.v1",
+        "state": "passed",
+        "unexplained_survivors": 0,
+        "mutants": 208,
+        "detected_by_hand_cases": 199,
+        "detected_with_reference_sweep": 202,
+        "survivors": 6,
+        "missed_by_hand_cases": 9
+      }
+    },
+    {
+      "command": "uv run gefi-model eval cash product-tests",
+      "exit_code": 0,
+      "output_sha256": "8dc2d7282ae72d90148782d8bc10522d7a6b95eb708c789d5e1ecaad1daf9501",
+      "facts": {
+        "schema": "gefi.model.product-suite-sensitivity.v1",
+        "tests": 5,
+        "faults": 20,
+        "detected": 17,
+        "missed": 3,
+        "limits": 2
+      }
+    },
+    {
+      "command": "uv run gefi-model eval quant control",
+      "exit_code": 0,
+      "output_sha256": "bbd3bb63cf3146321dcf4d0f45fc30f1a9e9c731afda0d2db3afc903b423d7bb",
+      "facts": {
+        "schema": "gefi.model.quant-evaluation.v1",
+        "reference": "gefi.model.quant-reference.v1",
+        "seed": 20261224,
+        "cases_digest": "3bfc01919a9731c14f00b9c8cb133360909f23a85c7b011489dbb8108f73e5e8",
+        "tolerance_digest": "e5dbc162b2d441b95a02830e6a33b4cac2268f72e88e156b32a7814e31177c68",
+        "rows": 31,
+        "state": "passed",
+        "evidence_class": "synthetic_benchmark"
+      }
+    },
+    {
+      "command": "uv run gefi-model eval quant faults",
+      "exit_code": 0,
+      "output_sha256": "84d1ce8663624e44f62c63c2080127e216fe2d5283475a2a8fa6b9647adab1c6",
+      "facts": {
+        "schema": "gefi.model.quant-mutation.v1",
+        "control_clean": true,
+        "mutants": 31,
+        "survivors": 0,
+        "not_seen_by_intended_check": 0,
+        "rows": 31,
+        "state": "passed"
+      }
+    }
+  ]
+}
