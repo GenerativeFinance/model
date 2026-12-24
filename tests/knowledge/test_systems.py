@@ -229,6 +229,11 @@ def test_identity_is_proposed_from_exact_metadata_and_decided_by_a_person() -> N
         assert register.canonical_id(db, third[1]) == third[1]
 
 
+def test_a_register_that_is_too_long_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(register, "MAX_ROWS", 1)
+    refuses("register_too_large", read, row(), row("R002"))
+
+
 def test_exported_cells_cannot_run() -> None:
     assert register.inert_cell("=1+1") == "'=1+1"
     assert register.inert_cell(" @SUM(A1)") == "' @SUM(A1)"

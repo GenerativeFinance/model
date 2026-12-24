@@ -558,3 +558,13 @@ def test_a_note_id_is_used_once(lab: Lab) -> None:
     two(lab)
     lab.library.propose_note("n1", ["l1", "l2"], actor="writer")
     refuses("note_exists", lab.library.propose_note, "n1", ["l1", "l2"], actor="writer")
+
+
+def test_a_note_needs_one_cause_and_a_probe_needs_a_full_run(lab: Lab) -> None:
+    two(lab)
+    third = repair(category="dependency", failing="1" * 40, fixing="2" * 40)
+    lab.admitted(third, "l3", cause={"category": "dependency", "explanation": "Another reason."})
+    refuses("causes_differ", lab.library.propose_note, "n1", ["l1", "l3"], actor="writer")
+    empty: dict[str, Any] = {"counts": dict.fromkeys(("collected", "passed", "failed", "skipped"), 0)}
+    run = replay(PROBE, state="incomplete", **empty)
+    refuses("replay_incomplete", lab.library.probe_cause, "l1", run, verifier="checker", patch_digest=H("p"))

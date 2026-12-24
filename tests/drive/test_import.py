@@ -478,3 +478,12 @@ def test_limits_of_a_listing(world: World, monkeypatch: pytest.MonkeyPatch) -> N
         refuses("too_many_files", world.sync)
     monkeypatch.setattr(index_module, "MAX_DEPTH", 0)
     refuses("folder_too_deep", world.sync)
+
+
+def test_size_is_checked_when_there_is_no_digest(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    world.approve(NOTE)
+    world.drive.files[NOTE] = dataclasses.replace(world.drive.files[NOTE], size=3)
+    assert reasons(world.sync())["Caching note"] == "content_mismatch"
+    world.drive.files[NOTE] = dataclasses.replace(world.drive.files[NOTE], size=None)
+    monkeypatch.setattr(index_module, "MAX_BYTES", 10)
+    assert reasons(world.sync())["Caching note"] == "source_too_large"
