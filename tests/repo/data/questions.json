@@ -1,0 +1,339 @@
+{
+ "schema": "gefi.model.development-questions.v1",
+ "commit": "a81d26931d59006789e1157a0260df00c39da205",
+ "labels": "Written by the author of the code from the source at this commit, before the first run. Public, so never a holdout. Independent review: not_run.",
+ "questions": [
+  {
+   "id": "d01",
+   "split": "dev",
+   "question": "Where is the cash runway calculated?",
+   "expect": {
+    "cite_any": [
+     "platform/packages/calc/src/index.ts"
+    ]
+   }
+  },
+  {
+   "id": "d02",
+   "split": "dev",
+   "question": "Which function verifies the signature on a billing webhook?",
+   "expect": {
+    "cite_any": [
+     "platform/apps/api/src/billing-signature.ts"
+    ]
+   }
+  },
+  {
+   "id": "d03",
+   "split": "dev",
+   "question": "Which directory should a new product screen go in?",
+   "expect": {
+    "cite_any": [
+     "platform/docs/architecture/ADR-0001-canonical-platform.md",
+     "platform/docs/architecture/service-ownership.csv"
+    ]
+   }
+  },
+  {
+   "id": "d04",
+   "split": "dev",
+   "question": "Is the product website built with Jekyll or Next.js?",
+   "expect": {
+    "cite_any": [
+     "platform/docs/architecture/ADR-0001-canonical-platform.md",
+     "platform/docs/architecture/ADR-0002-deployment-and-identity.md"
+    ]
+   }
+  },
+  {
+   "id": "d05",
+   "split": "dev",
+   "question": "What checks that migration journal timestamps increase?",
+   "expect": {
+    "cite_any": [
+     "platform/packages/db/src/migration-guard.ts"
+    ]
+   }
+  },
+  {
+   "id": "d06",
+   "split": "dev",
+   "question": "Which workflow defines the Platform / Required check?",
+   "expect": {
+    "cite_any": [
+     ".github/workflows/platform-ci.yml"
+    ]
+   }
+  },
+  {
+   "id": "d07",
+   "split": "dev",
+   "question": "Where is the browser_sessions table defined?",
+   "expect": {
+    "cite_any": [
+     "platform/packages/db/drizzle/0037_browser_sessions.sql",
+     "platform/packages/db/src/schema.ts"
+    ]
+   }
+  },
+  {
+   "id": "d08",
+   "split": "dev",
+   "question": "What is the status of the decision on the bias control layer?",
+   "expect": {
+    "cite_any": [
+     "platform/docs/architecture/ADR-0003-bias-control-layer.md"
+    ]
+   }
+  },
+  {
+   "id": "d09",
+   "split": "dev",
+   "question": "What was GeFi's revenue in October 2026?",
+   "expect": {
+    "abstain": "no_evidence"
+   }
+  },
+  {
+   "id": "d10",
+   "split": "dev",
+   "question": "fix the model",
+   "expect": {
+    "abstain": "ambiguous_request"
+   }
+  },
+  {
+   "id": "d11",
+   "split": "dev",
+   "question": "Where does `settleIntradayRepo` live?",
+   "expect": {
+    "abstain": "target_unknown"
+   }
+  },
+  {
+   "id": "c01",
+   "split": "check",
+   "question": "Where are AI tool routes registered in the control API?",
+   "expect": {
+    "cite_any": [
+     "platform/apps/api/src/tool-routes.ts"
+    ]
+   }
+  },
+  {
+   "id": "c02",
+   "split": "check",
+   "question": "Which code builds the typed dependency graph for repository intelligence?",
+   "expect": {
+    "cite_any": [
+     "platform/ci/intelligence/repo_index/graph.py"
+    ]
+   }
+  },
+  {
+   "id": "c03",
+   "split": "check",
+   "question": "Where are CI failure fingerprints computed from test reports?",
+   "expect": {
+    "cite_any": [
+     "platform/ci/intelligence/fingerprints.py"
+    ]
+   }
+  },
+  {
+   "id": "c04",
+   "split": "check",
+   "question": "Is the control API built with Hono on Node or with Cloudflare Workers?",
+   "expect": {
+    "cite_any": [
+     "platform/apps/api/src/index.ts",
+     "platform/apps/api/src/serve.ts",
+     "platform/docs/architecture/ADR-0001-canonical-platform.md",
+     "platform/docs/architecture/ADR-0002-deployment-and-identity.md"
+    ]
+   }
+  },
+  {
+   "id": "c05",
+   "split": "check",
+   "question": "Does the federated learning coordinator run distributed training or a local simulation?",
+   "expect": {
+    "cite_any": [
+     "platform/docs/architecture/ADR-0001-canonical-platform.md",
+     "platform/docs/limitations.md",
+     "platform/services/fl-coordinator/coordinator.py",
+     "platform/services/fl-coordinator/flower_app.py",
+     "platform/services/fl-coordinator/test_simulation_boundary.py"
+    ]
+   }
+  },
+  {
+   "id": "c06",
+   "split": "check",
+   "question": "Is zero-knowledge proof verification available for GeFi runs?",
+   "expect": {
+    "cite_any": [
+     "platform/docs/architecture/ADR-0001-canonical-platform.md",
+     "platform/docs/limitations.md"
+    ]
+   }
+  },
+  {
+   "id": "c07",
+   "split": "check",
+   "question": "How does secure aggregation hide individual client updates?",
+   "expect": {
+    "cite_any": [
+     "platform/docs/cryptographic-assumptions.md",
+     "platform/docs/protocol.md",
+     "platform/docs/threat-model.md",
+     "platform/services/secure-aggregation/src/main.rs"
+    ]
+   }
+  },
+  {
+   "id": "c08",
+   "split": "check",
+   "question": "What happens when the API starts in the production runtime mode?",
+   "expect": {
+    "cite_any": [
+     "platform/apps/api/src/runtime-config.ts",
+     "platform/docs/architecture/ADR-0002-deployment-and-identity.md",
+     "platform/docs/limitations.md"
+    ]
+   }
+  },
+  {
+   "id": "c09",
+   "split": "check",
+   "question": "Which module checks Google ID tokens for the web session?",
+   "expect": {
+    "cite_any": [
+     "platform/apps/web/src/lib/google-session.ts"
+    ]
+   }
+  },
+  {
+   "id": "c10",
+   "split": "check",
+   "question": "How does the web app forward the session token to the API?",
+   "expect": {
+    "cite_any": [
+     "platform/apps/web/src/lib/control-proxy.ts"
+    ]
+   }
+  },
+  {
+   "id": "c11",
+   "split": "check",
+   "question": "Which tables have row level security enabled?",
+   "expect": {
+    "cite_any": [
+     "platform/packages/db/drizzle/0036_row_level_security_legacy_tables.sql",
+     "platform/packages/db/src/row-level-security.ts"
+    ]
+   }
+  },
+  {
+   "id": "c12",
+   "split": "check",
+   "question": "Where is the billing ledger table declared?",
+   "expect": {
+    "cite_any": [
+     "platform/packages/db/drizzle/0008_aromatic_hannibal_king.sql",
+     "platform/packages/db/src/schema.ts"
+    ]
+   }
+  },
+  {
+   "id": "c13",
+   "split": "check",
+   "question": "Which path replaces the Cloudflare billing package?",
+   "expect": {
+    "cite_any": [
+     "platform/docs/architecture/ADR-0001-canonical-platform.md",
+     "platform/docs/architecture/service-ownership.csv"
+    ]
+   }
+  },
+  {
+   "id": "c14",
+   "split": "check",
+   "question": "Did the owner decide where the platform is hosted in ADR-0002?",
+   "expect": {
+    "cite_any": [
+     "platform/docs/architecture/ADR-0002-deployment-and-identity.md"
+    ]
+   }
+  },
+  {
+   "id": "c15",
+   "split": "check",
+   "question": "Where is evidence redacted before it is stored?",
+   "expect": {
+    "cite_any": [
+     "platform/ci/intelligence/REDACTION.md",
+     "platform/ci/intelligence/redaction.py"
+    ]
+   }
+  },
+  {
+   "id": "c16",
+   "split": "check",
+   "question": "Which workflow builds the web app for Cloudflare Pages?",
+   "expect": {
+    "cite_any": [
+     ".github/workflows/pages-build.yml"
+    ]
+   }
+  },
+  {
+   "id": "c17",
+   "split": "check",
+   "question": "Where does `quantumLedgerSync` get called?",
+   "expect": {
+    "abstain": "target_unknown"
+   }
+  },
+  {
+   "id": "c18",
+   "split": "check",
+   "question": "Who won the 2022 World Cup final?",
+   "expect": {
+    "abstain": "no_evidence"
+   }
+  },
+  {
+   "id": "c19",
+   "split": "check",
+   "question": "update it",
+   "expect": {
+    "abstain": "ambiguous_request"
+   }
+  },
+  {
+   "id": "c20",
+   "split": "check",
+   "question": "What is our Kubernetes autoscaling policy for GPU operators?",
+   "expect": {
+    "abstain": "no_evidence"
+   }
+  },
+  {
+   "id": "c21",
+   "split": "check",
+   "question": "How many paying customers does the marketplace have today?",
+   "expect": {
+    "abstain": "no_evidence"
+   }
+  },
+  {
+   "id": "c22",
+   "split": "check",
+   "question": "What does platform/services/settlement-engine/main.py do?",
+   "expect": {
+    "abstain": "target_unknown"
+   }
+  }
+ ]
+}

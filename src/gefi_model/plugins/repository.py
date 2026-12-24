@@ -3,17 +3,26 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from pathlib import Path
 
+from gefi_model.adapters.repo.build import CONTENT
+from gefi_model.adapters.repo.changes import compare
 from gefi_model.adapters.repo.files import pretty, write_atomic
 from gefi_model.adapters.repo.git import Git
-from gefi_model.adapters.repo.upstream import reconcile
-from gefi_model.adapters.repo.upstream.report import render
-from gefi_model.cli import emit
+from gefi_model.adapters.repo.query import CERTAINTY, Index, Span
+from gefi_model.adapters.repo.store import Store
+from gefi_model.adapters.repo.upstream import reconcile, report
+from gefi_model.adapters.repo.upstream.bridge import Bridge
+from gefi_model.cli import emit, read_document
 from gefi_model.config import Settings
+from gefi_model.contracts import Task
 from gefi_model.errors import GefiModelError, ReasonCode
+from gefi_model.planner.planner import IndexPlanner
 from gefi_model.plugins import Command, Plugin
+from gefi_model.retrieval import evaluate
+from gefi_model.retrieval.answer import Answer, ask, render
 
 LOCK = Path("contracts/gefi-lock.json")
 INVENTORY = Path(reconcile.__file__).with_name("inventory.json")
@@ -51,7 +60,7 @@ def _upstream(args: argparse.Namespace, settings: Settings) -> int:
         problems = reconcile.check_lock(lock)
         result = {"status": "failed" if problems else "ok", "problems": problems}
     elif args.action == "docs":
-        write_atomic(args.docs, render(lock).encode())
+        write_atomic(args.docs, report.render(lock).encode())
         return 0
     elif args.action == "consumer":
         emit(reconcile.consumer_state(lock, args.issue))
@@ -64,8 +73,180 @@ def _upstream(args: argparse.Namespace, settings: Settings) -> int:
     return 0 if result["status"] == "ok" else 1
 
 
+def _repo_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--repo", type=Path, help="local GeFi clone, read only (default: GEFI_MODEL_PRODUCT_REPO)")
+
+
+def _sha_option(parser: argparse.ArgumentParser) -> None:
+    _repo_option(parser)
+    parser.add_argument("--sha", help="full commit id the index must be for (default: the published index)")
+
+
+def _store(settings: Settings) -> Store:
+    return Store(settings.state_dir / "index")
+
+
+def opened(args: argparse.Namespace, settings: Settings) -> Index:
+    """The published index of `--sha`. An index of any other commit is refused as stale."""
+    return Index(product(args, settings), _store(settings).open(args.sha)[0])
+
+
+def _index_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("action", choices=("build", "status", "rollback"))
+    _repo_option(parser)
+    parser.add_argument("--sha", help="full commit id to index (default: the commit in the lock)")
+    parser.add_argument("--lock", type=Path, default=LOCK)
+    parser.add_argument("--clean", action="store_true", help="do not reuse records of the previous generation")
+    parser.add_argument("--no-members", action="store_true", help="skip the optional Tree-sitter pass")
+
+
+def _index(args: argparse.Namespace, settings: Settings) -> int:
+    store = _store(settings)
+    if args.action == "build":
+        lock, git = reconcile.load(args.lock), product(args, settings)
+        bridge = Bridge(git.repo, lock, settings.state_dir)
+        sha = args.sha or lock["base"]["commit"]
+        emit(store.build(git, bridge, sha, incremental=not args.clean, use_members=not args.no_members))
+    elif args.action == "rollback":
+        emit({"published": store.rollback()})
+    else:
+        db, receipt = store.open()
+        count = {t: db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in CONTENT}  # noqa: S608 - fixed names
+        rows = db.execute("SELECT kind,status,count(*) FROM edges GROUP BY 1,2").fetchall()
+        meta = dict(db.execute("SELECT key,value FROM meta"))
+        meta["limitations"] = json.loads(meta["limitations"])
+        edges = {f"{kind}:{status}": n for kind, status, n in rows}
+        emit(
+            {
+                **receipt,
+                "published": store.current(),
+                "history": store.history(),
+                "rows": count,
+                "edges": edges,
+                "meta": meta,
+            }
+        )
+    return 0
+
+
+def _place(index: Index, span: Span) -> dict[str, object]:
+    authority = index.file(span.path)[7] if span.place != "canonical" else None
+    return {
+        "path": span.path, "blob": span.blob, "lines": [span.start, span.end], "name": span.name, "kind": span.kind,
+        "class": span.place, "authority": authority,
+    }  # fmt: skip
+
+
+def _locate_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("query", help="symbol name, or words to search for")
+    parser.add_argument("--limit", type=int, default=10)
+    _sha_option(parser)
+
+
+def _locate(args: argparse.Namespace, settings: Settings) -> int:
+    index = opened(args, settings)
+    exact = index.symbols(args.query, args.limit)
+    spans = exact or index.lexical(args.query, args.limit)
+    places = [_place(index, s) for s in spans]
+    emit({"commit": index.commit, "match": "symbol" if exact else "text", "places": places})
+    return 0 if spans else 1
+
+
+def _impact_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("target", help="path, path#Symbol, Symbol, table:name or 'route:METHOD /path'")
+    parser.add_argument("--depth", type=int, default=4, choices=range(1, 9))
+    parser.add_argument("--limit", type=int, default=400)
+    parser.add_argument("--certainty", choices=CERTAINTY, default="possible", help="weakest chain to show")
+    _sha_option(parser)
+
+
+def _impact(args: argparse.Namespace, settings: Settings) -> int:
+    index = opened(args, settings)
+    found = index.impact(args.target, args.depth, args.limit)
+    shown = CERTAINTY[: CERTAINTY.index(args.certainty) + 1]
+    emit(
+        {
+            "commit": index.commit,
+            "target": found.target,
+            "affected": [a for a in found.affected if a["certainty"] in shown],
+            "hidden": sum(a["certainty"] not in shown for a in found.affected),
+            "documents": [d for t in found.target for d in index.documents(t["path"])],
+            "unresolved": found.unresolved,
+            "truncated": found.truncated,
+        }
+    )
+    return 0
+
+
+def _diff_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("old", help="full commit id with a stored generation")
+    parser.add_argument("new", help="full commit id with a stored generation")
+    _repo_option(parser)
+
+
+def _diff(args: argparse.Namespace, settings: Settings) -> int:
+    git, store = product(args, settings), _store(settings)
+    emit(compare(git, Index(git, store.open(args.old)[0]), Index(git, store.open(args.new)[0])))
+    return 0
+
+
+def _ask_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("question")
+    parser.add_argument("--limit", type=int, default=5, choices=range(1, 13))
+    parser.add_argument("--text", action="store_true", help="plain text instead of gefi.model.answer.v1")
+    _sha_option(parser)
+
+
+def _ask(args: argparse.Namespace, settings: Settings) -> int:
+    index = opened(args, settings)
+    answer = ask(index, args.question, limit=args.limit)
+    if args.text:
+        print(render(index.git, answer), end="")
+    else:
+        emit(answer.to_wire())
+    return 0 if answer.status == "answered" else 1
+
+
+def _plan_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("task", help="gefi.model.task.v1 file, or - for stdin")
+    parser.add_argument("--revision", type=int, default=1)
+    _sha_option(parser)
+
+
+def _plan(args: argparse.Namespace, settings: Settings) -> int:
+    task = Task.model_validate_json(read_document(args.task))
+    plan = IndexPlanner(opened(args, settings)).plan(task, (), args.revision)
+    emit(plan.to_wire())
+    return 0 if plan.status == "ready" else 1
+
+
+def _evaluate_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("labels", type=Path, help="development questions, or a GeFi gefi.repo-*-tasks file")
+    _sha_option(parser)
+
+
+def _evaluate(args: argparse.Namespace, settings: Settings) -> int:
+    emit(evaluate.run(opened(args, settings), args.labels))
+    return 0
+
+
 PLUGIN = Plugin(
     name="repository",
     owner="session-2",
-    commands=(Command("upstream", "GeFi compatibility lock (#3)", _upstream_options, _upstream),),
+    contracts=(Answer,),
+    commands=(
+        Command("upstream", "GeFi compatibility lock (#3)", _upstream_options, _upstream),
+        Command("index", "build, inspect or roll back the commit index (#9)", _index_options, _index),
+        Command("locate", "find code by name or words (#9)", _locate_options, _locate),
+        Command("impact", "what depends on a file, symbol, table or route (#9)", _impact_options, _impact),
+        Command("diff-index", "moves, renames and stale references between two commits (#9)", _diff_options, _diff),
+        Command("ask", "cited answer or abstention (#11)", _ask_options, _ask),
+        Command(
+            "retrieval-eval",
+            "score answers and symbol location on labelled questions (#9, #11)",
+            _evaluate_options,
+            _evaluate,
+        ),
+        Command("plan", "cited plan for a task document (#11)", _plan_options, _plan),
+    ),
 )
