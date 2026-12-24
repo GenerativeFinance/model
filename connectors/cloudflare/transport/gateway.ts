@@ -1,0 +1,389 @@
+/**
+ * The only way to the provider. A gateway lives for one call and can use only the operations that the call's tuple and
+ * its authorization have in common. It checks the authorization again before every request.
+ */
+import { digest, sha256 } from "../contracts/v1/canonical.ts";
+import type { Json } from "../contracts/v1/canonical.ts";
+import type { HostContext } from "../contracts/v1/context.ts";
+import { ConnectorError } from "../contracts/v1/errors.ts";
+import type { Reason } from "../contracts/v1/errors.ts";
+import type {
+  Allowed, Clock, GatewayPort, OperationAnswer, OperationInput, PagedAnswer, Ports, ProviderRequest, ProviderResponse,
+} from "../contracts/v1/ports.ts";
+import type { Page } from "../contracts/v1/primitives.ts";
+import type { Kind } from "../contracts/v1/tools.ts";
+import { API_ORIGIN, OPERATIONS } from "../registry/registry.ts";
+import type { Operation } from "../registry/registry.ts";
+import { readBody } from "./body.ts";
+import type { Deadline } from "./clock.ts";
+import { START } from "./cursor.ts";
+import type { CursorSealer, Position } from "./cursor.ts";
+import { adapterFor } from "./providers/index.ts";
+import type { Answer, BuildInput } from "./providers/types.ts";
+import { evidenceDigestOf } from "./providers/wrangler.ts";
+import { readRateHeaders } from "./ratelimit.ts";
+import type { RateAccountant } from "./ratelimit.ts";
+
+export const MAX_READ_RETRIES = 2;
+export const MAX_PAGES = 10;
+export const MAX_REQUESTS = 64;
+export const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+const BACKOFF_MS = 250;
+
+/** Path parts that name a resource. They are always filled from the assigned resource, never by a handler. */
+const IDENTITY: Readonly<Record<string, readonly Kind[]>> = {
+  script_name: ["worker"], project_name: ["pages_project"], database_id: ["d1_database"], bucket_name: ["r2_bucket"],
+  namespace_id: ["kv_namespace"], queue_id: ["queue"], dns_record_id: ["dns_record"], route_id: ["worker_route"],
+  ruleset_id: ["zone_ruleset", "account_ruleset"], app_id: ["access_app"], policy_id: ["access_policy"],
+};
+/** Provider identifiers of the same resource under another name. */
+const ALIASES = new Set(["external_script_id"]);
+const CREDENTIAL_HEADERS = new Set(["authorization", "x-amz-date", "x-amz-content-sha256", "x-amz-security-token"]);
+const TRANSIENT: ReadonlySet<Reason> = new Set<Reason>(["rate_limited", "provider_unavailable", "response_interrupted"]);
+
+export interface GatewayOptions {
+  readonly context: HostContext;
+  readonly authorization: Allowed;
+  /** Operations of the call's tuple. */
+  readonly operations: readonly string[];
+  readonly ports: Ports;
+  readonly deadline: Deadline;
+  readonly clock: Clock;
+  readonly rates: RateAccountant;
+  readonly sealer: CursorSealer;
+  /** Ties cursors to this caller, tool and input. */
+  readonly cursorBinding: string;
+  readonly enabledOperations: ReadonlySet<string>;
+  readonly quarantined: ReadonlySet<string>;
+}
+
+function classify(status: number): Reason | null {
+  if (status >= 200 && status < 300) return null;
+  // Redirects are never followed: they could carry the credential to another origin.
+  if (status < 400) return "provider_schema_changed";
+  if (status === 401) return "provider_unauthenticated";
+  if (status === 403) return "provider_forbidden";
+  if (status === 404 || status === 410) return "provider_not_found";
+  if (status === 409 || status === 412) return "provider_conflict";
+  if (status === 429) return "rate_limited";
+  if (status === 408 || status >= 500) return "provider_unavailable";
+  return "provider_rejected";
+}
+
+/** Status codes that say the provider refused a change before it did anything. */
+const REFUSED = new Set([400, 401, 403, 404, 405, 409, 410, 412, 413, 415, 422, 429]);
+
+const asConnectorError = (error: unknown, reason: Reason): ConnectorError =>
+  error instanceof ConnectorError ? error : new ConnectorError(reason, { cause: error });
+
+export class Gateway implements GatewayPort {
+  readonly #o: GatewayOptions;
+  readonly #sentMutations = new Set<string>();
+  readonly #used = new Set<string>();
+  readonly #digests: string[] = [];
+  #requests = 0;
+  #closed = false;
+  #mayHaveChanged = false;
+
+  constructor(options: GatewayOptions) {
+    this.#o = options;
+  }
+
+  get requests(): number {
+    return this.#requests;
+  }
+  get operationsUsed(): readonly string[] {
+    return [...this.#used].sort();
+  }
+  /** Digest over the answers in the order they were read. */
+  get responseDigest(): string | null {
+    return this.#digests.length ? digest(this.#digests) : null;
+  }
+  /** True once a change was sent, unless the provider clearly refused it. */
+  get mayHaveChanged(): boolean {
+    return this.#mayHaveChanged;
+  }
+  /** A handler that keeps running after its call ended can send nothing more. */
+  close(): void {
+    this.#closed = true;
+  }
+
+  #operation(id: string): Operation {
+    const { authorization, operations, enabledOperations, quarantined } = this.#o;
+    const operation = OPERATIONS.get(id);
+    if (!operation || !operations.includes(id)) throw new ConnectorError("unsupported_operation");
+    if (!authorization.operations.includes(id)) throw new ConnectorError("policy_denied");
+    if (quarantined.has(id)) throw new ConnectorError("operation_quarantined");
+    if (operation.state === "unavailable" || (operation.state === "gated" && !enabledOperations.has(id))) {
+      throw new ConnectorError("operation_disabled");
+    }
+    return operation;
+  }
+
+  #input(operation: Operation, input: OperationInput, page: BuildInput["page"]): BuildInput {
+    const { context } = this.#o;
+    // The binding must be the host's own object. A copy with another account in it is refused.
+    const target = context.resources.find((resource) => resource === input.target);
+    if (!target) throw new ConnectorError("resource_not_assigned");
+    const names = [...operation.path.matchAll(/\{([a-z_]+)\}/g)].map((match) => match[1]!);
+    const given = input.path ?? {};
+    for (const name of Object.keys(given)) if (!names.includes(name)) throw new ConnectorError("request_malformed");
+    const path = Object.fromEntries(
+      names.map((name) => {
+        const identity = name === "account_id" ? target.accountId : name === "zone_id" ? target.zoneId : undefined;
+        const kinds = IDENTITY[name];
+        const own = identity !== undefined || kinds !== undefined || ALIASES.has(name);
+        if (own && Object.hasOwn(given, name)) throw new ConnectorError("request_malformed");
+        if (kinds && !kinds.includes(target.kind)) throw new ConnectorError("request_malformed");
+        const value = identity ?? (kinds ? target.nativeId : ALIASES.has(name) ? target.otherIds?.[name] : given[name]);
+        if (typeof value !== "string") throw new ConnectorError("request_malformed");
+        return [name, value];
+      }),
+    );
+    const query = Object.fromEntries(Object.entries(input.query ?? {}).map(([name, value]) => [name, String(value)]));
+    return { operation, target, path, query, body: input.body, page };
+  }
+
+  async #checkAuthorization(): Promise<void> {
+    const { context, authorization, clock, deadline, ports } = this.#o;
+    if (this.#closed) throw new ConnectorError("cancelled");
+    if (deadline.signal.aborted) throw deadline.signal.reason;
+    if (clock.now() >= context.lease.expiresAtMs) throw new ConnectorError("context_expired");
+    if (clock.now() >= authorization.expiresAtMs) throw new ConnectorError("scope_revoked");
+    if (!ports.policy) throw new ConnectorError("dependency_missing");
+    let current = false;
+    try {
+      current = await deadline.race(ports.policy.isCurrent(context, authorization));
+    } catch (error) {
+      throw asConnectorError(error, "dependency_failed");
+    }
+    if (current !== true) throw new ConnectorError("scope_revoked");
+  }
+
+  async #admit(operation: Operation): Promise<void> {
+    const { authorization, context, rates, clock, deadline } = this.#o;
+    if (this.#requests >= Math.min(MAX_REQUESTS, authorization.maxCostUnits)) throw new ConnectorError("budget_exhausted");
+    const wait = rates.admit(context.vaultBinding, operation.audience, clock);
+    if (wait === 0) return;
+    if (wait >= deadline.remainingMs) throw new ConnectorError("rate_limited", { retryAfterMs: Math.ceil(wait) });
+    await deadline.sleep(wait);
+    return this.#admit(operation);
+  }
+
+  async #dispatch(request: ProviderRequest, operation: Operation, onSend: () => void): Promise<ProviderResponse> {
+    const { ports, context, deadline } = this.#o;
+    if (request.audience === "wrangler") {
+      const evidence = ports.releaseEvidence;
+      if (!evidence) throw new ConnectorError("dependency_missing");
+      const text = await deadline.race(evidence.read(context, evidenceDigestOf(request.url), deadline.signal));
+      return { status: 200, headers: {}, body: (async function* () { yield Buffer.from(text); })() };
+    }
+    const { transport, credentials } = ports;
+    if (!transport || !credentials) throw new ConnectorError("dependency_missing");
+    if (transport.integration !== "mock") throw new ConnectorError("remote_disabled");
+    const url = new URL(request.url);
+    const ownOrigin = request.audience === "r2-s3" ? url.hostname.endsWith(".r2.cloudflarestorage.com") : url.origin === API_ORIGIN;
+    if (!ownOrigin || url.protocol !== "https:" || url.username || url.port) throw new ConnectorError("internal");
+    let extra: Readonly<Record<string, string>>;
+    try {
+      extra = await deadline.race(
+        credentials.headersFor(context, { request, permission: operation.permission ?? "" }, deadline.signal),
+      );
+    } catch (error) {
+      throw asConnectorError(error, "dependency_failed");
+    }
+    const headers: Record<string, string> = { ...request.headers };
+    for (const [name, value] of Object.entries(extra)) {
+      if (!CREDENTIAL_HEADERS.has(name.toLowerCase()) || /[\r\n\0]/.test(value)) throw new ConnectorError("dependency_failed");
+      headers[name.toLowerCase()] = value;
+    }
+    // Policy may have changed while the credential was fetched. Nothing else happens between this check and the request.
+    await this.#checkAuthorization();
+    onSend();
+    this.#requests += 1;
+    try {
+      const response = await deadline.race(transport.send({ ...request, headers }, deadline.signal));
+      const received = Object.entries(response.headers).map(([name, value]) => [name.toLowerCase(), value]);
+      return { status: response.status, body: response.body, headers: Object.fromEntries(received) };
+    } catch (error) {
+      throw asConnectorError(error, "provider_unavailable");
+    }
+  }
+
+  /** One request and its complete answer. */
+  async #once(input: BuildInput, onSend: () => void, onStatus: (status: number) => void): Promise<Answer> {
+    const { operation } = input;
+    const { rates, clock, deadline, context } = this.#o;
+    await this.#checkAuthorization();
+    const adapter = adapterFor(operation);
+    const request = await deadline.race(Promise.resolve(adapter.build(input)));
+    await this.#admit(operation);
+    this.#used.add(operation.id);
+    const response = await this.#dispatch(request, operation, onSend);
+    onStatus(response.status);
+    const rate = readRateHeaders(response.headers, clock.now());
+    rates.observe(context.vaultBinding, operation.audience, response.status, rate, clock);
+    const reason = classify(response.status);
+    if (reason) {
+      void Promise.resolve(response.body[Symbol.asyncIterator]().return?.()).catch(() => undefined);
+      const wait = rate.retryAfterMs ?? (response.status === 429 ? rate.resetMs : null);
+      throw new ConnectorError(reason, { retryAfterMs: wait ?? undefined });
+    }
+    const body = await readBody(response, MAX_RESPONSE_BYTES, deadline);
+    this.#digests.push(sha256(body.toString("latin1")));
+    return adapter.read(input, { headers: response.headers, body });
+  }
+
+  async #readWithRetries(input: BuildInput): Promise<Answer> {
+    const { clock, deadline } = this.#o;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.#once(input, () => {}, () => {});
+      } catch (caught) {
+        const error = asConnectorError(caught, "internal");
+        if (!TRANSIENT.has(error.reason) || attempt >= MAX_READ_RETRIES) throw error;
+        // Full jitter above half of the step, and never earlier than the provider asked for.
+        const wait = Math.max(error.retryAfterMs ?? 0, BACKOFF_MS * 2 ** attempt * (0.5 + clock.random() / 2));
+        if (wait >= deadline.remainingMs) throw error;
+        await deadline.sleep(wait);
+      }
+    }
+  }
+
+  async read(operationId: string, input: OperationInput): Promise<OperationAnswer> {
+    const operation = this.#operation(operationId);
+    if (operation.mutates) throw new ConnectorError("unsupported_operation");
+    const { value, revision, gaps } = await this.#readWithRetries(this.#input(operation, input, null));
+    return { value, revision, gaps };
+  }
+
+  async mutate(operationId: string, input: OperationInput): Promise<OperationAnswer> {
+    const operation = this.#operation(operationId);
+    if (!operation.mutates) throw new ConnectorError("unsupported_operation");
+    const { authorization, context } = this.#o;
+    if (!authorization.approval) throw new ConnectorError("approval_required");
+    const built = this.#input(operation, input, null);
+    const step = digest([context.project, operationId, built.path]);
+    if (this.#sentMutations.has(step)) throw new ConnectorError("idempotency_conflict");
+    this.#sentMutations.add(step);
+    let sent = false;
+    let status: number | null = null;
+    try {
+      const { value, revision, gaps } = await this.#once(
+        built,
+        () => { sent = true; },
+        (received) => { status = received; },
+      );
+      this.#mayHaveChanged = true;
+      return { value, revision, gaps };
+    } catch (caught) {
+      const error = asConnectorError(caught, "internal");
+      if (!sent || (status !== null && REFUSED.has(status))) throw error;
+      this.#mayHaveChanged = true;
+      throw new ConnectorError("mutation_outcome_unknown", { cause: error });
+    }
+  }
+
+  async list<T>(
+    operationId: string,
+    input: OperationInput,
+    page: Page,
+    project: (item: Json) => { readonly key: string; readonly value: T } | null,
+  ): Promise<PagedAnswer<T>> {
+    const operation = this.#operation(operationId);
+    if (operation.mutates) throw new ConnectorError("unsupported_operation");
+    const { paging } = operation;
+    const binding = digest([this.#o.cursorBinding, operationId, input.target.ref, { ...input.query }]);
+    if (paging.mode === "none") {
+      const answer = await this.#readWithRetries(this.#input(operation, input, { size: 0, at: null }));
+      const kept = (answer.items ?? []).flatMap((item) => project(item) ?? []);
+      return this.slice(kept.map((each) => each.value), page, digest(kept.map((each) => each.key)), binding);
+    }
+
+    const { sealer, clock } = this.#o;
+    const size = Math.min(paging.max, Math.max(paging.min, page.limit));
+    let position: Position = page.cursor === undefined ? START : sealer.open(page.cursor, binding, clock.now());
+    const items: T[] = [];
+    const keys = new Set<string>();
+    const gaps = new Set<string>();
+    let next: Position | null = null;
+
+    for (let pages = 0; ; pages += 1) {
+      if (pages >= MAX_PAGES) {
+        gaps.add("page_limit");
+        next = position;
+        break;
+      }
+      let answer: Answer;
+      try {
+        answer = await this.#readWithRetries(this.#input(operation, input, { size, at: position.at }));
+      } catch (caught) {
+        const error = asConnectorError(caught, "internal");
+        // What was already read is still true. Only a passing fault may shorten a list; a refusal may not.
+        if (pages === 0 || !(TRANSIENT.has(error.reason) || error.reason === "budget_exhausted")) throw error;
+        gaps.add("later_pages_missing");
+        next = position;
+        break;
+      }
+      answer.gaps.forEach((gap) => gaps.add(gap));
+      const list = answer.items ?? [];
+      const mark = answer.total === null ? null : String(answer.total);
+      if (position.mark !== null && mark !== null && position.mark !== mark) gaps.add("source_changed");
+      position = { ...position, mark: position.mark ?? mark };
+
+      let index = position.skip;
+      for (; index < list.length && items.length < page.limit; index += 1) {
+        const each = project(list[index] ?? null);
+        if (!each) continue;
+        if (keys.has(each.key)) gaps.add("source_changed");
+        else {
+          keys.add(each.key);
+          items.push(each.value);
+        }
+      }
+      if (index < list.length) {
+        next = { ...position, skip: index };
+        break;
+      }
+
+      const read = position.read + list.length;
+      let at: string | null;
+      if (answer.next !== undefined) at = answer.next;
+      else if (list.length === 0 || (answer.total !== null && read >= answer.total)) at = null;
+      else at = String(Number(position.at ?? "1") + 1);
+      if (answer.next === undefined && list.length === 0 && answer.total !== null && read < answer.total) gaps.add("source_changed");
+      if (at === null) break;
+      if (answer.next !== undefined) {
+        const seen = [...position.seen, sha256(at).slice(0, 16)];
+        if (new Set(seen).size !== seen.length) {
+          gaps.add("repeated_cursor");
+          break;
+        }
+        // The list keeps the size of our own cursor bounded. Loops longer than this still end at the page limit.
+        position = { ...position, seen: seen.slice(-64) };
+      }
+      position = { ...position, at, skip: 0, read };
+      if (items.length >= page.limit) {
+        next = position;
+        break;
+      }
+    }
+    return {
+      items,
+      coverage: {
+        complete: next === null && gaps.size === 0,
+        gaps: [...gaps].sort(),
+        nextCursor: next && sealer.seal(next, binding, clock.now()),
+      },
+    };
+  }
+
+  slice<T>(items: readonly T[], page: Page, revision: string, binding = digest([this.#o.cursorBinding, "local"])): PagedAnswer<T> {
+    const { sealer, clock } = this.#o;
+    const position = page.cursor === undefined ? { ...START, mark: revision } : sealer.open(page.cursor, binding, clock.now());
+    if (position.mark !== revision) throw new ConnectorError("source_changed");
+    const end = position.skip + page.limit;
+    const nextCursor = end < items.length ? sealer.seal({ ...position, skip: end }, binding, clock.now()) : null;
+    return { items: items.slice(position.skip, end), coverage: { complete: nextCursor === null, gaps: [], nextCursor } };
+  }
+}

@@ -1,0 +1,272 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "type": "object",
+ "properties": {
+  "contract": {
+   "type": "string",
+   "const": "gefi.cloudflare.result.v1"
+  },
+  "tool": {
+   "type": "string",
+   "const": "cf_job"
+  },
+  "requestId": {
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "observedAt": {
+   "type": "string",
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+  },
+  "integration": {
+   "type": "string",
+   "enum": [
+    "mock",
+    "live"
+   ],
+   "description": "Results from a mock never qualify anything."
+  },
+  "source": {
+   "type": "object",
+   "properties": {
+    "registry": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "apiVersion": {
+     "type": "string",
+     "maxLength": 256,
+     "pattern": "^[^\\p{Cc}\\p{Cs}\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]*$"
+    },
+    "revision": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$",
+       "description": "SHA-256, lower-case hex."
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "registry",
+    "apiVersion",
+    "revision"
+   ],
+   "additionalProperties": false
+  },
+  "policyRevision": {
+   "anyOf": [
+    {
+     "type": "string",
+     "maxLength": 256,
+     "pattern": "^[^\\p{Cc}\\p{Cs}\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]*$"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "auditId": {
+   "anyOf": [
+    {
+     "type": "string",
+     "maxLength": 256,
+     "pattern": "^[^\\p{Cc}\\p{Cs}\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]*$"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "costUnits": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 9007199254740991,
+   "description": "Requests sent to the provider, retries included."
+  },
+  "coverage": {
+   "type": "object",
+   "properties": {
+    "complete": {
+     "type": "boolean"
+    },
+    "gaps": {
+     "maxItems": 32,
+     "type": "array",
+     "items": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]*$"
+     }
+    },
+    "nextCursor": {
+     "anyOf": [
+      {
+       "type": "string",
+       "maxLength": 4096,
+       "pattern": "^[A-Za-z0-9_-]+$",
+       "description": "Opaque continuation. Do not parse."
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "complete",
+    "gaps",
+    "nextCursor"
+   ],
+   "additionalProperties": false
+  },
+  "evidence": {
+   "maxItems": 64,
+   "type": "array",
+   "items": {
+    "type": "string",
+    "minLength": 3,
+    "maxLength": 96,
+    "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+    "description": "Opaque handle of stored evidence."
+   }
+  },
+  "artifact": {
+   "anyOf": [
+    {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "Opaque handle of a restricted artifact."
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "description": "Set when the data was too large to return inline."
+  },
+  "status": {
+   "type": "string",
+   "enum": [
+    "ok",
+    "partial"
+   ]
+  },
+  "data": {
+   "anyOf": [
+    {
+     "type": "object",
+     "properties": {
+      "state": {
+       "type": "string",
+       "enum": [
+        "queued",
+        "running",
+        "verifying",
+        "succeeded",
+        "failed",
+        "stopped",
+        "unknown"
+       ]
+      },
+      "steps": {
+       "maxItems": 100,
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$"
+         },
+         "state": {
+          "type": "string",
+          "enum": [
+           "queued",
+           "running",
+           "verifying",
+           "succeeded",
+           "failed",
+           "stopped",
+           "unknown"
+          ]
+         }
+        },
+        "required": [
+         "name",
+         "state"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "verificationRef": {
+       "anyOf": [
+        {
+         "type": "string",
+         "minLength": 3,
+         "maxLength": 96,
+         "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+         "description": "Opaque handle of stored evidence."
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "unresolved": {
+       "maxItems": 100,
+       "type": "array",
+       "items": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9_]*$"
+       }
+      }
+     },
+     "required": [
+      "state",
+      "steps",
+      "verificationRef",
+      "unresolved"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "description": "Null only when `artifact` is set."
+  }
+ },
+ "required": [
+  "contract",
+  "tool",
+  "requestId",
+  "observedAt",
+  "integration",
+  "source",
+  "policyRevision",
+  "auditId",
+  "costUnits",
+  "coverage",
+  "evidence",
+  "artifact",
+  "status",
+  "data"
+ ],
+ "additionalProperties": false
+}

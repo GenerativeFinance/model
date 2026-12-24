@@ -1,0 +1,145 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "oneOf": [
+  {
+   "type": "object",
+   "properties": {
+    "requestId": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "profile": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "Assigned profile alias."
+    },
+    "env": {
+     "type": "string",
+     "enum": [
+      "dev",
+      "staging",
+      "prod"
+     ]
+    },
+    "version": {
+     "type": "number",
+     "const": 1
+    },
+    "deadlineMs": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 30000
+    },
+    "mode": {
+     "type": "string",
+     "const": "draft"
+    },
+    "findingRefs": {
+     "minItems": 1,
+     "maxItems": 50,
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Opaque handle of a finding."
+     },
+     "uniqueItems": true
+    },
+    "timelineDigest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    }
+   },
+   "required": [
+    "requestId",
+    "profile",
+    "env",
+    "version",
+    "deadlineMs",
+    "mode",
+    "findingRefs",
+    "timelineDigest"
+   ],
+   "additionalProperties": false
+  },
+  {
+   "type": "object",
+   "properties": {
+    "requestId": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "profile": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "Assigned profile alias."
+    },
+    "env": {
+     "type": "string",
+     "enum": [
+      "dev",
+      "staging",
+      "prod"
+     ]
+    },
+    "version": {
+     "type": "number",
+     "const": 1
+    },
+    "deadlineMs": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 30000
+    },
+    "mode": {
+     "type": "string",
+     "const": "submit"
+    },
+    "findingRefs": {
+     "minItems": 1,
+     "maxItems": 50,
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Opaque handle of a finding."
+     },
+     "uniqueItems": true
+    },
+    "timelineDigest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "approvalRef": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "Handle of a human approval. It grants nothing by itself."
+    }
+   },
+   "required": [
+    "requestId",
+    "profile",
+    "env",
+    "version",
+    "deadlineMs",
+    "mode",
+    "findingRefs",
+    "timelineDigest",
+    "approvalRef"
+   ],
+   "additionalProperties": false
+  }
+ ]
+}

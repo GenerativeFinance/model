@@ -1,0 +1,1633 @@
+[
+ {
+  "id": "accounts.list",
+  "audience": "rest",
+  "family": "scope",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts",
+  "permission": null,
+  "state": "unavailable",
+  "stateReason": "The permission is not confirmed.",
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 5,
+   "max": 50
+  },
+  "sdkMethod": "accounts.list",
+  "entitlementProbe": "find the permission first",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "accounts.get",
+  "audience": "rest",
+  "family": "scope",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}",
+  "permission": "Account Settings Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "accounts.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "zones.list",
+  "audience": "rest",
+  "family": "scope",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/zones",
+  "permission": "Zone Zone Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 5,
+   "max": 50
+  },
+  "sdkMethod": "zones.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "zones.get",
+  "audience": "rest",
+  "family": "scope",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/zones/{zone_id}",
+  "permission": "Zone Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "zones.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "registrar.registrations.list",
+  "audience": "rest",
+  "family": "scope",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/registrar/registrations",
+  "permission": null,
+  "state": "unavailable",
+  "stateReason": "The permission is not confirmed.",
+  "paging": {
+   "mode": "cursor",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 50
+  },
+  "sdkMethod": "registrar.registrations.list",
+  "entitlementProbe": "find the permission first",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "accounts.tokens.verify",
+  "audience": "rest",
+  "family": "scope",
+  "privilege": "S",
+  "method": "GET",
+  "path": "/accounts/{account_id}/tokens/verify",
+  "permission": "self verify",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "accounts.tokens.verify",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "user.tokens.verify",
+  "audience": "rest",
+  "family": "scope",
+  "privilege": "S",
+  "method": "GET",
+  "path": "/user/tokens/verify",
+  "permission": "self verify",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "user.tokens.verify",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.scripts.list",
+  "audience": "rest",
+  "family": "worker",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/workers/scripts",
+  "permission": "Workers Metadata Read-Only",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.scripts.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.settings.get",
+  "audience": "rest",
+  "family": "worker",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/workers/scripts/{script_name}/settings",
+  "permission": "Workers Metadata Read-Only",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.scripts.scriptAndVersionSettings.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.scripts.content",
+  "audience": "rest",
+  "family": "worker",
+  "privilege": "S",
+  "method": "GET",
+  "path": "/accounts/{account_id}/workers/scripts/{script_name}",
+  "permission": "Individual Workers Content Read-Only",
+  "state": "gated",
+  "stateReason": "Returns Worker source. Only a digest may leave the connector.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.scripts.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.versions.list",
+  "audience": "rest",
+  "family": "worker",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/workers/scripts/{script_name}/versions",
+  "permission": "Workers Metadata Read-Only",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 10
+  },
+  "sdkMethod": "workers.scripts.versions.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.versions.get",
+  "audience": "rest",
+  "family": "worker",
+  "privilege": "S",
+  "method": "GET",
+  "path": "/accounts/{account_id}/workers/scripts/{script_name}/versions/{version_id}",
+  "permission": "Workers Scripts Read",
+  "state": "gated",
+  "stateReason": "Can include bindings and code references.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.scripts.versions.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.deployments.list",
+  "audience": "rest",
+  "family": "worker",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/workers/scripts/{script_name}/deployments",
+  "permission": "Workers Metadata Read-Only",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 100
+  },
+  "sdkMethod": "workers.scripts.deployments.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.deployments.get",
+  "audience": "rest",
+  "family": "worker",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/workers/scripts/{script_name}/deployments/{deployment_id}",
+  "permission": "Workers Metadata Read-Only",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.scripts.deployments.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.domains.list",
+  "audience": "rest",
+  "family": "worker",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/workers/domains",
+  "permission": "Workers Metadata Read-Only",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.domains.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.routes.list",
+  "audience": "rest",
+  "family": "worker",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/zones/{zone_id}/workers/routes",
+  "permission": "Workers Routes Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.routes.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.builds.list",
+  "audience": "rest",
+  "family": "worker",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/builds/workers/{external_script_id}/builds",
+  "permission": "Workers CI Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 100
+  },
+  "sdkMethod": null,
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "pages.projects.list",
+  "audience": "rest",
+  "family": "worker",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/pages/projects",
+  "permission": "Pages Metadata Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 10
+  },
+  "sdkMethod": "pages.projects.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "pages.deployments.list",
+  "audience": "rest",
+  "family": "worker",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/pages/projects/{project_name}/deployments",
+  "permission": "Pages Metadata Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 10
+  },
+  "sdkMethod": "pages.projects.deployments.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "pages.deployments.get",
+  "audience": "rest",
+  "family": "worker",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/pages/projects/{project_name}/deployments/{deployment_id}",
+  "permission": "Pages Metadata Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "pages.projects.deployments.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "d1.databases.list",
+  "audience": "rest",
+  "family": "state",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/d1/database",
+  "permission": "D1 Metadata Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 10,
+   "max": 100
+  },
+  "sdkMethod": "d1.database.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "d1.databases.get",
+  "audience": "rest",
+  "family": "state",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/d1/database/{database_id}",
+  "permission": "D1 Metadata Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "d1.database.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "d1.query.read",
+  "audience": "rest",
+  "family": "state",
+  "privilege": "S",
+  "method": "POST",
+  "path": "/accounts/{account_id}/d1/database/{database_id}/query",
+  "permission": "D1 Read",
+  "state": "gated",
+  "stateReason": "A query endpoint. Only reviewed schema templates may use it.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "d1.database.query",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "r2.buckets.list",
+  "audience": "rest",
+  "family": "state",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/r2/buckets",
+  "permission": "Workers R2 Storage Metadata Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "cursor",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 100
+  },
+  "sdkMethod": "r2.buckets.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "r2.buckets.get",
+  "audience": "rest",
+  "family": "state",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/r2/buckets/{bucket_name}",
+  "permission": null,
+  "state": "unavailable",
+  "stateReason": "The permission is not confirmed.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "r2.buckets.get",
+  "entitlementProbe": "find the permission first",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "kv.namespaces.list",
+  "audience": "rest",
+  "family": "state",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/storage/kv/namespaces",
+  "permission": "Workers KV Storage Metadata Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 100
+  },
+  "sdkMethod": "kv.namespaces.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "kv.keys.list",
+  "audience": "rest",
+  "family": "state",
+  "privilege": "S",
+  "method": "GET",
+  "path": "/accounts/{account_id}/storage/kv/namespaces/{namespace_id}/keys",
+  "permission": "Workers KV Storage Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "cursor",
+   "sizeKey": "limit",
+   "min": 10,
+   "max": 100
+  },
+  "sdkMethod": "kv.namespaces.keys.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "queues.list",
+  "audience": "rest",
+  "family": "state",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/queues",
+  "permission": "Queues Metadata Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 100
+  },
+  "sdkMethod": "queues.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "queues.get",
+  "audience": "rest",
+  "family": "state",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/queues/{queue_id}",
+  "permission": "Queues Metadata Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "queues.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "queues.consumers.list",
+  "audience": "rest",
+  "family": "state",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/queues/{queue_id}/consumers",
+  "permission": "Queues Metadata Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "queues.consumers.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "durable_objects.namespaces.list",
+  "audience": "rest",
+  "family": "state",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/workers/durable_objects/namespaces",
+  "permission": "Workers Metadata Read-Only",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 100
+  },
+  "sdkMethod": "durableObjects.namespaces.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "vectorize.indexes.list",
+  "audience": "rest",
+  "family": "compute",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/vectorize/v2/indexes",
+  "permission": "Vectorize Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "vectorize.indexes.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "ai.models.list",
+  "audience": "rest",
+  "family": "compute",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/ai/models/search",
+  "permission": "Workers AI Metadata Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 10
+  },
+  "sdkMethod": "ai.models.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "ai_gateway.gateways.list",
+  "audience": "rest",
+  "family": "compute",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/ai-gateway/gateways",
+  "permission": "AI Gateway Metadata Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 100
+  },
+  "sdkMethod": "aiGateway.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workflows.list",
+  "audience": "rest",
+  "family": "compute",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/workflows",
+  "permission": "Workers Metadata Read-Only",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 100
+  },
+  "sdkMethod": "workflows.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "containers.applications.list",
+  "audience": "rest",
+  "family": "compute",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/containers/applications",
+  "permission": null,
+  "state": "unavailable",
+  "stateReason": "The permission is not confirmed.",
+  "paging": {
+   "mode": "token",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 100
+  },
+  "sdkMethod": "containers.applications.list",
+  "entitlementProbe": "find the permission first",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "dns.records.list",
+  "audience": "rest",
+  "family": "edge",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/zones/{zone_id}/dns_records",
+  "permission": "DNS Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "cursor",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 100
+  },
+  "sdkMethod": "dns.records.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "dns.records.get",
+  "audience": "rest",
+  "family": "edge",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/zones/{zone_id}/dns_records/{dns_record_id}",
+  "permission": "DNS Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "dns.records.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "zones.settings.get",
+  "audience": "rest",
+  "family": "edge",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/zones/{zone_id}/settings/{setting_id}",
+  "permission": "Zone Settings Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "zones.settings.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "zones.rulesets.list",
+  "audience": "rest",
+  "family": "edge",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/zones/{zone_id}/rulesets",
+  "permission": "Zone WAF Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "cursor",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 50
+  },
+  "sdkMethod": "rulesets.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "zones.rulesets.entrypoint",
+  "audience": "rest",
+  "family": "edge",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/zones/{zone_id}/rulesets/phases/{ruleset_phase}/entrypoint",
+  "permission": "Zone WAF Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "rulesets.phases.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "zones.rulesets.get",
+  "audience": "rest",
+  "family": "edge",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/zones/{zone_id}/rulesets/{ruleset_id}",
+  "permission": "Zone WAF Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "rulesets.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "accounts.rulesets.list",
+  "audience": "rest",
+  "family": "edge",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/rulesets",
+  "permission": "Account WAF Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "cursor",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 50
+  },
+  "sdkMethod": "rulesets.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "accounts.rulesets.get",
+  "audience": "rest",
+  "family": "edge",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/rulesets/{ruleset_id}",
+  "permission": "Account WAF Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "rulesets.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "access.apps.list",
+  "audience": "rest",
+  "family": "edge",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/access/apps",
+  "permission": "Access: Apps Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 100
+  },
+  "sdkMethod": "zeroTrust.access.applications.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "access.policies.list",
+  "audience": "rest",
+  "family": "edge",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/access/policies",
+  "permission": "Access: Policies Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 100
+  },
+  "sdkMethod": "zeroTrust.access.policies.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "gateway.rules.list",
+  "audience": "rest",
+  "family": "edge",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/gateway/rules",
+  "permission": "Zero Trust Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "zeroTrust.gateway.rules.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "api_gateway.configuration.get",
+  "audience": "rest",
+  "family": "edge",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/zones/{zone_id}/api_gateway/configuration",
+  "permission": "Domain API Gateway Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "apiGateway.configurations.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "api_gateway.operations.list",
+  "audience": "rest",
+  "family": "edge",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/zones/{zone_id}/api_gateway/operations",
+  "permission": "Domain API Gateway Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 5,
+   "max": 50
+  },
+  "sdkMethod": "apiGateway.operations.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "accounts.audit.list",
+  "audience": "rest",
+  "family": "signal",
+  "privilege": "S",
+  "method": "GET",
+  "path": "/accounts/{account_id}/logs/audit",
+  "permission": "Audit Logs Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "cursor",
+   "sizeKey": "limit",
+   "min": 1,
+   "max": 100
+  },
+  "sdkMethod": "accounts.logs.audit.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.telemetry.query",
+  "audience": "rest",
+  "family": "signal",
+  "privilege": "S",
+  "method": "POST",
+  "path": "/accounts/{account_id}/workers/observability/telemetry/query",
+  "permission": "Workers Observability Write",
+  "state": "gated",
+  "stateReason": "Issue #60 found write roles only. The pinned schema now also lists read roles, which needs a review.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.observability.telemetry.query",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "queues.metrics.get",
+  "audience": "rest",
+  "family": "signal",
+  "privilege": "R",
+  "method": "GET",
+  "path": "/accounts/{account_id}/queues/{queue_id}/metrics",
+  "permission": "Queues Metadata Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "queues.getMetrics",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "billing.history.list",
+  "audience": "rest",
+  "family": "signal",
+  "privilege": "S",
+  "method": "GET",
+  "path": "/accounts/{account_id}/billing/history",
+  "permission": "Billing Read",
+  "state": "gated",
+  "stateReason": "Needs an explicit billing grant.",
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 10
+  },
+  "sdkMethod": "billing.history.list",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "billing.subscriptions.list",
+  "audience": "rest",
+  "family": "signal",
+  "privilege": "S",
+  "method": "GET",
+  "path": "/accounts/{account_id}/subscriptions",
+  "permission": "Billing Read",
+  "state": "gated",
+  "stateReason": "Needs an explicit billing grant.",
+  "paging": {
+   "mode": "page",
+   "sizeKey": "per_page",
+   "min": 1,
+   "max": 50
+  },
+  "sdkMethod": "accounts.subscriptions.get",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.versions.create",
+  "audience": "rest",
+  "family": "release",
+  "privilege": "D",
+  "method": "POST",
+  "path": "/accounts/{account_id}/workers/scripts/{script_name}/versions",
+  "permission": "Workers Scripts Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.scripts.versions.create",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.deployments.create",
+  "audience": "rest",
+  "family": "release",
+  "privilege": "D",
+  "method": "POST",
+  "path": "/accounts/{account_id}/workers/scripts/{script_name}/deployments",
+  "permission": "Workers Scripts Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.scripts.deployments.create",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.settings.edit",
+  "audience": "rest",
+  "family": "release",
+  "privilege": "D",
+  "method": "PATCH",
+  "path": "/accounts/{account_id}/workers/scripts/{script_name}/settings",
+  "permission": "Workers Scripts Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.scripts.scriptAndVersionSettings.edit",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.secrets.put",
+  "audience": "rest",
+  "family": "release",
+  "privilege": "H",
+  "method": "PUT",
+  "path": "/accounts/{account_id}/workers/scripts/{script_name}/secrets",
+  "permission": "Workers Scripts Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.scripts.secrets.update",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.routes.create",
+  "audience": "rest",
+  "family": "release",
+  "privilege": "H",
+  "method": "POST",
+  "path": "/zones/{zone_id}/workers/routes",
+  "permission": "Workers Routes Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.routes.create",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.routes.update",
+  "audience": "rest",
+  "family": "release",
+  "privilege": "H",
+  "method": "PUT",
+  "path": "/zones/{zone_id}/workers/routes/{route_id}",
+  "permission": "Workers Routes Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.routes.update",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.domains.put",
+  "audience": "rest",
+  "family": "release",
+  "privilege": "H",
+  "method": "PUT",
+  "path": "/accounts/{account_id}/workers/domains",
+  "permission": "Workers Scripts Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.domains.update",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "d1.databases.create",
+  "audience": "rest",
+  "family": "storage_change",
+  "privilege": "D",
+  "method": "POST",
+  "path": "/accounts/{account_id}/d1/database",
+  "permission": "D1 Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "d1.database.create",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "d1.databases.edit",
+  "audience": "rest",
+  "family": "storage_change",
+  "privilege": "D",
+  "method": "PATCH",
+  "path": "/accounts/{account_id}/d1/database/{database_id}",
+  "permission": "D1 Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "d1.database.edit",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "d1.query.write",
+  "audience": "rest",
+  "family": "storage_change",
+  "privilege": "H",
+  "method": "POST",
+  "path": "/accounts/{account_id}/d1/database/{database_id}/query",
+  "permission": "D1 Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "d1.database.query",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "r2.buckets.create",
+  "audience": "rest",
+  "family": "storage_change",
+  "privilege": "D",
+  "method": "POST",
+  "path": "/accounts/{account_id}/r2/buckets",
+  "permission": "Workers R2 Storage Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "r2.buckets.create",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "r2.buckets.edit",
+  "audience": "rest",
+  "family": "storage_change",
+  "privilege": "D",
+  "method": "PATCH",
+  "path": "/accounts/{account_id}/r2/buckets/{bucket_name}",
+  "permission": null,
+  "state": "unavailable",
+  "stateReason": "The permission is not confirmed.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "r2.buckets.edit",
+  "entitlementProbe": "find the permission first",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "kv.namespaces.create",
+  "audience": "rest",
+  "family": "storage_change",
+  "privilege": "D",
+  "method": "POST",
+  "path": "/accounts/{account_id}/storage/kv/namespaces",
+  "permission": "Workers KV Storage Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "kv.namespaces.create",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "kv.namespaces.update",
+  "audience": "rest",
+  "family": "storage_change",
+  "privilege": "D",
+  "method": "PUT",
+  "path": "/accounts/{account_id}/storage/kv/namespaces/{namespace_id}",
+  "permission": "Workers KV Storage Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "kv.namespaces.update",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "queues.create",
+  "audience": "rest",
+  "family": "storage_change",
+  "privilege": "D",
+  "method": "POST",
+  "path": "/accounts/{account_id}/queues",
+  "permission": "Queues Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "queues.create",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "queues.edit",
+  "audience": "rest",
+  "family": "storage_change",
+  "privilege": "D",
+  "method": "PATCH",
+  "path": "/accounts/{account_id}/queues/{queue_id}",
+  "permission": "Queues Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "queues.edit",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "queues.consumers.create",
+  "audience": "rest",
+  "family": "storage_change",
+  "privilege": "D",
+  "method": "POST",
+  "path": "/accounts/{account_id}/queues/{queue_id}/consumers",
+  "permission": "Queues Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "queues.consumers.create",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "dns.records.create",
+  "audience": "rest",
+  "family": "edge_change",
+  "privilege": "H",
+  "method": "POST",
+  "path": "/zones/{zone_id}/dns_records",
+  "permission": "DNS Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "dns.records.create",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "dns.records.edit",
+  "audience": "rest",
+  "family": "edge_change",
+  "privilege": "H",
+  "method": "PATCH",
+  "path": "/zones/{zone_id}/dns_records/{dns_record_id}",
+  "permission": "DNS Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "dns.records.edit",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "zones.settings.edit",
+  "audience": "rest",
+  "family": "edge_change",
+  "privilege": "H",
+  "method": "PATCH",
+  "path": "/zones/{zone_id}/settings/{setting_id}",
+  "permission": "Zone Settings Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "zones.settings.edit",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "zones.rulesets.update",
+  "audience": "rest",
+  "family": "edge_change",
+  "privilege": "H",
+  "method": "PUT",
+  "path": "/zones/{zone_id}/rulesets/{ruleset_id}",
+  "permission": "Zone WAF Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "rulesets.update",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "accounts.rulesets.update",
+  "audience": "rest",
+  "family": "edge_change",
+  "privilege": "H",
+  "method": "PUT",
+  "path": "/accounts/{account_id}/rulesets/{ruleset_id}",
+  "permission": "Account WAF Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "rulesets.update",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "access.apps.update",
+  "audience": "rest",
+  "family": "edge_change",
+  "privilege": "H",
+  "method": "PUT",
+  "path": "/accounts/{account_id}/access/apps/{app_id}",
+  "permission": "Access: Apps Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "zeroTrust.access.applications.update",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "access.policies.update",
+  "audience": "rest",
+  "family": "edge_change",
+  "privilege": "H",
+  "method": "PUT",
+  "path": "/accounts/{account_id}/access/policies/{policy_id}",
+  "permission": "Access: Policies Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "zeroTrust.access.policies.update",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "dns.records.delete",
+  "audience": "rest",
+  "family": "retire",
+  "privilege": "X",
+  "method": "DELETE",
+  "path": "/zones/{zone_id}/dns_records/{dns_record_id}",
+  "permission": "DNS Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "dns.records.delete",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.routes.delete",
+  "audience": "rest",
+  "family": "retire",
+  "privilege": "X",
+  "method": "DELETE",
+  "path": "/zones/{zone_id}/workers/routes/{route_id}",
+  "permission": "Workers Routes Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.routes.delete",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "workers.scripts.delete",
+  "audience": "rest",
+  "family": "retire",
+  "privilege": "X",
+  "method": "DELETE",
+  "path": "/accounts/{account_id}/workers/scripts/{script_name}",
+  "permission": "Workers Scripts Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "workers.scripts.delete",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "d1.databases.delete",
+  "audience": "rest",
+  "family": "retire",
+  "privilege": "X",
+  "method": "DELETE",
+  "path": "/accounts/{account_id}/d1/database/{database_id}",
+  "permission": "D1 Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "d1.database.delete",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "r2.buckets.delete",
+  "audience": "rest",
+  "family": "retire",
+  "privilege": "X",
+  "method": "DELETE",
+  "path": "/accounts/{account_id}/r2/buckets/{bucket_name}",
+  "permission": "Workers R2 Storage Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "r2.buckets.delete",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "kv.namespaces.delete",
+  "audience": "rest",
+  "family": "retire",
+  "privilege": "X",
+  "method": "DELETE",
+  "path": "/accounts/{account_id}/storage/kv/namespaces/{namespace_id}",
+  "permission": "Workers KV Storage Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "kv.namespaces.delete",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "queues.delete",
+  "audience": "rest",
+  "family": "retire",
+  "privilege": "X",
+  "method": "DELETE",
+  "path": "/accounts/{account_id}/queues/{queue_id}",
+  "permission": "Queues Write",
+  "state": "gated",
+  "stateReason": "Changes are off by default.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": "queues.delete",
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "graphql.workers.invocations",
+  "audience": "graphql",
+  "family": "signal",
+  "privilege": "R",
+  "method": "POST",
+  "path": "/graphql",
+  "permission": "Account Analytics Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": null,
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "graphql.d1.analytics",
+  "audience": "graphql",
+  "family": "signal",
+  "privilege": "R",
+  "method": "POST",
+  "path": "/graphql",
+  "permission": "Account Analytics Read",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": null,
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "graphql.zones.firewall_events",
+  "audience": "graphql",
+  "family": "signal",
+  "privilege": "S",
+  "method": "POST",
+  "path": "/graphql",
+  "permission": "Account Analytics Read",
+  "state": "gated",
+  "stateReason": "Security events need an explicit sensitive-view grant and a dataset check.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": null,
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "r2.objects.list",
+  "audience": "r2-s3",
+  "family": "state",
+  "privilege": "S",
+  "method": "GET",
+  "path": "ListObjectsV2",
+  "permission": "Object Read only",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "token",
+   "sizeKey": "max-keys",
+   "min": 1,
+   "max": 100
+  },
+  "sdkMethod": null,
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "billing.usage.get",
+  "audience": "rest",
+  "family": "signal",
+  "privilege": "S",
+  "method": "GET",
+  "path": "/accounts/{account_id}/billable/usage",
+  "permission": "Billing Read",
+  "state": "unavailable",
+  "stateReason": "Restricted alpha. Access and version are not confirmed.",
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": null,
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ },
+ {
+  "id": "wrangler.release.evidence",
+  "audience": "wrangler",
+  "family": "release",
+  "privilege": "R",
+  "method": "GET",
+  "path": "local evidence",
+  "permission": "local evidence",
+  "state": "supported",
+  "stateReason": null,
+  "paging": {
+   "mode": "none"
+  },
+  "sdkMethod": null,
+  "entitlementProbe": "one call in an approved isolated account",
+  "fixture": "tests/A/providers.test.ts"
+ }
+]
