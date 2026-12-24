@@ -69,6 +69,7 @@ def build(
     subject_owner: str,
     split: str,
     evidence_class: str,
+    integration: str,
     commands: list[str],
     contamination: list[dict[str, Any]],
     evaluator_source: str,
@@ -82,6 +83,10 @@ def build(
     if evidence_class not in ("synthetic_benchmark", "reproduced", "demo"):
         # Nothing this harness runs is a production measurement.
         raise EvalError("evidence_class_not_supported", evidence_class)
+    if integration not in ("mock", "integrated"):
+        raise EvalError("integration_unknown", integration)
+    if integration == "mock" and evidence_class == "reproduced":
+        raise EvalError("mock_cannot_reproduce")
     subject = check_identity(identity)
     known = {slot["slot_id"] for slot in plan["slots"]}
     if any(report["slot_id"] not in known for report in contamination):
@@ -104,6 +109,7 @@ def build(
         "seed": seed,
         "split": split,
         "evidence_class": evidence_class,
+        "integration": integration,
         "commands": commands,
         "outcomes_digest": digest(sorted(outcomes, key=lambda o: o["slot_id"])),
         "contamination": {
@@ -193,7 +199,7 @@ def to_qualification_receipt(receipt: dict[str, Any], *, valid_until: str) -> di
         ],
         "evidence": [],
         "evidence_class": receipt["evidence_class"],
-        "integration": "integrated",
+        "integration": receipt["integration"],
         "valid_from": receipt["finished_at"],
         "valid_until": valid_until,
     }

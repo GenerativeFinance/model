@@ -1,0 +1,101 @@
+"""`gefi-model eval ...`. Prints one JSON document. Exit code 1 means that a check failed or was inconclusive."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+from typing import Any
+
+from gefi_model.config import Settings
+
+from . import navigation, qualification, receipts, synthetic
+from .canonical import EvalError, digest, dump_pretty, load
+from .historical import replay_all
+from .paired import adjust, compare
+from .plan import coverage, load_plan, plan_digest
+
+
+def configure(parser: argparse.ArgumentParser) -> None:
+    parts = parser.add_subparsers(dest="part", required=True, metavar="CHECK")
+    parts.add_parser("plan", help="check the 48-slot plan and show its coverage")
+    parts.add_parser("samples", help="show the tasks each level needs for statistical support")
+    parts.add_parser("tasks", help="prove every synthetic task (needs node and rustc)")
+    replay = parts.add_parser("replay", help="replay historical slots (needs the product checkout)")
+    replay.add_argument("--slot", action="append", help="limit to one slot; may be repeated")
+    score = parts.add_parser("verify", help="recompute a receipt from its retained outcomes")
+    score.add_argument("receipt", type=Path)
+    score.add_argument("outcomes", type=Path)
+    pair = parts.add_parser("compare", help="compare two receipts of the same split")
+    pair.add_argument("baseline", type=Path)
+    pair.add_argument("candidate", type=Path)
+    pair.add_argument("--seed", type=int, required=True)
+    cash = parts.add_parser("cash", help="GF-M38 and GF-M49 against hand values and the reference (needs the product)")
+    cash.add_argument("mode", choices=("compare", "faults", "sweep", "product-tests"))
+    quant = parts.add_parser("quant", help="quantitative checks on the control candidate")
+    quant.add_argument("mode", choices=("control", "faults"))
+    quant.add_argument("--tolerance-digest", help="digest declared before the run; default is the committed file's")
+
+
+def run(args: argparse.Namespace, settings: Settings) -> int:
+    out = _dispatch(args, settings)
+    sys.stdout.write(dump_pretty(out))
+    return 0 if out.get("state", "passed") == "passed" else 1
+
+
+def _product(settings: Settings) -> Path:
+    if settings.product_repo is None:
+        raise EvalError("product_repo_not_configured", "set GEFI_MODEL_PRODUCT_REPO to a read-only checkout")
+    return Path(settings.product_repo)
+
+
+def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
+    if args.part == "plan":
+        plan = load_plan()
+        return {"plan_digest": plan_digest(plan), "status": plan["status"], **coverage(plan)}
+    if args.part == "samples":
+        return {"confidence": "95% two-sided", "levels": qualification.sample_requirements()}
+    if args.part == "tasks":
+        return synthetic.self_check()
+    if args.part == "replay":
+        return _replay(_product(settings), args.slot)
+    if args.part == "verify":
+        problems = receipts.verify(load(args.receipt), load_plan(), load(args.outcomes))
+        return {"problems": problems, "state": "failed" if problems else "passed"}
+    if args.part == "compare":
+        left, right = load(args.baseline), load(args.candidate)
+        if left["plan_digest"] != right["plan_digest"] or left["plan_digest"] != plan_digest(load_plan()):
+            raise EvalError("plan_digest_mismatch")
+        return adjust([compare(load_plan(), left["score"], right["score"], seed=args.seed)])[0]
+    if args.part == "cash":
+        from .corporate import product_suite, runner, sweep
+
+        product = _product(settings)
+        if args.mode == "compare":
+            return runner.compare(product)
+        if args.mode == "faults":
+            return runner.kill_matrix(product)
+        return sweep.run(product) if args.mode == "sweep" else product_suite.run(product)
+    from .quant import checks, control
+
+    declared = args.tolerance_digest or digest(checks.tolerances())
+    if args.mode == "control":
+        return checks.evaluate(control.answer, tolerance_digest=declared)
+    return checks.kill_matrix(declared)
+
+
+def _replay(product: Path, wanted: list[str] | None) -> dict[str, Any]:
+    plan = load_plan()
+    slots = [s for s in plan["slots"] if s["source"] == "public_historical" and (not wanted or s["slot_id"] in wanted)]
+    if wanted and len(slots) != len(set(wanted)):
+        raise EvalError("slot_unknown", "a named slot is missing or not historical")
+    jobs = [(s["fix_sha"], *s["oracle"]["locator"].split(":", 1)) for s in slots]
+    rows = []
+    for slot, found in zip(slots, replay_all(product, jobs), strict=True):
+        same = found.get("fail_to_pass") == slot["fail_to_pass"] and found.get("base") == slot["base_sha"]
+        state = found["state"] if found["state"] != "valid" or same else "differs_from_plan"
+        rows.append({"slot_id": slot["slot_id"], "state": state, "fail_to_pass": len(found.get("fail_to_pass", []))})
+    facts = navigation.tasks()
+    cited = [] if wanted else [navigation.locate(product, facts["gefi_pin"], task) for task in facts["tasks"]]
+    good = all(row["state"] == "valid" for row in rows)
+    return {"rows": rows, "navigation": cited, "state": "passed" if good else "failed"}
