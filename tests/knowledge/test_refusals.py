@@ -293,3 +293,24 @@ def test_short_protected_answers_are_found_inside_longer_text() -> None:
     assert guard.overlaps("The answer is co\u00adbalt ot\u200bter ledger.")
     assert not guard.overlaps("The otter wrote a cobalt ledger.")
     refuses("protected_text_too_short", HoldoutGuard.seal, b"k" * 32, {"tiny": "yes"})
+
+
+def test_a_withdrawal_of_something_unseen_is_remembered(db: ResearchStore) -> None:
+    """After an older backup is restored, a source that was withdrawn later must not come back."""
+    who: dict[str, Any] = {"actor": "reviewer", "reason": "withdrawn-later"}
+    for node in ("source:doc-x", "source:doc-y@r1", "claim:c9", "cache:k9"):
+        assert db.block_unseen(node, **who) is True
+        assert db.block_unseen(node, **who) is False
+    refuses("node_withdrawn", db.register_source, source("doc-x"))
+    refuses("node_withdrawn", db.register_source, source("doc-y"))
+    assert db.register_source(source("doc-y", "r2"))
+    refuses("node_withdrawn", db.submit, claim("c9"))
+    cache: dict[str, Any] = {"kind": "cache", "use": "rag", "parents": ["source:doc-a@r1"], "actor": "writer"}
+    refuses("node_withdrawn", db.register_derivative, "k9", **cache)
+    db.submit(claim("c1"))
+    db.register_derivative("k1", **cache)
+    for node in ("source:doc-a", "source:doc-a@r1", "claim:c1", "cache:k1"):
+        refuses("node_known", db.block_unseen, node, **who)
+    refuses("node_invalid", db.block_unseen, "doc-z", **who)
+    refuses("role_not_authorized", db.block_unseen, "claim:c8", actor="writer", reason="r")
+    db.verify_audit()

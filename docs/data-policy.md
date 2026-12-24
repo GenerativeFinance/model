@@ -70,7 +70,8 @@ These are checked on every read, so nothing depends on an update having reached 
 | Text becomes protected evaluation content, or the guard is missing | Withheld |
 | Revoked | Withheld with every descendant: claims, chunks, caches, lessons, datasets, models |
 
-Revocation can also purge the text, at once or later. A tombstone keeps the digest, the cause and the time. Unrelated records are untouched.
+Revocation can also purge the text, at once or later. `revoke` refuses an unknown item. After restoring an older
+backup, use `block_unseen` for items that were withdrawn since and that the backup does not hold. A tombstone keeps the digest, the cause and the time. Unrelated records are untouched.
 A cache must register its parents and call `node_problems` before each use. `epoch` changes with every recorded event that
 could remove something. Expiry and a new policy are not events, so checking `epoch` alone is not enough.
 

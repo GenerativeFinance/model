@@ -135,6 +135,7 @@ class ResearchStore(Store):
                 detail = {"content_sha256": source.content_sha256}
                 self._audit(source.registered_by, "source_content_recorded", "@".join(key), detail)
                 return True
+            self._not_blocked(f"source:{key[0]}", f"source:{key[0]}@{key[1]}")
             if known_source is None:
                 self.db.execute(
                     "INSERT INTO sources VALUES (?, ?, ?, ?, 'active')", (key[0], source.system, source.alias, key[1])
@@ -260,6 +261,7 @@ class ResearchStore(Store):
             if existing:
                 require(existing["digest"] == identity, "claim_id_conflict")
                 return identity
+            self._not_blocked(f"claim:{claim_id}")
             for source_id, revision in sources_of(claim.evidence):
                 known = self.row("SELECT 1 FROM revisions WHERE source_id = ? AND revision = ?", source_id, revision)
                 require(known, "evidence_source_unknown")
@@ -525,6 +527,7 @@ class ResearchStore(Store):
                 unchanged = existing["state"] == "active" and existing["use"] == use and recorded == wanted
                 require(unchanged, "derivative_conflict")
                 return node
+            self._not_blocked(node)
             self.db.execute("INSERT INTO derivatives VALUES (?, ?, ?, 'active')", (node, kind, use))
             for parent in wanted:
                 self._edge(node, parent)
@@ -612,6 +615,38 @@ class ResearchStore(Store):
             self._bump()
             self._audit(actor, "revoked", node, {"reason": reason, "affected": sorted(changed), "purged": purge})
             return {"epoch": self.epoch, "invalidated": sorted(changed)}
+
+    def block_unseen(self, node: str, *, actor: str, reason: str) -> bool:
+        """Remember the withdrawal of something this store does not hold, so that it cannot be added later.
+
+        This matters after an older backup is restored. False if it was blocked before. Use `revoke` for anything the
+        store does hold; `revoke` refuses an unknown node, so that a typing error is noticed.
+        """
+        identifier(reason, "reason_invalid")
+        kind, _, identity = node.partition(":")
+        require(kind in {"source", "claim", *DERIVATIVE_KINDS}, "node_invalid")
+        identifier(identity)
+        require(actor in self.policy.reviewers | self.policy.rights_officers, "role_not_authorized")
+        source_id, _, revision = identity.rpartition("@")
+        with self.transaction():
+            if kind == "source" and source_id:
+                held = self.row("SELECT 1 FROM revisions WHERE source_id = ? AND revision = ?", source_id, revision)
+            else:
+                table, column = {"source": ("sources", "source_id"), "claim": ("claims", "claim_id")}.get(
+                    kind, ("derivatives", "id")
+                )
+                key = node if table == "derivatives" else identity
+                held = self.row(f"SELECT 1 FROM {table} WHERE {column} = ?", key)  # noqa: S608 - fixed names
+            require(held is None, "node_known")
+            added = self.db.execute(
+                "INSERT OR IGNORE INTO tombstones VALUES (?, NULL, ?, ?, ?)", (node, node, reason, self.now)
+            ).rowcount
+            if added:
+                self._audit(actor, "blocked_unseen", node, {"reason": reason})
+        return bool(added)
+
+    def _not_blocked(self, *nodes: str) -> None:
+        require(all(self.tombstone(node) is None for node in nodes), "node_withdrawn")
 
     def _retire(self, node: str, purge: bool) -> dict[str, str | None]:
         kind, _, identity = node.partition(":")
