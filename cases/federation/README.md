@@ -57,7 +57,7 @@ These are observations for the product's owners. Nothing was changed there.
 
 | Set | What | Class |
 |---|---|---|
-| `captured/`, 39 files | Real answers from the pinned Python code and from the two Rust services built from the pin | Integrated, synthetic input |
+| `captured/`, 39 files | Real answers from the pinned Python code and from the two Rust services built from the pin | Integrated, synthetic input. Mock for `zk-verifier` v2, whose admission service was a stand-in |
 | `cases.v1.json`, 85 cases | The 39 as they are, and 46 altered copies that must be caught or bounded | Mock |
 
 One capture, `verifier-v2-genuine`, holds a real Groth16 proof over the public fixture. A stand-in played the product's
