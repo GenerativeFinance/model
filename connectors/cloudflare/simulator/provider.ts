@@ -400,7 +400,7 @@ export class SimulatedProvider {
 
   #parentExists(collection: string, parent: string, account: string): boolean {
     const owner = { versions: 'scripts', deployments: 'scripts', builds: 'scripts', pages_deployments: 'pages', kv_keys: 'kv', consumers: 'queues' }[collection]!;
-    return (this.world.collections.get(owner) ?? []).some((r) => r.id === parent && r.account === account);
+    return (this.world.collections.get(owner) ?? []).some((r) => (collection === 'builds' ? r.body['tag'] : r.id) === parent && r.account === account);
   }
 
   /** A write is visible at once in the truth, and to readers only after the replica lag. */

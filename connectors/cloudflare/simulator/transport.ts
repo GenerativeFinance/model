@@ -84,7 +84,7 @@ export function simulatedResources(side: 'a' | 'b' = 'a'): readonly ResourceBind
   return [
     bind('account', 'account', ACCOUNT[side], { parentRef: null }),
     bind('zone', 'zone', ZONE[side], { zoneId: ZONE[side] }),
-    bind('worker', 'worker', 'worker-a', { otherIds: { external_script_id: 'worker-a' } }),
+    bind('worker', 'worker', 'worker-a', { otherIds: { external_script_id: id('tag') } }),
     bind('pages_project', 'pages', 'pages-a'),
     bind('d1_database', 'database', uuid('db')),
     bind('r2_bucket', 'bucket', 'bucket-a'),

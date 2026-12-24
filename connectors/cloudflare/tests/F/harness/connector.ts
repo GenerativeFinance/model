@@ -23,7 +23,7 @@ const KIND: Readonly<Record<string, readonly [operation: string, id: string, lab
   zone_setting: ['edge.get.zone_settings.item', 'id', 'id'], ruleset: ['edge.get.zone_rulesets', 'id', 'name'], access_app: ['edge.get.access_apps', 'id', 'name'],
   access_policy: ['edge.get.access_policies', 'id', 'name'], gateway_rule: ['edge.get.gateway_rules', 'id', 'name'],
 };
-const SETTINGS = ['min_tls_version', 'always_use_https'];
+const SETTINGS = ['min_tls_version', 'always_use_https', 'ssl', 'tls_1_3', 'automatic_https_rewrites', 'opportunistic_encryption'];
 /** kind and view -> operation. A pair that is missing here is refused before any provider call. */
 const VIEW: Readonly<Record<string, string>> = {
   'worker/config': 'worker.get.script_settings.item', 'worker/bindings': 'worker.get.script_settings.item', 'worker/versions': 'worker.get.versions',

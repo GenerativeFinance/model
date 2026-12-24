@@ -8,7 +8,7 @@ const API = 'https://api.cloudflare.com/client/v4';
 const id = (name: string): string => fakeId(`a:${name}`);
 const uuid = (name: string): string => fakeUuid(`a:${name}`);
 const PARAMETERS: Readonly<Record<string, string>> = {
-  account_id: ACCOUNT.a, zone_id: ZONE.a, script_name: 'worker-a', external_script_id: 'worker-a', version_id: uuid('v3'),
+  account_id: ACCOUNT.a, zone_id: ZONE.a, script_name: 'worker-a', external_script_id: id('tag'), version_id: uuid('v3'),
   deployment_id: uuid('deploy-v3'), project_name: 'pages-a', database_id: uuid('db'), bucket_name: 'bucket-a', namespace_id: id('kv'),
   queue_id: id('queue'), dns_record_id: id('dns-old'), setting_id: 'min_tls_version', ruleset_phase: 'http_request_firewall_custom',
   app_id: uuid('app'), policy_id: uuid('policy'), route_id: id('route'),

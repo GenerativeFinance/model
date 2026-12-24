@@ -53,6 +53,11 @@ def run(command: list[str], cwd: Path) -> dict[str, Any]:
     result: dict[str, Any] = {"status": "passed" if done.returncode == 0 else "failed", **counts}
     if done.returncode:
         result["detail"] = [line.strip()[:240] for line in text.splitlines() if re.search(r"error TS|^not ok|✖|Error:", line)][:20]
+        # Compiler errors per file, so that each session sees its own.
+        files = re.findall(r"^([^\s(]+\.ts)\(\d+,\d+\): error TS", text, re.M)
+        if files:
+            result["errors_by_file"] = {name: files.count(name) for name in sorted(set(files))}
+            result["errors_by_session"] = {k: n for k in OWNED if (n := sum(any(f.startswith(p) for p in OWNED[k]) for f in files))}
     return result
 
 

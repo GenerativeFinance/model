@@ -75,7 +75,7 @@ export function createWorld(extraScripts = 0): World {
     add('zones', zone, { id: zone, name: `zone-${side}.example`, status: 'active', account: { id: account } }, inZone);
     add('registrations', `zone-${side}.example`, { name: `zone-${side}.example`, expires_at: at(500_000) }, here);
     // Both projects own a Worker with the same label. Only the account tells them apart.
-    add('scripts', 'worker-a', { id: 'worker-a', etag: id('etag'), modified_on: at(-60), handlers: ['fetch'] }, here);
+    add('scripts', 'worker-a', { id: 'worker-a', tag: id('tag'), etag: id('etag'), modified_on: at(-60), handlers: ['fetch'] }, here);
     add('script_settings', 'worker-a', {
       compatibility_date: '2025-12-01', logpush: false,
       bindings: [
@@ -96,7 +96,7 @@ export function createWorld(extraScripts = 0): World {
     }
     add('domains', id('domain'), { id: id('domain'), hostname: `api.zone-${side}.example`, service: 'worker-a', zone_id: zone }, here);
     add('routes', id('route'), { id: id('route'), pattern: `zone-${side}.example/api/*`, script: 'worker-a' }, inZone);
-    add('builds', uuid('build'), { build_uuid: uuid('build'), status: 'success', created_on: at(-100) }, { account, parent: 'worker-a' });
+    add('builds', uuid('build'), { build_uuid: uuid('build'), status: 'success', created_on: at(-100) }, { account, parent: id('tag') }); // builds are filed under the Worker's tag, not its name
     add('pages', 'pages-a', { id: id('pages'), name: 'pages-a', production_branch: 'main' }, here);
     add('pages_deployments', uuid('pages-deploy'), {
       id: uuid('pages-deploy'), environment: 'production', url: 'https://pages-a.example',
@@ -124,6 +124,9 @@ export function createWorld(extraScripts = 0): World {
     }
     add('zone_settings', 'min_tls_version', { id: 'min_tls_version', value: '1.0', editable: true }, inZone);
     add('zone_settings', 'always_use_https', { id: 'always_use_https', value: 'off', editable: true }, inZone);
+    for (const [name, value] of [['ssl', 'full'], ['tls_1_3', 'on'], ['automatic_https_rewrites', 'on'], ['opportunistic_encryption', 'on']] as const) {
+      add('zone_settings', name, { id: name, value, editable: true }, inZone);
+    }
     add('zone_rulesets', id('waf'), {
       id: id('waf'), name: 'waf-a', kind: 'zone', phase: 'http_request_firewall_custom', version: '1',
       rules: [{ id: id('rule'), action: 'block', expression: '(http.request.uri.path contains "/admin")', enabled: true }],
