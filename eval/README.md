@@ -13,7 +13,8 @@ Do not index `eval/` or `cases/` for retrieval. They hold development answers.
 
 | Path | Contents |
 |---|---|
-| `protocol-v1/plan.json` | 48 slots: 24 public development tasks and 24 protected ones that wait for a custodian |
+| `CUSTODIAN.md` | How the custodian writes and keeps the protected tasks |
+| `protocol-v1/plan.json` | 48 slots: 24 public development tasks and 24 protected ones that are not written yet |
 | `protocol-v1/protocol.json` | Arms, rules, judges and what the custodian's slots must cover |
 | `protocol-v1/levels.json` | One L0 to L5 scale, reconciled from the product policy and the research policy |
 | `protocol-v1/development/` | Synthetic tasks: faulty code, correct code and a test for each |

@@ -17,7 +17,7 @@ def test_committed_plan_has_every_required_part() -> None:
     assert (cover["slots"], cover["development"], cover["protected"]) == (48, 24, 24)
     assert set(cover["development_languages"]) == {"infrastructure", "multi_file", "python", "rust", "typescript"}
     assert cover["development_abstentions"] == 4
-    assert cover["blocked"] == {"custodian_not_appointed": 24}
+    assert cover["blocked"] == {"protected_tasks_not_written": 24}
     for slot in PLAN["slots"]:
         assert slot["outcome_definition"]
         assert slot["budget"] in PLAN["budgets"]
