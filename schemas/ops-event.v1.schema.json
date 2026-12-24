@@ -1,0 +1,580 @@
+{
+  "$defs": {
+    "AttemptFinished": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "attempt_finished",
+          "default": "attempt_finished",
+          "title": "Kind",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "succeeded",
+            "failed",
+            "cancelled",
+            "timed_out",
+            "refused",
+            "lost"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage"
+        }
+      },
+      "required": [
+        "kind",
+        "outcome",
+        "usage"
+      ],
+      "title": "AttemptFinished",
+      "type": "object"
+    },
+    "AttemptStarted": {
+      "additionalProperties": false,
+      "properties": {
+        "binding": {
+          "description": "Digest of the exact task, base and inputs. A checkpoint counts only for it.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Binding",
+          "type": "string"
+        },
+        "build": {
+          "description": "Commit of the assistant's own code.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Build",
+          "type": "string"
+        },
+        "hosted_approval": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hosted Approval"
+        },
+        "kind": {
+          "const": "attempt_started",
+          "default": "attempt_started",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null when no model takes part.",
+          "title": "Model Id"
+        },
+        "reserved_hosted_microusd": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Reserved Hosted Microusd",
+          "type": "integer"
+        },
+        "reserved_machine_ms": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Reserved Machine Ms",
+          "type": "integer"
+        },
+        "role": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Role",
+          "type": "string"
+        },
+        "trust_entries": {
+          "description": "Length of the trust register when the run began.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Trust Entries",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "role",
+        "model_id",
+        "build",
+        "binding",
+        "reserved_machine_ms",
+        "reserved_hosted_microusd",
+        "hosted_approval",
+        "trust_entries"
+      ],
+      "title": "AttemptStarted",
+      "type": "object"
+    },
+    "Checkpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "checkpoint",
+          "default": "checkpoint",
+          "title": "Kind",
+          "type": "string"
+        },
+        "stage": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Stage",
+          "type": "string"
+        },
+        "state_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "State Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "stage",
+        "state_digest"
+      ],
+      "title": "Checkpoint",
+      "type": "object"
+    },
+    "Correlation": {
+      "additionalProperties": false,
+      "description": "Ties an event to one try at one task. `run_id` is unique; `attempt` counts within a task and role.",
+      "properties": {
+        "attempt": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "repo": {
+          "enum": [
+            "GenerativeFinance/model",
+            "GenerativeFinance/gefi"
+          ],
+          "title": "Repo",
+          "type": "string"
+        },
+        "run_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "task_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Task Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "task_id",
+        "run_id",
+        "attempt"
+      ],
+      "title": "Correlation",
+      "type": "object"
+    },
+    "Halted": {
+      "additionalProperties": false,
+      "properties": {
+        "cause": {
+          "enum": [
+            "operator",
+            "shutdown",
+            "stale_worker",
+            "limit",
+            "integrity",
+            "restore"
+          ],
+          "title": "Cause",
+          "type": "string"
+        },
+        "kind": {
+          "const": "halted",
+          "default": "halted",
+          "title": "Kind",
+          "type": "string"
+        },
+        "runs_closed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Runs Closed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "cause",
+        "runs_closed"
+      ],
+      "title": "Halted",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "Restored": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "restored",
+          "default": "restored",
+          "title": "Kind",
+          "type": "string"
+        },
+        "manifest_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Manifest Digest",
+          "type": "string"
+        },
+        "withdrawals_replayed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Withdrawals Replayed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "manifest_digest",
+        "withdrawals_replayed"
+      ],
+      "title": "Restored",
+      "type": "object"
+    },
+    "RetentionApplied": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "retention_applied",
+          "default": "retention_applied",
+          "title": "Kind",
+          "type": "string"
+        },
+        "removed_head": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Removed Head",
+          "type": "string"
+        },
+        "removed_through": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Removed Through",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "removed_through",
+        "removed_head"
+      ],
+      "title": "RetentionApplied",
+      "type": "object"
+    },
+    "Reviewed": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reviewed",
+          "default": "reviewed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "receipt_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Receipt Digest",
+          "type": "string"
+        },
+        "reviewer_ms": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewer Ms"
+        },
+        "verdict": {
+          "enum": [
+            "approved",
+            "rejected",
+            "inconclusive"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "verdict",
+        "receipt_digest",
+        "reviewer_ms"
+      ],
+      "title": "Reviewed",
+      "type": "object"
+    },
+    "TaskClosed": {
+      "additionalProperties": false,
+      "description": "The one final decision about a task. Only a person accepts; the digest names that decision.",
+      "properties": {
+        "decision": {
+          "enum": [
+            "accepted",
+            "rejected",
+            "abandoned"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "decision_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Decision Digest",
+          "type": "string"
+        },
+        "kind": {
+          "const": "task_closed",
+          "default": "task_closed",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "decision",
+        "decision_digest"
+      ],
+      "title": "TaskClosed",
+      "type": "object"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "properties": {
+        "energy_mj": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Millijoules, measured. Never an estimate.",
+          "title": "Energy Mj"
+        },
+        "hosted_microusd": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Billed hosted use. A local run states 0.",
+          "title": "Hosted Microusd"
+        },
+        "inference_ms": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inference Ms"
+        },
+        "machine_ms": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Time during which the host was held.",
+          "title": "Machine Ms"
+        },
+        "queue_ms": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Queue Ms"
+        },
+        "test_ms": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Test Ms"
+        }
+      },
+      "required": [
+        "queue_ms",
+        "inference_ms",
+        "test_ms",
+        "machine_ms",
+        "energy_mj",
+        "hosted_microusd"
+      ],
+      "title": "Usage",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:ops-event:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One entry of the event ledger. It has no field for free text, so no prompt or output can enter it.",
+  "properties": {
+    "at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "At",
+      "type": "string"
+    },
+    "body": {
+      "discriminator": {
+        "mapping": {
+          "attempt_finished": "#/$defs/AttemptFinished",
+          "attempt_started": "#/$defs/AttemptStarted",
+          "checkpoint": "#/$defs/Checkpoint",
+          "halted": "#/$defs/Halted",
+          "restored": "#/$defs/Restored",
+          "retention_applied": "#/$defs/RetentionApplied",
+          "reviewed": "#/$defs/Reviewed",
+          "task_closed": "#/$defs/TaskClosed"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AttemptStarted"
+        },
+        {
+          "$ref": "#/$defs/Checkpoint"
+        },
+        {
+          "$ref": "#/$defs/AttemptFinished"
+        },
+        {
+          "$ref": "#/$defs/Reviewed"
+        },
+        {
+          "$ref": "#/$defs/TaskClosed"
+        },
+        {
+          "$ref": "#/$defs/Halted"
+        },
+        {
+          "$ref": "#/$defs/RetentionApplied"
+        },
+        {
+          "$ref": "#/$defs/Restored"
+        }
+      ],
+      "title": "Body"
+    },
+    "contract": {
+      "const": "gefi.model.ops-event.v1",
+      "default": "gefi.model.ops-event.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "correlation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Correlation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null only for events about the whole system."
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "previous": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Previous"
+    },
+    "seq": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Seq",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "contract",
+    "seq",
+    "previous",
+    "at",
+    "correlation",
+    "integration",
+    "body"
+  ],
+  "title": "OpsEvent",
+  "type": "object"
+}

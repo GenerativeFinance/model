@@ -1,0 +1,199 @@
+# Runbook
+
+How to run, stop, back up and restore the local assistant. It covers one host, one owner and two repositories:
+`GenerativeFinance/model`, and `GenerativeFinance/gefi` read-only.
+
+**Nothing here is approved for production.** There are no approved operating limits, no signing keys and no certified
+runtime. Until a person provides them, `ops status` cannot report `ready`, and that is correct.
+
+## What lies where
+
+| Folder | Holds | In a backup |
+|---|---|---|
+| State | `authority` (grants, halt, audit), `events` (runs and costs), `runs`, `controller`, knowledge stores | Yes |
+| Trust | The register of withdrawals and policy epochs | **Never** |
+| Your own note | Newest register head, event head, policy epoch, manifest digest of each backup | Never |
+
+Keep the three in different places. The state folder and backups are refused inside a Git worktree. Set
+`GEFI_MODEL_STATE_DIR` or pass `--state`, because the default lies in the working directory.
+
+The note can be paper. It is needed because a register whose last entries were cut off looks complete on its own.
+Update it whenever a command prints `trust_head` or `note_elsewhere`.
+
+Backups are **not encrypted**. They can hold unpublished patches and research text. Keep them on an encrypted disk of the
+same owner. Held-out evaluation data, keys and model weights are refused.
+
+## First setup
+
+```bash
+uv sync --frozen
+```
+
+```bash
+uv run gefi-model ops drill
+```
+
+```bash
+uv run gefi-model ops init --state ~/gefi-model/state --trust ~/gefi-model-trust
+```
+
+The drill must print `"ok":true`. The new state is halted.
+
+```bash
+uv run gefi-model ops status --state ~/gefi-model/state --trust ~/gefi-model-trust --trust-head none
+```
+
+| Mode | Meaning |
+|---|---|
+| `ready` | Every check is ok. Runs may start |
+| `read_only` | State is sound, but something else is missing: halt, limits, runtime, a silent worker, space. A person may read stored state. The broker refuses every agent request while halted |
+| `stopped` | State cannot be trusted. Do not read from it. Restore |
+
+A check that could not run counts as failed.
+
+## Limits and cost
+
+`OpsLimits` has no defaults. An operator signs exact values: tries per task, machine time and hosted spending per day,
+silence before a worker counts as lost, retention, state size and an expiry date. Unsigned or expired limits stop new runs.
+
+- A run reserves its maximum when it starts. A lost run counts with its whole reservation.
+- Hosted use needs a named approval. If a hosted run ends without a known price, further hosted runs stop.
+- The scorecard never estimates. Unmeasured energy, time or price appears as missing, and the cost per accepted task is
+  then empty. With no accepted task it is empty as well.
+- One task has one final decision, so retries never count an accepted task twice.
+
+```bash
+uv run gefi-model ops scorecard --state ~/gefi-model/state --rates rates.json
+```
+
+Events have no field for free text, and values shaped like credentials are refused.
+
+## Incident: stop first
+
+```bash
+uv run gefi-model ops halt --state ~/gefi-model/state
+```
+
+This needs no key and no register. It halts the authority ledger, which refuses every later request, and closes all open
+runs. A supervisor that polls the ledger stops its guest. The command itself ends no process, so check that none is left.
+
+Then find out why before you resume. Copy the state folder for the investigation. Do not repair a database by hand: a
+changed row breaks the chain.
+
+If only the workers are the problem, `Operations.sweep()` closes silent runs. A late result from them is refused.
+`Operations.shutdown()` takes no new work, waits for open runs, and halts last.
+
+## Withdraw something
+
+Use this when rights end, a source proves wrong, or a grant must stop.
+
+```bash
+uv run gefi-model ops withdraw research source doc-17 --actor operator-1 --reason rights_ended \
+  --state ~/gefi-model/state --trust ~/gefi-model-trust --trust-head HEAD
+```
+
+The register is written first and the store second. After a crash in between, the next start finishes the job. Note the
+new head at once.
+
+Withdraw through this command or `Operations.withdraw`, never only in the store. A withdrawal that bypassed the register
+makes the state `stopped`, because no restore would know of it.
+
+Old backups still contain the withdrawn text. When the text itself must go, withdraw each older backup by its manifest
+digest (`withdraw backup generation DIGEST`) and delete its folder. Deleting is a manual step.
+
+## Back up
+
+```bash
+uv run gefi-model ops backup ~/gefi-model-backups/2026-12-24 --by operator-1 --build COMMIT \
+  --state ~/gefi-model/state --trust ~/gefi-model-trust --trust-head HEAD
+```
+
+All files are locked together, so the copies belong to one moment. Note `manifest_digest`: it is the only proof later
+that the backup is yours. Events after the last backup are lost with the disk. How often to back up is an owner decision.
+
+Copy the trust folder separately after every change.
+
+## Restore
+
+Someone other than the author of the backup should do this.
+
+1. Get the manifest digest and the newest register head from the note, not from the disk that failed.
+2. Choose a target that does not exist. Restore never overwrites.
+3. Run:
+
+```bash
+uv run gefi-model ops restore ~/gefi-model-backups/2026-12-24 ~/gefi-model/state-2 --by operator-2 \
+  --manifest DIGEST --trust ~/gefi-model-trust --trust-head HEAD
+```
+
+It checks identity, bytes, database integrity and audit chains, halts the copy, moves its epoch past every noted one,
+and replays all withdrawals. Then it asks each store whether it still serves a withdrawn item. Only then does the folder
+appear. After a refusal, a crash or a kill there is no target folder, and you can run it again.
+
+| Refusal | What to do |
+|---|---|
+| `backup_corrupt`, `backup_identity_mismatch` | Use an older backup. Keep the bad one as evidence |
+| `head_missing` | The register is incomplete. Find a newer copy of it. **Do not** use an older head to get past this |
+| `backup_withdrawn` | Use another backup |
+| `restore_blocked` with `store_without_adapter` | No adapter can question that knowledge store. Leave it out with `--omit NAME` and rebuild it from its sources |
+| `target_not_empty` | Choose another target |
+
+If the register is lost for good, nobody can say what was withdrawn. Start with empty knowledge stores, admit every source
+again, and issue new grants.
+
+4. Compare the receipt with your note: age of the backup, number of replayed withdrawals, epoch.
+5. Run `ops status` with the new state folder. Only `halt`, and parts not yet configured, may be open.
+6. An operator signs the release and calls `Operations.resume`. The command line cannot do this, because it holds no key.
+   Resuming moves the epoch, so all earlier grants, approvals and tickets stay dead. Issue new ones.
+
+A checkpoint is used only for the same inputs and only if the register has not grown since.
+
+## Refresh the product source
+
+1. Halt. Fetch `GenerativeFinance/gefi` into its read-only clone and choose a full commit.
+2. Rebuild indexes for that commit. Do not edit an old index.
+3. Issue new grants for it. Grants name one commit and never move to another.
+
+## Hand over to a reviewer
+
+Give the reviewer the exact commits, the commands, expected and observed results, and receipt digests. Say what is mock and
+what was not run. The author of a change does not review it.
+
+## Roll back
+
+- Code: check out the earlier commit and run `ops status`. A state file with another schema is refused with
+  `state_schema_changed`. Restore a backup made by that code.
+- Limits: sign new ones. Knowledge: withdrawals are never rolled back. Admit the item again as a new one.
+
+## Known gaps
+
+- `Operations.start_run` is not called by the controller yet, so caps bind only programs that use this package.
+- No adapter for a knowledge store is part of this repository's main line. The command line therefore registers knowledge
+  withdrawals but cannot apply them, and restores such stores only with `--omit`.
+- If a restored store never knew an item, someone can import it again. It is then served until the next health check or
+  start, which finds it and withdraws it. Knowledge stores should ask the register before they admit a source.
+- The register and the note protect against loss and mistakes. They do not protect against someone who can change the state,
+  the register and the note together.
+- Names given with `--by` and `--actor` are claims.
+- Times from the drill come from one machine and one small synthetic state. They promise nothing.
+
+## Decisions for a person
+
+Values of the limits and who signs them, cost rates, how often to back up and how long to keep backups, where the note lies,
+who the second operator is, and any repository beyond the two.
+
+## Acceptance of issue #24
+
+| Criterion | State | Evidence |
+|---|---|---|
+| One accepted task counts once through retries. No accepted work gives no unit cost. Unpriced cost is missing | Met on synthetic events | `tests/isolation/test_ops.py`, first section |
+| A second operator restores a known generation, and nothing revoked returns | **Open.** The procedure passes in the drill, but no second person has run it | `gefi-model ops drill` |
+| Unapproved repository names are denied | Met. The scope is part of the contract | `test_only_the_two_approved_repositories_are_in_scope` |
+| Corrupted backup, interrupted migration, missing audit segment, expired approval, lost runtime | Covered | `tests/isolation/test_ops.py` |
+| Recovery time and data loss measured | Measured by the drill, synthetic state only | `measured` in its output |
+| Energy, machine time and hosted cost of real work | Not measured. No runtime reports them yet | |
+| Independent review | Not done | |
+
+One further check was made by hand and is not in this repository. The restore was run against the research store of
+[PR 31](https://github.com/GenerativeFinance/model/pull/31) at `2d75876`, with a trial adapter and synthetic claims. The
+raw backup served a claim whose source was withdrawn later, and the restored store did not.
