@@ -50,8 +50,11 @@ The issues stay open. They also ask for an independent reviewer, and none has lo
 
 ## Adversarial review
 
-An agent of this session, which had not written the code, tried to break it. It reported 14 defects and three minor ones,
-all of which are fixed. `tests/C/review.test.ts` covers them. The serious ones were:
+An agent of this session, which had not written the code, tried to break it. It reported 14 groups of defects and
+three minor ones. All are fixed except one point, which was kept on purpose: a Pages project still shows its custom hostnames
+when their zone was not granted. `tests/C/review.test.ts` covers the serious ones and most of the others. Fixed without a test
+of their own: class exports by name, wildcard routes as hostnames, and matching by service in `compareIntent`. The serious
+ones were:
 
 - one malformed record made a resource look deleted;
 - a renamed environment made the whole estate look deleted;
