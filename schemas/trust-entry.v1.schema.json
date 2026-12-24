@@ -1,0 +1,148 @@
+{
+  "$defs": {
+    "EpochSeen": {
+      "additionalProperties": false,
+      "description": "A policy epoch that was in use. A restore must go past it, or used approvals would work again.",
+      "properties": {
+        "epoch": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Epoch",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "epoch_seen",
+          "default": "epoch_seen",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "epoch"
+      ],
+      "title": "EpochSeen",
+      "type": "object"
+    },
+    "Withdrawn": {
+      "additionalProperties": false,
+      "description": "What may never be used again, by identity only.",
+      "properties": {
+        "identity": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Identity",
+          "type": "string"
+        },
+        "kind": {
+          "const": "withdrawn",
+          "default": "withdrawn",
+          "title": "Kind",
+          "type": "string"
+        },
+        "node": {
+          "description": "What it is there: grant, source, claim, lesson and so on.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Node",
+          "type": "string"
+        },
+        "system": {
+          "description": "The store that holds it. A closed list: a misspelt name could never be checked or taken back.",
+          "enum": [
+            "authority",
+            "backup",
+            "research",
+            "repository",
+            "task_memory",
+            "experience",
+            "routes"
+          ],
+          "title": "System",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "system",
+        "node",
+        "identity"
+      ],
+      "title": "Withdrawn",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:trust-entry:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One entry of the trust register, which lies outside every backup and only ever grows.",
+  "properties": {
+    "actor": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Actor",
+      "type": "string"
+    },
+    "at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "At",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.trust-entry.v1",
+      "default": "gefi.model.trust-entry.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "item": {
+      "discriminator": {
+        "mapping": {
+          "epoch_seen": "#/$defs/EpochSeen",
+          "withdrawn": "#/$defs/Withdrawn"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Withdrawn"
+        },
+        {
+          "$ref": "#/$defs/EpochSeen"
+        }
+      ],
+      "title": "Item"
+    },
+    "previous": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Previous"
+    },
+    "reason": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Reason",
+      "type": "string"
+    },
+    "seq": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Seq",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "contract",
+    "seq",
+    "previous",
+    "at",
+    "item",
+    "actor",
+    "reason"
+  ],
+  "title": "TrustEntry",
+  "type": "object"
+}

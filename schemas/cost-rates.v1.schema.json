@@ -1,0 +1,76 @@
+{
+  "$id": "urn:gefi:model:cost-rates:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Prices for a scorecard. A null rate leaves that cost missing. Nothing is estimated in its place.",
+  "properties": {
+    "contract": {
+      "const": "gefi.model.cost-rates.v1",
+      "default": "gefi.model.cost-rates.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "currency": {
+      "const": "USD",
+      "default": "USD",
+      "title": "Currency",
+      "type": "string"
+    },
+    "energy_microusd_per_kwh": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Energy Microusd Per Kwh"
+    },
+    "machine_microusd_per_hour": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Purchase price spread over the planned hours of use.",
+      "title": "Machine Microusd Per Hour"
+    },
+    "reviewer_microusd_per_hour": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reviewer Microusd Per Hour"
+    },
+    "source": {
+      "description": "Who set the rates and when, as a reference.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Source",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "currency",
+    "energy_microusd_per_kwh",
+    "machine_microusd_per_hour",
+    "reviewer_microusd_per_hour",
+    "source"
+  ],
+  "title": "CostRates",
+  "type": "object"
+}

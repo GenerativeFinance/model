@@ -1,4 +1,4 @@
-"""Session 4: published authority and protocol review contracts."""
+"""Session 4: published authority, review and operations contracts and commands."""
 
 import argparse
 import sys
@@ -6,6 +6,18 @@ from collections.abc import Callable
 from pathlib import Path
 
 from gefi_model.config import Settings
+from gefi_model.ops.cli import configure as configure_ops
+from gefi_model.ops.cli import run as run_ops
+from gefi_model.ops.contracts import (
+    BackupManifest,
+    CostRates,
+    HealthReport,
+    OpsEvent,
+    OpsLimits,
+    RestoreReceipt,
+    Scorecard,
+    TrustEntry,
+)
 from gefi_model.plugins import Command, Plugin
 from gefi_model.policy.grants import Approval, Grant
 from gefi_model.profiles.operations.release import ReleaseEvidence, ReleaseReview, review_release
@@ -59,10 +71,19 @@ PLUGIN = Plugin(
         JobReview,
         ReleaseEvidence,
         ReleaseReview,
+        OpsEvent,
+        OpsLimits,
+        CostRates,
+        Scorecard,
+        TrustEntry,
+        BackupManifest,
+        RestoreReceipt,
+        HealthReport,
     ),
     commands=(
         Command("protocol-review", "Review one recorded protocol exchange.", _configure, _review),
         Command("job-review", "Replay one recorded job trace.", _file(JobTrace.CONTRACT), _job),
         Command("release-review", "Review recorded release evidence.", _file(ReleaseEvidence.CONTRACT), _release),
+        Command("ops", "Operate local state: health, halt, cost, withdrawal, backup, restore.", configure_ops, run_ops),
     ),
 )
