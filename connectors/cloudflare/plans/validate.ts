@@ -30,7 +30,7 @@ export interface Validation {
   readonly valid: boolean;
   readonly blockers: readonly Blocker[];
   readonly currentDigest: string;
-  readonly blastRadius: number;
+  readonly blastRadius: readonly string[];
   readonly checks: number;
 }
 
@@ -74,6 +74,6 @@ export function validatePlan(plan: ChangePlan, inventory: Inventory, policy: Hos
   const ordered = [...unique.entries()].sort(([a], [b]) => byCodePoint(a, b)).map(([, item]) => item);
   return {
     planDigest: plan.planDigest, valid: ordered.length === 0, blockers: ordered,
-    currentDigest: digest(current), blastRadius: plan.affected.length, checks: preflights.length,
+    currentDigest: digest(current), blastRadius: plan.affected, checks: preflights.length,
   };
 }

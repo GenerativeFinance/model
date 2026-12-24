@@ -24,6 +24,7 @@ test("work goes on only with a fresh report in which every check is ok", () => {
   assert.equal(edit((status) => (status.health.mode = "stopped")), "ops_not_ready");
   assert.equal(edit((status) => status.health.checks.shift()), "ops_status_unreadable");
   assert.equal(edit((status) => (status.health.contract = "v2")), "ops_status_unreadable");
+  assert.equal(edit((status) => (status.health.checks = null)), "ops_status_unreadable");
   assert.equal(edit((status) => (status.health.at = "now")), "ops_status_unreadable");
   assert.equal(edit((status) => delete status.note_elsewhere), "ops_status_unreadable");
   assert.equal(edit(() => undefined, "2026-01-01T00:02:00Z"), "ops_status_stale");
@@ -43,6 +44,8 @@ test("the daily amount is shared by all jobs, reserved once per job, and never g
   assert.equal(budget.reserve(b, 0, NOW), null);
   assert.equal(budget.reserve(b, 2500, "2026-01-02T00:00:00Z"), null);
   assert.equal(budget.reserve(b, 1, "2026-01-03T00:00:00Z"), "limits_expired");
+  assert.equal(budget.reserve(b, 1, "2025-12-31T23:59:59Z"), "limits_expired");
+  assert.equal(new DailyBudget({ ...limits, hosted_approval: null }, journal).reserve(b, 0, NOW), null);
   assert.equal(new DailyBudget({ ...limits, hosted_approval: null }, journal).reserve(b, 1, NOW), "hosted_use_not_approved");
   refuses("invalid", () => new DailyBudget({ ...limits, hosted_microusd_per_day: "2500" }, journal));
 });

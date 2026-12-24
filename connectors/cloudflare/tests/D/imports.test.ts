@@ -52,6 +52,28 @@ test("Terraform plans that hide or exceed something are refused", () => {
   refuses("secret_in_input", tf((_plan, first) => (first.change.after.content = "bearer abcdefghijklmnop")));
 });
 
+test("a tool cannot change by update what only a new resource can have", () => {
+  const database = (after: object, scopeOf = scope): unknown => importTerraform(altered(terraform, (plan) => {
+    plan.resource_changes = [{ ...plan.resource_changes[1], type: "cloudflare_d1_database", change: { actions: ["update"], before: { name: "db-a", jurisdiction: "eu" }, after: { name: "db-a", jurisdiction: "eu", ...after } } }];
+  }), scopeOf);
+  assert.equal((database({}) as any).changes[0].action, "update");
+  refuses("hidden_replacement", () => database({ jurisdiction: "us" }));
+  refuses("hidden_replacement", () => database({ name: "db-b" }));
+});
+
+test("the remaining Terraform forms are skipped or refused", () => {
+  refuses("hidden_replacement", tf((_plan, first) => (first.change.actions = ["create", "delete"])));
+  refuses("import_not_sanitized", tf((_plan, first) => (first.change.before_sensitive = true)));
+  refuses("import_incomplete", tf((plan) => (plan.errored = true)));
+  refuses("unsupported_action", tf((_plan, first) => (first.change.importing = { id: "x" })));
+  refuses("unsupported_action", tf((_plan, first) => (first.deposed = "x")));
+  refuses("import_invalid", tf((plan) => delete plan.resource_changes));
+  for (const bad of [null, [], "x"]) refuses("import_invalid", () => importTerraform(bad, scope));
+  refuses("duplicate_target", () => importTerraform(terraform, { ...scope, refs: { ...scope.refs, "cloudflare_workers_kv_namespace.cache": "ref-dns" } }));
+  assert.equal(tf((_plan, first) => (first.change.actions = ["read"]))().changes.length, 1);
+  assert.equal(tf((_plan, first) => (first.mode = "data"))().changes.length, 1);
+});
+
 test("Pulumi previews that hide or exceed something are refused", () => {
   refuses("hidden_replacement", pu((step) => (step.op = "create-replacement")));
   refuses("hidden_replacement", pu((step) => (step.replaceReasons = ["name"])));
@@ -60,6 +82,11 @@ test("Pulumi previews that hide or exceed something are refused", () => {
   refuses("import_not_sanitized", pu((_step, preview) => (preview.config = {})));
   refuses("import_value_unknown", pu((step) => (step.newState.inputs.content = "04da6b54-80e4-46f7-96ec-b56ff0331ba9")));
   refuses("unsupported_action", pu((step) => (step.op = "import")));
+  refuses("import_type_unsupported", pu((step) => (step.newState.type = "cloudflare:index/apiToken:ApiToken")));
+  refuses("import_invalid", pu((_step, preview) => (preview.steps = {})));
+  for (const op of ["read", "refresh"]) assert.equal(pu((step) => (step.op = op))().changes.length, 0);
+  assert.equal(pu((step) => (step.newState.type = "pulumi:providers:cloudflare"))().changes.length, 0);
+  assert.equal(pu((step) => Object.assign(step, { op: "create", oldState: null }))().changes[0]!.toolBefore, null);
 });
 
 const CONFIG = `{

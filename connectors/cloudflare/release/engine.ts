@@ -127,7 +127,7 @@ class Job {
         if (stopped !== null) return this.end("halted", stopped);
         const result = validatePlan(this.plan, provider, policy, clock(), preflights);
         if (!result.valid) return this.end("failed", "validation_failed", { blockers: result.blockers.map((item) => ({ ...item })) });
-        this.move("validated", "no_blockers", null, { current: result.currentDigest, blastRadius: result.blastRadius });
+        this.move("validated", "no_blockers", null, { current: result.currentDigest, blastRadius: result.blastRadius.length });
         return null;
       }
       case "validated":
