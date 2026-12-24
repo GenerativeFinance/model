@@ -67,12 +67,13 @@ export class ResourceGraph {
       .filter((node): node is ResourceNode => node !== undefined);
   }
 
-  /** Breadth-first walk. Each node is visited once, so cycles end, and equal inputs give equal order. */
-  traverse(start: Ref, options: TraverseOptions): Traversal {
+  /** Breadth-first walk. Each node is visited once, from the nearest start, so cycles end, and equal inputs give equal order. */
+  traverse(start: Ref | readonly Ref[], options: TraverseOptions): Traversal {
     const { direction, follow, visible, maxDepth = Number.POSITIVE_INFINITY, maxNodes = Number.POSITIVE_INFINITY } = options;
-    const parent = new Map<Ref, ResourceEdge | null>([[start, null]]);
+    const starts = typeof start === "string" ? [start] : start;
+    const parent = new Map<Ref, ResourceEdge | null>(starts.map((ref) => [ref, null]));
     const visits: { node: ResourceNode; depth: number }[] = [];
-    let frontier: Ref[] = [start];
+    let frontier: Ref[] = [...starts];
     let truncated = false;
     let withheld = false;
     for (let depth = 1; frontier.length > 0; depth += 1) {
@@ -119,7 +120,7 @@ export class ResourceGraph {
   }
 
   /** What would feel a change to `ref`: nodes that depend on it, directly or not. */
-  dependents(ref: Ref, options: Partial<TraverseOptions> = {}): Traversal {
+  dependents(ref: Ref | readonly Ref[], options: Partial<TraverseOptions> = {}): Traversal {
     return this.traverse(ref, { direction: "in", follow: isDependency, ...options });
   }
 

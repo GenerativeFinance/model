@@ -40,7 +40,8 @@ export async function describeSchema(scan: Scan, place: Place, database: Ref, id
   if (pending !== null) attrs["migrations_pending"] = pending;
   if (status === "unknown") scan.gap("ledger_missing", "d1_database", place, null, database);
 
-  if (!scan.gateOpen("d1.schema", id)) scan.gap("approval_required", "d1_database", place, "d1.schema", database);
+  let checked = baseline?.schemaDigest === undefined;
+  if (!scan.gateOpen("d1.schema", place, id)) scan.gap("approval_required", "d1_database", place, "d1.schema", database);
   else {
     const result = await scan.single("d1.schema", place, {
       path: { database_id: id },
@@ -55,9 +56,12 @@ export async function describeSchema(scan: Scan, place: Place, database: Ref, id
       const digest = digestOf(objects);
       attrs["schema_digest"] = digest;
       attrs["schema_objects"] = objects.map(([type, name]) => `${type}:${name}`);
+      checked = true;
       if (baseline?.schemaDigest !== undefined && baseline.schemaDigest !== digest) attrs["migration_status"] = "diverged";
     }
   }
+  // The ledger may be in order while the schema is not. With a reviewed schema that was not compared, that stays open.
+  if (!checked && attrs["migration_status"] !== "diverged") attrs["migration_status"] = "unknown";
   scan.builder.extend(database, { attrs });
 }
 

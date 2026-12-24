@@ -178,7 +178,7 @@ function implementation(input: ReconcileInput, item: Declaration, label: Label, 
       add("implementation_missing", "gap", [label(item), `class ${className}`], [binding.at]);
     }
   }
-  const [consumer] = item.consumers;
+  const consumer = item.consumers.find((entry) => entry.attrs["type"] === "worker");
   if (consumer !== undefined && !source.some(({ text }) => /\bqueue\s*[(:]/u.test(text))) add("implementation_missing", "gap", [label(item), "queue handler"], [consumer.at]);
   if (item.crons.length > 0 && !source.some(({ text }) => /\bscheduled\b/u.test(text))) add("implementation_missing", "gap", [label(item), "scheduled handler"], [item.at]);
 }
@@ -235,12 +235,14 @@ function deployments(input: ReconcileInput, declarations: readonly Declaration[]
 
 function hostnames(input: ReconcileInput, declarations: readonly Declaration[], label: Label, add: Add): void {
   const zones = new Set(declarations.flatMap((item) => item.routes.flatMap((route) => route.zone ?? [])));
-  const served = new Set([...input.domains.map((item) => item.hostname), ...declarations.flatMap((item) => item.routes.map((route) => route.pattern.split("/")[0] as string))]);
+  const served = [...input.domains.map((item) => item.hostname), ...declarations.flatMap((item) => item.routes.map((route) => route.pattern.replace(/^https?:\/\//u, "").split("/")[0] as string))];
+  // A route may begin with `*`, which stands for any beginning of the hostname.
+  const isServed = (host: string): boolean => served.some((pattern) => (pattern.startsWith("*") ? host.endsWith(pattern.slice(1)) : host === pattern));
   const missing = new Map<string, { evidence: Evidence[]; uses: string[] }>();
   for (const item of declarations) {
     for (const [name, { value, at }] of item.vars) {
       const host = value !== null && /^https:\/\//u.test(value) && URL.canParse(value) ? new URL(value).hostname : null;
-      if (host === null || served.has(host) || ![...zones].some((zone) => host === zone || host.endsWith(`.${zone}`))) continue;
+      if (host === null || isServed(host) || ![...zones].some((zone) => host === zone || host.endsWith(`.${zone}`))) continue;
       const entry = missing.get(host) ?? { evidence: [], uses: [] };
       entry.evidence.push(at);
       entry.uses.push(`${label(item)} ${name}`);
@@ -301,8 +303,8 @@ function declaredTypes(input: ReconcileInput): ReadonlyMap<string, string> {
   const roots = [...input.typeRoots, ...input.declarations.flatMap((item) => item.source.sourceRoot ?? [])];
   for (const { text } of sourceOf(input.files, roots)) {
     // Some code spells the Workers AI binding out by its one method instead of importing `Ai`.
-    for (const match of text.matchAll(/^\s*([A-Z][A-Z0-9_]*)\??:\s*\{\s*run:/gmu)) types.set(match[1] as string, "Ai");
-    for (const match of text.matchAll(/^\s*(?:readonly\s+)?([A-Z][A-Z0-9_]*)\??:\s*([A-Za-z]+)/gmu)) {
+    for (const match of text.matchAll(/^[ \t]*([A-Z][A-Z0-9_]*)\??:\s*\{\s*run:/gmu)) types.set(match[1] as string, "Ai");
+    for (const match of text.matchAll(/^[ \t]*(?:readonly\s+)?([A-Z][A-Z0-9_]*)\??:\s*([A-Za-z]+)/gmu)) {
       const [, name = "", type = ""] = match;
       if (!types.has(name) || BINDING_TYPES.test(type)) types.set(name, type);
     }
@@ -311,7 +313,10 @@ function declaredTypes(input: ReconcileInput): ReadonlyMap<string, string> {
 }
 
 function exportsClass(text: string, name: string): boolean {
-  return new RegExp(`export\\s+(?:default\\s+)?class\\s+${name.replace(/[^\w]/gu, "")}\\b`, "u").test(text);
+  const word = name.replace(/[^\w]/gu, "");
+  if (new RegExp(`export\\s+(?:default\\s+)?(?:abstract\\s+)?class\\s+${word}\\b`, "u").test(text)) return true;
+  // `export { Room }`, `export { Impl as Room }` and the same with `from`.
+  return [...text.matchAll(/\bexport\s*\{([^}]*)\}/gu)].some((match) => (match[1] as string).split(",").some((item) => item.trim().split(/\s+as\s+/u).at(-1) === word));
 }
 
 function normalizePath(path: string): string {

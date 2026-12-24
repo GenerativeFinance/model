@@ -3,7 +3,8 @@
  * transport and contracts (#59, #61), Session B owns policy and audit (#63, #64), Session F the simulator (#81).
  * Conforming objects can be passed in without importing this file.
  */
-import { canonicalJson, sha256 } from "./canonical.ts";
+import { createHmac } from "node:crypto";
+import { canonicalJson } from "./canonical.ts";
 import type { OperationId } from "./operations.ts";
 import type { ResourceKind, Ref } from "./types.ts";
 
@@ -67,10 +68,16 @@ export interface RestrictedArtifacts {
   put(digest: string, bytes: Uint8Array): void | Promise<void>;
 }
 
-/** Keep the exact bytes behind a digest, so an authorized reviewer can replay a difference that only shows as one. */
-export async function keep(value: unknown, artifacts: RestrictedArtifacts | undefined): Promise<string> {
+export interface Keeping {
+  /** Without a secret key, anyone could confirm a guessed email address or path from the digest. */
+  readonly contentKey: Uint8Array;
+  readonly artifacts?: RestrictedArtifacts;
+}
+
+/** Keep the exact bytes behind a keyed digest, so an authorized reviewer can replay a difference that only shows as one. */
+export async function keep(value: unknown, { contentKey, artifacts }: Keeping): Promise<string> {
   const text = canonicalJson(value);
-  const digest = sha256(text);
+  const digest = createHmac("sha256", contentKey).update(text).digest("hex");
   if (artifacts !== undefined) await artifacts.put(digest, Buffer.from(text, "utf8"));
   return digest;
 }

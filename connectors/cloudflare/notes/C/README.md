@@ -24,6 +24,8 @@ repository files ─> readers ─> snapshot (intended) ─> reconcile rules     
 - **Ref**: `ref_` and 40 hex digits, derived from project, environment, account, zone, kind and provider id. It reveals none
   of them and grants nothing.
 - **Coverage cell**: one enumeration and its state. Absence means something only if the cell is `complete` under the same filter.
+- **Drift**: `added` and `removed` are proven by a complete read of the other snapshot. Otherwise a resource is `discovered` or
+  `unknown`. A renamed environment is `scope_changed`.
 - **Gap**: a typed reason why something is unknown, for example `denied`, `not_entitled`, `approval_required`, `link_missing`.
 
 ## Use
@@ -47,6 +49,14 @@ compareSnapshots(yesterday, today);
 Each impact answer is `complete` or `partial`. `partial` means that the items are true but others may exist, and
 `missingEvidence` says why.
 
+Digests of DNS content and of Access, Gateway and WAF rules are keyed with `contentKey`, so a guessed address cannot be
+confirmed. Keep the key secret and stable: with a new key, every digest changes and shows as drift.
+
+Approvals name a bucket or Worker. When the scope has several accounts they must say `account alias/name`.
+
+A Pages project lists its custom hostnames even if their zone was not granted, because the names belong to the assigned
+project. A Workers domain in such a zone is left out.
+
 ## What it will not do
 
 | Not done | Instead |
@@ -65,6 +75,7 @@ Each impact answer is `complete` or `partial`. `partial` means that the items ar
 | Cell `denied` or `failed` | The read did not finish. Older resources become `unknown`, never `removed` | Repeat the scan. If it stays, ask the owner of the credential |
 | `count_mismatch`, `cursor_loop`, `page_limit` | Paging was not trustworthy | Repeat. Raise `maxPages` only if the estate has really grown |
 | `ownership_mismatch` | A zone belongs to another account, or an object lies outside its prefix | Stop and check the grant |
+| `malformed` | A record was unusable or a field had the wrong type. Its values are not compared | Report the provider's answer. The API may have changed |
 | `conflict` | One id arrived twice with different content | Repeat. If it stays, report the provider's answer |
 | `snapshot_stale` | The oldest read is older than the limit | Scan again. Do not raise the limit |
 | `InventoryError("denied")` | Revoked scope or foreign handle. Both look the same on purpose | Check the assignment |

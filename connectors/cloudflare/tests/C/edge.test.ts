@@ -68,7 +68,8 @@ test("Access and Gateway show structure, not people or destinations", async () =
   // The exact definition is kept for an authorized replay, under the digest the snapshot shows.
   const bytes = artifacts.get(policy.attrs["rule_digest"] as string);
   assert.ok(bytes !== undefined && Buffer.from(bytes).includes(CANARY));
-  for (const [digest, value] of artifacts) assert.equal(sha256(value), digest);
+  // The digest is keyed, so nobody can confirm a guessed address with a plain hash of it.
+  for (const [digest, value] of artifacts) assert.notEqual(sha256(value), digest);
   assert.ok(snapshot.edges.some((edge) => edge.kind === "protected_by" && edge.from === find(snapshot, "domain", "app.demo.example").ref));
 });
 

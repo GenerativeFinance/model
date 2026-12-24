@@ -124,7 +124,7 @@ export function buildIntent(input: IntentInput): Snapshot {
       const queue = target({ kind: "queue", id: consumer.queue, label: consumer.queue }, consumer.at);
       const ref = declare("queue_consumer", account, path, `${item.name}/${consumer.queue}`, `${item.name} consumes ${consumer.queue}`, { ...consumer.attrs, dead_letter: consumer.deadLetter !== null }, consumer.at);
       builder.addEdge(ref, "consumes", queue, proof(consumer.at));
-      builder.addEdge(ref, "handled_by", unit, proof(consumer.at));
+      if (consumer.attrs["type"] === "worker") builder.addEdge(ref, "handled_by", unit, proof(consumer.at));
       builder.addEdge(ref, "configured_by", config, proof(consumer.at));
       if (consumer.deadLetter !== null) builder.addEdge(ref, "dead_letters_to", target({ kind: "queue", id: consumer.deadLetter, label: consumer.deadLetter }, consumer.at), proof(consumer.at));
     }
@@ -174,7 +174,7 @@ export function buildIntent(input: IntentInput): Snapshot {
     createdAt: input.createdAt,
     scopeDigest: digestOf(["repository", input.project, accounts]),
     policyRevision: "repository",
-    accounts: accounts.map((alias) => ({ alias, zones: [] })),
+    accounts: accounts.map((alias) => ({ alias, env: null, zones: [], zoneEnvs: [] })),
     nodes: graph.nodes,
     edges: graph.edges,
     unresolved: graph.unresolved,

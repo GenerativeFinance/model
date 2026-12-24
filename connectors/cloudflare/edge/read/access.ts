@@ -1,5 +1,5 @@
 import { compareText } from "../../inventory/canonical.ts";
-import { keep, type RestrictedArtifacts } from "../../inventory/ports.ts";
+import { keep, type Keeping } from "../../inventory/ports.ts";
 import type { Place, Scan } from "../../inventory/scan.ts";
 import { bool, isRecord, list, num, oneOf, str } from "../../inventory/text.ts";
 import type { Ref } from "../../inventory/types.ts";
@@ -15,7 +15,7 @@ const SELECTORS = [
   "service_token",
 ] as const;
 
-export async function readAccess(scan: Scan, place: Place, account: Ref, artifacts?: RestrictedArtifacts): Promise<void> {
+export async function readAccess(scan: Scan, place: Place, account: Ref, keeping: Keeping): Promise<void> {
   const policies = await scan.enumerate({ operation: "access.policies", place, idOf: (item) => str(item, "id") });
   for (const item of policies.items) {
     scan.add(place, "access.policies", policies.cell, {
@@ -27,37 +27,52 @@ export async function readAccess(scan: Scan, place: Place, account: Ref, artifac
         policy_type: "access_policy",
         decision: oneOf(str(item, "decision"), DECISIONS),
         selectors: selectorsOf(item),
-        rule_digest: await keep([list(item, "include"), list(item, "exclude"), list(item, "require")], artifacts),
+        rule_digest: await keep([list(item, "include"), list(item, "exclude"), list(item, "require")], keeping),
         session_duration: str(item, "session_duration"),
       },
-    });
+    }, item);
   }
   const apps = await scan.enumerate({ operation: "access.apps", place, idOf: (item) => str(item, "id") });
   for (const item of apps.items) {
     const type = oneOf(str(item, "type"), APP_TYPES);
-    const attached = list(item, "policies").map((policy) => (isRecord(policy) ? str(policy, "id") : typeof policy === "string" ? policy : null));
+    const attached = list(item, "policies").map((policy) => (isRecord(policy) ? { id: str(policy, "id"), reusable: bool(policy, "reusable") === true } : { id: typeof policy === "string" ? policy : null, reusable: false }));
     const app = scan.add(place, "access.apps", apps.cell, {
       kind: "security_policy",
       id: str(item, "id") as string,
       label: `${type ?? "unknown"} access app`,
       attrs: { policy_type: "access_app", app_type: type, session_duration: str(item, "session_duration"), policies: attached.length },
-    });
+    }, item);
     scan.link(account, "protected_by", app, "access.apps");
-    for (const [index, id] of attached.entries()) {
+    for (const [index, { id, reusable }] of attached.entries()) {
+      // The account list holds reusable policies only. One that belongs to this app alone is not missing from it.
       if (id === null) scan.gap("malformed", "security_policy", place, "access.apps", app);
-      else scan.refer(app, "executes", place, { kind: "security_policy", by: "id", value: id }, "access.apps", { precedence: index + 1 });
+      else scan.refer(app, "executes", place, { kind: "security_policy", by: "id", value: id }, "access.apps", { precedence: index + 1 }, reusable ? undefined : "unknown");
     }
-    // Which host an app guards is known only from an exact host match. A path or a wildcard is left open.
-    const domain = str(item, "domain");
-    if (domain !== null) protectHosts(scan, place, app, domain);
+    protectHosts(scan, place, app, hostsOf(item));
   }
 }
 
-function protectHosts(scan: Scan, place: Place, app: Ref, domain: string): void {
-  const exact = !domain.includes("/") && !domain.includes("*");
-  const hosts = exact ? scan.builder.named(place.account.alias, "domain", domain) : [];
-  if (hosts.length === 0) scan.gap("link_missing", "domain", place, "access.apps", app);
-  for (const host of hosts) scan.builder.addEdge(host, "protected_by", app, scan.derived("access_exact_host"));
+/** Every place an app says it guards. `destinations` is the newer form of the two older fields. */
+function hostsOf(item: Record<string, unknown>): ReadonlySet<string> {
+  const destinations = list(item, "destinations").map((entry) => (isRecord(entry) ? (str(entry, "uri") ?? "/") : "/"));
+  return new Set([str(item, "domain"), ...list(item, "self_hosted_domains"), ...destinations].flatMap((host) => (host === null ? [] : typeof host === "string" ? host : "/")));
+}
+
+/** Which host an app guards is known only from an exact host match. A path, a wildcard or a private target is left open. */
+function protectHosts(scan: Scan, place: Place, app: Ref, domains: ReadonlySet<string>): void {
+  let open = false;
+  for (const domain of domains) {
+    const exact = !domain.includes("/") && !domain.includes("*");
+    const hosts = exact ? servedHosts(scan, place.account.alias, domain) : [];
+    if (hosts.length === 0) open = true;
+    for (const host of hosts) scan.builder.addEdge(host, "protected_by", app, scan.derived("access_exact_host"));
+  }
+  if (open) scan.gap("link_missing", "domain", place, "access.apps", app);
+}
+
+/** Hostnames that something serves. A registration of the same name is ownership, not traffic. */
+export function servedHosts(scan: Scan, account: string, name: string): readonly Ref[] {
+  return scan.builder.named(account, "domain", name).filter((host) => scan.builder.node(host)?.attrs["source"] !== "registrar");
 }
 
 function selectorsOf(policy: Record<string, unknown>): readonly string[] {
@@ -76,7 +91,7 @@ const GATEWAY_ACTIONS = [
   "safesearch", "scan", "ytrestricted",
 ] as const;
 
-export async function readGateway(scan: Scan, place: Place, account: Ref, artifacts?: RestrictedArtifacts): Promise<void> {
+export async function readGateway(scan: Scan, place: Place, account: Ref, keeping: Keeping): Promise<void> {
   const rules = await scan.enumerate({ operation: "gateway.rules", place, idOf: (item) => str(item, "id") });
   for (const item of rules.items) {
     // Traffic, identity and posture expressions name destinations and people. Their digest is enough to see a change.
@@ -89,15 +104,15 @@ export async function readGateway(scan: Scan, place: Place, account: Ref, artifa
         actions: [oneOf(str(item, "action"), GATEWAY_ACTIONS) ?? "unknown"],
         enabled: bool(item, "enabled"),
         precedence: num(item, "precedence"),
-        rule_digest: await keep([str(item, "traffic"), str(item, "identity"), str(item, "device_posture")], artifacts),
+        rule_digest: await keep([str(item, "traffic"), str(item, "identity"), str(item, "device_posture")], keeping),
       },
-    });
+    }, item);
     scan.link(account, "protected_by", rule, "gateway.rules");
   }
 }
 
 export async function readApiShield(scan: Scan, place: Place, zone: Ref): Promise<void> {
-  const configuration = await scan.single("api_shield.config", place, { subject: zone });
+  const configuration = await scan.single("api_shield.config", place, { subject: zone, cell: true });
   if (configuration !== null) {
     const characteristics = list(configuration, "auth_id_characteristics").filter(isRecord);
     const shield = scan.add(place, "api_shield.config", scan.targetedCell("api_shield.config", place), {
@@ -120,7 +135,7 @@ export async function readApiShield(scan: Scan, place: Place, zone: Ref): Promis
       id: str(item, "operation_id") as string,
       label: `${method ?? "unknown"} operation`,
       attrs: { policy_type: "api_operation", method, endpoint: templateOf(str(item, "endpoint")) },
-    });
+    }, item);
     scan.link(zone, "protected_by", operation, "api_shield.operations");
   }
 }

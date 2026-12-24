@@ -7,9 +7,14 @@ export interface Located {
 }
 
 const MAX_DEPTH = 64;
+/** Real files stay far below these. A line is kept for every value, so without limits a small file could cost much memory. */
+export const MAX_FILE_CHARS = 1024 * 1024;
+export const MAX_VALUES = 50_000;
+export const MAX_PATH_CHARS = 1024;
 
 /** Strict JSON plus comments and trailing commas. Duplicate keys are refused, because readers disagree on the winner. */
 export function parseJsonc(text: string): Located {
+  if (text.length > MAX_FILE_CHARS) throw new InventoryError("invalid", "file is too large");
   const lines = new Map<string, number>();
   let position = text.charCodeAt(0) === 0xfeff ? 1 : 0;
   let line = 1;
@@ -39,6 +44,7 @@ export function parseJsonc(text: string): Located {
   };
   const value = (path: string, depth: number): unknown => {
     if (depth > MAX_DEPTH) fail("nesting is too deep");
+    if (path.length > MAX_PATH_CHARS || lines.size >= MAX_VALUES) fail("file is too complex");
     skip();
     lines.set(path, line);
     const char = text[position];

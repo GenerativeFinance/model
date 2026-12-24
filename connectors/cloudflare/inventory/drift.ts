@@ -22,13 +22,17 @@ export interface EdgeChange {
   readonly from: Ref;
   readonly kind: EdgeKind;
   readonly to: Ref;
-  readonly change: "added" | "removed" | "changed" | "unknown";
+  /** `discovered` and `unknown`: seen in one snapshot only, while the read of the other was not complete. */
+  readonly change: "added" | "removed" | "changed" | "discovered" | "unknown";
 }
 
 export interface Drift {
   readonly base: string;
   readonly next: string;
+  /** Proven new: a complete enumeration in the base under the same filter did not include them. */
   readonly added: readonly NodeSummary[];
+  /** Seen now, but the base could not have shown them. They may have existed all along. */
+  readonly discovered: readonly (NodeSummary & { readonly reason: UnknownReason })[];
   readonly changed: readonly NodeChange[];
   /** Proven gone: a complete enumeration under the same filter did not include them. */
   readonly removed: readonly (NodeSummary & { readonly basis: RemovalBasis })[];
@@ -38,7 +42,7 @@ export interface Drift {
   /** Fields one of the two scans could not read. Their values are not compared, so they are not reported as changed. */
   readonly unverified: readonly (NodeSummary & { readonly fields: readonly string[] })[];
   readonly unchanged: number;
-  /** True only when nothing is unknown and every cell of the next scan is complete. */
+  /** True only when nothing is unknown or merely discovered and every cell of the next scan is complete. */
   readonly conclusive: boolean;
 }
 
@@ -50,26 +54,28 @@ export function compareSnapshots(base: Snapshot, next: Snapshot): Drift {
   if (base.integration !== next.integration) throw new InventoryError("conflict", "mock and live snapshots cannot be compared");
   const before = new Map(base.nodes.map((node) => [node.ref, node]));
   const after = new Map(next.nodes.map((node) => [node.ref, node]));
-  const cells = new Map(next.cells.map((cell) => [cell.id, cell]));
-  const baseCells = new Map(base.cells.map((cell) => [cell.id, cell]));
+  const goneFrom = judge(base, next);
+  const newSince = judge(next, base);
 
   const added: NodeSummary[] = [];
+  const discovered: (NodeSummary & { reason: UnknownReason })[] = [];
   const changed: NodeChange[] = [];
   const unverified: (NodeSummary & { fields: readonly string[] })[] = [];
   const unreadBefore = unreadFields(base);
   const unreadNow = unreadFields(next);
-  const gapsNow = subjectsWithGaps(next);
   let unchanged = 0;
   for (const node of next.nodes) {
     const old = before.get(node.ref);
     if (old === undefined) {
-      added.push(summary(node));
+      const verdict = newSince(node);
+      if (isRemoval(verdict)) added.push(summary(node));
+      else discovered.push({ ...summary(node), reason: verdict });
       continue;
     }
     const fields = old.revision === node.revision ? [] : changedFields(old, node);
     // A field that vanished along with a failed read was not removed; it was not read.
     const unread = fields.filter(
-      (item) => (item.after === null && unreadNow(node.ref, item.field)) || (item.before === null && unreadBefore(node.ref, item.field)),
+      (item) => (isBlank(item.after) && unreadNow(node.ref, item.field)) || (isBlank(item.before) && unreadBefore(node.ref, item.field)),
     );
     const real = fields.filter((item) => !unread.includes(item));
     if (unread.length > 0) unverified.push({ ...summary(node), fields: unread.map((item) => item.field) });
@@ -77,60 +83,22 @@ export function compareSnapshots(base: Snapshot, next: Snapshot): Drift {
     else if (unread.length === 0) unchanged += 1;
   }
 
-  const baseOwners = new Map<Ref, Ref[]>();
-  for (const edge of base.edges) {
-    if (edge.kind !== "placed_in") continue;
-    const owners = baseOwners.get(edge.to);
-    if (owners === undefined) baseOwners.set(edge.to, [edge.from]);
-    else owners.push(edge.from);
-  }
-  const verdicts = new Map<Ref, RemovalBasis | UnknownReason>();
-  const verdictFor = (node: ResourceNode): RemovalBasis | UnknownReason => {
-    const known = verdicts.get(node.ref);
-    if (known !== undefined) return known;
-    const verdict = absence(node);
-    verdicts.set(node.ref, verdict);
-    return verdict;
-  };
-  const absence = (node: ResourceNode): RemovalBasis | UnknownReason => {
-    if (node.identity === "derived") {
-      // A place exists only through what is placed in it, so it is gone only when every one of those is settled.
-      const owners = (baseOwners.get(node.ref) ?? []).map((ref) => before.get(ref) as ResourceNode);
-      const settled = owners.every((owner) => (after.has(owner.ref) ? !gapsNow.has(owner.ref) : isRemoval(verdictFor(owner))));
-      return settled ? "complete_scan" : "scan_incomplete";
-    }
-    const account = next.accounts.find((item) => item.alias === node.account);
-    if (account === undefined || (node.zone !== null && !account.zones.includes(node.zone))) return "scope_changed";
-    const cell = cells.get(node.cell);
-    if (cell === undefined) {
-      // The cell of a child is not visited once its parent is gone. That is a removal only if the parent's is proven.
-      const parentRef = baseCells.get(node.cell)?.parent ?? null;
-      const parent = parentRef === null ? undefined : before.get(parentRef);
-      if (parent !== undefined && !after.has(parent.ref) && isRemoval(verdictFor(parent))) return "parent_removed";
-      return "not_scanned";
-    }
-    if (cell.filter !== baseCells.get(node.cell)?.filter) return "scope_changed";
-    return cell.state === "complete" ? "complete_scan" : "scan_incomplete";
-  };
-
   const removed: (NodeSummary & { basis: RemovalBasis })[] = [];
   const unknown: (NodeSummary & { reason: UnknownReason })[] = [];
   for (const node of base.nodes) {
     if (after.has(node.ref)) continue;
-    const verdict = verdictFor(node);
+    const verdict = goneFrom(node);
     if (isRemoval(verdict)) removed.push({ ...summary(node), basis: verdict });
     else unknown.push({ ...summary(node), reason: verdict });
   }
 
-  const edges = compareEdges(base, next, after, (ref) => {
-    const node = before.get(ref);
-    return node !== undefined && !after.has(ref) && isRemoval(verdictFor(node));
-  });
+  const edges = compareEdges(base, next, goneFrom, newSince);
   const order = (a: NodeSummary, b: NodeSummary): number => compareText(a.kind, b.kind) || compareText(a.label, b.label) || compareText(a.ref, b.ref);
   return {
     base: base.digest,
     next: next.digest,
     added: added.sort(order),
+    discovered: discovered.sort(order),
     changed: changed.sort(order),
     removed: removed.sort(order),
     unknown: unknown.sort(order),
@@ -139,47 +107,115 @@ export function compareSnapshots(base: Snapshot, next: Snapshot): Drift {
     unchanged,
     conclusive:
       unknown.length === 0 &&
+      discovered.length === 0 &&
       unverified.length === 0 &&
-      !edges.some((edge) => edge.change === "unknown") && next.cells.every((cell) => cell.state === "complete"),
+      !edges.some((edge) => edge.change === "unknown" || edge.change === "discovered") &&
+      next.cells.every((cell) => cell.state === "complete"),
   };
 }
 
-function compareEdges(base: Snapshot, next: Snapshot, after: ReadonlyMap<Ref, ResourceNode>, gone: (ref: Ref) => boolean): readonly EdgeChange[] {
+type Verdict = RemovalBasis | UnknownReason;
+
+/** Says why a node of `from` is not in `to`: proven by a complete read of `to`, or not proven at all. */
+function judge(from: Snapshot, to: Snapshot): (node: ResourceNode) => Verdict {
+  const before = new Map(from.nodes.map((node) => [node.ref, node]));
+  const after = new Set(to.nodes.map((node) => node.ref));
+  const cells = new Map(to.cells.map((cell) => [cell.id, cell]));
+  const ownCells = new Map(from.cells.map((cell) => [cell.id, cell]));
+  const gapped = subjectsWithGaps(to);
+  const owners = new Map<Ref, Ref[]>();
+  for (const edge of from.edges) {
+    if (edge.kind !== "placed_in") continue;
+    const known = owners.get(edge.to);
+    if (known === undefined) owners.set(edge.to, [edge.from]);
+    else known.push(edge.from);
+  }
+  const verdicts = new Map<Ref, Verdict>();
+  const verdictFor = (node: ResourceNode): Verdict => {
+    const known = verdicts.get(node.ref);
+    if (known !== undefined) return known;
+    const verdict = absence(node);
+    verdicts.set(node.ref, verdict);
+    return verdict;
+  };
+  const absence = (node: ResourceNode): Verdict => {
+    if (node.identity === "derived") {
+      // A place exists only through what is placed in it, so it is gone only when every one of those is settled.
+      const placed = (owners.get(node.ref) ?? []).map((ref) => before.get(ref) as ResourceNode);
+      const settled = placed.every((owner) => (after.has(owner.ref) ? !gapped.has(owner.ref) : isRemoval(verdictFor(owner))));
+      return settled ? "complete_scan" : "scan_incomplete";
+    }
+    if (!sameScope(node, from, to)) return "scope_changed";
+    const cell = cells.get(node.cell);
+    if (cell === undefined) {
+      // The cell of a child is not visited once its parent is gone. That is a removal only if the parent's is proven.
+      const parentRef = ownCells.get(node.cell)?.parent ?? null;
+      const parent = parentRef === null ? undefined : before.get(parentRef);
+      if (parent !== undefined && !after.has(parent.ref) && isRemoval(verdictFor(parent))) return "parent_removed";
+      return "not_scanned";
+    }
+    if (cell.filter !== ownCells.get(node.cell)?.filter) return "scope_changed";
+    return cell.state === "complete" ? "complete_scan" : "scan_incomplete";
+  };
+  return verdictFor;
+}
+
+/** A renamed environment gives every resource a new ref, so it is a change of the grant and not of the estate. */
+function sameScope(node: ResourceNode, from: Snapshot, to: Snapshot): boolean {
+  const envIn = (snapshot: Snapshot): string | null | undefined => {
+    const account = snapshot.accounts.find((item) => item.alias === node.account);
+    if (account === undefined || node.zone === null) return account?.env;
+    const index = account.zones.indexOf(node.zone);
+    return index < 0 ? undefined : account.zoneEnvs[index];
+  };
+  const now = envIn(to);
+  return now !== undefined && now === envIn(from);
+}
+
+function compareEdges(base: Snapshot, next: Snapshot, goneFrom: (node: ResourceNode) => Verdict, newSince: (node: ResourceNode) => Verdict): readonly EdgeChange[] {
   const before = new Map(base.edges.map((edge) => [edgeKey(edge), edge]));
   const now = new Map(next.edges.map((edge) => [edgeKey(edge), edge]));
-  const weak = new Set(next.unresolved.filter((item) => item.status !== "missing").map((item) => `${item.from}|${item.edge}`));
-  const failed = incompleteReads(next);
-  const gapped = subjectsWithGaps(next);
+  const failedBefore = incompleteReads(base);
+  const failedNow = incompleteReads(next);
   const changes: EdgeChange[] = [];
   const push = (edge: ResourceEdge, change: EdgeChange["change"]): void => {
     changes.push({ from: edge.from, kind: edge.kind, to: edge.to, change });
   };
+  const isNew = absentEdges(next, base, newSince);
   for (const [key, edge] of now) {
     const old = before.get(key);
-    if (old === undefined) push(edge, "added");
-    else if (canonicalJson(old.attrs) !== canonicalJson(edge.attrs)) push(edge, "changed");
+    const source = `${edge.from}|${edge.provenance.operation}`;
+    if (old === undefined) push(edge, isNew(edge) ? "added" : "discovered");
+    else if (canonicalJson(old.attrs) !== canonicalJson(edge.attrs)) push(edge, failedBefore.has(source) || failedNow.has(source) ? "unknown" : "changed");
   }
-  for (const [key, edge] of before) {
-    if (now.has(key)) continue;
-    if (gone(edge.from) || gone(edge.to)) {
-      push(edge, "removed");
-      continue;
-    }
-    // Both ends must still be seen and the operation that reported the edge must have run in full.
-    const ends = after.has(edge.from) && after.has(edge.to);
-    const from = after.get(edge.from);
+  const isGone = absentEdges(base, next, goneFrom);
+  for (const [key, edge] of before) if (!now.has(key)) push(edge, isGone(edge) ? "removed" : "unknown");
+  return changes.sort((a, b) => compareText(edgeKey(a), edgeKey(b)));
+}
+
+/** Is it proven that an edge of `from` does not exist in `to`? */
+function absentEdges(from: Snapshot, to: Snapshot, verdictFor: (node: ResourceNode) => Verdict): (edge: ResourceEdge) => boolean {
+  const before = new Map(from.nodes.map((node) => [node.ref, node]));
+  const after = new Map(to.nodes.map((node) => [node.ref, node]));
+  const weak = new Set(to.unresolved.filter((item) => item.status !== "missing").map((item) => `${item.from}|${item.edge}`));
+  const failed = incompleteReads(to);
+  const gapped = subjectsWithGaps(to);
+  const gone = (ref: Ref): boolean => !after.has(ref) && isRemoval(verdictFor(before.get(ref) as ResourceNode));
+  return (edge) => {
+    if (gone(edge.from) || gone(edge.to)) return true;
+    // Otherwise both ends must still be seen and the operation that reported the edge must have run in full.
+    const source = after.get(edge.from);
     const { operation } = edge.provenance;
-    const proven =
-      ends &&
-      from !== undefined &&
+    return (
+      source !== undefined &&
+      after.has(edge.to) &&
       !weak.has(`${edge.from}|${edge.kind}`) &&
       // A derived edge rests on several reads, so any gap at its source leaves it open.
       !(edge.provenance.source === "derived" && gapped.has(edge.from)) &&
-      !failed.has(`${from.account}|${operation}`) &&
-      !failed.has(`${edge.from}|${operation}`);
-    push(edge, proven ? "removed" : "unknown");
-  }
-  return changes.sort((a, b) => compareText(edgeKey(a), edgeKey(b)));
+      !failed.has(`${source.account}|${operation}`) &&
+      !failed.has(`${edge.from}|${operation}`)
+    );
+  };
 }
 
 /** Operations that did not finish, by account and by the node they were read for. */
@@ -227,6 +263,11 @@ function changedFields(before: ResourceNode, after: ResourceNode): NodeChange["f
     if (digestOf(old) !== digestOf(now)) fields.push({ field: name, before: old, after: now });
   }
   return fields;
+}
+
+/** `unknown` is how a field says that it was not read. */
+function isBlank(value: AttrValue): boolean {
+  return value === null || value === "unknown";
 }
 
 function isRemoval(verdict: RemovalBasis | UnknownReason): verdict is RemovalBasis {

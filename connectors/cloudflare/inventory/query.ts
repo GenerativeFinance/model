@@ -1,23 +1,19 @@
 /** Agent-facing reads over one snapshot: list, inspect, search, traverse. Policy is asked again for every result. */
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { GAP_FOR_STATUS } from "./builder.ts";
 import { compareText, digestOf } from "./canonical.ts";
+import { card, type Card } from "./card.ts";
+import { containedShortfalls, shortfalls, type Shortfall } from "./coverage.ts";
 import type { ErrorCode } from "./errors.ts";
 import { ResourceGraph, type Direction } from "./graph.ts";
 import { isRef } from "./identity.ts";
+import { evidence, type MissingEvidence } from "./impact.ts";
 import { authorized, type Clock, type PolicyPort, type PolicyRequest } from "./ports.ts";
 import type { Snapshot } from "./snapshot.ts";
 import { isRecord } from "./text.ts";
-import { EDGE_KINDS, EDGE_RULES, RESOURCE_KINDS, type Attrs, type EdgeKind, type Gap, type Ref, type ResourceKind, type ResourceNode } from "./types.ts";
+import { EDGE_KINDS, EDGE_RULES, RESOURCE_KINDS, type Attrs, type EdgeKind, type Gap, type GapCode, type Ref, type ResourceKind, type ResourceNode } from "./types.ts";
 
-export interface Card {
-  readonly ref: Ref;
-  readonly kind: ResourceKind;
-  readonly label: string;
-  readonly env: string;
-  readonly account: string;
-  readonly zone: string | null;
-  readonly revision: string;
-}
+export { card, type Card } from "./card.ts";
 
 export interface EdgeCard {
   readonly kind: EdgeKind;
@@ -122,7 +118,9 @@ export class Inventory {
       .map(({ edge, targetKind, status }) => ({ edge, targetKind, status }));
     const gaps = this.#options.snapshot.gaps.filter((gap) => gap.subject === node.ref).map(publicGap);
     if (withheld) gaps.push({ code: "target_hidden", kind: node.kind, account: node.account, zone: node.zone, operation: null });
-    return this.#ok({ resource: card(node), attrs: node.attrs, facts: node.facts, edges, missingLinks }, null, gaps, gaps.length === 0 && missingLinks.length === 0);
+    // Links into the node come from other reads. If one of them failed, "nothing points here" is not known.
+    gaps.push(...this.#open(evidence(this.graph, node, [])), ...containedShortfalls(this.#options.snapshot, node).map(publicShortfall));
+    return this.#ok({ resource: card(node), attrs: node.attrs, facts: node.facts, edges, missingLinks }, null, distinct(gaps), gaps.length === 0 && missingLinks.length === 0);
   }
 
   /** Literal, case-insensitive match. The text is never a pattern, so there is nothing to escape. */
@@ -172,11 +170,12 @@ export class Inventory {
     const reached = new Set<Ref>([ref, ...walk.visits.map((visit) => visit.node.ref)]);
     const gaps = this.#options.snapshot.unresolved
       .filter((item) => reached.has(item.from) && follow(item.edge) && direction === "out")
-      .map((item): PublicGap => ({ code: item.status === "missing" ? "dangling_reference" : item.status === "hidden" ? "target_hidden" : item.status === "ambiguous" ? "ambiguous_name" : "unresolved_reference", kind: item.targetKind, account: start.account, zone: null, operation: null }));
+      .map((item): PublicGap => ({ code: GAP_FOR_STATUS[item.status], kind: item.targetKind, account: start.account, zone: null, operation: null }));
+    if (direction === "in") gaps.push(...this.#open(evidence(this.graph, start, walk.visits, edges === undefined ? {} : { edges: new Set(edges) })));
     if (walk.withheld) gaps.push({ code: "target_hidden", kind: start.kind, account: start.account, zone: null, operation: null });
     if (walk.truncated || reach.truncated) gaps.push({ code: "page_limit", kind: start.kind, account: start.account, zone: null, operation: null });
     const visits = walk.visits.map((visit) => ({ resource: card(visit.node), depth: visit.depth, via: visit.path.map((edge) => edge.kind) }));
-    return this.#ok({ start: card(start), visits }, null, gaps, gaps.length === 0);
+    return this.#ok({ start: card(start), visits }, null, distinct(gaps), gaps.length === 0);
   }
 
   /** Same answer for an unknown ref, a malformed one and a denied one, so a caller cannot probe for foreign resources. */
@@ -218,24 +217,23 @@ export class Inventory {
     for (let index = low; index < entries.length && (entries[index] as SearchEntry).text.startsWith(prefix); index += 1) yield entries[index] as SearchEntry;
   }
 
+  #open(missing: readonly MissingEvidence[]): readonly PublicGap[] {
+    return missing.map(({ reason, kind, account, zone, operation }): PublicGap => ({ code: codeOf(reason), kind, account, zone, operation }));
+  }
+
   #gapsFor(kinds: readonly ResourceKind[], account?: string): PublicGap[] {
-    const seen = new Map<string, PublicGap>();
-    for (const gap of this.#options.snapshot.gaps) {
-      if (!kinds.includes(gap.kind) || (account !== undefined && gap.account !== account)) continue;
-      const shown = publicGap(gap);
-      seen.set(digestOf(shown), shown);
-    }
-    return [...seen.values()];
+    const { snapshot } = this.#options;
+    const wanted = snapshot.accounts.map((item) => item.alias).filter((alias) => account === undefined || alias === account);
+    const known = snapshot.gaps.filter((gap) => kinds.includes(gap.kind) && (account === undefined || gap.account === account)).map(publicGap);
+    const skipped = kinds.flatMap((kind) => wanted.flatMap((alias) => shortfalls(snapshot, kind, alias).filter((item) => item.state === "not_attempted").map(publicShortfall)));
+    return distinct([...known, ...skipped]);
   }
 
   /** Complete only if the kind was enumerated in every account asked about. No cell at all is not completeness. */
   #complete(kinds: readonly ResourceKind[], account?: string): boolean {
-    const { cells, accounts } = this.#options.snapshot;
-    const wanted = accounts.map((item) => item.alias).filter((alias) => account === undefined || alias === account);
-    return wanted.length > 0 && kinds.every((kind) => wanted.every((alias) => {
-      const relevant = cells.filter((cell) => cell.kind === kind && cell.account === alias);
-      return relevant.length > 0 && relevant.every((cell) => cell.state === "complete");
-    }));
+    const { snapshot } = this.#options;
+    const wanted = snapshot.accounts.map((item) => item.alias).filter((alias) => account === undefined || alias === account);
+    return wanted.length > 0 && kinds.every((kind) => wanted.every((alias) => shortfalls(snapshot, kind, alias).length === 0));
   }
 
   #page<T>(items: readonly { readonly key: string; readonly value: T }[], request: PageRequest, filter: Record<string, unknown>, gaps: readonly PublicGap[], complete: boolean): Result<readonly T[]> {
@@ -291,13 +289,20 @@ export class Inventory {
   }
 }
 
-export function card(node: ResourceNode): Card {
-  const { ref, kind, label, env, account, zone, revision } = node;
-  return { ref, kind, label, env, account, zone, revision };
-}
-
 function publicGap({ code, kind, account, zone, operation }: Gap): PublicGap {
   return { code, kind, account, zone, operation };
+}
+
+function publicShortfall({ kind, account, zone, operation, state }: Shortfall): PublicGap {
+  return { code: state === "not_attempted" ? "not_attempted" : state === "denied" || state === "unsupported" ? state : "unavailable", kind, account, zone, operation };
+}
+
+function codeOf(reason: MissingEvidence["reason"]): GapCode {
+  return reason === "missing" || reason === "hidden" || reason === "unknown" || reason === "ambiguous" ? GAP_FOR_STATUS[reason] : reason;
+}
+
+function distinct(gaps: readonly PublicGap[]): PublicGap[] {
+  return [...new Map(gaps.map((gap) => [JSON.stringify([gap.code, gap.kind, gap.account, gap.zone, gap.operation]), gap])).values()];
 }
 
 function sortKey(node: ResourceNode): string {

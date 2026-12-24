@@ -81,9 +81,10 @@ test("binding values and unknown binding types are never copied", async () => {
 test("a domain in a zone that was not granted is withheld", async () => {
   const cloud = demoCloud();
   cloud.rows("workers.domains", ACCOUNT_A).push({ id: "dom-2", hostname: `${CANARY}.example`, zone_id: ACCOUNT_B, service: "worker-a" });
-  const { snapshot } = await scan({ cloud });
-  assert.ok(!JSON.stringify(snapshot).includes(CANARY));
-  assert.ok(snapshot.gaps.some((gap) => gap.code === "target_hidden" && gap.kind === "domain"));
+  const { snapshot, withheld } = await scan({ cloud });
+  // Nothing in the snapshot depends on it, not even a count. Only the operator's notes do.
+  assert.equal(snapshot.contentDigest, (await scan()).snapshot.contentDigest);
+  assert.equal(withheld, 1);
 });
 
 const bundle = (parts: readonly (readonly [name: string, body: string])[], boundary = "sim"): Uint8Array =>

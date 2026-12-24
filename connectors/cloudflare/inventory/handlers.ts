@@ -5,6 +5,7 @@
  * TypeScript checks them against `contracts/v1/ports.ts` wherever both are present. Nothing here reaches a provider.
  */
 import { compareText } from "./canonical.ts";
+import { shortfalls } from "./coverage.ts";
 import { ResourceGraph } from "./graph.ts";
 import { refFor } from "./identity.ts";
 import { zoneEnv, type Scope } from "./scope.ts";
@@ -57,6 +58,8 @@ const KIND_MAP = {
   access_app: ["security_policy"], access_policy: ["security_policy"], gateway_rule: ["security_policy"], api_operation: ["security_policy"],
 } as const satisfies Record<string, readonly [ResourceKind, string?]>;
 export type ToolKind = keyof typeof KIND_MAP;
+/** Every inventory kind that a caller can hold a handle for. Bindings, versions, builds and deployments belong to one that does. */
+const HANDLED: readonly ResourceKind[] = Object.values(KIND_MAP).map(([kind]) => kind);
 /** The provider names these by name in some lists and by id in others. A unique label then decides. */
 const BY_LABEL: ReadonlySet<string> = new Set(["workflow", "ai_model"]);
 /** Operation behind each kind that shares an inventory kind with others, so that coverage is not mixed up. */
@@ -161,9 +164,7 @@ class View {
     const operation = OPERATION[tool];
     const codes = new Set<string>();
     for (const account of accounts) {
-      const cells = this.snapshot.cells.filter((cell) => cell.kind === kind && cell.account === account && (operation === undefined || cell.operation === operation) && (zone === null || cell.zone === null || cell.zone === zone));
-      if (cells.length === 0) codes.add("not_scanned");
-      for (const cell of cells) if (cell.state !== "complete") codes.add(`scan_${cell.state}`);
+      for (const { state } of shortfalls(this.snapshot, kind, account, { zone, ...(operation === undefined ? {} : { operation }) })) codes.add(state === "not_attempted" ? "not_scanned" : `scan_${state}`);
     }
     if (accounts.size === 0) codes.add("not_scanned");
     if (this.stale) codes.add("snapshot_stale");
@@ -255,6 +256,11 @@ export function inventoryHandlers(options: HandlerOptions) {
       for (const [kind, direction] of relations) {
         for (const edge of graph.edges(node.ref, direction).filter((item) => item.kind === kind)) {
           const other = graph.node(direction === "out" ? edge.to : edge.from) as ResourceNode;
+          // Kinds with handles are assigned one by one. Without a handle the caller learns only that something is withheld.
+          if (HANDLED.includes(other.kind) && view.handle(other) === undefined) {
+            gaps.add("target_not_assigned");
+            continue;
+          }
           items.push(describe(view, other, edge, gaps));
           const handle = view.handle(other);
           if (handle !== undefined) edges.push(direction === "out" ? { from: target.ref, to: handle.ref, relation: kind } : { from: handle.ref, to: target.ref, relation: kind });
@@ -294,10 +300,7 @@ function childrenRead(snapshot: Snapshot, node: ResourceNode, relation: EdgeKind
     routes_to: ["route"], hosts: ["domain"], protected_by: ["security_policy"], executes: ["security_policy"],
   };
   const wanted = kinds[relation] ?? [];
-  return wanted.every((kind) => {
-    const cells = snapshot.cells.filter((cell) => cell.kind === kind && cell.account === node.account && (cell.parent === null || cell.parent === node.ref));
-    return cells.length > 0 && cells.every((cell) => cell.state === "complete");
-  });
+  return wanted.every((kind) => !shortfalls(snapshot, kind, node.account).some((item) => item.kind === kind && (item.subject === null || item.subject === node.ref)));
 }
 
 function describe(view: View, node: ResourceNode, edge: ResourceEdge, gaps: Set<string>): ToolItem {

@@ -3,10 +3,11 @@
  * lists the evidence it lacked. Nothing is inferred from names, timing or general knowledge of the platform.
  */
 import { compareText } from "./canonical.ts";
+import { card, type Card } from "./card.ts";
+import { containedShortfalls, shortfalls, type Shortfall } from "./coverage.ts";
 import { InventoryError } from "./errors.ts";
 import { isContainment, isDependency, type ResourceGraph } from "./graph.ts";
-import { card, type Card } from "./query.ts";
-import { EDGE_RULES, type EdgeKind, type GapCode, type Ref, type ResourceEdge, type ResourceKind, type ResourceNode } from "./types.ts";
+import { EDGE_RULES, type EdgeKind, type Gap, type GapCode, type Ref, type ResourceEdge, type ResourceKind, type ResourceNode } from "./types.ts";
 
 export const RULES_VERSION = "cf-discovery.rules/1";
 
@@ -48,12 +49,13 @@ const DEPENDENT_SOURCES: Partial<Record<ResourceKind, readonly ResourceKind[]>> 
   workflow: ["worker", "binding"],
   container: ["worker", "binding"],
   worker: ["worker", "binding", "route", "domain", "queue_consumer", "durable_object_namespace", "workflow"],
+  pages_project: ["domain"],
   binding: ["binding"],
   version: ["deployment"],
   deployment: ["worker", "deployment", "route", "domain"],
   build: ["version"],
   dns_record: ["domain", "route"],
-  security_policy: ["security_policy"],
+  security_policy: ["security_policy", "domain"],
 };
 
 /** Kinds a chain of dependencies can pass through on its way to a Worker. */
@@ -98,7 +100,7 @@ export function queuesMissingConsumers(graph: ResourceGraph): Answer {
       else missing.push({ kind: "worker", account: queue.account, zone: null, reason: status, operation: null, subject: consumer.ref });
     }
   }
-  return answer(graph, "Which queues have missing consumers?", items, [...missing, ...coverage(graph, ["queue"])]);
+  return answer(graph, "Which queues have missing consumers?", items, [...missing, ...allReads(graph, ["queue"])]);
 }
 
 export function dependentsOf(graph: ResourceGraph, ref: Ref): Answer {
@@ -144,29 +146,31 @@ export type Effect = "removed" | "broken" | "rebind" | "review";
 export function affectedBy(graph: ResourceGraph, change: { readonly ref: Ref; readonly action: ChangeAction }): Answer {
   const subject = required(graph, change.ref);
   const items = new Map<Ref, Finding>();
-  const roots: { ref: Ref; path: readonly EdgeKind[] }[] = [{ ref: subject.ref, path: [] }];
+  const roots = new Map<Ref, readonly EdgeKind[]>([[subject.ref, []]]);
   if (change.action !== "update") {
     for (const visit of graph.traverse(subject.ref, { direction: "out", follow: ownedPart }).visits) {
       const path = visit.path.map((edge) => edge.kind);
       items.set(visit.node.ref, { resource: card(visit.node), rule: "contained_in_subject", path, effect: "removed" });
-      roots.push({ ref: visit.node.ref, path });
+      roots.set(visit.node.ref, path);
     }
   }
   const direct: Effect = change.action === "delete" ? "broken" : change.action === "replace" ? "rebind" : "review";
-  for (const root of roots) {
-    for (const visit of graph.dependents(root.ref).visits) {
-      if (visit.node.ref === subject.ref || items.has(visit.node.ref)) continue;
-      const first = visit.path[0] as ResourceEdge;
-      items.set(visit.node.ref, {
-        resource: card(visit.node),
-        rule: visit.depth === 1 ? `direct:${first.kind}` : `transitive:${first.kind}`,
-        path: [...root.path, ...visit.path.map((edge) => edge.kind)],
-        // Past the first step the provider contract does not say what happens, only that the chain is touched.
-        effect: visit.depth === 1 ? direct : "review",
-      });
-    }
+  // One walk from all parts at once. A walk per part would visit a densely connected account again for every Worker.
+  for (const visit of graph.dependents([...roots.keys()]).visits) {
+    const { path, depth } = visit;
+    const first = path[0] as ResourceEdge;
+    items.set(visit.node.ref, {
+      resource: card(visit.node),
+      rule: depth === 1 ? `direct:${first.kind}` : `transitive:${first.kind}`,
+      path: [...(roots.get(first.to) ?? []), ...path.map((edge) => edge.kind)],
+      // Past the first step the provider contract does not say what happens, only that the chain is touched.
+      effect: depth === 1 ? direct : "review",
+    });
   }
-  return answer(graph, "Which resources are affected by this change?", [...items.values()], evidence(graph, subject, [...items.keys()].map((ref) => ({ node: graph.node(ref) as ResourceNode }))));
+  const reached = [...items.keys()].map((ref) => ({ node: graph.node(ref) as ResourceNode }));
+  // Parts that nobody has seen would go away as well.
+  const contained = change.action === "update" ? [] : missingReads(graph, containedShortfalls(graph.snapshot, subject));
+  return answer(graph, "Which resources are affected by this change?", [...items.values()], [...contained, ...evidence(graph, subject, reached)]);
 }
 
 /** Everything the snapshot knows it does not know, for one resource or for all. */
@@ -179,7 +183,7 @@ export function missingEvidence(graph: ResourceGraph, ref?: Ref): Answer {
       const from = graph.node(item.from) as ResourceNode;
       return { kind: item.targetKind, account: from.account, zone: from.zone, reason: item.status, operation: null, subject: item.from };
     }),
-    ...(ref === undefined ? coverage(graph) : []),
+    ...(ref === undefined ? graph.snapshot.cells.filter((cell) => cell.state !== "complete").flatMap((cell) => missingReads(graph, [{ ...cell, subject: cell.parent }])) : []),
   ];
   const subjects = new Set(reasons.flatMap((item) => (item.subject === null ? [] : [item.subject])));
   const items = [...subjects].flatMap((subject) => {
@@ -221,7 +225,7 @@ function intendedComplete(graph: ResourceGraph): boolean {
  * Reasons why more dependents could exist than the graph shows. A dependent can be missing at any step of a chain, so
  * every resource already reached counts, not only the subject.
  */
-function evidence(
+export function evidence(
   graph: ResourceGraph,
   subject: ResourceNode,
   reached: readonly { readonly node: ResourceNode }[],
@@ -234,7 +238,7 @@ function evidence(
   const found: MissingEvidence[] = [];
   for (const account of new Set(nodes.map((node) => node.account))) {
     const kinds = new Set(nodes.filter((node) => node.account === account).flatMap((node) => DEPENDENT_SOURCES[node.kind] ?? []));
-    found.push(...coverage(graph, [...kinds].filter(allowed), account));
+    for (const kind of kinds) if (allowed(kind)) found.push(...missingReads(graph, shortfalls(graph.snapshot, kind, account)));
   }
   // A reference that could not be resolved might point at the subject or at one of its dependents.
   for (const item of graph.snapshot.unresolved) {
@@ -245,45 +249,34 @@ function evidence(
   }
   // So might a record that names no target, or a kind whose callers no read can show.
   for (const gap of graph.snapshot.gaps) {
-    if (gap.code !== "link_missing") continue;
-    const relevant =
-      gap.subject === null
-        ? nodes.some((node) => node.kind === gap.kind && node.account === gap.account && node.provenance.operation === gap.operation)
-        : targets.has(`${gap.kind}|${gap.account}`) && !refs.has(gap.subject) && allowed((graph.node(gap.subject) as ResourceNode).kind);
-    if (relevant) found.push({ kind: gap.kind, account: gap.account, zone: gap.zone, reason: gap.code, operation: gap.operation, subject: gap.subject });
+    if (!isOpenLink(gap, targets, refs, nodes)) continue;
+    const source = gap.subject === null ? undefined : graph.node(gap.subject);
+    if (source !== undefined && !allowed(source.kind)) continue;
+    found.push({ kind: gap.kind, account: gap.account, zone: gap.zone, reason: gap.code, operation: gap.operation, subject: gap.subject });
   }
   return found;
 }
 
-function coverage(graph: ResourceGraph, kinds?: readonly ResourceKind[], account?: string): readonly MissingEvidence[] {
-  const { cells, accounts, plane } = graph.snapshot;
-  const found: MissingEvidence[] = [];
-  const relevant = cells.filter((cell) => (kinds === undefined || kinds.includes(cell.kind) || plane === "intended") && (account === undefined || cell.account === account));
-  for (const cell of relevant) {
-    if (cell.state === "complete") continue;
-    const gap = graph.snapshot.gaps.find((item) => item.operation === cell.operation && item.account === cell.account && item.zone === cell.zone && item.subject === cell.parent);
-    found.push({ kind: cell.kind, account: cell.account, zone: cell.zone, reason: gap?.code ?? "unavailable", operation: cell.operation, subject: cell.parent });
-  }
-  if (plane === "observed" && kinds !== undefined) {
-    // Children are read per parent, so a kind without any cell is missing only if its parents exist and were skipped.
-    for (const { alias } of accounts) {
-      if (account !== undefined && alias !== account) continue;
-      for (const kind of kinds) {
-        if (cells.some((cell) => cell.kind === kind && cell.account === alias)) continue;
-        if (PER_PARENT[kind] !== undefined && !hasParent(graph, alias, PER_PARENT[kind])) continue;
-        found.push({ kind, account: alias, zone: null, reason: "not_attempted", operation: null, subject: null });
-      }
-    }
-  }
-  return found;
+function isOpenLink(gap: Gap, targets: ReadonlySet<string>, refs: ReadonlySet<Ref>, nodes: readonly ResourceNode[]): boolean {
+  // An app with a wildcard or a path guards hosts that could not be named. Here the subject is the target of the link.
+  if (gap.code === "link_missing" && gap.operation === "access.apps" && gap.kind === "domain") return gap.subject !== null && refs.has(gap.subject);
+  if (gap.subject === null) return gap.code === "link_missing" && nodes.some((node) => node.kind === gap.kind && node.account === gap.account && node.provenance.operation === gap.operation);
+  if (refs.has(gap.subject)) return false;
+  // A binding of a type nobody knows could point at anything a binding can point at.
+  if (gap.code === "unknown_type" && gap.kind === "binding") return EDGE_RULES.targets.to.some((kind) => targets.has(`${kind}|${gap.account}`));
+  // `ambiguous_name` for a build comes from two successful builds of one commit. Other ambiguous names are unresolved references.
+  return (gap.code === "link_missing" || (gap.code === "ambiguous_name" && gap.kind === "build")) && targets.has(`${gap.kind}|${gap.account}`);
 }
 
-const PER_PARENT: Partial<Record<ResourceKind, ResourceKind>> = { binding: "worker", version: "worker", build: "worker", queue_consumer: "queue", route: "zone" };
+function allReads(graph: ResourceGraph, kinds: readonly ResourceKind[]): readonly MissingEvidence[] {
+  return graph.snapshot.accounts.flatMap(({ alias }) => kinds.flatMap((kind) => missingReads(graph, shortfalls(graph.snapshot, kind, alias))));
+}
 
-function hasParent(graph: ResourceGraph, account: string, kind: ResourceKind): boolean {
-  if (kind === "zone") return (graph.snapshot.accounts.find((item) => item.alias === account)?.zones.length ?? 0) > 0;
-  for (const node of graph.nodes()) if (node.kind === kind && node.account === account) return true;
-  return false;
+function missingReads(graph: ResourceGraph, reads: readonly Omit<Shortfall, "state">[]): readonly MissingEvidence[] {
+  return reads.map(({ kind, account, zone, operation, subject, ...rest }) => {
+    const gap = graph.snapshot.gaps.find((item) => item.operation === operation && item.account === account && item.zone === zone && item.subject === subject);
+    return { kind, account, zone, reason: gap?.code ?? ("state" in rest && rest.state === "not_attempted" ? "not_attempted" : "unavailable"), operation, subject };
+  });
 }
 
 function answer(graph: ResourceGraph, question: string, items: readonly Finding[], missing: readonly MissingEvidence[]): Answer {

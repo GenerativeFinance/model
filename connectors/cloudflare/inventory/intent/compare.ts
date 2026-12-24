@@ -1,5 +1,6 @@
 /** Holds an intended snapshot against an observed one. Both stay as they are; the answer refers to each side. */
 import { canonicalJson, compareText } from "../canonical.ts";
+import { shortfalls } from "../coverage.ts";
 import { InventoryError } from "../errors.ts";
 import { ResourceGraph } from "../graph.ts";
 import type { Snapshot } from "../snapshot.ts";
@@ -53,7 +54,9 @@ export function compareIntent(intended: Snapshot, observed: Snapshot, options: C
   const compared = new Set<ResourceKind>(COMPARED);
   const byName = new Map<string, ResourceNode[]>();
   for (const node of observed.nodes) {
-    const key = `${node.account}|${node.kind}|${node.label}`;
+    // Owning a name at the registrar serves nothing, so it does not fulfil a declared custom domain.
+    if (node.attrs["source"] === "registrar") continue;
+    const key = nameKey(node.account, node);
     const nodes = byName.get(key);
     if (nodes === undefined) byName.set(key, [node]);
     else nodes.push(node);
@@ -64,7 +67,7 @@ export function compareIntent(intended: Snapshot, observed: Snapshot, options: C
   for (const node of intended.nodes) {
     const account = Object.hasOwn(options.accounts, node.account) ? options.accounts[node.account] : undefined;
     if (!compared.has(node.kind) || account === undefined || !(wanted.has(node.env) || usedIn(files, node, wanted))) continue;
-    const found = byName.get(`${account}|${node.kind}|${node.label}`) ?? [];
+    const found = byName.get(nameKey(account, node)) ?? [];
     for (const item of found) claimed.add(item.ref);
     const row = { intended: node.ref, observed: found.length === 1 ? (found[0] as ResourceNode).ref : null, kind: node.kind, label: node.label };
     if (found.length > 1) rows.push({ ...row, status: "not_comparable", fields: [] });
@@ -84,15 +87,19 @@ export function compareIntent(intended: Snapshot, observed: Snapshot, options: C
   return { rows: rows.sort(order), undeclared: undeclared.sort(order), conclusive: rows.every((row) => row.status === "matches" || row.status === "differs" || row.status === "absent") };
 }
 
+/** An index, a model and a gateway are one kind here, but share no names. */
+function nameKey(account: string, node: ResourceNode): string {
+  return `${account}|${node.kind}|${node.kind === "ai_service" ? String(node.attrs["service"]) : ""}|${node.label}`;
+}
+
 /** A shared resource counts when a wanted environment binds or consumes it. */
 function usedIn(graph: ResourceGraph, node: ResourceNode, wanted: ReadonlySet<string>): boolean {
   return node.env === "shared" && graph.neighbours(node.ref, "out", "configured_by").some((config) => wanted.has(String(config.attrs["environment"])));
 }
 
 function enumerated(snapshot: Snapshot, kind: ResourceKind, account: string): boolean {
-  const cells = snapshot.cells.filter((cell) => cell.kind === kind && cell.account === account);
   // A filtered enumeration cannot prove absence: the resource may exist outside the grant.
-  return cells.length > 0 && cells.every((cell) => cell.state === "complete" && cell.filter === "all");
+  return shortfalls(snapshot, kind, account).length === 0 && snapshot.cells.every((cell) => cell.kind !== kind || cell.account !== account || cell.filter === "all");
 }
 
 function childrenRead(snapshot: Snapshot, parent: Ref): boolean {

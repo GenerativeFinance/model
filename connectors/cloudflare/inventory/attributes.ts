@@ -12,7 +12,7 @@ interface AttributeList {
 export const ATTRIBUTES: Readonly<Record<ResourceKind, AttributeList>> = {
   account: { attrs: ["type", "enforce_two_factor"], facts: [] },
   zone: { attrs: ["status", "type", "paused", "plan", "tls_settings"], facts: [] },
-  domain: { attrs: ["hostname", "service", "enabled", "source", "registrar_status", "auto_renew", "locked"], facts: ["expires_at"] },
+  domain: { attrs: ["hostname", "enabled", "source", "registrar_status", "auto_renew", "locked"], facts: ["expires_at"] },
   dns_record: {
     attrs: ["type", "proxied", "ttl", "content_class", "content_digest", "delegation"],
     facts: [],

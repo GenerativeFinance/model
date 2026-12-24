@@ -1,0 +1,96 @@
+# Session C handoff
+
+Refs #65, #66, #67, #68, #69; parent #50. Branch `cf/c-discovery`, based on `main` at
+`3ce8c2f`. `integration: mock` throughout: this cannot qualify a live service, and no independent reviewer has accepted it.
+
+There was no earlier `cf/c-discovery` implementation to continue. The branch started from `main` in this session.
+
+## Run
+
+Node 22.18 or newer runs the TypeScript directly. From `connectors/cloudflare`:
+
+```bash
+node --test tests/C/*.test.ts
+```
+
+```bash
+GEFI_REPO=<clone of GenerativeFinance/gefi> node --test tests/C/gefi/reconcile.test.ts
+```
+
+```bash
+node --expose-gc tests/C/bench.ts
+```
+
+Type checks need Session A's `package.json` and `tsconfig.json`, which are not on this branch.
+
+## Acceptance criteria
+
+| Issue | Criterion | State | Evidence |
+| --- | --- | --- | --- |
+| #65 | No foreign results, counts, cursors, joins or cache entries. 10,000 resources without loss or duplicates. Explicit coverage on denial | Met with synthetic data | `scale.test.ts`, `graph.test.ts` |
+| #66 | Trace route to version to build, or name the missing link. Git configuration never claims a deployment. No secret values or raw bindings | Met with synthetic data | `workers.test.ts`, `intent.test.ts` |
+| #67 | Migration status unknown without a ledger. No arbitrary SQL, bodies, key values, message pulls or reads outside the prefix | Met with synthetic data | `storage.test.ts` |
+| #68 | Five families report typed states. No inference, lookup, start, spawn, prompt capture or paid action | Met with synthetic data | `compute.test.ts` |
+| #69 | Effective policy only with all inputs. No restricted details, credentials or identities | Met with synthetic data | `edge.test.ts` |
+| all | Failure controls with a captured result, and unavailable integrations explained | Met | [transcripts.md](transcripts.md), next table |
+
+The issues stay open. They also ask for an independent reviewer, and none has looked at this yet.
+
+## Not run
+
+| Check | State | Reason |
+| --- | --- | --- |
+| Any read of a real Cloudflare account | `not_run` | Forbidden in this wave. Whether the documented answers match reality is therefore open |
+| `invoke` with these handlers | `not_run` | #48 forbids running unreviewed branch code. Types and answers were checked instead, see below |
+| Session F's simulator, Session B's gate | `not_run` here | Same reason. Session F published `tests/F/integration/c-discovery.test.ts`, which drives this scan through its simulator at `d9503d8`. The code has changed since, so Session F should run it again. Its result is Session F's evidence, not ours |
+| Product state against intent (`compareIntent` for GeFi) | `unavailable` | Needs a scan |
+| Order of the WAF phases | From a search result of Cloudflare's phase list | The documentation host is not reachable from here. A reviewer should compare `ORDERED_PHASES` with the page |
+| Repeat of the review below by someone independent | `not_run` | The reviewer was an agent of this session |
+| May a queue have several consumers? | Unverified | The model allows any number |
+
+## Adversarial review
+
+An agent of this session, which had not written the code, tried to break it. It reported 14 defects and three minor ones,
+all of which are fixed. `tests/C/review.test.ts` covers them. The serious ones were:
+
+- one malformed record made a resource look deleted;
+- a renamed environment made the whole estate look deleted;
+- a domain showed the name of a Worker outside the grant;
+- a ruleset reference could land in another zone;
+- a zone that could not be read was missing without a gap.
+
+This is not the independent review that the issues ask for.
+
+## For the other sessions
+
+| Session | Read as text at | Contact point |
+| --- | --- | --- |
+| A | `fee030e243dfaabecc296bb9f528cd6b42842228` | `inventoryHandlers` fits `ToolHandlers`. Type-checked against `contracts/v1` with A's own compiler settings, and 313 answers validated against the generated JSON Schemas with Ajv. No code of A was run |
+| B | `8d60734f81a4bb6c8f99f791a776da09023ee325` | Two gaps. `PolicyPort` in `inventory/ports.ts` asks one yes or no question for each read and each resource, so B's gate needs a small adapter. `posture/model.ts` wants its own snapshot shape, which nobody has agreed with us yet |
+| D | `06e11795c1ab9a5af31b783df99db419938a57de` | `plans/plan.ts` describes an `Inventory` port. We can supply `ref`, `kind`, `region` and `dependents`. We do not know `manager`, `revision` as a number, or secret revisions. `affectedBy` can fill `blastRadius` |
+| E | `6fdcb78db7a9b1d2baa9a83c2a627dd130366443` | Wants an adapter for `retry_inventory_read`. A repeated `runScan` does that. Not connected |
+| F | `5a411fd381d3616da616c072f87fd6138ae08afc` | All 49 provider paths, methods, permissions and paging modes agreed with the simulator's table at `62c806d`. Since then only query names and one S3 label changed there. `r2.objects` (S3) is extra here |
+
+Connect the handlers like this:
+
+```ts
+handlers: inventoryHandlers({ load, failure: (reason) => new ConnectorError(reason), maxAgeMs: 3_600_000 })
+```
+
+`load` returns the newest snapshot and the scope it was scanned under. An answer covers only resources that the host put into
+the context, by the context's own handles.
+
+To scan through a real transport, map `ProviderRequest { operation, path, query }` to HTTP:
+
+- `d1.schema` sends a template id. The transport puts in the fixed statement `SCHEMA_STATEMENT`. No SQL comes from a caller.
+- `workers.source` returns `{ content_type, bytes }`.
+- `r2.objects` needs its own read-only S3 principal, bound to the bucket.
+- Answers arrive without the Cloudflare envelope. `info` holds the paging data.
+
+## Limits
+
+- Names in source code and in the workflow are found by text patterns. Computed names are missed.
+- Hostnames join to DNS records only on an exact match. Wildcards stay unlinked.
+- Rate limits, retries and credentials belong to Session A's transport. A scan stops a collection at the first failed page.
+- A snapshot lives in memory and is rebuilt for each scan. Nothing is stored or scheduled here.
+- An ambiguous service binding makes every answer about Workers in that account `partial`, even where a person could rule it out.

@@ -45,10 +45,14 @@ export interface Reference {
     readonly account: string;
     readonly by: "id" | "name";
     readonly value: string;
+    /** Zone of the reference. A target of another zone is never taken. */
+    readonly zone?: string | null;
   };
   readonly provenance: Provenance;
   /** The source names more than one possible target. Reported as `ambiguous`, never drawn as an edge. */
   readonly uncertain?: boolean;
+  /** Set when the enumeration cannot contain every valid target, so not finding one proves nothing. */
+  readonly ifNotFound?: "unknown";
 }
 
 /** Tells a reference that found nothing whether the target is gone, hidden or simply not known. */
@@ -66,7 +70,7 @@ export class GraphBuilder {
   readonly project: string;
   readonly #nodes = new Map<Ref, ResourceNode>();
   readonly #edges = new Map<string, ResourceEdge>();
-  readonly #byId = new Map<string, Ref>();
+  readonly #byId = new Map<string, Ref[]>();
   readonly #byName = new Map<string, Set<Ref>>();
   readonly #references: Reference[] = [];
   readonly #conflicts: Gap[] = [];
@@ -106,7 +110,8 @@ export class GraphBuilder {
     }
     this.#nodes.set(ref, node);
     this.#owned = null;
-    this.#byId.set(indexKey(account, kind, input.id), ref);
+    const idKey = indexKey(account, kind, input.id);
+    this.#byId.set(idKey, [...(this.#byId.get(idKey) ?? []), ref]);
     for (const name of new Set([input.label, ...(input.names ?? [])])) {
       const key = indexKey(account, kind, name);
       const refs = this.#byName.get(key);
@@ -121,7 +126,7 @@ export class GraphBuilder {
   }
 
   find(account: string, kind: ResourceKind, id: string): Ref | undefined {
-    return this.#byId.get(indexKey(account, kind, id));
+    return this.#byId.get(indexKey(account, kind, id))?.[0];
   }
 
   /** Refs of one kind under one owner. Indexed on first use after a change, since a scan asks for every kind. */
@@ -178,7 +183,7 @@ export class GraphBuilder {
         this.addEdge(from, edge, found[0] as Ref, provenance, reference.attrs);
         continue;
       }
-      const status = found.length > 1 || reference.uncertain === true ? "ambiguous" : absence(target.kind, target.account, target.value);
+      const status = found.length > 1 || reference.uncertain === true ? "ambiguous" : this.#elsewhere(target) ? "unknown" : (reference.ifNotFound ?? absence(target.kind, target.account, target.value));
       unresolved.push({ from, edge, targetKind: target.kind, status });
       const source = this.#nodes.get(from);
       gaps.push({
@@ -199,17 +204,25 @@ export class GraphBuilder {
     };
   }
 
+  /** Seen under another zone only, so neither "missing" nor a link would be true. */
+  #elsewhere(target: Reference["target"]): boolean {
+    return target.by === "id" && this.#byId.has(indexKey(target.account, target.kind, target.value));
+  }
+
   #lookup(target: Reference["target"]): readonly Ref[] {
     const key = indexKey(target.account, target.kind, target.value);
     if (target.by === "id") {
-      const ref = this.#byId.get(key);
+      // Managed rulesets have one id in every zone. The same zone wins, then the account, and never another zone.
+      const refs = this.#byId.get(key) ?? [];
+      const at = (zone: string | null): Ref | undefined => refs.find((ref) => this.#nodes.get(ref)?.zone === zone);
+      const ref = at(target.zone ?? null) ?? at(null);
       return ref === undefined ? [] : [ref];
     }
     return [...(this.#byName.get(key) ?? [])];
   }
 }
 
-const GAP_FOR_STATUS = {
+export const GAP_FOR_STATUS = {
   ambiguous: "ambiguous_name",
   missing: "dangling_reference",
   hidden: "target_hidden",

@@ -2,10 +2,10 @@
  * Zones, DNS, TLS, rulesets, Access, Gateway and API Shield (#69). Run it after the workers adapter: hostnames are joined
  * to records and Access apps only when they are already in the graph.
  */
-import type { RestrictedArtifacts } from "../../inventory/ports.ts";
+import type { Keeping } from "../../inventory/ports.ts";
 import type { Place, Scan } from "../../inventory/scan.ts";
 import { bool, num, oneOf, rec, str } from "../../inventory/text.ts";
-import { readAccess, readApiShield, readGateway } from "./access.ts";
+import { readAccess, readApiShield, readGateway, servedHosts } from "./access.ts";
 import { classifyContent, delegationOf, digestContent, RECORD_TYPES } from "./dns.ts";
 import { readRulesets } from "./rulesets.ts";
 
@@ -13,12 +13,11 @@ export { classifyContent } from "./dns.ts";
 export { effectivePolicy, type EffectivePolicy } from "./effective.ts";
 export { KNOWN_PHASES, ORDERED_PHASES } from "./rulesets.ts";
 
-export interface EdgeReadOptions {
-  /** Keys the digests of record contents, so that equal digests show equality but cannot be guessed from a word list. */
-  readonly contentKey: Uint8Array;
-  /** Receives the rule definitions behind each `rule_digest`. They hold paths, people and addresses, so results never do. */
-  readonly artifacts?: RestrictedArtifacts;
-}
+/**
+ * `contentKey` keys the digests of record contents and rules, so that equal digests show equality but cannot be guessed
+ * from a word list. `artifacts` receives the rule definitions, which hold paths, people and addresses.
+ */
+export type EdgeReadOptions = Keeping;
 
 /** TLS settings approved for reading. Each is a separate targeted call. */
 export const TLS_SETTINGS = ["ssl", "min_tls_version", "tls_1_3", "always_use_https", "automatic_https_rewrites", "opportunistic_encryption"] as const;
@@ -37,23 +36,24 @@ export function edgeAdapter(options: EdgeReadOptions): (scan: Scan) => Promise<v
         if (accountRef !== null) scan.link(accountRef, "owns", zoneRef, "zones.get");
         await readTls(scan, inZone, zoneRef);
         await readDns(scan, inZone, zoneRef, options);
-        await readRulesets(scan, inZone, zoneRef, options.artifacts);
+        await readRulesets(scan, inZone, zoneRef, options);
         await readApiShield(scan, inZone, zoneRef);
       }
       if (accountRef !== null) {
-        await readRulesets(scan, place, accountRef, options.artifacts);
-        await readAccess(scan, place, accountRef, options.artifacts);
-        await readGateway(scan, place, accountRef, options.artifacts);
+        await readRulesets(scan, place, accountRef, options);
+        await readAccess(scan, place, accountRef, options);
+        await readGateway(scan, place, accountRef, options);
       }
     }
   };
 }
 
 async function readAccount(scan: Scan, place: Place): Promise<string | null> {
-  const item = await scan.single("accounts.get", place);
+  const item = await scan.single("accounts.get", place, { cell: true });
   if (item === null) return null;
   if (str(item, "id") !== place.account.id) {
     scan.gap("ownership_mismatch", "account", place, "accounts.get");
+    scan.targetedCell("accounts.get", place, "failed");
     return null;
   }
   // The alias is the label. The account's real name can identify a person or a customer.
@@ -62,15 +62,16 @@ async function readAccount(scan: Scan, place: Place): Promise<string | null> {
     id: place.account.id,
     label: place.account.alias,
     attrs: { type: oneOf(str(item, "type"), ["standard", "enterprise"]), enforce_two_factor: bool(rec(item, "settings"), "enforce_twofactor") },
-  });
+  }, item);
 }
 
 async function readZone(scan: Scan, place: Place & { zone: NonNullable<Place["zone"]> }): Promise<string | null> {
-  const item = await scan.single("zones.get", place);
+  const item = await scan.single("zones.get", place, { cell: true });
   if (item === null) return null;
   // A zone can move to another account while the grant still names it. Reading on would cross that boundary.
   if (str(item, "id") !== place.zone.id || str(rec(item, "account"), "id") !== place.account.id) {
     scan.gap("ownership_mismatch", "zone", place, "zones.get");
+    scan.targetedCell("zones.get", place, "failed");
     return null;
   }
   return scan.add(place, "zones.get", scan.targetedCell("zones.get", place), {
@@ -83,7 +84,7 @@ async function readZone(scan: Scan, place: Place & { zone: NonNullable<Place["zo
       paused: bool(item, "paused"),
       plan: str(rec(item, "plan"), "legacy_id"),
     },
-  });
+  }, item);
 }
 
 async function readTls(scan: Scan, place: Place, zone: string): Promise<void> {
@@ -102,16 +103,16 @@ async function readTls(scan: Scan, place: Place, zone: string): Promise<void> {
 }
 
 async function readDns(scan: Scan, place: Place & { zone: NonNullable<Place["zone"]> }, zone: string, options: EdgeReadOptions): Promise<void> {
-  const records = await scan.enumerate({ operation: "dns.list", place, idOf: (item) => str(item, "id") });
+  const records = await scan.enumerate({
+    operation: "dns.list",
+    place,
+    idOf: (item) => (str(item, "name") !== null && str(item, "type") !== null ? str(item, "id") : null),
+  });
   const addressed: { ref: string; name: string }[] = [];
   const zoneName = scan.builder.node(zone)?.label ?? "";
   for (const item of records.items) {
-    const name = str(item, "name");
-    const type = oneOf(str(item, "type"), RECORD_TYPES);
-    if (name === null || type === null) {
-      scan.gap("malformed", "dns_record", place, "dns.list");
-      continue;
-    }
+    const name = str(item, "name") as string;
+    const type = oneOf(str(item, "type"), RECORD_TYPES) as NonNullable<ReturnType<typeof oneOf<(typeof RECORD_TYPES)[number]>>>;
     const content = str(item, "content");
     const ref = scan.add(place, "dns.list", records.cell, {
       kind: "dns_record",
@@ -125,7 +126,7 @@ async function readDns(scan: Scan, place: Place & { zone: NonNullable<Place["zon
         content_digest: content === null ? null : digestContent(content, options.contentKey),
         delegation: delegationOf(type, name, zoneName),
       },
-    });
+    }, item);
     if (type === "A" || type === "AAAA" || type === "CNAME") addressed.push({ ref, name });
   }
   resolveHosts(scan, place, addressed);
@@ -140,7 +141,7 @@ function resolveHosts(scan: Scan, place: Place, records: readonly { readonly ref
     if (host !== null) routes.set(host, [...(routes.get(host) ?? []), ref]);
   }
   for (const { ref, name } of records) {
-    const domains = scan.builder.named(alias, "domain", name).filter((host) => scan.builder.node(host)?.attrs["source"] !== "registrar");
+    const domains = servedHosts(scan, alias, name);
     for (const host of [...domains, ...(routes.get(name) ?? [])]) scan.builder.addEdge(host, "resolved_by", ref, scan.derived("dns_exact_host"));
   }
 }
@@ -171,6 +172,6 @@ async function readRegistrar(scan: Scan, place: Place): Promise<void> {
         locked: bool(item, "locked"),
       },
       facts: { expires_at: str(item, "expires_at") },
-    });
+    }, item);
   }
 }

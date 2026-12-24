@@ -58,7 +58,7 @@ async function readD1(scan: Scan, place: Place, options: StorageReadOptions): Pr
         read_replication: oneOf(str(rec(item, "read_replication"), "mode"), ["auto", "disabled"]),
       },
       facts: { file_size: num(item, "file_size"), num_tables: num(item, "num_tables") },
-    });
+    }, item);
     locate(scan, database, place, region, "d1.list");
     await describeSchema(scan, place, database, id, options.baselines?.[id]);
   }
@@ -84,7 +84,7 @@ async function readR2(scan: Scan, place: Place): Promise<void> {
         location: oneOf(str(item, "location")?.toLowerCase() ?? null, LOCATIONS),
         storage_class: oneOf(str(item, "storage_class"), ["Standard", "InfrequentAccess"]),
       },
-    });
+    }, item);
     locate(scan, bucket, place, region, "r2.list");
     await summarizeObjects(scan, place, bucket, name);
   }
@@ -100,7 +100,7 @@ async function readKv(scan: Scan, place: Place): Promise<void> {
       id,
       label: str(item, "title") ?? "untitled",
       attrs: { jurisdiction: region, url_encoding: bool(item, "supports_url_encoding") },
-    });
+    }, item);
     locate(scan, namespace, place, region, "kv.list");
     await summarizeKeys(scan, place, namespace, id);
   }
@@ -128,7 +128,7 @@ async function readQueues(scan: Scan, place: Place): Promise<void> {
         retention_seconds: num(settings, "message_retention_period"),
       },
       facts: { producers_total: num(item, "producers_total_count"), consumers_total: num(item, "consumers_total_count") },
-    });
+    }, item);
     locate(scan, queue, place, region, "queues.list");
     await readConsumers(scan, place, queue, id);
   }
@@ -160,7 +160,7 @@ async function readConsumers(scan: Scan, place: Place, queue: Ref, id: string): 
         visibility_timeout_ms: num(settings, "visibility_timeout_ms"),
         dead_letter: deadLetter !== null,
       },
-    });
+    }, item);
     scan.link(queue, "owns", consumer, "queues.consumers");
     scan.link(consumer, "consumes", queue, "queues.consumers");
     // The API reference documents `script_name`; the pinned SDK also accepts the older `script`.
@@ -183,7 +183,7 @@ async function readDurableObjects(scan: Scan, place: Place): Promise<void> {
       id: str(item, "id") as string,
       label: str(item, "name") ?? className ?? "unnamed",
       attrs: { class_name: className, sqlite: bool(item, "use_sqlite") },
-    });
+    }, item);
     if (script === null) scan.gap("link_missing", "worker", place, "durable_objects.list", namespace);
     else scan.refer(namespace, "implemented_by", place, { kind: "worker", by: "id", value: script }, "durable_objects.list", { class_name: className });
   }

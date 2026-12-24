@@ -54,9 +54,10 @@ function declare(source: ConfigSource, format: "jsonc" | "toml", digest: string,
     inheritedKeys.add(key);
   }
   const baseName = str(merged, "name") ?? "unnamed";
-  // `wrangler deploy --env X` appends the environment to an inherited name. An explicit name is used as written.
-  const name = environment !== null && inheritedKeys.has("name") ? `${baseName}-${environment}` : baseName;
   const pages = str(top, "pages_build_output_dir");
+  // `wrangler deploy --env X` appends the environment to an inherited name. An explicit name is used as written.
+  // A Pages project holds its preview and production environments under one name.
+  const name = pages === null && environment !== null && inheritedKeys.has("name") ? `${baseName}-${environment}` : baseName;
   const placement = rec(merged, "placement");
   const vars = new Map(Object.entries(rec(own, "vars")).map(([key, value]) => [key, { value: typeof value === "string" ? value : null, at: at(`vars.${key}`) }]));
   return {
@@ -77,7 +78,7 @@ function declare(source: ConfigSource, format: "jsonc" | "toml", digest: string,
     },
     vars,
     secrets: strings(rec(own, "secrets"), "required"),
-    bindings: bindingsOf(own, at, `${source.path}#${environment ?? "default"}`, name),
+    bindings: bindingsOf(inheritedKeys.has("assets") ? { ...own, assets: merged["assets"] } : own, (path) => at(path, path === "assets" && inheritedKeys.has("assets")), `${source.path}#${environment ?? "default"}`, name),
     routes: routesOf(merged, at, inheritedKeys.has("routes") || inheritedKeys.has("route")),
     consumers: consumersOf(own, at),
     migrations: list(merged, "migrations").filter(isRecord).map(migrationOf),
@@ -155,6 +156,11 @@ function bindingsOf(config: Json, at: (path: string) => Evidence, place: string,
       target: { kind: "durable_object_namespace", id: `${script}/${className}`, label: `${script}_${className}`, attrs: { class_name: className } },
     });
   }
+  // Passed to the provider as written, so neither their type nor their target is known here.
+  for (const [index, item] of list(rec(config, "unsafe"), "bindings").entries()) {
+    const name = isRecord(item) ? str(item, "name") : null;
+    if (name !== null) found.push({ type: "unsafe", name, at: at(`unsafe.bindings.${index}`) });
+  }
   for (const [key, type] of SINGLES) {
     const item = rec(config, key);
     const name = str(item, "binding");
@@ -199,7 +205,7 @@ function consumersOf(config: Json, at: (path: string) => Evidence): readonly Con
     return [{
       queue,
       deadLetter: str(item, "dead_letter_queue"),
-      attrs: { type: "worker", batch_size: num(item, "max_batch_size"), max_retries: num(item, "max_retries"), max_wait_ms: wait === null ? null : wait * 1000, max_concurrency: num(item, "max_concurrency") },
+      attrs: { type: str(item, "type") === "http_pull" ? "http_pull" : "worker", batch_size: num(item, "max_batch_size"), max_retries: num(item, "max_retries"), max_wait_ms: wait === null ? null : wait * 1000, max_concurrency: num(item, "max_concurrency") },
       at: at(`queues.consumers.${index}`),
     }];
   });
@@ -212,7 +218,8 @@ function migrationOf(item: Json): ClassMigration {
     created: [
       ...strings(item, "new_classes").map((name) => ({ name, sqlite: false })),
       ...strings(item, "new_sqlite_classes").map((name) => ({ name, sqlite: true })),
-      ...renamed.flatMap((entry) => (str(entry, "to") === null ? [] : [{ name: str(entry, "to") as string, sqlite: false }])),
+      // Moved in from another Worker, under the name `to` here.
+      ...[...renamed, ...list(item, "transferred_classes").filter(isRecord)].flatMap((entry) => (str(entry, "to") === null ? [] : [{ name: str(entry, "to") as string, sqlite: false }])),
     ],
     removed: [...strings(item, "deleted_classes"), ...renamed.flatMap((entry) => str(entry, "from") ?? [])],
   };

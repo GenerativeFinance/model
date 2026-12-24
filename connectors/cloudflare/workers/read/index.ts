@@ -57,7 +57,7 @@ async function readWorkers(scan: Scan, place: Place, options: WorkerReadOptions)
         usage_model: oneOf(str(item, "usage_model"), ["standard", "bundled", "unbound"]),
       },
       facts: { modified_on: str(item, "modified_on") },
-    });
+    }, item);
     const region = str(rec(item, "placement"), "region");
     scan.placement(worker, place, "region", region, "workers.list");
     await readBindings(scan, place, worker, name);
@@ -112,7 +112,7 @@ async function readBindings(scan: Scan, place: Place, worker: Ref, name: string)
   for (const item of bindings.items) {
     const type = str(item, "type") as string;
     const label = str(item, "name") as string;
-    const target = TARGETS[type];
+    const target = Object.hasOwn(TARGETS, type) ? TARGETS[type] : undefined;
     const known = target !== undefined || type === "ai" || SELF_CONTAINED.has(type) || UNMODELLED.has(type);
     // Values of plain_text and json bindings are configuration, but may hold anything. They are never copied.
     const binding = scan.add(place, "workers.settings", bindings.cell, {
@@ -128,7 +128,7 @@ async function readBindings(scan: Scan, place: Place, worker: Ref, name: string)
         jurisdiction: oneOf(str(item, "jurisdiction"), ["eu", "us", "fedramp", "fedramp-high"]),
         secret: SECRET_TYPES.has(type) ? true : null,
       },
-    });
+    }, item);
     scan.link(worker, "has_binding", binding, "workers.settings");
     if (!known) scan.gap("unknown_type", "binding", place, "workers.settings", binding);
     else if (UNMODELLED.has(type)) scan.gap("unsupported", "binding", place, "workers.settings", binding);
@@ -164,7 +164,7 @@ async function readVersions(scan: Scan, place: Place, worker: Ref, name: string)
         has_preview: bool(metadata, "hasPreview") ?? bool(metadata, "has_preview"),
       },
       facts: { created_on: str(metadata, "created_on") },
-    });
+    }, item);
     scan.link(worker, "has_version", ref, "workers.versions");
     return { ref, commit };
   });
@@ -193,7 +193,7 @@ async function readBuilds(scan: Scan, place: Place, worker: Ref, tag: string | n
       label: commit === null ? "build" : `build ${commit.slice(0, 12)}`,
       attrs: { commit, outcome, branch: str(trigger, "branch"), status: oneOf(str(item, "status"), STATUSES) },
       facts: { created_on: str(item, "created_on") },
-    });
+    }, item);
     scan.link(worker, "has_build", ref, "builds.list");
     if (commit !== null && outcome === "success") byCommit.set(commit, [...(byCommit.get(commit) ?? []), ref]);
   }
@@ -229,7 +229,7 @@ async function readDeployments(scan: Scan, place: Place, worker: Ref, name: stri
         split: split.map((entry) => entry.percentage ?? 0).sort((a, b) => b - a).map(String),
       },
       facts: { created_on: str(item, "created_on") },
-    });
+    }, item);
     scan.link(worker, "has_deployment", ref, "workers.deployments");
     const total = split.reduce((sum, entry) => sum + (entry.percentage ?? 0), 0);
     if (split.length === 0 || Math.abs(total - 100) > 0.01) scan.gap("malformed", "deployment", place, "workers.deployments", ref);
@@ -272,9 +272,9 @@ async function readPages(scan: Scan, place: Place): Promise<void> {
         subdomain: str(item, "subdomain"),
         source_type: oneOf(str(rec(item, "source"), "type"), ["github", "gitlab"]),
       },
-    });
+    }, item);
     for (const hostname of strings(item, "domains")) {
-      addDomain(scan, place, "pages.projects", projects.cell, `pages/${name}/${hostname}`, { hostname, source: "pages", service: name }, project);
+      addDomain(scan, place, "pages.projects", projects.cell, `pages/${name}/${hostname}`, { hostname, source: "pages" }, project);
     }
     await readPagesDeployments(scan, place, project, name, str(rec(item, "canonical_deployment"), "id"));
   }
@@ -305,7 +305,7 @@ async function readPagesDeployments(scan: Scan, place: Place, project: Ref, name
         skipped: bool(item, "is_skipped"),
       },
       facts: { created_on: str(item, "created_on") },
-    });
+    }, item);
     scan.link(project, "has_deployment", ref, "pages.deployments");
   }
   // Pages names the production deployment itself, so no guess from dates is needed.
@@ -314,50 +314,51 @@ async function readPagesDeployments(scan: Scan, place: Place, project: Ref, name
 }
 
 async function readDomains(scan: Scan, place: Place): Promise<void> {
-  const domains = await scan.enumerate({ operation: "workers.domains", place, idOf: (item) => str(item, "id") });
+  // The zone and hostname decide whether a record is ours, so one without them leaves the whole list open.
+  const domains = await scan.enumerate({
+    operation: "workers.domains",
+    place,
+    idOf: (item) => (str(item, "hostname") !== null && str(item, "zone_id") !== null ? str(item, "id") : null),
+  });
   const zones = new Map(place.account.zones.map((zone) => [zone.id, zone]));
   for (const item of domains.items) {
     const zone = zones.get(str(item, "zone_id") ?? "");
-    const hostname = str(item, "hostname");
-    // A dedicated account can still hold a zone this project was not granted.
-    if (zone === undefined || hostname === null) {
-      scan.gap(hostname === null ? "malformed" : "target_hidden", "domain", place, "workers.domains");
+    const hostname = str(item, "hostname") as string;
+    // A dedicated account can still hold a zone this project was not granted. Its domains are not even counted.
+    if (zone === undefined) {
+      scan.withhold();
       continue;
     }
     const service = str(item, "service");
     const ref = addDomain(scan, { ...place, zone }, "workers.domains", domains.cell, str(item, "id") as string, {
       hostname,
       source: "workers",
-      service,
       enabled: bool(item, "enabled"),
-    });
+    }, undefined, item);
     if (service !== null) scan.refer(ref, "hosts", place, { kind: "worker", by: "id", value: service }, "workers.domains");
     else scan.gap("link_missing", "worker", place, "workers.domains", ref);
   }
 }
 
-function addDomain(scan: Scan, place: Place, id: "pages.projects" | "workers.domains", cell: string, key: string, attrs: Attrs & { hostname: string }, host?: Ref): Ref {
-  const ref = scan.add(place, id, cell, { kind: "domain", id: key, label: attrs.hostname, attrs });
+function addDomain(scan: Scan, place: Place, id: "pages.projects" | "workers.domains", cell: string, key: string, attrs: Attrs & { hostname: string }, host?: Ref, item?: Record<string, unknown>): Ref {
+  const ref = scan.add(place, id, cell, { kind: "domain", id: key, label: attrs.hostname, attrs }, item);
   if (host !== undefined) scan.link(ref, "hosts", host, id);
   return ref;
 }
 
 async function readRoutes(scan: Scan, place: Place): Promise<void> {
-  const routes = await scan.enumerate({ operation: "workers.routes", place, idOf: (item) => str(item, "id") });
+  const routes = await scan.enumerate({ operation: "workers.routes", place, idOf: (item) => (str(item, "pattern") === null ? null : str(item, "id")) });
   for (const item of routes.items) {
-    const pattern = str(item, "pattern");
-    if (pattern === null) {
-      scan.gap("malformed", "route", place, "workers.routes");
-      continue;
-    }
+    const pattern = str(item, "pattern") as string;
     const script = str(item, "script");
-    // A route without a script is valid: it switches Workers off for the pattern.
+    // A route without a script is valid: it switches Workers off for the pattern. A malformed script is not that.
+    const off = script === null && (item["script"] === undefined || item["script"] === null || item["script"] === "");
     const route = scan.add(place, "workers.routes", routes.cell, {
       kind: "route",
       id: str(item, "id") as string,
       label: pattern,
-      attrs: { pattern, disabled: script === null ? true : null },
-    });
+      attrs: { pattern, disabled: off ? true : null },
+    }, item);
     if (script !== null) scan.refer(route, "routes_to", place, { kind: "worker", by: "id", value: script }, "workers.routes");
   }
 }

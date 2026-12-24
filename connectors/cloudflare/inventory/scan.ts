@@ -1,3 +1,4 @@
+import { hasShape, tooDeep } from "./shapes.ts";
 import { canonicalJson, sha256 } from "./canonical.ts";
 import { cellId, GraphBuilder, type NodeInput } from "./builder.ts";
 import { InventoryError } from "./errors.ts";
@@ -119,8 +120,14 @@ export class Scan {
     this.#gaps.push({ code, kind, account: place.account.alias, zone: place.zone?.alias ?? null, subject, operation: id });
   }
 
-  add(place: Place, id: OperationId, cell: string, node: Pick<NodeInput, "kind" | "id" | "label" | "names" | "attrs" | "facts">): Ref {
-    return this.builder.addNode({
+  /** Counts a record outside the grant for the operator. The answer does not say that it exists. */
+  withhold(): void {
+    this.#withheld += 1;
+  }
+
+  /** `item` is the provider record behind the node. A field of the wrong type leaves a gap, so drift does not call it a change. */
+  add(place: Place, id: OperationId, cell: string, node: Pick<NodeInput, "kind" | "id" | "label" | "names" | "attrs" | "facts">, item?: Record<string, unknown>): Ref {
+    const ref = this.builder.addNode({
       ...node,
       env: place.zone === undefined ? place.account.env : zoneEnv(place.account, place.zone),
       account: place.account.alias,
@@ -129,19 +136,22 @@ export class Scan {
       cell,
       provenance: this.provenance(id),
     });
+    if (item !== undefined && !hasShape(id, item)) this.gap("malformed", node.kind, place, id, ref);
+    return ref;
   }
 
   link(from: Ref, edge: EdgeKind, to: Ref, id: OperationId, attrs?: Attrs): void {
     this.builder.addEdge(from, edge, to, this.provenance(id), attrs);
   }
 
-  refer(from: Ref, edge: EdgeKind, place: Place, target: { kind: ResourceKind; by: "id" | "name"; value: string }, id: OperationId, attrs?: Attrs): void {
+  refer(from: Ref, edge: EdgeKind, place: Place, target: { kind: ResourceKind; by: "id" | "name"; value: string }, id: OperationId, attrs?: Attrs, ifNotFound?: "unknown"): void {
     this.builder.refer({
       from,
       edge,
-      target: { ...target, account: place.account.alias },
+      target: { ...target, account: place.account.alias, zone: place.zone?.alias ?? null },
       provenance: this.provenance(id),
       ...(attrs === undefined ? {} : { attrs }),
+      ...(ifNotFound === undefined ? {} : { ifNotFound }),
     });
   }
 
@@ -162,7 +172,7 @@ export class Scan {
   }
 
   /** Is this operation open for the subject? Gated rows need a specific approval from the host. */
-  gateOpen(id: OperationId, subject: string | null): boolean {
+  gateOpen(id: OperationId, place: Place, subject: string | null): boolean {
     const { gate, status } = operation(id);
     if (status === "not_used") return false;
     if (gate === undefined) return true;
@@ -175,12 +185,22 @@ export class Scan {
       case "key_approval":
         return subject !== null && (approvals.kvKeys?.includes(subject) ?? false);
       case "source_approval":
-        return subject !== null && (approvals.workerSource?.includes(subject) ?? false);
+        return subject !== null && (approvals.workerSource ?? []).some((name) => this.#approves(name, place, subject));
       case "prefix_approval":
-        return subject !== null && approvals.r2Prefixes !== undefined && Object.hasOwn(approvals.r2Prefixes, subject);
+        return subject !== null && Object.keys(approvals.r2Prefixes ?? {}).some((name) => this.#approves(name, place, subject));
       default:
         return false;
     }
+  }
+
+  /** Approved prefixes of one bucket. */
+  prefixes(place: Place, bucket: string): readonly string[] {
+    return Object.entries(this.scope.approvals?.r2Prefixes ?? {}).flatMap(([name, prefixes]) => (this.#approves(name, place, bucket) ? prefixes : []));
+  }
+
+  /** Two accounts can use the same bucket or Worker name. With more than one granted, the approval must say `alias/name`. */
+  #approves(approval: string, place: Place, name: string): boolean {
+    return approval === `${place.account.alias}/${name}` || (this.scope.accounts.length === 1 && approval === name);
   }
 
   /** Read every page of a collection, or the allow-listed items one at a time, and record what that proves. */
@@ -211,7 +231,7 @@ export class Scan {
     const bound = parent !== null || place.zone !== undefined;
     if (place.account.isolation === "shared" && !bound) return this.#targeted(request, kind, finish);
 
-    if (!this.gateOpen(id, null)) return finish("blocked", "none", [], gateCode(id));
+    if (!this.gateOpen(id, place, null)) return finish("blocked", "none", [], gateCode(id));
     if (!(await this.#allowed(id, kind, place, parent))) return finish("denied", "none", [], "denied");
 
     const collected = new Map<string, { item: Record<string, unknown>; text: string }>();
@@ -245,35 +265,30 @@ export class Scan {
   async single(
     id: OperationId,
     place: Place,
-    options: { path?: Readonly<Record<string, string>>; query?: Readonly<Record<string, string | number>>; subject?: Ref; gateSubject?: string; kind?: ResourceKind; onlyOf?: "array" } = {},
+    options: { path?: Readonly<Record<string, string>>; query?: Readonly<Record<string, string | number>>; subject?: Ref; gateSubject?: string; kind?: ResourceKind; onlyOf?: "array"; cell?: true } = {},
   ): Promise<Record<string, unknown> | null> {
     const kind = options.kind ?? operation(id).kind;
     const subject = options.subject ?? null;
-    if (!this.gateOpen(id, options.gateSubject ?? null)) {
-      this.gap(gateCode(id), kind, place, id, subject);
+    // With `cell`, the object is the whole collection, so its failure must show in the coverage as well.
+    const refuse = (code: GapCode, state: CellState): null => {
+      this.gap(code, kind, place, id, subject);
+      if (options.cell === true) this.targetedCell(id, place, state);
       return null;
-    }
-    if (!(await this.#allowed(id, kind, place, subject))) {
-      this.gap("denied", kind, place, id, subject);
-      return null;
-    }
+    };
+    if (!this.gateOpen(id, place, options.gateSubject ?? null)) return refuse(gateCode(id), "blocked");
+    if (!(await this.#allowed(id, kind, place, subject))) return refuse("denied", "denied");
     const response = await this.#call(id, place, options.path ?? {}, options.query ?? {});
-    if (!response.ok) {
-      this.gap(response.code, kind, place, id, subject);
-      return null;
-    }
+    if (!response.ok) return refuse(response.code, response.code === "denied" ? "denied" : response.code === "unsupported" || response.code === "not_entitled" ? "unsupported" : "failed");
     // D1 answers with one entry per statement. More than one means that something else ran as well.
     const { result } = response;
     const item: unknown = options.onlyOf === "array" ? (Array.isArray(result) && result.length === 1 ? result[0] : null) : result;
-    if (!isRecord(item)) {
-      this.gap("malformed", kind, place, id, subject);
-      return null;
-    }
+    if (!isRecord(item) || !hasShape(id, item)) return refuse("malformed", "failed");
+    if (options.cell === true) this.targetedCell(id, place);
     return item;
   }
 
-  /** Coverage of one object read by id: seen now, so it is complete. Used after `single` returned the object. */
-  targetedCell(id: OperationId, place: Place): string {
+  /** Coverage of one object read by id. `single` records it when asked to; a caller may correct the state afterwards. */
+  targetedCell(id: OperationId, place: Place, state: CellState = "complete"): string {
     const { kind } = operation(id);
     const zone = place.zone?.alias ?? null;
     const cell = cellId({ kind, account: place.account.alias, zone, parent: null, operation: id });
@@ -284,8 +299,8 @@ export class Scan {
       zone,
       parent: null,
       operation: id,
-      state: "complete",
-      basis: "targeted",
+      state,
+      basis: state === "complete" ? "targeted" : "none",
       filter: "all",
       observedAt: this.#time(),
     });
@@ -309,7 +324,7 @@ export class Scan {
       createdAt: this.#time(),
       scopeDigest: scopeDigest(this.scope),
       policyRevision: this.scope.policyRevision,
-      accounts: this.scope.accounts.map((item) => ({ alias: item.alias, zones: item.zones.map((zone) => zone.alias) })),
+      accounts: this.scope.accounts.map((item) => ({ alias: item.alias, env: item.env, zones: item.zones.map((zone) => zone.alias), zoneEnvs: item.zones.map((zone) => zoneEnv(item, zone)) })),
       nodes: graph.nodes,
       edges: graph.edges,
       unresolved: graph.unresolved,
@@ -340,7 +355,7 @@ export class Scan {
     const { targeted, place } = request;
     // No way to read a single item, so the only alternative would show other tenants. Say so instead.
     if (targeted === undefined || ids.length === 0) return finish("blocked", "none", [], "listing_blocked");
-    if (!this.gateOpen(targeted.operation, null)) return finish("blocked", "none", [], gateCode(targeted.operation));
+    if (!this.gateOpen(targeted.operation, place, null)) return finish("blocked", "none", [], gateCode(targeted.operation));
     const items: Record<string, unknown>[] = [];
     let failed = 0;
     for (const id of ids) {
@@ -417,7 +432,9 @@ export class Scan {
         if (expected !== null && expected !== total) damaged ??= "count_mismatch";
         expected ??= total;
       }
-      const next = typeof info.cursor === "string" && info.cursor !== "" ? info.cursor : null;
+      // A cursor of another type cannot be followed, and it is not an end mark either.
+      if (info.cursor != null && typeof info.cursor !== "string") return stop("malformed");
+      const next = info.cursor != null && info.cursor !== "" ? info.cursor : null;
       let basis: CoverageCell["basis"];
       if (paging === "cursor" || paging === "page_token") {
         if (next !== null) {
@@ -428,14 +445,15 @@ export class Scan {
         }
         basis = "end_cursor";
       } else if (paging === "page") {
-        const size = typeof info.perPage === "number" && info.perPage > 0 ? Math.min(info.perPage, perPage) : perPage;
         if (expected !== null) {
           if (items.length > 0 && raw < expected) continue;
           basis = "total_count";
-        } else if (typeof info.totalPages === "number") {
+        } else if (typeof info.totalPages === "number" && info.totalPages > 0) {
           if (page < info.totalPages) continue;
           basis = "total_count";
         } else {
+          // Without a stated page size a short page may be the provider's own limit, so only an empty page ends the list.
+          const size = typeof info.perPage === "number" && info.perPage > 0 ? Math.min(info.perPage, perPage) : 1;
           if (items.length >= size) continue;
           basis = "short_page";
         }
@@ -481,8 +499,10 @@ export class Scan {
     this.#calls += 1;
     try {
       const response = await this.#options.provider.read({ operation: id, path: ids, query });
-      if (response.ok) this.#bytes += response.bytes;
-      return response;
+      if (!response.ok) return response;
+      this.#bytes += response.bytes;
+      // An empty result reads as malformed at every caller.
+      return tooDeep(response.result) ? { ...response, result: null } : response;
     } catch {
       // The message may hold provider text or a credential. Only the fact of the failure is kept.
       return { ok: false, code: "internal" };

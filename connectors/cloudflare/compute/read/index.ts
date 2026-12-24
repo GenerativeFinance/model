@@ -79,7 +79,7 @@ async function readVectorize(scan: Scan, place: Place): Promise<Read> {
         metric: oneOf(str(config, "metric"), ["cosine", "euclidean", "dot-product"]),
         model: str(config, "preset"),
       },
-    });
+    }, item);
   }
   return [indexes];
 }
@@ -98,7 +98,7 @@ async function readModels(scan: Scan, place: Place): Promise<Read> {
       id: `model/${name}`,
       label: name,
       attrs: { service: "workers_ai_model", model: name, task: str(rec(item, "task"), "name"), availability: "listed" },
-    });
+    }, item);
   }
   // An `ai` binding can call any model, and which one is decided in code.
   if (models.items.length > 0) scan.gap("link_missing", "ai_service", place, "ai.models");
@@ -125,7 +125,7 @@ async function readGateways(scan: Scan, place: Place): Promise<Read> {
         cache_ttl: num(item, "cache_ttl"),
         rate_limit: num(item, "rate_limiting_limit"),
       },
-    });
+    }, item);
   }
   // A Worker names its gateway in code or in a call option, which no metadata read exposes.
   if (gateways.items.length > 0) scan.gap("link_missing", "ai_service", place, "ai_gateway.list");
@@ -146,7 +146,7 @@ async function readWorkflows(scan: Scan, place: Place, options: ComputeReadOptio
       label: name,
       attrs: { class_name: str(item, "class_name"), script_deleted: deleted, jurisdiction },
       facts: { instances: instances.reduce((sum, value) => sum + value, 0) },
-    });
+    }, item);
     scan.placement(workflow, place, "jurisdiction", jurisdiction, "workflows.list");
     const script = str(item, "script_name");
     if (deleted === true) notes.push(`${name}: its Worker was deleted`);
@@ -182,7 +182,7 @@ async function readContainers(scan: Scan, place: Place, options: ComputeReadOpti
         endpoint: hasPrivateEndpoint(item) ? "private" : null,
       },
       facts: { active_instances: num(item, "instances") },
-    });
+    }, item);
     for (const region of regions) scan.placement(container, place, "region", region, "containers.list");
     scan.placement(container, place, "jurisdiction", jurisdiction, "containers.list");
     if (image.digest === null) notes.push(`${name}: image is not pinned by digest`);

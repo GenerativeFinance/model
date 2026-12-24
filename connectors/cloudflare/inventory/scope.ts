@@ -27,13 +27,13 @@ export interface Approvals {
   readonly confirmedOperations?: readonly string[];
   /** D1 database ids whose schema may be described through the fixed query. */
   readonly d1Schema?: readonly string[];
-  /** Exact object prefixes per bucket name. */
+  /** Exact object prefixes per bucket name, or per `account alias/bucket name` when the scope has several accounts. */
   readonly r2Prefixes?: Readonly<Record<string, readonly string[]>>;
   /** KV namespace ids whose key names may be summarized. Names themselves are never returned. */
   readonly kvKeys?: readonly string[];
   /** Key groups, such as `session`, that may appear by name in a summary. Other keys are counted as `other`. */
   readonly kvGroups?: readonly string[];
-  /** Worker names whose source may be read into a restricted artifact. */
+  /** Worker names whose source may be read into a restricted artifact. Named like the buckets above. */
   readonly workerSource?: readonly string[];
 }
 

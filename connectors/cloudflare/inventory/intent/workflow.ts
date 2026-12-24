@@ -25,20 +25,32 @@ export function readDeployWorkflow(path: string, text: string): DeployWorkflow {
   const choices = choicesOf(lines);
   const steps: DeployStep[] = [];
   const unresolved: Evidence[] = [];
-  for (const [index, line] of lines.entries()) {
-    const code = line.replace(/(^|\s)#.*$/u, "$1");
+  for (let index = 0; index < lines.length; index += 1) {
+    const first = index;
+    let code = withoutComment(lines[index] as string);
+    // A shell command goes on after a backslash at the end of the line.
+    while (/\\\s*$/u.test(code) && index + 1 < lines.length) {
+      index += 1;
+      code = `${code.replace(/\\\s*$/u, " ")}${withoutComment(lines[index] as string).trim()}`;
+    }
+    // The title of a step may mention the command without running it.
+    if (/^\s*(?:-\s+)?(?:name|description):/u.test(code)) continue;
     const match = COMMAND.exec(code);
     if (match === null || /--dry-run\b/u.test(code)) continue;
-    const at = { path, line: index + 1 };
-    const environment = /--env[= ]\s*"?([^\s"]+)"?/u.exec(match[1] ?? "")?.[1] ?? null;
+    const at = { path, line: first + 1 };
+    const environment = /(?:^|\s)(?:--env|-e)(?:=|\s+)["']?([^\s"']+)["']?/u.exec(match[1] ?? "")?.[1] ?? null;
     let environments: readonly (string | null)[];
     if (environment === null) environments = [null];
     else if (/^[\w-]+$/u.test(environment)) environments = [environment];
     else environments = choices;
     if (environments.length === 0) unresolved.push(at);
-    else steps.push({ target: /--filter[= ]\s*"?([^\s"]+)"?/u.exec(code)?.[1] ?? null, environments, order: steps.length + 1, at });
+    else steps.push({ target: /--filter[= ]\s*["']?([^\s"']+)["']?/u.exec(code)?.[1] ?? null, environments, order: steps.length + 1, at });
   }
   return { path, steps, unresolved, choices };
+}
+
+function withoutComment(line: string): string {
+  return line.replace(/(^|\s)#.*$/u, "$1");
 }
 
 /** Values of the first `options:` list of a `type: choice` input. */

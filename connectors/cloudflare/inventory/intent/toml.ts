@@ -1,5 +1,5 @@
 import { InventoryError } from "../errors.ts";
-import type { Located } from "./jsonc.ts";
+import { MAX_FILE_CHARS, MAX_PATH_CHARS, MAX_VALUES, type Located } from "./jsonc.ts";
 
 type Table = Record<string, unknown>;
 
@@ -8,7 +8,10 @@ type Table = Record<string, unknown>;
  * and inline tables. Dates and multi-line strings are refused, not misread.
  */
 export function parseToml(text: string): Located {
+  if (text.length > MAX_FILE_CHARS) throw new InventoryError("invalid", "file is too large");
   const lines = new Map<string, number>([["", 1]]);
+  /** Inline tables and arrays written as values. TOML does not allow adding to them later. */
+  const closed = new WeakSet<object>();
   const root: Table = {};
   const headers = new Set<string>();
   let table = root;
@@ -49,11 +52,13 @@ export function parseToml(text: string): Located {
   };
   const value = (path: string, depth: number): unknown => {
     if (depth > 32) fail("nesting is too deep");
+    if (path.length > MAX_PATH_CHARS || lines.size >= MAX_VALUES) fail("file is too complex");
     lines.set(path, line);
     const string = quoted();
     if (string !== null) return string;
     if (take(/\[/uy) !== null) {
       const items: unknown[] = [];
+      closed.add(items);
       for (;;) {
         blank();
         if (take(/\]/uy) !== null) return items;
@@ -65,14 +70,20 @@ export function parseToml(text: string): Located {
     if (take(/\{/uy) !== null) {
       const inline: Table = {};
       spaces();
-      if (take(/\}/uy) !== null) return inline;
+      if (take(/\}/uy) !== null) {
+        closed.add(inline);
+        return inline;
+      }
       for (;;) {
         const parts = key();
         if (take(/=/uy) === null) fail("expected an equals sign");
         spaces();
         assign(inline, parts, value(`${path}.${parts.join(".")}`, depth + 1));
         spaces();
-        if (take(/\}/uy) !== null) return inline;
+        if (take(/\}/uy) !== null) {
+          closed.add(inline);
+          return inline;
+        }
         if (take(/,/uy) === null) fail("expected a comma or a closing brace");
       }
     }
@@ -93,11 +104,26 @@ export function parseToml(text: string): Located {
     for (const part of parts) {
       if (!Object.hasOwn(current, part)) define(current, part, {});
       let next = current[part];
-      if (Array.isArray(next)) next = next.at(-1);
-      if (typeof next !== "object" || next === null) fail("key is already a value");
+      if (Array.isArray(next) && !closed.has(next)) next = next.at(-1);
+      if (typeof next !== "object" || next === null || closed.has(next)) fail("key is already a value");
       current = next as Table;
     }
     return current;
+  };
+
+  /** Full path of a header. A table under `[[a]]` belongs to the newest entry, so `[a.b]` may appear once per entry. */
+  const located = (parts: readonly string[]): string => {
+    const path: string[] = [];
+    let current: unknown = root;
+    for (const part of parts) {
+      path.push(part);
+      current = typeof current === "object" && current !== null && Object.hasOwn(current, part) ? (current as Table)[part] : undefined;
+      if (Array.isArray(current) && !closed.has(current)) {
+        path.push(String(current.length - 1));
+        current = current.at(-1);
+      }
+    }
+    return path.join(".");
   };
 
   for (;;) {
@@ -110,19 +136,19 @@ export function parseToml(text: string): Located {
       const last = parts.at(-1) as string;
       if (!Object.hasOwn(owner, last)) define(owner, last, []);
       const items = owner[last];
-      if (!Array.isArray(items)) return fail("key is already a value");
+      if (!Array.isArray(items) || closed.has(items)) return fail("key is already a value");
       table = {};
       items.push(table);
-      prefix = `${parts.join(".")}.${items.length - 1}`;
+      prefix = located(parts);
       lines.set(prefix, line);
       endOfLine();
     } else if (take(/\[/uy) !== null) {
       const parts = key();
       if (take(/\]/uy) === null) fail("malformed table header");
-      prefix = parts.join(".");
+      table = descend(root, parts);
+      prefix = located(parts);
       if (headers.has(prefix)) fail("duplicate table");
       headers.add(prefix);
-      table = descend(root, parts);
       lines.set(prefix, line);
       endOfLine();
     } else {

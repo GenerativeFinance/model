@@ -29,7 +29,13 @@ export interface SnapshotBody {
   readonly scopeDigest: string;
   readonly policyRevision: string;
   /** Aliases only. Provider ids stay with the host. */
-  readonly accounts: readonly { readonly alias: string; readonly zones: readonly string[] }[];
+  readonly accounts: readonly {
+    readonly alias: string;
+    /** Environment alias of the account and, in the order of `zones`, of each zone. Null for files, which mix environments. */
+    readonly env: string | null;
+    readonly zones: readonly string[];
+    readonly zoneEnvs: readonly string[];
+  }[];
   readonly nodes: readonly ResourceNode[];
   readonly edges: readonly ResourceEdge[];
   readonly unresolved: readonly UnresolvedReference[];
