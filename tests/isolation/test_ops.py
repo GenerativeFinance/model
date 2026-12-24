@@ -35,7 +35,7 @@ from gefi_model.ops.contracts import (
     Usage,
     Withdrawn,
 )
-from gefi_model.ops.drill import BUILD, REPO, Site, about, knowledge_item, run_drill
+from gefi_model.ops.drill import BUILD, REPO, Site, about, grant_item, knowledge_item, run_drill
 from gefi_model.ops.events import DAY, SCOPE
 from gefi_model.ops.score import scorecard
 from gefi_model.ops.service import Operations, approved_limits, state_files
