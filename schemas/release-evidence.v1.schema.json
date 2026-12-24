@@ -1,0 +1,530 @@
+{
+  "$defs": {
+    "Artifact": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Digest of the built bytes. A tag is not one.",
+          "title": "Digest"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "digest"
+      ],
+      "title": "Artifact",
+      "type": "object"
+    },
+    "Deployment": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Artifact",
+          "type": "string"
+        },
+        "artifact_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Artifact Digest"
+        },
+        "kind": {
+          "enum": [
+            "definition",
+            "plan",
+            "applied",
+            "readback"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "source_revision": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Source Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "artifact",
+        "source_revision",
+        "artifact_digest"
+      ],
+      "title": "Deployment",
+      "type": "object"
+    },
+    "Location": {
+      "additionalProperties": false,
+      "properties": {
+        "approval": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Approval"
+        },
+        "approved_region": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9-]{0,31}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Approved Region"
+        },
+        "region": {
+          "pattern": "^[a-z][a-z0-9-]{0,31}$(?!\\n)",
+          "title": "Region",
+          "type": "string"
+        }
+      },
+      "required": [
+        "region",
+        "approved_region",
+        "approval"
+      ],
+      "title": "Location",
+      "type": "object"
+    },
+    "Lock": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate": {
+          "items": {
+            "$ref": "#/$defs/Package"
+          },
+          "title": "Candidate",
+          "type": "array"
+        },
+        "path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+          "title": "Path",
+          "type": "string"
+        },
+        "reviewed": {
+          "items": {
+            "$ref": "#/$defs/Package"
+          },
+          "title": "Reviewed",
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "reviewed",
+        "candidate"
+      ],
+      "title": "Lock",
+      "type": "object"
+    },
+    "Package": {
+      "additionalProperties": false,
+      "properties": {
+        "integrity": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Integrity",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name and version.",
+          "pattern": "^@?[A-Za-z0-9][A-Za-z0-9._:/@+#()-]{0,199}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "integrity"
+      ],
+      "title": "Package",
+      "type": "object"
+    },
+    "Pin": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Action",
+          "type": "string"
+        },
+        "commit": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Commit",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "version",
+        "commit"
+      ],
+      "title": "Pin",
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Artifact",
+          "type": "string"
+        },
+        "artifact_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Artifact Digest",
+          "type": "string"
+        },
+        "attempt": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "run_id": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Run Id",
+          "type": "integer"
+        },
+        "source_revision": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Source Revision",
+          "type": "string"
+        },
+        "workflow_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Workflow Digest",
+          "type": "string"
+        },
+        "workflow_path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+          "title": "Workflow Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact",
+        "artifact_digest",
+        "source_revision",
+        "workflow_path",
+        "workflow_digest",
+        "run_id",
+        "attempt"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "Recovery": {
+      "additionalProperties": false,
+      "properties": {
+        "data_loss_seconds": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Data Loss Seconds"
+        },
+        "kind": {
+          "enum": [
+            "procedure",
+            "local_exercise",
+            "hosted_exercise"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "recovery_seconds": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Recovery Seconds"
+        },
+        "source_revision": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Source Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "source_revision",
+        "recovery_seconds",
+        "data_loss_seconds"
+      ],
+      "title": "Recovery",
+      "type": "object"
+    },
+    "ReleaseClaim": {
+      "enum": [
+        "built_from_candidate",
+        "deployed",
+        "recovery_measured",
+        "live_parity",
+        "production_ready"
+      ],
+      "title": "ReleaseClaim",
+      "type": "string"
+    },
+    "Sbom": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Artifact",
+          "type": "string"
+        },
+        "artifact_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Artifact Digest",
+          "type": "string"
+        },
+        "components": {
+          "items": {
+            "pattern": "^@?[A-Za-z0-9][A-Za-z0-9._:/@+#()-]{0,199}$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Components",
+          "type": "array"
+        },
+        "source_revision": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Source Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact",
+        "artifact_digest",
+        "source_revision",
+        "components"
+      ],
+      "title": "Sbom",
+      "type": "object"
+    },
+    "Workflow": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+          "title": "Path",
+          "type": "string"
+        },
+        "reviewed_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "SHA-256 of the bytes that a person reviewed.",
+          "title": "Reviewed Digest"
+        },
+        "text": {
+          "maxLength": 200000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "text",
+        "reviewed_digest"
+      ],
+      "title": "Workflow",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:release-evidence:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "artifacts": {
+      "items": {
+        "$ref": "#/$defs/Artifact"
+      },
+      "minItems": 1,
+      "title": "Artifacts",
+      "type": "array"
+    },
+    "claims": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ReleaseClaim"
+      },
+      "title": "Claims",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.release-evidence.v1",
+      "default": "gefi.model.release-evidence.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "deployments": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Deployment"
+      },
+      "title": "Deployments",
+      "type": "array"
+    },
+    "evidence_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "location": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Location"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "locks": {
+      "items": {
+        "$ref": "#/$defs/Lock"
+      },
+      "title": "Locks",
+      "type": "array"
+    },
+    "origin": {
+      "enum": [
+        "captured",
+        "synthetic"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "pins": {
+      "items": {
+        "$ref": "#/$defs/Pin"
+      },
+      "title": "Pins",
+      "type": "array"
+    },
+    "provenance": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Provenance"
+      },
+      "title": "Provenance",
+      "type": "array"
+    },
+    "recovery": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Recovery"
+      },
+      "title": "Recovery",
+      "type": "array"
+    },
+    "sboms": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Sbom"
+      },
+      "title": "Sboms",
+      "type": "array"
+    },
+    "source_revision": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Source Revision",
+      "type": "string"
+    },
+    "workflow": {
+      "$ref": "#/$defs/Workflow"
+    }
+  },
+  "required": [
+    "contract",
+    "evidence_id",
+    "origin",
+    "source_revision",
+    "workflow",
+    "pins",
+    "locks",
+    "artifacts",
+    "provenance",
+    "sboms",
+    "location",
+    "deployments",
+    "recovery",
+    "claims"
+  ],
+  "title": "ReleaseEvidence",
+  "type": "object"
+}

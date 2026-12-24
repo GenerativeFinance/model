@@ -1,0 +1,54 @@
+{
+ "contract": "gefi.model.job-trace.v1",
+ "trace_id": "repeated-delivery",
+ "origin": "captured",
+ "source_revisions": [
+  "c1f688c92afb773a2938e4a209fbaf901cd28a58",
+  "f2695d2bd6d93cf0920e29171a2b81dd291ae764"
+ ],
+ "job": {
+  "job_id": "repeated-delivery",
+  "spec_digest": "affd27e6c605a1ffdb5d2ba994ae3a5144d527e6c2b35dda0164fd3f0bac196f",
+  "max_attempts": 2,
+  "wall_ms": 3600000,
+  "lease_ms": 60000,
+  "dispatch_deadline_ms": 900000,
+  "ceilings": {
+   "cpu_millis": 120000,
+   "memory_bytes": 1000,
+   "artifact_bytes": 1024,
+   "cost_micros": 15000000
+  }
+ },
+ "events": [
+  {"event_id":"placement_owner-0","source":"placement_owner","sequence":0,"at":0,"action":"region_approved","outcome":"accepted","region":"eu","reference":"synthetic-placement"},
+  {"event_id":"job_database-0","source":"job_database","sequence":0,"at":0,"action":"approve_cap","outcome":"accepted","amount":1500,"currency":"USD","expires_at":600000,"relies_on":[]},
+  {"event_id":"job_database-1","source":"job_database","sequence":1,"at":0,"action":"admit","outcome":"accepted","digest":"affd27e6c605a1ffdb5d2ba994ae3a5144d527e6c2b35dda0164fd3f0bac196f","issued":"2b93756c0ffb3f1b7b13904a2e77e36e1aed93b07b92311e885dbb40f8bd8893","relies_on":[]},
+  {"event_id":"queue-0","source":"queue","sequence":0,"at":0,"action":"message_sent","outcome":"accepted","message":"2b93756c0ffb3f1b7b13904a2e77e36e1aed93b07b92311e885dbb40f8bd8893"},
+  {"event_id":"job_database-2","source":"job_database","sequence":2,"at":0,"action":"admit","outcome":"accepted","digest":"affd27e6c605a1ffdb5d2ba994ae3a5144d527e6c2b35dda0164fd3f0bac196f","relies_on":[]},
+  {"event_id":"queue-1","source":"queue","sequence":1,"at":0,"action":"message_sent","outcome":"accepted","message":"2b93756c0ffb3f1b7b13904a2e77e36e1aed93b07b92311e885dbb40f8bd8893"},
+  {"event_id":"job_database-3","source":"job_database","sequence":3,"at":0,"action":"claim","outcome":"accepted","worker":"worker-1","message":"2b93756c0ffb3f1b7b13904a2e77e36e1aed93b07b92311e885dbb40f8bd8893","attempt":"repeated-delivery-a1","parent":null,"fence":1,"lease_until":60000,"relies_on":[]},
+  {"event_id":"job_database-4","source":"job_database","sequence":4,"at":0,"action":"claim","outcome":"not_pending","worker":"worker-2","message":"2b93756c0ffb3f1b7b13904a2e77e36e1aed93b07b92311e885dbb40f8bd8893","relies_on":[]},
+  {"event_id":"job_database-5","source":"job_database","sequence":5,"at":0,"action":"claim","outcome":"not_pending","worker":"worker-1","message":"2b93756c0ffb3f1b7b13904a2e77e36e1aed93b07b92311e885dbb40f8bd8893","relies_on":[]},
+  {"event_id":"job_database-6","source":"job_database","sequence":6,"at":0,"action":"advance","outcome":"accepted","stage":"evaluating","fence":1,"worker":"worker-1","relies_on":[]},
+  {"event_id":"object_store-0","source":"object_store","sequence":0,"at":0,"action":"object_created","outcome":"accepted","attempt":"repeated-delivery-a1","digest":"b0caf50b4a994f74e07374ea931405136d67800bda5d838dccbea411f52ec2d6","region":"eu"},
+  {"event_id":"object_store-1","source":"object_store","sequence":1,"at":0,"action":"object_read","outcome":"accepted","attempt":"repeated-delivery-a1","digest":"b0caf50b4a994f74e07374ea931405136d67800bda5d838dccbea411f52ec2d6"},
+  {"event_id":"job_database-7","source":"job_database","sequence":7,"at":0,"action":"publish","outcome":"accepted","attempt":"repeated-delivery-a1","digest":"b0caf50b4a994f74e07374ea931405136d67800bda5d838dccbea411f52ec2d6","receipt":"repeated-delivery-r1","fence":1,"worker":"worker-1","relies_on":["object_store-1"]},
+  {"event_id":"object_store-2","source":"object_store","sequence":2,"at":0,"action":"object_read","outcome":"accepted","attempt":"repeated-delivery-a1","digest":"b0caf50b4a994f74e07374ea931405136d67800bda5d838dccbea411f52ec2d6"},
+  {"event_id":"job_database-8","source":"job_database","sequence":8,"at":0,"action":"publish","outcome":"accepted","attempt":"repeated-delivery-a1","digest":"b0caf50b4a994f74e07374ea931405136d67800bda5d838dccbea411f52ec2d6","receipt":"repeated-delivery-r1","fence":1,"worker":"worker-1","relies_on":["object_store-2"]},
+  {"event_id":"job_database-9","source":"job_database","sequence":9,"at":0,"action":"advance","outcome":"accepted","stage":"publishing","fence":1,"worker":"worker-1","relies_on":[]},
+  {"event_id":"supervisor-0","source":"supervisor","sequence":0,"at":0,"action":"worker_stopped","outcome":"accepted","attempt":"repeated-delivery-a1","fence":1},
+  {"event_id":"job_database-10","source":"job_database","sequence":10,"at":0,"action":"advance","outcome":"accepted","stage":"completed","fence":1,"worker":"worker-1","receipt":"repeated-delivery-r1","relies_on":["supervisor-0"]},
+  {"event_id":"object_store-3","source":"object_store","sequence":3,"at":0,"action":"object_read","outcome":"accepted","attempt":"repeated-delivery-a1","digest":"b0caf50b4a994f74e07374ea931405136d67800bda5d838dccbea411f52ec2d6"},
+  {"event_id":"job_database-11","source":"job_database","sequence":11,"at":0,"action":"publish","outcome":"accepted","attempt":"repeated-delivery-a1","digest":"b0caf50b4a994f74e07374ea931405136d67800bda5d838dccbea411f52ec2d6","receipt":"repeated-delivery-r1","fence":1,"worker":"worker-1","relies_on":["object_store-3"]},
+  {"event_id":"job_database-12","source":"job_database","sequence":12,"at":0,"action":"claim","outcome":"not_pending","worker":"worker-2","message":"2b93756c0ffb3f1b7b13904a2e77e36e1aed93b07b92311e885dbb40f8bd8893","relies_on":[]},
+  {"event_id":"provider-0","source":"provider","sequence":0,"at":0,"action":"cost_invoiced","outcome":"accepted","attempt":"repeated-delivery-a1","reference":"invoice-1","amount":700,"currency":"USD","amends":null},
+  {"event_id":"job_database-13","source":"job_database","sequence":13,"at":0,"action":"record_cost","outcome":"accepted","attempt":"repeated-delivery-a1","reference":"invoice-1","amount":700,"currency":"USD","amends":null,"relies_on":[]},
+  {"event_id":"job_database-14","source":"job_database","sequence":14,"at":0,"action":"record_cost","outcome":"accepted","attempt":"repeated-delivery-a1","reference":"invoice-1","amount":700,"currency":"USD","amends":null,"relies_on":[]},
+  {"event_id":"job_database-15","source":"job_database","sequence":15,"at":0,"action":"settle","outcome":"accepted","amount":700,"currency":"USD","relies_on":[]},
+  {"event_id":"job_database-16","source":"job_database","sequence":16,"at":0,"action":"settle","outcome":"accepted","amount":700,"currency":"USD","relies_on":[]},
+  {"event_id":"object_store-4","source":"object_store","sequence":4,"at":0,"action":"object_read","outcome":"accepted","attempt":"repeated-delivery-a1","digest":"b0caf50b4a994f74e07374ea931405136d67800bda5d838dccbea411f52ec2d6"},
+  {"event_id":"job_database-17","source":"job_database","sequence":17,"at":0,"action":"download","outcome":"accepted","receipt":"repeated-delivery-r1","relies_on":["object_store-4"]},
+  {"event_id":"job_database-18","source":"job_database","sequence":18,"at":0,"action":"admit","outcome":"accepted","digest":"affd27e6c605a1ffdb5d2ba994ae3a5144d527e6c2b35dda0164fd3f0bac196f","relies_on":[]}
+ ]
+}

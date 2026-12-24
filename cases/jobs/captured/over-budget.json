@@ -1,0 +1,44 @@
+{
+ "contract": "gefi.model.job-trace.v1",
+ "trace_id": "over-budget",
+ "origin": "captured",
+ "source_revisions": [
+  "c1f688c92afb773a2938e4a209fbaf901cd28a58",
+  "f2695d2bd6d93cf0920e29171a2b81dd291ae764"
+ ],
+ "job": {
+  "job_id": "over-budget",
+  "spec_digest": "5e043e1ea4d202ddea8054ff2104aaec224abe49f032b2f902693c04238482ce",
+  "max_attempts": 2,
+  "wall_ms": 3600000,
+  "lease_ms": 60000,
+  "dispatch_deadline_ms": 900000,
+  "ceilings": {
+   "cpu_millis": 120000,
+   "memory_bytes": 1000,
+   "artifact_bytes": 1024,
+   "cost_micros": 15000000
+  }
+ },
+ "events": [
+  {"event_id":"placement_owner-0","source":"placement_owner","sequence":0,"at":0,"action":"region_approved","outcome":"accepted","region":"eu","reference":"synthetic-placement"},
+  {"event_id":"job_database-0","source":"job_database","sequence":0,"at":0,"action":"approve_cap","outcome":"accepted","amount":1500,"currency":"USD","expires_at":600000,"relies_on":[]},
+  {"event_id":"job_database-1","source":"job_database","sequence":1,"at":0,"action":"admit","outcome":"accepted","digest":"5e043e1ea4d202ddea8054ff2104aaec224abe49f032b2f902693c04238482ce","issued":"bb4446a55c38831a86cd29f529aa479005d6fc3b1f732e82eb2c8fbcbf74cf80","relies_on":[]},
+  {"event_id":"queue-0","source":"queue","sequence":0,"at":0,"action":"message_sent","outcome":"accepted","message":"bb4446a55c38831a86cd29f529aa479005d6fc3b1f732e82eb2c8fbcbf74cf80"},
+  {"event_id":"job_database-2","source":"job_database","sequence":2,"at":0,"action":"claim","outcome":"accepted","worker":"worker-1","message":"bb4446a55c38831a86cd29f529aa479005d6fc3b1f732e82eb2c8fbcbf74cf80","attempt":"over-budget-a1","parent":null,"fence":1,"lease_until":60000,"relies_on":[]},
+  {"event_id":"job_database-3","source":"job_database","sequence":3,"at":0,"action":"advance","outcome":"accepted","stage":"training","fence":1,"worker":"worker-1","relies_on":[]},
+  {"event_id":"job_database-4","source":"job_database","sequence":4,"at":0,"action":"measure","outcome":"accepted","fence":1,"worker":"worker-1","usage":{"cpu_millis":90000,"memory_bytes":null,"artifact_bytes":null,"cost_micros":null},"relies_on":[]},
+  {"event_id":"job_database-5","source":"job_database","sequence":5,"at":0,"action":"measure","outcome":"measurements_cannot_decrease","fence":1,"worker":"worker-1","usage":{"cpu_millis":80000,"memory_bytes":null,"artifact_bytes":null,"cost_micros":null},"relies_on":[]},
+  {"event_id":"job_database-6","source":"job_database","sequence":6,"at":0,"action":"measure","outcome":"accepted","fence":1,"worker":"worker-1","usage":{"cpu_millis":90000,"memory_bytes":null,"artifact_bytes":null,"cost_micros":5},"relies_on":[]},
+  {"event_id":"job_database-7","source":"job_database","sequence":7,"at":0,"action":"measure","outcome":"cost_cannot_decrease","fence":1,"worker":"worker-1","usage":{"cpu_millis":null,"memory_bytes":null,"artifact_bytes":null,"cost_micros":4},"relies_on":[]},
+  {"event_id":"job_database-8","source":"job_database","sequence":8,"at":0,"action":"measure","outcome":"accepted","fence":1,"worker":"worker-1","usage":{"cpu_millis":120001,"memory_bytes":null,"artifact_bytes":null,"cost_micros":null},"relies_on":[]},
+  {"event_id":"job_database-9","source":"job_database","sequence":9,"at":0,"action":"advance","outcome":"stale_worker_lease","stage":"evaluating","fence":1,"worker":"worker-1","relies_on":[]},
+  {"event_id":"provider-0","source":"provider","sequence":0,"at":0,"action":"cost_invoiced","outcome":"accepted","attempt":"over-budget-a1","reference":"invoice-1","amount":1700,"currency":"USD","amends":null},
+  {"event_id":"job_database-10","source":"job_database","sequence":10,"at":0,"action":"record_cost","outcome":"accepted","attempt":"over-budget-a1","reference":"invoice-1","amount":1700,"currency":"USD","amends":null,"relies_on":[]},
+  {"event_id":"job_database-11","source":"job_database","sequence":11,"at":0,"action":"settle","outcome":"worker_stop_unconfirmed","relies_on":[]},
+  {"event_id":"job_database-12","source":"job_database","sequence":12,"at":60000,"action":"recover","outcome":"worker_stop_unconfirmed","relies_on":[]},
+  {"event_id":"supervisor-0","source":"supervisor","sequence":0,"at":60000,"action":"worker_stopped","outcome":"accepted","attempt":"over-budget-a1","fence":1},
+  {"event_id":"job_database-13","source":"job_database","sequence":13,"at":60000,"action":"recover","outcome":"accepted","fence":3,"relies_on":["supervisor-0"]},
+  {"event_id":"job_database-14","source":"job_database","sequence":14,"at":60000,"action":"settle","outcome":"accepted","amount":1700,"currency":"USD","relies_on":[]}
+ ]
+}
