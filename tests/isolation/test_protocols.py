@@ -55,7 +55,8 @@ def test_case(case: Json) -> None:
     assert (result.verdict, [item.code for item in result.findings]) == (case["verdict"], case["findings"])
     assert not set(result.supported_claims) & NEVER
     assert result.qualifies is False
-    assert result.integration is (Integration.INTEGRATED if call.origin == "captured" else Integration.MOCK)
+    real = call.origin == "captured" and call.operation is not Operation.VERIFY_NUMERIC
+    assert result.integration is (Integration.INTEGRATED if real else Integration.MOCK)
     assert [step.stage for step in result.path] == ["contract", "mode", "trust", "backend", "response", "claims"]
     assert result.model_dump_json() == review(call).model_dump_json()
 

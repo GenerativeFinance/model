@@ -231,7 +231,10 @@ def review(call: ProtocolExchange) -> ProtocolReview:
         supported_claims=supported,
         not_established=tuple(row["not_established"]),
         citations=tuple(row["cites"]),
-        integration=Integration.INTEGRATED if call.origin == "captured" else Integration.MOCK,
+        # A stand-in played the admission service for every numeric proof.
+        integration=Integration.MOCK
+        if call.origin == "synthetic" or call.operation is Operation.VERIFY_NUMERIC
+        else Integration.INTEGRATED,
     )
 
 
