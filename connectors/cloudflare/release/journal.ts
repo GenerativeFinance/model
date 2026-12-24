@@ -1,0 +1,202 @@
+// Durable receipts. Each one is a file that is written once, names the one before it, and is on disk before anything is sent.
+import { closeSync, fsyncSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeSync } from "node:fs";
+import { join } from "node:path";
+import { canonical, digest, DIGEST, Refusal, sealed, sha256 } from "../plans/core.ts";
+import type { JsonObject } from "../plans/core.ts";
+
+export type State =
+  | "planned" | "validated" | "awaiting_approval" | "authorized" | "dispatched" | "verifying"
+  | "verified" | "failed" | "unknown_effect" | "recovering" | "halted";
+
+/** Every allowed step. `verified` is final. `failed` and `halted` lead only to a recovery that has its own approval. */
+export const TRANSITIONS: Readonly<Record<State, readonly State[]>> = {
+  planned: ["validated", "failed", "halted"],
+  validated: ["awaiting_approval", "halted"],
+  awaiting_approval: ["awaiting_approval", "authorized", "failed", "halted"], // The step to itself records a refused approval.
+  authorized: ["dispatched", "failed", "halted"],
+  dispatched: ["verifying", "unknown_effect", "failed"],
+  verifying: ["dispatched", "verified", "failed", "halted"],
+  unknown_effect: ["verifying", "failed", "recovering"],
+  verified: [],
+  failed: ["recovering"],
+  halted: ["recovering"],
+  recovering: ["failed"], // A recovered job stays failed. Only its reason says that it was recovered.
+};
+
+export interface Entry {
+  readonly at: string;
+  readonly from: State | null;
+  readonly to: State;
+  readonly reason: string;
+  readonly step: number | null;
+  readonly change: string | null;
+  readonly facts: JsonObject;
+}
+export interface Receipt extends Entry {
+  readonly contract: "gefi.cloudflare.receipt.d1";
+  readonly integration: "simulated";
+  readonly job: string;
+  readonly seq: number;
+  readonly previous: string | null;
+  readonly digest: string;
+}
+
+/** `putOnce` returns false when the key already has a value. It is the only way to write. */
+export interface Store {
+  putOnce(key: string, value: string): boolean;
+  get(key: string): string | null;
+  remove(key: string): void;
+  list(folder: string): readonly string[];
+}
+
+export class MemoryStore implements Store {
+  readonly #values = new Map<string, string>();
+  putOnce(key: string, value: string): boolean {
+    if (this.#values.has(key)) return false;
+    this.#values.set(key, value);
+    return true;
+  }
+  get(key: string): string | null {
+    return this.#values.get(key) ?? null;
+  }
+  remove(key: string): void {
+    this.#values.delete(key);
+  }
+  list(folder: string): readonly string[] {
+    return [...this.#values.keys()].filter((key) => key.startsWith(`${folder}/`)).map((key) => key.slice(folder.length + 1)).sort();
+  }
+}
+
+/** A linked file appears whole or not at all, and a second writer of the same name loses. */
+export class FileStore implements Store {
+  readonly #root: string;
+  #count = 0;
+  constructor(root: string) {
+    this.#root = root;
+  }
+  #path(key: string): string {
+    if (!/^[a-z]+\/[0-9a-z]+(?:\/[0-9a-z]+)?$/.test(key)) throw new Refusal("journal_key_invalid", "not a journal key");
+    return join(this.#root, key);
+  }
+  putOnce(key: string, value: string): boolean {
+    const path = this.#path(key);
+    const folder = join(path, "..");
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    const draft = join(this.#root, `draft-${process.pid}-${this.#count++}`);
+    const file = openSync(draft, "wx", 0o600);
+    try {
+      writeSync(file, value);
+      fsyncSync(file);
+    } finally {
+      closeSync(file);
+    }
+    try {
+      linkSync(draft, path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+      throw error;
+    } finally {
+      rmSync(draft);
+    }
+    // The name must survive a power loss too, and so must a new folder that holds it.
+    for (const each of [folder, join(folder, ".."), this.#root]) {
+      const handle = openSync(each, "r");
+      fsyncSync(handle);
+      closeSync(handle);
+    }
+    return true;
+  }
+  get(key: string): string | null {
+    try {
+      return readFileSync(this.#path(key), "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    }
+  }
+  remove(key: string): void {
+    rmSync(this.#path(key), { force: true });
+  }
+  list(folder: string): readonly string[] {
+    try {
+      return readdirSync(join(this.#root, folder)).sort();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw error;
+    }
+  }
+}
+
+export class Journal {
+  readonly #store: Store;
+  constructor(store: Store) {
+    this.#store = store;
+  }
+
+  /** All receipts of a job, after the chain, the order and every transition were checked again. */
+  read(job: string): readonly Receipt[] {
+    if (!DIGEST.test(job)) throw new Refusal("journal_key_invalid", "a job is named by its plan digest");
+    const receipts: Receipt[] = [];
+    for (const [index, name] of this.#store.list(`jobs/${job}`).entries()) {
+      const damaged = new Refusal("journal_damaged", `receipt ${index + 1} is not what was written`);
+      let receipt: Receipt;
+      try {
+        receipt = JSON.parse(this.#store.get(`jobs/${job}/${name}`) ?? "") as Receipt;
+      } catch {
+        throw damaged;
+      }
+      const { digest: own, ...body } = receipt;
+      const last = receipts.at(-1) ?? null;
+      const allowed = last === null ? receipt.from === null && receipt.to === "planned" : receipt.from === last.to && TRANSITIONS[last.to].includes(receipt.to);
+      if (name !== key(index + 1) || receipt.seq !== index + 1 || receipt.job !== job || receipt.previous !== (last?.digest ?? null) || digest(body) !== own || !allowed) throw damaged;
+      receipts.push(sealed(receipt));
+    }
+    return receipts;
+  }
+
+  append(job: string, entry: Entry): Receipt {
+    const past = this.read(job);
+    const last = past.at(-1) ?? null;
+    if ((last?.to ?? null) !== entry.from) throw new Refusal("journal_conflict", "the job moved on in the meantime");
+    if (last !== null && !TRANSITIONS[last.to].includes(entry.to)) throw new Refusal("transition_refused", `${last.to} does not lead to ${entry.to}`);
+    const body = { contract: "gefi.cloudflare.receipt.d1", integration: "simulated", job, seq: past.length + 1, previous: last?.digest ?? null, ...entry } as const;
+    const receipt = sealed({ ...body, digest: digest(body) });
+    if (!this.#store.putOnce(`jobs/${job}/${key(receipt.seq)}`, canonical(receipt))) throw new Refusal("journal_conflict", "another process wrote this receipt first");
+    return receipt;
+  }
+
+  /** One job at a time per environment. The holder stays the holder after a crash; nobody can wait it out. */
+  holder(scope: string): string | null {
+    return this.#store.get(`claims/${sha256(scope)}`);
+  }
+  claim(scope: string, job: string): boolean {
+    return this.#store.putOnce(`claims/${sha256(scope)}`, job) || this.holder(scope) === job;
+  }
+  release(scope: string, job: string): void {
+    if (this.holder(scope) === job) this.#store.remove(`claims/${sha256(scope)}`);
+  }
+
+  /** Sets an amount aside for a job, once per job and day, as a numbered line. Two writers cannot take the same line. */
+  reserve(day: string, job: string, microusd: number, cap: number): boolean {
+    const folder = `spend/${day}`;
+    for (;;) {
+      const names = this.#store.list(folder);
+      const lines = names.map((name, index) => {
+        const line = JSON.parse(this.#store.get(`${folder}/${name}`) ?? "null") as { job: string; microusd: number } | null;
+        if (name !== key(index + 1) || line === null || !Number.isSafeInteger(line.microusd) || line.microusd < 0) throw new Refusal("journal_damaged", "a spending line is not what was written");
+        return line;
+      });
+      if (lines.some((line) => line.job === job)) return true;
+      if (lines.reduce((sum, line) => sum + line.microusd, 0) + microusd > cap) return false;
+      if (this.#store.putOnce(`${folder}/${key(names.length + 1)}`, canonical({ job, microusd }))) return true;
+    }
+  }
+
+  /** An approval works for one job. The same job may ask again after a crash. */
+  spend(nonce: string, job: string): boolean {
+    const name = `nonces/${sha256(nonce)}`;
+    return this.#store.putOnce(name, job) || this.#store.get(name) === job;
+  }
+}
+
+const key = (seq: number): string => String(seq).padStart(6, "0");

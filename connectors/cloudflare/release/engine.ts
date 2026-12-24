@@ -1,0 +1,389 @@
+// Carries one approved plan through the states. It writes a receipt before each command and never repeats a command.
+import { digest, later, Refusal, same } from "../plans/core.ts";
+import type { Json, JsonObject } from "../plans/core.ts";
+import { intact, stateDigest } from "../plans/plan.ts";
+import type { ChangePlan, PlannedChange } from "../plans/plan.ts";
+import { validatePlan } from "../plans/validate.ts";
+import type { HostPolicy, Preflight } from "../plans/validate.ts";
+import { appliedNames } from "../changes/state/migrations.ts";
+import { predict } from "../changes/state/resources.ts";
+import { propagationSeconds } from "../changes/protected/edge.ts";
+import { checkApproval, liveProblem } from "./approval.ts";
+import type { Approval, Authority } from "./approval.ts";
+import type { Entry, Journal, Receipt, State } from "./journal.ts";
+import { checkReadback, identityOf } from "./manifest.ts";
+import type { Identity } from "./manifest.ts";
+import { Rejected } from "./provider.ts";
+import type { Provider, Step } from "./provider.ts";
+
+export interface Budget {
+  /** Null when the amount is set aside for this job, otherwise the reason. Asking twice for one job reserves once. */
+  reserve(job: string, microusd: number, now: string): string | null;
+}
+
+export interface Ports {
+  readonly provider: Provider;
+  readonly journal: Journal;
+  readonly authority: Authority;
+  readonly budget: Budget;
+  readonly clock: () => string;
+  readonly policy: HostPolicy;
+  readonly preflights: readonly Preflight[];
+  /** What a new version must answer on `/health`. Null when the plan deploys nothing. */
+  readonly release: Identity | null;
+  /** What each known good version answered when it was read back. */
+  readonly knownGood: ReadonlyMap<string, Identity>;
+}
+
+export interface Report {
+  readonly integration: "simulated";
+  readonly qualifies: false;
+  readonly job: string;
+  readonly state: State;
+  readonly reason: string;
+  /** Why the job waits, when it has not ended. */
+  readonly waiting: string | null;
+  readonly landed: readonly { readonly change: string; readonly step: string; readonly confirmed: boolean }[];
+  /** Commands whose effect nobody could establish. A person must look before anything else happens. */
+  readonly unresolved: readonly string[];
+  readonly claims: { readonly dataRestored: false; readonly secretValueVerified: false; readonly live: false };
+  readonly receipts: number;
+  readonly head: string;
+}
+
+const FINAL: readonly State[] = ["verified", "failed", "halted", "recovering"];
+const MAX_REFUSALS = 100;
+
+export function stepsOf(plan: ChangePlan): readonly Step[] {
+  return plan.changes.flatMap((change): Step[] => {
+    if (change.kind === "worker" && change.action === "rollback") return [{ change: change.ref, kind: "rollback" }];
+    if (change.kind !== "worker" || change.action !== "deploy") return [{ change: change.ref, kind: "apply" }];
+    const shares = (change.desired as { traffic: number[] }).traffic;
+    return [{ change: change.ref, kind: "upload" }, ...shares.map((percent) => ({ change: change.ref, kind: "traffic" as const, percent }))];
+  });
+}
+
+const label = (step: Step): string => (step.kind === "traffic" ? `traffic_${step.percent}` : step.kind);
+
+/** Runs until the job ends or has to wait. Calling it again continues from the receipts, also in a new process. */
+export function runJob(plan: ChangePlan, envelope: unknown, ports: Ports): Report {
+  intact(plan);
+  if (ports.provider.simulated !== true) throw new Refusal("live_provider_refused", "only a simulated provider may be used");
+  return new Job(plan, envelope, ports).run();
+}
+
+class Job {
+  readonly plan: ChangePlan;
+  readonly envelope: unknown;
+  readonly ports: Ports;
+  readonly id: string;
+  readonly steps: readonly Step[];
+  readonly scope: string;
+  receipts: Receipt[];
+
+  constructor(plan: ChangePlan, envelope: unknown, ports: Ports) {
+    this.plan = plan;
+    this.envelope = envelope;
+    this.ports = ports;
+    this.id = plan.planDigest;
+    this.steps = stepsOf(plan);
+    this.scope = `${plan.project} ${plan.environment} ${plan.account}`;
+    this.receipts = [...ports.journal.read(this.id)];
+  }
+
+  run(): Report {
+    if (this.receipts.length === 0) this.move("planned", "received", null, { capability: this.plan.approval.capability });
+    for (;;) {
+      const waiting = this.advance();
+      if (waiting !== null || FINAL.includes(this.state)) {
+        this.settle();
+        return this.report(waiting);
+      }
+    }
+  }
+
+  get last(): Receipt {
+    return this.receipts.at(-1)!;
+  }
+  get state(): State {
+    return this.last.to;
+  }
+
+  move(to: State, reason: string, step: number | null = null, facts: JsonObject = {}): void {
+    const entry: Entry = {
+      at: this.ports.clock(), from: this.receipts.at(-1)?.to ?? null, to, reason, step,
+      change: step === null ? null : this.steps[step]!.change, facts,
+    };
+    this.receipts.push(this.ports.journal.append(this.id, entry));
+  }
+
+  /** One transition, or the reason to wait. */
+  advance(): string | null {
+    const { authority, provider, policy, preflights, clock } = this.ports;
+    const stopped = authority.halted();
+    switch (this.state) {
+      case "planned": {
+        if (stopped !== null) return this.end("halted", stopped);
+        const result = validatePlan(this.plan, provider, policy, clock(), preflights);
+        if (!result.valid) return this.end("failed", "validation_failed", { blockers: result.blockers.map((item) => ({ ...item })) });
+        this.move("validated", "no_blockers", null, { current: result.currentDigest, blastRadius: result.blastRadius });
+        return null;
+      }
+      case "validated":
+        if (stopped !== null) return this.end("halted", stopped);
+        this.move("awaiting_approval", `needs_${this.plan.approval.capability}`);
+        return null;
+      case "awaiting_approval":
+        if (stopped !== null) return this.end("halted", stopped);
+        return this.authorize();
+      case "authorized":
+        return this.dispatch(0, {});
+      case "dispatched":
+        // The receipt exists but no answer does: the process ended in between. Whether it was sent is unknown.
+        this.move("unknown_effect", "interrupted", this.last.step);
+        return null;
+      case "unknown_effect":
+        return this.reconcile(this.last.step!);
+      case "verifying":
+        return this.verify(this.last.step!);
+      default:
+        return null;
+    }
+  }
+
+  end(state: State, reason: string, facts: JsonObject = {}, step: number | null = null): null {
+    this.move(state, reason, step, facts);
+    return null;
+  }
+
+  authorize(): string | null {
+    const { journal, authority, budget, clock } = this.ports;
+    const now = clock();
+    if (now >= this.plan.expiresAt) return this.end("failed", "plan_expired");
+    if (this.envelope === null || this.envelope === undefined) return "approval_missing";
+    const refuse = (code: string): string => {
+      const before = this.receipts.filter((item) => item.reason.startsWith("approval_refused_")).length;
+      if (before < MAX_REFUSALS) this.move("awaiting_approval", `approval_refused_${code}`);
+      return code;
+    };
+    const approval = checkApproval(this.envelope, this.plan, authority, now);
+    if (typeof approval === "string") return refuse(approval);
+    const holder = journal.holder(this.scope);
+    const taken = holder !== null && holder !== this.id;
+    if (taken && approval.recovers !== holder) return "release_in_progress";
+    if (holder === null && approval.recovers !== null) {
+      // Only a hand-over that this same job began may be finished here.
+      const earlier = journal.read(approval.recovers).at(-1);
+      if (earlier?.to !== "recovering" || earlier.facts["by"] !== this.id) return refuse("nothing_to_recover");
+    }
+    if (!journal.spend(approval.nonce, this.id)) return refuse("approval_already_used");
+    const short = budget.reserve(this.id, this.plan.cost.estimatedMicrousd!, now);
+    if (short !== null) return refuse(short);
+    if (taken) this.takeOver(holder);
+    if (!journal.claim(this.scope, this.id)) return "release_in_progress";
+    const { approvalId, epoch, expiresAt, recovers } = approval;
+    this.move("authorized", "approved", null, { approvalId, epoch, expiresAt, recovers, reservedMicrousd: this.plan.cost.estimatedMicrousd });
+    return null;
+  }
+
+  /** Marks the earlier job as being recovered, then takes its place. An approval has named that job. */
+  takeOver(earlier: string): void {
+    const { journal, clock } = this.ports;
+    const last = journal.read(earlier).at(-1);
+    if (last === undefined || !["failed", "halted", "unknown_effect", "recovering"].includes(last.to)) throw new Refusal("recovery_not_possible", "the earlier job is still at work");
+    if (last.to !== "recovering") journal.append(earlier, { at: clock(), from: last.to, to: "recovering", reason: "recovery_approved", step: null, change: null, facts: { by: this.id } });
+    else if (last.facts["by"] !== this.id) throw new Refusal("recovery_not_possible", "another job recovers it already");
+    journal.release(this.scope, earlier);
+  }
+
+  get approval(): Pick<Approval, "approvalId" | "epoch" | "expiresAt" | "recovers"> {
+    return this.receipts.find((item) => item.to === "authorized")!.facts as unknown as Approval;
+  }
+  change(step: number): PlannedChange {
+    return this.plan.changes.find((item) => item.ref === this.steps[step]!.change)!;
+  }
+
+  /** Everything is asked again right before a command: halt, approval, owner, and the exact state it starts from. */
+  dispatch(step: number, carried: JsonObject): string | null {
+    const { authority, provider, policy, preflights, clock } = this.ports;
+    const now = clock();
+    const stopped = authority.halted();
+    if (stopped !== null) return this.end("halted", stopped, carried, step);
+    const problem = liveProblem(this.approval, authority, now) ?? (now >= this.plan.expiresAt ? "plan_expired" : null);
+    if (problem !== null) return this.end("failed", problem, carried, step);
+    const change = this.change(step);
+    let before: string | null;
+    try {
+      const seen = provider.observe(change.ref);
+      before = seen === null ? null : stateDigest(seen);
+      const started = step > 0 && this.steps[step - 1]!.change === change.ref;
+      if (!started) {
+        const blockers = step === 0
+          ? validatePlan(this.plan, provider, policy, now, preflights).blockers.map((item) => item.code)
+          : [
+              ...(before !== (change.expected?.digest ?? null) || (seen?.revision ?? null) !== (change.expected?.revision ?? null) ? ["remote_changed"] : []),
+              ...preflights.flatMap((check) => check(change, this.plan, provider, now, policy)),
+            ];
+        if (blockers.length > 0) return this.end("failed", blockers.includes("remote_changed") ? "remote_changed" : blockers[0]!, { ...carried, blockers: [...new Set(blockers)].sort() }, step);
+      } else if (before !== carried["confirmed"]) return this.end("failed", "remote_changed", carried, step);
+    } catch (error) {
+      if (error instanceof Refusal) throw error;
+      return "readback_unavailable";
+    }
+    const intent = digest({ job: this.id, step });
+    this.move("dispatched", label(this.steps[step]!), step, { ...carried, intent, before });
+    let answer: { readonly version: string | null };
+    try {
+      answer = provider.send({ intent, change, step: this.steps[step]!, version: this.uploadedVersion(change.ref) });
+    } catch (error) {
+      if (error instanceof Rejected) return this.afterRejection(step, before);
+      this.move("unknown_effect", "answer_lost", step, { intent });
+      return null;
+    }
+    this.move("verifying", "answered", step, answer.version === null ? {} : { version: answer.version });
+    return null;
+  }
+
+  /** A refusal can still leave something behind, such as the first files of a migration. So it is read, not assumed. */
+  afterRejection(step: number, before: string | null): null {
+    const change = this.change(step);
+    try {
+      const seen = this.ports.provider.observe(change.ref);
+      if ((seen === null ? null : stateDigest(seen)) === before) return this.end("failed", "provider_rejected", { effect: "none" }, step);
+      const facts: JsonObject = { effect: "partial", ...(change.action === "migrate" ? { applied: appliedNames(seen?.state ?? null).length } : {}) };
+      return this.end("failed", change.action === "migrate" ? "migration_partial" : "state_unexpected", facts, step);
+    } catch {
+      return this.end("failed", "provider_rejected", { effect: "unknown" }, step);
+    }
+  }
+
+  /** Reads only. A command that left no trace is not sent again, because it may still arrive. */
+  reconcile(step: number): string | null {
+    const { provider } = this.ports;
+    const change = this.change(step);
+    const intent = digest({ job: this.id, step });
+    const before = this.receipts.findLast((item) => item.to === "dispatched")!.facts["before"] ?? null;
+    try {
+      if (this.steps[step]!.kind === "upload") {
+        const version = provider.uploaded(change.ref, intent);
+        if (version === null) return this.end("failed", "effect_not_observed", { effect: "unknown", intent }, step);
+        this.move("verifying", "found_by_intent", step, { version });
+        return null;
+      }
+      const seen = provider.observe(change.ref);
+      const now = seen === null ? null : stateDigest(seen);
+      if (this.matches(step, seen?.state ?? null)) {
+        if (change.action === "create" && !provider.madeByUs(change.ref)) return this.end("failed", "made_by_somebody_else", { effect: "none" }, step);
+        if (now !== before) {
+          this.move("verifying", "found_by_state", step);
+          return null;
+        }
+        // A new secret value looks like the old one from outside, so finding it proves nothing.
+        return this.end("failed", "effect_not_visible", { effect: "unknown", intent }, step);
+      }
+      if (now === before) return this.end("failed", "effect_not_observed", { effect: "unknown", intent }, step);
+      if (change.action === "migrate") return this.end("failed", "migration_partial", { effect: "partial", applied: appliedNames(seen?.state ?? null).length }, step);
+      return this.end("failed", "state_unexpected", { effect: "unknown" }, step);
+    } catch (error) {
+      if (error instanceof Refusal) throw error;
+      return "readback_unavailable";
+    }
+  }
+
+  uploadedVersion(ref: string): string | null {
+    const found = this.receipts.find((item) => item.change === ref && typeof item.facts["version"] === "string");
+    return (found?.facts["version"] as string | undefined) ?? null;
+  }
+
+  /** Is the resource in the state that this step should leave? */
+  matches(step: number, state: Json): boolean {
+    const change = this.change(step);
+    const now = this.steps[step]!;
+    if (now.kind === "apply") {
+      const { state: wanted, ignore } = predict(change, change.expected?.state ?? null);
+      const without = (value: Json): Json => (value === null || typeof value !== "object" || Array.isArray(value) ? value : Object.fromEntries(Object.entries(value).filter(([key]) => !ignore.includes(key))));
+      return same(without(state), without(wanted));
+    }
+    const base = change.expected!.state as JsonObject & { active: readonly JsonObject[] };
+    const old = base.active[0]!["version"]!;
+    const mine = this.uploadedVersion(change.ref) ?? "";
+    const active: Json = now.kind === "upload" ? base.active
+      : now.kind === "rollback" ? [{ version: (change.desired as { version: string }).version, percent: 100 }]
+      : now.percent === 100 ? [{ version: mine, percent: 100 }]
+      : [{ version: mine, percent: now.percent }, { version: old, percent: 100 - now.percent }];
+    return same(state, { ...base, active });
+  }
+
+  verify(step: number): string | null {
+    const { provider, clock, release, knownGood } = this.ports;
+    const change = this.change(step);
+    const now = this.steps[step]!;
+    let after: string | null;
+    try {
+      const seen = provider.observe(change.ref);
+      after = seen === null ? null : stateDigest(seen);
+      if (now.kind === "upload") {
+        const mine = provider.versions(change.ref).find((item) => item.version === this.uploadedVersion(change.ref));
+        const wanted = change.desired as { bundleDigest: string; configDigest: string };
+        if (mine?.bundleDigest !== wanted.bundleDigest || mine.configDigest !== wanted.configDigest) return this.end("failed", "wrong_artifact", { effect: "uploaded_not_active" }, step);
+      }
+      if (!this.matches(step, seen?.state ?? null)) {
+        if (change.action === "migrate") return this.end("failed", "migration_partial", { effect: "partial", applied: appliedNames(seen?.state ?? null).length }, step);
+        return this.end("failed", "readback_differs", { effect: "unexpected" }, step);
+      }
+      if (now.kind === "traffic" || now.kind === "rollback") {
+        const version = now.kind === "rollback" ? (change.desired as { version: string }).version : this.uploadedVersion(change.ref)!;
+        const wanted = now.kind === "rollback" ? (knownGood.get(version) ?? null) : release;
+        const body = provider.health(change.ref, version);
+        const verdict = wanted === null ? "version_mismatch" : checkReadback(body, wanted);
+        if (verdict !== "match") return this.end("failed", verdict, { effect: "active", answered: identityOf(body) as unknown as Json }, step);
+      }
+    } catch (error) {
+      if (error instanceof Refusal) throw error;
+      return "readback_unavailable";
+    }
+    const sent = this.receipts.findLast((item) => item.to === "dispatched")!.at;
+    if (clock() < later(sent, propagationSeconds(change))) return "propagation_pending";
+    const facts: JsonObject = { confirmed: after, confirmedStep: step };
+    if (step + 1 === this.steps.length) {
+      this.move("verified", "read_back", step, facts);
+      return null;
+    }
+    // The confirmation travels with the receipt of the next command, so there is no gap between them.
+    return this.dispatch(step + 1, facts);
+  }
+
+  /** Frees the environment when nothing is left to look at, and closes the job that this one recovered. */
+  settle(): void {
+    const { journal, clock } = this.ports;
+    const report = this.report(null);
+    if (this.state === "verified" || (this.state === "failed" && report.landed.length === 0 && report.unresolved.length === 0)) journal.release(this.scope, this.id);
+    const authorized = this.receipts.find((item) => item.to === "authorized");
+    const earlier = authorized?.facts["recovers"];
+    if (typeof earlier !== "string" || !["verified", "failed", "halted"].includes(this.state)) return;
+    if (journal.read(earlier).at(-1)?.to !== "recovering") return;
+    journal.append(earlier, { at: clock(), from: "recovering", to: "failed", reason: this.state === "verified" ? "recovered" : "recovery_failed", step: null, change: null, facts: { by: this.id } });
+  }
+
+  report(waiting: string | null): Report {
+    const landed: { change: string; step: string; confirmed: boolean }[] = [];
+    const unresolved: string[] = [];
+    for (const [index, item] of this.receipts.entries()) {
+      if (item.to !== "dispatched") continue;
+      const step = this.steps[item.step!]!;
+      const rest = this.receipts.slice(index + 1);
+      const following = rest.findIndex((other) => other.to === "dispatched");
+      const outcome = following === -1 ? rest : rest.slice(0, following);
+      const end = outcome.findLast((other) => other.to !== "recovering" && other.from !== "recovering");
+      const confirmed = rest.some((other) => other.facts["confirmedStep"] === item.step);
+      const effect = end?.to === "failed" && !confirmed ? end.facts["effect"] : null;
+      if (confirmed || outcome.some((other) => other.to === "verifying") || effect === "partial" || effect === "unexpected") landed.push({ change: step.change, step: label(step), confirmed });
+      if (!confirmed && (effect === "unknown" || effect === "unexpected" || end === undefined || end.to === "unknown_effect")) unresolved.push(`${step.change} ${label(step)}`);
+    }
+    return {
+      integration: "simulated", qualifies: false, job: this.id, state: this.state, reason: this.last.reason, waiting,
+      landed, unresolved, claims: { dataRestored: false, secretValueVerified: false, live: false },
+      receipts: this.receipts.length, head: this.last.digest,
+    };
+  }
+}
