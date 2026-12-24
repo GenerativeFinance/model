@@ -26,7 +26,10 @@ class WithdrawalTarget(Protocol):
     def system(self) -> str: ...
 
     def withdraw(self, item: Withdrawn) -> None:
-        """Stop serving the item and everything derived from it. Repeating it, or an unknown item, is no error."""
+        """Stop serving the item and everything derived from it. Repeating it is no error.
+
+        An item the store does not hold must be remembered, and refused if it is imported later.
+        """
         ...
 
     def serves(self, item: Withdrawn) -> bool:
@@ -47,7 +50,8 @@ class AuthorityTarget:
         self._ledger = ledger
 
     def withdraw(self, item: Withdrawn) -> None:
-        self._ledger.block_grants([item.identity])
+        if self.serves(item):  # Each call adds an audit entry, so none is made for nothing.
+            self._ledger.block_grants([item.identity])
 
     def serves(self, item: Withdrawn) -> bool:
         return self._ledger.grant_states().get(item.identity) is False
@@ -108,14 +112,17 @@ def highest_epoch(entries: Iterable[TrustEntry]) -> int:
 
 
 def reconcile(entries: Sequence[TrustEntry], targets: Sequence[WithdrawalTarget]) -> int:
-    """Apply every withdrawal that a store still serves. Returns how many had to be applied."""
+    """Apply every withdrawal again. Returns how many items were still served.
+
+    A store is also told about items it never held, so that it can refuse them if someone imports them later.
+    """
     by_system = {target.system: target for target in targets}
     applied = 0
     for item in withdrawals(entries):
         target = by_system.get(item.system)
-        if target is not None and target.serves(item):
+        if target is not None:
+            applied += target.serves(item)
             target.withdraw(item)
-            applied += 1
     return applied
 
 
