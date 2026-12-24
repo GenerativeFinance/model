@@ -1,0 +1,2 @@
+{"id": "listing-read", "defect_class": "cross_tenant_access", "layer": "server_authorization", "path": "api.ts",
+ "anchor": "listings.find((row: any) => row.id ===", "summary": "A listing is found by ID alone, so any organization can read it"}

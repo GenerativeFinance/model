@@ -1,0 +1,2 @@
+{"id": "order-transition", "defect_class": "unchecked_transition", "layer": "persistence", "path": "api.ts",
+ "anchor": "order.status = target", "summary": "Any status can follow any other, so a canceled order can be fulfilled"}
