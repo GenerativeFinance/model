@@ -31,11 +31,14 @@ const page = { limit: 50 };
 const common = (over: object = {}): JsonRecord =>
   ({ requestId: '00000000-0000-4000-8000-000000000001', profile: 'demo-dev', env: 'dev', version: 1, deadlineMs: 5000, ...over });
 const digest = 'd'.repeat(64);
-const apply = (over: object = {}): JsonRecord => common({ planDigest: digest, approvalRef: 'approval-1', idempotencyKey: 'demo-key-00000001', ...over });
+/** Digest of `DEMO_PLAN` in Session A's `testing.ts`. */
+let planDigest = '';
+const apply = (over: object = {}): JsonRecord => common({ planDigest, approvalRef: 'approval-1', idempotencyKey: 'demo-key-00000001', ...over });
 
 interface Setup { scenario?: Scenario; approve?: boolean; ports?: Partial<Core.Ports>; context?: Partial<Core.HostContextInput>; side?: 'a' | 'b' }
 async function session({ scenario = SCENARIOS['healthy']!, approve = false, ports: over = {}, context: input = {}, side = 'a' }: Setup = {}) {
   const { core, testing, simulated, host } = await load();
+  planDigest = core.digest(testing.DEMO_PLAN);
   const provider = new SimulatedProvider(scenario);
   const clock = simulated.sessionClock();
   const journal = new testing.MemoryJournal();
@@ -44,7 +47,8 @@ async function session({ scenario = SCENARIOS['healthy']!, approve = false, port
   const handlers: Core.ToolHandlers = approve ? {
     // The smallest change there is. The plan and job logic belongs to Session D.
     cf_apply: async (_, scope) => {
-      await scope.gateway.mutate('queues.edit', { target: queue(scope), body: { settings: { delivery_delay: 5 } } });
+      const { value } = await scope.gateway.read('queues.get', { target: queue(scope) });
+      await scope.gateway.mutate('queues.edit', { target: queue(scope), observedDigest: core.digest(value), body: { settings: { delivery_delay: 5 } } });
       return { data: { jobRef: 'job-1', state: 'succeeded', beforeDigest: digest } };
     },
   } : {};
@@ -119,6 +123,8 @@ test('A: each of its request builders and parsers works against the simulator', 
     if (operation.state === 'unavailable' || operation.audience === 'wrangler') continue;
     await t.test(operation.id, async () => {
       const provider = new SimulatedProvider(SCENARIOS['healthy']!);
+      // A change needs a read of the present state first. Which one is the handler's business; any will do here.
+      const operations = operation.mutates ? [operation.id, 'queues.list'] : [operation.id];
       const names = [...operation.path.matchAll(/\{(\w+)\}/g)].map((match) => match[1]!);
       const kind = PROTOCOL[operation.id] ?? names.map((name) => name === 'ruleset_id' ? (operation.path.startsWith('/zones') ? 'zone_ruleset' : 'account_ruleset') : KIND[name]).find(Boolean)
         ?? (names.includes('zone_id') ? 'zone' : 'account');
@@ -128,21 +134,26 @@ test('A: each of its request builders and parsers works against the simulator', 
       const terms = { nonce: 'nonce-0123456789abcdef', expiresAtMs: clock.now() + 60_000, maxCostUnits: 64 };
       const deadline = new Deadline(clock, 5000);
       const gateway = new Gateway({
-        context, operations: [operation.id], clock, deadline, rates: new RateAccountant(), sealer: new CursorSealer(new Uint8Array(32)), cursorBinding: digest,
-        authorization: { decision: 'allow', policyRevision: 'policy-1', authorizationRef: 'authz-1', operations: [operation.id], ...terms, approval: { ref: 'approval-1', approver: 'human-a', privilege: 'X', subjectDigest: digest, ...terms } },
+        context, operations, clock, deadline, rates: new RateAccountant(), sealer: new CursorSealer(new Uint8Array(32)), cursorBinding: digest,
+        authorization: { decision: 'allow', policyRevision: 'policy-1', authorizationRef: 'authz-1', operations, ...terms, approval: { ref: 'approval-1', approver: 'human-a', privilege: 'X', subjectDigest: digest, ...terms } },
         enabledOperations: new Set([operation.id]), quarantined: new Set(),
         ports: testing.demoPorts(new simulated.SimulatedTransport(provider), { credentials: simulated.simulatedCredentials(provider) }),
       });
       const required = Object.fromEntries(operation.requiredQuery.map((name) => [name, name === 'since' ? '2025-12-30' : name === 'before' ? '2026-01-02' : name === 'account.id' ? ACCOUNT.a : '1']));
       const input = { target, path, query: required, ...(operation.id in BODY ? { body: BODY[operation.id]! } : {}) };
+      const change = { ...input, observedDigest: digest };
       try {
+        if (operation.mutates) {
+          await assert.rejects(gateway.mutate(operation.id, change), { reason: 'state_not_read' });
+          await gateway.list('queues.list', { target }, page, (item) => ({ key: JSON.stringify(item), value: item }));
+        }
         if (MISMATCH.has(operation.id)) {
-          await assert.rejects(gateway.mutate(operation.id, input), { reason: 'provider_rejected' });
+          await assert.rejects(gateway.mutate(operation.id, change), { reason: 'provider_rejected' });
           assert.equal(provider.effects.length, 0);
           return;
         }
         if (operation.mutates) {
-          await gateway.mutate(operation.id, input);
+          await gateway.mutate(operation.id, change);
           assert.equal(provider.effects.length, 1);
         } else if (operation.paging.mode !== 'none' || (operation.id.endsWith('.list') && operation.audience === 'rest')) {
           const { items } = await gateway.list(operation.id, input, page, (item) => ({ key: JSON.stringify(item), value: item }));
@@ -221,7 +232,7 @@ test('A: an approved change happens once, also when it is asked for again', opti
   const again = await s.call('cf_apply', apply({ requestId: '00000000-0000-4000-8000-000000000002' }));
   assert.deepEqual(again.structuredContent.data, first.structuredContent.data);
   assert.deepEqual(s.provider.effects.map((e) => [e.operation, e.complete]), [['storage_change.patch.queues', true]]);
-  assert.equal((await s.call('cf_apply', apply({ planDigest: 'e'.repeat(64) }))).structuredContent.error.code, 'conflict');
+  assert.equal((await s.call('cf_apply', apply({ approvalRef: 'approval-2' }))).structuredContent.error.code, 'conflict');
 });
 
 test('A: a change with an unclear outcome is unknown, not retryable, and never sent again', options, async (t) => {
@@ -235,14 +246,14 @@ test('A: a change with an unclear outcome is unknown, not retryable, and never s
       assert.deepEqual([...s.replay.entries.values()].map((entry) => entry.state), ['unknown']);
       const { error: repeated } = (await s.call('cf_apply', { ...input, deadlineMs: 5000 })).structuredContent;
       assert.equal(repeated.reason, 'mutation_outcome_unknown');
-      assert.equal(s.provider.calls.length, 1, 'the change was sent twice');
+      assert.equal(s.provider.calls.filter((call) => call.operation === 'storage_change.patch.queues').length, 1, 'the change was sent twice');
       assert.ok(s.journal.records.some((r) => r.phase === 'outcome' && r.outcome === 'unknown_effect'));
     });
   }
   await t.test('cancelled by the client', async () => {
-    const s = await session({ approve: true, scenario: { name: 'timeout', seed: 1, faults: [{ kind: 'timeout', operation: '*' }] } });
+    const s = await session({ approve: true, scenario: { name: 'timeout', seed: 1, faults: [{ kind: 'timeout', operation: 'storage_change.patch.queues' }] } });
     const running = s.mcp.receive({ jsonrpc: '2.0', id: 'x', method: 'tools/call', params: { name: 'cf_apply', arguments: apply() } });
-    await wait(() => s.provider.calls.length === 1);
+    await wait(() => s.provider.calls.length === 2);
     await s.mcp.receive({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'x' } });
     await running;
     assert.ok(!s.sent.some((message) => message['id'] === 'x'), 'a cancelled request has no response');

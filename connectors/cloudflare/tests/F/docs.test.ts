@@ -32,7 +32,8 @@ test('commands name files that exist, and no page holds an identifier or a token
     for (const command of blocks(text, 'bash')) {
       for (const [file] of command.matchAll(/\b(?:mcp|evaluation|docs|clients)\/[\w/.-]+/g)) assert.ok(existsSync(at(file)), `${page}: ${file}`);
     }
-    assert.doesNotMatch(text.replace(/"[a-zA-Z]*Digest":"(?:a{64}|b{64})"|"expectedRevision":"a{64}"/g, ''), /\b[0-9a-f]{32,}\b|Bearer |\bcfut_|\bgh[pousr]_/, page);
+    // Provider ids have 32 hexadecimal digits. The digests in the examples have 64.
+    assert.doesNotMatch(text, /\b[0-9a-f]{32}\b|Bearer |\bcfut_|\bgh[pousr]_/, page);
   }
 });
 

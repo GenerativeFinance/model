@@ -29,7 +29,7 @@ const proof = (requirement: string, card: Card): Evidence => ({ requirement, int
 const evidence: Partial<Record<Gate, Evidence[]>> = { read_only: [proof('inventory', stock), proof('cross_scope', scope), proof('receipts', audit)] };
 const graded = new Set(cards.map((card) => card.dimension));
 console.log(JSON.stringify({
-  contract: 'cf.evaluation.report.v1', integration: 'mock', subject: real ? 'transport/invoke.ts (Session A) with metrics/connector.ts (Session E)' : 'tests/F/harness (stand-in for Sessions A to E)', network_attempts: guard.attempts.length, cards,
+  contract: 'cf.evaluation.report.v1', integration: 'mock', subject: real ? 'transport/invoke.ts (Session A) with the handlers of Sessions C and E' : 'tests/F/harness (stand-in for Sessions A to E)', network_attempts: guard.attempts.length, cards,
   efficiency: { ...compare(measured.exact, baseline?.exact ?? null), measured: measured.exact.values }, performance: { status: 'ungraded', reason: 'no pinned baseline for this machine', measured: measured.timed },
   not_run: DIMENSIONS.filter((d) => !graded.has(d) && d !== 'performance' && d !== 'api_efficiency'),
   gates: Object.fromEntries((Object.keys(GATES) as Gate[]).map((gate) => { const { state, requirements } = evaluate(gate, evidence[gate] ?? []); return [gate, { state, requirements }]; })),

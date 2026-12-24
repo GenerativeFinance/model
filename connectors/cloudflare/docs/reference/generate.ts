@@ -6,12 +6,13 @@
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
-import { ConnectorError, createConnector, OPERATIONS, REASONS, REGISTRY_DIGEST, TOOL_NAMES, TOOLS } from '../../index.ts';
+import { createConnector, OPERATIONS, REASONS, REGISTRY_DIGEST, TOOL_NAMES, TOOLS } from '../../index.ts';
 import type { Kind, Result, ToolCall, ToolHandlers, ToolName, View } from '../../index.ts';
 
 import { demoPorts, ManualClock, MemoryJournal } from '../../testing.ts';
 import { BUILT_IN } from '../../transport/handlers.ts';
 import { tupleOf } from '../../registry/tuples.ts';
+import { peerHandlers } from '../../mcp/handlers.ts';
 import { SCENARIOS } from '../../simulator/fixtures.ts';
 import { SimulatedProvider } from '../../simulator/provider.ts';
 import { simulatedContext, simulatedCredentials, SimulatedTransport } from '../../simulator/transport.ts';
@@ -27,14 +28,9 @@ const READY = {
   freshnessMs: 7_200_000, minimumCoverageBps: 1, queue: null, release: null, bindings: [],
 };
 export async function handlers(): Promise<ToolHandlers> {
-  const path = '../../metrics/connector.ts';
-  try {
-    const { createHandlers } = await import(path) as { createHandlers: (parts: object) => ToolHandlers };
-    return createHandlers({ fail: (reason: ConstructorParameters<typeof ConnectorError>[0]) => new ConnectorError(reason), checks: new Map([['ready', READY]]) });
-  } catch (error) {
-    if ((error as { code?: string }).code === 'ERR_MODULE_NOT_FOUND') throw new Error('Session E is needed to run the examples of its tools', { cause: error });
-    throw error;
-  }
+  const own = await peerHandlers({ project: 'demo-a', profile: 'demo-dev', env: 'dev', side: 'a' }, SCENARIOS['healthy']!, new Map([['ready', READY]]));
+  if (!own.cf_search || !own.cf_metrics) throw new Error('Sessions C and E are needed to run the examples of their tools');
+  return own;
 }
 
 export interface Run { readonly result: Result; readonly requests: number; readonly records: number }

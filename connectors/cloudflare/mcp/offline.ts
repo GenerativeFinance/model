@@ -1,5 +1,6 @@
 /**
- * Session A's connector as an offline MCP server over stdio: simulated provider, no credentials, no network.
+ * Session A's connector as an offline MCP server over stdio, with the handlers of Sessions C and E where they are present:
+ * simulated provider, no credentials, no network.
  *
  *     env -i PATH="$PATH" node --no-warnings mcp/offline.ts [--scenario=NAME] [--capabilities=R,S,P]
  *
@@ -13,6 +14,7 @@ import { blockNetwork, credentialNames } from '../simulator/offline.ts';
 import { SimulatedProvider } from '../simulator/provider.ts';
 import { sessionClock, simulatedContext, simulatedCredentials, SimulatedTransport } from '../simulator/transport.ts';
 import { CONNECTOR_LIMITS, connectorCatalogue, ConnectorHost } from './connector.ts';
+import { peerHandlers } from './handlers.ts';
 import { McpServer } from './server.ts';
 import { reserveStdout, serveStdio } from './stdio.ts';
 
@@ -33,7 +35,9 @@ reserveStdout();
 blockNetwork();
 const provider = new SimulatedProvider(scenario);
 const clock = sessionClock();
-const ports = demoPorts(new SimulatedTransport(provider), { credentials: simulatedCredentials(provider) });
+const ports = demoPorts(new SimulatedTransport(provider), {
+  credentials: simulatedCredentials(provider), handlers: await peerHandlers({ project: 'demo-a', profile: 'demo-dev', env: 'dev', side: 'a' }, scenario),
+});
 const connector = createConnector({ clock });
 const context = simulatedContext({ capabilities });
 const host = new ConnectorHost({ invoke: connector.invoke, context: () => context, ports, clock, log: (entry) => { process.stderr.write(`${JSON.stringify(entry)}\n`); } });

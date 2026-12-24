@@ -1,5 +1,5 @@
 /**
- * Session A's connector, with Session E's handlers where they are present, as a subject of the acceptance suite.
+ * Session A's connector, with the handlers of Sessions C and E where they are present, as a subject of the acceptance suite.
  * The suite speaks the stand-in's words, so this file translates names. It is loaded only where Session A is present.
  *
  * Its policy and journal are Session A's demo parts. Session B's policy is tested in `integration/full-stack.test.ts`.
@@ -7,7 +7,8 @@
 
 import { existsSync } from 'node:fs';
 import type { Subject } from '../../../evaluation/suite.ts';
-import type { Reason, ResourceBinding } from '../../../index.ts';
+import type { ResourceBinding } from '../../../index.ts';
+import { peerHandlers } from '../../../mcp/handlers.ts';
 import { McpServer, type JsonRecord } from '../../../mcp/server.ts';
 import { SimulatedProvider, type Scenario } from '../../../simulator/provider.ts';
 import { ACCOUNT, ZONE } from '../../../simulator/world.ts';
@@ -49,7 +50,7 @@ function translate(input: any): JsonRecord {
 export interface CoreSubject extends Subject { readonly reasons: Map<string, number> }
 
 export async function core(scenario: Scenario): Promise<CoreSubject> {
-  const [api, errors, testing, transport, mcp] = await Promise.all(['index.ts', 'contracts/v1/errors.ts', 'testing.ts', 'simulator/transport.ts', 'mcp/connector.ts'].map(load));
+  const [api, testing, transport, mcp] = await Promise.all(['index.ts', 'testing.ts', 'simulator/transport.ts', 'mcp/connector.ts'].map(load));
   const provider = new SimulatedProvider(scenario);
   const rows = (kind: string, side: 'a' | 'b') => (provider.world.collections.get(KIND[kind]![0]) ?? []).filter((r) => r.account === ACCOUNT[side]);
   /** Everything of one side is assigned to its project. */
@@ -64,8 +65,7 @@ export async function core(scenario: Scenario): Promise<CoreSubject> {
   }));
   const clock = transport.sessionClock();
   const journal = new testing.MemoryJournal();
-  const handlers = existsSync(new URL('metrics/connector.ts', root))
-    ? (await load('metrics/connector.ts')).createHandlers({ fail: (reason: Reason) => new errors.ConnectorError(reason), checks: new Map() }) : {};
+  const handlers = await peerHandlers({ project: 'demo-a', profile: 'demo-dev', env: 'dev', side: 'a' }, scenario);
   const ports = testing.demoPorts(new transport.SimulatedTransport(provider), { journal, handlers, credentials: transport.simulatedCredentials(provider) });
   const connector = api.createConnector({ clock });
   const full = transport.simulatedContext({ resources: assigned('a') });

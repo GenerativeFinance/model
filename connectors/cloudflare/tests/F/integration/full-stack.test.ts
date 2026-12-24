@@ -1,8 +1,8 @@
 /**
  * Issue #48 through real code of every session that can take part: MCP server (F) -> `invoke` (A) -> policy, budget,
- * credentials, redaction and journal (B) -> handlers (A, E) -> adapters (A) -> simulated provider (F) and back.
+ * credentials, redaction and journal (B) -> handlers (A, C, E) -> adapters (A) -> simulated provider (F) and back.
  *
- * Sessions C and D do not implement the handler port yet, so their tools are not offered here. integration: mock
+ * Session D does not implement the handler port yet, so its tools are not offered here. integration: mock
  */
 
 import assert from 'node:assert/strict';
@@ -10,21 +10,22 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import type * as Core from '../../../index.ts';
+import { peerHandlers } from '../../../mcp/handlers.ts';
 import { McpServer, type JsonRecord } from '../../../mcp/server.ts';
 import { SCENARIOS } from '../../../simulator/fixtures.ts';
 import { SimulatedProvider } from '../../../simulator/provider.ts';
 import { ACCOUNT, CANARY, EPOCH, fakeId, fakeUuid, ZONE } from '../../../simulator/world.ts';
 
 const root = new URL('../../../', import.meta.url);
-const missing = ['transport/invoke.ts', 'policy/connector.ts', 'metrics/connector.ts'].filter((path) => !existsSync(new URL(path, root)));
+const missing = ['transport/invoke.ts', 'policy/connector.ts', 'metrics/connector.ts', 'inventory/handlers.ts'].filter((path) => !existsSync(new URL(path, root)));
 const options = { skip: missing.length ? `not in this checkout: ${missing.join(', ')}` : false };
 // Loaded by name, so that this file also type-checks where a session is absent.
 const load = (path: string): Promise<any> => import(new URL(path, root).href);
 
 async function stack(t: TestContext, scenario = 'healthy', edit: (profile: any) => void = () => {}) {
-  const [core, errors, mcp, transport, { ConnectorAuthority }, { Ledger }, { Keyring }, { References }, { Credentials }, { SyntheticVault }, { ceiling }, { createHandlers }, keys] = await Promise.all(
-    ['index.ts', 'contracts/v1/errors.ts', 'mcp/connector.ts', 'simulator/transport.ts', 'policy/connector.ts', 'policy/ledger.ts', 'policy/keyring.ts', 'identity/profile.ts',
-      'identity/credentials.ts', 'identity/vault.ts', 'policy/operations.ts', 'metrics/connector.ts', 'tests/B/world.ts'].map(load));
+  const [core, mcp, transport, { ConnectorAuthority }, { Ledger }, { Keyring }, { References }, { Credentials }, { SyntheticVault }, { ceiling }, keys] = await Promise.all(
+    ['index.ts', 'mcp/connector.ts', 'simulator/transport.ts', 'policy/connector.ts', 'policy/ledger.ts', 'policy/keyring.ts', 'identity/profile.ts',
+      'identity/credentials.ts', 'identity/vault.ts', 'policy/operations.ts', 'tests/B/world.ts'].map(load));
   const provider = new SimulatedProvider(SCENARIOS[scenario]!);
   const clock: Core.Clock = transport.sessionClock();
   const seconds = (): number => Math.floor(clock.now() / 1000);
@@ -54,7 +55,7 @@ async function stack(t: TestContext, scenario = 'healthy', edit: (profile: any) 
   const references = new References(randomBytes(32));
   const credentials = new Credentials(vault, { verify: async () => ({ status: 'active', expires_at: null }) }, { lowestUsable: (h: string) => ledger.lowestUsable(h) }, seconds);
   const authority = new ConnectorAuthority({ ledger, references, credentials, clock: seconds, operations: core.OPERATIONS });
-  const handlers = createHandlers({ fail: (reason: Core.Reason) => new errors.ConnectorError(reason), checks: new Map() });
+  const handlers = await peerHandlers({ project: 'demo-gefi', profile: 'demo-gefi', env: 'dev', side: 'a' }, SCENARIOS[scenario]!);
   const ports: Core.Ports = { ...authority.ports, transport: new transport.SimulatedTransport(provider), handlers };
   const connector: { readonly invoke: Core.Invoke } = core.createConnector({ clock });
   const refs = (index: number): Record<string, string> => Object.fromEntries(references.all(profiles[index]).map((r: any) => [r.type === 'scope' ? r.alias : r.resource.alias, r.ref]));
@@ -97,6 +98,23 @@ test('a read goes through every session and leaves one closed attempt in the led
   for (const secret of [CANARY, ...s.tokens, ACCOUNT.a, ACCOUNT.b]) assert.ok(!all.includes(secret), 'nothing private leaves');
   assert.ok(s.provider.calls.length >= 2);
   assert.equal(s.provider.effects.length, 0);
+});
+
+test("Session C's search shows a project only its own handles, and spends no provider call", options, async (t) => {
+  const s = await stack(t);
+  const mine = s.refs(0);
+  const search = (prefix: string): Promise<any> => s.call('cf_search', { kinds: ['worker', 'queue', 'd1_database'], prefix, page: { limit: 100 } });
+  for (const [prefix, alias] of [['work', 'worker-a'], ['QUEUE', 'queue-a'], ['d1', 'd1-a']] as const) {
+    const found = await search(prefix);
+    assert.notEqual(found.status, 'error', JSON.stringify(found));
+    assert.deepEqual(found.data.matches.map((m: any) => m.ref), [mine[alias]]);
+  }
+  // The world holds a second Worker. Nobody assigned it, so it is not mentioned.
+  assert.deepEqual((await search('worker-b')).data.matches, []);
+  assert.equal(s.provider.calls.length, 0);
+  // No request, so no attempt to close. Each answer still has its record.
+  assert.equal(s.ledger.attempts().length, 0);
+  assert.equal(s.events().filter((e) => e.event === 'connector_outcome').length, 4);
 });
 
 test('foreign handles, unknown tools and changes are refused before the provider', options, async (t) => {

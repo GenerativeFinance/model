@@ -16,9 +16,8 @@ and says `integration: "mock"`. There is no login, no token and no way to reach 
 
 | Tools | State |
 | --- | --- |
-| `cf_capabilities`, `cf_verify_identity`, `cf_list`, `cf_inspect` | Work over the simulator |
-| `cf_metrics`, `cf_events`, `cf_health` | Work when the host adds Session E's handlers. The offline server does not |
-| `cf_cost`, `cf_incident` | Handler present. Refuse until a host supplies rates or drafts |
-| `cf_search`, `cf_worker_source`, `cf_assess`, `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`, `cf_rollback`, `cf_job` | No handler behind the connector yet |
+| `cf_capabilities`, `cf_verify_identity`, `cf_list`, `cf_inspect`, `cf_search`, `cf_metrics`, `cf_events` | Work over the simulator |
+| `cf_health`, `cf_cost`, `cf_incident` | Handler present. Refuse until a host supplies checks, rates or drafts |
+| `cf_worker_source`, `cf_assess`, `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`, `cf_rollback`, `cf_job` | No handler behind the connector yet |
 
 A tool without a handler, or without a capability of the caller, is not listed to the client.

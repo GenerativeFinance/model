@@ -215,7 +215,7 @@ Search the permitted local index by literal prefix.
 | Approval | none |
 | Pages | yes, with `page.cursor` |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | no, Session C |
+| Handler in this tree | yes |
 | Provider operations | none, local data only |
 | Output | `matches` (list of { ref, field, revision }, at most 100) |
 
@@ -231,7 +231,19 @@ Search the permitted local index by literal prefix.
 {"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"kinds":["worker"],"prefix":"work","page":{"limit":10}}
 ```
 
-Matches the schema. **Not run to a result:** it needs Session C. Today the answer is `dependency_missing`.
+Answer: `partial`, 0 provider requests, 2 audit records, gaps: `snapshot_stale`.
+
+```json
+{
+  "matches": [
+    {
+      "ref": "worker-a",
+      "field": "label",
+      "revision": "cef2850e134fe3f7597c51eb4fd813a4e685baa20e55e339e028992c69d6c9ea"
+    }
+  ]
+}
+```
 
 **Refused call**
 
@@ -253,8 +265,8 @@ Read one resource's details and dependencies.
 | Pages | yes, with `page.cursor` |
 | Repeat after an error | when `error.retryable` is true |
 | Handler in this tree | yes |
-| Provider operations | `access.policies.list`, `accounts.get`, `accounts.rulesets.get`, `accounts.rulesets.list`, `api_gateway.configuration.get`, `d1.databases.get`, `d1.query.read` (gated), `dns.records.get`, `gateway.rules.list`, `kv.keys.list`, `pages.deployments.get`, `pages.deployments.list`, `queues.consumers.list`, `queues.get`, `r2.buckets.get` (unavailable), `r2.objects.list`, `workers.builds.list`, `workers.deployments.get`, `workers.deployments.list`, `workers.domains.list`, `workers.routes.list`, `workers.settings.get`, `workers.versions.list`, `zones.get`, `zones.rulesets.entrypoint`, `zones.rulesets.get`, `zones.rulesets.list`, `zones.settings.get` |
-| Combinations | account: summary, policies; zone: summary, config, routes, policies; worker: summary, config, bindings, routes, versions, builds, deployments; pages_project: deployments; d1_database: summary, schema, migrations; r2_bucket: summary, objects; kv_namespace: keys; queue: summary, config; dns_record: summary; zone_ruleset: summary, policies; account_ruleset: summary, policies |
+| Provider operations | `access.apps.list`, `access.policies.list`, `accounts.get`, `accounts.rulesets.get`, `accounts.rulesets.list`, `api_gateway.configuration.get`, `d1.databases.get`, `d1.query.read` (gated), `dns.records.get`, `gateway.rules.list`, `kv.keys.list`, `kv.namespaces.list`, `pages.deployments.get`, `pages.deployments.list`, `pages.projects.list`, `queues.consumers.list`, `queues.get`, `r2.buckets.list`, `r2.objects.list`, `workers.builds.list`, `workers.deployments.get`, `workers.deployments.list`, `workers.domains.list`, `workers.routes.list`, `workers.settings.get`, `workers.versions.list`, `zones.get`, `zones.rulesets.entrypoint`, `zones.rulesets.get`, `zones.rulesets.list`, `zones.settings.get` |
+| Combinations | account: summary, policies; zone: summary, config, routes, policies; worker: summary, config, bindings, routes, versions, builds, deployments; worker_route: summary; pages_project: summary, deployments; d1_database: summary, schema, migrations; r2_bucket: summary, objects; kv_namespace: summary, keys; queue: summary, config; dns_record: summary; zone_ruleset: summary, policies; account_ruleset: summary, policies; access_app: summary; access_policy: summary |
 | Output | `resource` ({ ref, kind, label, revision }); `view` (`summary`, `config`, `bindings`, `schema`, `routes`, `versions`, `builds`, `deployments`, `migrations`, `keys`, `objects`, `policies`); `fields` (list of { name, value }, at most 256); `items` (list of { ref, label, fields }, at most 100); `edges` (list of { from, to, relation }, at most 1000) |
 
 Form 1:
@@ -702,7 +714,7 @@ Check a plan for drift and impact.
 **Good call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"f6d6260ad5be0225c3d984d6897fabaaad07eb8e663203ff91d4e16f968f540e"}
 ```
 
 Matches the schema. **Not run to a result:** it needs Session D. Today the answer is `dependency_missing`.
@@ -727,7 +739,7 @@ Carry out one approved plan. Refuses deploy and rollback plans.
 | Pages | no |
 | Repeat after an error | only with the same `idempotencyKey`, and never after `unknown_effect` before the state was read |
 | Handler in this tree | no, Session D |
-| Provider operations | `access.apps.update` (gated), `access.policies.update` (gated), `accounts.rulesets.update` (gated), `d1.databases.create` (gated), `d1.databases.delete` (gated), `d1.databases.edit` (gated), `d1.query.write` (gated), `dns.records.create` (gated), `dns.records.delete` (gated), `dns.records.edit` (gated), `kv.namespaces.create` (gated), `kv.namespaces.delete` (gated), `kv.namespaces.update` (gated), `queues.consumers.create` (gated), `queues.create` (gated), `queues.delete` (gated), `queues.edit` (gated), `r2.buckets.create` (gated), `r2.buckets.delete` (gated), `r2.buckets.edit` (unavailable), `workers.domains.put` (gated), `workers.routes.create` (gated), `workers.routes.delete` (gated), `workers.routes.update` (gated), `workers.scripts.delete` (gated), `workers.secrets.put` (gated), `workers.settings.edit` (gated), `zones.rulesets.update` (gated), `zones.settings.edit` (gated) |
+| Provider operations | `access.apps.list`, `access.apps.update` (gated), `access.policies.list`, `access.policies.update` (gated), `accounts.rulesets.get`, `accounts.rulesets.update` (gated), `d1.databases.create` (gated), `d1.databases.delete` (gated), `d1.databases.edit` (gated), `d1.databases.get`, `d1.databases.list`, `d1.query.write` (gated), `dns.records.create` (gated), `dns.records.delete` (gated), `dns.records.edit` (gated), `dns.records.get`, `dns.records.list`, `kv.namespaces.create` (gated), `kv.namespaces.delete` (gated), `kv.namespaces.list`, `kv.namespaces.update` (gated), `queues.consumers.create` (gated), `queues.consumers.list`, `queues.create` (gated), `queues.delete` (gated), `queues.edit` (gated), `queues.get`, `queues.list`, `r2.buckets.create` (gated), `r2.buckets.delete` (gated), `r2.buckets.edit` (unavailable), `r2.buckets.list`, `workers.deployments.list`, `workers.domains.list`, `workers.domains.put` (gated), `workers.routes.create` (gated), `workers.routes.delete` (gated), `workers.routes.list`, `workers.routes.update` (gated), `workers.scripts.delete` (gated), `workers.secrets.put` (gated), `workers.settings.edit` (gated), `workers.settings.get`, `workers.versions.list`, `zones.rulesets.get`, `zones.rulesets.update` (gated), `zones.settings.edit` (gated), `zones.settings.get` |
 | Output | `jobRef` (string); `state` (`queued`, `running`, `verifying`, `succeeded`, `failed`, `stopped`, `unknown`); `beforeDigest` (string) |
 
 | Field | Type | Required |
@@ -739,7 +751,7 @@ Carry out one approved plan. Refuses deploy and rollback plans.
 **Good call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","approvalRef":"approval-1","idempotencyKey":"example-key-00001"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"f6d6260ad5be0225c3d984d6897fabaaad07eb8e663203ff91d4e16f968f540e","approvalRef":"approval-1","idempotencyKey":"example-key-00001"}
 ```
 
 Matches the schema. **Not run to a result:** it needs Session D. Today the answer is `dependency_missing`.
@@ -747,7 +759,7 @@ Matches the schema. **Not run to a result:** it needs Session D. Today the answe
 **Refused call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","approvalRef":"approval-written-by-a-model","idempotencyKey":"example-key-00002"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"f6d6260ad5be0225c3d984d6897fabaaad07eb8e663203ff91d4e16f968f540e","approvalRef":"approval-written-by-a-model","idempotencyKey":"example-key-00002"}
 ```
 
 Answer: `denied/approval_required`. This operation needs a new human approval. Provider requests: 0.
@@ -764,7 +776,7 @@ Release one exact Worker bundle.
 | Pages | no |
 | Repeat after an error | only with the same `idempotencyKey`, and never after `unknown_effect` before the state was read |
 | Handler in this tree | no, Session D |
-| Provider operations | `workers.deployments.create` (gated), `workers.versions.create` (gated) |
+| Provider operations | `workers.deployments.create` (gated), `workers.deployments.get`, `workers.deployments.list`, `workers.settings.get`, `workers.versions.create` (gated), `workers.versions.list` |
 | Output | `jobRef` (string); `targetVersion` (string); `verificationRef` (string or null) |
 
 | Field | Type | Required |
@@ -777,7 +789,7 @@ Release one exact Worker bundle.
 **Good call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bundleDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","approvalRef":"approval-1","idempotencyKey":"example-key-00003"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"f6d6260ad5be0225c3d984d6897fabaaad07eb8e663203ff91d4e16f968f540e","bundleDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","approvalRef":"approval-1","idempotencyKey":"example-key-00003"}
 ```
 
 Matches the schema. **Not run to a result:** it needs Session D. Today the answer is `dependency_missing`.
@@ -785,7 +797,7 @@ Matches the schema. **Not run to a result:** it needs Session D. Today the answe
 **Refused call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bundleDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","approvalRef":"approval-written-by-a-model","idempotencyKey":"example-key-00004"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"f6d6260ad5be0225c3d984d6897fabaaad07eb8e663203ff91d4e16f968f540e","bundleDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","approvalRef":"approval-written-by-a-model","idempotencyKey":"example-key-00004"}
 ```
 
 Answer: `denied/approval_required`. This operation needs a new human approval. Provider requests: 0.
@@ -802,7 +814,7 @@ Restore a version that is known to be compatible.
 | Pages | no |
 | Repeat after an error | only with the same `idempotencyKey`, and never after `unknown_effect` before the state was read |
 | Handler in this tree | no, Session D |
-| Provider operations | `workers.deployments.create` (gated) |
+| Provider operations | `workers.deployments.create` (gated), `workers.deployments.get`, `workers.deployments.list`, `workers.settings.get`, `workers.versions.list` |
 | Output | `jobRef` (string); `restoredVersion` (string or null); `blockers` (list of string, at most 100) |
 
 | Field | Type | Required |
@@ -815,7 +827,7 @@ Restore a version that is known to be compatible.
 **Good call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","versionRef":"version-1","approvalRef":"approval-1","idempotencyKey":"example-key-00005"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"f6d6260ad5be0225c3d984d6897fabaaad07eb8e663203ff91d4e16f968f540e","versionRef":"version-1","approvalRef":"approval-1","idempotencyKey":"example-key-00005"}
 ```
 
 Matches the schema. **Not run to a result:** it needs Session D. Today the answer is `dependency_missing`.
@@ -823,7 +835,7 @@ Matches the schema. **Not run to a result:** it needs Session D. Today the answe
 **Refused call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","versionRef":"version-1","approvalRef":"approval-written-by-a-model","idempotencyKey":"example-key-00006"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"f6d6260ad5be0225c3d984d6897fabaaad07eb8e663203ff91d4e16f968f540e","versionRef":"version-1","approvalRef":"approval-written-by-a-model","idempotencyKey":"example-key-00006"}
 ```
 
 Answer: `denied/approval_required`. This operation needs a new human approval. Provider requests: 0.
@@ -949,6 +961,8 @@ Answer: `denied/approval_required`. This operation needs a new human approval. P
 | `response_interrupted` | `unavailable` | Cloudflare's answer was cut off. | Say what is missing. Repeat only if `retryable`. |
 | `operation_quarantined` | `unavailable` | The operation changed upstream and awaits review. | Say what is missing. Repeat only if `retryable`. |
 | `rate_limited` | `rate_limited` | Cloudflare's rate limit is reached. | Wait `retryAfterMs`, then repeat once. |
+| `state_not_read` | `conflict` | The present state was not read before the change. | Read the state of the job before anything else. |
+| `plan_changed` | `stale` | The plan is unknown or differs from its digest. | Read the state again and start over. |
 | `source_changed` | `stale` | The resource changed since the given revision. | Read the state again and start over. |
 | `idempotency_conflict` | `conflict` | This idempotency key was used for another request. | Read the state of the job before anything else. |
 | `in_progress` | `conflict` | The same change is already running. | Read the state of the job before anything else. |
