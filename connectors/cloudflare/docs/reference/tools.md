@@ -408,7 +408,7 @@ Aggregate one metric over a time window.
 {"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"refs":["worker-a"],"metric":"requests","window":{"start":"2025-12-31T21:00:00Z","end":"2026-01-01T00:00:00Z"},"bucketSeconds":3600,"page":{"limit":10}}
 ```
 
-Answer: `partial`, 1 provider request, 2 audit records, gaps: `bucket_not_reported`, `sampling_unknown`.
+Answer: `partial`, 1 provider request, 2 audit records, gaps: `bucket_not_reported`.
 
 ```json
 {
@@ -418,7 +418,7 @@ Answer: `partial`, 1 provider request, 2 audit records, gaps: `bucket_not_report
       "at": "2025-12-31T22:00:00Z",
       "value": "600",
       "unit": "count",
-      "sampled": true,
+      "sampled": false,
       "coverage": "full"
     },
     {
@@ -426,7 +426,7 @@ Answer: `partial`, 1 provider request, 2 audit records, gaps: `bucket_not_report
       "at": "2025-12-31T23:00:00Z",
       "value": "600",
       "unit": "count",
-      "sampled": true,
+      "sampled": false,
       "coverage": "full"
     }
   ]
@@ -580,7 +580,6 @@ Answer: `ok`, 1 provider request, 2 audit records.
 {
   "state": "unknown",
   "reasons": [
-    "availability_sampling_unknown",
     "probe_probe_unavailable"
   ],
   "freshness": "2025-12-31T23:05:00Z",

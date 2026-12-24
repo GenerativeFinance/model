@@ -62,11 +62,10 @@ test('metrics carry the numbers of this account, and missing hours are gaps', op
   assert.equal(provider.effects.length, 0);
 });
 
-test('health is never healthy while the sampling is unknown', options, async () => {
+test('health stays unknown without a probe, however good the counts are', options, async () => {
   const { call } = await session();
   const health = answered(await call('cf_health', { ref: 'worker-a', checkId: 'ready', window }));
-  assert.notEqual(health.state, 'healthy');
-  assert.ok(health.reasons.length > 0);
+  assert.deepEqual([health.state, health.reasons], ['unknown', ['probe_probe_unavailable']]);
   assert.equal(reason(await call('cf_health', { ref: 'worker-a', checkId: 'invented', window })), 'resource_not_assigned');
 });
 
