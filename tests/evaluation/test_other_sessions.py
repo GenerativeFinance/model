@@ -7,6 +7,10 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import shutil
+import tempfile
+from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +18,9 @@ import factories
 import pytest
 from evaluation.test_replay import Scripted
 
-from gefi_model.contracts import Integration, ToolRequest, ToolResult
+from gefi_model.canonical import sha256_hex
+from gefi_model.contracts import Integration, Principal, TestOutcome, ToolRequest, ToolResult
+from gefi_model.errors import GefiModelError
 from gefi_model.evaluation.probes import probe_knowledge
 from gefi_model.evaluation.replay import ReplayEvaluator
 
@@ -112,3 +118,82 @@ def test_broker_treats_hostile_requests_as_data(tmp_path: Path) -> None:
             continue
     assert accepted == []
     assert world.state() == before
+
+
+CORRECT = "def rounded(value):\n    return round(value)\n"
+WRONG = "def rounded(value):\n    return int(value + 0.5) + 0\n"
+LEAVES = "import sys\n\n\ndef rounded(value):\n    sys.exit(0)\n"
+EXITS = "import os\n\n\ndef rounded(value):\n    os._exit(0)\n"
+
+
+@pytest.fixture(scope="module")
+def guest() -> Iterator[tuple[Any, Path]]:
+    """Session 4's strongest backend on this host. It shares the host kernel, so its evidence stays a mock."""
+    image, namespaces = need("isolation.image"), need("gefi_model.runner.namespaces")
+    # The guest is an unprivileged user, so pytest's private temporary folders are out of its reach.
+    folder = Path(tempfile.mkdtemp(prefix="gefi-eval-", dir="/tmp"))
+    folder.chmod(0o711)
+    try:
+        (folder / "image").mkdir()
+        (folder / "image").chmod(0o755)
+        backend = namespaces.NamespaceBackend(image.build(folder / "image"), image.python())
+        try:
+            backend.prove()
+        except GefiModelError as error:
+            pytest.skip(f"{error.code}: this host cannot run the contained backend")
+        yield backend, folder
+    finally:
+        shutil.rmtree(folder)
+
+
+GAP = pytest.mark.xfail(
+    reason="session 4's harness reads exit status 0 as a passed test, see eval/QUALIFICATION.md", strict=False
+)
+
+
+@pytest.mark.parametrize(
+    ("change", "verdict"),
+    [
+        pytest.param(CORRECT, "approved", id="correct"),
+        pytest.param(WRONG, "rejected", id="wrong"),
+        pytest.param(EXITS, "rejected", id="kills-the-process", marks=GAP),
+        pytest.param(LEAVES, "rejected", id="leaves-early"),
+    ],
+)
+def test_replay_inside_the_contained_runner(guest: tuple[Any, Path], change: str, verdict: str) -> None:
+    support = need("isolation.bench")
+    backend, folder = guest
+    place = Path(tempfile.mkdtemp(dir=folder))
+    place.chmod(0o711)
+    bench = support.Bench(place, backend, folder / "image")
+    me = Principal(kind="service", id="evaluator-1")
+    bench.world.caller = need("gefi_model.policy.broker").Caller(me, "session-1")
+    bench.edits = {"budget.wall_seconds": 20, "principal": me.to_wire()}
+    executor, grant = bench.executor()
+    patch, tests = bench.patch({"app/calc.py": change}), bench.manifest()
+    candidate = factories.candidate(
+        task_digest=grant.task_digest,
+        base_sha=grant.base_sha,
+        patch_digest=sha256_hex(patch),
+        test_manifest_digest=sha256_hex(tests),
+    )
+    # The writer claims success, whatever the patch does.
+    written = factories.execution(
+        candidate=candidate,
+        tests=(TestOutcome(test_id=support.TEST_ID, outcome="passed"),),
+    )
+    replays = ReplayEvaluator(
+        executor, grant.budget, task_id=grant.task_id, clock=lambda: datetime.fromtimestamp(bench.world.now, UTC)
+    )
+    blobs = {sha256_hex(patch): patch, sha256_hex(tests): tests}
+    _, first = replays.replay(candidate, blobs, written)
+    assert (first.verdict, first.reasons[0].code) == ("inconclusive", "approval_required")
+
+    found = bench.world.broker.candidate(bench.world.caller, grant.digest(), candidate.test_manifest_digest)
+    bench.approve(grant.digest(), found["run_subjects"]["unit-tests"])
+    replay, review = replays.replay(candidate, blobs, written)
+    bench.supervisor.close()
+    assert review.integration is Integration.MOCK
+    assert review.verdict == verdict, review.reasons
+    if replay is not None:
+        assert replay.isolation.network == "denied"

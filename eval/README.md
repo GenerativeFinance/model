@@ -79,6 +79,22 @@ To run every measurement at once and record it (about a minute on four cores):
 uv run python eval/evidence/collect.py evidence.json
 ```
 
+To repeat the checks of session 1's results, give a checkout of its branch `claude/sweet-hopper-1ubpim-14-repair`:
+
+```bash
+uv run python eval/inspections/replay_repair_01.py /path/to/that/checkout "$GEFI_MODEL_PRODUCT_REPO"
+```
+
+```bash
+uv run python eval/inspections/rescore_typescript.py /path/to/that/checkout
+```
+
+To repeat the check of session 2's answers, build its index in a checkout of `claude/dreamy-turing-y2ohjj`, then run:
+
+```bash
+uv run python eval/inspections/recheck_answers.py /path/to/that/checkout
+```
+
 ## Evaluate a candidate
 
 1. Freeze the plan digest, prompt, tools, retrieval index and budgets. `receipts.check_identity` turns them into one
