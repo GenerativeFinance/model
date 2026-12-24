@@ -12,8 +12,10 @@ credential was used. Nothing is qualified.**
 | Base | `main` at `3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89` |
 | Branch | `cf/d-operations`. It did not exist when this session started, so there was no earlier work to resume |
 | GeFi, read only | `a81d26931d59006789e1157a0260df00c39da205` |
-| Session A, checked against | `70d6026ca243267e55de18c297e485bb2ec92c11` (model PR 91) |
-| Session B, read | `19b213cca15f8890359f9d86af18a615c1fd1ab1` |
+| Session A, merged locally | `a1c4a90aedb55a2fab70b28c0ff945f67ea37c89` (model PR 91) |
+| Session B, merged locally | `8d60734f81a4bb6c8f99f791a776da09023ee325` |
+| Session C, merged locally | `acbfc206c627d40f97f58c411729cfb31968d1b7` |
+| Session F, merged locally | `58d9ccd4e66720fab77876c4a193f7c0894b5c39` |
 | Operations status and limits, read | `737f7b9a0aec62b037f36ce3d1aaa995c851d4c5` (model PR 90) |
 
 This branch imports nothing from another branch.
@@ -40,7 +42,23 @@ node --test 'connectors/cloudflare/tests/D/*.test.ts'
 node connectors/cloudflare/release/certification/run.ts
 ```
 
-RESULTS
+| Check | Result |
+|---|---|
+| Tests, clean clone, Node 22.24 | 87 passed, 0 failed |
+| Tests, merged with Sessions A, B, C and F, Node 24.24 | 87 passed, 0 failed |
+| Type check with Session A's settings, merged tree | No error in this session's files. 1 error in Session B's tests and 3 in Session F's tests |
+| Deployment rehearsals | 29 of 29 as expected, 20 required |
+| Recovery rehearsals | 16 of 16 as expected, 10 required |
+| Resource, migration and settings rehearsals | 18 of 18 as expected |
+| Refused approvals | 138 of 138 as expected, 100 required. The same plan then works with a genuine approval |
+| Same evidence on every run and on both Node versions | `f8dbd84a7f4c57e640f291a0bf41707791b9bdb381ba5695faa3bb73dade2e36` |
+| Measured load of all 201 rehearsals | 341 commands, 3702 reads, 0 duplicate effects, about 1 second, 152277 bytes of evidence |
+| Manifest rules | Same manifests, byte for byte, as the pinned Python module on synthetic input |
+| Each condition switched off once | 565 variants, 527 noticed by a test. The other 38 are mostly type checks that a second check repeats |
+
+A failed control, as an example: `rollback-schema-moved-on` ends as `failed:validation_failed` with the blocker
+`schema_incompatible` and no command. A successful one: `roll-back-unhealthy-release` returns all traffic to the earlier
+version, and the first job ends as `failed` with the reason `recovered`.
 
 ## Not run
 
