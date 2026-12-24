@@ -55,7 +55,9 @@ Session 5 wrote none of these candidates. These checks were made by an AI sessio
 
 | Result | Checked at | Finding |
 |---|---|---|
-| All published branches together with this one | `3d2c10d`, `ae3c00f`, `e584ff5`, `8c1a435` | They merge without conflicts, and all their tests pass, apart from the expected failure below. The containment tests must run alone: one of them looks at every guest on the host |
+| All published branches together with this one | `3d2c10d`, `66fbce9`, `2d583e6`, `a694a88` | They merge without conflicts. All tests pass except the expected failure below and one test of session 3. The containment tests must run alone: one of them looks at every guest on the host |
+| Session 3: experience library | `66fbce9` | `test_a_note_needs_one_cause_and_a_probe_needs_a_full_run` fails on that branch by itself, 4 runs of 4. Admission refuses with `cause_disputed` before the test reaches the refusal it expects |
+| New work of sessions 2 and 4: CI diagnosis, protocol profile | `a694a88`, `2d583e6` | Their tests pass here. The results themselves are `not_run` by this session |
 | Session 1: first repair | `3d2c10d` | The defect fails before and the candidate passes all 9 frozen tests, with a separate runner. 84 further cases, written from the issue text alone, also agree. The candidate still fails tests 6 and 7 of GeFi's later suite, as session 1 reported |
 | Session 1: TypeScript rules | rules `fdc7572`, `83d3260` | All four published scores reproduced with separate scoring code: 14 of 14, 8 of 26, 16 of 26, 2 of 13. Case labels hold under Node. The blind sets were committed after the rules they score, but history cannot show that their authors were blind |
 | Session 1: controller | `3ff0ea8` | Works with this evaluator. A diverging replay sends the task back. Mock labels survive |
