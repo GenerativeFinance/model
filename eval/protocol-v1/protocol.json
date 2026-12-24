@@ -1,0 +1,54 @@
+{
+  "schema": "gefi.model.eval-protocol.v1",
+  "status": "proposed",
+  "arms": [
+    {
+      "arm": "search-only",
+      "description": "Lexical and symbol search over the pinned index, no model",
+      "state": "unavailable",
+      "blocker": "repository_adapter_not_integrated",
+      "issue": 9
+    },
+    {
+      "arm": "fixed-local-model",
+      "description": "One pinned model with the task text and allowed files, no retrieval",
+      "state": "unavailable",
+      "blocker": "no_approved_local_model",
+      "issue": 10
+    },
+    {
+      "arm": "retrieval-assisted",
+      "description": "The same pinned model with cited retrieval",
+      "state": "unavailable",
+      "blocker": "no_approved_local_model",
+      "issue": 10
+    }
+  ],
+  "rules": [
+    "All arms receive identical task bytes, budgets, attempt limits and cutoffs.",
+    "Usage includes failed, refused and timed-out attempts.",
+    "A missing or late outcome stays in the denominator as a failure.",
+    "Arms run in an order randomized by the recorded seed.",
+    "Judges see neither the arm name nor the proposer. A judge never scores its own output.",
+    "Every comparison that was run is reported and Holm-corrected at 5%.",
+    "Prompts, retrieval and thresholds are frozen before the first protected task is opened.",
+    "An opened protected task moves to development and is replaced."
+  ],
+  "judges": {
+    "required": 2,
+    "disagreement": "adjudicated by a third, and the disagreement rate is reported",
+    "state": "not_appointed"
+  },
+  "custodian": {
+    "state": "not_appointed",
+    "must_not_be": [
+      "any session that proposes candidates",
+      "the author of this harness"
+    ]
+  },
+  "decisions_needed": [
+    "Appoint an independent custodian for the 24 protected slots.",
+    "Appoint two judges and one adjudicator.",
+    "Accept or change the budgets, thresholds and the five percent error rate."
+  ]
+}

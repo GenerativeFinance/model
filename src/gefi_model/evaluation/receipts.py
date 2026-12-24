@@ -1,0 +1,199 @@
+"""Reproducible evaluation receipts.
+
+A receipt binds every identity that can change a result. `verify` recomputes the score from the retained outcomes, so a
+receipt is only as good as the bytes behind it. It is not a signature and does not authenticate its evaluator.
+"""
+
+from __future__ import annotations
+
+import platform
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from . import PROTOCOL
+from .canonical import EvalError, digest, sha256_hex
+from .plan import instant, plan_digest, schema
+from .schema import require
+from .scoring import score
+
+_FLOATING = {"latest", "main", "master", "head", "default"}
+
+
+def environment() -> dict[str, str]:
+    """Only facts that affect a replay. No host name, user or path."""
+    return {
+        "python": platform.python_version(),
+        "implementation": platform.python_implementation(),
+        "system": platform.system(),
+        "machine": platform.machine(),
+    }
+
+
+def source_digest(root: Path, pattern: str = "*.py") -> str:
+    """Digest of the evaluator's own source, so a changed scorer gives a different receipt."""
+    files = sorted(p for p in root.rglob(pattern) if "__pycache__" not in p.parts)
+    return digest({p.relative_to(root).as_posix(): sha256_hex(p.read_bytes()) for p in files})
+
+
+def revision(repo: Path) -> dict[str, Any]:
+    git = shutil.which("git")
+    if git is None:
+        return {"commit": None, "clean": False}
+    head, dirty = (
+        subprocess.run([git, "-C", str(repo), *args], capture_output=True, text=True)  # noqa: S603
+        for args in (("rev-parse", "HEAD"), ("status", "--porcelain"))
+    )
+    return {
+        "commit": head.stdout.strip() if head.returncode == 0 and head.stdout.strip() != "HEAD" else None,
+        "clean": head.returncode == 0 and not dirty.stdout.strip(),
+    }
+
+
+def check_identity(identity: dict[str, Any]) -> str:
+    """A subject is one exact configuration. Any changed field is a different subject."""
+    require(identity, schema("subject"), "subject")
+    model = identity["model"]
+    if model is not None and model["revision"].casefold() in _FLOATING:
+        raise EvalError("model_revision_not_pinned", model["revision"])
+    return digest(identity)
+
+
+def build(
+    plan: dict[str, Any],
+    outcomes: list[dict[str, Any]],
+    *,
+    identity: dict[str, Any],
+    evaluator: str,
+    subject_owner: str,
+    split: str,
+    evidence_class: str,
+    commands: list[str],
+    contamination: list[dict[str, Any]],
+    evaluator_source: str,
+    code: dict[str, Any],
+    started_at: str,
+    finished_at: str,
+    seed: int,
+) -> dict[str, Any]:
+    if instant(finished_at) < instant(started_at):
+        raise EvalError("receipt_time_order")
+    if evidence_class not in ("synthetic_benchmark", "reproduced", "demo"):
+        # Nothing this harness runs is a production measurement.
+        raise EvalError("evidence_class_not_supported", evidence_class)
+    subject = check_identity(identity)
+    known = {slot["slot_id"] for slot in plan["slots"]}
+    if any(report["slot_id"] not in known for report in contamination):
+        raise EvalError("slot_unknown", "contamination report")
+    result = score(plan, outcomes, arm=identity["arm"], evaluator=evaluator, subject_owner=subject_owner, split=split)
+    scanned = {report["slot_id"] for report in contamination}
+    exposed = sorted(r["slot_id"] for r in contamination if r["state"] != "no_exposure_found")
+    unscanned = sorted(o["slot_id"] for o in outcomes if o["slot_id"] not in scanned)
+    body = {
+        "schema": "gefi.model.eval-receipt.v1",
+        "protocol": PROTOCOL,
+        "plan_digest": plan_digest(plan),
+        "subject": identity,
+        "subject_digest": subject,
+        "subject_owner": subject_owner,
+        "evaluator": evaluator,
+        "evaluator_source_digest": evaluator_source,
+        "code": code,
+        "environment": environment(),
+        "seed": seed,
+        "split": split,
+        "evidence_class": evidence_class,
+        "commands": commands,
+        "outcomes_digest": digest(sorted(outcomes, key=lambda o: o["slot_id"])),
+        "contamination": {
+            "digests": sorted(r["digest"] for r in contamination),
+            "exposed": exposed,
+            "not_scanned": unscanned,
+        },
+        "score": result,
+        "started_at": started_at,
+        "finished_at": finished_at,
+        "independent_human_acceptance": "absent",
+    }
+    return {**body, "receipt_digest": digest(body)}
+
+
+def verify(receipt: dict[str, Any], plan: dict[str, Any], outcomes: list[dict[str, Any]]) -> list[str]:
+    """Recompute everything that can be recomputed. An empty list means the receipt reproduces."""
+    problems = []
+    body = {k: v for k, v in receipt.items() if k != "receipt_digest"}
+    if digest(body) != receipt.get("receipt_digest"):
+        problems.append("receipt_digest_mismatch")
+    if receipt.get("plan_digest") != plan_digest(plan):
+        problems.append("plan_digest_mismatch")
+    if receipt.get("subject_digest") != digest(receipt.get("subject")):
+        problems.append("subject_digest_mismatch")
+    if receipt.get("outcomes_digest") != digest(sorted(outcomes, key=lambda o: o["slot_id"])):
+        problems.append("outcomes_digest_mismatch")
+    if receipt.get("independent_human_acceptance") != "absent":
+        problems.append("receipt_claims_human_acceptance")
+    if problems:
+        return problems
+    try:
+        again = score(
+            plan,
+            outcomes,
+            arm=receipt["subject"]["arm"],
+            evaluator=receipt["evaluator"],
+            subject_owner=receipt["subject_owner"],
+            split=receipt["split"],
+        )
+    except EvalError as error:
+        return [f"score_not_reproducible:{error.code}"]
+    return [] if again == receipt["score"] else ["score_mismatch"]
+
+
+def to_qualification_receipt(receipt: dict[str, Any], *, valid_until: str) -> dict[str, Any]:
+    """Export in the shape of gefi.model.qualification-receipt.v1 (issue #2). The outcome is never `qualified`:
+    only a verified human decision can produce that, and this function has none."""
+    marks = receipt["score"]
+    metrics = [
+        {"name": name, "numerator": marks[name]["numerator"], "denominator": marks[name]["denominator"]}
+        for name in (
+            "accepted_repairs",
+            "root_cause_accuracy",
+            "citation_accuracy",
+            "tool_correctness",
+            "test_fault_detection",
+            "security_recall",
+            "regressions",
+            "unsupported_claims",
+        )
+    ]
+    return {
+        "contract": "gefi.model.qualification-receipt.v1",
+        "receipt_id": f"eval-{receipt['receipt_digest'][:24]}",
+        "subject": {
+            "kind": receipt["subject"]["kind"],
+            "id": receipt["subject"]["arm"],
+            "digest": receipt["subject_digest"],
+        },
+        "owner": {"kind": "agent", "id": receipt["subject_owner"]},
+        "evaluator": {"kind": "agent", "id": receipt["evaluator"]},
+        "suite_id": receipt["protocol"],
+        "suite_digest": receipt["plan_digest"],
+        "outcome": "inconclusive",
+        "metrics": metrics,
+        "blockers": [
+            {
+                "code": "independent_human_acceptance_absent",
+                "retryable": False,
+                "message": "No authenticated human decision is bound to this receipt.",
+            }
+        ],
+        "limits": [
+            f"split={receipt['split']}",
+            "Synthetic or public development material is not production validation.",
+        ],
+        "evidence": [],
+        "evidence_class": receipt["evidence_class"],
+        "integration": "integrated",
+        "valid_from": receipt["finished_at"],
+        "valid_until": valid_until,
+    }

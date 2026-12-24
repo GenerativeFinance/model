@@ -1,0 +1,918 @@
+{
+ "schema": "gefi.model.cash-cases.v1",
+ "model": "GF-M49",
+ "model_version": "working-capital-1.0.0",
+ "author": "session-05 (AI)",
+ "independent_human_review": "absent",
+ "cases": [
+  {
+   "case_id": "W01-control-31-days",
+   "topic": "working_capital_ratios",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "opening": {
+     "receivablesMinor": "3100",
+     "inventoryMinor": "6200",
+     "payablesMinor": "1550"
+    },
+    "creditSalesMinor": "9300",
+    "collectionsMinor": "8000",
+    "receivableWriteoffsMinor": "100",
+    "inventoryPurchasesMinor": "5000",
+    "costOfSalesMinor": "6000",
+    "inventoryWritedownsMinor": "200",
+    "creditPurchasesMinor": "4000",
+    "supplierPaymentsMinor": "3550"
+   },
+   "expected": {
+    "closing": {
+     "receivablesMinor": "4300",
+     "inventoryMinor": "5000",
+     "payablesMinor": "2000"
+    },
+    "openingWorkingCapitalMinor": "7750",
+    "closingWorkingCapitalMinor": "7300",
+    "changeWorkingCapitalMinor": "-450",
+    "workingCapitalCashEffectMinor": "450",
+    "cashGeneratedMinor": "3450",
+    "operatingIncomeBeforeOtherExpensesMinor": "3000",
+    "reconciliationResidualMinor": "0",
+    "fundingGapLevelMinor": "7300",
+    "incrementalFundingNeedMinor": "0",
+    "cashEvent.amountMinor": "3450",
+    "cashEvent.date": "2026-01-31",
+    "periodDays": 31,
+    "ratios.dso": {
+     "status": "finite",
+     "numerator": "37",
+     "denominator": "3",
+     "unit": "days"
+    },
+    "ratios.dio": {
+     "status": "finite",
+     "numerator": "434",
+     "denominator": "15",
+     "unit": "days"
+    },
+    "ratios.dpo": {
+     "status": "finite",
+     "numerator": "2201",
+     "denominator": "160",
+     "unit": "days"
+    },
+    "ratios.cashConversionCycle": {
+     "status": "finite",
+     "numerator": "2641",
+     "denominator": "96",
+     "unit": "days"
+    }
+   },
+   "derivation": "AR 3100+9300-8000-100=4300. Inventory 6200+5000-6000-200=5000. AP 1550+4000-3550=2000. Cash 8000-3550-1000=3450. Income 9300-6000-100-200=3000. Income 3000 plus released working capital 450 is 3450. DSO=3700*31/9300=37/3. DIO=5600*31/6000=434/15. DPO=1775*31/4000=2201/160. In 480ths: 5920+13888-6603=13205, so the cycle is 2641/96."
+  },
+  {
+   "case_id": "W02-zero-credit-sales",
+   "topic": "zero_denominator",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-02-01",
+    "endExclusive": "2026-03-01",
+    "opening": {
+     "receivablesMinor": "1000",
+     "inventoryMinor": "500",
+     "payablesMinor": "200"
+    },
+    "creditSalesMinor": "0",
+    "collectionsMinor": "400",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "100",
+    "costOfSalesMinor": "300",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "100",
+    "supplierPaymentsMinor": "50"
+   },
+   "expected": {
+    "closing": {
+     "receivablesMinor": "600",
+     "inventoryMinor": "300",
+     "payablesMinor": "250"
+    },
+    "openingWorkingCapitalMinor": "1300",
+    "closingWorkingCapitalMinor": "650",
+    "changeWorkingCapitalMinor": "-650",
+    "workingCapitalCashEffectMinor": "650",
+    "cashGeneratedMinor": "350",
+    "operatingIncomeBeforeOtherExpensesMinor": "-300",
+    "reconciliationResidualMinor": "0",
+    "fundingGapLevelMinor": "650",
+    "incrementalFundingNeedMinor": "0",
+    "cashEvent.amountMinor": "350",
+    "cashEvent.date": "2026-02-28",
+    "periodDays": 28,
+    "ratios.dso": {
+     "status": "undefined",
+     "reason": "zero_denominator",
+     "numerator": null,
+     "denominator": null,
+     "unit": "days"
+    },
+    "ratios.dio": {
+     "status": "finite",
+     "numerator": "112",
+     "denominator": "3",
+     "unit": "days"
+    },
+    "ratios.dpo": {
+     "status": "finite",
+     "numerator": "63",
+     "denominator": "1",
+     "unit": "days"
+    },
+    "ratios.cashConversionCycle": {
+     "status": "undefined",
+     "reason": "component_undefined",
+     "numerator": null,
+     "denominator": null,
+     "unit": "days"
+    }
+   },
+   "derivation": "No credit sales, so DSO has no value and the cycle has none either. DIO=400*28/300=112/3. DPO=225*28/100=63. Neither status may become zero days."
+  },
+  {
+   "case_id": "W03-growth-absorbs-cash",
+   "topic": "signed_cash_delta",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-04-01",
+    "endExclusive": "2026-05-01",
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "4000",
+     "payablesMinor": "0"
+    },
+    "creditSalesMinor": "10000",
+    "collectionsMinor": "2000",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "3000",
+    "costOfSalesMinor": "4000",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "3000",
+    "supplierPaymentsMinor": "1000"
+   },
+   "expected": {
+    "closing": {
+     "receivablesMinor": "8000",
+     "inventoryMinor": "3000",
+     "payablesMinor": "2000"
+    },
+    "openingWorkingCapitalMinor": "4000",
+    "closingWorkingCapitalMinor": "9000",
+    "changeWorkingCapitalMinor": "5000",
+    "workingCapitalCashEffectMinor": "-5000",
+    "cashGeneratedMinor": "1000",
+    "operatingIncomeBeforeOtherExpensesMinor": "6000",
+    "reconciliationResidualMinor": "0",
+    "fundingGapLevelMinor": "9000",
+    "incrementalFundingNeedMinor": "5000",
+    "cashEvent.amountMinor": "1000",
+    "cashEvent.date": "2026-04-30",
+    "ratios.dso": {
+     "status": "finite",
+     "numerator": "12",
+     "denominator": "1",
+     "unit": "days"
+    },
+    "ratios.dio": {
+     "status": "finite",
+     "numerator": "105",
+     "denominator": "4",
+     "unit": "days"
+    },
+    "ratios.dpo": {
+     "status": "finite",
+     "numerator": "10",
+     "denominator": "1",
+     "unit": "days"
+    },
+    "ratios.cashConversionCycle": {
+     "status": "finite",
+     "numerator": "113",
+     "denominator": "4",
+     "unit": "days"
+    }
+   },
+   "derivation": "Working capital rises 5000, so it uses 5000 of cash: income 6000 becomes cash 1000. The effect on cash has the opposite sign to the change."
+  },
+  {
+   "case_id": "W04-payables-fund-operations",
+   "topic": "signed_cash_delta",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-06-01",
+    "endExclusive": "2026-07-01",
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "3000"
+    },
+    "creditSalesMinor": "3000",
+    "collectionsMinor": "3000",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "3000",
+    "costOfSalesMinor": "3000",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "3000",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "closing": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "6000"
+    },
+    "openingWorkingCapitalMinor": "-3000",
+    "closingWorkingCapitalMinor": "-6000",
+    "changeWorkingCapitalMinor": "-3000",
+    "workingCapitalCashEffectMinor": "3000",
+    "cashGeneratedMinor": "3000",
+    "operatingIncomeBeforeOtherExpensesMinor": "0",
+    "reconciliationResidualMinor": "0",
+    "fundingGapLevelMinor": "0",
+    "incrementalFundingNeedMinor": "0",
+    "cashEvent.amountMinor": "3000",
+    "cashEvent.date": "2026-06-30",
+    "ratios.dso": {
+     "status": "finite",
+     "numerator": "0",
+     "denominator": "1",
+     "unit": "days"
+    },
+    "ratios.dio": {
+     "status": "finite",
+     "numerator": "0",
+     "denominator": "1",
+     "unit": "days"
+    },
+    "ratios.dpo": {
+     "status": "finite",
+     "numerator": "45",
+     "denominator": "1",
+     "unit": "days"
+    },
+    "ratios.cashConversionCycle": {
+     "status": "finite",
+     "numerator": "-45",
+     "denominator": "1",
+     "unit": "days"
+    }
+   },
+   "derivation": "Suppliers fund the business. DPO=4500*30/3000=45 and the cycle is -45 days. A known zero balance gives 0 days, which differs from an undefined ratio. A negative funding level is reported as 0."
+  },
+  {
+   "case_id": "W05-leap-february",
+   "topic": "dated_transactions",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2028-02-01",
+    "endExclusive": "2028-03-01",
+    "opening": {
+     "receivablesMinor": "2900",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "creditSalesMinor": "2900",
+    "collectionsMinor": "2900",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "periodDays": 29,
+    "ratios.dso": {
+     "status": "finite",
+     "numerator": "29",
+     "denominator": "1",
+     "unit": "days"
+    },
+    "ratios.dio": {
+     "status": "undefined",
+     "reason": "zero_denominator",
+     "numerator": null,
+     "denominator": null,
+     "unit": "days"
+    },
+    "ratios.dpo": {
+     "status": "undefined",
+     "reason": "zero_denominator",
+     "numerator": null,
+     "denominator": null,
+     "unit": "days"
+    },
+    "ratios.cashConversionCycle": {
+     "status": "undefined",
+     "reason": "component_undefined",
+     "numerator": null,
+     "denominator": null,
+     "unit": "days"
+    },
+    "cashEvent.date": "2028-02-29"
+   },
+   "derivation": "Average AR 2900 over sales of 2900 in 29 days is 29 days."
+  },
+  {
+   "case_id": "W06-missing-collections",
+   "topic": "missing_observation",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "opening": {
+     "receivablesMinor": "3100",
+     "inventoryMinor": "6200",
+     "payablesMinor": "1550"
+    },
+    "creditSalesMinor": "9300",
+    "collectionsMinor": null,
+    "receivableWriteoffsMinor": "100",
+    "inventoryPurchasesMinor": "5000",
+    "costOfSalesMinor": "6000",
+    "inventoryWritedownsMinor": "200",
+    "creditPurchasesMinor": "4000",
+    "supplierPaymentsMinor": "3550"
+   },
+   "expected": {
+    "error": "MISSING_OBSERVATION"
+   },
+   "derivation": "An unknown collection total is not zero."
+  },
+  {
+   "case_id": "W07-negative-sales",
+   "topic": "sign_error",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "opening": {
+     "receivablesMinor": "3100",
+     "inventoryMinor": "6200",
+     "payablesMinor": "1550"
+    },
+    "creditSalesMinor": "-9300",
+    "collectionsMinor": "8000",
+    "receivableWriteoffsMinor": "100",
+    "inventoryPurchasesMinor": "5000",
+    "costOfSalesMinor": "6000",
+    "inventoryWritedownsMinor": "200",
+    "creditPurchasesMinor": "4000",
+    "supplierPaymentsMinor": "3550"
+   },
+   "expected": {
+    "error": "NEGATIVE_DOMAIN"
+   },
+   "derivation": "Flows are entered unsigned."
+  },
+  {
+   "case_id": "W08-collected-to-zero",
+   "topic": "zero_cash",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "opening": {
+     "receivablesMinor": "1000",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "creditSalesMinor": "2000",
+    "collectionsMinor": "3000",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "closing.receivablesMinor": "0",
+    "cashGeneratedMinor": "3000",
+    "changeWorkingCapitalMinor": "-1000",
+    "ratios.dso": {
+     "status": "finite",
+     "numerator": "31",
+     "denominator": "4",
+     "unit": "days"
+    }
+   },
+   "derivation": "1000+2000-3000=0 is allowed. DSO=500*31/2000=31/4."
+  },
+  {
+   "case_id": "W09-collected-one-cent-too-much",
+   "topic": "cash_flow_conservation",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "opening": {
+     "receivablesMinor": "1000",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "creditSalesMinor": "2000",
+    "collectionsMinor": "3001",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "error": "NEGATIVE_CLOSING_BALANCE"
+   },
+   "derivation": "More was collected than was ever owed."
+  },
+  {
+   "case_id": "W10-credit-purchases-exceed-total",
+   "topic": "cash_flow_conservation",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "opening": {
+     "receivablesMinor": "3100",
+     "inventoryMinor": "6200",
+     "payablesMinor": "1550"
+    },
+    "creditSalesMinor": "9300",
+    "collectionsMinor": "8000",
+    "receivableWriteoffsMinor": "100",
+    "inventoryPurchasesMinor": "5000",
+    "costOfSalesMinor": "6000",
+    "inventoryWritedownsMinor": "200",
+    "creditPurchasesMinor": "5001",
+    "supplierPaymentsMinor": "3550"
+   },
+   "expected": {
+    "error": "CREDIT_PURCHASES_EXCEED_TOTAL"
+   },
+   "derivation": "Credit purchases are part of total purchases."
+  },
+  {
+   "case_id": "W11-decimal-comma",
+   "topic": "decimal_input",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "opening": {
+     "receivablesMinor": "3100",
+     "inventoryMinor": "6200",
+     "payablesMinor": "1550"
+    },
+    "creditSalesMinor": "93,00",
+    "collectionsMinor": "8000",
+    "receivableWriteoffsMinor": "100",
+    "inventoryPurchasesMinor": "5000",
+    "costOfSalesMinor": "6000",
+    "inventoryWritedownsMinor": "200",
+    "creditPurchasesMinor": "4000",
+    "supplierPaymentsMinor": "3550"
+   },
+   "expected": {
+    "error": "INVALID_AMOUNT"
+   },
+   "derivation": "Refuse. Removing the comma would read 93.00 as 9300 units by accident."
+  },
+  {
+   "case_id": "W12-lower-case-currency",
+   "topic": "currency_error",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "usd",
+    "minorDigits": 2,
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "opening": {
+     "receivablesMinor": "3100",
+     "inventoryMinor": "6200",
+     "payablesMinor": "1550"
+    },
+    "creditSalesMinor": "9300",
+    "collectionsMinor": "8000",
+    "receivableWriteoffsMinor": "100",
+    "inventoryPurchasesMinor": "5000",
+    "costOfSalesMinor": "6000",
+    "inventoryWritedownsMinor": "200",
+    "creditPurchasesMinor": "4000",
+    "supplierPaymentsMinor": "3550"
+   },
+   "expected": {
+    "error": "INVALID_CURRENCY"
+   },
+   "derivation": "Codes are three upper-case letters."
+  },
+  {
+   "case_id": "W13-empty-period",
+   "topic": "dated_transactions",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-01-01",
+    "opening": {
+     "receivablesMinor": "3100",
+     "inventoryMinor": "6200",
+     "payablesMinor": "1550"
+    },
+    "creditSalesMinor": "9300",
+    "collectionsMinor": "8000",
+    "receivableWriteoffsMinor": "100",
+    "inventoryPurchasesMinor": "5000",
+    "costOfSalesMinor": "6000",
+    "inventoryWritedownsMinor": "200",
+    "creditPurchasesMinor": "4000",
+    "supplierPaymentsMinor": "3550"
+   },
+   "expected": {
+    "error": "INVALID_INTEGER"
+   },
+   "derivation": "A period needs at least one day."
+  },
+  {
+   "case_id": "W14-known-zero-flow",
+   "topic": "zero_denominator",
+   "operation": "ratio",
+   "convention": "aligned",
+   "input": {
+    "opening": "500",
+    "closing": "700",
+    "flow": "0",
+    "days": 30
+   },
+   "expected": {
+    "status": "undefined",
+    "reason": "zero_denominator",
+    "numerator": null,
+    "denominator": null
+   },
+   "derivation": "Known balances over a known zero flow are undefined."
+  },
+  {
+   "case_id": "W15-unknown-flow",
+   "topic": "missing_observation",
+   "operation": "ratio",
+   "convention": "aligned",
+   "input": {
+    "opening": "500",
+    "closing": "700",
+    "flow": null,
+    "days": 30
+   },
+   "expected": {
+    "status": "unavailable",
+    "reason": "missing_observation",
+    "numerator": null
+   },
+   "derivation": "An unknown flow is unavailable, not undefined and not zero."
+  },
+  {
+   "case_id": "W16-unknown-balance-zero-flow",
+   "topic": "missing_observation",
+   "operation": "ratio",
+   "convention": "aligned",
+   "input": {
+    "opening": null,
+    "closing": "700",
+    "flow": "0",
+    "days": 30
+   },
+   "expected": {
+    "status": "unavailable",
+    "reason": "missing_observation"
+   },
+   "derivation": "Missing data is reported before the zero denominator."
+  },
+  {
+   "case_id": "W17-ratio-exact",
+   "topic": "working_capital_ratios",
+   "operation": "ratio",
+   "convention": "aligned",
+   "input": {
+    "opening": "1",
+    "closing": "2",
+    "flow": "7",
+    "days": 365
+   },
+   "expected": {
+    "status": "finite",
+    "numerator": "1095",
+    "denominator": "14",
+    "unit": "days"
+   },
+   "derivation": "1.5*365/7 = 547.5/7 = 1095/14, already in lowest terms."
+  },
+  {
+   "case_id": "W18-collection-boundaries",
+   "topic": "collection_timing",
+   "operation": "collections",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "asOfDate": "2026-03-01",
+    "endExclusive": "2026-04-01",
+    "delayDays": 10,
+    "invoices": [
+     {
+      "id": "a",
+      "dueDate": "2026-02-19",
+      "unpaidMinor": "100",
+      "currency": "USD"
+     },
+     {
+      "id": "b",
+      "dueDate": "2026-02-18",
+      "unpaidMinor": "200",
+      "currency": "USD"
+     },
+     {
+      "id": "c",
+      "dueDate": "2026-03-22",
+      "unpaidMinor": "400",
+      "currency": "USD"
+     },
+     {
+      "id": "d",
+      "dueDate": "2026-03-21",
+      "unpaidMinor": "800",
+      "currency": "USD"
+     },
+     {
+      "id": "e",
+      "dueDate": null,
+      "unpaidMinor": "1600",
+      "currency": "USD"
+     },
+     {
+      "id": "f",
+      "dueDate": "2026-03-10",
+      "unpaidMinor": "0",
+      "currency": "USD"
+     }
+    ]
+   },
+   "expected": {
+    "amountByStatusMinor": {
+     "scheduled": "900",
+     "deferred": "400",
+     "overdue_unresolved": "200",
+     "missing_due_date": "1600",
+     "settled": "0"
+    },
+    "openingReceivablesMinor": "3100",
+    "ageingReconciliationResidualMinor": "0",
+    "rows.0.collectionDate": "2026-03-01",
+    "rows.0.ageDaysPastDue": 10,
+    "rows.1.collectionDate": null,
+    "rows.1.status": "overdue_unresolved",
+    "rows.1.assumedCollectionDate": "2026-02-28",
+    "rows.2.assumedCollectionDate": "2026-04-01",
+    "rows.2.status": "deferred",
+    "rows.3.collectionDate": "2026-03-31",
+    "rows.4.status": "missing_due_date",
+    "rows.4.ageDaysPastDue": null,
+    "rows.5.status": "settled"
+   },
+   "derivation": "With a 10-day delay the four due dates give 1 March (first day, scheduled), 28 February (before the window), 1 April (end is exclusive, deferred) and 31 March (scheduled). The five groups sum to 3100."
+  },
+  {
+   "case_id": "W19-invoice-currency",
+   "topic": "currency_error",
+   "operation": "collections",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "asOfDate": "2026-03-01",
+    "endExclusive": "2026-04-01",
+    "delayDays": 10,
+    "invoices": [
+     {
+      "id": "a",
+      "dueDate": "2026-03-05",
+      "unpaidMinor": "1",
+      "currency": "EUR"
+     }
+    ]
+   },
+   "expected": {
+    "error": "CURRENCY_MISMATCH"
+   },
+   "derivation": "Receivables in another currency cannot be totalled."
+  },
+  {
+   "case_id": "W20-duplicate-invoice",
+   "topic": "cash_flow_conservation",
+   "operation": "collections",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "asOfDate": "2026-03-01",
+    "endExclusive": "2026-04-01",
+    "delayDays": 10,
+    "invoices": [
+     {
+      "id": "a",
+      "dueDate": "2026-02-19",
+      "unpaidMinor": "100",
+      "currency": "USD"
+     },
+     {
+      "id": "a",
+      "dueDate": "2026-02-19",
+      "unpaidMinor": "100",
+      "currency": "USD"
+     }
+    ]
+   },
+   "expected": {
+    "error": "INVOICE_ID"
+   },
+   "derivation": "Counting one invoice twice would overstate receivables."
+  },
+  {
+   "case_id": "W21-invoice-unknown-field",
+   "topic": "cross_language",
+   "operation": "collections",
+   "convention": "unaligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "asOfDate": "2026-03-01",
+    "endExclusive": "2026-04-01",
+    "delayDays": 10,
+    "invoices": [
+     {
+      "id": "a",
+      "dueDate": "2026-02-19",
+      "unpaidMinor": "100",
+      "currency": "USD",
+      "note": "x"
+     }
+    ]
+   },
+   "expected": {
+    "error": "INVOICE_FIELDS"
+   },
+   "derivation": "Both owners refuse, with different codes: Python INVOICE_FIELDS, TypeScript INPUT_FIELDS. No published convention decides between them, so this stays inconclusive until the product owner does."
+  },
+  {
+   "case_id": "W22-rolling-periods",
+   "topic": "cash_flow_conservation",
+   "operation": "forecast",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "1000",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "creditSalesMinor": "500",
+      "collectionsMinor": "700",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "300",
+      "costOfSalesMinor": "100",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "200",
+      "supplierPaymentsMinor": "50"
+     },
+     {
+      "startDate": "2026-02-01",
+      "endExclusive": "2026-03-01",
+      "creditSalesMinor": "600",
+      "collectionsMinor": "400",
+      "receivableWriteoffsMinor": "10",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "200",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "150"
+     }
+    ]
+   },
+   "expected": {
+    "periods.0.closing": {
+     "receivablesMinor": "800",
+     "inventoryMinor": "200",
+     "payablesMinor": "150"
+    },
+    "periods.0.cashGeneratedMinor": "550",
+    "periods.1.openingWorkingCapitalMinor": "850",
+    "periods.1.closing": {
+     "receivablesMinor": "990",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "periods.1.cashGeneratedMinor": "250",
+    "closing": {
+     "receivablesMinor": "990",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    }
+   },
+   "derivation": "Period 1: AR 800, inventory 200, AP 150, cash 700-50-100=550. Period 2 opens with those: AR 800+600-400-10=990, inventory 0, AP 0, cash 400-150=250. Opening 850 = 800+200-150."
+  },
+  {
+   "case_id": "W23-gap-between-periods",
+   "topic": "dated_transactions",
+   "operation": "forecast",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "1000",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "creditSalesMinor": "500",
+      "collectionsMinor": "700",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "300",
+      "costOfSalesMinor": "100",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "200",
+      "supplierPaymentsMinor": "50"
+     },
+     {
+      "startDate": "2026-02-02",
+      "endExclusive": "2026-03-01",
+      "creditSalesMinor": "600",
+      "collectionsMinor": "400",
+      "receivableWriteoffsMinor": "10",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "200",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "150"
+     }
+    ]
+   },
+   "expected": {
+    "error": "NONCONTIGUOUS_PERIODS"
+   },
+   "derivation": "A missing day would lose cash movements."
+  }
+ ]
+}
