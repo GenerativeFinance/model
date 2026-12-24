@@ -43,7 +43,7 @@ export const SETTLE_SECONDS = 60;
 export const NODES = ["profile", "approval", "principal", "credential"] as const;
 export type Node = (typeof NODES)[number];
 
-const WITHDRAWAL = closed({ contract: oneOf("gefi.cloudflare.withdrawal.v1"), node: oneOf(...NODES), identity: text(/^[a-z0-9:/#._-]{1,256}$/) });
+const WITHDRAWAL = closed({ contract: oneOf("gefi.cloudflare.withdrawal.v1"), node: oneOf(...NODES), identity: text(/^[a-z0-9:/#-]{1,256}$/) });
 const RESOLUTION = closed({ contract: oneOf("gefi.cloudflare.resolution.v1"), attempt: text(/^[0-9a-f-]{36}$/), finding: oneOf("applied", "not_applied") });
 const RELEASE = closed({ contract: oneOf("gefi.cloudflare.halt-release.v1"), halt_seq: int(1, Number.MAX_SAFE_INTEGER) });
 
@@ -91,12 +91,12 @@ export class Ledger {
   readonly path: string;
   readonly journal: Journal;
   readonly #db: DatabaseSync;
-  readonly #keyring: Keyring;
+  readonly keyring: Keyring;
   readonly #clock: () => number;
 
   constructor(path: string, keyring: Keyring, clock: () => number) {
     this.path = path;
-    this.#keyring = keyring;
+    this.keyring = keyring;
     this.#clock = clock;
     if (path !== ":memory:" && !existsSync(path)) closeSync(openSync(path, "wx", 0o600));
     this.#db = new DatabaseSync(path, { timeout: 10_000, enableForeignKeyConstraints: true });
@@ -185,7 +185,7 @@ export class Ledger {
   /** Make a signed profile current. After a halt every profile must be activated again. */
   activateProfile(envelope: unknown): string {
     return this.#decide("profile_activated", (draft, now) => {
-      const { actor, body } = this.#keyring.verify(envelope, "issuer");
+      const { actor, body } = this.keyring.verify(envelope, "issuer");
       draft.actor = actor;
       const profile = parseProfile(body, actor);
       const id = digest(profile);
@@ -206,7 +206,7 @@ export class Ledger {
   /** Store one reviewer's approval. It must match the live profile. It is compared with the plan when it is used. */
   recordApproval(envelope: unknown): string {
     return this.#decide("approval_recorded", (draft, now) => {
-      const { actor, body } = this.#keyring.verify(envelope, "reviewer");
+      const { actor, body } = this.keyring.verify(envelope, "reviewer");
       draft.actor = draft.reviewer = actor;
       const a = parseApproval(body);
       const id = digest(a);
@@ -227,11 +227,18 @@ export class Ledger {
   /** Withdraw for good, with an operator's signature. Works during a halt, and also for something not yet seen. */
   withdraw(envelope: unknown): void {
     this.#decide("withdrawn", (draft) => {
-      const { actor, body } = this.#keyring.verify(envelope, "operator");
+      const { actor, body } = this.keyring.verify(envelope, "operator");
       draft.actor = actor;
       const { node, identity } = WITHDRAWAL(body);
       this.#block(node, identity);
     }, { whileHalted: true });
+  }
+
+  /** Check a withdrawal without applying it, so that the register can be written first. */
+  checkWithdrawal(envelope: unknown): { node: Node; identity: string } {
+    const item = WITHDRAWAL(this.keyring.verify(envelope, "operator").body);
+    checkIdentity(item.node, item.identity);
+    return item;
   }
 
   /** Withdraw again after a restore. Unsigned, like the halt: it can only take permission away. */
@@ -240,8 +247,7 @@ export class Ledger {
   }
 
   #block(node: Node, identity: string): number {
-    WITHDRAWAL({ contract: "gefi.cloudflare.withdrawal.v1", node, identity });
-    if (node === "credential" && !/^vault:\/\/.+#\d{1,9}$/.test(identity)) throw new Denied("identifier_malformed");
+    checkIdentity(node, identity);
     return Number(this.#db.prepare("INSERT INTO withdrawals VALUES (?, ?) ON CONFLICT DO NOTHING").run(node, identity).changes);
   }
 
@@ -269,7 +275,7 @@ export class Ledger {
   /** Release one named halt. The epoch moves, so no profile activation, approval or cursor from before it returns. */
   releaseHalt(envelope: unknown): number {
     return this.#decide("halt_released", (draft) => {
-      const { actor, body } = this.#keyring.verify(envelope, "operator");
+      const { actor, body } = this.keyring.verify(envelope, "operator");
       draft.actor = actor;
       const state = this.status();
       let named: number;
@@ -504,11 +510,12 @@ export class Ledger {
     }, { whileHalted: true }) as { event: string; evidence: string | null };
   }
 
-  /** After a crash: what never reached the provider is cancelled, and what may have reached it becomes unknown. */
-  recover(): { cancelled: number; unknown: number; failed: number } {
+  /** After a crash: what never reached the provider is cancelled, and what may have reached it becomes unknown.
+   * `all` also ends attempts whose deadline is not over. Only a restore may ask for it: nobody works on its copy. */
+  recover(all = false): { cancelled: number; unknown: number; failed: number } {
     const out = { cancelled: 0, unknown: 0, failed: 0 };
     const now = Math.max(this.#clock(), this.status().last_time);
-    for (const row of this.#db.prepare("SELECT attempt, state, change FROM attempts WHERE state IN ('reserved','dispatched') AND lease_until < ?").all(now)) {
+    for (const row of this.#db.prepare("SELECT attempt, state, change FROM attempts WHERE state IN ('reserved','dispatched') AND lease_until < ?").all(all ? Number.MAX_SAFE_INTEGER : now)) {
       try {
         if (row.state === "reserved") {
           this.finish(String(row.attempt), "cancelled", { reason: "internal" });
@@ -559,7 +566,7 @@ export class Ledger {
   /** An operator's signed finding, for an effect that reading back could not settle. */
   resolve(envelope: unknown): void {
     this.#decide("resolved_by_operator", (draft) => {
-      const { actor, body } = this.#keyring.verify(envelope, "operator");
+      const { actor, body } = this.keyring.verify(envelope, "operator");
       const finding = RESOLUTION(body);
       const { state, bound } = this.#attempt(finding.attempt);
       this.#describe(draft, finding.attempt, bound);
@@ -596,6 +603,16 @@ export class Ledger {
   }
 }
 
+const IDENTITY: Readonly<Record<Node, RegExp>> = {
+  profile: /^[0-9a-f]{64}$/,
+  approval: /^[0-9a-f]{64}$/,
+  principal: /^[a-z][a-z0-9-]{0,62}$/,
+  credential: /^vault:\/\/[a-z0-9-]+\/(?:dev|staging|prod)\/[a-z0-9-]+#[1-9]\d{0,8}$/,
+};
+/** A misspelt withdrawal must fail loudly, or someone would believe that something was withdrawn. */
+function checkIdentity(node: Node, identity: string): void {
+  if (!Object.hasOwn(IDENTITY, node) || !IDENTITY[node].test(identity)) throw new Denied("identifier_malformed");
+}
 const day = (now: number): number => Math.floor(now / 86_400);
 const listed = (p: Profile, who: Principal): boolean => p.principals.some((x) => x.id === who.id && x.kind === who.kind);
 

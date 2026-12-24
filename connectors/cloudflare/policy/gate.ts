@@ -139,7 +139,11 @@ export class Gate {
   }
 
   #recordEarly(context: Context, code: Reason): void {
-    this.#parts.ledger.refuse(this.#contexts.has(context) ? context.principal.id : null, code);
+    try {
+      this.#parts.ledger.refuse(this.#contexts.has(context) ? context.principal.id : null, code);
+    } catch {
+      // The request is refused either way. A database error would show paths, so it does not go to the caller.
+    }
   }
 
   async #run(caller: Caller, request: Request): Promise<Omit<Result, "request_id">> {
