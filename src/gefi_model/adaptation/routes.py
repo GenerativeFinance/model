@@ -131,9 +131,10 @@ class RouteRegistry(Store):
             raise Refused("no_earlier_route")
 
     def _before(self, generation: int) -> int | None:
-        """The generation that was in place before this one, looking through rollbacks."""
-        row = self.row("SELECT restored_from FROM generations WHERE generation = ?", generation)
-        origin = row["restored_from"] or generation
+        """The generation that was in place before this one, looking through any number of rollbacks."""
+        origin = generation
+        while source := self.row("SELECT restored_from FROM generations WHERE generation = ?", origin)["restored_from"]:
+            origin = int(source)
         return origin - 1 if origin > 1 else None
 
     def _latest(self) -> int | None:

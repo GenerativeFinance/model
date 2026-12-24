@@ -53,7 +53,8 @@ CREATE TABLE chunks (
 ) STRICT;
 CREATE TABLE staged (
   alias TEXT NOT NULL, file_id TEXT NOT NULL, revision TEXT NOT NULL, content_sha256 TEXT NOT NULL,
-  retrieved_at TEXT NOT NULL, chunker TEXT NOT NULL, chunks TEXT NOT NULL, PRIMARY KEY (alias, file_id)
+  retrieved_at TEXT NOT NULL, chunker TEXT NOT NULL, integration TEXT NOT NULL, chunks TEXT NOT NULL,
+  PRIMARY KEY (alias, file_id)
 ) STRICT;
 CREATE TABLE cleared (sha256 TEXT PRIMARY KEY, reviewer TEXT NOT NULL, at TEXT NOT NULL) STRICT;
 CREATE VIRTUAL TABLE chunk_text USING fts5(text, alias UNINDEXED, chunk_id UNINDEXED);
@@ -81,7 +82,7 @@ class DriveScope:
     def __post_init__(self) -> None:
         identifier(self.alias)
         require(self.root in self.folders and set(self.folders.values()) <= {"all", "listed"}, "scope_invalid")
-        require(1 <= self.fresh_hours <= 24 * 30, "scope_invalid")
+        require(self.root not in self.excluded and 1 <= self.fresh_hours <= 24 * 30, "scope_invalid")
 
     @classmethod
     def load(cls, path: Path) -> DriveScope:
@@ -113,6 +114,22 @@ class Hit:
     source_node: str
     flags: tuple[str, ...]
     also_at: tuple[str, ...]
+
+
+UNREADABLE = "metadata-invalid"
+
+
+def _safe(meta: FileMeta) -> FileMeta:
+    """Replace metadata that no record can hold, so that one odd file is refused and does not stop the import."""
+    try:
+        json.dumps(asdict(meta), ensure_ascii=False).encode()
+        for value in (meta.file_id, meta.revision):
+            identifier(value)
+        require(meta.media_type, "media_type_missing")
+    except (Refused, UnicodeEncodeError):
+        reference = sha256_hex(meta.file_id.encode("utf-8", "replace"))[:32]
+        return FileMeta(f"unreadable-{reference}", "unreadable", "application/octet-stream", UNREADABLE)
+    return meta
 
 
 Parser = Callable[[bytes, str], list[Block]]
@@ -149,6 +166,9 @@ class DriveIndex(Store):
         """Import one scope. A dry run reads metadata only, and writes nothing anywhere."""
         require(self._guard is not None, "holdout_guard_unavailable")
         started = self._generation(scope.alias)
+        # Text from a fixture must never be shown as if Drive had returned it, so one alias keeps one kind of reader.
+        before = self.row("SELECT integration FROM imports WHERE alias = ?", scope.alias)
+        require(before is None or before["integration"] == reader.integration, "alias_used_by_other_reader")
         items = self._discover(reader, scope)
         if dry_run:
             for item in items:
@@ -176,7 +196,7 @@ class DriveIndex(Store):
                 children = reader.children(folder)
             except DriveGone:
                 continue  # Its files are missing from this import, so they are withdrawn.
-            for meta in children:
+            for meta in map(_safe, children):
                 if meta.file_id in found:
                     continue
                 reason = self._scope_problem(meta, scope, folder)
@@ -196,6 +216,8 @@ class DriveIndex(Store):
     def _scope_problem(meta: FileMeta, scope: DriveScope, folder: str) -> str | None:
         if meta.file_id in scope.excluded:
             return "excluded_by_custodian"
+        if meta.revision == UNREADABLE:
+            return "metadata_invalid"
         if meta.trashed:
             return "source_gone"
         if meta.media_type == SHORTCUT:
@@ -238,7 +260,7 @@ class DriveIndex(Store):
         try:
             self._register(scope, meta, None)
             item.reason = self._rights_problem(meta)
-            if item.reason or self._reuse(scope.alias, item):
+            if item.reason or self._reuse(reader, scope.alias, item):
                 return
             raw = reader.content(meta)
             require(len(raw) <= MAX_BYTES, "source_too_large")
@@ -262,7 +284,7 @@ class DriveIndex(Store):
             return
         with self.transaction():
             self.db.execute(
-                "INSERT OR REPLACE INTO staged VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT OR REPLACE INTO staged VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     scope.alias,
                     meta.file_id,
@@ -270,14 +292,19 @@ class DriveIndex(Store):
                     item.content_sha256,
                     item.retrieved_at,
                     CHUNKER,
+                    reader.integration.value,
                     json.dumps([asdict(c) for c in item.chunks]),
                 ),
             )
 
-    def _reuse(self, alias: str, item: _Item) -> bool:
+    def _reuse(self, reader: DriveReader, alias: str, item: _Item) -> bool:
         """Take an unchanged revision from the current generation, or from an import that was interrupted."""
         key = (alias, item.meta.file_id, item.meta.revision, CHUNKER)
-        row = self.row("SELECT * FROM staged WHERE alias = ? AND file_id = ? AND revision = ? AND chunker = ?", *key)
+        row = self.row(
+            "SELECT * FROM staged WHERE alias = ? AND file_id = ? AND revision = ? AND chunker = ? AND integration = ?",
+            *key,
+            reader.integration.value,
+        )
         if row:
             stored = json.loads(row["chunks"])
         else:
@@ -290,6 +317,7 @@ class DriveIndex(Store):
                 "SELECT * FROM chunks WHERE alias = ? AND file_id = ? ORDER BY position", (alias, item.meta.file_id)
             )
             stored = [{**json.loads(c["detail"]), "text": c["text"], "sha256": c["sha256"]} for c in found]
+        require(item.meta.sha256 in (None, row["content_sha256"]), "content_mismatch")
         chunks = [Chunk(**{**c, "flags": tuple(c["flags"])}) for c in stored]
         # The custodian may have protected something since this text was first read.
         check(self._guard, item.meta.name, "\n".join(c.text for c in chunks))
@@ -322,8 +350,9 @@ class DriveIndex(Store):
                     gone = FileMeta(row["file_id"], row["title"], "application/octet-stream", row["revision"])
                     items.append(_Item(gone, "source_withdrawn"))
             for item in items:
-                if item.reason in ("source_gone", "source_withdrawn", "download_not_permitted"):
-                    # Claims that cite the file stop now. This is another database, so it goes first.
+                if item.reason and not item.reason.startswith("right_"):
+                    # Claims that cite a refused file stop now. Missing rights already stop them on their own.
+                    # This is another database, so it goes first.
                     self._research.mark_unavailable(item.meta.file_id, actor=self._actor)
             manifest = self._manifest(scope, items, started + 1, "private")
             previous = self.row("SELECT manifest FROM imports WHERE alias = ?", alias)
@@ -332,8 +361,8 @@ class DriveIndex(Store):
                 old = ImportManifest.model_validate_json(previous["manifest"])
                 if self._outcome(old) == self._outcome(manifest):
                     self.db.execute(
-                        "UPDATE imports SET checked_at = ?, max_age = ?, integration = ? WHERE alias = ?",
-                        (self.now, scope.fresh_hours, reader.integration.value, alias),
+                        "UPDATE imports SET checked_at = ?, max_age = ? WHERE alias = ?",
+                        (self.now, scope.fresh_hours, alias),
                     )
                     return old
             self._replace(reader, scope, items, manifest)
@@ -496,6 +525,8 @@ class DriveIndex(Store):
                 usable[source] = not self._chunk_problems(data)
             if not usable[source]:
                 continue
+            if self._protected(data):
+                continue
             if data["sha256"] in hits:
                 also[data["sha256"]].append(f"{data['title']}: {data['section']}"[:500])
             elif len(hits) < limit:
@@ -507,7 +538,7 @@ class DriveIndex(Store):
         rows = self.db.execute("SELECT alias FROM chunks WHERE chunk_id = ? AND quarantined = 0", (chunk_id,))
         for row in rows.fetchall():
             data = self._chunk(row["alias"], chunk_id)
-            problems = self._chunk_problems(data)
+            problems = self._chunk_problems(data) or (["holdout_content"] if self._protected(data) else [])
             if problems:
                 raise Refused(problems[0])
             return self._hit(data)
@@ -526,6 +557,10 @@ class DriveIndex(Store):
         oldest = format_timestamp(parse_timestamp(self.now) - timedelta(hours=data["max_age"]))
         stale = ["import_stale"] if data["checked_at"] <= oldest else []
         return stale + self._research.source_problems(data["file_id"], data["revision"], "rag")
+
+    def _protected(self, data: Any) -> bool:
+        """The custodian may have protected something after the import. Without a guard nothing is served."""
+        return self._guard is None or self._guard.overlaps(data["title"]) or self._guard.overlaps(data["text"])
 
     def _hit(self, data: Any) -> Hit:
         reference = EvidenceReference(
@@ -552,5 +587,10 @@ class DriveIndex(Store):
 def public_manifest(manifest: ImportManifest) -> ImportManifest:
     """The form that may leave the private store: counts, statuses and reasons only."""
     blank = {"title": None, "file_id": None, "revision": None, "content_sha256": None}
-    items = tuple(item.model_copy(update=blank) for item in manifest.items)
+    # Whoever uploads a file chooses its media type, so an unknown one could carry a private word.
+    known = {*READ_AS, FOLDER, SHORTCUT}
+    items = tuple(
+        item.model_copy(update={**blank, "media_type": item.media_type if item.media_type in known else "other"})
+        for item in manifest.items
+    )
     return ImportManifest(**{**dict(manifest), "visibility": "public", "items": items})

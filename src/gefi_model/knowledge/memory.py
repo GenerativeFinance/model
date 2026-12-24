@@ -70,6 +70,7 @@ class TaskMemory(Store):
         check(self._guard, body)
         until = format_timestamp(parse_timestamp(self.now) + timedelta(seconds=ttl_seconds))
         with self.transaction():
+            self.db.execute("DELETE FROM notes WHERE expires_at <= ?", (self.now,))
             self.db.execute(
                 "INSERT OR REPLACE INTO notes VALUES (?, ?, ?, ?, ?)",
                 (identifier(task_id), identifier(key), body, identifier(author), until),

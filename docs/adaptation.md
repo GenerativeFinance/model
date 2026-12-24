@@ -17,8 +17,9 @@ the errors that remain, and only then says whether an experiment is worth propos
 | `supervised` | Tuned weights. Optional, needs approval |
 | `adapter` | One small adapter. Optional, needs approval |
 
-`ModelManifest` pins everything that affects an arm: model, tokenizer, prompt, code, indexes, data, seed and licence. A
-comparison must change exactly one of them.
+`ModelManifest` pins everything that affects an arm. A comparison must change exactly one of: model, tokenizer, code,
+prompt, repository index, knowledge, trained weights, adapter. The dataset, seed, licence and calibration are recorded but
+may change with the weights they belong to.
 
 ## Measuring
 
@@ -30,7 +31,7 @@ tasks.
 passes. Outcomes must come from the evaluator.
 
 `compare` treats an incident family as one observation, because variants of one incident are not independent. It uses an
-exact two-sided sign test and an interval from 2,000 resamples of whole families. The error rate is divided by the number
+exact two-sided sign test and an interval from at least 2,000 resamples of whole families. The error rate is divided by the number
 of comparisons and waves.
 
 | Result | When |
@@ -52,6 +53,8 @@ exactly the sources needed (`context`).
 | Fails in every seed and both probes | Consider adaptation |
 | Has no complete probe | Measure first |
 
+The verdict and the probability are computed again from the counts whenever a result is read.
+
 A family is a target for adaptation only when its persistent errors outnumber all the others.
 
 ## Training data
@@ -64,13 +67,14 @@ instead of letting it shrink unnoticed.
 overlap cannot find a paraphrase. Without an approved semantic judge, the check is `not_run` and the splits do not count
 as disjoint. No such judge exists yet.
 
-A dataset is registered as a derivative of its sources, and a model as a derivative of its dataset. Losing one source or
+A dataset is registered as a derivative of its sources. The manifest of a trained arm must name that dataset. Losing one source or
 right disables both.
 
 ## The gate
 
 `decide` checks every prerequisite in `adaptation/gate.py` and lists the ones that fail. The first is the next thing to
-measure. A positive answer needs real results, paired intervals, disjoint splits and a cost. Even then
+measure. A positive answer needs one result for
+every registered comparison, every family explained, real results, paired intervals, disjoint splits and a cost. Even then
 `execution_authorized` is always false: training, evaluation on a fresh sealed wave and release each need separate
 approval. Thresholds in a plan are proposals until the owner's decision is recorded.
 
@@ -100,6 +104,8 @@ result, measured against the route it replaces. Each approval works once.
 
 - No real model, task or evaluator has been used.
 - A manifest has one training seed. To see variation between training runs, plan at least three trained manifests.
+- The gate checks that results are complete and consistent. It cannot tell whether someone invented the counts; that is
+  what the independent evaluator's receipt is for.
 - With few families the interval is rough. The gate also requires that the plan could reach significance at all.
 - Budgets are compared from recorded use. This code does not enforce them while a run is going on.
 - Deleting weights does not remove what someone copied elsewhere.

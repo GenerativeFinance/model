@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import re
 import runpy
 from collections.abc import Callable
@@ -39,6 +40,7 @@ from gefi_model.adaptation.contracts import (
     PairedResult,
     ResidualFamily,
     SplitReport,
+    sign_test,
 )
 from gefi_model.adaptation.data import Record, check_splits
 from gefi_model.adaptation.gate import CHECKS, decide
@@ -61,10 +63,11 @@ EXTRA: dict[Arm, dict[str, Any]] = {
     "knowledge_retrieval": {"knowledge_digest": H("knowledge"), "built_from": ("claim:c1",)},
     "supervised": {
         "trained_weights_digest": H("weights"), "dataset_digest": H("data"), "training_seed": 1,
-        "built_from": ("claim:c1",),
+        "built_from": (f"dataset:{H('data')}",),
     },
     "adapter": {
-        "adapter_digest": H("adapter"), "dataset_digest": H("data"), "training_seed": 1, "built_from": ("claim:c1",),
+        "adapter_digest": H("adapter"), "dataset_digest": H("data"), "training_seed": 1,
+        "built_from": (f"dataset:{H('data')}",),
     },
 }  # fmt: skip
 
@@ -155,10 +158,20 @@ def test_every_arm_has_a_manifest_and_changes_one_thing(arm: Arm) -> None:
         ("adapter", {"dataset_digest": None}),
         ("adapter", {"training_seed": None}),
         ("adapter", {"built_from": ()}),
+        ("adapter", {"built_from": ("claim:c1",)}),
         ("knowledge_retrieval", {"built_from": ()}),
         ("base", {"model": {"model_id": "m", "revision": "latest", "weights_digest": None, "runtime": "none"}}),
     ],
-    ids=["adapter in base", "knowledge in base", "no data", "no seed", "no sources", "no knowledge source", "latest"],
+    ids=[
+        "adapter in base",
+        "knowledge in base",
+        "no data",
+        "no seed",
+        "no sources",
+        "data not named",
+        "no knowledge source",
+        "latest",
+    ],
 )
 def test_a_manifest_must_fit_its_arm(arm: Arm, over: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
@@ -243,13 +256,14 @@ def test_variants_of_one_incident_count_once() -> None:
     ("before", "after", "over", "reason"),
     [
         (always, lambda n, s: (n, s) != (0, 1), {}, "protected_task_lost"),
+        (lambda n, s: half(n, s) if n else s == 1, lambda n, s: bool(n) or s != 1, {}, "protected_task_lost"),
         (half, never, {}, "net_loss"),
         (half, always, {"safety_violation": True}, "safety_violation"),
         (half, always, {"usage": ResourceUsage(wall_ms=10, model_tokens=501, cost_microusd=0)},
          "budget_exceeded_or_unmeasured"),
         (half, always, {"usage": ResourceUsage(wall_ms=10)}, "budget_exceeded_or_unmeasured"),
     ],
-    ids=["protected", "worse", "unsafe", "over budget", "budget unknown"],
+    ids=["protected", "protected but won elsewhere", "worse", "unsafe", "over budget", "budget unknown"],
 )  # fmt: skip
 def test_harm_stops_a_candidate_whatever_else_improves(
     before: Rule, after: Rule, over: dict[str, Any], reason: str
@@ -277,8 +291,8 @@ def test_more_comparisons_and_waves_make_the_test_stricter() -> None:
     p = plan()
     assert study.corrected_alpha(p) == Fraction(1, 20)
     assert study.corrected_alpha(plan(max_waves=4)) == Fraction(1, 80)
-    assert study.sign_test(6, 0) == Fraction(1, 32)
-    assert study.sign_test(5, 5) == study.sign_test(0, 0) == 1
+    assert sign_test(6, 0) == Fraction(1, 32)
+    assert sign_test(5, 5) == sign_test(0, 0) == 1
 
 
 def test_runs_outside_the_plan_are_refused() -> None:
@@ -287,6 +301,19 @@ def test_runs_outside_the_plan_are_refused() -> None:
     refuses("run_mismatch", compare, p, "main", [*good, good[0]], good)
     refuses("run_mismatch", compare, p, "main", [*good, Run(H("other"), 1, "passed", USE)], good)
     refuses("comparison_not_registered", compare, p, "other", good, good)
+    refuses("probe_unknown", residuals, p, good, {"luck": good})
+    refuses(
+        "run_mismatch", collect, p, [manifest(), manifest("prompt")], lambda _arm, item, _seed: Run(
+            item.task_digest, 99, "passed", USE
+        ),
+    )  # fmt: skip
+
+
+def test_a_small_error_rate_gets_a_wide_interval() -> None:
+    items = [(1, 2), (0, 2), (2, 2), (-1, 2)] * 3
+    wide, narrow = (study._interval(items, a, seed="s") for a in (Fraction(1, 4000), Fraction(1, 5)))
+    assert wide[0] < narrow[0] <= narrow[1] < wide[1]
+    assert study._interval(items, Fraction(1, 10**9), seed="s") == study._interval([], Fraction(1, 5), seed="s")
 
 
 # Residual errors
@@ -320,6 +347,7 @@ def lab() -> ResearchStore:
     db = store()
     granted(db, kinds=("storage", "index", "rag", "training"))
     admit(db, claim("c1"))
+    db.register_derivative(H("data"), kind="dataset", use="training", parents=["claim:c1"], actor="writer")
     return db
 
 
@@ -357,6 +385,10 @@ def test_only_admitted_cleared_and_clean_records_are_kept_and_the_rest_are_count
         "record_duplicate": 1,
     }
     refuses("holdout_guard_unavailable", data.admit, given, check=db.node_problems, guard=None)
+    refuses("dataset_empty", data.register, [], db, actor="writer")
+    _, report = data.admit([original, dataclasses.replace(original, text="other words " * 9)], check=db.node_problems,
+                           guard=GUARD)  # fmt: skip
+    assert (report.records, sum(report.rejected.values())) == (1, 1)
 
 
 def split(training: list[Record], validation: list[Record], **over: Any) -> SplitReport:
@@ -369,6 +401,8 @@ def split(training: list[Record], validation: list[Record], **over: Any) -> Spli
 def test_separate_splits_pass_only_with_a_semantic_check_and_an_approved_policy() -> None:
     left, right_ = [record("a")], [record("b", known_at=NOW)]
     assert split(left, right_).disjoint
+    refuses("split_empty", split, left, [])
+    refuses("holdout_guard_unavailable", split, left, right_, guard=None)
     assert not split(left, right_, similar=None).disjoint
     assert split(left, right_, similar=None).semantic_check == "not_run"
     assert not split(left, right_, overlap_policy_digest=None).disjoint
@@ -413,16 +447,14 @@ def ready(**over: Any) -> AdaptationEvidence:
     _, report = data.admit([record()], check=lab().node_problems, guard=GUARD)
     report = report.model_copy(update={"integration": Integration.INTEGRATED})
     splits = split([record()], [record("v", known_at=NOW)])
-    family = ResidualFamily(
-        family="f01", tasks=24, failures=6, unavailable=0, unmeasured=0, fixed_by_prompt=1, fixed_by_context=0,
-        unstable=0, persistent=5, remedy="improve_prompt",
-    )  # fmt: skip
+    best = runs(p, lambda n, _: n not in (2, 3))
+    left = residuals(p, best, {"prompt": best, "context": best})
     fields: dict[str, Any] = {
         "measured_arms": ARMS[:4],
         "evaluation_receipt_digest": H("receipt"),
         "plan": p,
         "results": (result(p),),
-        "residuals": (family,),
+        "residuals": left,
         "dataset": report,
         "splits": splits,
         "licence": Licence(licence_id="l", derivatives_allowed=True, evidence_digest=H("licence")),
@@ -447,14 +479,20 @@ def test_complete_evidence_supports_a_proposal_and_still_permits_nothing() -> No
 
 
 def residual(**over: int) -> tuple[ResidualFamily, ...]:
-    family = ready().residuals
-    assert family is not None
-    return (family[0].model_copy(update=over),)
+    """The families of `ready`, with something changed in the one that has failures."""
+    found = ready().residuals
+    assert found is not None
+    return tuple(item.model_copy(update=over) if item.failures else item for item in found)
 
 
 def plan_with(**over: Any) -> dict[str, Any]:
     p = plan(**{"integration": "integrated", "threshold_approval": H("owner decision"), **over})
     return {"plan": p, "results": (result(p),)}
+
+
+def harmful() -> dict[str, Any]:
+    p = plan(integration="integrated", threshold_approval=H("owner decision"))
+    return {"plan": p, "results": (compare(p, "main", runs(p, half), runs(p, never)),)}
 
 
 CASES: dict[str, Callable[[], dict[str, Any]]] = {
@@ -465,11 +503,9 @@ CASES: dict[str, Callable[[], dict[str, Any]]] = {
     "thresholds_not_approved": lambda: plan_with(threshold_approval=None),
     "plan_underpowered": lambda: plan_with(max_waves=16, alpha_bps=1),
     "untrained_results_missing": lambda: {"results": ()},
-    "untrained_arm_harmful": lambda: {
-        "results": (ready().results[0].model_copy(update={"disposition": "stop", "reasons": ("net_loss",)}),)
-    },
-    "residuals_not_measured": lambda: {"residuals": residual(unmeasured=1)},
-    "cheaper_remedy_available": lambda: {"residuals": residual(fixed_by_prompt=3, persistent=3)},
+    "untrained_arm_harmful": lambda: harmful(),
+    "residuals_not_measured": lambda: {"residuals": residual(unmeasured=1, persistent=1)},
+    "cheaper_remedy_available": lambda: {"residuals": residual(fixed_by_prompt=1, persistent=1)},
     "residual_too_small": lambda: {"residuals": residual(tasks=200)},
     "dataset_not_admitted": lambda: {"dataset": None},
     "splits_not_disjoint": lambda: {"splits": split([record()], [record("v", known_at=NOW)], similar=None)},
@@ -488,6 +524,43 @@ def test_each_missing_prerequisite_is_a_no_go_that_names_it(code: str) -> None:
     assert decision.outcome == "no_go"
     assert code in [item.code for item in decision.failed_prerequisites]
     assert decision.next_measurement == CHECKS[decision.failed_prerequisites[0].code][1]
+
+
+def test_a_bad_result_or_family_cannot_be_left_out() -> None:
+    """Showing only the good half of a registered study is the same as not having done it."""
+    names: list[tuple[str, Arm]] = [("good", "prompt"), ("bad", "repository_retrieval")]
+    pairs = tuple({"name": n, "control": manifest().digest(), "candidate": manifest(arm).digest()} for n, arm in names)
+    p = plan(comparisons=pairs, integration="integrated", threshold_approval=H("owner decision"))
+    good = compare(p, "good", runs(p, half), runs(p, always))
+    bad = compare(p, "bad", runs(p, half), runs(p, never))
+    best = runs(p, lambda n, _: n not in (2, 3))
+    left = residuals(p, best, {"prompt": best, "context": best})
+
+    def codes(**over: Any) -> list[str]:
+        return [item.code for item in gate(ready(**{"plan": p, "residuals": left, **over})).failed_prerequisites]
+
+    assert codes(results=(good, bad)) == ["untrained_arm_harmful"]
+    assert codes(results=(good,)) == ["untrained_results_missing"]
+    assert codes(results=(good, good)) == ["untrained_results_missing"]
+    assert codes(results=(good, bad), residuals=left[1:]) == ["untrained_arm_harmful", "residuals_not_measured"]
+    assert "residuals_not_measured" in codes(residuals=ready().residuals)  # They belong to another plan.
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"protected_losses": 5},
+        {"safety_violations": 3},
+        {"interval_low_bps": -9000},
+        {"p_ppm": 1},
+        {"families_better": 5, "families_worse": 5},
+        {"disposition": "stop"},
+        {"minimum_gain_bps": 9000},
+    ],
+)
+def test_a_verdict_must_follow_from_its_numbers(over: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        PairedResult(**{**dict(result(plan())), **over})
 
 
 def test_records_that_were_refused_are_not_ignored() -> None:
@@ -569,13 +642,35 @@ def test_rollback_after_rollback_does_not_return_to_what_was_left(routes: Routes
     assert routes.registry.rollback(actor="reviewer", expected=4).manifest.arm == "base"
 
 
+def test_a_route_that_was_left_stays_left_however_often_routes_change(routes: Routes) -> None:
+    routes.promote("prompt", 1)
+    routes.promote("repository_retrieval", 2)
+    assert routes.registry.rollback(actor="reviewer", expected=3).manifest.arm == "prompt"
+    routes.promote("knowledge_retrieval", 4)
+    assert routes.registry.rollback(actor="reviewer", expected=5).manifest.arm == "prompt"
+    assert routes.registry.rollback(actor="reviewer", expected=6).manifest.arm == "base"
+
+
+def test_a_registry_starts_once_with_the_base(routes: Routes) -> None:
+    refuses("route_already_started", routes.registry.start, manifest(), reviewer="reviewer", receipt_digest=H("r"))
+    refuses("route_changed_meanwhile", routes.registry.rollback, actor="reviewer", expected=9)
+    empty = RouteRegistry(":memory:", routes.research, integration=Integration.MOCK, clock=routes.clock)
+    refuses("route_not_started", empty.serve)
+    refuses("first_route_must_be_base", empty.start, manifest("prompt"), reviewer="reviewer", receipt_digest=H("r"))
+
+
+def test_a_stored_manifest_that_was_edited_is_not_served(routes: Routes) -> None:
+    routes.registry.db.execute("UPDATE manifests SET body = replace(body, 'm-base', 'm-other')")
+    refuses("manifest_changed", routes.registry.serve)
+
+
 def test_a_revoked_source_disables_the_route_and_it_cannot_come_back(routes: Routes) -> None:
     routes.promote("adapter", 1)
     routes.promote("prompt", 2)
     routes.research.revoke("source:doc-a", actor="rights-officer", reason="withdrawn")
     assert routes.registry.serve().manifest.arm == "prompt"
     assert routes.registry.rollback(actor="reviewer", expected=3).manifest.arm == "base"
-    refuses("claim_revoked", routes.promote, "adapter", 4, record_digest=H("second approval"))
+    refuses("derivative_revoked", routes.promote, "adapter", 4, record_digest=H("second approval"))
 
 
 def test_the_active_route_stops_at_once_and_nothing_replaces_it_silently(routes: Routes) -> None:

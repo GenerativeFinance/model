@@ -35,6 +35,7 @@ _DENIED = ("socket.", "subprocess.", "os.", "shutil.", "ctypes.", "pty.")
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _S = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 _R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+_TRUE = ("1", "true")
 _FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
 
 
@@ -55,7 +56,7 @@ class Block:
 
 def slug(title: str, seen: dict[str, int]) -> str:
     """GitHub-style anchor. A repeated heading gets -1, -2 and so on."""
-    base = re.sub(r"[^\w\- ]", "", title.strip().casefold()).replace(" ", "-") or "section"
+    base = re.sub(r"[^\w\- ]", "", title.strip().casefold()).replace(" ", "-")[:200] or "section"
     count = seen.get(base, 0)
     seen[base] = count + 1
     return f"{base}-{count}" if count else base
@@ -75,27 +76,34 @@ def markdown(raw: bytes) -> Iterator[Block]:
     seen: dict[str, int] = {}
     heading, start, fence = "", 0, ""
     pending: list[str] = []
+    comment = hidden = False
 
     def flush(end: int) -> Iterator[Block]:
         text = "\n".join(pending).strip()
         if text:
-            flags = ("hidden_text",) if "<!--" in text else ()
+            flags = ("hidden_text",) if hidden else ()
             yield Block("lines", f"{start}-{end}", text, heading, flags)
         pending.clear()
 
-    lines = _text(raw).splitlines()
+    # Not `splitlines`, which also cuts at form feeds and U+2028, so that line numbers would not match an editor.
+    lines = re.split(r"\r\n|\r|\n", _text(raw))
     for number, line in enumerate(lines, 1):
-        marker = re.match(r" {0,3}(`{3,}|~{3,})", line)
+        within = comment
+        if not fence:
+            comment = line.rfind("<!--") > line.rfind("-->") or (comment and "-->" not in line)
+        unseen = within or "<!--" in line
+        marker = None if within else re.match(r" {0,3}(`{3,}|~{3,})", line)
         if marker and (not fence or line.strip().startswith(fence)):
             fence = "" if fence else marker[1]
         title = None if fence else re.match(r" {0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)
         if title or (not line.strip() and not fence):
             yield from flush(number - 1)
         if title:
-            heading = slug(title[1], seen)
+            heading = slug("" if unseen else title[1], seen)
         if line.strip() or fence:
             if not pending:
-                start = number
+                start, hidden = number, False
+            hidden |= unseen
             pending.append(line)
     yield from flush(len(lines))
 
@@ -166,7 +174,10 @@ def docx(raw: bytes) -> Iterator[Block]:
     seen: dict[str, int] = {}
     heading = ""
     for number, paragraph in enumerate(root.iter(f"{_W}p"), 1):
-        runs = list(paragraph.iter(f"{_W}r"))
+        # Tracked changes are read as if accepted: inserted text is kept, deleted and moved-away text is not.
+        moved = {run for item in paragraph.iter(f"{_W}moveFrom") for run in item.iter(f"{_W}r")}
+        changed = moved or any(paragraph.find(f".//{_W}{name}") is not None for name in ("ins", "del", "moveTo"))
+        runs = [run for run in paragraph.iter(f"{_W}r") if run not in moved]
         text = "".join(
             node.text or "" if node.tag == f"{_W}t" else "\t" if node.tag == f"{_W}tab" else "\n"
             for run in runs
@@ -175,11 +186,12 @@ def docx(raw: bytes) -> Iterator[Block]:
         ).strip()
         if not text:
             continue
+        hidden = any(run.find(f"{_W}rPr/{_W}vanish") is not None for run in runs)
         style = paragraph.find(f"{_W}pPr/{_W}pStyle")
         if style is not None and re.match(r"(heading|title)", style.get(f"{_W}val", ""), re.IGNORECASE):
-            heading = slug(text, seen)
-        hidden = any(run.find(f"{_W}rPr/{_W}vanish") is not None for run in runs)
-        yield Block("paragraph", str(number), text, heading, ("hidden_text",) if hidden else ())
+            heading = slug("" if hidden else text, seen)
+        flags = ("hidden_text",) * hidden + ("tracked_change",) * bool(changed)
+        yield Block("paragraph", str(number), text, heading, flags)
 
 
 def _cell(cell: Any, shared: list[str]) -> str:
@@ -192,6 +204,13 @@ def _cell(cell: Any, shared: list[str]) -> str:
     if cell.get("t") == "inlineStr":
         return "".join(node.text or "" for node in cell.iter(f"{_S}t"))
     return value
+
+
+def _hidden_columns(item: Any) -> range:
+    try:
+        return range(int(item.get("min", "")), int(item.get("max", "")) + 1)
+    except ValueError:
+        raise ParseError("malformed_document") from None
 
 
 def xlsx(raw: bytes) -> Iterator[Block]:
@@ -207,8 +226,10 @@ def xlsx(raw: bytes) -> Iterator[Block]:
         if rel is None or rel.get("TargetMode") == "External":
             raise ParseError("malformed_document")
         name = sheet.get("name", "")
-        hidden = ("hidden_text",) if sheet.get("state", "visible") != "visible" else ()
-        for row in _xml(archive, "xl/" + rel.get("Target", "").removeprefix("/xl/")).iter(f"{_S}row"):
+        whole = sheet.get("state", "visible") != "visible"
+        page = _xml(archive, "xl/" + rel.get("Target", "").removeprefix("/xl/"))
+        columns = [_hidden_columns(item) for item in page.iter(f"{_S}col") if item.get("hidden") in _TRUE]
+        for row in page.iter(f"{_S}row"):
             cells, computed = {}, False
             for cell in row.iter(f"{_S}c"):
                 where = re.fullmatch(r"([A-Z]{1,3})(\d+)", cell.get("r", ""))
@@ -219,7 +240,9 @@ def xlsx(raw: bytes) -> Iterator[Block]:
                     index = index * 26 + ord(letter) - 64
                 cells[index - 1] = _cell(cell, shared)
                 computed |= cell.find(f"{_S}f") is not None
-            flags = (*hidden, "saved_formula_result") if computed else hidden
+            covered = any(index + 1 in span for index, text in cells.items() if text.strip() for span in columns)
+            unseen = whole or covered or row.get("hidden") in _TRUE
+            flags = ("hidden_text",) * unseen + ("saved_formula_result",) * computed
             yield from _row(name, int(row.get("r", "0")), cells, flags)
 
 
@@ -258,7 +281,7 @@ def parse(raw: bytes, media_type: str) -> list[Block]:
     blocks: list[Block] = []
     size = 0
     for block in PARSERS[media_type](raw):
-        size += len(block.text)
+        size += len(block.text) + len(block.heading) + len(block.value)
         if len(blocks) >= MAX_BLOCKS or size > MAX_TEXT:
             raise ParseError("document_too_large")
         blocks.append(block)

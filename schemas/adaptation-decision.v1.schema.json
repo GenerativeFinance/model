@@ -40,7 +40,7 @@
     },
     "PairedResult": {
       "additionalProperties": false,
-      "description": "One comparison. Families, not runs, are the independent unit.",
+      "description": "One comparison. Families, not runs, are the independent unit. The verdict follows from the numbers.",
       "properties": {
         "alpha_ppm": {
           "description": "Corrected for the number of comparisons and waves.",
@@ -126,6 +126,12 @@
           "title": "Interval Low Bps",
           "type": "integer"
         },
+        "minimum_gain_bps": {
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Minimum Gain Bps",
+          "type": "integer"
+        },
         "missing_pairs": {
           "maximum": 9007199254740991,
           "minimum": 0,
@@ -201,6 +207,7 @@
         "interval_high_bps",
         "p_ppm",
         "alpha_ppm",
+        "minimum_gain_bps",
         "protected_losses",
         "slices_worse",
         "safety_violations",

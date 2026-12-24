@@ -31,7 +31,8 @@ PASSES = {
 def manifests() -> list[ModelManifest]:
     """Each untrained arm adds one thing to the one before it. The trained arms start from the best untrained arm."""
     made, parts = [], dict[str, object]()
-    trained = {"dataset_digest": digest("invented data"), "training_seed": 1}
+    data = digest("invented data")
+    trained = {"dataset_digest": data, "training_seed": 1, "built_from": [f"dataset:{data}"]}
     added: dict[str, dict[str, object]] = {
         "base": {"prompt_digest": digest("plain")},
         "prompt": {"prompt_digest": digest("improved")},

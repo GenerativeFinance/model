@@ -35,7 +35,7 @@ AI-generated needs one too, whatever its kind. After verification a proposal is 
 
 `AdmissionPolicy` lists four roles, and nobody may hold two: producers, verifiers, reviewers and rights officers. Even
 if roles are reassigned later, an author can never verify or review their own claim, and an executor can never verify
-their own result. Changing the policy makes earlier decisions stale. Callers must authenticate people; this code does not.
+their own result. Names are compared without case. Changing the policy makes earlier decisions stale. Callers must authenticate people; this code does not.
 
 ## Rights
 
@@ -54,6 +54,7 @@ Six rights are decided one at a time, for one source revision, with a basis and 
 - Being able to open a link is not a basis for a right, and the contract cannot express it as one.
 - A claim with several sources, or derived from other claims, has only the rights that all of them have.
 - A new revision starts with no rights.
+- A decision older than the current one is refused, so sending an old grant again cannot undo a denial.
 
 ## What stops a claim
 
@@ -65,12 +66,13 @@ These are checked on every read, so nothing depends on an update having reached 
 | New source revision | Claims on the old revision stop |
 | Open contradiction | Both sides are withheld. An accepted decision keeps standing, marked contested, against mere research |
 | Lost contradiction, refutation | Withheld |
-| Superseded | Withheld, with everything derived from it. Only a decision can replace a decision |
+| Superseded | Withheld, with everything derived from it. Only a decision can replace a decision, and a proposal replaces only a proposal |
+| Text becomes protected evaluation content, or the guard is missing | Withheld |
 | Revoked | Withheld with every descendant: claims, chunks, caches, lessons, datasets, models |
 
-Revocation can also purge the text. A tombstone keeps the digest, the cause and the time. Unrelated records are untouched.
-A cache must register its parents and call `node_problems` before each use. `epoch` changes with every event that could
-remove something.
+Revocation can also purge the text, at once or later. A tombstone keeps the digest, the cause and the time. Unrelated records are untouched.
+A cache must register its parents and call `node_problems` before each use. `epoch` changes with every recorded event that
+could remove something. Expiry and a new policy are not events, so checking `epoch` alone is not enough.
 
 ## Audit
 
@@ -112,7 +114,8 @@ from it can be admitted yet.
 
 - Files are private to the user (mode 0600) and refused inside a Git worktree. They are not encrypted by this code. Use an
   encrypted volume.
-- The holdout guard finds copies and close edits (half of the five-word windows). It does not find paraphrases or
+- The holdout guard finds copies and close edits (half of the five-word windows). A protected text needs at least three
+  words; protect shorter answers by digest or family. It does not find paraphrases or
   translations.
 - Purging clears the database file. It cannot reach backups or copies that someone else made.
 - Principals are names, not proofs of identity.

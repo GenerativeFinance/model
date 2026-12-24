@@ -59,8 +59,11 @@ def _sync(args: argparse.Namespace, settings: Settings) -> int:
             reader = FixtureDrive.load(args.fixture)
         except (OSError, KeyError, TypeError, ValueError):
             raise Refused("fixture_invalid") from None
-    with ResearchStore(home / "research.db", policy) as research:
-        index = DriveIndex(home / "drive.db", research, guard=guard)
+    # A dry run must not leave new files behind, so it uses an empty store where there is none yet.
+    paths = [home / name for name in ("research.db", "drive.db")]
+    databases: list[Path | str] = [":memory:" if args.dry_run and not path.exists() else path for path in paths]
+    with ResearchStore(databases[0], policy, guard=guard) as research:
+        index = DriveIndex(databases[1], research, guard=guard)
         manifest = index.sync(reader, scope, dry_run=args.dry_run)
         shown = manifest if args.private else public_manifest(manifest)
         _emit({"dry_run": args.dry_run, "integration": reader.integration.value, "manifest": shown.to_wire()})

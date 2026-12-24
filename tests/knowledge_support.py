@@ -124,9 +124,12 @@ RERUN = {"type": "reproduction", "executor": "runner", "receipt_digest": H("rece
 
 
 def store(
-    path: Path | str = ":memory:", clock: FakeClock | None = None, policy: AdmissionPolicy = POLICY
+    path: Path | str = ":memory:",
+    clock: FakeClock | None = None,
+    policy: AdmissionPolicy = POLICY,
+    guard: HoldoutGuard | None = GUARD,
 ) -> ResearchStore:
-    return ResearchStore(path, policy, clock=clock or FakeClock())
+    return ResearchStore(path, policy, guard=guard, clock=clock or FakeClock())
 
 
 def granted(

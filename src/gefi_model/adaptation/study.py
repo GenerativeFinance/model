@@ -7,8 +7,8 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
-from math import ceil, comb
-from typing import Literal
+from math import ceil
+from typing import Any, Literal
 
 from gefi_model.adaptation.contracts import (
     ExperimentPlan,
@@ -17,12 +17,14 @@ from gefi_model.adaptation.contracts import (
     Remedy,
     ResidualFamily,
     TaskRef,
+    sign_test,
 )
 from gefi_model.contracts.common import Integration, ResourceUsage
 from gefi_model.errors import GefiModelError
 from gefi_model.knowledge.policy import Refused, require
 
 RESAMPLES = 2_000
+MAX_RESAMPLES = 100_000
 Outcome = Literal["passed", "failed", "unavailable"]
 _COMPONENTS = (
     *("model", "tokenizer_digest", "code_sha", "prompt_digest", "repository_index_digest", "knowledge_digest"),
@@ -88,13 +90,6 @@ def can_reach_significance(plan: ExperimentPlan) -> bool:
     return Fraction(2, 2 ** len({task.family for task in plan.tasks})) <= corrected_alpha(plan)
 
 
-def sign_test(better: int, worse: int) -> Fraction:
-    """Exact two-sided test that a family is as likely to improve as to get worse."""
-    total = better + worse
-    tail = sum(comb(total, i) for i in range(min(better, worse) + 1))
-    return min(Fraction(1), Fraction(2 * tail, 2**total))
-
-
 def _table(plan: ExperimentPlan, runs: Sequence[Run]) -> dict[tuple[str, int], Run]:
     wanted = {(task.task_digest, seed) for task in plan.tasks for seed in plan.seeds}
     table = {(run.task_digest, run.seed): run for run in runs}
@@ -103,14 +98,14 @@ def _table(plan: ExperimentPlan, runs: Sequence[Run]) -> dict[tuple[str, int], R
 
 
 def _over(plan: ExperimentPlan, run: Run) -> bool:
-    """Unmeasured use counts as over budget, because equal budgets could then not be shown."""
+    """Unmeasured use counts as over budget, unless there was no result: equal budgets could then not be shown."""
     limit, used = plan.budget_per_run, run.usage
     pairs = (
         (used.wall_ms, limit.wall_seconds * 1000),
         (used.model_tokens, limit.model_tokens),
         (used.cost_microusd, limit.cost_microusd),
     )
-    return any(value is None or value > most for value, most in pairs)
+    return any(value > most if value is not None else run.outcome != "unavailable" for value, most in pairs)
 
 
 def compare(plan: ExperimentPlan, name: str, control: Sequence[Run], candidate: Sequence[Run]) -> PairedResult:
@@ -124,71 +119,54 @@ def compare(plan: ExperimentPlan, name: str, control: Sequence[Run], candidate: 
     missing = protected = 0
     for task in plan.tasks:
         gain = pairs = 0
+        lost = False
         for seed in plan.seeds:
             before, after = (table.get((task.task_digest, seed)) for table in (old, new))
             if before is None or after is None or "unavailable" in (before.outcome, after.outcome):
                 missing += 1
                 continue
             pairs += 1
-            gain += (after.outcome == "passed") - (before.outcome == "passed")
+            change = (after.outcome == "passed") - (before.outcome == "passed")
+            lost |= change < 0
+            gain += change
         by_family[task.family][0] += gain
         by_family[task.family][1] += pairs
         by_slice[task.slice] += gain
-        protected += task.protected and gain < 0
+        protected += task.protected and lost  # A gain with another seed does not make up for it.
     measured = [(gain, pairs) for _, (gain, pairs) in sorted(by_family.items()) if pairs]
     better, worse = sum(g > 0 for g, _ in measured), sum(g < 0 for g, _ in measured)
-    alpha, p_value = corrected_alpha(plan), sign_test(better, worse)
-    gain_bps = _rate(measured)
+    alpha = corrected_alpha(plan)
     low, high = _interval(measured, alpha, seed=plan.digest() + name)
-    # An unavailable run that cost nothing is a gap, not an overrun.
-    finished = [run for run in (*old.values(), *new.values()) if run.outcome != "unavailable"]
-    over = sum(_over(plan, run) for run in finished)
+    over = sum(_over(plan, run) for run in (*old.values(), *new.values()))
     unsafe = sum(run.safety_violation for run in new.values())
-    slices = tuple(sorted(key for key, gain in by_slice.items() if gain < 0))
-    stop = [
-        code
-        for bad, code in (
-            (unsafe, "safety_violation"),
-            (protected, "protected_task_lost"),
-            (over, "budget_exceeded_or_unmeasured"),
-            (gain_bps < 0, "net_loss"),
-        )
-        if bad
-    ]
-    weak = [
-        code
-        for bad, code in (
-            (missing, "pairs_missing"),
-            (slices, "slice_regressed"),
-            (p_value > alpha, "not_significant"),
-            (low <= 0, "interval_includes_zero"),
-            (gain_bps < plan.minimum_gain_bps, "gain_too_small"),
-        )
-        if bad
-    ]
+    numbers: dict[str, Any] = {
+        "tasks": len(plan.tasks),
+        "families": len(by_family),
+        "missing_pairs": missing,
+        "families_better": better,
+        "families_worse": worse,
+        "gain_bps": _rate(measured),
+        "interval_low_bps": low,
+        "interval_high_bps": high,
+        "p_ppm": ceil(sign_test(better, worse) * 1_000_000),
+        "alpha_ppm": int(alpha * 1_000_000),
+        "minimum_gain_bps": plan.minimum_gain_bps,
+        "protected_losses": protected,
+        "slices_worse": tuple(sorted(key for key, gain in by_slice.items() if gain < 0)),
+        "safety_violations": unsafe,
+        "over_budget": over,
+        "control_tokens": sum(run.usage.model_tokens or 0 for run in old.values()),
+        "candidate_tokens": sum(run.usage.model_tokens or 0 for run in new.values()),
+    }
+    disposition, reasons = PairedResult.verdict(numbers)
     return PairedResult(
         comparison=name,
         plan_digest=plan.digest(),
         control=pair.control,
         candidate=pair.candidate,
-        tasks=len(plan.tasks),
-        families=len(by_family),
-        missing_pairs=missing,
-        families_better=better,
-        families_worse=worse,
-        gain_bps=gain_bps,
-        interval_low_bps=low,
-        interval_high_bps=high,
-        p_ppm=ceil(p_value * 1_000_000),
-        alpha_ppm=int(alpha * 1_000_000),
-        protected_losses=protected,
-        slices_worse=slices,
-        safety_violations=unsafe,
-        over_budget=over,
-        control_tokens=sum(run.usage.model_tokens or 0 for run in old.values()),
-        candidate_tokens=sum(run.usage.model_tokens or 0 for run in new.values()),
-        disposition="stop" if stop else "inconclusive" if weak else "useful",
-        reasons=tuple(stop + weak),
+        **numbers,
+        disposition=disposition,
+        reasons=reasons,
         integration=plan.integration,
     )
 
@@ -202,10 +180,14 @@ def _interval(items: Sequence[tuple[int, int]], alpha: Fraction, *, seed: str) -
     """Percentile interval from resampling whole families. The seed comes from the plan, so it can be repeated."""
     if not items:
         return -10_000, 10_000
+    # A small corrected alpha needs more resamples, or its tail would hold none of them.
+    count = max(RESAMPLES, ceil(20 / alpha))
+    if count > MAX_RESAMPLES:
+        return -10_000, 10_000
     source = random.Random(seed)  # noqa: S311 - statistics, not security
-    rates = sorted(_rate(source.choices(items, k=len(items))) for _ in range(RESAMPLES))
-    cut = int(alpha / 2 * RESAMPLES)
-    return rates[cut], rates[RESAMPLES - 1 - cut]
+    rates = sorted(_rate(source.choices(items, k=len(items))) for _ in range(count))
+    cut = int(alpha / 2 * count)
+    return rates[cut], rates[count - 1 - cut]
 
 
 # Residual errors
@@ -233,6 +215,7 @@ def residuals(
         failures = len(tasks) - count["passed"] - count["unavailable"]
         out.append(
             ResidualFamily(
+                plan_digest=plan.digest(),
                 family=family,
                 tasks=len(tasks),
                 failures=failures,

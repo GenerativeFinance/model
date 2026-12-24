@@ -27,6 +27,7 @@ REQUIRES: dict[str, tuple[Right, ...]] = {
 }
 Role = Literal["producers", "verifiers", "reviewers", "rights_officers"]
 ROLES: tuple[Role, ...] = ("producers", "verifiers", "reviewers", "rights_officers")
+_DIGEST = re.compile(r"[0-9a-f]{64}")
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}")
 
 
@@ -45,6 +46,17 @@ def require(condition: object, code: str, **detail: str | int) -> None:
 def identifier(value: str, code: str = "identifier_invalid") -> str:
     require(isinstance(value, str) and _ID.fullmatch(value), code)
     return value
+
+
+def digest_of(value: str) -> str:
+    """Audit records hold digests, so nothing else may be passed in their place."""
+    require(isinstance(value, str) and _DIGEST.fullmatch(value), "digest_invalid")
+    return value
+
+
+def same(first: str | None, second: str | None) -> bool:
+    """Whether two names are one person. `Ann` and `ann` are, everywhere."""
+    return first is not None and second is not None and first.casefold() == second.casefold()
 
 
 def rights_for(use: str) -> tuple[Right, ...]:

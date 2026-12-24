@@ -15,7 +15,8 @@ only reads: the client has no method that could change a file, a folder or a per
 | PDF parsing | Tested locally with `pypdf` 6. Skipped in CI until `pypdf` is an optional dependency |
 | Import from the live GeFi folder | `not_run`. No Drive API credential with `drive.readonly` is available |
 
-Everything imported from a fixture reports `integration: mock`. It cannot satisfy a live gate.
+Everything imported from a fixture reports `integration: mock`. It cannot satisfy a live gate, and an alias that was
+filled from a fixture refuses a live reader. Use a new alias.
 
 ## Try it
 
@@ -88,9 +89,11 @@ pages have no text and give nothing.
 ## Refresh and withdrawal
 
 A file leaves the index at the next import when it is deleted, moved out of scope, put in the bin, no longer
-downloadable, or no longer granted. Claims that cite a file that cannot be read are stale from that moment.
+downloadable, or no longer granted. Claims that cite a file are stale from
+the moment an import refuses it for any reason. List a file under one alias only, or the aliases will undo each other.
 
-Search does not wait for the next import. Each hit is checked against current rights, revocations and freshness. If
+Search does not wait for the next import. Each hit is checked against current rights, revocations,
+freshness and the custodian's guard. If
 Drive cannot be reached, the last import keeps answering until it is older than `fresh_hours`, and then stops.
 
 Callers that cache an answer must register it with `ResearchStore.register_derivative`, using the hit's `source_node` as
@@ -103,7 +106,8 @@ parent. The cache is then invalid as soon as the source is.
 - The parser runs with no environment variables, limited CPU time and memory, and hooks that refuse network access, new
   processes and file writes. **This is a guard, not a sandbox.** It runs as the same user, and native code could get
   around the hooks. Use it only for files from approved folders until the isolated runner of issue #5 is available.
-- Text that looks like an instruction to a model, and hidden text, is held back until a reviewer clears that exact text.
+- Text that looks like an instruction to a model, and hidden text (comments, hidden rows, columns, sheets and runs), is
+  held back until a reviewer clears that exact text.
   The patterns will miss some. The real protection is that document text is only ever returned as cited data, and no code
   here acts on it.
 
@@ -113,7 +117,8 @@ parent. The cache is then invalid as soon as the source is.
   disk. Issue #8 asks for encrypted storage, so this is open.
 - After a right is withdrawn, text stops being served at once, but its bytes stay on disk until the next import.
 - Files with the same title or content are reported as conflicts and never merged.
-- Images, comments, suggested edits and tracked changes are not imported.
+- Images and comments are not imported. Tracked changes in DOCX are read as if accepted, and marked `tracked_change`.
+- A file deleted before it had any right leaves no trace here; claims citing it last until `fresh_hours` pass.
 
 ## Undo
 

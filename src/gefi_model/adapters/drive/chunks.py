@@ -8,8 +8,9 @@ from dataclasses import dataclass
 
 from gefi_model.adapters.drive.parsers import Block
 from gefi_model.canonical import digest, sha256_hex
+from gefi_model.knowledge.holdout import visible
 
-CHUNKER = "chunks-1"  # Change this when the output for the same document changes.
+CHUNKER = "chunks-2"  # Change this when the output for the same document changes.
 MAX_CHARS = 1_600
 
 # Text that nobody sees, such as zero-width characters, direction overrides and tag characters.
@@ -51,10 +52,10 @@ def warnings(text: str) -> tuple[str, ...]:
 
     The protection is that document text is only ever returned as cited data.
     """
-    visible, found = _HIDDEN.sub("", text), []
-    if visible != text:
+    found = []
+    if _HIDDEN.search(text):
         found.append("hidden_text")
-    if _INSTRUCTION.search(visible):
+    if _INSTRUCTION.search(visible(text)):
         found.append("instruction_like")
     return tuple(found)
 
@@ -75,7 +76,9 @@ def _make(file_id: str, revision: str, blocks: list[Block], suffix: str = "") ->
     content = sha256_hex(text.encode())
     flags = dict.fromkeys([flag for block in blocks for flag in block.flags] + list(warnings(text)))
     identity = digest([CHUNKER, file_id, revision, first.kind, value, content])
-    return Chunk(identity, first.kind, value, first.heading, text, content, tuple(flags))
+    # A heading is repeated in the citation of what follows it, so a suspect one is not repeated.
+    suspect = "instruction_like" in warnings(first.heading.replace("-", " "))
+    return Chunk(identity, first.kind, value, "section" if suspect else first.heading, text, content, tuple(flags))
 
 
 def chunk(file_id: str, revision: str, blocks: Iterable[Block]) -> list[Chunk]:

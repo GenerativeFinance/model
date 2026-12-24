@@ -22,7 +22,7 @@ from gefi_model.experience.contracts import Lesson
 from gefi_model.experience.receipts import Repair, Replay, read_repair, read_replay
 from gefi_model.knowledge.contracts import AdmissionDecision
 from gefi_model.knowledge.holdout import HoldoutGuard, check
-from gefi_model.knowledge.policy import ROLES, Refused, identifier, require
+from gefi_model.knowledge.policy import ROLES, Refused, digest_of, identifier, require, same
 from gefi_model.knowledge.research import ResearchStore
 from gefi_model.knowledge.storage import Clock, Store, utc_now
 from gefi_model.ports import RetrievedSource
@@ -95,6 +95,7 @@ class ExperienceLibrary(Store):
     ) -> None:
         self._research, self.policy, self._guard = research, research.policy, guard
         super().__init__(path, clock=clock)
+        research.attach("lesson", self._own_problems)
 
     # Candidates
 
@@ -102,21 +103,30 @@ class ExperienceLibrary(Store):
         """Nothing that touches a protected task may enter, not even as a candidate."""
         guard = self._guard
         check(guard, *texts)
-        require(guard and not any(guard.knows_digest(item) for item in repair.components), "holdout_content")
+        require(
+            guard and not any(guard.knows_digest(item) for item in {repair.digest, *repair.components}),
+            "holdout_content",
+        )
         require(guard and (family is None or not guard.knows_family(family)), "holdout_family")
 
-    def propose(self, lesson: Lesson, receipt: Any) -> str:
-        """Store a candidate. The receipt must belong to it; a merged pull request is not enough to be admitted."""
+    def propose(self, lesson: Lesson, receipt: Any, *, integration: Integration = Integration.MOCK) -> str:
+        """Store a candidate. The receipt must belong to it; a merged pull request is not enough to be admitted.
+
+        `integration` comes from whoever read the evidence, for example `from_model_receipts`, and not from the author.
+        """
+        require(lesson.integration is integration, "integration_unproven")
         self.policy.check("producers", lesson.author)
         require(lesson.project == self.policy.project, "project_mismatch")
         require(lesson.known_at <= self.now, "known_in_future")
         repair = read_repair(receipt)
         self._screen(repair, lesson.family, canonical_bytes(lesson.to_wire()).decode(), *_texts(lesson))
+        failed = [item.evidence_digest for item in lesson.failed_approaches]
+        require(self._guard and not any(self._guard.knows_digest(item) for item in failed), "holdout_content")
         require(repair.digest == lesson.receipt_digest, "receipt_digest_mismatch")
         require(repair.state != "unsuccessful_repair", "repair_unsuccessful")
         fixed = repair.after.revision if repair.after else repair.candidate_revision
-        same = (repair.before.revision, fixed, repair.before.target["path"])
-        require(same == (lesson.failing_revision, lesson.fixing_revision, lesson.regression_test), "receipt_mismatch")
+        cited = (repair.before.revision, fixed, repair.before.target["path"])
+        require(cited == (lesson.failing_revision, lesson.fixing_revision, lesson.regression_test), "receipt_mismatch")
         require(repair.cause in (None, lesson.cause.category), "receipt_cause_mismatch")
         identity, repair_key = lesson.digest(), digest([repair.before.target, repair.before.revision, fixed])
         with self.transaction():
@@ -276,7 +286,11 @@ class ExperienceLibrary(Store):
             require(reviewer.casefold() not in {*repair.people, lesson.author.casefold()}, "reviewer_not_independent")
             missing, verification = self._verification(lesson_id)
             if decision == "admit":
-                require(repair.state == "independently_reproduced_correction", "repair_not_reproduced")
+                runs = [run.executor for run in (repair.before, repair.after) if run]
+                own = any(same(repair.author, name) for name in (*runs, repair.reviewer))
+                # The product compares names exactly, so `Fixer` could have checked `fixer`.
+                reproduced = repair.state == "independently_reproduced_correction" and not own
+                require(reproduced, "repair_not_reproduced")
                 problems = missing + self._content_problems(row, lesson, repair, "rag")
                 if problems:
                     raise Refused(problems[0])
@@ -294,6 +308,8 @@ class ExperienceLibrary(Store):
                 reason=reason,
                 decided_at=self.now,
             )
+            if decision == "reject":
+                self._stop(lesson_id, reviewer, "lesson-rejected")
             state = "admitted" if decision == "admit" else "rejected"
             self.db.execute(
                 "UPDATE lessons SET state = ?, decision = ? WHERE lesson_id = ?",
@@ -309,6 +325,13 @@ class ExperienceLibrary(Store):
 
     def problems(self, lesson_id: str, use: str = "rag") -> list[str]:
         """Every reason why the lesson may not be used now, for any code."""
+        own = self._own_problems(lesson_id, use)
+        if self._lesson(lesson_id)[0]["state"] != "admitted":
+            return own
+        return list(dict.fromkeys(own + self._research.node_problems(f"lesson:{lesson_id}", use)))
+
+    def _own_problems(self, lesson_id: str, use: str) -> list[str]:
+        """What this library knows. The research store asks for it whenever something built on the lesson is checked."""
         row, lesson, repair = self._lesson(lesson_id)
         if row["state"] != "admitted":
             return [f"lesson_{row['state']}"]
@@ -317,8 +340,7 @@ class ExperienceLibrary(Store):
         reviewed = (decision.subject_digest, decision.policy_digest, decision.rights_digest)
         current = (row["digest"], self.policy.digest(), self._rights_digest(lesson))
         stale = ["review_stale"] if reviewed != current else []
-        node = self._research.node_problems(f"lesson:{lesson_id}", use)
-        return list(dict.fromkeys(missing + stale + self._content_problems(row, lesson, repair, use) + node))
+        return list(dict.fromkeys(missing + stale + self._content_problems(row, lesson, repair, use)))
 
     def _content_problems(self, row: Any, lesson: Lesson, repair: Repair, use: str) -> list[str]:
         now, problems = self.now, []
@@ -331,12 +353,12 @@ class ExperienceLibrary(Store):
             problems.append("holdout_guard_unavailable")
         elif (
             guard.knows_family(lesson.family)
-            or any(guard.knows_digest(item) for item in repair.components)
+            or any(guard.knows_digest(item) for item in self._evidence(lesson, repair))
             or any(guard.overlaps(text) for text in _texts(lesson))
         ):
             problems.append("holdout_content")  # Protected after the lesson was admitted.
-        marks = ",".join("?" * len(repair.components))
-        if self.row(f"SELECT 1 FROM revoked_evidence WHERE digest IN ({marks})", *repair.components):  # noqa: S608
+        revoked = {item["digest"] for item in self.db.execute("SELECT digest FROM revoked_evidence")}
+        if not revoked.isdisjoint(self._evidence(lesson, repair)):
             problems.append("evidence_revoked")
         # A rival counts once its own cause passed a probe. An unchecked claim cannot take down a checked one.
         rivals = (
@@ -352,6 +374,15 @@ class ExperienceLibrary(Store):
         for source in lesson.sources:
             problems += self._research.source_problems(source.source_id, source.revision, use)
         return problems
+
+    def _evidence(self, lesson: Lesson, repair: Repair) -> set[str]:
+        """Every digest that the lesson rests on, including the independent checks and the failed approaches."""
+        found = {repair.digest, *repair.components, *(item.evidence_digest for item in lesson.failed_approaches)}
+        for row in self.db.execute("SELECT * FROM checks WHERE lesson_id = ?", (lesson.lesson_id,)):
+            run = read_replay(json.loads(row["receipt"]))
+            found |= {run.digest, run.evidence_sha256, *run.comparable[1:]}
+            found |= {row["patch_digest"]} if row["patch_digest"] else set()
+        return found
 
     @staticmethod
     def _applies(lesson: Lesson, code: CodeState) -> tuple[str | None, Literal["defect_present", "already_repaired"]]:
@@ -423,23 +454,30 @@ class ExperienceLibrary(Store):
         """Stop every lesson that rests on one receipt, fixture, environment, merge record or cause record."""
         require(actor in self.policy.reviewers | self.policy.rights_officers, "role_not_authorized")
         identifier(reason, "reason_invalid")
+        digest_of(evidence_digest)
         with self.transaction():
             self.db.execute(
                 "INSERT OR IGNORE INTO revoked_evidence VALUES (?, ?, ?)", (evidence_digest, reason, self.now)
             )
             self._audit(actor, "evidence_revoked", evidence_digest, {"reason": reason})
             for row in self.db.execute("SELECT * FROM lessons WHERE state IN ('candidate', 'admitted')").fetchall():
-                if evidence_digest in read_repair(json.loads(row["receipt"])).components:
+                _, lesson, repair = self._lesson(row["lesson_id"])
+                if evidence_digest in self._evidence(lesson, repair):
                     self._close(row, actor, "evidence_revoked")
 
     def _close(self, row: Any, actor: str, reason: str) -> None:
-        if row["state"] == "admitted":
-            # Caches and notes built on the lesson stop now. This is another database, so it goes first.
-            node = f"lesson:{row['lesson_id']}"
-            if self._research.node_problems(node) != ["derivative_revoked"]:
-                self._research.revoke(node, actor=actor, reason=reason)
+        self._stop(row["lesson_id"], actor, reason)
         self.db.execute("UPDATE lessons SET state = 'withdrawn' WHERE lesson_id = ?", (row["lesson_id"],))
         self._audit(actor, "lesson_withdrawn", row["lesson_id"], {"reason": reason, "digest": row["digest"]})
+
+    def _stop(self, lesson_id: str, actor: str, reason: str) -> None:
+        """Revoke what was built on the lesson. This is another database, so it goes first.
+
+        An interrupted admission can leave a node for a lesson that is still a candidate, so the state does not matter.
+        """
+        node = f"lesson:{lesson_id}"
+        if self._research.node_problems(node)[:1] not in (["derivative_unknown"], ["derivative_revoked"]):
+            self._research.revoke(node, actor=actor, reason=reason)
 
     # Documentation proposals
 

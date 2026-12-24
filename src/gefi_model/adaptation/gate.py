@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterator
 
-from gefi_model.adaptation.contracts import UNTRAINED, AdaptationDecision, AdaptationEvidence, ResidualFamily
-from gefi_model.adaptation.study import can_reach_significance
+from gefi_model.adaptation.contracts import (
+    UNTRAINED,
+    AdaptationDecision,
+    AdaptationEvidence,
+    ExperimentPlan,
+    PairedResult,
+    ResidualFamily,
+)
+from gefi_model.adaptation.study import can_reach_significance, corrected_alpha
 from gefi_model.canonical import digest
 from gefi_model.contracts.common import FailureReason, Integration
 
@@ -89,6 +97,22 @@ def _targets(evidence: AdaptationEvidence) -> list[ResidualFamily]:
     ]
 
 
+def _complete(plan: ExperimentPlan, results: tuple[PairedResult, ...]) -> bool:
+    """Exactly one full result for each registered comparison. A bad result cannot be left out."""
+    wanted = sorted((item.name, item.control, item.candidate) for item in plan.comparisons)
+    fixed = (plan.digest(), len(plan.tasks), plan.minimum_gain_bps, int(corrected_alpha(plan) * 1_000_000), 0)
+    return sorted((r.comparison, r.control, r.candidate) for r in results) == wanted and all(
+        (r.plan_digest, r.tasks, r.minimum_gain_bps, r.alpha_ppm, r.missing_pairs) == fixed for r in results
+    )
+
+
+def _explained(plan: ExperimentPlan, residuals: tuple[ResidualFamily, ...] | None) -> bool:
+    """Every family of the plan, with every task accounted for."""
+    if residuals is None or any(r.unmeasured or r.unavailable or r.plan_digest != plan.digest() for r in residuals):
+        return False
+    return sorted((r.family, r.tasks) for r in residuals) == sorted(Counter(t.family for t in plan.tasks).items())
+
+
 def _failed(evidence: AdaptationEvidence) -> Iterator[str]:
     plan, results, targets = evidence.plan, evidence.results, _targets(evidence)
     parts = [plan, *results, evidence.dataset]
@@ -104,11 +128,11 @@ def _failed(evidence: AdaptationEvidence) -> Iterator[str]:
         yield "thresholds_not_approved"
     if plan is not None and not can_reach_significance(plan):
         yield "plan_underpowered"
-    if plan is None or not results or any(r.plan_digest != plan.digest() or r.missing_pairs for r in results):
+    if plan is None or not _complete(plan, results):
         yield "untrained_results_missing"
     if any(result.disposition == "stop" for result in results):
         yield "untrained_arm_harmful"
-    if evidence.residuals is None or any(item.unmeasured or item.unavailable for item in evidence.residuals):
+    if plan is None or not _explained(plan, evidence.residuals):
         yield "residuals_not_measured"
     failures = sum(item.failures for item in evidence.residuals or ())
     if evidence.residuals is not None and failures and not targets:

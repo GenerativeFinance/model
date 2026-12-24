@@ -18,7 +18,7 @@ from gefi_model.knowledge.policy import require
 from gefi_model.knowledge.research import ResearchStore
 
 NodeCheck = Callable[[str, str], list[str]]
-"""`(node, use) -> problems`. Lessons go to the experience library and everything else to the research store."""
+"""`(node, use) -> problems`, normally `ResearchStore.node_problems`."""
 
 
 @dataclass(frozen=True)

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Annotated, ClassVar, Literal, Self
+from collections.abc import Mapping
+from fractions import Fraction
+from math import ceil, comb
+from typing import Annotated, Any, ClassVar, Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -88,6 +91,8 @@ class ModelManifest(Contract):
             raise inconsistent("the knowledge arm needs a knowledge digest")
         if (self.knowledge_digest or trained) and not self.built_from:
             raise inconsistent("an arm that uses knowledge or training data must name its sources")
+        if trained and f"dataset:{self.dataset_digest}" not in self.built_from:
+            raise inconsistent("a trained arm must be built from its registered dataset")
         require_unique(self.built_from, "source")
         return self
 
@@ -154,8 +159,15 @@ class ExperimentPlan(Contract):
         return self
 
 
+def sign_test(better: int, worse: int) -> Fraction:
+    """Exact two-sided test that a family is as likely to improve as to get worse."""
+    total = better + worse
+    tail = sum(comb(total, i) for i in range(min(better, worse) + 1))
+    return min(Fraction(1), Fraction(2 * tail, 2**total))
+
+
 class PairedResult(Model):
-    """One comparison. Families, not runs, are the independent unit."""
+    """One comparison. Families, not runs, are the independent unit. The verdict follows from the numbers."""
 
     comparison: Identifier
     plan_digest: Digest
@@ -171,6 +183,7 @@ class PairedResult(Model):
     interval_high_bps: SignedBps
     p_ppm: Ppm = Field(description="Exact two-sided sign test over families, rounded up.")
     alpha_ppm: Ppm = Field(description="Corrected for the number of comparisons and waves.")
+    minimum_gain_bps: Bps
     protected_losses: Count
     slices_worse: tuple[Identifier, ...]
     safety_violations: Count
@@ -183,9 +196,31 @@ class PairedResult(Model):
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
-        if (self.disposition == "useful") == bool(self.reasons):
-            raise inconsistent("reasons are required exactly when a result is not useful")
+        if (self.disposition, self.reasons) != self.verdict(self.model_dump()):
+            raise inconsistent("the verdict does not follow from the numbers")
+        if self.p_ppm != ceil(sign_test(self.families_better, self.families_worse) * 1_000_000):
+            raise inconsistent("the probability does not follow from the counts")
+        if self.families_better + self.families_worse > self.families or self.interval_low_bps > self.interval_high_bps:
+            raise inconsistent("the counts or the interval are impossible")
         return self
+
+    @staticmethod
+    def verdict(n: Mapping[str, Any]) -> tuple[Literal["stop", "inconclusive", "useful"], tuple[str, ...]]:
+        stop = {
+            "safety_violation": n["safety_violations"],
+            "protected_task_lost": n["protected_losses"],
+            "budget_exceeded_or_unmeasured": n["over_budget"],
+            "net_loss": n["gain_bps"] < 0,
+        }
+        weak = {
+            "pairs_missing": n["missing_pairs"],
+            "slice_regressed": n["slices_worse"],
+            "not_significant": n["p_ppm"] > n["alpha_ppm"],
+            "interval_includes_zero": n["interval_low_bps"] <= 0,
+            "gain_too_small": n["gain_bps"] < n["minimum_gain_bps"],
+        }
+        reasons = tuple(code for code, bad in {**stop, **weak}.items() if bad)
+        return "stop" if any(stop.values()) else "inconclusive" if reasons else "useful", reasons
 
 
 Remedy = Literal[
@@ -202,6 +237,7 @@ Remedy = Literal[
 class ResidualFamily(Model):
     """What is left of one error family after the best untrained arm, by the cheapest thing that fixes it."""
 
+    plan_digest: Digest
     family: Identifier
     tasks: Positive
     failures: Count
@@ -212,6 +248,13 @@ class ResidualFamily(Model):
     unstable: Count = Field(description="Passes with some seeds.")
     persistent: Count = Field(description="Fails in every seed and every probe.")
     remedy: Remedy
+
+    @model_validator(mode="after")
+    def _adds_up(self) -> Self:
+        parts = self.unmeasured + self.fixed_by_prompt + self.fixed_by_context + self.unstable + self.persistent
+        if parts != self.failures or self.failures + self.unavailable > self.tasks:
+            raise inconsistent("each failure has exactly one explanation")
+        return self
 
 
 class DatasetReport(Model):

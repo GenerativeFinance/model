@@ -32,6 +32,7 @@ The probe is what catches a false cause. If the test still passes with the state
 `experience/receipts.py` reads the product's `regression-replay.v1` and `repair-receipt.v1` at the pinned commit. It
 computes digests and states again instead of trusting them. `from_model_receipts` turns this repository's
 `ExecutionReceipt` and `ReviewReceipt` into the same form. The result is a mock if any part of the evidence is.
+Pass that result to `propose` as `integration`. A lesson that claims more than its evidence is refused.
 
 Compare with the product's own code:
 
@@ -64,15 +65,16 @@ wrong. Withheld lessons are counted by reason, not shown.
 | Event | Effect |
 |---|---|
 | A later rerun fails, or a probe refutes the cause | Withdrawn at once |
-| A receipt, fixture, environment, merge or cause record is revoked | Every lesson that rests on it is withdrawn |
+| Any receipt, fixture, environment, merge or cause record is revoked, including those of the rerun, the probe and a failed approach | Every lesson that rests on it is withdrawn |
 | A source is changed, expired, unavailable or revoked, or a right is lost | Withheld |
 | Two causes for one failure both pass a probe | Both withheld until one is withdrawn, `cause_disputed` |
 | A failed repair is recorded for the same fix | Withheld, `fix_contested` |
 | The incident family or its evidence becomes protected evaluation material | Withheld |
 | Reviewer policy or rights decisions changed | Withheld until reviewed again |
 
-A withdrawn lesson cannot return; a corrected one gets a new ID. Withdrawal also stops caches and notes registered with
-the lesson as parent. The audit trail keeps its digest, the reason and the time.
+A withdrawn lesson cannot return; a corrected one gets a new ID. Whatever stops a lesson also stops the caches,
+notes, datasets and models registered with it as parent, including expiry. The research store asks the library each time,
+and refuses lessons when no library is open. The audit trail keeps its digest, the reason and the time.
 
 Failed repairs are kept apart. Only a reviewer can list them, always with the status `unsuccessful_repair`.
 

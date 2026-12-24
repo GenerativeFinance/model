@@ -10,6 +10,7 @@ import pytest
 from knowledge_support import (
     FAR,
     GUARD,
+    LATER,
     NOW,
     PAST,
     POLICY,
@@ -284,7 +285,7 @@ def test_protected_incidents_never_enter(lab: Lab) -> None:
 
 def test_an_incident_that_becomes_protected_later_stops(lab: Lab) -> None:
     lab.admitted()
-    lab.library._guard = HoldoutGuard.seal(b"k" * 32, {"e": "other text"}, families={"e": "family-l1"})
+    lab.library._guard = HoldoutGuard.seal(b"k" * 32, {"e": "some other text"}, families={"e": "family-l1"})
     assert lab.library.problems("l1") == ["holdout_content"]
 
 
@@ -431,3 +432,110 @@ def test_limits_are_counted_not_hidden(lab: Lab) -> None:
     two(lab)
     result = lab.library.retrieve(code(), limit=1)
     assert (len(result.matches), result.withheld) == (1, {"over_limit": 1})
+
+
+# Faults that an independent review reproduced
+
+
+def test_the_author_cannot_call_mock_evidence_real(lab: Lab) -> None:
+    receipt = repair()
+    refuses("integration_unproven", lab.library.propose, lesson(receipt, integration="integrated"), receipt)
+    real = lesson(receipt, integration="integrated")
+    assert lab.library.propose(real, receipt, integration=Integration.INTEGRATED) == real.digest()
+
+
+def cache(lab: Lab) -> str:
+    return lab.research.register_derivative("answers", kind="cache", use="rag", parents=["lesson:l1"], actor="writer")
+
+
+def test_rejecting_an_admitted_lesson_reaches_what_was_built_on_it(lab: Lab) -> None:
+    lab.admitted()
+    node = cache(lab)
+    lab.library.decide("l1", reviewer="reviewer-2", decision="reject", reason="The cause was wrong.")
+    assert lab.research.node_problems(node) == ["derivative_revoked"]
+
+
+def test_an_interrupted_admission_leaves_nothing_usable(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> None:
+    lab.candidate()
+    lab.check()
+    with monkeypatch.context() as patch:
+
+        def crash(*_: object, **__: object) -> str:
+            raise KeyboardInterrupt
+
+        patch.setattr(lab.library, "_audit", crash)  # The research store has committed, the library has not.
+        with pytest.raises(KeyboardInterrupt):
+            lab.admit()
+    assert lab.research.node_problems("lesson:l1") == ["lesson_candidate"]
+    refuses("parent_unusable", cache, lab)
+    lab.library.withdraw("l1", actor="reviewer", reason="not-needed")
+    assert lab.research.node_problems("lesson:l1") == ["derivative_revoked"]
+
+
+def test_an_expired_lesson_stops_what_was_built_on_it(lab: Lab) -> None:
+    lab.admitted(expires_at=LATER)
+    node = cache(lab)
+    assert lab.research.node_problems(node) == []
+    lab.clock.now = LATER
+    assert lab.research.node_problems(node) == ["lesson_expired"]
+
+
+@pytest.mark.parametrize("which", ["rerun", "rerun evidence", "probe", "probe patch", "failed approach", "receipt"])
+def test_revoking_any_evidence_withdraws_the_lesson(lab: Lab, which: str) -> None:
+    lab.admitted()
+    revoked = {
+        "rerun": replay()["receipt_sha256"],
+        "rerun evidence": replay()["evidence_sha256"],
+        "probe": replay(PROBE, ok=False)["receipt_sha256"],
+        "probe patch": H("probe"),
+        "failed approach": H("restart"),
+        "receipt": repair()["receipt_sha256"],
+    }[which]
+    lab.library.revoke_evidence(revoked, actor="reviewer", reason="faulty")
+    assert lab.found() == []
+    assert lab.research.node_problems("lesson:l1") == ["derivative_revoked"]
+
+
+def test_one_person_under_several_spellings_did_not_reproduce_anything(lab: Lab) -> None:
+    receipt = repair(
+        before=replay(FAILING, ok=False, executor="Fixer"), after=replay(FIXING, executor="Fixer"), reviewer="FIXER"
+    )
+    lab.candidate(receipt)
+    lab.check()
+    refuses("repair_not_reproduced", lab.admit)
+
+
+def test_refusals_of_the_library(lab: Lab) -> None:
+    receipt = repair()
+    for over, code_ in (({"project": "other"}, "project_mismatch"), ({"known_at": LATER}, "known_in_future")):
+        refuses(code_, lab.library.propose, lesson(receipt, **over), receipt)
+    refuses("lesson_unknown", lab.admit)
+    lab.candidate()
+    probe: dict[str, Any] = {"verifier": "checker", "patch_digest": H("p")}
+    other = {"environment_sha256": H("other environment")}
+    refuses("patch_digest_invalid", lab.library.probe_cause, "l1", replay(PROBE), verifier="checker", patch_digest="x")
+    refuses("replay_not_comparable", lab.library.probe_cause, "l1", replay(PROBE, ok=False, **other), **probe)
+    empty: dict[str, Any] = {
+        "counts": dict.fromkeys(("collected", "passed", "failed", "skipped"), 0),
+        "state": "incomplete",
+    }
+    refuses("replay_incomplete", lab.library.record_rerun, "l1", replay(**empty), verifier="checker")
+    refuses("limit_invalid", lab.library.retrieve, code(), limit=0)
+    refuses("digest_invalid", lab.library.revoke_evidence, "private text", actor="reviewer", reason="r")
+    refuses("role_not_authorized", lab.library.withdraw, "l1", actor="stranger", reason="r")
+    refuses("note_unknown", lab.library.note, "n1")
+    lab.library.withdraw("l1", actor="reviewer", reason="r")
+    refuses("lesson_not_open", lab.library.withdraw, "l1", actor="reviewer", reason="r")
+    refuses("lesson_not_open", lab.library.record_rerun, "l1", replay(), verifier="checker")
+
+
+def test_a_lesson_waits_until_it_is_valid(lab: Lab) -> None:
+    lab.candidate(valid_from=LATER, expires_at=FAR)
+    lab.check()
+    refuses("lesson_not_yet_valid", lab.admit)
+
+
+def test_without_a_guard_no_lesson_is_served(lab: Lab) -> None:
+    lab.admitted()
+    lab.library._guard = None
+    assert lab.library.problems("l1") == ["holdout_guard_unavailable"]

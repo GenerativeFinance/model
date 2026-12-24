@@ -1,14 +1,14 @@
 """Research knowledge: sources, rights, atomic claims and independent admission (issue #4).
 
 Whether a claim may be used is computed when it is read, from the current rights, revisions, reviews, contradictions
-and ancestors. Nothing depends on a revocation having been copied everywhere first. `epoch` changes with every event
-that can remove something, so caches can tell that they must check again.
+and ancestors. Nothing depends on a revocation having been copied everywhere first. `epoch` changes with every recorded
+event that can remove something. Expiry and a new policy are not events, so a cache must also check its node.
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, Literal
 
@@ -23,7 +23,17 @@ from gefi_model.knowledge.contracts import (
     RightState,
     SourceRevision,
 )
-from gefi_model.knowledge.policy import ROLES, AdmissionPolicy, Refused, identifier, require, rights_for
+from gefi_model.knowledge.holdout import HoldoutGuard, check
+from gefi_model.knowledge.policy import (
+    ROLES,
+    AdmissionPolicy,
+    Refused,
+    digest_of,
+    identifier,
+    require,
+    rights_for,
+    same,
+)
 from gefi_model.knowledge.storage import Clock, Store, utc_now
 
 SCHEMA = """
@@ -38,7 +48,7 @@ CREATE TABLE revisions (
 ) STRICT;
 CREATE TABLE rights (
   source_id TEXT NOT NULL, revision TEXT NOT NULL, kind TEXT NOT NULL, decision TEXT NOT NULL,
-  expires_at TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY (source_id, revision, kind),
+  expires_at TEXT NOT NULL, digest TEXT NOT NULL, decided_at TEXT NOT NULL, PRIMARY KEY (source_id, revision, kind),
   FOREIGN KEY (source_id, revision) REFERENCES revisions
 ) STRICT;
 CREATE TABLE claims (
@@ -82,14 +92,20 @@ STANDING = {
 }
 DERIVATIVE_KINDS = frozenset({"chunk", "cache", "answer", "lesson", "dataset", "model", "document"})
 MAX_DEPTH = 64
+NodeCheck = Callable[[str, str], list[str]]
+"""`(identity, use) -> problems` for one kind of derivative."""
 
 
 class ResearchStore(Store):
     system = "research"
     migrations = (SCHEMA, IDENTITY)
 
-    def __init__(self, path: Path | str, policy: AdmissionPolicy, *, clock: Clock = utc_now) -> None:
-        self.policy = policy
+    def __init__(
+        self, path: Path | str, policy: AdmissionPolicy, *, guard: HoldoutGuard | None = None, clock: Clock = utc_now
+    ) -> None:
+        """Without a guard the store opens, but no claim can be submitted, admitted or served."""
+        self.policy, self._guard = policy, guard
+        self._attached: dict[str, NodeCheck] = {}
         super().__init__(path, clock=clock)
 
     # Sources and rights
@@ -168,10 +184,19 @@ class ResearchStore(Store):
         key, identity = (decision.source_id, decision.revision), decision.digest()
         with self.transaction():
             require(self.row("SELECT 1 FROM revisions WHERE source_id = ? AND revision = ?", *key), "revision_unknown")
+            old = self.row(
+                "SELECT * FROM rights WHERE source_id = ? AND revision = ? AND kind = ?", *key, decision.right
+            )
+            if old and old["digest"] == identity:
+                return identity
+            # An old grant that is sent again must not undo a later denial. At the same second, a refusal wins.
+            newer = old is None or (decision.decided_at, decision.decision != "granted") >= (old["decided_at"], True)
+            require(newer, "decision_outdated")
             self.db.execute(
-                "INSERT INTO rights VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET"
-                " decision = excluded.decision, expires_at = excluded.expires_at, digest = excluded.digest",
-                (*key, decision.right, decision.decision, decision.expires_at, identity),
+                "INSERT INTO rights VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET"
+                " decision = excluded.decision, expires_at = excluded.expires_at, digest = excluded.digest,"
+                " decided_at = excluded.decided_at",
+                (*key, decision.right, decision.decision, decision.expires_at, identity, decision.decided_at),
             )
             self._bump()
             detail = {"right": decision.right.value, "decision": decision.decision, "digest": identity}
@@ -229,6 +254,7 @@ class ResearchStore(Store):
         author, claim_id, identity = self.policy.check("producers", claim.author), claim.claim_id, claim.digest()
         require(claim.project == self.policy.project, "project_mismatch")
         require(claim.known_at <= self.now, "known_in_future")
+        check(self._guard, claim.statement, claim.confidence.rationale)
         with self.transaction():
             existing = self.row("SELECT digest FROM claims WHERE claim_id = ?", claim_id)
             if existing:
@@ -256,11 +282,12 @@ class ResearchStore(Store):
     ) -> str:
         """Record an independent check of the claim: a rerun, a Git lookup, or reading the decision record."""
         self.policy.check("verifiers", verifier)
+        digest_of(evidence_digest)
         require(outcome in ("confirmed", "refuted"), "outcome_unknown")
         with self.transaction():
             row, claim = self._claim(claim_id)
-            require(row["author"] != verifier, "verifier_is_author")
-            require(getattr(claim.proof, "executor", None) != verifier, "verifier_ran_the_result")
+            require(not same(row["author"], verifier), "verifier_is_author")
+            require(not same(getattr(claim.proof, "executor", None), verifier), "verifier_ran_the_result")
             now = self.now
             identity = digest([row["digest"], verifier, evidence_digest, outcome, now])
             self.db.execute(
@@ -288,7 +315,7 @@ class ResearchStore(Store):
         self.policy.check("reviewers", reviewer)
         with self.transaction():
             row, claim = self._claim(claim_id)
-            require(row["author"] != reviewer, "reviewer_is_author")
+            require(not same(row["author"], reviewer), "reviewer_is_author")
             require(row["state"] in ("candidate", "admitted"), "transition_refused")
             verified, verification = self._verification(claim_id)
             if decision == "admit":
@@ -325,10 +352,12 @@ class ResearchStore(Store):
                 continue
             require(row["state"] == "admitted", "superseded_claim_not_admitted")
             require(old.topic == claim.topic, "supersession_out_of_scope")
-            require(old.author != reviewer, "reviewer_is_author")
+            require(not same(old.author, reviewer), "reviewer_is_author")
             # Research may argue against an accepted decision, but only another decision replaces one.
             decision = ClaimKind.ACCEPTED_DECISION
             require(old.kind is not decision or claim.kind is decision, "decision_needs_decision")
+            proposal = ClaimKind.RESEARCH_PROPOSAL
+            require(claim.kind is not proposal or old.kind is proposal, "proposal_cannot_replace_more")
             self.db.execute("UPDATE claims SET state = 'superseded' WHERE claim_id = ?", (old_id,))
             self._audit(reviewer, "claim_superseded", old_id, {"by": claim.claim_id})
 
@@ -338,11 +367,12 @@ class ResearchStore(Store):
         """Anyone with a role can raise one. Until a reviewer resolves it, the weaker or both sides are withheld."""
         require(any(actor in self.policy.members(role) for role in ROLES), "role_not_authorized")
         require(first != second, "claim_refers_to_itself")
+        digest_of(evidence_digest)
         left, right = sorted((first, second))
         identity = digest([left, right, evidence_digest])
         with self.transaction():
-            self._claim(left)
-            self._claim(right)
+            self._author(left)
+            self._author(right)
             added = self.db.execute(
                 "INSERT OR IGNORE INTO contradictions VALUES (?, ?, ?, ?, ?, NULL, NULL)",
                 (identity, left, right, actor, evidence_digest),
@@ -358,8 +388,8 @@ class ResearchStore(Store):
         with self.transaction():
             row = self.row("SELECT * FROM contradictions WHERE id = ?", contradiction_id)
             require(row and row["resolution"] is None, "contradiction_not_open")
-            authors = {self._claim(row[side])[0]["author"] for side in ("left_id", "right_id")}
-            require(reviewer not in authors, "reviewer_is_author")
+            authors = [self._author(row[side]) for side in ("left_id", "right_id")]
+            require(not any(same(reviewer, author) for author in authors), "reviewer_is_author")
             require(upheld in (None, row["left_id"], row["right_id"]), "claim_unknown")
             side = "compatible" if upheld is None else "left" if upheld == row["left_id"] else "right"
             self.db.execute(
@@ -415,6 +445,10 @@ class ResearchStore(Store):
 
     def _content_problems(self, claim: Claim, use: str, seen: set[str], depth: int) -> list[str]:
         now, problems = self.now, []
+        if self._guard is None:
+            problems.append("holdout_guard_unavailable")
+        elif self._guard.overlaps(claim.statement) or self._guard.overlaps(claim.confidence.rationale):
+            problems.append("holdout_content")  # It may have become protected after admission.
         if claim.valid_from > now:
             problems.append("claim_not_yet_valid")
         if claim.expires_at <= now:
@@ -475,6 +509,7 @@ class ResearchStore(Store):
         """
         identifier(identity)
         rights_for(use)
+        require(any(actor in self.policy.members(role) for role in ROLES), "role_not_authorized")
         wanted = sorted(set(parents))
         require(kind in DERIVATIVE_KINDS, "derivative_kind_unknown")
         require(wanted, "derivative_needs_parents")
@@ -487,14 +522,19 @@ class ResearchStore(Store):
             existing = self.row("SELECT * FROM derivatives WHERE id = ?", node)
             if existing:
                 recorded = [r["parent"] for r in self._parents(node)]
-                same = existing["state"] == "active" and existing["use"] == use and recorded == wanted
-                require(same, "derivative_conflict")
+                unchanged = existing["state"] == "active" and existing["use"] == use and recorded == wanted
+                require(unchanged, "derivative_conflict")
                 return node
             self.db.execute("INSERT INTO derivatives VALUES (?, ?, ?, 'active')", (node, kind, use))
             for parent in wanted:
                 self._edge(node, parent)
             self._audit(actor, "derivative_registered", node, {"parents": wanted, "use": use})
         return node
+
+    def attach(self, kind: str, check_node: NodeCheck) -> None:
+        """Let the owner of one kind of derivative answer for it whenever it, or anything built on it, is checked."""
+        require(kind in DERIVATIVE_KINDS, "derivative_kind_unknown")
+        self._attached[kind] = check_node
 
     def _parents(self, node: str) -> list[Any]:
         return self.db.execute("SELECT parent FROM edges WHERE child = ? ORDER BY parent", (node,)).fetchall()
@@ -515,6 +555,10 @@ class ResearchStore(Store):
         if row["state"] == "revoked":
             return ["derivative_revoked"]
         problems: list[str] = []
+        if kind == "lesson":
+            # Only the experience library knows whether a lesson still holds.
+            attached = self._attached.get(kind)
+            problems += attached(identity, use or row["use"]) if attached else ["experience_library_unavailable"]
         for edge in self._parents(node):
             for needed in dict.fromkeys((row["use"], use or row["use"])):
                 problems += self.node_problems(edge["parent"], needed, _depth + 1)
@@ -549,14 +593,17 @@ class ResearchStore(Store):
                 closed = self.db.execute(
                     "UPDATE sources SET state = 'revoked' WHERE source_id = ? AND state = 'active'", (identity,)
                 ).rowcount
-                require(closed, "node_not_active")
+                known = self.row("SELECT 1 FROM sources WHERE source_id = ?", identity)
+                require(closed or (purge and known), "node_not_active")
                 rows = self.db.execute("SELECT revision FROM revisions WHERE source_id = ?", (identity,)).fetchall()
                 roots = [f"source:{identity}@{row['revision']}" for row in rows]
             changed: dict[str, str | None] = {}
+            before = self.db.total_changes
             for root in roots:
                 for item in [root, *self.descendants(root)]:
                     changed.update(self._retire(item, purge))
-            require(changed or whole, "node_not_active")
+            # Text can still be purged after an earlier revocation that kept it.
+            require(changed or whole or (purge and self.db.total_changes > before), "node_not_active")
             at = self.now
             for item, content in changed.items():
                 self.db.execute(
@@ -574,13 +621,17 @@ class ResearchStore(Store):
             row = self.row(
                 "SELECT content_sha256 FROM revisions WHERE source_id = ? AND revision = ? AND state = 'active'", *key
             )
-            self.db.execute("UPDATE revisions SET state = 'revoked' WHERE source_id = ? AND revision = ?", key)
+            self.db.execute(
+                "UPDATE revisions SET state = 'revoked' WHERE source_id = ? AND revision = ? AND state = 'active'", key
+            )
             return {node: row["content_sha256"]} if row else {}
         if kind == "claim":
             row = self.row("SELECT digest, state FROM claims WHERE claim_id = ?", identity)
-            self.db.execute("UPDATE claims SET state = 'revoked' WHERE claim_id = ?", (identity,))
+            self.db.execute(
+                "UPDATE claims SET state = 'revoked' WHERE claim_id = ? AND state != 'revoked'", (identity,)
+            )
             if purge:
-                self.db.execute("UPDATE claims SET body = NULL WHERE claim_id = ?", (identity,))
+                self.db.execute("UPDATE claims SET body = NULL WHERE claim_id = ? AND body IS NOT NULL", (identity,))
             return {node: row["digest"]} if row and row["state"] != "revoked" else {}
         changed = self.db.execute(
             "UPDATE derivatives SET state = 'revoked' WHERE id = ? AND state = 'active'", (node,)
@@ -590,6 +641,13 @@ class ResearchStore(Store):
     def tombstone(self, node: str) -> dict[str, Any] | None:
         row = self.row("SELECT * FROM tombstones WHERE node = ?", node)
         return dict(row) if row else None
+
+    def _author(self, claim_id: str) -> str:
+        """Works for a purged claim as well, so that a dispute with one can still be closed."""
+        row = self.row("SELECT author FROM claims WHERE claim_id = ?", claim_id)
+        if row is None:
+            raise Refused("claim_unknown")
+        return str(row["author"])
 
     def _claim(self, claim_id: str) -> tuple[Any, Claim]:
         row = self.row("SELECT * FROM claims WHERE claim_id = ?", claim_id)
