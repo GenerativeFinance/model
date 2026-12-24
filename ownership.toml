@@ -29,6 +29,8 @@ paths = [
   "contracts/gefi-lock.json", "docs/upstream.md",
   "src/gefi_model/adapters/repo", "src/gefi_model/adapters/ci", "src/gefi_model/retrieval",
   "src/gefi_model/planner", "src/gefi_model/diagnosis", "src/gefi_model/plugins/repository.py", "tests/repo",
+  "schemas/answer.v1.schema.json", "schemas/ci-explanation.v1.schema.json",
+  "schemas/ci-receipt.v1.schema.json", "schemas/investigation.v1.schema.json",
 ]
 
 [sessions.knowledge]
