@@ -14,8 +14,7 @@ Product pin: `GenerativeFinance/gefi@a81d26931d59006789e1157a0260df00c39da205`
 ## Other sessions
 
 On 2026-12-24 every branch below was merged with the branch for #14 in a local copy that was not pushed. The only
-conflicts were in `ownership.toml`. All checks passed, and so did every suite that had finished when this was written.
-Some of session 2's index tests were still running. This shows that the branches fit together. It is not a review of them.
+conflicts were in `ownership.toml`. All checks and test suites passed. This shows that the branches fit together. It is not a review of them.
 
 | Session | Commit | Pull request |
 |---|---|---|
@@ -24,6 +23,8 @@ Some of session 2's index tests were still running. This shows that the branches
 | 4 Isolation | `cb48942` | None yet |
 | 5 Evaluation | `79c1d1f` | None yet |
 | 6 Inference | `611f74b` | [PR 33](https://github.com/GenerativeFinance/model/pull/33) |
+
+Session 2's lock test needs a full clone of `gefi`. In a partial clone (`--filter=blob:none`) it fails with `git_failed`.
 
 Resolve `ownership.toml` by keeping every session's own section and emptying `[unassigned]`. Sessions 3, 4 and 6 have
 claimed all its issues:
@@ -47,7 +48,7 @@ has a certified virtual machine. The controller does not yet call session 4's sp
 1. People review and merge PR 27, then 28, 29 and 30 in that order. Each is based on the one before.
    PRs 31 to 33 are based on 27 and can follow in any order.
 2. A person runs [the pilot](repair-01.md) and accepts or rejects its packet.
-3. Session 4 adds Node tests to `IsolatedExecutor`. The pilot then uses it with `ReplayEvaluator` in place of its own
+3. Session 4 adds Node tests to `IsolatedExecutor`, which needs a pinned Node image that a person has approved. The pilot then uses it with `ReplayEvaluator` in place of its own
    runner and mock replay. A model (#10) and session 2's planner (#11) follow.
 4. Repeat #14 with a defect whose fix the writer has not seen.
 5. Score the TypeScript specialist on new blind cases. All current ones are exposed.
@@ -56,4 +57,5 @@ has a certified virtual machine. The controller does not yet call session 4's sp
 
 - Accept or reject the ADRs in `docs/adr`, which are proposals.
 - Choose a licence. There is none yet.
+- Approve a pinned Node image for the isolated executor (#13).
 - Decide how people authenticate. Names given to `--operator` are claims.
