@@ -1,0 +1,40 @@
+{
+  "blockers": [
+    {
+      "code": "mock_only",
+      "message": "Only mock components took part",
+      "retryable": false
+    }
+  ],
+  "contract": "gefi.model.qualification-receipt.v1",
+  "evaluator": {
+    "id": "session-1",
+    "kind": "service"
+  },
+  "evidence": [],
+  "evidence_class": "inconclusive",
+  "integration": "mock",
+  "limits": [],
+  "metrics": [
+    {
+      "denominator": 4,
+      "name": "recall",
+      "numerator": 3
+    }
+  ],
+  "outcome": "inconclusive",
+  "owner": {
+    "id": "session-1",
+    "kind": "service"
+  },
+  "receipt_id": "qual-1",
+  "subject": {
+    "digest": "3e936f07e7d86eea6f69b7160c045aa778993ee7a1fca21e414e5868321e8fd4",
+    "id": "typescript",
+    "kind": "specialist"
+  },
+  "suite_digest": "be0a55b1427568b13cf3164d7bc733aa37e3a948ba418cc1ef8ce8c8e706cea2",
+  "suite_id": "synthetic-suite",
+  "valid_from": "2026-12-24T12:00:00Z",
+  "valid_until": "2026-12-25T12:00:00Z"
+}

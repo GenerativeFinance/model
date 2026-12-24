@@ -1,0 +1,577 @@
+{
+  "$defs": {
+    "CandidateBinding": {
+      "additionalProperties": false,
+      "description": "The exact thing that was executed, reviewed or approved. Any changed byte is a different candidate.",
+      "properties": {
+        "base_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Base Sha",
+          "type": "string"
+        },
+        "patch_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Patch Digest",
+          "type": "string"
+        },
+        "plan_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        },
+        "task_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Task Digest",
+          "type": "string"
+        },
+        "test_manifest_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Test Manifest Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_digest",
+        "plan_digest",
+        "repo",
+        "base_sha",
+        "patch_digest",
+        "test_manifest_digest"
+      ],
+      "title": "CandidateBinding",
+      "type": "object"
+    },
+    "EvidenceClass": {
+      "description": "How strong a result is. Never collapse these; see the programme epic.",
+      "enum": [
+        "production_measured",
+        "reproduced",
+        "synthetic_benchmark",
+        "demo",
+        "research_only",
+        "specification_only",
+        "unavailable",
+        "failed",
+        "inconclusive"
+      ],
+      "title": "EvidenceClass",
+      "type": "string"
+    },
+    "FailureReason": {
+      "additionalProperties": false,
+      "description": "Explicit reason for any result that is not a success.",
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "title": "FailureReason",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "Isolation": {
+      "additionalProperties": false,
+      "description": "What contained the execution. `enforced` is false when containment was assumed, not verified.",
+      "properties": {
+        "enforced": {
+          "title": "Enforced",
+          "type": "boolean"
+        },
+        "network": {
+          "enum": [
+            "denied",
+            "allowed",
+            "unknown"
+          ],
+          "title": "Network",
+          "type": "string"
+        },
+        "profile": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Profile",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile",
+        "network",
+        "enforced"
+      ],
+      "title": "Isolation",
+      "type": "object"
+    },
+    "ModelIdentity": {
+      "additionalProperties": false,
+      "description": "Exact inference identity. Floating names such as `latest` are refused.",
+      "properties": {
+        "model_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "quantization": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quantization"
+        },
+        "revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Revision",
+          "type": "string"
+        },
+        "runtime": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Runtime",
+          "type": "string"
+        },
+        "template_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template Digest"
+        },
+        "weights_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Weights Digest"
+        }
+      },
+      "required": [
+        "model_id",
+        "revision",
+        "weights_digest",
+        "runtime",
+        "quantization",
+        "template_digest"
+      ],
+      "title": "ModelIdentity",
+      "type": "object"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    },
+    "ResourceUsage": {
+      "additionalProperties": false,
+      "description": "Observed use. `null` means not measured, which is different from zero.",
+      "properties": {
+        "cost_microusd": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Microusd"
+        },
+        "cpu_ms": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cpu Ms"
+        },
+        "model_tokens": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Tokens"
+        },
+        "output_bytes": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Bytes"
+        },
+        "peak_memory_mb": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Peak Memory Mb"
+        },
+        "wall_ms": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wall Ms"
+        }
+      },
+      "required": [
+        "wall_ms",
+        "cpu_ms",
+        "peak_memory_mb",
+        "output_bytes",
+        "model_tokens",
+        "cost_microusd"
+      ],
+      "title": "ResourceUsage",
+      "type": "object"
+    },
+    "TestOutcome": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "enum": [
+            "passed",
+            "failed",
+            "skipped",
+            "not_run"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "test_id": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Test Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "test_id",
+        "outcome"
+      ],
+      "title": "TestOutcome",
+      "type": "object"
+    },
+    "ToolchainEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Digest"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "digest"
+      ],
+      "title": "ToolchainEntry",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:execution-receipt:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "actor": {
+      "$ref": "#/$defs/Principal"
+    },
+    "attempt": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "candidate": {
+      "$ref": "#/$defs/CandidateBinding"
+    },
+    "contract": {
+      "const": "gefi.model.execution-receipt.v1",
+      "default": "gefi.model.execution-receipt.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "evidence_class": {
+      "$ref": "#/$defs/EvidenceClass"
+    },
+    "exposed_to_fix": {
+      "default": false,
+      "description": "True if the proposer could have seen the reference fix.",
+      "title": "Exposed To Fix",
+      "type": "boolean"
+    },
+    "failure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FailureReason"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "fencing_token": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Fencing Token",
+      "type": "integer"
+    },
+    "finished_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Finished At",
+      "type": "string"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "isolation": {
+      "$ref": "#/$defs/Isolation"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModelIdentity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Null when no model took part."
+    },
+    "prompt_digest": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prompt Digest"
+    },
+    "purpose": {
+      "enum": [
+        "baseline",
+        "candidate",
+        "replay",
+        "control"
+      ],
+      "title": "Purpose",
+      "type": "string"
+    },
+    "receipt_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Receipt Id",
+      "type": "string"
+    },
+    "request_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Request Digest",
+      "type": "string"
+    },
+    "result_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Result Digest",
+      "type": "string"
+    },
+    "started_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Started At",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "passed",
+        "failed",
+        "refused",
+        "timed_out",
+        "cancelled",
+        "unavailable"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "tests": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TestOutcome"
+      },
+      "maxItems": 10000,
+      "title": "Tests",
+      "type": "array"
+    },
+    "toolchain": {
+      "items": {
+        "$ref": "#/$defs/ToolchainEntry"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Toolchain",
+      "type": "array"
+    },
+    "usage": {
+      "$ref": "#/$defs/ResourceUsage"
+    }
+  },
+  "required": [
+    "contract",
+    "receipt_id",
+    "candidate",
+    "purpose",
+    "request_digest",
+    "result_digest",
+    "actor",
+    "attempt",
+    "fencing_token",
+    "toolchain",
+    "model",
+    "prompt_digest",
+    "exposed_to_fix",
+    "isolation",
+    "status",
+    "failure",
+    "tests",
+    "usage",
+    "evidence_class",
+    "integration",
+    "started_at",
+    "finished_at"
+  ],
+  "title": "ExecutionReceipt",
+  "type": "object"
+}

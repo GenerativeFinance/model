@@ -1,0 +1,685 @@
+{
+  "$defs": {
+    "Capability": {
+      "description": "Everything an agent can ask for. Push, merge, deploy, network and secrets are not expressible.",
+      "enum": [
+        "repo_read",
+        "issue_read",
+        "knowledge_read",
+        "model_infer",
+        "patch_propose",
+        "test_execute",
+        "review_write"
+      ],
+      "title": "Capability",
+      "type": "string"
+    },
+    "DataClass": {
+      "enum": [
+        "public",
+        "synthetic",
+        "internal",
+        "restricted"
+      ],
+      "title": "DataClass",
+      "type": "string"
+    },
+    "DriveLocator": {
+      "additionalProperties": false,
+      "description": "Points at a document revision. The document text itself is never carried.",
+      "properties": {
+        "file_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "File Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "drive",
+          "default": "drive",
+          "title": "Kind",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Revision",
+          "type": "string"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
+        }
+      },
+      "required": [
+        "kind",
+        "file_id",
+        "revision",
+        "section"
+      ],
+      "title": "DriveLocator",
+      "type": "object"
+    },
+    "EvidenceClass": {
+      "description": "How strong a result is. Never collapse these; see the programme epic.",
+      "enum": [
+        "production_measured",
+        "reproduced",
+        "synthetic_benchmark",
+        "demo",
+        "research_only",
+        "specification_only",
+        "unavailable",
+        "failed",
+        "inconclusive"
+      ],
+      "title": "EvidenceClass",
+      "type": "string"
+    },
+    "EvidenceReference": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "description": "Digest of the exact cited bytes.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "contract": {
+          "const": "gefi.model.evidence-reference.v1",
+          "default": "gefi.model.evidence-reference.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "data_class": {
+          "$ref": "#/$defs/DataClass"
+        },
+        "evidence_class": {
+          "$ref": "#/$defs/EvidenceClass"
+        },
+        "locator": {
+          "discriminator": {
+            "mapping": {
+              "drive": "#/$defs/DriveLocator",
+              "fixture": "#/$defs/FixtureLocator",
+              "git": "#/$defs/GitLocator",
+              "github": "#/$defs/GitHubLocator",
+              "receipt": "#/$defs/ReceiptLocator"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/GitLocator"
+            },
+            {
+              "$ref": "#/$defs/DriveLocator"
+            },
+            {
+              "$ref": "#/$defs/GitHubLocator"
+            },
+            {
+              "$ref": "#/$defs/ReceiptLocator"
+            },
+            {
+              "$ref": "#/$defs/FixtureLocator"
+            }
+          ],
+          "title": "Locator"
+        },
+        "reference_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Reference Id",
+          "type": "string"
+        },
+        "retrieved_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract",
+        "reference_id",
+        "title",
+        "locator",
+        "content_sha256",
+        "data_class",
+        "evidence_class",
+        "retrieved_at"
+      ],
+      "title": "EvidenceReference",
+      "type": "object"
+    },
+    "FailureReason": {
+      "additionalProperties": false,
+      "description": "Explicit reason for any result that is not a success.",
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "title": "FailureReason",
+      "type": "object"
+    },
+    "FixtureLocator": {
+      "additionalProperties": false,
+      "properties": {
+        "fixture_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Fixture Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "fixture",
+          "default": "fixture",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "fixture_id"
+      ],
+      "title": "FixtureLocator",
+      "type": "object"
+    },
+    "GitHubLocator": {
+      "additionalProperties": false,
+      "description": "Issue or pull request snapshot. `updated_at` pins the version that was read.",
+      "properties": {
+        "item": {
+          "enum": [
+            "issue",
+            "pull_request"
+          ],
+          "title": "Item",
+          "type": "string"
+        },
+        "kind": {
+          "const": "github",
+          "default": "github",
+          "title": "Kind",
+          "type": "string"
+        },
+        "number": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Number",
+          "type": "integer"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        },
+        "updated_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "repo",
+        "item",
+        "number",
+        "updated_at"
+      ],
+      "title": "GitHubLocator",
+      "type": "object"
+    },
+    "GitLocator": {
+      "additionalProperties": false,
+      "properties": {
+        "blob_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Blob Sha",
+          "type": "string"
+        },
+        "commit_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Commit Sha",
+          "type": "string"
+        },
+        "kind": {
+          "const": "git",
+          "default": "git",
+          "title": "Kind",
+          "type": "string"
+        },
+        "line_end": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line End"
+        },
+        "line_start": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line Start"
+        },
+        "path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+          "title": "Path",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "repo",
+        "commit_sha",
+        "path",
+        "blob_sha",
+        "line_start",
+        "line_end"
+      ],
+      "title": "GitLocator",
+      "type": "object"
+    },
+    "PlanStep": {
+      "additionalProperties": false,
+      "properties": {
+        "budget": {
+          "$ref": "#/$defs/ResourceBudget"
+        },
+        "capabilities": {
+          "items": {
+            "$ref": "#/$defs/Capability"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "depends_on": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Depends On",
+          "type": "array"
+        },
+        "objective": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Objective",
+          "type": "string"
+        },
+        "paths": {
+          "default": [],
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "title": "Paths",
+          "type": "array"
+        },
+        "role": {
+          "description": "Specialist role that performs the step.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Role",
+          "type": "string"
+        },
+        "step_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Step Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step_id",
+        "role",
+        "objective",
+        "capabilities",
+        "paths",
+        "depends_on",
+        "budget"
+      ],
+      "title": "PlanStep",
+      "type": "object"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    },
+    "ReceiptLocator": {
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Contract",
+          "type": "string"
+        },
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "kind": {
+          "const": "receipt",
+          "default": "receipt",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "contract",
+        "digest"
+      ],
+      "title": "ReceiptLocator",
+      "type": "object"
+    },
+    "ResourceBudget": {
+      "additionalProperties": false,
+      "description": "Upper bounds. The maxima here are absolute; policy normally sets lower ceilings.",
+      "properties": {
+        "cost_microusd": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Cost Microusd",
+          "type": "integer"
+        },
+        "cpu_seconds": {
+          "maximum": 345600,
+          "minimum": 1,
+          "title": "Cpu Seconds",
+          "type": "integer"
+        },
+        "disk_mb": {
+          "maximum": 262144,
+          "minimum": 0,
+          "title": "Disk Mb",
+          "type": "integer"
+        },
+        "max_attempts": {
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "max_processes": {
+          "maximum": 4096,
+          "minimum": 1,
+          "title": "Max Processes",
+          "type": "integer"
+        },
+        "memory_mb": {
+          "maximum": 131072,
+          "minimum": 1,
+          "title": "Memory Mb",
+          "type": "integer"
+        },
+        "model_tokens": {
+          "maximum": 50000000,
+          "minimum": 0,
+          "title": "Model Tokens",
+          "type": "integer"
+        },
+        "output_bytes": {
+          "maximum": 1073741824,
+          "minimum": 0,
+          "title": "Output Bytes",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        },
+        "wall_seconds": {
+          "maximum": 86400,
+          "minimum": 1,
+          "title": "Wall Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "wall_seconds",
+        "cpu_seconds",
+        "memory_mb",
+        "disk_mb",
+        "max_processes",
+        "output_bytes",
+        "tool_calls",
+        "model_tokens",
+        "max_attempts",
+        "cost_microusd"
+      ],
+      "title": "ResourceBudget",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:plan:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Proposed decomposition of one exact task. A plan authorizes nothing by itself.",
+  "properties": {
+    "assumptions": {
+      "default": [],
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Assumptions",
+      "type": "array"
+    },
+    "base_sha": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Base Sha",
+      "type": "string"
+    },
+    "citations": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/EvidenceReference"
+      },
+      "maxItems": 256,
+      "title": "Citations",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.plan.v1",
+      "default": "gefi.model.plan.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "created_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Created At",
+      "type": "string"
+    },
+    "failure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FailureReason"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "plan_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "planner": {
+      "$ref": "#/$defs/Principal"
+    },
+    "revision": {
+      "maximum": 1000,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "rollback": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Rollback",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "ready",
+        "abstained"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/PlanStep"
+      },
+      "maxItems": 64,
+      "title": "Steps",
+      "type": "array"
+    },
+    "task_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Task Digest",
+      "type": "string"
+    },
+    "task_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "test_ids": {
+      "default": [],
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 1000,
+      "title": "Test Ids",
+      "type": "array"
+    },
+    "unknowns": {
+      "default": [],
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Unknowns",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "plan_id",
+    "task_id",
+    "task_digest",
+    "base_sha",
+    "revision",
+    "planner",
+    "status",
+    "failure",
+    "steps",
+    "citations",
+    "test_ids",
+    "assumptions",
+    "unknowns",
+    "rollback",
+    "created_at"
+  ],
+  "title": "Plan",
+  "type": "object"
+}

@@ -1,0 +1,25 @@
+{
+  "artifacts": [],
+  "contract": "gefi.model.tool-result.v1",
+  "evidence": [],
+  "exit_code": 0,
+  "failure": null,
+  "finished_at": "2026-12-24T12:05:00Z",
+  "integration": "mock",
+  "output": {
+    "passed": 1
+  },
+  "request_digest": "1396c61d70837db34c4611710864536897156074640dd1640c9f42bdcb0ad1aa",
+  "request_id": "req-1",
+  "started_at": "2026-12-24T12:00:00Z",
+  "status": "succeeded",
+  "truncated": false,
+  "usage": {
+    "cost_microusd": null,
+    "cpu_ms": null,
+    "model_tokens": null,
+    "output_bytes": null,
+    "peak_memory_mb": null,
+    "wall_ms": 120
+  }
+}

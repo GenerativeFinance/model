@@ -1,0 +1,272 @@
+{
+  "$defs": {
+    "Capability": {
+      "description": "Everything an agent can ask for. Push, merge, deploy, network and secrets are not expressible.",
+      "enum": [
+        "repo_read",
+        "issue_read",
+        "knowledge_read",
+        "model_infer",
+        "patch_propose",
+        "test_execute",
+        "review_write"
+      ],
+      "title": "Capability",
+      "type": "string"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    },
+    "ResourceBudget": {
+      "additionalProperties": false,
+      "description": "Upper bounds. The maxima here are absolute; policy normally sets lower ceilings.",
+      "properties": {
+        "cost_microusd": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Cost Microusd",
+          "type": "integer"
+        },
+        "cpu_seconds": {
+          "maximum": 345600,
+          "minimum": 1,
+          "title": "Cpu Seconds",
+          "type": "integer"
+        },
+        "disk_mb": {
+          "maximum": 262144,
+          "minimum": 0,
+          "title": "Disk Mb",
+          "type": "integer"
+        },
+        "max_attempts": {
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "max_processes": {
+          "maximum": 4096,
+          "minimum": 1,
+          "title": "Max Processes",
+          "type": "integer"
+        },
+        "memory_mb": {
+          "maximum": 131072,
+          "minimum": 1,
+          "title": "Memory Mb",
+          "type": "integer"
+        },
+        "model_tokens": {
+          "maximum": 50000000,
+          "minimum": 0,
+          "title": "Model Tokens",
+          "type": "integer"
+        },
+        "output_bytes": {
+          "maximum": 1073741824,
+          "minimum": 0,
+          "title": "Output Bytes",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        },
+        "wall_seconds": {
+          "maximum": 86400,
+          "minimum": 1,
+          "title": "Wall Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "wall_seconds",
+        "cpu_seconds",
+        "memory_mb",
+        "disk_mb",
+        "max_processes",
+        "output_bytes",
+        "tool_calls",
+        "model_tokens",
+        "max_attempts",
+        "cost_microusd"
+      ],
+      "title": "ResourceBudget",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:tool-request:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One typed operation. `idempotency_key` names the logical operation across retries.",
+  "properties": {
+    "arguments": {
+      "additionalProperties": true,
+      "description": "Validated by the tool. Never a shell string.",
+      "title": "Arguments",
+      "type": "object"
+    },
+    "attempt": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "base_sha": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Base Sha",
+      "type": "string"
+    },
+    "budget": {
+      "$ref": "#/$defs/ResourceBudget"
+    },
+    "capability": {
+      "$ref": "#/$defs/Capability"
+    },
+    "contract": {
+      "const": "gefi.model.tool-request.v1",
+      "default": "gefi.model.tool-request.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "fencing_token": {
+      "description": "Lease generation. Executors refuse a lower value.",
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Fencing Token",
+      "type": "integer"
+    },
+    "idempotency_key": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "issued_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Issued At",
+      "type": "string"
+    },
+    "plan_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Plan Digest",
+      "type": "string"
+    },
+    "principal": {
+      "$ref": "#/$defs/Principal"
+    },
+    "read_paths": {
+      "default": [],
+      "items": {
+        "maxLength": 512,
+        "minLength": 1,
+        "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 1024,
+      "title": "Read Paths",
+      "type": "array"
+    },
+    "request_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Request Id",
+      "type": "string"
+    },
+    "step_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Step Id",
+      "type": "string"
+    },
+    "task_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Task Digest",
+      "type": "string"
+    },
+    "task_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "tool": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Tool",
+      "type": "string"
+    },
+    "tool_version": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Tool Version",
+      "type": "string"
+    },
+    "write_paths": {
+      "default": [],
+      "items": {
+        "maxLength": 512,
+        "minLength": 1,
+        "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 256,
+      "title": "Write Paths",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "request_id",
+    "idempotency_key",
+    "task_id",
+    "task_digest",
+    "plan_digest",
+    "step_id",
+    "base_sha",
+    "attempt",
+    "fencing_token",
+    "principal",
+    "tool",
+    "tool_version",
+    "capability",
+    "arguments",
+    "read_paths",
+    "write_paths",
+    "budget",
+    "issued_at",
+    "expires_at"
+  ],
+  "title": "ToolRequest",
+  "type": "object"
+}

@@ -1,0 +1,18 @@
+{
+  "content_sha256": "000000000000000000000000000000000000000000000000000000000000000",
+  "contract": "gefi.model.evidence-reference.v1",
+  "data_class": "synthetic",
+  "evidence_class": "synthetic_benchmark",
+  "locator": {
+    "blob_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "commit_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "kind": "git",
+    "line_end": 9,
+    "line_start": 3,
+    "path": "platform/packages/calc/src/synthetic/round.ts",
+    "repo": "GenerativeFinance/gefi"
+  },
+  "reference_id": "src-1",
+  "retrieved_at": "2026-12-24T12:00:00Z",
+  "title": "Synthetic source file"
+}

@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Local state never belongs in Git: journals, leases, indexes, raw research, weights.
+.gefi-model/
+*.sqlite3
+*.sqlite3-*
+*.db
+*.gguf
+*.safetensors
+.env
+.env.*

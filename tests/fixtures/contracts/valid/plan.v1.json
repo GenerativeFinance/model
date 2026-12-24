@@ -1,0 +1,94 @@
+{
+  "assumptions": [],
+  "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "citations": [
+    {
+      "content_sha256": "e29986d6824397baf09d331c6ad367d7a5b60d540fd505d5979cbb2e63d7fdad",
+      "contract": "gefi.model.evidence-reference.v1",
+      "data_class": "synthetic",
+      "evidence_class": "synthetic_benchmark",
+      "locator": {
+        "blob_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "commit_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "git",
+        "line_end": 9,
+        "line_start": 3,
+        "path": "platform/packages/calc/src/synthetic/round.ts",
+        "repo": "GenerativeFinance/gefi"
+      },
+      "reference_id": "src-1",
+      "retrieved_at": "2026-12-24T12:00:00Z",
+      "title": "Synthetic source file"
+    }
+  ],
+  "contract": "gefi.model.plan.v1",
+  "created_at": "2026-12-24T12:00:00Z",
+  "failure": null,
+  "plan_id": "plan-1",
+  "planner": {
+    "id": "planner-1",
+    "kind": "service"
+  },
+  "revision": 1,
+  "rollback": "Discard the local patch",
+  "status": "ready",
+  "steps": [
+    {
+      "budget": {
+        "cost_microusd": 0,
+        "cpu_seconds": 300,
+        "disk_mb": 512,
+        "max_attempts": 2,
+        "max_processes": 32,
+        "memory_mb": 1024,
+        "model_tokens": 5000,
+        "output_bytes": 500000,
+        "tool_calls": 10,
+        "wall_seconds": 300
+      },
+      "capabilities": [
+        "repo_read",
+        "patch_propose"
+      ],
+      "depends_on": [],
+      "objective": "Propose the smallest correction",
+      "paths": [
+        "platform/packages/calc/src/synthetic"
+      ],
+      "role": "typescript",
+      "step_id": "propose"
+    },
+    {
+      "budget": {
+        "cost_microusd": 0,
+        "cpu_seconds": 300,
+        "disk_mb": 512,
+        "max_attempts": 2,
+        "max_processes": 32,
+        "memory_mb": 1024,
+        "model_tokens": 5000,
+        "output_bytes": 500000,
+        "tool_calls": 10,
+        "wall_seconds": 300
+      },
+      "capabilities": [
+        "test_execute"
+      ],
+      "depends_on": [
+        "propose"
+      ],
+      "objective": "Run the acceptance test",
+      "paths": [],
+      "role": "test-runner",
+      "step_id": "test"
+    }
+  ],
+  "task_digest": "3823b03b311130451040d0a9262691769ea27cc1ebcc71b97d662aab458ea8dd",
+  "task_id": "task-1",
+  "test_ids": [
+    "synthetic::rounds_half_even"
+  ],
+  "unknowns": [
+    "Callers outside the synthetic package were not searched"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "evidence-reference.v1.json": "eb6b6ebd0c98d4613dd2131bf094e305cad9ad7a30703a9dd95d22814ff4f00d",
+  "execution-receipt.v1.json": "7779fd4789aadb04b6f3de6c2cd3c8f07284aab0543f3c03bf1552523c1d10b8",
+  "plan.v1.json": "daea09e1afd758c4d14ca74b5cbba651dc36026d36a084e419285e03fe749dfa",
+  "qualification-receipt.v1.json": "cf78e4aa2a8be2d2a52ac44291b3742d9918a8e4bbc04e070c03f4b59e0f671c",
+  "review-receipt.v1.json": "67728c83ae53a611af5db36e1e9427ef911ecaa541b38129d4f6f2abfa051bc2",
+  "task.v1.json": "3823b03b311130451040d0a9262691769ea27cc1ebcc71b97d662aab458ea8dd",
+  "tool-request.v1.json": "1396c61d70837db34c4611710864536897156074640dd1640c9f42bdcb0ad1aa",
+  "tool-result.v1.json": "2ac4f3ddc3b8429a7801bafdd3677ceca8150a02e418c6f3c3d5e5330d15d080"
+}

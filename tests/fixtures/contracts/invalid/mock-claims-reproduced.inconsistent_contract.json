@@ -1,0 +1,56 @@
+{
+  "actor": {
+    "id": "writer-1",
+    "kind": "agent"
+  },
+  "attempt": 1,
+  "candidate": {
+    "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "patch_digest": "e89f3a7bd657dd4ffdfebd5637d9a5bfba6256a53b9601e242ccfa9fc4f5f374",
+    "plan_digest": "daea09e1afd758c4d14ca74b5cbba651dc36026d36a084e419285e03fe749dfa",
+    "repo": "GenerativeFinance/gefi",
+    "task_digest": "3823b03b311130451040d0a9262691769ea27cc1ebcc71b97d662aab458ea8dd",
+    "test_manifest_digest": "cc8c9b270e52a85a57ac2c541c5b36781e420d6318be2663af8343970b76580f"
+  },
+  "contract": "gefi.model.execution-receipt.v1",
+  "evidence_class": "reproduced",
+  "exposed_to_fix": false,
+  "failure": null,
+  "fencing_token": 1,
+  "finished_at": "2026-12-24T12:05:00Z",
+  "integration": "mock",
+  "isolation": {
+    "enforced": false,
+    "network": "unknown",
+    "profile": "mock"
+  },
+  "model": null,
+  "prompt_digest": null,
+  "purpose": "candidate",
+  "receipt_id": "exec-1",
+  "request_digest": "1396c61d70837db34c4611710864536897156074640dd1640c9f42bdcb0ad1aa",
+  "result_digest": "2ac4f3ddc3b8429a7801bafdd3677ceca8150a02e418c6f3c3d5e5330d15d080",
+  "started_at": "2026-12-24T12:00:00Z",
+  "status": "passed",
+  "tests": [
+    {
+      "outcome": "passed",
+      "test_id": "synthetic::rounds_half_even"
+    }
+  ],
+  "toolchain": [
+    {
+      "digest": null,
+      "name": "node",
+      "version": "22.0.0"
+    }
+  ],
+  "usage": {
+    "cost_microusd": null,
+    "cpu_ms": null,
+    "model_tokens": null,
+    "output_bytes": null,
+    "peak_memory_mb": null,
+    "wall_ms": 120
+  }
+}
