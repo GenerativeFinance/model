@@ -266,20 +266,24 @@ export class Gateway implements GatewayPort {
     const step = digest([context.project, operationId, built.path]);
     if (this.#sentMutations.has(step)) throw new ConnectorError("idempotency_conflict");
     this.#sentMutations.add(step);
+    const before = this.#mayHaveChanged;
     let sent = false;
     let status: number | null = null;
     try {
       const { value, revision, gaps } = await this.#once(
         built,
-        () => { sent = true; },
+        // Set on sending, not on failure: a call that runs out of time ends before the failure arrives here.
+        () => { sent = this.#mayHaveChanged = true; },
         (received) => { status = received; },
       );
-      this.#mayHaveChanged = true;
       return { value, revision, gaps };
     } catch (caught) {
       const error = asConnectorError(caught, "internal");
-      if (!sent || (status !== null && REFUSED.has(status))) throw error;
-      this.#mayHaveChanged = true;
+      if (!sent) throw error;
+      if (status !== null && REFUSED.has(status)) {
+        this.#mayHaveChanged = before;
+        throw error;
+      }
       throw new ConnectorError("mutation_outcome_unknown", { cause: error });
     }
   }

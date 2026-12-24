@@ -24,6 +24,7 @@ For tests, `@generativefinance/cloudflare-connector/testing` has the common fixt
 | `contracts/v1` | Tools, envelope, errors, host context, ports, GeFi mapping. `generated/` holds the JSON Schemas |
 | `registry` | The 85 reviewed operations, six entries for other protocols, the tuple table and drift detection |
 | `transport` | `invoke`, the gateway, limits, cursors and the five provider adapters |
+| `architecture` | [Decision and diagrams](architecture/decision.md) and the [GeFi mapping](architecture/gefi-mapping.md) |
 
 ```bash
 npm ci

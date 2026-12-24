@@ -47,14 +47,20 @@ export const FailureResult = z.strictObject({
 });
 export type FailureResult = z.infer<typeof FailureResult>;
 
-/** Built per tool, so that the published schema ties a tool's name to its data. */
-export const answerSchema = <T extends ToolName>(tool: T) =>
+const buildAnswer = <T extends ToolName>(tool: T) =>
   z.strictObject({
     ...answered,
     tool: z.literal(tool),
     status: z.enum(["ok", "partial"]),
     data: TOOLS[tool].data.nullable().describe("Null only when `artifact` is set."),
   });
+const built = new Map<ToolName, z.ZodType>();
+/** Ties a tool's name to its data. Building one takes longer than a whole call, so each is built once. */
+export const answerSchema = <T extends ToolName>(tool: T): ReturnType<typeof buildAnswer<T>> => {
+  let schema = built.get(tool);
+  if (!schema) built.set(tool, (schema = buildAnswer(tool)));
+  return schema as ReturnType<typeof buildAnswer<T>>;
+};
 
 const answerBase = z.strictObject({ ...answered, status: z.enum(["ok", "partial"]) });
 export type Answer<T extends ToolName = ToolName> = T extends ToolName

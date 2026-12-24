@@ -107,7 +107,7 @@ export class DemoPolicy implements PolicyPort {
     this.authorizations += 1;
     const { approve, maxCostUnits = 64 } = this.#options;
     const allowed = operations.filter((id) => this.#options.operations?.includes(id) ?? OPERATIONS.get(id)?.state !== "unavailable");
-    const expiresAtMs = START_MS + 600_000;
+    const expiresAtMs = START_MS + 3_600_000;
     const terms = { nonce: "nonce-0123456789abcdef", expiresAtMs, maxCostUnits, privilege: approve ?? ("R" as const) };
     const approval: Allowed["approval"] = subject && approve
       ? { ref: String(subject.change["approvalRef"] ?? "approval-1"), approver: "human-a", ...terms, subjectDigest: approvalSubjectDigest(subject, allowed, terms) }

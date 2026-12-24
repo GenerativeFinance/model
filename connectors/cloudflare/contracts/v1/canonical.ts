@@ -41,6 +41,9 @@ function write(value: unknown, depth: number): string {
   }
   if (Array.isArray(value)) return `[${value.map((item) => write(item, depth + 1)).join(",")}]`;
   if (typeof value === "object") {
+    const prototype: unknown = Object.getPrototypeOf(value);
+    // A Date or Map has no enumerable content, so different values would get the same digest.
+    if (prototype !== Object.prototype && prototype !== null) throw new NotCanonical("not a plain object");
     const record = value as Record<string, unknown>;
     const keys = Object.keys(record).filter((key) => record[key] !== undefined).sort(byCodePoint);
     return `{${keys.map((key) => `${write(key, depth + 1)}:${write(record[key], depth + 1)}`).join(",")}}`;
