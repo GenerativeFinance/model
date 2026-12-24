@@ -1,0 +1,1781 @@
+{
+  "$defs": {
+    "AcceptanceCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "enum": [
+            "test",
+            "review",
+            "human"
+          ],
+          "title": "Check",
+          "type": "string"
+        },
+        "criterion_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Criterion Id",
+          "type": "string"
+        },
+        "statement": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        },
+        "test_id": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Test Id"
+        }
+      },
+      "required": [
+        "criterion_id",
+        "statement",
+        "check",
+        "test_id"
+      ],
+      "title": "AcceptanceCriterion",
+      "type": "object"
+    },
+    "Authorization": {
+      "additionalProperties": false,
+      "description": "A person's permission to work on one exact plan with one exact set of tests.",
+      "properties": {
+        "authorized_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Authorized At",
+          "type": "string"
+        },
+        "authorized_by": {
+          "$ref": "#/$defs/Principal"
+        },
+        "base_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Base Sha",
+          "type": "string"
+        },
+        "contract": {
+          "const": "gefi.model.authorization.v1",
+          "default": "gefi.model.authorization.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "expires_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "identity_assurance": {
+          "const": "claimed",
+          "default": "claimed",
+          "title": "Identity Assurance",
+          "type": "string"
+        },
+        "plan_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "task_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Task Digest",
+          "type": "string"
+        },
+        "task_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "test_manifest_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Test Manifest Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract",
+        "task_id",
+        "task_digest",
+        "plan_digest",
+        "test_manifest_digest",
+        "base_sha",
+        "authorized_by",
+        "identity_assurance",
+        "authorized_at",
+        "expires_at"
+      ],
+      "title": "Authorization",
+      "type": "object"
+    },
+    "CandidateBinding": {
+      "additionalProperties": false,
+      "description": "The exact thing that was executed, reviewed or approved. Any changed byte is a different candidate.",
+      "properties": {
+        "base_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Base Sha",
+          "type": "string"
+        },
+        "patch_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Patch Digest",
+          "type": "string"
+        },
+        "plan_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        },
+        "task_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Task Digest",
+          "type": "string"
+        },
+        "test_manifest_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Test Manifest Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_digest",
+        "plan_digest",
+        "repo",
+        "base_sha",
+        "patch_digest",
+        "test_manifest_digest"
+      ],
+      "title": "CandidateBinding",
+      "type": "object"
+    },
+    "Capability": {
+      "description": "Everything an agent can ask for. Push, merge, deploy, network and secrets are not expressible.",
+      "enum": [
+        "repo_read",
+        "issue_read",
+        "knowledge_read",
+        "model_infer",
+        "patch_propose",
+        "test_execute",
+        "review_write"
+      ],
+      "title": "Capability",
+      "type": "string"
+    },
+    "DataClass": {
+      "enum": [
+        "public",
+        "synthetic",
+        "internal",
+        "restricted"
+      ],
+      "title": "DataClass",
+      "type": "string"
+    },
+    "DriveLocator": {
+      "additionalProperties": false,
+      "description": "Points at a document revision. The document text itself is never carried.",
+      "properties": {
+        "file_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "File Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "drive",
+          "default": "drive",
+          "title": "Kind",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Revision",
+          "type": "string"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
+        }
+      },
+      "required": [
+        "kind",
+        "file_id",
+        "revision",
+        "section"
+      ],
+      "title": "DriveLocator",
+      "type": "object"
+    },
+    "EvidenceClass": {
+      "description": "How strong a result is. Never collapse these; see the programme epic.",
+      "enum": [
+        "production_measured",
+        "reproduced",
+        "synthetic_benchmark",
+        "demo",
+        "research_only",
+        "specification_only",
+        "unavailable",
+        "failed",
+        "inconclusive"
+      ],
+      "title": "EvidenceClass",
+      "type": "string"
+    },
+    "EvidenceReference": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "description": "Digest of the exact cited bytes.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "contract": {
+          "const": "gefi.model.evidence-reference.v1",
+          "default": "gefi.model.evidence-reference.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "data_class": {
+          "$ref": "#/$defs/DataClass"
+        },
+        "evidence_class": {
+          "$ref": "#/$defs/EvidenceClass"
+        },
+        "locator": {
+          "discriminator": {
+            "mapping": {
+              "drive": "#/$defs/DriveLocator",
+              "fixture": "#/$defs/FixtureLocator",
+              "git": "#/$defs/GitLocator",
+              "github": "#/$defs/GitHubLocator",
+              "receipt": "#/$defs/ReceiptLocator"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/GitLocator"
+            },
+            {
+              "$ref": "#/$defs/DriveLocator"
+            },
+            {
+              "$ref": "#/$defs/GitHubLocator"
+            },
+            {
+              "$ref": "#/$defs/ReceiptLocator"
+            },
+            {
+              "$ref": "#/$defs/FixtureLocator"
+            }
+          ],
+          "title": "Locator"
+        },
+        "reference_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Reference Id",
+          "type": "string"
+        },
+        "retrieved_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract",
+        "reference_id",
+        "title",
+        "locator",
+        "content_sha256",
+        "data_class",
+        "evidence_class",
+        "retrieved_at"
+      ],
+      "title": "EvidenceReference",
+      "type": "object"
+    },
+    "ExecutionReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/Principal"
+        },
+        "attempt": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "candidate": {
+          "$ref": "#/$defs/CandidateBinding"
+        },
+        "contract": {
+          "const": "gefi.model.execution-receipt.v1",
+          "default": "gefi.model.execution-receipt.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "evidence_class": {
+          "$ref": "#/$defs/EvidenceClass"
+        },
+        "exposed_to_fix": {
+          "default": false,
+          "description": "True if the proposer could have seen the reference fix.",
+          "title": "Exposed To Fix",
+          "type": "boolean"
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FailureReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fencing_token": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Fencing Token",
+          "type": "integer"
+        },
+        "finished_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Finished At",
+          "type": "string"
+        },
+        "integration": {
+          "$ref": "#/$defs/Integration"
+        },
+        "isolation": {
+          "$ref": "#/$defs/Isolation"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Null when no model took part."
+        },
+        "prompt_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompt Digest"
+        },
+        "purpose": {
+          "enum": [
+            "baseline",
+            "candidate",
+            "replay",
+            "control"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "receipt_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Receipt Id",
+          "type": "string"
+        },
+        "request_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Request Digest",
+          "type": "string"
+        },
+        "result_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Result Digest",
+          "type": "string"
+        },
+        "started_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Started At",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "failed",
+            "refused",
+            "timed_out",
+            "cancelled",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "tests": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TestOutcome"
+          },
+          "maxItems": 10000,
+          "title": "Tests",
+          "type": "array"
+        },
+        "toolchain": {
+          "items": {
+            "$ref": "#/$defs/ToolchainEntry"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Toolchain",
+          "type": "array"
+        },
+        "usage": {
+          "$ref": "#/$defs/ResourceUsage"
+        }
+      },
+      "required": [
+        "contract",
+        "receipt_id",
+        "candidate",
+        "purpose",
+        "request_digest",
+        "result_digest",
+        "actor",
+        "attempt",
+        "fencing_token",
+        "toolchain",
+        "model",
+        "prompt_digest",
+        "exposed_to_fix",
+        "isolation",
+        "status",
+        "failure",
+        "tests",
+        "usage",
+        "evidence_class",
+        "integration",
+        "started_at",
+        "finished_at"
+      ],
+      "title": "ExecutionReceipt",
+      "type": "object"
+    },
+    "FailureReason": {
+      "additionalProperties": false,
+      "description": "Explicit reason for any result that is not a success.",
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "title": "FailureReason",
+      "type": "object"
+    },
+    "FixtureLocator": {
+      "additionalProperties": false,
+      "properties": {
+        "fixture_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Fixture Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "fixture",
+          "default": "fixture",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "fixture_id"
+      ],
+      "title": "FixtureLocator",
+      "type": "object"
+    },
+    "GitHubLocator": {
+      "additionalProperties": false,
+      "description": "Issue or pull request snapshot. `updated_at` pins the version that was read.",
+      "properties": {
+        "item": {
+          "enum": [
+            "issue",
+            "pull_request"
+          ],
+          "title": "Item",
+          "type": "string"
+        },
+        "kind": {
+          "const": "github",
+          "default": "github",
+          "title": "Kind",
+          "type": "string"
+        },
+        "number": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Number",
+          "type": "integer"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        },
+        "updated_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "repo",
+        "item",
+        "number",
+        "updated_at"
+      ],
+      "title": "GitHubLocator",
+      "type": "object"
+    },
+    "GitLocator": {
+      "additionalProperties": false,
+      "properties": {
+        "blob_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Blob Sha",
+          "type": "string"
+        },
+        "commit_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Commit Sha",
+          "type": "string"
+        },
+        "kind": {
+          "const": "git",
+          "default": "git",
+          "title": "Kind",
+          "type": "string"
+        },
+        "line_end": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line End"
+        },
+        "line_start": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line Start"
+        },
+        "path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+          "title": "Path",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "repo",
+        "commit_sha",
+        "path",
+        "blob_sha",
+        "line_start",
+        "line_end"
+      ],
+      "title": "GitLocator",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "Isolation": {
+      "additionalProperties": false,
+      "description": "What contained the execution. `enforced` is false when containment was assumed, not verified.",
+      "properties": {
+        "enforced": {
+          "title": "Enforced",
+          "type": "boolean"
+        },
+        "network": {
+          "enum": [
+            "denied",
+            "allowed",
+            "unknown"
+          ],
+          "title": "Network",
+          "type": "string"
+        },
+        "profile": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Profile",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile",
+        "network",
+        "enforced"
+      ],
+      "title": "Isolation",
+      "type": "object"
+    },
+    "ModelIdentity": {
+      "additionalProperties": false,
+      "description": "Exact inference identity. Floating names such as `latest` are refused.",
+      "properties": {
+        "model_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "quantization": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quantization"
+        },
+        "revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Revision",
+          "type": "string"
+        },
+        "runtime": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Runtime",
+          "type": "string"
+        },
+        "template_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template Digest"
+        },
+        "weights_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Weights Digest"
+        }
+      },
+      "required": [
+        "model_id",
+        "revision",
+        "weights_digest",
+        "runtime",
+        "quantization",
+        "template_digest"
+      ],
+      "title": "ModelIdentity",
+      "type": "object"
+    },
+    "Plan": {
+      "additionalProperties": false,
+      "description": "Proposed decomposition of one exact task. A plan authorizes nothing by itself.",
+      "properties": {
+        "assumptions": {
+          "default": [],
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Assumptions",
+          "type": "array"
+        },
+        "base_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Base Sha",
+          "type": "string"
+        },
+        "citations": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceReference"
+          },
+          "maxItems": 256,
+          "title": "Citations",
+          "type": "array"
+        },
+        "contract": {
+          "const": "gefi.model.plan.v1",
+          "default": "gefi.model.plan.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "created_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Created At",
+          "type": "string"
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FailureReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "plan_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "planner": {
+          "$ref": "#/$defs/Principal"
+        },
+        "revision": {
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "rollback": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Rollback",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ready",
+            "abstained"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/PlanStep"
+          },
+          "maxItems": 64,
+          "title": "Steps",
+          "type": "array"
+        },
+        "task_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Task Digest",
+          "type": "string"
+        },
+        "task_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "test_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Test Ids",
+          "type": "array"
+        },
+        "unknowns": {
+          "default": [],
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Unknowns",
+          "type": "array"
+        }
+      },
+      "required": [
+        "contract",
+        "plan_id",
+        "task_id",
+        "task_digest",
+        "base_sha",
+        "revision",
+        "planner",
+        "status",
+        "failure",
+        "steps",
+        "citations",
+        "test_ids",
+        "assumptions",
+        "unknowns",
+        "rollback",
+        "created_at"
+      ],
+      "title": "Plan",
+      "type": "object"
+    },
+    "PlanStep": {
+      "additionalProperties": false,
+      "properties": {
+        "budget": {
+          "$ref": "#/$defs/ResourceBudget"
+        },
+        "capabilities": {
+          "items": {
+            "$ref": "#/$defs/Capability"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "depends_on": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Depends On",
+          "type": "array"
+        },
+        "objective": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Objective",
+          "type": "string"
+        },
+        "paths": {
+          "default": [],
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "title": "Paths",
+          "type": "array"
+        },
+        "role": {
+          "description": "Specialist role that performs the step.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Role",
+          "type": "string"
+        },
+        "step_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Step Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step_id",
+        "role",
+        "objective",
+        "capabilities",
+        "paths",
+        "depends_on",
+        "budget"
+      ],
+      "title": "PlanStep",
+      "type": "object"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    },
+    "Proposal": {
+      "additionalProperties": false,
+      "description": "A frozen candidate and how it was made.",
+      "properties": {
+        "attempt": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "candidate": {
+          "$ref": "#/$defs/CandidateBinding"
+        },
+        "changed_paths": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Changed Paths",
+          "type": "array"
+        },
+        "contract": {
+          "const": "gefi.model.proposal.v1",
+          "default": "gefi.model.proposal.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "exposed_to_fix": {
+          "title": "Exposed To Fix",
+          "type": "boolean"
+        },
+        "fencing_token": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Fencing Token",
+          "type": "integer"
+        },
+        "integration": {
+          "$ref": "#/$defs/Integration"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prompt_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Prompt Digest"
+        },
+        "proposed_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Proposed At",
+          "type": "string"
+        },
+        "proposer": {
+          "$ref": "#/$defs/Principal"
+        }
+      },
+      "required": [
+        "contract",
+        "candidate",
+        "attempt",
+        "fencing_token",
+        "proposer",
+        "changed_paths",
+        "model",
+        "prompt_digest",
+        "exposed_to_fix",
+        "integration",
+        "proposed_at"
+      ],
+      "title": "Proposal",
+      "type": "object"
+    },
+    "ProtectedFile": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "ProtectedFile",
+      "type": "object"
+    },
+    "ReceiptLocator": {
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Contract",
+          "type": "string"
+        },
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "kind": {
+          "const": "receipt",
+          "default": "receipt",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "contract",
+        "digest"
+      ],
+      "title": "ReceiptLocator",
+      "type": "object"
+    },
+    "ResourceBudget": {
+      "additionalProperties": false,
+      "description": "Upper bounds. The maxima here are absolute; policy normally sets lower ceilings.",
+      "properties": {
+        "cost_microusd": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Cost Microusd",
+          "type": "integer"
+        },
+        "cpu_seconds": {
+          "maximum": 345600,
+          "minimum": 1,
+          "title": "Cpu Seconds",
+          "type": "integer"
+        },
+        "disk_mb": {
+          "maximum": 262144,
+          "minimum": 0,
+          "title": "Disk Mb",
+          "type": "integer"
+        },
+        "max_attempts": {
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "max_processes": {
+          "maximum": 4096,
+          "minimum": 1,
+          "title": "Max Processes",
+          "type": "integer"
+        },
+        "memory_mb": {
+          "maximum": 131072,
+          "minimum": 1,
+          "title": "Memory Mb",
+          "type": "integer"
+        },
+        "model_tokens": {
+          "maximum": 50000000,
+          "minimum": 0,
+          "title": "Model Tokens",
+          "type": "integer"
+        },
+        "output_bytes": {
+          "maximum": 1073741824,
+          "minimum": 0,
+          "title": "Output Bytes",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        },
+        "wall_seconds": {
+          "maximum": 86400,
+          "minimum": 1,
+          "title": "Wall Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "wall_seconds",
+        "cpu_seconds",
+        "memory_mb",
+        "disk_mb",
+        "max_processes",
+        "output_bytes",
+        "tool_calls",
+        "model_tokens",
+        "max_attempts",
+        "cost_microusd"
+      ],
+      "title": "ResourceBudget",
+      "type": "object"
+    },
+    "ResourceUsage": {
+      "additionalProperties": false,
+      "description": "Observed use. `null` means not measured, which is different from zero.",
+      "properties": {
+        "cost_microusd": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Microusd"
+        },
+        "cpu_ms": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cpu Ms"
+        },
+        "model_tokens": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Tokens"
+        },
+        "output_bytes": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Bytes"
+        },
+        "peak_memory_mb": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Peak Memory Mb"
+        },
+        "wall_ms": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wall Ms"
+        }
+      },
+      "required": [
+        "wall_ms",
+        "cpu_ms",
+        "peak_memory_mb",
+        "output_bytes",
+        "model_tokens",
+        "cost_microusd"
+      ],
+      "title": "ResourceUsage",
+      "type": "object"
+    },
+    "ReviewReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate": {
+          "$ref": "#/$defs/CandidateBinding"
+        },
+        "contract": {
+          "const": "gefi.model.review-receipt.v1",
+          "default": "gefi.model.review-receipt.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "execution_receipt_digest": {
+          "description": "The writer's execution under review.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Execution Receipt Digest",
+          "type": "string"
+        },
+        "expires_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "finding_digests": {
+          "default": [],
+          "items": {
+            "description": "SHA-256, lower-case hex.",
+            "pattern": "^[0-9a-f]{64}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Finding Digests",
+          "type": "array"
+        },
+        "integration": {
+          "$ref": "#/$defs/Integration"
+        },
+        "kind": {
+          "enum": [
+            "independent_replay",
+            "specialist",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "proposer": {
+          "$ref": "#/$defs/Principal"
+        },
+        "reasons": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FailureReason"
+          },
+          "maxItems": 64,
+          "title": "Reasons",
+          "type": "array"
+        },
+        "receipt_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Receipt Id",
+          "type": "string"
+        },
+        "replay_receipt_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The reviewer's own execution, from clean bytes.",
+          "title": "Replay Receipt Digest"
+        },
+        "reviewed_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Reviewed At",
+          "type": "string"
+        },
+        "reviewer": {
+          "$ref": "#/$defs/Principal"
+        },
+        "verdict": {
+          "enum": [
+            "approved",
+            "rejected",
+            "inconclusive"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract",
+        "receipt_id",
+        "kind",
+        "candidate",
+        "execution_receipt_digest",
+        "replay_receipt_digest",
+        "proposer",
+        "reviewer",
+        "verdict",
+        "reasons",
+        "finding_digests",
+        "integration",
+        "reviewed_at",
+        "expires_at"
+      ],
+      "title": "ReviewReceipt",
+      "type": "object"
+    },
+    "Task": {
+      "additionalProperties": false,
+      "description": "One bounded unit of work, pinned to an exact commit.",
+      "properties": {
+        "acceptance": {
+          "items": {
+            "$ref": "#/$defs/AcceptanceCriterion"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Acceptance",
+          "type": "array"
+        },
+        "allowed_paths": {
+          "description": "Paths a writer may change. Each covers itself and everything beneath it.",
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "title": "Allowed Paths",
+          "type": "array"
+        },
+        "base_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Base Sha",
+          "type": "string"
+        },
+        "budget": {
+          "$ref": "#/$defs/ResourceBudget"
+        },
+        "capabilities": {
+          "items": {
+            "$ref": "#/$defs/Capability"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "contract": {
+          "const": "gefi.model.task.v1",
+          "default": "gefi.model.task.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "created_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Created At",
+          "type": "string"
+        },
+        "data_class": {
+          "$ref": "#/$defs/DataClass"
+        },
+        "description": {
+          "description": "Untrusted text. It never grants a capability.",
+          "maxLength": 20000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "expires_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        },
+        "requested_by": {
+          "$ref": "#/$defs/Principal"
+        },
+        "risk": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Risk",
+          "type": "string"
+        },
+        "sources": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceReference"
+          },
+          "maxItems": 256,
+          "title": "Sources",
+          "type": "array"
+        },
+        "task_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract",
+        "task_id",
+        "title",
+        "description",
+        "repo",
+        "base_sha",
+        "allowed_paths",
+        "capabilities",
+        "risk",
+        "data_class",
+        "budget",
+        "acceptance",
+        "sources",
+        "requested_by",
+        "created_at",
+        "expires_at"
+      ],
+      "title": "Task",
+      "type": "object"
+    },
+    "TestManifest": {
+      "additionalProperties": false,
+      "description": "What must pass, and the test files a writer may not touch. Its canonical bytes travel in `Blobs`.",
+      "properties": {
+        "protected": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProtectedFile"
+          },
+          "maxItems": 1000,
+          "title": "Protected",
+          "type": "array"
+        },
+        "test_ids": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Test Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "test_ids",
+        "protected"
+      ],
+      "title": "TestManifest",
+      "type": "object"
+    },
+    "TestOutcome": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "enum": [
+            "passed",
+            "failed",
+            "skipped",
+            "not_run"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "test_id": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Test Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "test_id",
+        "outcome"
+      ],
+      "title": "TestOutcome",
+      "type": "object"
+    },
+    "ToolchainEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Digest"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "digest"
+      ],
+      "title": "ToolchainEntry",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:review-packet:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Everything a person needs to decide. It is a local file: nothing is posted anywhere.",
+  "properties": {
+    "authorization": {
+      "$ref": "#/$defs/Authorization"
+    },
+    "contract": {
+      "const": "gefi.model.review-packet.v1",
+      "default": "gefi.model.review-packet.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "created_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Created At",
+      "type": "string"
+    },
+    "execution": {
+      "$ref": "#/$defs/ExecutionReceipt"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "failed_attempts": {
+      "items": {
+        "$ref": "#/$defs/FailureReason"
+      },
+      "maxItems": 100,
+      "title": "Failed Attempts",
+      "type": "array"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration",
+      "description": "`mock` if any component that took part was a mock."
+    },
+    "plan": {
+      "$ref": "#/$defs/Plan"
+    },
+    "proposal": {
+      "$ref": "#/$defs/Proposal"
+    },
+    "qualification_blockers": {
+      "items": {
+        "$ref": "#/$defs/FailureReason"
+      },
+      "maxItems": 100,
+      "title": "Qualification Blockers",
+      "type": "array"
+    },
+    "replay": {
+      "$ref": "#/$defs/ExecutionReceipt"
+    },
+    "review": {
+      "$ref": "#/$defs/ReviewReceipt"
+    },
+    "task": {
+      "$ref": "#/$defs/Task"
+    },
+    "test_manifest": {
+      "$ref": "#/$defs/TestManifest"
+    }
+  },
+  "required": [
+    "contract",
+    "task",
+    "plan",
+    "test_manifest",
+    "authorization",
+    "proposal",
+    "execution",
+    "replay",
+    "review",
+    "failed_attempts",
+    "integration",
+    "qualification_blockers",
+    "created_at",
+    "expires_at"
+  ],
+  "title": "ReviewPacket",
+  "type": "object"
+}
