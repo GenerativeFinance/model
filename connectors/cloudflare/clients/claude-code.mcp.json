@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "cloudflare-sim": {
+      "type": "stdio",
+      "command": "env",
+      "args": ["-i", "PATH=/usr/bin:/bin:/usr/local/bin", "node", "--no-warnings", "tests/F/harness/serve.ts"]
+    }
+  }
+}

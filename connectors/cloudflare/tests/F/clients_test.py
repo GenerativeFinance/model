@@ -1,0 +1,148 @@
+"""Client adapters against the offline demo server. integration: mock
+
+The controller contracts live in the model repository's Python package. Set GEFI_MODEL_SRC to its `src` folder, and run
+with an interpreter that has pydantic, to check the bridge against them. Without it that test is skipped, not passed.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import unittest
+from datetime import UTC, datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "clients"))
+from cf_mcp import STATUS, Binding, ConnectorError, ControllerBridge, LocalModelHost, McpClient, model_tools, parse_call
+
+NODE = shutil.which("node")
+SERVER = [NODE or "node", "--no-warnings", str(ROOT / "tests/F/harness/serve.ts")]
+BINDING = Binding("demo-gefi", "dev", 5000)
+STEPS = json.loads((ROOT / "clients/transcript.json").read_text())["steps"]
+
+
+def request(tool: str = "cf_list", arguments: dict | None = None, **changes: object) -> dict:
+    return {
+        "contract": "gefi.model.tool-request.v1", "request_id": "request-1", "idempotency_key": "a" * 64, "task_id": "task-1",
+        "task_digest": "b" * 64, "plan_digest": "c" * 64, "step_id": "step-1", "base_sha": "d" * 40, "attempt": 1, "fencing_token": 2,
+        "principal": {"kind": "agent", "id": "engineer"}, "tool": tool, "tool_version": "cloudflare.v1", "capability": "knowledge_read",
+        "arguments": {"kind": "worker", "page": {"limit": 10}} if arguments is None else arguments, "read_paths": [], "write_paths": [],
+        "budget": {"wall_seconds": 5, "cpu_seconds": 5, "memory_mb": 128, "disk_mb": 0, "max_processes": 1, "output_bytes": 100_000,
+                   "tool_calls": 3, "model_tokens": 0, "max_attempts": 1, "cost_microusd": 0},
+        "issued_at": "2026-01-01T00:00:00Z", "expires_at": "2026-01-01T01:00:00Z", **changes,
+    }
+
+
+class ClientsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.client = McpClient(SERVER, {})
+        self.addCleanup(self.client.close)
+
+    def bridge(self, **mapping: str) -> ControllerBridge:
+        return ControllerBridge(self.client, BINDING, "mock", mapping, now=lambda: datetime(2026, 1, 1, 0, 30, tzinfo=UTC))
+
+    def test_same_transcript_through_model_host_and_controller(self) -> None:
+        direct = [self.client.call(s["tool"], BINDING.fill(s["arguments"])) for s in STEPS]
+        by_model = []
+        for step in STEPS:
+            host = LocalModelHost(self.client, BINDING, lambda _, s=step: json.dumps({"name": s["tool"], "arguments": s["arguments"]}))
+            by_model.append(host.run("scripted"))
+        bridge = self.bridge(**{s["tool"]: "knowledge_read" for s in STEPS})
+        by_controller = [bridge.run(request(s["tool"], s["arguments"], request_id=f"r{i}", task_id=f"t{i}")) for i, s in enumerate(STEPS)]
+        for step, a, b, c in zip(STEPS, direct, by_model, by_controller, strict=True):
+            self.assertEqual(a["status"], step["expect"]["status"])
+            self.assertEqual((a.get("data"), a.get("error")), (b.get("data"), b.get("error")))
+            self.assertEqual((a.get("data"), a.get("error")), (c["output"].get("data"), c["output"].get("error")))
+        self.assertEqual([c["status"] for c in by_controller], ["succeeded", "succeeded", "refused", "succeeded"])
+
+    def test_the_bridge_refuses_what_the_controller_contract_cannot_express(self) -> None:
+        self.assertEqual(self.bridge().run(request())["failure"]["code"], "capability_unsupported")
+        bridge = self.bridge(cf_list="knowledge_read")
+        cases = {
+            "contract_version_unsupported": {"tool_version": "cloudflare.v2"}, "capability_unsupported": {"capability": "patch_propose"},
+            "request_expired": {"expires_at": "2026-01-01T00:30:00Z"}, "paths_unsupported": {"read_paths": ["src/a.py"]},
+            "host_field_supplied": {"arguments": {"kind": "worker", "profile": "other"}, "task_id": "task-2"},
+        }
+        for code, change in cases.items():
+            result = bridge.run(request(**change))
+            self.assertEqual((result["status"], result["failure"]["code"]), ("refused", code))
+        self.assertEqual(bridge.run(request(fencing_token=5))["status"], "succeeded")
+        self.assertEqual(bridge.run(request(fencing_token=4))["failure"]["code"], "lease_superseded")
+
+    def test_budgets(self) -> None:
+        bridge = self.bridge(cf_list="knowledge_read")
+        small = request()
+        small["budget"] |= {"tool_calls": 1, "output_bytes": 50}
+        first = bridge.run(small)
+        self.assertEqual((first["truncated"], list(first["output"])), (True, ["auditId"]))
+        self.assertEqual(bridge.run(small)["failure"]["code"], "budget_exhausted")
+
+    def test_every_connector_code_has_a_mapping_and_unknown_effects_are_final(self) -> None:
+        codes = {"invalid", "denied", "unavailable", "rate_limited", "stale", "conflict", "partial", "timeout", "unknown_effect", "internal"}
+        self.assertEqual(set(STATUS), codes)
+        self.assertEqual(STATUS["unknown_effect"], ("failed", False))
+
+    @unittest.skipUnless(os.environ.get("GEFI_MODEL_SRC"), "GEFI_MODEL_SRC is not set")
+    def test_against_the_real_controller_contracts(self) -> None:
+        sys.path.insert(0, os.environ["GEFI_MODEL_SRC"])
+        from gefi_model.contracts.tools import ToolRequest, ToolResult
+
+        bridge = self.bridge(cf_list="knowledge_read", cf_inspect="knowledge_read", cf_metrics="knowledge_read")
+        window = {"from": "2025-12-31T00:00:00Z", "to": "2026-01-01T00:00:00Z"}
+        ref = self.client.call("cf_list", BINDING.fill({"kind": "worker", "page": {"limit": 1}}))["data"]["resources"][0]["ref"]
+        metrics = {"refs": [ref], "metric": "requests", "window": window, "bucketSeconds": 3600, "page": {"limit": 1}}
+        for body in (request(), request("cf_inspect", {"ref": "ref_unknown00", "view": "summary"}, task_id="t2"), request("cf_apply", {}), request("cf_metrics", metrics, task_id="t3")):
+            parsed = ToolRequest.model_validate_json(json.dumps(body))
+            result = ToolResult.model_validate_json(json.dumps(bridge.run(body)))
+            self.assertEqual(result.request_digest, parsed.digest())
+            self.assertEqual(result.integration.value, "mock")
+
+    def test_model_output_is_parsed_strictly(self) -> None:
+        names = frozenset({"cf_list"})
+        for text in ('Sure! {"name":"cf_list","arguments":{}}', '{"name":"cf_list","name":"cf_list","arguments":{}}', '{"name":"cf_list"}',
+                     '{"name":"cf_list","arguments":[]}', '{"name":"cf_list","arguments":{"x":NaN}}', "[" * 100_000):
+            with self.assertRaises(ConnectorError) as caught:
+                parse_call(text, names)
+            self.assertEqual(caught.exception.code, "call_malformed")
+        with self.assertRaises(ConnectorError) as caught:
+            parse_call('{"name":"cf_shell","arguments":{}}', names)
+        self.assertEqual(caught.exception.code, "tool_unknown")
+
+    def test_repair_is_bounded_and_never_used_for_changes(self) -> None:
+        good = json.dumps({"name": "cf_list", "arguments": {"kind": "worker", "page": {"limit": 5}}})
+        bad = json.dumps({"name": "cf_list", "arguments": {"kind": "servers", "page": {"limit": 5}}})
+        answers = iter([bad, "not json", good])
+        host = LocalModelHost(self.client, BINDING, lambda _: next(answers))
+        self.assertEqual(host.run("list workers")["status"], "ok")
+        self.assertEqual([t["code"] for t in host.transcript], ["invalid", "call_malformed", None])
+        for text, code in ((bad, "repairs_exhausted"), (json.dumps({"name": "cf_apply", "arguments": {}}), "change_not_repaired")):
+            asked: list[int] = []
+            with self.assertRaises(ConnectorError) as caught:
+                LocalModelHost(self.client, BINDING, lambda _, t=text: asked.append(1) or t).run("x")
+            self.assertEqual(caught.exception.code, code)
+            self.assertLessEqual(len(asked), 3)
+
+    def test_model_tools_hide_host_fields(self) -> None:
+        for tool in model_tools(self.client.tools()):
+            self.assertFalse({"profile", "env", "requestId"} & set(tool["function"]["parameters"]["properties"]))
+
+    def test_restricted_profile_sees_fewer_tools(self) -> None:
+        with McpClient([*SERVER, "--profile=restricted"], {}) as client:
+            self.assertEqual({t["name"] for t in client.tools()}, {"cf_capabilities", "cf_list", "cf_job"})
+
+    def test_the_server_refuses_to_start_beside_credentials(self) -> None:
+        with self.assertRaises(ConnectorError) as caught:
+            McpClient(SERVER, {"CLOUDFLARE_API_TOKEN": "synthetic"})
+        self.assertEqual(caught.exception.code, "server_closed")
+
+    def test_a_silent_server_times_out(self) -> None:
+        with self.assertRaises(ConnectorError) as caught:
+            McpClient([sys.executable, "-c", "import sys; sys.stdin.read()"], {}, timeout=0.3)
+        self.assertEqual(caught.exception.code, "client_timeout")
+
+
+if __name__ == "__main__":
+    unittest.main()

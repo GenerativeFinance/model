@@ -1,0 +1,107 @@
+{
+  "clients": {
+    "claude_code": {
+      "connect": "passed",
+      "kind": "real_client",
+      "reason": "Claude Code calls tools only through a model, and no model was used.",
+      "transcript": "not_run",
+      "version": "2.1.358"
+    },
+    "codex_cli": {
+      "kind": "real_client",
+      "note": "Called through the app server. No model chose these calls.",
+      "results": [
+        {
+          "code": null,
+          "data_sha256": "3224d7c349bb7b37d5bb02cfa5528c89570612a45b6646fffd80b4881d89f102",
+          "status": "ok"
+        },
+        {
+          "code": null,
+          "data_sha256": "46a9fc9ce449dc0d4194e61c2a49d4b3be09b497a7cc8ba682b89e9b638a630b",
+          "status": "ok"
+        },
+        {
+          "code": "denied",
+          "data_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+          "status": "error"
+        },
+        {
+          "code": null,
+          "data_sha256": "0cc2dc172041d75cb8a2c547056d757dd471557836b060cdc4f6d48ea0a13ec7",
+          "status": "ok"
+        }
+      ],
+      "tools": 18,
+      "transcript": "passed",
+      "version": "0.180.0"
+    },
+    "mlx_host": {
+      "kind": "simulation",
+      "reason": "No MLX runtime or model here. tests/F/clients_test.py runs the host with scripted model output.",
+      "transcript": "not_run"
+    },
+    "official_typescript_sdk": {
+      "kind": "real_client",
+      "note": "The SDK also checks every result against the tool's output schema.",
+      "results": [
+        {
+          "code": null,
+          "data_sha256": "3224d7c349bb7b37d5bb02cfa5528c89570612a45b6646fffd80b4881d89f102",
+          "status": "ok"
+        },
+        {
+          "code": null,
+          "data_sha256": "46a9fc9ce449dc0d4194e61c2a49d4b3be09b497a7cc8ba682b89e9b638a630b",
+          "status": "ok"
+        },
+        {
+          "code": "denied",
+          "data_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+          "status": "error"
+        },
+        {
+          "code": null,
+          "data_sha256": "0cc2dc172041d75cb8a2c547056d757dd471557836b060cdc4f6d48ea0a13ec7",
+          "status": "ok"
+        }
+      ],
+      "tools": 18,
+      "transcript": "passed",
+      "version": "1.32.3"
+    },
+    "python_bridge": {
+      "kind": "real_client",
+      "results": [
+        {
+          "code": null,
+          "data_sha256": "3224d7c349bb7b37d5bb02cfa5528c89570612a45b6646fffd80b4881d89f102",
+          "status": "ok"
+        },
+        {
+          "code": null,
+          "data_sha256": "46a9fc9ce449dc0d4194e61c2a49d4b3be09b497a7cc8ba682b89e9b638a630b",
+          "status": "ok"
+        },
+        {
+          "code": "denied",
+          "data_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+          "status": "error"
+        },
+        {
+          "code": null,
+          "data_sha256": "0cc2dc172041d75cb8a2c547056d757dd471557836b060cdc4f6d48ea0a13ec7",
+          "status": "ok"
+        }
+      ],
+      "tools": 18,
+      "transcript": "passed",
+      "version": "3.13.18"
+    }
+  },
+  "contract": "cf.client.compatibility.v1",
+  "identical_results": true,
+  "integration": "mock",
+  "platform": "Linux x86_64",
+  "server": "tests/F/harness/serve.ts (simulated provider)"
+}
