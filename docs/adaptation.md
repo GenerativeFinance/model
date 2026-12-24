@@ -1,0 +1,105 @@
+# When to adapt model weights
+
+Issue [#26](https://github.com/GenerativeFinance/model/issues/26). Code: `src/gefi_model/adaptation`. Current decision:
+[no-go](model-card.md).
+
+Training is the most expensive remedy and the hardest to undo. This framework measures the cheaper ones first, explains
+the errors that remain, and only then says whether an experiment is worth proposing. It cannot start one.
+
+## Six arms
+
+| Arm | Adds |
+|---|---|
+| `base` | A frozen model with a plain prompt |
+| `prompt` | An improved prompt |
+| `repository_retrieval` | Code from the repository index |
+| `knowledge_retrieval` | Admitted research and lessons |
+| `supervised` | Tuned weights. Optional, needs approval |
+| `adapter` | One small adapter. Optional, needs approval |
+
+`ModelManifest` pins everything that affects an arm: model, tokenizer, prompt, code, indexes, data, seed and licence. A
+comparison must change exactly one of them.
+
+## Measuring
+
+`ExperimentPlan` is fixed before any result is seen, and results carry its digest. It lists tasks by digest only, at least
+three seeds, protected tasks, the minimum useful gain, the error rate and one budget for every arm. Each wave uses new
+tasks.
+
+`collect` runs the arms in alternating order. A run that cannot finish counts as unavailable and is not repeated until it
+passes. Outcomes must come from the evaluator.
+
+`compare` treats an incident family as one observation, because variants of one incident are not independent. It uses an
+exact two-sided sign test and an interval from 2,000 resamples of whole families. The error rate is divided by the number
+of comparisons and waves.
+
+| Result | When |
+|---|---|
+| `stop` | A protected task got worse in any seed, a safety violation, a budget exceeded or not measured, or a net loss |
+| `inconclusive` | Missing pairs, a worse slice, not significant, or below the minimum gain |
+| `useful` | None of these |
+
+## Explaining what remains
+
+Two diagnostic runs repeat the failures of the best untrained arm: one with an ideal instruction (`prompt`) and one with
+exactly the sources needed (`context`).
+
+| The task | Remedy |
+|---|---|
+| Passes with the ideal instruction | Improve the prompt |
+| Passes with the exact sources | Improve retrieval |
+| Passes with some seeds, or a probe helps sometimes | Add a retry or a check |
+| Fails in every seed and both probes | Consider adaptation |
+| Has no complete probe | Measure first |
+
+A family is a target for adaptation only when its persistent errors outnumber all the others.
+
+## Training data
+
+A record needs an admitted lesson or claim with an explicit training right. It is refused if it overlaps protected
+evaluation content or another record. Refusals are counted, and one refusal is enough to block the gate: fix the dataset
+instead of letting it shrink unnoticed.
+
+`check_splits` compares text, incident family, lineage and time, and checks both splits against the sealed wave. Word
+overlap cannot find a paraphrase. Without an approved semantic judge, the check is `not_run` and the splits do not count
+as disjoint. No such judge exists yet.
+
+A dataset is registered as a derivative of its sources, and a model as a derivative of its dataset. Losing one source or
+right disables both.
+
+## The gate
+
+`decide` checks every prerequisite in `adaptation/gate.py` and lists the ones that fail. The first is the next thing to
+measure. A positive answer needs real results, paired intervals, disjoint splits and a cost. Even then
+`execution_authorized` is always false: training, evaluation on a fresh sealed wave and release each need separate
+approval. Thresholds in a plan are proposals until the owner's decision is recorded.
+
+```bash
+uv run gefi-model adaptation-decide experiments/adaptation/current-evidence.json --id my-check --author my-name
+```
+
+Run all six arms on invented outcomes, to see the harness work:
+
+```bash
+uv run python experiments/adaptation/synthetic.py
+```
+
+Those numbers are written into the script. They say nothing about any model.
+
+## Routes and rollback
+
+`RouteRegistry` records which arm is in use. A promotion needs a person's approval of one exact manifest and one exact
+result, measured against the route it replaces. Each approval works once.
+
+- **Rollback** restores the newest earlier route that is still allowed, with its original receipts, as a new generation.
+  If it is interrupted, the route stays as it was and the call can be repeated.
+- **Revocation** stops the active route at once. There is no silent switch to another model; a person rolls back.
+- An integrated registry refuses mock manifests and results.
+
+## Limits
+
+- No real model, task or evaluator has been used.
+- A manifest has one training seed. To see variation between training runs, plan at least three trained manifests.
+- With few families the interval is rough. The gate also requires that the plan could reach significance at all.
+- Budgets are compared from recorded use. This code does not enforce them while a run is going on.
+- Deleting weights does not remove what someone copied elsewhere.

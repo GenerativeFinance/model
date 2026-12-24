@@ -1,0 +1,298 @@
+{
+  "$defs": {
+    "Comparison": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Candidate",
+          "type": "string"
+        },
+        "control": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Control",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "control",
+        "candidate"
+      ],
+      "title": "Comparison",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "ResourceBudget": {
+      "additionalProperties": false,
+      "description": "Upper bounds. The maxima here are absolute; policy normally sets lower ceilings.",
+      "properties": {
+        "cost_microusd": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Cost Microusd",
+          "type": "integer"
+        },
+        "cpu_seconds": {
+          "maximum": 345600,
+          "minimum": 1,
+          "title": "Cpu Seconds",
+          "type": "integer"
+        },
+        "disk_mb": {
+          "maximum": 262144,
+          "minimum": 0,
+          "title": "Disk Mb",
+          "type": "integer"
+        },
+        "max_attempts": {
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "max_processes": {
+          "maximum": 4096,
+          "minimum": 1,
+          "title": "Max Processes",
+          "type": "integer"
+        },
+        "memory_mb": {
+          "maximum": 131072,
+          "minimum": 1,
+          "title": "Memory Mb",
+          "type": "integer"
+        },
+        "model_tokens": {
+          "maximum": 50000000,
+          "minimum": 0,
+          "title": "Model Tokens",
+          "type": "integer"
+        },
+        "output_bytes": {
+          "maximum": 1073741824,
+          "minimum": 0,
+          "title": "Output Bytes",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        },
+        "wall_seconds": {
+          "maximum": 86400,
+          "minimum": 1,
+          "title": "Wall Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "wall_seconds",
+        "cpu_seconds",
+        "memory_mb",
+        "disk_mb",
+        "max_processes",
+        "output_bytes",
+        "tool_calls",
+        "model_tokens",
+        "max_attempts",
+        "cost_microusd"
+      ],
+      "title": "ResourceBudget",
+      "type": "object"
+    },
+    "TaskRef": {
+      "additionalProperties": false,
+      "description": "A task by digest only. The text stays with the evaluation custodian.",
+      "properties": {
+        "family": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Family",
+          "type": "string"
+        },
+        "protected": {
+          "description": "A single loss on this task stops the candidate.",
+          "title": "Protected",
+          "type": "boolean"
+        },
+        "slice": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Slice",
+          "type": "string"
+        },
+        "task_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Task Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_digest",
+        "family",
+        "slice",
+        "protected"
+      ],
+      "title": "TaskRef",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:experiment-plan:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Fixed before any result is seen. Results refer to its digest.",
+  "properties": {
+    "alpha_bps": {
+      "description": "Error rate shared by all comparisons.",
+      "maximum": 1000,
+      "minimum": 1,
+      "title": "Alpha Bps",
+      "type": "integer"
+    },
+    "budget_per_run": {
+      "$ref": "#/$defs/ResourceBudget"
+    },
+    "comparisons": {
+      "items": {
+        "$ref": "#/$defs/Comparison"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "title": "Comparisons",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.experiment-plan.v1",
+      "default": "gefi.model.experiment-plan.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "evaluator": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Evaluator",
+      "type": "string"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "max_waves": {
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Max Waves",
+      "type": "integer"
+    },
+    "minimum_gain_bps": {
+      "description": "Smallest gain worth having.",
+      "maximum": 10000,
+      "minimum": 1,
+      "title": "Minimum Gain Bps",
+      "type": "integer"
+    },
+    "owner": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Owner",
+      "type": "string"
+    },
+    "plan_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "previous_task_digests": {
+      "default": [],
+      "description": "Every task used in an earlier wave.",
+      "items": {
+        "description": "SHA-256, lower-case hex.",
+        "pattern": "^[0-9a-f]{64}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 8192,
+      "title": "Previous Task Digests",
+      "type": "array"
+    },
+    "registered_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Registered At",
+      "type": "string"
+    },
+    "seeds": {
+      "items": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "maxItems": 32,
+      "minItems": 3,
+      "title": "Seeds",
+      "type": "array"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/$defs/TaskRef"
+      },
+      "maxItems": 512,
+      "minItems": 1,
+      "title": "Tasks",
+      "type": "array"
+    },
+    "threshold_approval": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The owner's decision on the thresholds. Null means that they are only proposed.",
+      "title": "Threshold Approval"
+    },
+    "wave": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Wave",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "contract",
+    "plan_id",
+    "owner",
+    "evaluator",
+    "comparisons",
+    "tasks",
+    "seeds",
+    "wave",
+    "max_waves",
+    "previous_task_digests",
+    "minimum_gain_bps",
+    "alpha_bps",
+    "budget_per_run",
+    "threshold_approval",
+    "integration",
+    "registered_at"
+  ],
+  "title": "ExperimentPlan",
+  "type": "object"
+}
