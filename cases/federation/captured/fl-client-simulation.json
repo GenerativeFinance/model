@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "fl-client-simulation",
+  "origin": "captured",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "fl-client.run",
+  "mode": "simulation",
+  "trusted": {
+    "round_id": null,
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": null
+  },
+  "request": "{\"participant_id\": \"synthetic-a\", \"simulation\": true}",
+  "status": 0,
+  "response": "{\n  \"participant_id\": \"synthetic-a\",\n  \"model_version_hash\": \"0000000000000000000000000000000000000000000000000000000000000000\",\n  \"update_commitment\": \"ced72ccdcb06da807cbbc545bb3210fae9a2fa823c3ccaa2165aeaef417da69e\",\n  \"dataset_snapshot_commitment\": \"565c88a9e824b73e8f8ae14033914e9d060f92a9fa70a3e94a466fcbaf5e6798\",\n  \"clipped\": true,\n  \"dp_applied\": false,\n  \"simulation\": true,\n  \"proof_verified\": false,\n  \"differential_privacy\": \"unavailable\",\n  \"synthetic_update_bytes\": 40\n}\n",
+  "log": "",
+  "claims": []
+}

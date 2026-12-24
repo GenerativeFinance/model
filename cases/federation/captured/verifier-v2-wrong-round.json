@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "verifier-v2-wrong-round",
+  "origin": "captured",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "zk-verifier.v2.numeric-statement",
+  "mode": "research",
+  "trusted": {
+    "round_id": "round-a",
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": "{\"requestId\": \"verifier-v2-wrong-round\", \"expected\": {\"admissionContextId\": \"verifier-v2-wrong-round\", \"application\": {\"tenantId\": \"tenant-a\", \"projectId\": \"project-a\", \"modelId\": \"model-a\", \"modelVersionId\": \"model-version-a\", \"roundId\": \"round-a\", \"rosterDigest\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"policyDigest\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\", \"parent\": {\"kind\": \"root\"}}, \"key\": {\"keyContextId\": \"fzknum_context_6b3b8845a9fdc6b274dd59d7bf808457\", \"provingParametersDigest\": \"7d00a66be912f27cfe06d9ff67255bfd6d3dd6b9592b91140cc33f9bf01519f4\", \"verifyingKeyDigest\": \"2ca43e20bda3b6a1faefda7c36423b2c6a6d1118d78117e252885723e31e2471\"}, \"upstreamRevision\": \"1a8192fb1552ae4e124ef305841e81f540079d43\", \"numericContractId\": \"fzknum-1.0.0\", \"numericContractDigest\": \"87d097bb7c7af37def94289290fb53e996fc63094144150bc4b1e7112a8b50c0\", \"statementDigest\": \"19b550e03538f6ebedcc033264a087a6f83cd57f93c72738fba05b50e86d1f54\", \"proofArtifact\": {\"sha256\": \"729e7d968e825a6ce0a80d3348eb61ed28aaeb43a90e5293b7d4b749a5e6105d\", \"byteLength\": 128}}, \"admissionExpiresAt\": \"2026-12-24T13:59:29Z\", \"activeKey\": {\"keyContextId\": \"fzknum_context_6b3b8845a9fdc6b274dd59d7bf808457\", \"provingParametersDigest\": \"7d00a66be912f27cfe06d9ff67255bfd6d3dd6b9592b91140cc33f9bf01519f4\", \"verifyingKeyDigest\": \"2ca43e20bda3b6a1faefda7c36423b2c6a6d1118d78117e252885723e31e2471\"}}"
+  },
+  "request": "{\"schemaVersion\": \"gefi.verifier.v2\", \"requestId\": \"verifier-v2-wrong-round\", \"backend\": \"fzkml_groth16\", \"relation\": \"fzknum-1.0.0\", \"deadlineAt\": \"2026-12-24T13:58:49Z\", \"expected\": {\"admissionContextId\": \"verifier-v2-wrong-round\", \"application\": {\"tenantId\": \"tenant-a\", \"projectId\": \"project-a\", \"modelId\": \"model-a\", \"modelVersionId\": \"model-version-a\", \"roundId\": \"round-b\", \"rosterDigest\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"policyDigest\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\", \"parent\": {\"kind\": \"root\"}}, \"key\": {\"keyContextId\": \"fzknum_context_6b3b8845a9fdc6b274dd59d7bf808457\", \"provingParametersDigest\": \"7d00a66be912f27cfe06d9ff67255bfd6d3dd6b9592b91140cc33f9bf01519f4\", \"verifyingKeyDigest\": \"2ca43e20bda3b6a1faefda7c36423b2c6a6d1118d78117e252885723e31e2471\"}, \"upstreamRevision\": \"1a8192fb1552ae4e124ef305841e81f540079d43\", \"numericContractId\": \"fzknum-1.0.0\", \"numericContractDigest\": \"87d097bb7c7af37def94289290fb53e996fc63094144150bc4b1e7112a8b50c0\", \"statementDigest\": \"19b550e03538f6ebedcc033264a087a6f83cd57f93c72738fba05b50e86d1f54\", \"proofArtifact\": {\"sha256\": \"729e7d968e825a6ce0a80d3348eb61ed28aaeb43a90e5293b7d4b749a5e6105d\", \"byteLength\": 128}}, \"statement\": {\"schemaVersion\": \"gefi.contracts.v1\", \"relation\": \"fzknum-1.0.0\", \"weight\": \"8\", \"clients\": [{\"x\": \"16\", \"y\": \"16\", \"count\": 1}, {\"x\": \"-8\", \"y\": \"-16\", \"count\": 2}, {\"x\": \"24\", \"y\": \"8\", \"count\": 1}], \"output\": \"9\"}, \"proof\": {\"bytes\": \"pNMqomP/oX7scz1hzbVTEo2bdX9Kg7ohZbZBdug7nKBSYkejjpsRafLtZ3/EnhZjHfNysV+u2PAYZed0+FFNAsfEssZ8077OqQ1hZQs+RiveG1Cy2aFpl7SmbUc21yEabnHcOewTZBswpG8xskK1M1+BtP1iQtg6NN7swm42SRY=\", \"encoding\": \"base64\"}}",
+  "status": 422,
+  "response": "{\"code\":\"context_mismatch\",\"requestId\":\"verifier-v2-wrong-round\",\"schemaVersion\":\"gefi.verifier.v2\",\"status\":\"failed\",\"verified\":false}",
+  "log": "",
+  "claims": []
+}
