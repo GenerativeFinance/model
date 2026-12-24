@@ -4,7 +4,7 @@
  "base": "3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89",
  "sessions": {
   "A": {
-   "sha": "a1c4a90aedb55a2fab70b28c0ff945f67ea37c89",
+   "sha": "390a8808a2795341b05838192d5ac0b50a4fe437",
    "review": "Session F, an agent, read the code and the test changes since the earlier pin fee030e before running it. Not an independent acceptance.",
    "files": 94,
    "outside_owned_paths": [],
@@ -38,22 +38,22 @@
    }
   },
   "C": {
-   "sha": "acbfc206c627d40f97f58c411729cfb31968d1b7",
-   "review": "Session F, an agent, read the scan, ports, adapters, types and the new handlers and tests, and searched the rest for input and output. Not an independent acceptance.",
-   "files": 56,
+   "sha": "98367768a65a25eaaf8f7333836b0e275285dba3",
+   "review": "Session F, an agent, read the scan, ports, adapters, types, handlers and every change since d9503d8, and searched the rest for input and output. Not an independent acceptance.",
+   "files": 62,
    "outside_owned_paths": [],
    "conflicts": [],
    "status": "combined",
    "tests": {
     "status": "passed",
-    "pass": 130,
+    "pass": 147,
     "fail": 0,
     "cancelled": 0,
     "skipped": 1
    }
   },
   "D": {
-   "sha": "19d26d438a8a874da2020c3bb25cb2ece4923021",
+   "sha": "dc2adbb5632a9031f15e35cb9f1d6a8cf9c5295b",
    "review": "Session F, an agent, read it before running it. Not an independent acceptance.",
    "files": 38,
    "outside_owned_paths": [],

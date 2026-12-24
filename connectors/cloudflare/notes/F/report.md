@@ -18,10 +18,10 @@ Nothing is qualified, merged or deployed, and no issue can be closed.**
 | Session | Branch | Commit | Pull request | Own tests in the joined tree |
 | --- | --- | --- | --- | --- |
 | Base | `main` | `3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89` | | |
-| A core | `cf/a-core` | `a1c4a90aedb55a2fab70b28c0ff945f67ea37c89` | [91](https://github.com/GenerativeFinance/model/pull/91), draft | 292 passed |
+| A core | `cf/a-core` | `390a8808a2795341b05838192d5ac0b50a4fe437` | [91](https://github.com/GenerativeFinance/model/pull/91), draft | 292 passed |
 | B security | `cf/b-policy` | `8d60734f81a4bb6c8f99f791a776da09023ee325` | [93](https://github.com/GenerativeFinance/model/pull/93), draft | 58 passed, **2 failed**, 1 skipped |
-| C discovery | `cf/c-discovery` | `acbfc206c627d40f97f58c411729cfb31968d1b7` | none | 130 passed, 1 skipped |
-| D operations | `cf/d-operations` | `19d26d438a8a874da2020c3bb25cb2ece4923021` | none | 87 passed |
+| C discovery | `cf/c-discovery` | `98367768a65a25eaaf8f7333836b0e275285dba3` | none | 147 passed, 1 skipped |
+| D operations | `cf/d-operations` | `dc2adbb5632a9031f15e35cb9f1d6a8cf9c5295b` | [94](https://github.com/GenerativeFinance/model/pull/94), draft | 87 passed |
 | E monitoring | `cf/e-monitoring` | `6fdcb78db7a9b1d2baa9a83c2a627dd130366443` | [92](https://github.com/GenerativeFinance/model/pull/92), draft | 114 passed |
 | F integration | `cf/f-integration` | the commit that holds this file | see the handoff | 37 passed, and 145 across sessions |
 
@@ -49,7 +49,7 @@ It exits with 1, because of the two failures in Session B.
 | #58, #59, #60, #61 | A | Built, PR 91 | Review; owner decisions on unconfirmed permissions; live transcript |
 | #62, #63, #64, #70 | B | Built, PR 93 | Change path, new contract of A, independent labels for posture cases |
 | #65, #66, #67, #68, #69 | C | Built, no PR | PR, review, `cf_worker_source` handler, live scan |
-| #71, #72, #73, #74 | D | Built, no PR | PR, review, handlers for six tools, approval of several resources, lab |
+| #71, #72, #73, #74 | D | Built, PR 94 | Review, handlers for six tools, approval of several resources, lab |
 | #75, #76, #77, #78, #84 | E | Built, PR 92 | Independent windows, real rates and alerts |
 | #79 | F | Built | Transcript with an official remote client. HTTP is specified only |
 | #80 | F | Built | Claude Code and a local model choosing calls themselves; an owner's mapping for the controller |
@@ -67,10 +67,10 @@ It exits with 1, because of the two failures in Session B.
 | 3 | A | `scope.find` in `transport/invoke.ts` searches all resources again for each item. A page of 100 from 10,000 Workers takes about 1,750 ms | Index `context.resources` by kind and native id once per call. Tried on a copy: about 50 ms, and all 292 tests of A pass |
 | 4 | A | `workers.versions.create` and `workers.settings.edit` send nested values as `metadata[main_module]` form fields. Cloudflare's documentation asks for one JSON part | Send one JSON part named `metadata` or `settings`. Whether the live API takes the other form is unknown |
 | 5 | A | A busy server answers `rate_limited`, whose text blames Cloudflare | Add a reason of its own |
-| 6 | D, A, B | A release needs one approval for several resources. A and B bind an approval to one resource | Decide: a plan digest that covers several resources, or several approvals |
+| 6 | Owner, then D and B | A release plan of D covers several Workers under one approval. A's contract allows it, but `cf_deploy` takes one bundle, and B's plan names one resource | An owner decides. Until then A asks for one Worker and one approval per `cf_deploy` |
 | 7 | D | No handlers for `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`, `cf_rollback`, `cf_job`. The kinds `queue_consumer`, `ruleset`, `worker_secret` and `zone_setting` have no name in A's contract | Implement `ToolHandlers` and `PlanPort`; agree on names with A |
 | 8 | B, C, D | Three different sets of names and state digests (`d1` and `d1_database`; `stateDigest`) | One rule for the digest. `beforeChange` depends on it |
-| 9 | C | No `cf_worker_source` handler. The template for `d1.schema` sends an id without SQL | Add both |
+| 9 | C | No `cf_worker_source` handler, and no pull request yet | Add the handler, open a draft |
 | 10 | E, A | Health can never be `healthy`, because the Worker query does not ask for the sample interval | A adds `avg { sampleInterval }` |
 
 ## Recommended order
@@ -79,7 +79,7 @@ It exits with 1, because of the two failures in Session B.
 2. Independent review and merge of PR 91 (A).
 3. PR 93 (B) after finding 1 is fixed. An independent security reviewer is needed.
 4. C and PR 92 (E), in any order. They only read.
-5. D, after its handlers exist.
+5. PR 94 (D), after its handlers exist.
 6. F last, with new pins.
 
 The PRs 27 to 33 and 86 to 90 do not block this. Their order is in [pull-requests.md](pull-requests.md).

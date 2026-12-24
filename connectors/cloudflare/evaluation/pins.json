@@ -1,10 +1,10 @@
 {
   "base": "3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89",
   "sessions": [
-    { "session": "A", "branch": "cf/a-core", "sha": "a1c4a90aedb55a2fab70b28c0ff945f67ea37c89", "reviewed_sha": "a1c4a90aedb55a2fab70b28c0ff945f67ea37c89", "review": "Session F, an agent, read the code and the test changes since the earlier pin fee030e before running it. Not an independent acceptance." },
+    { "session": "A", "branch": "cf/a-core", "sha": "390a8808a2795341b05838192d5ac0b50a4fe437", "reviewed_sha": "390a8808a2795341b05838192d5ac0b50a4fe437", "review": "Session F, an agent, read the code and the test changes since the earlier pin fee030e before running it. Not an independent acceptance." },
     { "session": "B", "branch": "cf/b-policy", "sha": "8d60734f81a4bb6c8f99f791a776da09023ee325", "reviewed_sha": "8d60734f81a4bb6c8f99f791a776da09023ee325", "review": "Session F, an agent, read it before running it. The earlier revision fce6e10 was run once before it had been read completely; it was read afterwards. Not an independent acceptance." },
-    { "session": "C", "branch": "cf/c-discovery", "sha": "acbfc206c627d40f97f58c411729cfb31968d1b7", "reviewed_sha": "acbfc206c627d40f97f58c411729cfb31968d1b7", "review": "Session F, an agent, read the scan, ports, adapters, types and the new handlers and tests, and searched the rest for input and output. Not an independent acceptance." },
-    { "session": "D", "branch": "cf/d-operations", "sha": "19d26d438a8a874da2020c3bb25cb2ece4923021", "reviewed_sha": "19d26d438a8a874da2020c3bb25cb2ece4923021", "review": "Session F, an agent, read it before running it. Not an independent acceptance." },
+    { "session": "C", "branch": "cf/c-discovery", "sha": "98367768a65a25eaaf8f7333836b0e275285dba3", "reviewed_sha": "98367768a65a25eaaf8f7333836b0e275285dba3", "review": "Session F, an agent, read the scan, ports, adapters, types, handlers and every change since d9503d8, and searched the rest for input and output. Not an independent acceptance." },
+    { "session": "D", "branch": "cf/d-operations", "sha": "dc2adbb5632a9031f15e35cb9f1d6a8cf9c5295b", "reviewed_sha": "dc2adbb5632a9031f15e35cb9f1d6a8cf9c5295b", "review": "Session F, an agent, read it before running it. Not an independent acceptance." },
     { "session": "E", "branch": "cf/e-monitoring", "sha": "6fdcb78db7a9b1d2baa9a83c2a627dd130366443", "reviewed_sha": "6fdcb78db7a9b1d2baa9a83c2a627dd130366443", "review": "Session F, an agent, read the connector handlers, the automation engine, autonomy, the issue draft and the health types, and searched every other file for input, output and processes before running it. Not an independent acceptance." }
   ]
 }
