@@ -1,7 +1,7 @@
 {
   "schema": "gefi.model.eval-evidence.v1",
   "code": {
-    "commit": "fc65335f29c246b058867c2f6181f2c59cd3d3c9",
+    "commit": "c57a568c5f2f538c6bf7e4cf59599105650e1bc4",
     "clean": true
   },
   "evaluator_source_digest": "c5717b0bf81de9708ffff9c01c5472bfa9094eb1e9bcc43f4e393f4945049adb",
@@ -17,9 +17,9 @@
     {
       "command": "uv run gefi-model eval plan",
       "exit_code": 0,
-      "output_sha256": "ecbb7c7369b71c7bc80a60a73351b9d4527a8ec6bfe2de0c09e63099cd58af74",
+      "output_sha256": "3765bf8b3d27a95fb71c7f061319e46b3fc532933ab687ed3854229bf412253d",
       "facts": {
-        "plan_digest": "cd4de0f11d103597339224a156864fae1318cd0eb7158dc615a079dc3006cdb2",
+        "plan_digest": "ede25d58dc460b56216fe06145eed7317c884c55388b0e3e307079d1f46f44dd",
         "status": "proposed",
         "slots": 48,
         "development": 24,
@@ -55,18 +55,18 @@
     },
     {
       "command": "uv run gefi-model eval cash compare",
-      "exit_code": 0,
-      "output_sha256": "b09fc99d76512f2fb6413953183d0959426cf18730d77ffe02c222ed117a31f4",
+      "exit_code": 1,
+      "output_sha256": "2504f6e1f918c156e152bf94c4be307f254f7bd8ef36a10ce90ac61c4f12dc92",
       "facts": {
         "schema": "gefi.model.corporate-comparison.v1",
         "reference": "gefi.model.corporate-reference.v1",
         "seed": 20261224,
         "files": 7,
-        "cases_digest": "dee5205765412b389d729d57cdf5c0212398bb9f67fa5cfce1dfc5e0a6f36960",
+        "cases_digest": "b7bf1b9619f2678ba904ee8aa76e2003f00aef885617bb20193729838c3b7c0b",
         "cases": 116,
         "sweep": 4,
-        "inconclusive": 1,
-        "state": "passed"
+        "inconclusive": 0,
+        "state": "failed"
       }
     },
     {
