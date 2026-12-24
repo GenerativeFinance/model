@@ -16,7 +16,9 @@ const root = process.env["GEFI_REPO"] ?? "";
 test("the product repository reconciles at its pinned commit", { skip: root === "" || !existsSync(root) ? "not_run: GEFI_REPO names no clone" : false }, () => {
   const files = repositoryAt(root);
   const { snapshot, findings } = gefiIntent(files, "2026-01-01T00:00:00Z");
-  assert.deepEqual([snapshot.plane, snapshot.integration, snapshot.gaps], ["intended", "repository", []]);
+  assert.deepEqual([snapshot.plane, snapshot.integration], ["intended", "repository"]);
+  // Eight service bindings name a Worker and, separately, an environment. Which Worker is meant stays open.
+  assert.deepEqual(snapshot.gaps.map((gap) => gap.code), Array.from({ length: 8 }, () => "ambiguous_name"));
   assert.ok(snapshot.nodes.every((node) => node.provenance.commit === PRODUCT_COMMIT && !["deployment", "version", "build"].includes(node.kind)));
   assert.equal(gefiIntent(files, "2026-01-01T00:00:00Z").snapshot.digest, snapshot.digest);
 

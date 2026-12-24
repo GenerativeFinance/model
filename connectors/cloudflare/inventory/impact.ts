@@ -56,24 +56,27 @@ const DEPENDENT_SOURCES: Partial<Record<ResourceKind, readonly ResourceKind[]>> 
   security_policy: ["security_policy"],
 };
 
+/** Kinds a chain of dependencies can pass through on its way to a Worker. */
+const LEADS_TO_WORKER: readonly ResourceKind[] = ["worker", "pages_project", "binding", "durable_object_namespace", "workflow", "container"];
+
 export function workersDependingOn(graph: ResourceGraph, ref: Ref): Answer {
   const subject = required(graph, ref);
-  const items = graph
-    .dependents(ref)
-    .visits.filter((visit) => visit.node.kind === "worker" || visit.node.kind === "pages_project")
+  const { visits } = graph.dependents(ref);
+  const items = visits
+    .filter((visit) => visit.node.kind === "worker" || visit.node.kind === "pages_project")
     .map((visit) => ({ resource: card(visit.node), rule: visit.depth <= 2 ? "binds_directly" : "depends_through_another_resource", path: visit.path.map((edge) => edge.kind) }));
-  return answer(graph, "Which Workers depend on this resource?", items, evidence(graph, subject));
+  return answer(graph, "Which Workers depend on this resource?", items, evidence(graph, subject, visits, { through: LEADS_TO_WORKER }));
 }
 
 export function routesReaching(graph: ResourceGraph, ref: Ref): Answer {
   const subject = required(graph, ref, ["deployment", "version", "worker", "pages_project"]);
   const entry = new Set<EdgeKind>(["routes_to", "hosts", "serves_via", "activates"]);
   // Only entry edges count. A Worker reached through another Worker's binding is a dependency, not a route.
-  const items = graph
-    .traverse(ref, { direction: "in", follow: (edge) => entry.has(edge.kind) && !isZeroShare(edge) })
-    .visits.filter((visit) => visit.node.kind === "route" || visit.node.kind === "domain")
+  const { visits } = graph.traverse(ref, { direction: "in", follow: (edge) => entry.has(edge.kind) && !isZeroShare(edge) });
+  const items = visits
+    .filter((visit) => visit.node.kind === "route" || visit.node.kind === "domain")
     .map((visit) => ({ resource: card(visit.node), rule: "entry_point", path: visit.path.map((edge) => edge.kind) }));
-  return answer(graph, "Which routes reach this resource?", items, evidence(graph, subject, ["route", "domain", "deployment", "worker"]));
+  return answer(graph, "Which routes reach this resource?", items, evidence(graph, subject, visits, { through: ["route", "domain", "deployment", "worker", "pages_project"], edges: entry }));
 }
 
 export function queuesMissingConsumers(graph: ResourceGraph): Answer {
@@ -100,19 +103,21 @@ export function queuesMissingConsumers(graph: ResourceGraph): Answer {
 
 export function dependentsOf(graph: ResourceGraph, ref: Ref): Answer {
   const subject = required(graph, ref);
-  const items = graph.dependents(ref).visits.map((visit) => ({
+  const { visits } = graph.dependents(ref);
+  const items = visits.map((visit) => ({
     resource: card(visit.node),
     rule: visit.depth === 1 ? "direct" : "transitive",
     path: visit.path.map((edge) => edge.kind),
   }));
-  return answer(graph, "Which resources depend on this resource?", items, evidence(graph, subject));
+  return answer(graph, "Which resources depend on this resource?", items, evidence(graph, subject, visits));
 }
 
 /** Configuration sources to edit when `ref` moves: its own, those of its dependents, and what they inherit from. */
 export function configurationsForMigration(graph: ResourceGraph, ref: Ref): Answer {
   const subject = required(graph, ref);
   const found = new Map<Ref, Finding>();
-  const affected = [{ node: subject, path: [] as readonly ResourceEdge[] }, ...graph.dependents(ref, { follow: (edge) => isDependency(edge) && edge.kind !== "configured_by" && edge.kind !== "inherits_from" }).visits];
+  const { visits } = graph.dependents(ref, { follow: (edge) => isDependency(edge) && edge.kind !== "configured_by" && edge.kind !== "inherits_from" });
+  const affected = [{ node: subject, path: [] as readonly ResourceEdge[] }, ...visits];
   const unowned: MissingEvidence[] = [];
   for (const { node, path } of affected) {
     const edges = graph.edges(node.ref, "out", "configured_by");
@@ -129,7 +134,7 @@ export function configurationsForMigration(graph: ResourceGraph, ref: Ref): Answ
       }
     }
   }
-  return answer(graph, "Which configurations must change before a migration?", [...found.values()], [...unowned, ...evidence(graph, subject)]);
+  return answer(graph, "Which configurations must change before a migration?", [...found.values()], [...unowned, ...evidence(graph, subject, visits)]);
 }
 
 export type ChangeAction = "update" | "replace" | "delete";
@@ -161,7 +166,7 @@ export function affectedBy(graph: ResourceGraph, change: { readonly ref: Ref; re
       });
     }
   }
-  return answer(graph, "Which resources are affected by this change?", [...items.values()], evidence(graph, subject));
+  return answer(graph, "Which resources are affected by this change?", [...items.values()], evidence(graph, subject, [...items.keys()].map((ref) => ({ node: graph.node(ref) as ResourceNode }))));
 }
 
 /** Everything the snapshot knows it does not know, for one resource or for all. */
@@ -212,21 +217,40 @@ function intendedComplete(graph: ResourceGraph): boolean {
   return graph.snapshot.cells.length > 0 && graph.snapshot.cells.every((cell) => cell.state === "complete");
 }
 
-/** Reasons why more dependents could exist than the graph shows. */
-function evidence(graph: ResourceGraph, subject: ResourceNode, kinds: readonly ResourceKind[] = DEPENDENT_SOURCES[subject.kind] ?? []): readonly MissingEvidence[] {
-  const found = [...coverage(graph, kinds, subject.account)];
-  // A binding whose target could not be resolved might point at the subject.
+/**
+ * Reasons why more dependents could exist than the graph shows. A dependent can be missing at any step of a chain, so
+ * every resource already reached counts, not only the subject.
+ */
+function evidence(
+  graph: ResourceGraph,
+  subject: ResourceNode,
+  reached: readonly { readonly node: ResourceNode }[],
+  options: { readonly through?: readonly ResourceKind[]; readonly edges?: ReadonlySet<EdgeKind> } = {},
+): readonly MissingEvidence[] {
+  const nodes = [subject, ...reached.map((visit) => visit.node)];
+  const refs = new Set(nodes.map((node) => node.ref));
+  const targets = new Set(nodes.map((node) => `${node.kind}|${node.account}`));
+  const allowed = (kind: ResourceKind): boolean => options.through?.includes(kind) ?? true;
+  const found: MissingEvidence[] = [];
+  for (const account of new Set(nodes.map((node) => node.account))) {
+    const kinds = new Set(nodes.filter((node) => node.account === account).flatMap((node) => DEPENDENT_SOURCES[node.kind] ?? []));
+    found.push(...coverage(graph, [...kinds].filter(allowed), account));
+  }
+  // A reference that could not be resolved might point at the subject or at one of its dependents.
   for (const item of graph.snapshot.unresolved) {
     const from = graph.node(item.from) as ResourceNode;
-    if (item.targetKind !== subject.kind || from.account !== subject.account || item.status === "missing") continue;
+    if (item.status === "missing" || refs.has(from.ref) || !targets.has(`${item.targetKind}|${from.account}`)) continue;
+    if (EDGE_RULES[item.edge].dependency !== "forward" || !allowed(from.kind) || options.edges?.has(item.edge) === false) continue;
     found.push({ kind: from.kind, account: from.account, zone: from.zone, reason: item.status, operation: null, subject: item.from });
   }
   // So might a record that names no target, or a kind whose callers no read can show.
   for (const gap of graph.snapshot.gaps) {
-    const relevant = gap.subject === null ? gap.operation === subject.provenance.operation : gap.subject !== subject.ref;
-    if (gap.code === "link_missing" && gap.kind === subject.kind && gap.account === subject.account && relevant) {
-      found.push({ kind: gap.kind, account: gap.account, zone: gap.zone, reason: gap.code, operation: gap.operation, subject: gap.subject });
-    }
+    if (gap.code !== "link_missing") continue;
+    const relevant =
+      gap.subject === null
+        ? nodes.some((node) => node.kind === gap.kind && node.account === gap.account && node.provenance.operation === gap.operation)
+        : targets.has(`${gap.kind}|${gap.account}`) && !refs.has(gap.subject) && allowed((graph.node(gap.subject) as ResourceNode).kind);
+    if (relevant) found.push({ kind: gap.kind, account: gap.account, zone: gap.zone, reason: gap.code, operation: gap.operation, subject: gap.subject });
   }
   return found;
 }

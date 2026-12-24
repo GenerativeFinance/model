@@ -47,6 +47,8 @@ export interface Reference {
     readonly value: string;
   };
   readonly provenance: Provenance;
+  /** The source names more than one possible target. Reported as `ambiguous`, never drawn as an edge. */
+  readonly uncertain?: boolean;
 }
 
 /** Tells a reference that found nothing whether the target is gone, hidden or simply not known. */
@@ -172,11 +174,11 @@ export class GraphBuilder {
     for (const reference of this.#references) {
       const { from, edge, target, provenance } = reference;
       const found = this.#lookup(target);
-      if (found.length === 1) {
+      if (found.length === 1 && reference.uncertain !== true) {
         this.addEdge(from, edge, found[0] as Ref, provenance, reference.attrs);
         continue;
       }
-      const status = found.length > 1 ? "ambiguous" : absence(target.kind, target.account, target.value);
+      const status = found.length > 1 || reference.uncertain === true ? "ambiguous" : absence(target.kind, target.account, target.value);
       unresolved.push({ from, edge, targetKind: target.kind, status });
       const source = this.#nodes.get(from);
       gaps.push({

@@ -113,6 +113,9 @@ test("the intended graph names its files and never claims an observation", () =>
   // `ghost` is declared by nobody, and the graph says so instead of inventing it.
   const ghost = find(snapshot, "binding", "GHOST").ref;
   assert.equal(snapshot.unresolved.find((item) => item.from === ghost)?.status, "missing");
+  // `auth` with a separate environment could mean two Workers, so no edge is drawn to either.
+  assert.ok(snapshot.unresolved.some((item) => item.edge === "targets" && item.targetKind === "worker" && item.status === "ambiguous"));
+  assert.ok(!edges.includes("binding:AUTH -targets-> worker:auth"));
   assert.equal(buildIntent(input).digest, snapshot.digest);
 });
 
@@ -130,6 +133,9 @@ test("engineering questions work on the intended plane", () => {
     ["api/wrangler.jsonc#default", "inherited_configuration"], ["api/wrangler.jsonc#prod", "declares_the_resource"], ["deploy.yml", "declares_a_dependent"],
   ]);
   assert.deepEqual(queuesMissingConsumers(graph).items.map((item) => [item.resource.label, item.rule]), [["jobs-dlq", "dead_letter_queue_without_consumer"]]);
+  // The ambiguous `auth` binding of staging might mean any Worker, and `auth-prod` is used by one already.
+  const auth = workersDependingOn(graph, find(snapshot, "d1_database", "db-auth").ref);
+  assert.deepEqual([auth.items.map((item) => item.resource.label), auth.status], [["api-prod", "auth-prod"], "partial"]);
   const damaged = new ResourceGraph(buildIntent({ ...input, unreadable: [{ path: "web/wrangler.jsonc", account: "product" }] }));
   assert.equal(workersDependingOn(damaged, database).status, "partial");
 });

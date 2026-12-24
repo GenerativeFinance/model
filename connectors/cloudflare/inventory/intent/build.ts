@@ -108,7 +108,9 @@ export function buildIntent(input: IntentInput): Snapshot {
       if (binding.target === undefined) continue;
       if (binding.type === "service") {
         // The other Worker is declared by its own file. Declaring it here would hide that nobody does.
-        builder.refer({ from: ref, edge: "targets", target: { kind: "worker", account, by: "id", value: binding.target.id }, provenance: proof(binding.at) });
+        // Wrangler asks for `<worker>-<environment>` as the name. A separate environment leaves open which Worker is meant.
+        const uncertain = typeof binding.attrs?.["service_environment"] === "string";
+        builder.refer({ from: ref, edge: "targets", target: { kind: "worker", account, by: "id", value: binding.target.id }, provenance: proof(binding.at), uncertain });
       } else if (binding.type === "durable_object_namespace") {
         const namespace = target(binding.target, binding.at);
         builder.addEdge(ref, "targets", namespace, proof(binding.at));
