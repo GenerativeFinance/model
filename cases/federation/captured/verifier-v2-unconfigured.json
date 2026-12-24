@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "verifier-v2-unconfigured",
+  "origin": "captured",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "zk-verifier.v2.numeric-statement",
+  "mode": "production",
+  "trusted": {
+    "round_id": null,
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": null
+  },
+  "request": "{\"schemaVersion\": \"gefi.verifier.v2\", \"requestId\": \"synthetic-request\", \"backend\": \"fzkml_groth16\", \"relation\": \"fzknum-1.0.0\", \"deadlineAt\": \"2026-12-01T00:01:00Z\", \"expected\": {\"admissionContextId\": \"synthetic-admission\", \"application\": {\"tenantId\": \"tenant-a\", \"projectId\": \"project-a\", \"modelId\": \"model-a\", \"modelVersionId\": \"model-version-a\", \"roundId\": \"round-a\", \"rosterDigest\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"policyDigest\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\", \"parent\": {\"kind\": \"root\"}}, \"key\": {\"keyContextId\": \"synthetic-active-context\", \"verifyingKeyDigest\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"provingParametersDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}, \"upstreamRevision\": \"1a8192fb1552ae4e124ef305841e81f540079d43\", \"numericContractId\": \"fzknum-1.0.0\", \"numericContractDigest\": \"87d097bb7c7af37def94289290fb53e996fc63094144150bc4b1e7112a8b50c0\", \"statementDigest\": \"19b550e03538f6ebedcc033264a087a6f83cd57f93c72738fba05b50e86d1f54\", \"proofArtifact\": {\"sha256\": \"38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca\", \"byteLength\": 128}}, \"statement\": {\"schemaVersion\": \"gefi.contracts.v1\", \"relation\": \"fzknum-1.0.0\", \"weight\": \"8\", \"clients\": [{\"x\": \"16\", \"y\": \"16\", \"count\": 1}, {\"x\": \"-8\", \"y\": \"-16\", \"count\": 2}, {\"x\": \"24\", \"y\": \"8\", \"count\": 1}], \"output\": \"9\"}, \"proof\": {\"encoding\": \"base64\", \"bytes\": \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"}}",
+  "status": 503,
+  "response": "{\"code\":\"backend_unavailable\",\"requestId\":\"synthetic-request\",\"schemaVersion\":\"gefi.verifier.v2\",\"status\":\"blocked\",\"verified\":false}",
+  "log": "",
+  "claims": []
+}

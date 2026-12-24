@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "secagg-mask",
+  "origin": "captured",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "secure-aggregation.mask",
+  "mode": "production",
+  "trusted": {
+    "round_id": null,
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": null
+  },
+  "request": "{\"seed_hex\": \"synthetic\"}",
+  "status": 410,
+  "response": "{\"ok\":false,\"error\":\"participant_local_masking_required\",\"aggregate_commitment\":null,\"cohort_size\":0}",
+  "log": "",
+  "claims": []
+}
