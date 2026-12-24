@@ -1,0 +1,366 @@
+{
+  "$defs": {
+    "ClaimEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "locator": {
+          "$ref": "#/$defs/SourceLocator"
+        },
+        "quote_sha256": {
+          "description": "Digest of the exact cited bytes. The text stays in the private store.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Quote Sha256",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Revision",
+          "type": "string"
+        },
+        "source_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "stance": {
+          "enum": [
+            "supports",
+            "refutes"
+          ],
+          "title": "Stance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "revision",
+        "locator",
+        "quote_sha256",
+        "stance"
+      ],
+      "title": "ClaimEvidence",
+      "type": "object"
+    },
+    "ClaimKind": {
+      "enum": [
+        "research_proposal",
+        "accepted_decision",
+        "implementation_fact",
+        "reproduced_result"
+      ],
+      "title": "ClaimKind",
+      "type": "string"
+    },
+    "Confidence": {
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "rationale": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "rationale"
+      ],
+      "title": "Confidence",
+      "type": "object"
+    },
+    "DecisionProof": {
+      "additionalProperties": false,
+      "properties": {
+        "authority": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Authority",
+          "type": "string"
+        },
+        "decided_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Decided At",
+          "type": "string"
+        },
+        "record_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Record Digest",
+          "type": "string"
+        },
+        "type": {
+          "const": "decision",
+          "default": "decision",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "authority",
+        "record_digest",
+        "decided_at"
+      ],
+      "title": "DecisionProof",
+      "type": "object"
+    },
+    "GitProof": {
+      "additionalProperties": false,
+      "properties": {
+        "blob_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Blob Sha",
+          "type": "string"
+        },
+        "commit_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Commit Sha",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+          "title": "Path",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        },
+        "type": {
+          "const": "git",
+          "default": "git",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "repo",
+        "commit_sha",
+        "path",
+        "blob_sha"
+      ],
+      "title": "GitProof",
+      "type": "object"
+    },
+    "ReproductionProof": {
+      "additionalProperties": false,
+      "properties": {
+        "executor": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Executor",
+          "type": "string"
+        },
+        "receipt_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Receipt Digest",
+          "type": "string"
+        },
+        "type": {
+          "const": "reproduction",
+          "default": "reproduction",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "executor",
+        "receipt_digest"
+      ],
+      "title": "ReproductionProof",
+      "type": "object"
+    },
+    "SourceLocator": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "heading",
+            "paragraph",
+            "page",
+            "range",
+            "lines",
+            "symbol",
+            "record"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "value"
+      ],
+      "title": "SourceLocator",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:claim:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One statement with exact evidence. Immutable: a correction is a new claim that supersedes this one.",
+  "properties": {
+    "author": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Author",
+      "type": "string"
+    },
+    "claim_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Claim Id",
+      "type": "string"
+    },
+    "confidence": {
+      "$ref": "#/$defs/Confidence"
+    },
+    "contract": {
+      "const": "gefi.model.claim.v1",
+      "default": "gefi.model.claim.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "derived_from": {
+      "default": [],
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Derived From",
+      "type": "array"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/ClaimEvidence"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "title": "Evidence",
+      "type": "array"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/ClaimKind"
+    },
+    "known_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Known At",
+      "type": "string"
+    },
+    "origin": {
+      "enum": [
+        "human",
+        "ai_generated",
+        "imported"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "project": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Project",
+      "type": "string"
+    },
+    "proof": {
+      "anyOf": [
+        {
+          "discriminator": {
+            "mapping": {
+              "decision": "#/$defs/DecisionProof",
+              "git": "#/$defs/GitProof",
+              "reproduction": "#/$defs/ReproductionProof"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/DecisionProof"
+            },
+            {
+              "$ref": "#/$defs/GitProof"
+            },
+            {
+              "$ref": "#/$defs/ReproductionProof"
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Proof"
+    },
+    "statement": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Statement",
+      "type": "string"
+    },
+    "supersedes": {
+      "default": [],
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Supersedes",
+      "type": "array"
+    },
+    "topic": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Topic",
+      "type": "string"
+    },
+    "valid_from": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Valid From",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "claim_id",
+    "statement",
+    "kind",
+    "origin",
+    "author",
+    "project",
+    "topic",
+    "known_at",
+    "valid_from",
+    "expires_at",
+    "confidence",
+    "evidence",
+    "derived_from",
+    "supersedes",
+    "proof"
+  ],
+  "title": "Claim",
+  "type": "object"
+}
