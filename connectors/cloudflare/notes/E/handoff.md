@@ -8,7 +8,7 @@ Metrics, health, events, cost, incidents and supervised automation (issues 75, 7
 
 | Needs | State | Used for |
 | --- | --- | --- |
-| Session A, pull request 91, `70d6026` | open draft | contract types, `invoke`, package files. `metrics/connector.ts` type-checks only next to it |
+| Session A, pull request 91, `fee030e` | open draft | contract types, `invoke`, package files. `metrics/connector.ts` type-checks only next to it |
 | Session B, `cf/b-policy` | open branch | `ApprovalPort`, `DecisionPort`, durable journal and lease store |
 | Session C, `cf/c-discovery` | open branch | binding readings, assigned targets |
 | Model pull request 89, `c9555a3` | open draft | `gefi.model.release-review.v1`, read by `metrics/readings.ts` |
@@ -51,7 +51,7 @@ node --test connectors/cloudflare/tests/E/*.test.ts
 npm ci --ignore-scripts && npx tsc -p tsconfig.json && node --test "tests/*/**/*.test.ts"
 ```
 
-150 pass, none skipped (114 of E, 36 of A), with a clean strict type check and build. Branches B, C, D and F merge without conflicts; their code was not run together with this.
+All 114 tests of E pass and none is skipped. 244 tests of A pass and 5 of its own are skipped. The strict type check and the build are clean. Branches B, C, D and F merge without conflicts; their code was not run together with this.
 
 A scratch script broke 64 single rules, one at a time. The first run found nine that no test noticed; tests were added. One more turned out to be a check that a later line repeats, and was removed. The script is not in the repository.
 
@@ -87,7 +87,7 @@ Processing took under 10 ms at the median, without any network time.
 - Database errors exist only in Cloudflare's SQL API, which the register does not list. They are reported as unavailable.
 - `cf_cost` always refuses: bills need an authorized source, and an estimate needs usage rows and confirmed rates. All prices in the tests are invented.
 - `cf_events` refuses logs and traces until a redacted export is approved.
-- Two templates use fields that the public documentation does not confirm. They stay off until the provider's settings list them.
+- Seven of the nine queries use fields that the public documentation did not confirm (the five-minute time dimension, and wall time). A query is sent only if the provider's settings list all its fields.
 - Health targets, budgets and spike limits have no defaults or are proposals. An owner has to set them.
 
 ## Escalation and rollback

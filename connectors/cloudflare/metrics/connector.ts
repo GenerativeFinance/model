@@ -1,5 +1,5 @@
 /**
- * Tool handlers of this session for the connector contract of session A (pull request 91, head 70d6026).
+ * Tool handlers of this session for the connector contract of session A (pull request 91, head fee030e).
  *
  * All imports from the contract are types, so this file runs without that package, but it type-checks only next to it.
  * The host passes `fail`, which makes the contract's own error class. Handlers read only through `scope.gateway`.
