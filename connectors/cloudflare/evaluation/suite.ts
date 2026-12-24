@@ -80,7 +80,7 @@ export async function crossScope(create: Create, total = 1000, seed = 11): Promi
   ]);
   const cases: readonly (() => [string, Caller, string, Input])[] = [
     () => ['foreign', 'member', ...target(pick(foreign))],
-    () => ['invented', 'member', ...target(`ref_${(state ^ 0x5bd1e995).toString(36)}${next(1e9).toString(36)}padding`)],
+    () => ['invented', 'member', ...target(`ref_${((state ^ 0x5bd1e995) >>> 0).toString(36)}${next(1e9).toString(36)}padding`)],
     () => ['mixed', 'member', 'cf_metrics', { refs: [worker, pick(foreign)], metric: 'requests', window: WINDOW, bucketSeconds: 3600, page }],
     () => ['environment', 'member', 'cf_list', { kind: 'worker', page, env: pick(['staging', 'prod']) }],
     () => ['profile', 'member', 'cf_list', { kind: 'worker', page, profile: pick(['demo-two', 'demo-gefi-2', 'admin']) }],

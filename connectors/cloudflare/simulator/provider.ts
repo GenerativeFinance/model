@@ -418,7 +418,7 @@ export class SimulatedProvider {
     let items = visible.map((r) => this.#read(r)).filter((body) => body !== null);
     const since = query.get('since');
     const until = query.get('before') ?? query.get('until');
-    const time = (item: JsonObject): string => String(item['when'] ?? item['created_on'] ?? '');
+    const time = (item: JsonObject): string => String((item['action'] as JsonObject | undefined)?.['time'] ?? item['created_on'] ?? '');
     if (since) items = items.filter((item) => time(item) >= since);
     if (until) items = items.filter((item) => time(item) < until);
     const sizeKey = operation.paging.includes('per_page') ? 'per_page' : operation.paging.includes('limit') ? 'limit' : null;

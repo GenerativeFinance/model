@@ -1,6 +1,9 @@
-"""Run the common transcript through real client programs against the offline demo server.
+"""Run the common transcript through real client programs against an offline server.
 
-    python3 clients/real_clients.py --node PATH [--claude PATH] [--codex PATH] [--sdk DIR] [--out FILE]
+    python3 clients/real_clients.py --node PATH [--core] [--claude PATH] [--codex PATH] [--sdk DIR] [--out FILE]
+
+`--core` uses `mcp/offline.ts`, which is Session A's connector and needs it in the same tree. Without it the server is
+the stand-in of the tests.
 
 No model is called and no account is used: each client gets an empty configuration folder. A client that is not given
 is recorded as `not_run`. What a client cannot do without a model is recorded as `not_run` too.
@@ -23,8 +26,10 @@ sys.path.insert(0, str(Path(__file__).parent))
 from cf_mcp import Binding, McpClient
 
 ROOT = Path(__file__).resolve().parent.parent
-TRANSCRIPT = json.loads((ROOT / "clients/transcript.json").read_text())
-HOST = {"requestId": "00000000-0000-4000-8000-000000000001", "profile": "demo-gefi", "env": "dev", "version": 1, "deadlineMs": 15000}
+CORE = "--core" in sys.argv[1:]
+SERVER = "mcp/offline.ts" if CORE else "tests/F/harness/serve.ts"
+TRANSCRIPT = json.loads((ROOT / f"clients/transcript{'-core' if CORE else ''}.json").read_text())
+HOST = {"requestId": "00000000-0000-4000-8000-000000000001", "profile": TRANSCRIPT["profile"], "env": "dev", "version": 1, "deadlineMs": 15000}
 Json = dict[str, Any]
 
 
@@ -44,7 +49,7 @@ def clean_env(home: str) -> dict[str, str]:
 
 
 def python_bridge(server: list[str]) -> Json:
-    binding = Binding("demo-gefi", "dev")
+    binding = Binding(TRANSCRIPT["profile"], "dev")
     with McpClient(server, {}) as client:
         results = [outcome(client.call(s["tool"], binding.fill(s["arguments"]))) for s in TRANSCRIPT["steps"]]
         tools = len(client.tools())
@@ -144,10 +149,11 @@ def sdk(directory: str, node: str, server: list[str]) -> Json:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--node", required=True)
+    parser.add_argument("--core", action="store_true")
     for name in ("claude", "codex", "sdk", "out"):
         parser.add_argument(f"--{name}")
     options = parser.parse_args()
-    server = ["env", "-i", "PATH=/usr/bin:/bin", str(Path(options.node).resolve()), "--no-warnings", str(ROOT / "tests/F/harness/serve.ts")]
+    server = ["env", "-i", "PATH=/usr/bin:/bin", str(Path(options.node).resolve()), "--no-warnings", str(ROOT / SERVER)]
     absent = {"kind": "real_client", "transcript": "not_run", "reason": "The program was not given."}
     clients: Json = {
         "python_bridge": python_bridge(server),
@@ -158,7 +164,7 @@ def main() -> int:
     }
     same = {json.dumps(c["results"], sort_keys=True) for c in clients.values() if "results" in c}
     report = {
-        "contract": "cf.client.compatibility.v1", "integration": "mock", "server": "tests/F/harness/serve.ts (simulated provider)",
+        "contract": "cf.client.compatibility.v1", "integration": "mock", "server": f"{SERVER} (simulated provider)",
         "platform": f"{platform.system()} {platform.machine()}", "identical_results": len(same) == 1, "clients": clients,
     }
     text = json.dumps(report, indent=2, sort_keys=True) + "\n"

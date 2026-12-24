@@ -311,7 +311,7 @@ export class ReferenceConnector implements Host {
           events = result.events.events.map((e: any) => ({ at: new Date(e.timestamp).toISOString(), type: clean(e.level, 40), version: clean(e.scriptVersion, 64), summary: clean(e.message) }));
         } else if (input['category'] === 'audit') {
           events = (await this.#all('signal.get.audit', { signal })).filter((e) => String(e['when']) >= window!.from && String(e['when']) < window!.to)
-            .map((e: any) => ({ at: e.when, type: clean(e.action.type, 40), summary: clean(`${e.actor.type} ${e.action.type} ${e.resource.type}`) }));
+            .map((e: any) => ({ at: e.action.time, type: clean(e.action.type, 40), summary: clean(`${e.actor.type} ${e.action.type} ${e.resource.type}`) }));
         } else if (input['category'] === 'deployment' && known.kind === 'worker') {
           events = (await this.#all('worker.get.deployments', { path: { script_name: known.id }, signal })).filter((e) => String(e['created_on']) >= window!.from && String(e['created_on']) < window!.to)
             .map((e: any) => ({ at: e.created_on, type: 'deployment', version: e.versions[0].version_id, summary: `${e.versions.length} version(s)` }));

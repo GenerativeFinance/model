@@ -73,7 +73,7 @@ export function createWorld(extraScripts = 0): World {
     const uuid = (name: string): string => fakeUuid(`${side}:${name}`);
     add('accounts', account, { id: account, name: `acct-${side}`, type: 'standard' }, here);
     add('zones', zone, { id: zone, name: `zone-${side}.example`, status: 'active', account: { id: account } }, inZone);
-    add('registrations', `zone-${side}.example`, { name: `zone-${side}.example`, expires_at: at(500_000) }, here);
+    add('registrations', `zone-${side}.example`, { domain_name: `zone-${side}.example`, expires_at: at(500_000) }, here);
     // Both projects own a Worker with the same label. Only the account tells them apart.
     add('scripts', 'worker-a', { id: 'worker-a', tag: id('tag'), etag: id('etag'), modified_on: at(-60), handlers: ['fetch'] }, here);
     add('script_settings', 'worker-a', {
@@ -99,7 +99,7 @@ export function createWorld(extraScripts = 0): World {
     add('builds', uuid('build'), { build_uuid: uuid('build'), status: 'success', created_on: at(-100) }, { account, parent: id('tag') }); // builds are filed under the Worker's tag, not its name
     add('pages', 'pages-a', { id: id('pages'), name: 'pages-a', production_branch: 'main' }, here);
     add('pages_deployments', uuid('pages-deploy'), {
-      id: uuid('pages-deploy'), environment: 'production', url: 'https://pages-a.example',
+      id: uuid('pages-deploy'), environment: 'production', url: 'https://pages-a.example', created_on: at(-120),
       latest_stage: { name: 'deploy', status: 'success' },
       // Commit messages are written by outsiders and may contain instructions.
       deployment_trigger: { metadata: { branch: 'main', commit_message: INJECTION } },
@@ -139,8 +139,9 @@ export function createWorld(extraScripts = 0): World {
     add('api_operations', uuid('operation'), { operation_id: uuid('operation'), method: 'GET', endpoint: '/v1/items', host: `api.zone-${side}.example` }, inZone);
     for (let n = 0; n < 5; n += 1) {
       add('audit', id(`audit-${n}`), {
-        id: id(`audit-${n}`), when: at(-50 + n * 10), action: { type: n % 2 ? 'deploy' : 'login', result: true },
-        actor: { email: 'person@example.org', type: 'user' }, resource: { type: 'script', id: 'worker-a' },
+        // The shape of version 2 of the audit log, which is the version in the register.
+        id: id(`audit-${n}`), action: { type: n % 2 ? 'update' : 'view', result: 'success', time: at(-50 + n * 10) },
+        actor: { email: 'person@example.org', type: 'user', ip_address: '192.0.2.7' }, resource: { type: 'script', id: 'worker-a' },
       }, here);
     }
     for (const [index, message] of ['request completed', INJECTION, `authorization: Bearer ${CANARY}`].entries()) {

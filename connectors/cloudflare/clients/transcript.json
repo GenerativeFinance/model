@@ -1,6 +1,7 @@
 {
   "contract": "cf.client.transcript.v1",
   "description": "The same four calls through every client: discovery, inventory, a denial and a job status.",
+  "profile": "demo-gefi",
   "steps": [
     {"tool": "cf_capabilities", "arguments": {"page": {"limit": 10}}, "expect": {"status": "ok", "code": null}},
     {"tool": "cf_list", "arguments": {"kind": "worker", "page": {"limit": 10}}, "expect": {"status": "ok", "code": null}},

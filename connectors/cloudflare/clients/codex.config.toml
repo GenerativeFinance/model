@@ -1,7 +1,7 @@
 # Copy into the project's .codex/config.toml. Run Codex from connectors/cloudflare.
 [mcp_servers.cloudflare-sim]
 command = "env"
-args = ["-i", "PATH=/usr/bin:/bin:/usr/local/bin", "node", "--no-warnings", "tests/F/harness/serve.ts"]
+args = ["-i", "PATH=/usr/bin:/bin:/usr/local/bin", "node", "--no-warnings", "mcp/offline.ts"]
 startup_timeout_sec = 20
 tool_timeout_sec = 35
 # Codex asks the person at the keyboard before every call.
