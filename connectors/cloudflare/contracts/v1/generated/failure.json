@@ -180,6 +180,8 @@
       "response_interrupted",
       "operation_quarantined",
       "rate_limited",
+      "state_not_read",
+      "plan_changed",
       "source_changed",
       "idempotency_conflict",
       "in_progress",

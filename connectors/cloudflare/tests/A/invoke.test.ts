@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createConnector, invoke } from "../../index.ts";
+import { createConnector, digest, invoke } from "../../index.ts";
 import type { Answer, FailureResult, Ports, Result } from "../../index.ts";
 import {
-  ACCOUNT_ID, common, demoContext, demoPorts, DemoPolicy, foreignContext, ManualClock, MemoryBudget, MemoryJournal, MockTransport, ok,
+  ACCOUNT_ID, common, DEMO_PLAN, demoContext, demoPorts, DemoPolicy, foreignContext, ManualClock, MemoryBudget, MemoryJournal, MockTransport, ok,
   WORKER_SETTINGS,
 } from "../../testing.ts";
 
@@ -37,7 +37,7 @@ test("bindings lead to queue-a", async () => {
 test("every refusal makes zero provider requests", async (t) => {
   const deploy = {
     tool: "cf_deploy",
-    input: { ...common(), planDigest: "1".repeat(64), bundleDigest: "2".repeat(64), approvalRef: "approval-1", idempotencyKey: "key-0123456789abcdef" },
+    input: { ...common(), planDigest: digest(DEMO_PLAN), bundleDigest: "2".repeat(64), approvalRef: "approval-1", idempotencyKey: "key-0123456789abcdef" },
   };
   const changer = demoContext({ capabilities: ["R", "D", "H"] });
   const handler = { cf_deploy: async () => assert.fail("the handler must not run") };

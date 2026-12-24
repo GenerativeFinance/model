@@ -3,9 +3,9 @@
  * parts says `integration: "mock"`.
  */
 import { randomUUID } from "node:crypto";
-import { approvalSubjectDigest, createHostContext } from "./contracts/v1/index.ts";
+import { approvalSubjectDigest, createHostContext, digest } from "./contracts/v1/index.ts";
 import type {
-  Allowed, AuditRecord, BudgetPort, Clock, CredentialPort, HostContext, HostContextInput, Json, JournalPort, PolicyPort, Ports,
+  Allowed, AuditRecord, BudgetPort, Clock, CredentialPort, HostContext, HostContextInput, Json, JournalPort, PendingChange, PlanPort, PolicyPort, Ports,
   Privilege, ProviderRequest, ProviderResponse, RedactorPort, ReplayPort, ReplayState, ResourceBinding, TransportPort,
 } from "./contracts/v1/index.ts";
 import { OPERATIONS } from "./registry/registry.ts";
@@ -117,6 +117,13 @@ export class DemoPolicy implements PolicyPort {
     };
   };
   isCurrent = async () => !this.revoked;
+  /** State digests that match the plan. Null accepts any. */
+  expected: ReadonlySet<string> | null = null;
+  readonly changes: PendingChange[] = [];
+  beforeChange = async (_: HostContext, __: Allowed, change: PendingChange) => {
+    this.changes.push(change);
+    return this.expected === null || this.expected.has(change.observedDigest);
+  };
 }
 
 export class MemoryBudget implements BudgetPort {
@@ -149,6 +156,13 @@ export class MemoryReplay implements ReplayPort {
     if (outcome.state === "released") this.entries.delete(key);
     else this.entries.set(key, { ...entry, state: outcome.state, response: outcome.state === "done" ? outcome.response : null });
   };
+}
+
+export const DEMO_PLAN: Json = { contract: "demo.plan", target: "ref-a", action: "deploy" };
+/** Keeps plans by digest, as session D's store would. */
+export class MemoryPlans implements PlanPort {
+  readonly plans = new Map<string, Json>([[digest(DEMO_PLAN), DEMO_PLAN]]);
+  get = async (_: HostContext, planDigest: string) => this.plans.get(planDigest) ?? null;
 }
 
 export const passRedactor: RedactorPort = { redact: async (data) => data };
@@ -185,7 +199,7 @@ export const WORKER_SETTINGS: Json = {
 };
 export function demoPorts(transport: TransportPort, over: Partial<Ports> = {}) {
   return {
-    policy: new DemoPolicy(), journal: new MemoryJournal(), redactor: passRedactor, budget: new MemoryBudget(), replay: new MemoryReplay(),
+    policy: new DemoPolicy(), journal: new MemoryJournal(), redactor: passRedactor, budget: new MemoryBudget(), replay: new MemoryReplay(), plans: new MemoryPlans(),
     credentials: demoCredentials, transport, ...over,
   } satisfies Ports;
 }

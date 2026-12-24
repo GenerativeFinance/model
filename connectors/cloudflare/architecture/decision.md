@@ -121,6 +121,8 @@ Real latency, entitlements and the managed MCP transcript are `not_run`. They ne
 
 - Page state is in `coverage.nextCursor` for every tool, not inside each tool's data as issue #59 sketches it.
 - `security` metrics are treated as sensitive, although #59 lists all metrics as `R`.
+- A change needs its stored plan (`PlanPort`), a read of the present state in the same call, and `PolicyPort.beforeChange`
+  directly before sending. A policy without that method cannot allow changes.
 - `cf_apply` refuses to deploy. Releases have their own tool and approval.
 - Stopping a job has no approval handle in its request, so policy must name the approval itself.
 - `dbErrors` and queue history have no documented dataset and are refused.

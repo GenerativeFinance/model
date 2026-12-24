@@ -49,6 +49,8 @@ export const REASONS = {
   response_interrupted: ["unavailable", "Cloudflare's answer was cut off."],
   operation_quarantined: ["unavailable", "The operation changed upstream and awaits review."],
   rate_limited: ["rate_limited", "Cloudflare's rate limit is reached."],
+  state_not_read: ["conflict", "The present state was not read before the change."],
+  plan_changed: ["stale", "The plan is unknown or differs from its digest."],
   source_changed: ["stale", "The resource changed since the given revision."],
   idempotency_conflict: ["conflict", "This idempotency key was used for another request."],
   in_progress: ["conflict", "The same change is already running."],

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createConnector } from "../../index.ts";
+import { createConnector, digest as digestOf } from "../../index.ts";
 import type { Answer, HandlerScope, Json, ResourceBinding, Result, ToolHandlers } from "../../index.ts";
 import {
-  ACCOUNT_ID, common, demoContext, demoPorts, DemoPolicy, foreignContext, FOREIGN_ACCOUNT_ID, ManualClock, MemoryJournal, MockTransport, ok, RESOURCES,
+  ACCOUNT_ID, common, DEMO_PLAN, demoContext, demoPorts, DemoPolicy, foreignContext, FOREIGN_ACCOUNT_ID, ManualClock, MemoryJournal, MockTransport, ok, RESOURCES,
 } from "../../testing.ts";
 
 const connector = createConnector({ clock: new ManualClock() });
@@ -28,8 +28,8 @@ test("trace: a Pages inventory read passes every layer once", async () => {
 test("trace: a release without an approval stops at policy", async () => {
   const transport = new MockTransport([]);
   const ports = demoPorts(transport, { handlers: { cf_deploy: () => assert.fail("reached") } });
-  const digest = "1".repeat(64);
-  const input = { ...common(), planDigest: digest, bundleDigest: digest, approvalRef: "approval-1", idempotencyKey: "key-0123456789abcdef" };
+  const planDigest = digestOf(DEMO_PLAN);
+  const input = { ...common(), planDigest, bundleDigest: planDigest, approvalRef: "approval-1", idempotencyKey: "key-0123456789abcdef" };
   assert.equal(reason(await connector.invoke(demoContext({ capabilities: ["D"] }), { tool: "cf_deploy", input }, ports)), "approval_required");
   assert.equal(transport.requests.length, 0);
   assert.deepEqual((ports.journal as MemoryJournal).records.map((r) => [r.phase, r.decision, r.reason]), [["outcome", "deny", "approval_required"]]);
@@ -90,7 +90,7 @@ test("a peer's handler cannot leave its call", async (t) => {
     ["own resource object", ({ gateway }) => gateway.read("workers.settings.get", { target }), "resource_not_assigned"],
     ["identity in the path", ({ gateway, targets }) => gateway.read("workers.settings.get", { target: targets[0]!, path: { script_name: "worker-b" } }), "request_malformed"],
     ["resource of another kind", ({ gateway, resolve }) => gateway.read("workers.settings.get", { target: resolve("queue-a")! }), "request_malformed"],
-    ["change through a read tool", ({ gateway, targets }) => gateway.mutate("workers.settings.edit", { target: targets[0]!, body: {} }), "unsupported_operation"],
+    ["change through a read tool", ({ gateway, targets }) => gateway.mutate("workers.settings.edit", { target: targets[0]!, observedDigest: "0".repeat(64), body: {} }), "unsupported_operation"],
     ["data of the wrong shape", async () => ({ data: { anything: 1 } }), "output_invalid"],
     ["exception with a secret", async () => { throw new Error("Bearer abcdefghijklmnopqrstuvwxyz"); }, "internal"],
   ];
@@ -108,4 +108,24 @@ test("a peer's handler cannot leave its call", async (t) => {
     await assert.rejects(kept!.gateway.read("workers.settings.get", { target: kept!.targets[0]! }));
     assert.equal(transport.requests.length, 0);
   });
+});
+
+test("text that hides or reorders characters is shown safely and cannot block a read", async () => {
+  const name = "a\u202eb\u200bc\u0007d";
+  const transport = new MockTransport([ok({ bindings: [{ type: "plain_text", name }, { type: "plain_text", name: "GOOD" }] })]);
+  const result = (await connector.invoke(demoContext(), { tool: "cf_inspect", input: { ...common(), ref: "ref-a", view: "bindings" } }, demoPorts(transport))) as Answer<"cf_inspect">;
+  assert.equal(result.status, "ok");
+  assert.deepEqual(result.data?.items.map((item) => item.label), ["a\ufffdb\ufffdc\ufffdd", "GOOD"]);
+});
+
+test("kinds without their own endpoint get a summary from their list", async () => {
+  const request = { tool: "cf_inspect", input: { ...common(), ref: "bucket-a", view: "summary" } };
+  const run = (buckets: Json, cursor = "") => {
+    const transport = new MockTransport((_, index) => ok({ buckets }, { cursor: cursor && `${cursor}${index}` }));
+    return connector.invoke(demoContext(), request, demoPorts(transport));
+  };
+  const found = (await run([{ name: "other" }, { name: "bucket-a", location: "WEUR" }])) as Answer<"cf_inspect">;
+  assert.deepEqual(found.data?.fields, [{ name: "location", value: "WEUR" }]);
+  assert.equal(reason(await run([{ name: "other" }])), "provider_not_found");
+  assert.equal(reason(await run([{ name: "other" }], "more")), "coverage_incomplete", "an unfinished list proves nothing");
 });

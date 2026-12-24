@@ -58,15 +58,19 @@ export const INSPECT: Readonly<Partial<Record<Kind, Partial<Record<View, Tuple>>
     builds: reads("workers.builds.list"),
     deployments: reads("workers.deployments.list", "workers.deployments.get"),
   },
-  pages_project: { deployments: reads("pages.deployments.list", "pages.deployments.get") },
+  pages_project: { summary: LIST.pages_project, deployments: reads("pages.deployments.list", "pages.deployments.get") },
   d1_database: {
     summary: reads("d1.databases.get"),
     schema: sensitive("d1.query.read"),
     migrations: sensitive("d1.query.read"),
   },
-  r2_bucket: { summary: reads("r2.buckets.get"), objects: sensitive("r2.objects.list") },
-  kv_namespace: { keys: sensitive("kv.keys.list") },
+  r2_bucket: { summary: LIST.r2_bucket, objects: sensitive("r2.objects.list") },
+  kv_namespace: { summary: LIST.kv_namespace, keys: sensitive("kv.keys.list") },
   queue: { summary: reads("queues.get"), config: reads("queues.get", "queues.consumers.list") },
+  // No endpoint returns one of these alone, or its permission is unconfirmed. The summary comes from the list.
+  worker_route: { summary: LIST.worker_route },
+  access_app: { summary: LIST.access_app },
+  access_policy: { summary: LIST.access_policy },
   dns_record: { summary: reads("dns.records.get") },
   zone_ruleset: { summary: reads("zones.rulesets.get"), policies: reads("zones.rulesets.get") },
   account_ruleset: { summary: reads("accounts.rulesets.get"), policies: reads("accounts.rulesets.get") },
@@ -96,6 +100,13 @@ const HEALTH: Readonly<Partial<Record<Kind, Tuple>>> = {
   d1_database: reads("graphql.d1.analytics"),
 };
 
+/** Reads that show the state before and after a change. All of them are R; sensitive reads never join a change. */
+export const STATE_READS = [
+  "workers.settings.get", "workers.versions.list", "workers.deployments.list", "workers.routes.list", "workers.domains.list",
+  "d1.databases.get", "d1.databases.list", "r2.buckets.list", "kv.namespaces.list", "queues.get", "queues.list", "queues.consumers.list",
+  "dns.records.get", "dns.records.list", "zones.settings.get", "zones.rulesets.get", "accounts.rulesets.get", "access.apps.list", "access.policies.list",
+] as const;
+
 /** `cf_apply` never deploys or rolls back: `workers.versions.create` and `workers.deployments.create` are left out. */
 export const APPLY_OPERATIONS = [
   "workers.settings.edit", "workers.secrets.put", "workers.routes.create", "workers.routes.update", "workers.domains.put",
@@ -106,6 +117,8 @@ export const APPLY_OPERATIONS = [
   "dns.records.delete", "workers.routes.delete", "workers.scripts.delete", "d1.databases.delete", "r2.buckets.delete",
   "kv.namespaces.delete", "queues.delete",
 ] as const;
+
+const RELEASE_READS = ["workers.settings.get", "workers.versions.list", "workers.deployments.list", "workers.deployments.get"] as const;
 
 /** Refs named by a call, in the order in which they appear. */
 export function refsOf(call: ToolCall): readonly string[] {
@@ -162,11 +175,11 @@ export function tupleOf(call: ToolCall, kinds: readonly Kind[]): Tuple | null {
     case "cf_validate":
       return local("P");
     case "cf_apply":
-      return { privilege: "D", operations: APPLY_OPERATIONS };
+      return { privilege: "D", operations: [...APPLY_OPERATIONS, ...STATE_READS] };
     case "cf_deploy":
-      return { privilege: "D", operations: ["workers.versions.create", "workers.deployments.create"] };
+      return { privilege: "D", operations: ["workers.versions.create", "workers.deployments.create", ...RELEASE_READS] };
     case "cf_rollback":
-      return { privilege: "H", operations: ["workers.deployments.create"] };
+      return { privilege: "H", operations: ["workers.deployments.create", ...RELEASE_READS] };
     case "cf_job":
       return call.input.action === "stop" ? local("H") : reads("workers.deployments.get", "pages.deployments.get");
     case "cf_incident":

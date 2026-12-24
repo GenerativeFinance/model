@@ -15,25 +15,48 @@ not copy or fork a contract.
 
 `testing.ts` has the common fixture and in-memory versions of every port.
 
+## How a change works
+
+Answer to session B's first request. This breaks callers of `gateway.mutate`.
+
+1. A `PlanPort` returns the stored plan. `invoke` checks it against `planDigest` and gives it to the policy (`request.plan`)
+   and to the handler (`scope.plan`).
+2. The handler reads the present state in the same call and passes its digest: `mutate(id, { target, body, observedDigest })`.
+   Without a read since the last change the answer is `state_not_read`.
+3. Directly before sending, `PolicyPort.beforeChange(context, decision, { operationId, target, observedDigest, bodyDigest })`
+   compares that digest with the plan. Anything but `true` refuses with `source_changed`. A policy without the method cannot
+   allow changes.
+
+The connector cannot know that the digest describes the state that was read. Sessions B and D have to use the same digest
+rule (`stateDigest` in `plans/plan.ts`).
+
 ## Peer branches, merged in a throwaway worktree
 
-At `cf/b-policy` `19b213c`, `cf/c-discovery` `5478f53`, `cf/d-operations` `06e1179`, `cf/f-integration` `62c806d`: no
-file conflicts, the merged tree type-checks and builds, and every session's own tests pass. The branches were written
-before these contracts existed, so they run side by side. They are **not yet connected through `invoke`**.
+At `cf/b-policy` `8d60734`, `cf/c-discovery` `acbfc20`, `cf/d-operations` `06e1179`, `cf/e-monitoring` `6fdcb78`,
+`cf/f-integration` `5a411fd`: no file conflicts. Own tests of A, C, D and E pass. The type check has 4 errors and 45 test
+lines fail in B and F, because these two still use the contracts of `fee030e`.
 
 | Session | What still has to happen |
 | --- | --- |
-| B | `policy/gate.ts` has its own `invoke`, request and context. Its ledger can back `PolicyPort`, `BudgetPort`, `ReplayPort` and `JournalPort` |
-| C | `inventory/ports.ts` marks its ports as provisional. Its reader can take `scope.gateway.list` with `limit: 100` |
-| D | `release/engine.ts` uses its own provider and approval types. Handlers for `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`, `cf_rollback`, `cf_job` are missing |
-| E | No branch seen yet |
-| F | The simulator should accept `account.id` on `GET /zones` (documented in the pinned schema). The MCP server uses a test stand-in instead of `createConnector` |
+| B | Implement `beforeChange`. `tests/B/connector.test.ts`: add `plan`, and expect cleaned text instead of `output_invalid` |
+| C | Its reader can take `scope.gateway.list` with `limit: 100` |
+| D | Provide `PlanPort`. Handlers for `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`, `cf_rollback`, `cf_job` |
+| E | Nothing found. Its tests pass in the merged tree |
+| F | `tests/F/integration/a-core.test.ts`: read first, then pass `observedDigest`, and supply a `PlanPort`. Accept `account.id` on `GET /zones` (documented in the pinned schema) |
+
+Answers to session B's other points:
+
+- `zones.list` needs `Zone Zone Read`. That is the name in issue 60 (row `GET /zones`) and in the pinned schema. `Zone Read`
+  is the name for `GET /zones/{zone_id}`.
+- Worker routes, R2 buckets, KV namespaces, Access applications and Access policies now have a `summary`, taken from the list
+  operation and its permission.
+- Characters that hide or reorder text become U+FFFD before the redactor sees them.
 
 `tests/A/peers.test.ts` compares the registers of C and F with ours (no difference) and runs `invoke` against F's
 simulator. It is skipped, not passed, where that code is absent.
 
 ## Next
 
-1. Repeat the merge when a peer branch changes, and connect `invoke` to B's ledger once it implements the ports.
+1. Repeat the merge when a peer branch changes, and run one approved change through B's ledger, D's handler and F's simulator.
 2. Run `npm run registry:drift -- <clone>` against a newer `cloudflare/api-schemas`.
 3. Human decisions: the open questions in `architecture/gefi-mapping.md`, and the review of `workers.telemetry.query`.

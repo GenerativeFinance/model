@@ -143,12 +143,12 @@ test("operations that are off, quarantined or outside the call are refused witho
   const reach = (operation: string) => ({
     handlers: { cf_inspect: async (_: unknown, { gateway, targets }: HandlerScope) => { await gateway.read(operation, { target: targets[0]! }); return assert.fail(); } },
   });
-  const bucket = summary({ ref: "bucket-a" });
+  const containers = { tool: "cf_list", input: { ...common(), kind: "container", page: { limit: 1 } } };
   const everything = new DemoPolicy({ operations: [...OPERATIONS.keys()] });
   const cases: readonly [string, unknown, Partial<Ports>, object, string][] = [
-    ["no confirmed permission", bucket, { ...reach("r2.buckets.get"), policy: everything }, {}, "operation_disabled"],
-    ["enabling cannot help it", bucket, { ...reach("r2.buckets.get"), policy: everything }, { enabledOperations: ["r2.buckets.get"] }, "operation_disabled"],
-    ["left out by policy", bucket, reach("r2.buckets.get"), {}, "policy_denied"],
+    ["no confirmed permission", containers, { policy: everything }, {}, "operation_disabled"],
+    ["enabling cannot help it", containers, { policy: everything }, { enabledOperations: ["containers.applications.list"] }, "operation_disabled"],
+    ["left out by policy", containers, {}, {}, "policy_denied"],
     ["quarantined", summary(), {}, { quarantined: new Set(["workers.settings.get"]) }, "operation_quarantined"],
     ["from another tool", summary(), reach("workers.scripts.delete"), {}, "unsupported_operation"],
     ["unknown", summary(), reach("workers.scripts.publish"), {}, "unsupported_operation"],

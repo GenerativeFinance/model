@@ -86,6 +86,12 @@ const SUMMARY: Readonly<Partial<Record<Kind, Readonly<Record<string, string>>>>>
   zone: { status: "status", type: "type", paused: "paused" },
   d1_database: { createdAt: "created_at", fileSize: "file_size", tables: "num_tables", version: "version" },
   queue: { createdAt: "created_on", producers: "producers_total_count", consumers: "consumers_total_count" },
+  pages_project: { createdAt: "created_on", productionBranch: "production_branch" },
+  r2_bucket: { createdAt: "creation_date", location: "location", storageClass: "storage_class" },
+  kv_namespace: { supportsUrlEncoding: "supports_url_encoding" },
+  worker_route: { pattern: "pattern" },
+  access_app: { type: "type", sessionDuration: "session_duration" },
+  access_policy: { decision: "decision" },
   dns_record: { type: "type", proxied: "proxied", ttl: "ttl" },
 };
 const RELATION: Readonly<Record<string, readonly [Kind, string, string]>> = {
@@ -102,7 +108,9 @@ const inspect: ToolHandler<"cf_inspect"> = async (input, scope) => {
   const bindings = target?.kind === "worker" && input.view === "bindings";
   if (!target || !names || !(input.view === "summary" || bindings)) throw new ConnectorError("dependency_missing");
   const [operationId] = INSPECT[target.kind]?.[input.view]?.operations ?? [];
-  const { value, revision, gaps } = await scope.gateway.read(operationId!, { target });
+  const { value, revision, gaps } = await (operationId === LIST[target.kind].operations[0]
+    ? findInList(scope, operationId!, target)
+    : scope.gateway.read(operationId!, { target }));
   const settings = record(value);
   const resource = { ...publicResource(target), revision: target.revision };
   if (!bindings) {
@@ -128,6 +136,15 @@ const inspect: ToolHandler<"cf_inspect"> = async (input, scope) => {
   if (items.length > 100) throw new ConnectorError("response_too_large");
   return { data: { resource, view: input.view, fields: [], items, edges }, revision, coverage: coverageOf([...missing]) };
 };
+/** One item out of a list, for kinds without an endpoint of their own. */
+async function findInList({ gateway }: HandlerScope, operationId: string, target: ResourceBinding) {
+  const idField = ID_FIELD[target.kind] ?? "id";
+  const { items, coverage } = await gateway.list(operationId, { target }, { limit: 100 }, (item) =>
+    record(item)[idField] === target.nativeId ? { key: target.ref, value: item } : null);
+  if (items[0] !== undefined) return { value: items[0], revision: null, gaps: [] };
+  // Only a complete list proves that something is absent.
+  throw new ConnectorError(coverage.complete ? "provider_not_found" : "coverage_incomplete");
+}
 const coverageOf = (gaps: readonly string[]) => ({ complete: gaps.length === 0, gaps: [...gaps].sort(), nextCursor: null });
 
 /** Queue bindings name a queue, while lists identify it by its identifier. */

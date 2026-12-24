@@ -42,11 +42,31 @@ export interface ConnectorConfig {
 }
 export type Invoke = (context: HostContext, request: unknown, ports?: Ports, signal?: AbortSignal) => Promise<Result>;
 
+/** The characters that `Text` refuses. */
+const HIDDEN = /[\p{Cc}\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const NO_COVERAGE: Coverage = { complete: true, gaps: [], nextCursor: null };
 const asError = (error: unknown, reason: Reason): ConnectorError =>
   error instanceof ConnectorError ? error : new ConnectorError(reason, { cause: error });
+
+function freeze<T extends Json>(value: T): T {
+  if (typeof value === "object" && value !== null) {
+    Object.values(value).forEach(freeze);
+    Object.freeze(value);
+  }
+  return value;
+}
+/**
+ * Replace characters that hide or reorder text with U+FFFD. Whoever can name a resource could otherwise make every read
+ * of it fail the output schema.
+ */
+function visible(value: Json): Json {
+  if (typeof value === "string") return value.toWellFormed().replace(HIDDEN, "\ufffd");
+  if (Array.isArray(value)) return value.map(visible);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, visible(item)]));
+}
 
 function parseCall(request: unknown): ToolCall {
   let copy: Json;
@@ -106,8 +126,8 @@ function checkDecision(
     approval.expiresAtMs > now &&
     approval.maxCostUnits >= decision.maxCostUnits &&
     covers(approval.privilege, privilege) &&
-    // A deletion needs an approval for a deletion.
-    decision.operations.every((id) => covers(approval.privilege, OPERATIONS.get(id)?.privilege ?? "X")) &&
+    // A deletion needs an approval for a deletion. Reads that go with a change need none.
+    decision.operations.filter((id) => OPERATIONS.get(id)?.mutates !== false).every((id) => covers(approval.privilege, OPERATIONS.get(id)?.privilege ?? "X")) &&
     approval.subjectDigest === approvalSubjectDigest(subject, decision.operations, approval);
   if (!exact) throw new ConnectorError("approval_mismatch");
   return decision;
@@ -236,13 +256,16 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       requestDigest = digest({ tool, input: scoped as unknown as Json });
 
       // 4. Every dependency has to be there before anything is decided.
-      const { policy, journal, redactor, budget } = ports;
+      const { policy, journal, redactor, budget, plans } = ports;
       if (!policy || !journal || !redactor || !budget) throw new ConnectorError("dependency_missing");
       const handler = (ports.handlers?.[tool] ?? BUILT_IN[tool]) as ToolHandler<ToolName> | undefined;
       if (!handler) throw new ConnectorError("dependency_missing");
       if (ports.transport && ports.transport.integration !== "mock") throw new ConnectorError("remote_disabled");
       const changes = TOOLS[tool].mutates;
       if (changes && !ports.replay) throw new ConnectorError("dependency_missing");
+
+      if (changes && !policy.beforeChange) throw new ConnectorError("dependency_missing");
+      if (planDigest !== null && !plans) throw new ConnectorError("dependency_missing");
 
       // 5. Policy, and for a change the approval it is bound to.
       const subject = subjectOf(checked, context, privilege);
@@ -253,8 +276,21 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
           throw asError(error, "dependency_failed");
         }
       };
+      let plan: Json | null = null;
+      if (planDigest !== null && plans) {
+        const stored = await port(plans.get(context, planDigest));
+        const matches = (() => {
+          try {
+            return stored !== null && digest(plainCopy(stored)) === planDigest;
+          } catch {
+            return false;
+          }
+        })();
+        if (!matches) throw new ConnectorError("plan_changed");
+        plan = freeze(plainCopy(stored));
+      }
       const allowed = checkDecision(
-        await port(policy.authorize({ context, call: checked, privilege, operations, targets, subject }, limit.signal)),
+        await port(policy.authorize({ context, call: checked, privilege, operations, targets, subject, plan }, limit.signal)),
         { context, now: clock.now(), privilege, operations, subject },
       );
       // Copied, so that the policy object cannot change after it was checked.
@@ -293,7 +329,7 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       });
       const open = gateway;
       const scope: HandlerScope = {
-        context, targets, authorization, clock, resolve, gateway: open, signal: limit.signal,
+        context, targets, plan, authorization, clock, resolve, gateway: open, signal: limit.signal,
         slice: (items, at, revision) => open.slice(items, at, revision),
         find: (kind, nativeId, near) =>
           context.resources.find(
@@ -316,7 +352,7 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
         return parsed.data as Json;
       };
       const about = { tool, privilege };
-      const data = valid(await port(redactor.redact(plainCopy(valid(answer.data)), about)));
+      const data = valid(await port(redactor.redact(valid(visible(plainCopy(answer.data))), about)));
       const coverage = answer.coverage ?? NO_COVERAGE;
       const evidence = [...(answer.evidence ?? [])];
       assertSafe([data, evidence, [...coverage.gaps]], context);

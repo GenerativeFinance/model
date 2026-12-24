@@ -22,6 +22,17 @@ export interface AuthorizationRequest {
   readonly targets: readonly ResourceBinding[];
   /** What an approval for this call has to cover. Null for calls that need no approval. */
   readonly subject: ApprovalSubject | null;
+  /** The plan that the request names, checked against its digest. Null for tools without a plan. */
+  readonly plan: Json | null;
+}
+/** One change, just before it is sent. */
+export interface PendingChange {
+  readonly operationId: string;
+  readonly target: ResourceBinding;
+  /** Digest of the present state, as the handler computed it from a read in this call. */
+  readonly observedDigest: string;
+  /** Digest of what will be sent, or null when there is no body. */
+  readonly bodyDigest: string | null;
 }
 
 /** Everything a human approval is bound to. `approvalSubjectDigest` gives its identity. */
@@ -67,6 +78,11 @@ export interface PolicyPort {
   authorize(request: AuthorizationRequest, signal: AbortSignal): Promise<Allowed | Refused>;
   /** Asked again right before every provider request. False means that the authorization was withdrawn. */
   isCurrent(context: HostContext, decision: Allowed): Promise<boolean>;
+  /**
+   * Compare the present state with the plan. Asked once per change, directly before it is sent. Anything but true
+   * refuses the change as stale. A policy without this method cannot allow changes at all.
+   */
+  beforeChange?(context: HostContext, decision: Allowed, change: PendingChange): Promise<boolean>;
 }
 
 // Audit and redaction (B) --------------------------------------------------------------------------------------------
@@ -118,6 +134,11 @@ export interface ReplayPort {
   claim(key: string, requestDigest: string): Promise<ReplayState>;
   /** `released` is allowed only when the provider certainly did nothing. */
   finish(key: string, outcome: { readonly state: "done"; readonly response: Json } | { readonly state: "unknown" | "released" }): Promise<void>;
+}
+/** Stored plans (D). */
+export interface PlanPort {
+  /** The plan's content without its own digest field, or null. The connector checks it against `planDigest`. */
+  get(context: HostContext, planDigest: string): Promise<Json | null>;
 }
 export interface ArtifactPort {
   /** Store data that is too large to return, readable by this project only. */
@@ -178,6 +199,10 @@ export interface OperationInput {
   readonly query?: Readonly<Record<string, string | number | boolean>>;
   readonly body?: Json;
 }
+export interface ChangeInput extends OperationInput {
+  /** See `PendingChange`. The state must have been read in this call, after any earlier change. */
+  readonly observedDigest: string;
+}
 export interface OperationAnswer {
   /** The provider's `result`, taken out of its envelope. The handler checks its shape; it is untrusted data. */
   readonly value: Json;
@@ -199,11 +224,13 @@ export interface GatewayPort {
     project: (item: Json) => { readonly key: string; readonly value: T } | null,
   ): Promise<PagedAnswer<T>>;
   /** Sent at most once per idempotency key, operation and target. Never retried. */
-  mutate(operationId: string, input: OperationInput): Promise<OperationAnswer>;
+  mutate(operationId: string, input: ChangeInput): Promise<OperationAnswer>;
 }
 export interface HandlerScope {
   readonly context: HostContext;
   readonly targets: readonly ResourceBinding[];
+  /** The checked plan. Null for tools without one. */
+  readonly plan: Json | null;
   readonly authorization: Allowed;
   readonly gateway: GatewayPort;
   readonly signal: AbortSignal;
@@ -230,6 +257,7 @@ export interface Ports {
   readonly redactor?: RedactorPort;
   readonly budget?: BudgetPort;
   readonly replay?: ReplayPort;
+  readonly plans?: PlanPort;
   readonly artifacts?: ArtifactPort;
   readonly transport?: TransportPort;
   readonly credentials?: CredentialPort;

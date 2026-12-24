@@ -8,7 +8,7 @@ import type { HostContext } from "../contracts/v1/context.ts";
 import { ConnectorError } from "../contracts/v1/errors.ts";
 import type { Reason } from "../contracts/v1/errors.ts";
 import type {
-  Allowed, Clock, GatewayPort, OperationAnswer, OperationInput, PagedAnswer, Ports, ProviderRequest, ProviderResponse,
+  Allowed, ChangeInput, Clock, GatewayPort, OperationAnswer, OperationInput, PagedAnswer, PendingChange, Ports, ProviderRequest, ProviderResponse,
 } from "../contracts/v1/ports.ts";
 import type { Page } from "../contracts/v1/primitives.ts";
 import type { Kind } from "../contracts/v1/tools.ts";
@@ -84,6 +84,8 @@ export class Gateway implements GatewayPort {
   #requests = 0;
   #closed = false;
   #mayHaveChanged = false;
+  /** A complete read happened since the last change, so the handler can know the present state. */
+  #observed = false;
 
   constructor(options: GatewayOptions) {
     this.#o = options;
@@ -160,6 +162,17 @@ export class Gateway implements GatewayPort {
     if (current !== true) throw new ConnectorError("scope_revoked");
   }
 
+  async #compareState(change: PendingChange): Promise<void> {
+    const { context, authorization, deadline, ports } = this.#o;
+    let same = false;
+    try {
+      same = (await deadline.race(ports.policy!.beforeChange!(context, authorization, change))) === true;
+    } catch (error) {
+      throw asConnectorError(error, "dependency_failed");
+    }
+    if (!same) throw new ConnectorError("source_changed");
+  }
+
   async #admit(operation: Operation): Promise<void> {
     const { authorization, context, rates, clock, deadline } = this.#o;
     if (this.#requests >= Math.min(MAX_REQUESTS, authorization.maxCostUnits)) throw new ConnectorError("budget_exhausted");
@@ -170,7 +183,7 @@ export class Gateway implements GatewayPort {
     return this.#admit(operation);
   }
 
-  async #dispatch(request: ProviderRequest, operation: Operation, onSend: () => void): Promise<ProviderResponse> {
+  async #dispatch(request: ProviderRequest, operation: Operation, lastCheck: () => Promise<void>, onSend: () => void): Promise<ProviderResponse> {
     const { ports, context, deadline } = this.#o;
     if (request.audience === "wrangler") {
       const evidence = ports.releaseEvidence;
@@ -197,6 +210,7 @@ export class Gateway implements GatewayPort {
       if (!CREDENTIAL_HEADERS.has(name.toLowerCase()) || /[\r\n\0]/.test(value)) throw new ConnectorError("dependency_failed");
       headers[name.toLowerCase()] = value;
     }
+    await lastCheck();
     // Policy may have changed while the credential was fetched. Nothing else happens between this check and the request.
     await this.#checkAuthorization();
     onSend();
@@ -211,7 +225,7 @@ export class Gateway implements GatewayPort {
   }
 
   /** One request and its complete answer. */
-  async #once(input: BuildInput, onSend: () => void, onStatus: (status: number) => void): Promise<Answer> {
+  async #once(input: BuildInput, lastCheck: () => Promise<void>, onSend: () => void, onStatus: (status: number) => void): Promise<Answer> {
     const { operation } = input;
     const { rates, clock, deadline, context } = this.#o;
     await this.#checkAuthorization();
@@ -219,7 +233,7 @@ export class Gateway implements GatewayPort {
     const request = await deadline.race(Promise.resolve(adapter.build(input)));
     await this.#admit(operation);
     this.#used.add(operation.id);
-    const response = await this.#dispatch(request, operation, onSend);
+    const response = await this.#dispatch(request, operation, lastCheck, onSend);
     onStatus(response.status);
     const rate = readRateHeaders(response.headers, clock.now());
     rates.observe(context.vaultBinding, operation.audience, response.status, rate, clock);
@@ -231,14 +245,16 @@ export class Gateway implements GatewayPort {
     }
     const body = await readBody(response, MAX_RESPONSE_BYTES, deadline);
     this.#digests.push(sha256(body.toString("latin1")));
-    return adapter.read(input, { headers: response.headers, body });
+    const answer = adapter.read(input, { headers: response.headers, body });
+    if (!operation.mutates) this.#observed = true;
+    return answer;
   }
 
   async #readWithRetries(input: BuildInput): Promise<Answer> {
     const { clock, deadline } = this.#o;
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await this.#once(input, () => {}, () => {});
+        return await this.#once(input, async () => {}, () => {}, () => {});
       } catch (caught) {
         const error = asConnectorError(caught, "internal");
         if (!TRANSIENT.has(error.reason) || attempt >= MAX_READ_RETRIES) throw error;
@@ -257,21 +273,30 @@ export class Gateway implements GatewayPort {
     return { value, revision, gaps };
   }
 
-  async mutate(operationId: string, input: OperationInput): Promise<OperationAnswer> {
+  async mutate(operationId: string, input: ChangeInput): Promise<OperationAnswer> {
     const operation = this.#operation(operationId);
     if (!operation.mutates) throw new ConnectorError("unsupported_operation");
-    const { authorization, context } = this.#o;
+    const { authorization, context, ports } = this.#o;
     if (!authorization.approval) throw new ConnectorError("approval_required");
+    if (!ports.policy?.beforeChange) throw new ConnectorError("dependency_missing");
+    if (!/^[0-9a-f]{64}$/.test(input.observedDigest)) throw new ConnectorError("request_malformed");
+    if (!this.#observed) throw new ConnectorError("state_not_read");
     const built = this.#input(operation, input, null);
     const step = digest([context.project, operationId, built.path]);
     if (this.#sentMutations.has(step)) throw new ConnectorError("idempotency_conflict");
     this.#sentMutations.add(step);
+    this.#observed = false;
+    const change = {
+      operationId, target: built.target, observedDigest: input.observedDigest,
+      bodyDigest: input.body === undefined ? null : sha256(JSON.stringify(input.body)),
+    };
     const before = this.#mayHaveChanged;
     let sent = false;
     let status: number | null = null;
     try {
       const { value, revision, gaps } = await this.#once(
         built,
+        () => this.#compareState(change),
         // Set on sending, not on failure: a call that runs out of time ends before the failure arrives here.
         () => { sent = this.#mayHaveChanged = true; },
         (received) => { status = received; },

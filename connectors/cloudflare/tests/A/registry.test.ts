@@ -7,7 +7,7 @@ import { REST_ROWS } from "../../registry/operations/reviewed.ts";
 import { snapshot } from "../../registry/registry.ts";
 import type { OperationSnapshot, Snapshot } from "../../registry/spec.ts";
 import { SpecReader } from "../../registry/spec.ts";
-import { APPLY_OPERATIONS, INSPECT, LIST } from "../../registry/tuples.ts";
+import { APPLY_OPERATIONS, INSPECT, LIST, STATE_READS } from "../../registry/tuples.ts";
 import { common } from "../../testing.ts";
 
 test("all 85 reviewed operations are present, and none can change without a review", () => {
@@ -40,6 +40,7 @@ test("the tuple table names only known operations of the right kind", () => {
       if (operation.privilege === "S") assert.equal(privilege, "S", id);
     }
   }
+  assert.ok(STATE_READS.every((id) => OPERATIONS.get(id)?.privilege === "R" && OPERATIONS.get(id)?.state === "supported"));
   assert.ok(APPLY_OPERATIONS.every((id) => OPERATIONS.get(id)?.mutates));
   assert.ok(!APPLY_OPERATIONS.some((id) => id.startsWith("workers.versions") || id.startsWith("workers.deployments")));
 });
@@ -49,7 +50,7 @@ test("every kind and view is either mapped or refused", () => {
   for (const kind of KINDS) {
     for (const view of VIEWS) if (tupleOf({ tool: "cf_inspect", input: { ...common(), ref: "ref-a", view } } as ToolCall, [kind])) mapped += 1;
   }
-  assert.equal(mapped, 27);
+  assert.equal(mapped, 32);
   assert.equal(TOOL_NAMES.length, 18);
 });
 
