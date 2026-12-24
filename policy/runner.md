@@ -57,7 +57,7 @@ the boundary.
 - A kernel fault in the prototype is an escape. It must not run a real patch.
 - The harness runs as the same user as the code under test. Hostile code can lie about its own tests. The host rejects a
   report that is incomplete or disagrees with the exit code, and protects the test files. An independent replay and a
-  reviewer remain necessary.
+  reviewer remain necessary. Code that merely ends the process early, even with status 0, counts as failed.
 - The harness covers Python `unittest`. GeFi's TypeScript, Rust and pytest suites need an approved image and a harness.
 - The image is hashed before each run. A local administrator could change it between the hash and the start.
 - Patches that delete, rename, or change the mode of a file are refused.

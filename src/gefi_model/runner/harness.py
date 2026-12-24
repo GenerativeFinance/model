@@ -12,7 +12,8 @@ import subprocess
 import sys
 import unittest
 
-PASSED, FAILED, SKIPPED, NOT_RUN = 0, 1, 4, 5
+# Not 0: code under test that ends the process early, for example with os._exit(0), must not count as a pass.
+PASSED, FAILED, SKIPPED, NOT_RUN = 90, 1, 91, 92
 
 
 def one(test_id: str) -> int:
