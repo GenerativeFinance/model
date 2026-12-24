@@ -178,3 +178,37 @@ def test_a_replay_that_failed_is_a_failed_repair() -> None:
     made = receipts(replayed=(TestOutcome(test_id="t::one", outcome="failed"),))
     receipt, _ = from_model_receipts(**made)
     assert receipt["state"] == "unsuccessful_repair"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"executor": "Not A Key"}, {"revision": "main"}, {"fixture_sha256": "x"}, {"counts": {"passed": 1}},
+        {"counts": {"collected": 1, "passed": 2, "failed": -1, "skipped": 0}},
+        {"counts": {"collected": 9, "passed": 1, "failed": 0, "skipped": 0}},
+        {"target": {**TARGET, "check": "Not A Key"}}, {"target": {**TARGET, "extra": 1}},
+    ],
+)  # fmt: skip
+def test_malformed_replays_are_refused(change: dict[str, Any]) -> None:
+    good = RECEIPTS["reproduced"]["after"]
+    read_replay(good)
+    refuses("receipt_invalid", read_replay, resealed(good, **change))
+
+
+def test_a_repair_must_be_about_the_test_that_failed() -> None:
+    made = RECEIPTS["reproduced"]
+    refuses("receipt_invalid", read_repair, resealed(made, target={**TARGET, "symbol": "other"}))
+    passing = resealed(made["after"], revision="f" * 40)
+    refuses("receipt_invalid", read_repair, resealed(made, before=passing))
+
+
+def test_our_review_must_approve_this_run_and_name_these_people() -> None:
+    made = receipts()
+    refuses("receipt_purpose_wrong", from_model_receipts, **{**made, "execution": made["replay"]})
+    refused = review(
+        made["execution"], proposer={"kind": "agent", "id": "writer-1"}, reviewer={"kind": "service", "id": "replayer"},
+        verdict="rejected", reasons=({"code": "wrong", "message": "Wrong."},),
+    )  # fmt: skip
+    refuses("review_not_approved", from_model_receipts, **{**made, "review": refused})
+    other = rebuild(made["review"], reviewer={"kind": "service", "id": "someone-else"})
+    refuses("receipt_actor_mismatch", from_model_receipts, **{**made, "review": other})

@@ -7,6 +7,7 @@ from typing import Any, ClassVar
 import pytest
 from knowledge_support import GUARD, POLICY, SEALED, FakeClock, admit, claim, claim_fields, granted, refuses, store
 
+from gefi_model.canonical import digest
 from gefi_model.contracts.evidence import GitLocator
 from gefi_model.knowledge import register
 from gefi_model.knowledge.contracts import Right
@@ -219,6 +220,13 @@ def test_identity_is_proposed_from_exact_metadata_and_decided_by_a_person() -> N
         register.decide_identity(db, proposal, reviewer="reviewer", same=True)
         assert register.canonical_id(db, proposal["members"][1]) == proposal["members"][0]
         refuses("identity_already_decided", register.decide_identity, db, proposal, reviewer="reviewer", same=False)
+        third = sorted([proposal["members"][1], "S1:1:resources.tsv:R009"])
+        overlap = {"proposal_id": digest(third), "members": third}
+        refuses("identity_already_mapped", register.decide_identity, db, overlap, reviewer="reviewer", same=True)
+        refuses("proposal_invalid", register.decide_identity, db, {**overlap, "members": third[:1]},
+                reviewer="reviewer", same=True)  # fmt: skip
+        assert register.decide_identity(db, overlap, reviewer="reviewer", same=False) == ""
+        assert register.canonical_id(db, third[1]) == third[1]
 
 
 def test_exported_cells_cannot_run() -> None:

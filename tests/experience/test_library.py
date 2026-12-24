@@ -539,3 +539,22 @@ def test_without_a_guard_no_lesson_is_served(lab: Lab) -> None:
     lab.admitted()
     lab.library._guard = None
     assert lab.library.problems("l1") == ["holdout_guard_unavailable"]
+
+
+def test_a_protected_failed_approach_keeps_the_lesson_out(lab: Lab) -> None:
+    leak = ({"approach": "Restart the worker.", "evidence_digest": H("sealed-digest")},)
+    refuses("holdout_content", lab.candidate, failed_approaches=leak)
+
+
+def test_context_that_the_repair_did_not_touch_must_match_too(lab: Lab) -> None:
+    changed = {"path": CODE, "symbol": "Queue", "defective_sha256": BAD, "repaired_sha256": GOOD}
+    context = {"path": CODE, "symbol": "Other", "defective_sha256": H("other"), "repaired_sha256": H("other")}
+    lab.admitted(affected=(changed, context))
+    assert lab.library.retrieve(code()).matches[0].relation == "defect_present"
+    assert lab.library.retrieve(code(symbol=GOOD)).matches[0].relation == "already_repaired"
+
+
+def test_a_note_id_is_used_once(lab: Lab) -> None:
+    two(lab)
+    lab.library.propose_note("n1", ["l1", "l2"], actor="writer")
+    refuses("note_exists", lab.library.propose_note, "n1", ["l1", "l2"], actor="writer")

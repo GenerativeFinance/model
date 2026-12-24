@@ -118,7 +118,13 @@ def test_supersession(db: ResearchStore) -> None:
     ):
         db.submit(claim(claim_id, **over))
         refuses(code, db.decide, claim_id, reviewer="reviewer", decision="admit", reason="r")
-    db.revoke("claim:a", actor="reviewer", reason="wrong")
+    db.submit(claim("ours", author="importer", supersedes=("a",)))
+    keep, db.policy = db.policy, swapped(producers={"importer"}, reviewers={"writer"})
+    refuses("reviewer_is_author", db.decide, "ours", reviewer="writer", decision="admit", reason="r")
+    db.policy = keep
+    admit(db, claim("next", supersedes=("a",)))
+    admit(db, claim("same-again", supersedes=("a",)))
+    assert db.problems("a") == ["claim_superseded"]
     refuses("transition_refused", db.decide, "a", reviewer="reviewer", decision="admit", reason="r")
 
 
