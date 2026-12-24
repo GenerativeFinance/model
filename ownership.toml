@@ -58,15 +58,15 @@ paths = [
 
 [sessions.inference]
 number = 6
-issues = [7, 10, 22]
+issues = [7, 10, 22, 25]
 paths = [
   "profiles", "src/gefi_model/adapters/inference", "src/gefi_model/routing", "src/gefi_model/plugins/inference.py",
-  "eval/routes", "tests/inference",
+  "eval/routes", "experiments/capacity", "tests/inference",
 ]
 
 # Later milestones. Claim them by editing this file in a pull request before starting work.
 [unassigned]
-issues = [20, 24, 25, 26]
+issues = [20, 24, 26]
 paths = [
   "docs/runbook.md", "docs/model-card.md", "experiments", "src/gefi_model/ops", "src/gefi_model/profiles/operations",
   "cases/jobs",

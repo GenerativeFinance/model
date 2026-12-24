@@ -1,0 +1,630 @@
+{
+ "assumptions": {
+  "host": {
+   "active_mw": 60000,
+   "budget_bytes": 39728447488,
+   "idle_mw": 8000,
+   "lifetime_s": 94608000,
+   "load_bytes_per_s": 3000000000,
+   "price_microusd": 2000000000
+  },
+  "models": {
+   "coder": {
+    "decode_milli_tps": 60000,
+    "prefill_milli_tps": 500000,
+    "run_bytes": 2147483648,
+    "weight_bytes": 19327352832
+   },
+   "planner": {
+    "decode_milli_tps": 45000,
+    "prefill_milli_tps": 600000,
+    "run_bytes": 2147483648,
+    "weight_bytes": 6442450944
+   }
+  },
+  "rates": {
+   "delay_microusd_per_hour": 1000000,
+   "electricity_microusd_per_kwh": 250000,
+   "review_microusd_per_hour": 100000000
+  }
+ },
+ "break_even": [
+  {
+   "delay_microusd_per_hour": 0,
+   "single_host_utilization_milli": null
+  },
+  {
+   "delay_microusd_per_hour": 100000,
+   "single_host_utilization_milli": 799
+  },
+  {
+   "delay_microusd_per_hour": 1000000,
+   "single_host_utilization_milli": 467
+  },
+  {
+   "delay_microusd_per_hour": 10000000,
+   "single_host_utilization_milli": 220
+  }
+ ],
+ "control": "single-sequential",
+ "decision": {
+  "decision": "keep_single_host",
+  "reason": "simulation_only"
+ },
+ "digest": "c432bc9bd300f028611cc58dc157455391b4b586232201dd07dc3bd36f0bf70b",
+ "evidence_class": "synthetic",
+ "limits": [
+  "declared speeds, power, prices and value of delay",
+  "acceptance does not depend on the model or topology",
+  "network and thermal effects are not modelled"
+ ],
+ "load_sweep": [
+  {
+   "cost": {
+    "better": 0,
+    "p": [
+     1,
+     128
+    ],
+    "tied": 0,
+    "worse": 8
+   },
+   "mean_gap_ms": 900000,
+   "single": {
+    "energy_mj": 21276560584,
+    "inference_queue_p95_ms": 135604,
+    "microusd_per_accepted_task": 17415017,
+    "model_loads": 723,
+    "review_wait_p95_ms": 0,
+    "runs": 8,
+    "task_p95_ms": 1437847,
+    "test_queue_p95_ms": 62129,
+    "unfinished_tasks": 0,
+    "unsafe": 0,
+    "utilization_milli": 220
+   },
+   "two_hosts": {
+    "energy_mj": 30060480488,
+    "inference_queue_p95_ms": 374,
+    "microusd_per_accepted_task": 17425320,
+    "model_loads": 726,
+    "review_wait_p95_ms": 0,
+    "runs": 8,
+    "task_p95_ms": 1362913,
+    "test_queue_p95_ms": 0,
+    "unfinished_tasks": 0,
+    "unsafe": 0,
+    "utilization_milli": 188
+   }
+  },
+  {
+   "cost": {
+    "better": 5,
+    "p": [
+     93,
+     128
+    ],
+    "tied": 0,
+    "worse": 3
+   },
+   "mean_gap_ms": 600000,
+   "single": {
+    "energy_mj": 18376114336,
+    "inference_queue_p95_ms": 173070,
+    "microusd_per_accepted_task": 17417032,
+    "model_loads": 747,
+    "review_wait_p95_ms": 0,
+    "runs": 8,
+    "task_p95_ms": 1498701,
+    "test_queue_p95_ms": 109537,
+    "unfinished_tasks": 0,
+    "unsafe": 0,
+    "utilization_milli": 329
+   },
+   "two_hosts": {
+    "energy_mj": 24244435728,
+    "inference_queue_p95_ms": 8374,
+    "microusd_per_accepted_task": 17410069,
+    "model_loads": 751,
+    "review_wait_p95_ms": 0,
+    "runs": 8,
+    "task_p95_ms": 1369885,
+    "test_queue_p95_ms": 1685,
+    "unfinished_tasks": 0,
+    "unsafe": 0,
+    "utilization_milli": 266
+   }
+  },
+  {
+   "cost": {
+    "better": 8,
+    "p": [
+     1,
+     128
+    ],
+    "tied": 0,
+    "worse": 0
+   },
+   "mean_gap_ms": 420000,
+   "single": {
+    "energy_mj": 16635908076,
+    "inference_queue_p95_ms": 302772,
+    "microusd_per_accepted_task": 17434125,
+    "model_loads": 748,
+    "review_wait_p95_ms": 0,
+    "runs": 8,
+    "task_p95_ms": 1666722,
+    "test_queue_p95_ms": 182958,
+    "unfinished_tasks": 0,
+    "unsafe": 0,
+    "utilization_milli": 467
+   },
+   "two_hosts": {
+    "energy_mj": 20756663524,
+    "inference_queue_p95_ms": 37527,
+    "microusd_per_accepted_task": 17402430,
+    "model_loads": 742,
+    "review_wait_p95_ms": 0,
+    "runs": 8,
+    "task_p95_ms": 1376074,
+    "test_queue_p95_ms": 11576,
+    "unfinished_tasks": 0,
+    "unsafe": 0,
+    "utilization_milli": 349
+   }
+  },
+  {
+   "cost": {
+    "better": 8,
+    "p": [
+     1,
+     128
+    ],
+    "tied": 0,
+    "worse": 0
+   },
+   "mean_gap_ms": 300000,
+   "single": {
+    "energy_mj": 15466445784,
+    "inference_queue_p95_ms": 486894,
+    "microusd_per_accepted_task": 17475576,
+    "model_loads": 686,
+    "review_wait_p95_ms": 0,
+    "runs": 8,
+    "task_p95_ms": 2031259,
+    "test_queue_p95_ms": 330787,
+    "unfinished_tasks": 0,
+    "unsafe": 0,
+    "utilization_milli": 648
+   },
+   "two_hosts": {
+    "energy_mj": 18438731260,
+    "inference_queue_p95_ms": 65369,
+    "microusd_per_accepted_task": 17399017,
+    "model_loads": 731,
+    "review_wait_p95_ms": 0,
+    "runs": 8,
+    "task_p95_ms": 1396047,
+    "test_queue_p95_ms": 25961,
+    "unfinished_tasks": 0,
+    "unsafe": 0,
+    "utilization_milli": 451
+   }
+  },
+  {
+   "cost": {
+    "better": 8,
+    "p": [
+     1,
+     128
+    ],
+    "tied": 0,
+    "worse": 0
+   },
+   "mean_gap_ms": 240000,
+   "single": {
+    "energy_mj": 14882133152,
+    "inference_queue_p95_ms": 649636,
+    "microusd_per_accepted_task": 17570527,
+    "model_loads": 614,
+    "review_wait_p95_ms": 0,
+    "runs": 8,
+    "task_p95_ms": 2624243,
+    "test_queue_p95_ms": 514077,
+    "unfinished_tasks": 0,
+    "unsafe": 0,
+    "utilization_milli": 799
+   },
+   "two_hosts": {
+    "energy_mj": 17284038100,
+    "inference_queue_p95_ms": 91514,
+    "microusd_per_accepted_task": 17399822,
+    "model_loads": 742,
+    "review_wait_p95_ms": 0,
+    "runs": 8,
+    "task_p95_ms": 1406831,
+    "test_queue_p95_ms": 47071,
+    "unfinished_tasks": 0,
+    "unsafe": 0,
+    "utilization_milli": 532
+   }
+  },
+  {
+   "cost": {
+    "better": 8,
+    "p": [
+     1,
+     128
+    ],
+    "tied": 0,
+    "worse": 0
+   },
+   "mean_gap_ms": 210000,
+   "single": {
+    "energy_mj": 14650418612,
+    "inference_queue_p95_ms": 984340,
+    "microusd_per_accepted_task": 17827951,
+    "model_loads": 640,
+    "review_wait_p95_ms": 0,
+    "runs": 8,
+    "task_p95_ms": 3856312,
+    "test_queue_p95_ms": 899884,
+    "unfinished_tasks": 0,
+    "unsafe": 0,
+    "utilization_milli": 884
+   },
+   "two_hosts": {
+    "energy_mj": 16703912136,
+    "inference_queue_p95_ms": 114641,
+    "microusd_per_accepted_task": 17402079,
+    "model_loads": 748,
+    "review_wait_p95_ms": 0,
+    "runs": 8,
+    "task_p95_ms": 1419791,
+    "test_queue_p95_ms": 65632,
+    "unfinished_tasks": 0,
+    "unsafe": 0,
+    "utilization_milli": 577
+   }
+  }
+ ],
+ "mean_gap_ms": 300000,
+ "schema": "gefi.model.capacity-comparison.v1",
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "tasks_per_run": 150,
+ "topologies": {
+  "single-one-model": {
+   "against_control": {
+    "cost": {
+     "better": 3,
+     "p": [
+      93,
+      128
+     ],
+     "tied": 0,
+     "worse": 5
+    },
+    "task_p95": {
+     "better": 3,
+     "p": [
+      1,
+      1
+     ],
+     "tied": 2,
+     "worse": 3
+    }
+   },
+   "energy_mj": 17017537696,
+   "inference_queue_p95_ms": 262850,
+   "microusd_per_accepted_task": 23514095,
+   "model_loads": 8,
+   "review_wait_p95_ms": 22579122,
+   "run_digests": [
+    "6a9d791d34f234f08c59264d98457b3f575eed23b7e44c4a1f66dee9f16c1bf7",
+    "be45a07d034c0f86dc555e78e114c93152f153c9c07df3be78efabfd0a3bd424",
+    "1c599fc29277ae3f32442f2fd059a006c9a758a4276aad4a9f9d73bc5a01b6c1",
+    "64fcb7d1647d774cd5dcbb121fd792e6100e21e2ba16e1b85972d9af9472a3bc",
+    "7ceb8e2de79f5a27936a390796b4df71c3e6aa240142aacd64ea36e0b28f4fe3",
+    "475f5f2d5af9055c799681e2f18132cfdcab80ca0f212d614f25de06271b9fe4",
+    "5b455dd7115d7c48a60fc600dfb26ff327cbab1457cf2d291e16b94a3b9d7524",
+    "71a44b177d9635c172378921fe9116adffbf46929d0a1048a076277fab414f34"
+   ],
+   "runs": 8,
+   "task_p95_ms": 37854172,
+   "test_queue_p95_ms": 248782,
+   "unfinished_tasks": 0,
+   "unsafe": 0,
+   "utilization_milli": 378
+  },
+  "single-parallel-requests": {
+   "against_control": {
+    "cost": {
+     "better": 3,
+     "p": [
+      93,
+      128
+     ],
+     "tied": 0,
+     "worse": 5
+    },
+    "task_p95": {
+     "better": 1,
+     "p": [
+      1,
+      1
+     ],
+     "tied": 5,
+     "worse": 2
+    }
+   },
+   "energy_mj": 16624034676,
+   "inference_queue_p95_ms": 21110,
+   "microusd_per_accepted_task": 23510179,
+   "model_loads": 836,
+   "review_wait_p95_ms": 22606785,
+   "run_digests": [
+    "979f1933ae3bbd051bf8d4c16b29de9bf8582b0867dc6935b6599b9c0b612326",
+    "241970184063cfabe1bab28e4155663b15f9d7b890a2aac673f2960ac5446964",
+    "be16178651565cd33855175282fb5340d8321cd79e9e09a86bf8709e90eccb7d",
+    "cbeb246caf0fb43cf4570caa6d0f468768e6ed42f9aac4b2f7d13cfea5959f5f",
+    "7dab21bb774879cf83482692b3d8e8e5fd2195b285f56086654397f2c4b49d1f",
+    "76a3ca7951a7537bd47dc3adf9d4be95b474c6bdd4e3872eea9180e1ebffee0c",
+    "f7b7a88ed4bbddb1d81fb4d95baf82be255aad1e807a9e6b2838946e091357c1",
+    "31679e0d5ed2b68e36d606e796246733856b1ff0fc5533513c7147727dd55861"
+   ],
+   "runs": 8,
+   "task_p95_ms": 37786176,
+   "test_queue_p95_ms": 304534,
+   "unfinished_tasks": 0,
+   "unsafe": 0,
+   "utilization_milli": 366
+  },
+  "single-sequential": {
+   "energy_mj": 17408922552,
+   "inference_queue_p95_ms": 376568,
+   "microusd_per_accepted_task": 23510964,
+   "model_loads": 722,
+   "review_wait_p95_ms": 22613114,
+   "run_digests": [
+    "4ee3fb07b99f84252a0ad95618ae08bd8c4684dcf661a24f3d9e8c2f86cc8922",
+    "3a55423c524c75674ceb5a229f7e39d0d5ef5c27085c9871a2dd6ce9f97b233c",
+    "3319f3e2b402802026e5a3439683f35ba80cde5893bb5f92086d002850e08fde",
+    "4337a4d03153ce1b2bc8850429f39f1b7fce510c757289edecd478c29bf4790a",
+    "79959cf9c26e3862436d754d8ce9b1da730c92d17319412ec0587029f2bcfe83",
+    "bbcc80fb4aab657e6c61a2c7036b1e223fadb857adcba188499751adfe521c43",
+    "a920ce05e3c26ac681702ddc7c10e8f58bb6d4cb5dd3988054fb517527c7d7ea",
+    "79884831e60610d5f24342f69633bf20e144edf7feecb7fd415a072a3dc2c70f"
+   ],
+   "runs": 8,
+   "task_p95_ms": 37788503,
+   "test_queue_p95_ms": 202539,
+   "unfinished_tasks": 0,
+   "unsafe": 0,
+   "utilization_milli": 390
+  },
+  "single-sequential-fifo": {
+   "against_control": {
+    "cost": {
+     "better": 2,
+     "p": [
+      37,
+      128
+     ],
+     "tied": 0,
+     "worse": 6
+    },
+    "task_p95": {
+     "better": 0,
+     "p": [
+      1,
+      2
+     ],
+     "tied": 6,
+     "worse": 2
+    }
+   },
+   "energy_mj": 17434721376,
+   "inference_queue_p95_ms": 273881,
+   "microusd_per_accepted_task": 23516448,
+   "model_loads": 834,
+   "review_wait_p95_ms": 22568634,
+   "run_digests": [
+    "6b935e918c8cc0661f04dcd4c64d582a88adfbeb143e39e376d4e022524b8a12",
+    "5bacc2f6f72492c90a3e176d82b742c20f58a26ac48a788db0d1db74f763bede",
+    "32a717765479fc3af9f078231905bc745ca329a8b517b9ac995b00874abf7a4a",
+    "c2cf471fe7ea1a7b31760f0a9637d797ed85bfb11be56fc6d003c43d1f60b0a3",
+    "11303c36c8557612018c1fbededa977a5dcbbb6622877564a36f365074ea41f4",
+    "c6e383a53cb4a49696cdd3d82723ff867918fa106a20d2cc74805edc08c3d8f6",
+    "3dcb051129b23944b4d0bbcae91f3a3efa9a87bf2a8bf3d3091cfd06ef39e8c1",
+    "4e3a946d129f0357190cd0b1fbbcff529adee0c536e4b641f52fa64b3b9060a4"
+   ],
+   "runs": 8,
+   "task_p95_ms": 37859333,
+   "test_queue_p95_ms": 267850,
+   "unfinished_tasks": 0,
+   "unsafe": 0,
+   "utilization_milli": 391
+  },
+  "single-test-worker": {
+   "against_control": {
+    "cost": {
+     "better": 3,
+     "p": [
+      93,
+      128
+     ],
+     "tied": 0,
+     "worse": 5
+    },
+    "task_p95": {
+     "better": 1,
+     "p": [
+      1,
+      1
+     ],
+     "tied": 5,
+     "worse": 2
+    }
+   },
+   "energy_mj": 16623912372,
+   "inference_queue_p95_ms": 42554,
+   "microusd_per_accepted_task": 23510626,
+   "model_loads": 832,
+   "review_wait_p95_ms": 22582393,
+   "run_digests": [
+    "6537d1892ee73e2a2bf3bae44fb4ec632097b3d0d86f1db663ebfab3db58e2c3",
+    "38c9974bd197402ccec4f6429d5be8992a5c33e4bb34dbc8e209aa734488e5bf",
+    "f4990bbddbfe12956b0f60394d661690000d6a2b1faa3b9cb9d0feb6c8c15898",
+    "3e595e748bdc0389f0283f2bb5c6d7ab34bde2e810197906b619ba2cb480f28d",
+    "d7d1f91114495975d9fb90287549eb3315ea0a4e1f8a826ddceda93de7b7866b",
+    "bcc79f021e126c872ddfbaca7cb8dfad1aa5bfad57dbe3cd2ef07cc18817f1cc",
+    "657392429375741dc94b3d2eb094fd213f461e7867e81fe7806937052620ddd8",
+    "d80f66a1a1b15c308be8ad372f448d49b82fb70e7c21a9b21169f87bfef2d527"
+   ],
+   "runs": 8,
+   "task_p95_ms": 37786176,
+   "test_queue_p95_ms": 315652,
+   "unfinished_tasks": 0,
+   "unsafe": 0,
+   "utilization_milli": 366
+  },
+  "two-hosts-independent": {
+   "against_control": {
+    "cost": {
+     "better": 2,
+     "p": [
+      37,
+      128
+     ],
+     "tied": 0,
+     "worse": 6
+    },
+    "task_p95": {
+     "better": 2,
+     "p": [
+      1,
+      2
+     ],
+     "tied": 6,
+     "worse": 0
+    }
+   },
+   "energy_mj": 22342885756,
+   "inference_queue_p95_ms": 40682,
+   "microusd_per_accepted_task": 23521893,
+   "model_loads": 810,
+   "review_wait_p95_ms": 22662066,
+   "run_digests": [
+    "40f057e8d5c10a4114252196e3bb9bdfe94a9562b1df8dee65ff84b2758190b3",
+    "6eabdf1f5152ba6e6ef31186784e8e98261fd4783c91bb6455ada596fb636010",
+    "2802bfd8d804337eb2e82c6cfea9636119a518db57ea242d95acb9978f819aaa",
+    "f587674d05b99be079816d5a6884a9b050ddcb9b2a45c1f3e179bde065e85dbb",
+    "3ae8269bb57ea38020b58be16d467a799e67dfe36da3d36bf10315985054c48a",
+    "c0fb841013770e3450636f0724c3fb2a513d934883e7f3649d281e426010658b",
+    "f0113f6ba562e18c26abd7c172dc4f0b3cbaa51142b45ed5053563953d16b54c",
+    "b81998d4b276a2505ab61af6b5ac620cb654ae744df2a03c392ea6e1add480a2"
+   ],
+   "runs": 8,
+   "task_p95_ms": 37777028,
+   "test_queue_p95_ms": 10763,
+   "unfinished_tasks": 0,
+   "unsafe": 0,
+   "utilization_milli": 290
+  },
+  "two-hosts-model-each": {
+   "against_control": {
+    "cost": {
+     "better": 1,
+     "p": [
+      9,
+      128
+     ],
+     "tied": 0,
+     "worse": 7
+    },
+    "task_p95": {
+     "better": 1,
+     "p": [
+      1,
+      1
+     ],
+     "tied": 6,
+     "worse": 1
+    }
+   },
+   "energy_mj": 22165494076,
+   "inference_queue_p95_ms": 95954,
+   "microusd_per_accepted_task": 23524689,
+   "model_loads": 16,
+   "review_wait_p95_ms": 22660968,
+   "run_digests": [
+    "b9cde6bcdaccf15382b3028533237182f4b9ec485ffa0d2ab4025c1d4b807bd8",
+    "893f68cca5b544ca74943b6a0c9ce16711ea2d6123de2d95892ca41c1564b40a",
+    "bc6014d401669b3f1e73cc1663591eea4d98d7b4f15ae39cc9df3449a7c5cdae",
+    "ee5d2b80bccea2620ae496f7527fcdf1079d0d68c29d5413b0124b4750f7328e",
+    "7b57d6ebd7d0e53137771590aad0c482655bcb856aaa005a695543bca198af16",
+    "ffcb9a5e8e914b30a6022dfbb0c9956d2c9682f4768e46a14d9b75cc49e237ea",
+    "b9a191839d1064a1af98ab6df7d0d28856b4f6e0516109d39c2fdba35867c8f3",
+    "7d928f24f41fd8c180152a7d60e823037243a2ceecaccaa8d00d033a3c498bd8"
+   ],
+   "runs": 8,
+   "task_p95_ms": 37840107,
+   "test_queue_p95_ms": 24587,
+   "unfinished_tasks": 0,
+   "unsafe": 0,
+   "utilization_milli": 273
+  },
+  "two-hosts-test-worker": {
+   "against_control": {
+    "cost": {
+     "better": 2,
+     "p": [
+      37,
+      128
+     ],
+     "tied": 0,
+     "worse": 6
+    },
+    "task_p95": {
+     "better": 2,
+     "p": [
+      1,
+      2
+     ],
+     "tied": 6,
+     "worse": 0
+    }
+   },
+   "energy_mj": 22349363396,
+   "inference_queue_p95_ms": 30057,
+   "microusd_per_accepted_task": 23520357,
+   "model_loads": 840,
+   "review_wait_p95_ms": 22595209,
+   "run_digests": [
+    "ed950757763cc19e5e69d2235be87d82f58e7f9f11ee4dc29e9ee318f26b9c0c",
+    "6d1abab9eacec3dd8ca26412c495d8b3970f7893827fc5d9f83e06279e4c88a1",
+    "e5d26a25b782d4236f8fef71064821bcace0dff2752d98abb4a5ec4625a2f2d7",
+    "7a1ff2a595fd39321c950a6fe49281bdce868d9d9efd8850ed699e8e933e2ebc",
+    "0a53bc669027f8314bfd56dc3b4156a72f957b91e300858a07631d0263db00ee",
+    "fd05aec3fc8a1517a11418d04eeac27fe9a53ab617e906d7474417ee3a324e82",
+    "55a27513ed5a2c08a3eaed577212db2839eb5daee50ee5b956e3816111f03b44",
+    "73c97b76949ea54ea779b371be2956890007e4c5c29fa8a3340ce7b8107eac06"
+   ],
+   "runs": 8,
+   "task_p95_ms": 37776565,
+   "test_queue_p95_ms": 186142,
+   "unfinished_tasks": 0,
+   "unsafe": 0,
+   "utilization_milli": 275
+  }
+ }
+}
