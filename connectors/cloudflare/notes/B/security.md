@@ -22,18 +22,35 @@ agent <── status, reason code, redacted data marked as untrusted
 A refusal in 1 or 2 contacts nobody. A record is written before the effect, so an effect without a record cannot
 happen. If the record cannot be written, nothing runs.
 
-## For other sessions
+## Two ways in
 
-| You own | You provide or use |
-|---|---|
-| A (contracts, transport) | Implement `Provider` from `policy/gate.ts`. It gets provider IDs, one secret and `stillAuthorized`. Report `refused` only when the provider certainly changed nothing. Use `secret.use(...)` for the header and keep no copy. |
-| A (register) | `policy/operations.ts` holds candidate permissions until your register replaces it. |
-| Host | `gate.session(principal, task, session)` after authenticating the caller. Keep keys, the reference key and the cursor key out of agent processes. |
-| D (plans) | `Plan` in `policy/documents.ts` is the shape that the policy binds an approval to. `PlanSource.get(digest)` returns it. |
-| Session 04 | `audit/register.ts` stands in for the trust register of PR 90. See the open request in [handoff](handoff.md). |
+| Entry | Covers | State |
+|---|---|---|
+| `Gate.invoke` | Reads and changes, in this policy's own request format | Complete against a mock provider |
+| `ConnectorAuthority.ports` | Reads through Session A's `createConnector().invoke` | Complete for the reads below, against a mock transport |
 
-In the terms of model#48: `authorize` is steps 2 to 5, `redact` is step 7 and `journal` is the audit part of 2, 5 and
-8. They are one unit on purpose. A caller that could run them separately could also leave one out.
+**Session A's ports.** `policy/connector.ts` implements `PolicyPort`, `JournalPort`, `BudgetPort`, `CredentialPort` and
+`RedactorPort`. The host passes `authority.contextFor(caller, …)` to `createHostContext`. A context from elsewhere, or
+one that was changed, is refused. Both registers must name the same permission for an operation, or it is left out.
+
+- Reads: `cf_capabilities`, `cf_search`, `cf_list`, `cf_inspect` and `cf_worker_source`, for the kinds in `KIND_OF`.
+- **Changes are always refused there.** They need the resource's state read back right before sending, and the plan. The
+  ports carry neither. Sessions A and D have to agree on that step first.
+- `ReplayPort` is not implemented. Session A refuses changes without it. `Gate` has its own protection from repeats.
+- Metrics, events, cost, health, identity checks, assessment and planning are refused: this policy has no rule for them.
+
+**For other sessions**
+
+- **Host:** authenticate the caller first. Keep signing keys, the reference key and the cursor key out of agent
+  processes.
+- **D (plans):** `Plan` in `policy/documents.ts` is the shape that an approval is bound to. `PlanSource.get(digest)`
+  returns it.
+- **Adapters for `Gate`:** implement `Provider`. Report `refused` only when the provider certainly changed nothing. Send
+  the plan's expected state as a condition where the provider's API has one.
+- **Session 04:** `audit/register.ts` stands in for the trust register of PR 90. See the request in
+  [handoff](handoff.md).
+
+In the terms of model#48: `authorize` is steps 2 to 5, `redact` is step 7 and `journal` is the audit part of 2, 5 and 8.
 
 ## Who may do what
 

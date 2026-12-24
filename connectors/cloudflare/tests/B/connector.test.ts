@@ -123,6 +123,7 @@ test("halt, withdrawal, a new profile and a spent budget stop a call, also while
     const denied = await early.call("cf_inspect", read, context);
     assert.equal(denied.status, "error", name);
     assert.equal(early.requests.length, 0, name);
+    assert.ok(early.w.ledger.attempts().every((x) => x.state === "cancelled"), `${name}: nothing stays open`);
 
     const late = await bench(t);
     late.answer(() => (stop(late.w), { compatibility_date: "2025-12-01" }));
@@ -135,6 +136,36 @@ test("halt, withdrawal, a new profile and a spent budget stop a call, also while
   assert.equal(reasonOf(await poor.call("cf_inspect", { ref: poor.w.ref("worker-a"), view: "summary" })), "budget_exhausted");
   assert.equal(poor.requests.length, 0);
   assert.deepEqual(poor.w.ledger.attempts().map((x) => x.state), ["cancelled"]);
+});
+
+test("an operation is refused when the registers differ on its permission or its sensitivity", { skip }, async (t) => {
+  const { w, authority, requests, call, context } = await bench(t);
+  assert.equal(reasonOf(await call("cf_list", { kind: "zone", page: { limit: 10 } })), "policy_denied", "the permission has two names");
+  const c = context();
+  const target = c.resources.find((r) => r.ref === w.ref("worker-a"))!;
+  const input = { ...common("demo-gefi"), ref: target.ref, view: "summary" } as never;
+  const ask = (privilege: "R" | "S", operations: string[], subject: object | null = null) =>
+    authority.ports.policy.authorize({ context: c, call: { tool: "cf_inspect", input }, privilege, operations, targets: [target], subject: subject as never });
+  assert.equal((await ask("S", ["workers.settings.get"])).decision, "deny");
+  assert.equal((await ask("R", ["workers.settings.get"], {})).decision, "deny", "anything that needs an approval");
+  const allowed = await ask("R", ["workers.settings.get", "workers.routes.list", "workers.settings.edit", "invented"]);
+  assert.deepEqual(allowed.decision === "allow" && allowed.operations, ["workers.settings.get"]);
+  // Another context of the same caller cannot use this authorization.
+  assert.equal(await authority.ports.policy.isCurrent(context(), allowed as never), false);
+  assert.equal(await authority.ports.policy.isCurrent(c, allowed as never), true);
+  // A credential that was given out once is not given out again after a withdrawal.
+  const url = `https://api.cloudflare.com/client/v4/accounts/${target.accountId}/workers/scripts/${target.nativeId}/settings`;
+  const need = { request: { operationId: "workers.settings.get", audience: "rest" as const, method: "GET", url, headers: {}, body: null }, permission: "Workers Metadata Read-Only" };
+  const headers = (more: object = {}) => authority.ports.credentials.headersFor(c, { ...need, request: { ...need.request, ...more } });
+  await assert.rejects(headers({ method: "PATCH" }), { code: "resource_unknown" });
+  assert.ok((await headers()).authorization);
+  // A hold is settled once.
+  const hold = (await authority.ports.budget.reserve(c, 5))!;
+  await authority.ports.budget.settle(hold, 1);
+  await assert.rejects(authority.ports.budget.settle(hold, 0), { code: "attempt_unknown" });
+  w.withdraw("principal", "demo-gefi-agent");
+  await assert.rejects(headers(), { code: "principal_revoked" });
+  assert.equal(requests.length, 0);
 });
 
 test("nothing runs when the record cannot be written", { skip }, async (t) => {

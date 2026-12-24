@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { digest } from "../../policy/canonical.ts";
+import { Cursors } from "../../policy/cursor.ts";
+import { RULES } from "../../policy/operations.ts";
 import { stamp } from "../../policy/shape.ts";
 import { type Draft, NOW, ok, profileOf, sign, World } from "./world.ts";
 
@@ -52,6 +54,16 @@ test("a policy that moves while a change is prepared stops it", async (t) => {
   }
 });
 
+test("an approval given under one profile does not cover the next one, also when its plan was written for that one", async (t) => {
+  const w = world(t);
+  const next = profileOf("demo-gefi", "dev", second);
+  const plan = w.plan({ profile_digest: digest(next) });
+  const early = w.approve(plan, { profile_digest: digest(w.profile()) });
+  w.ledger.activateProfile(sign("issuer", next));
+  assert.equal((await w.send(w.change(plan, early))).reason, "approval_mismatch");
+  assert.equal(w.provider.calls.length, 0);
+});
+
 test("a credential that is withdrawn or rotated between its checks is not used", async (t) => {
   const w = world(t);
   const { handle } = w.profile().vault[0]!;
@@ -65,6 +77,36 @@ test("a credential that is withdrawn or rotated between its checks is not used",
   w.vault.open = (h, g) => (w.vault.rotate(h), open(h, g));
   assert.equal((await w.send(w.read({}, "demo-two"), w.context("demo-two"))).reason, "credential_changed");
   assert.equal(w.provider.touched, 0);
+});
+
+test("a withdrawn credential is refused before its secret is opened, and a leased generation cannot be swapped", async (t) => {
+  const w = world(t);
+  const { handle } = w.profile().vault[0]!;
+  const rule = RULES.get("inspect:worker")!;
+  w.vault.rotate(handle);
+  await assert.rejects(w.credentials.lease(w.profile(), rule, null, 1), { code: "credential_changed" });
+  w.withdraw("credential", `${handle}#2`);
+  w.vault.open = () => assert.fail("opened");
+  assert.equal((await w.send(w.read())).reason, "credential_revoked");
+  assert.equal(w.verifications, 0);
+});
+
+test("a cursor has one spelling", () => {
+  const cursors = new Cursors(Buffer.alloc(32, 7));
+  const binding = { project: "demo-gefi", environment: "dev", principal: "a", session: "s", profile_digest: "0".repeat(64), epoch: 1, generation: 1, operation: "list", kind: "worker", ref: "r" } as const;
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  let twins = 0;
+  for (const next of ["1", "12", "123"]) {
+    const cursor = cursors.seal(binding, next, NOW);
+    assert.equal(cursors.open(binding, cursor, NOW), next);
+    for (const letter of letters) {
+      const twin = cursor.slice(0, -1) + letter;
+      if (twin === cursor) continue;
+      if (Buffer.from(twin, "base64url").equals(Buffer.from(cursor, "base64url"))) twins++;
+      assert.throws(() => cursors.open(binding, twin, NOW), { code: "cursor_invalid" });
+    }
+  }
+  assert.ok(twins > 0, "some other spellings decode to the same bytes");
 });
 
 test("a verified token is not asked about again for a minute, except after it was withdrawn", async (t) => {

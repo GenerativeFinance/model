@@ -46,6 +46,10 @@ test("a restore brings back no approval, activation, cursor or withdrawn identit
   const entries = readRegister(register.path, head);
   assert.throws(() => restore(join(w.dir, "backup"), noted, target, entries.slice(0, 0), w.keyring, w.clock), { code: "register_required" });
   assert.throws(() => restore(join(w.dir, "backup"), digest("other"), target, entries, w.keyring, w.clock), { code: "backup_invalid" });
+  // A register that is long enough and has the right withdrawals, but is not the one of this backup.
+  const other = new Register(join(w.dir, "other.jsonl"), null, w.clock);
+  for (const { item } of [...entries, ...entries]) other.note(item.node, item.identity);
+  assert.throws(() => restore(join(w.dir, "backup"), noted, target, readRegister(other.path, digest(other.entries().at(-1)!)), w.keyring, w.clock), { code: "register_required" });
   assert.ok(!existsSync(target));
   const receipt = restore(join(w.dir, "backup"), noted, target, entries, w.keyring, w.clock);
   assert.deepEqual([receipt.minimum_epoch, receipt.withdrawals_replayed, receipt.backup_age_seconds], [epoch, 1, 60]);

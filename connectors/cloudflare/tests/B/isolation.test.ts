@@ -193,3 +193,12 @@ test("redaction keeps named fields only and treats text as data", () => {
   assert.deepEqual(worker.data, { bindings: [{ name: "K", type: "secret_text" }, { name: "DB", type: "d1", d1: "unowned" }] });
   assert.equal(codeOf(new Error("private text")), "internal");
 });
+
+test("one project's environments have unrelated references, also for the account and zone that they share", (t) => {
+  const w = new World([profileOf("demo-gefi"), profileOf("demo-gefi", "staging")]);
+  t.after(() => w.close());
+  const [dev, staging] = (["dev", "staging"] as const).map((env) => w.references.all(w.profile("demo-gefi", env)));
+  assert.deepEqual(dev!.slice(0, 2).map((x) => x.key), staging!.slice(0, 2).map((x) => x.key), "the same account and zone");
+  const refs = [...dev!, ...staging!].map((x) => x.ref);
+  assert.equal(new Set(refs).size, refs.length);
+});

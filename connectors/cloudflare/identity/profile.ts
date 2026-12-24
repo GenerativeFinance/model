@@ -169,7 +169,8 @@ export class References {
   }
 }
 
-/** Two profiles may share an account or a zone. They may not share a resource, a principal or a vault handle. */
+/** Two profiles may share an account or a zone. They may not share a resource or a principal.
+ * They cannot share a vault handle either: `parseProfile` requires each handle to name its own project and environment. */
 export function assertDisjoint(a: Profile, b: Profile): void {
   if (a.project === b.project && a.environment === b.environment) return;
   const clash = (x: readonly string[], y: readonly string[]): boolean => {
@@ -178,7 +179,6 @@ export function assertDisjoint(a: Profile, b: Profile): void {
   };
   const keys = (p: Profile): string[] => p.resources.map((r) => resourceKey(p, r));
   if (clash(keys(a), keys(b))) throw new Denied("profile_conflict");
-  if (clash(a.vault.map((v) => v.handle), b.vault.map((v) => v.handle))) throw new Denied("profile_conflict");
   if (a.project !== b.project && clash(a.principals.map((x) => x.id), b.principals.map((x) => x.id)))
     throw new Denied("profile_conflict");
 }
