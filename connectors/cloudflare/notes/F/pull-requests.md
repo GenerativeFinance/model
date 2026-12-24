@@ -16,10 +16,10 @@ main 3ce8c2f
 │   └── 86 broker ── 87 supervisor ── 88 protocol review ── 89 reliability ── 90 operations
 └── 91 connector core (A)
     ├── 93 security (B)          imports the types of 91
-    ├── C, branch cf/c-discovery  no import; its types are checked against 91
+    ├── 95 discovery (C)         no import; its types are checked against 91
     ├── 94 operations (D)        no import of any other branch
     ├── 92 monitoring (E)        imports the types of 91, reads formats of 89 and 90
-    └── F, branch cf/f-integration imports 91, tests all of them
+    └── 96 integration (F)       imports 91, tests all of them
 ```
 
 The connector does not need PR 27 to 90 to build or test. It shares formats with them, listed below.
@@ -43,7 +43,7 @@ The connector does not need PR 27 to 90 to build or test. It shares formats with
 
 ## Merge risks
 
-- PRs 91 to 94 write separate folders and merge without conflicts.
+- PRs 91 to 96 write separate folders and merge without conflicts.
 - PRs 31, 32 and 33 each edit `ownership.toml`. Merge them one after another and resolve that file with Session 1.
 - PRs 29, 30 and 87 to 90 build on the head before them. Merging out of order brings unreviewed code along.
 - No pull request adds `connectors/cloudflare/` to `ownership.toml`, and root CI does not run the connector's tests. Issue 48

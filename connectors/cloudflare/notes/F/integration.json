@@ -4,7 +4,7 @@
  "base": "3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89",
  "sessions": {
   "A": {
-   "sha": "390a8808a2795341b05838192d5ac0b50a4fe437",
+   "sha": "8ea8a515a0d27570d34265653b1c1f81b57296a2",
    "review": "Session F, an agent, read the code and the test changes since the earlier pin fee030e before running it. Not an independent acceptance.",
    "files": 94,
    "outside_owned_paths": [],
@@ -19,26 +19,22 @@
    }
   },
   "B": {
-   "sha": "8d60734f81a4bb6c8f99f791a776da09023ee325",
+   "sha": "966f5a694b1ab2c39138e9c85f454e9b0e9487c8",
    "review": "Session F, an agent, read it before running it. The earlier revision fce6e10 was run once before it had been read completely; it was read afterwards. Not an independent acceptance.",
    "files": 37,
    "outside_owned_paths": [],
    "conflicts": [],
    "status": "combined",
    "tests": {
-    "status": "failed",
-    "pass": 58,
-    "fail": 2,
+    "status": "passed",
+    "pass": 68,
+    "fail": 0,
     "cancelled": 0,
-    "skipped": 1,
-    "detail": [
-     "not ok 13 - changes are refused, also with a real approval, until the state check has a place in these ports",
-     "not ok 17 - provider text is screened, and an answer with the credential is refused"
-    ]
+    "skipped": 1
    }
   },
   "C": {
-   "sha": "98367768a65a25eaaf8f7333836b0e275285dba3",
+   "sha": "7396210f3c389be4004e654826904e35e4323c28",
    "review": "Session F, an agent, read the scan, ports, adapters, types, handlers and every change since d9503d8, and searched the rest for input and output. Not an independent acceptance.",
    "files": 62,
    "outside_owned_paths": [],
@@ -88,7 +84,7 @@
    "status": "combined",
    "tests": {
     "status": "passed",
-    "pass": 37,
+    "pass": 38,
     "fail": 0,
     "cancelled": 0,
     "skipped": 0
@@ -97,16 +93,7 @@
  },
  "problems": [],
  "typecheck": {
-  "status": "failed",
-  "detail": [
-   "tests/B/connector.test.ts(148,38): error TS2741: Property 'plan' is missing in type '{ context: HostContext; call: { tool: \"cf_inspect\"; input: never; }; privilege: \"R\" | \"S\"; operations: string[]; targets: ResourceBinding[]; subject: never"
-  ],
-  "errors_by_file": {
-   "tests/B/connector.test.ts": 1
-  },
-  "errors_by_session": {
-   "B": 1
-  }
+  "status": "passed"
  },
  "generated_contracts": {
   "status": "passed"
@@ -156,7 +143,7 @@
   },
   "full-stack": {
    "status": "passed",
-   "pass": 6,
+   "pass": 11,
    "fail": 0,
    "cancelled": 0,
    "skipped": 0

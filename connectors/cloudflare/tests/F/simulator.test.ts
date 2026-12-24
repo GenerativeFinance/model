@@ -71,6 +71,17 @@ test('unregistered operations are refused and nothing reaches the network', asyn
   assert.equal(provider.refusals.length, 9);
 });
 
+test('a filter narrows the answer and is never ignored', async () => {
+  const provider = new SimulatedProvider(SCENARIOS['healthy']!);
+  const token = provider.issueToken('two', { permissions: ['Zone Zone Read', 'Workers R2 Storage Metadata Read'], accounts: [ACCOUNT.a, ACCOUNT.b], zones: [ZONE.a, ZONE.b] });
+  const list = async (path: string): Promise<any> => JSON.parse(Buffer.from((await provider.send({ method: 'GET', url: `https://api.cloudflare.com/client/v4${path}`, token })).body).toString('utf8')).result;
+  assert.equal((await list('/zones')).length, 2);
+  assert.deepEqual((await list(`/zones?account.id=${ACCOUNT.a}`)).map((z: any) => z.id), [ZONE.a]);
+  const names = (await list(`/accounts/${ACCOUNT.a}/r2/buckets`)).buckets.map((b: any) => b.name);
+  assert.ok(names.length > 0);
+  assert.deepEqual((await list(`/accounts/${ACCOUNT.a}/r2/buckets?start_after=${names[0]}`)).buckets.map((b: any) => b.name), names.filter((name: string) => name > names[0]));
+});
+
 test('the same seed gives the same transcript, and a changed one is refused', async () => {
   const requests = (token: string) => OPERATIONS.filter((o) => !isWrite(o)).map((o) => requestFor(o, token));
   const first = make('healthy');

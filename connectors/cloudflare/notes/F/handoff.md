@@ -20,7 +20,7 @@ Read [report.md](report.md) for the state of all sessions and [pull-requests.md]
 | What | Commit |
 | --- | --- |
 | Base | `main` at `3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89` |
-| Needs | Session A, PR 91, at `390a8808a2795341b05838192d5ac0b50a4fe437` |
+| Needs | Session A, PR 91, at `8ea8a515a0d27570d34265653b1c1f81b57296a2` |
 | Tested with | the pins in `evaluation/pins.json` |
 
 ## Commands
@@ -46,7 +46,7 @@ python3 -I evaluation/integrate.py --pins evaluation/pins.json --tooling FOLDER_
 
 ## Next
 
-1. Repeat with Session B's next commit, then make the change path of B, D and A run over the simulator.
+1. Replace the stand-in handler in `tests/F/integration/full-stack.test.ts` with Session D's, once B and D share a plan format.
 2. Somebody other than Session F writes and keeps the holdouts for tool choice and configuration questions.
 3. Independent review, first of `simulator/provider.ts` (does it refuse enough?) and `evaluation/gates.ts` (can a mock pass?).
 

@@ -5,12 +5,15 @@ Nothing is qualified, merged or deployed, and no issue can be closed.**
 
 ## Summary
 
-- The code of all six sessions fits in one tree without a conflict. Everything passes except **two tests and one type error in
-  Session B**, which still expects Session A's older change contract.
+- The code of all six sessions fits in one tree without a conflict. Everything type-checks and all tests
+  pass.
 - **Reading works from end to end**: MCP client, schema check, Session B's policy and ledger, Session A's adapter, the simulator,
   redaction, audit record, answer. A search over Session C's scan works the same way.
-- **Changing does not work from end to end.** Session B refuses all changes, and Session D has no handlers behind the connector.
-  This is safe, but it is the largest gap.
+- **One approved change works from end to end, with a stand-in handler.** A queue setting was changed through Session B's approval
+  and ledger, Session A's connector and the simulator. It runs once, never without approval, and stops when somebody halts or
+  the state moved. A lost answer counts as unknown and is not sent again.
+- **Session D's own plans cannot run yet.** Session D has no handlers behind the connector, and Session B reads another plan
+  format. This is the largest gap.
 - All five gates of issue 48 are `not_met`. A mock result can never meet one; the code enforces that.
 
 ## Revisions tested together
@@ -18,12 +21,12 @@ Nothing is qualified, merged or deployed, and no issue can be closed.**
 | Session | Branch | Commit | Pull request | Own tests in the joined tree |
 | --- | --- | --- | --- | --- |
 | Base | `main` | `3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89` | | |
-| A core | `cf/a-core` | `390a8808a2795341b05838192d5ac0b50a4fe437` | [91](https://github.com/GenerativeFinance/model/pull/91), draft | 292 passed |
-| B security | `cf/b-policy` | `8d60734f81a4bb6c8f99f791a776da09023ee325` | [93](https://github.com/GenerativeFinance/model/pull/93), draft | 58 passed, **2 failed**, 1 skipped |
-| C discovery | `cf/c-discovery` | `98367768a65a25eaaf8f7333836b0e275285dba3` | none | 147 passed, 1 skipped |
+| A core | `cf/a-core` | `8ea8a515a0d27570d34265653b1c1f81b57296a2` | [91](https://github.com/GenerativeFinance/model/pull/91), draft | 292 passed |
+| B security | `cf/b-policy` | `966f5a694b1ab2c39138e9c85f454e9b0e9487c8` | [93](https://github.com/GenerativeFinance/model/pull/93), draft | 68 passed, 1 skipped |
+| C discovery | `cf/c-discovery` | `7396210f3c389be4004e654826904e35e4323c28` | [95](https://github.com/GenerativeFinance/model/pull/95), draft | 147 passed, 1 skipped |
 | D operations | `cf/d-operations` | `dc2adbb5632a9031f15e35cb9f1d6a8cf9c5295b` | [94](https://github.com/GenerativeFinance/model/pull/94), draft | 87 passed |
 | E monitoring | `cf/e-monitoring` | `6fdcb78db7a9b1d2baa9a83c2a627dd130366443` | [92](https://github.com/GenerativeFinance/model/pull/92), draft | 114 passed |
-| F integration | `cf/f-integration` | the commit that holds this file | see the handoff | 37 passed, and 145 across sessions |
+| F integration | `cf/f-integration` | the commit that holds this file | [96](https://github.com/GenerativeFinance/model/pull/96), draft | 38 passed, and 150 across sessions |
 
 The raw result is in [integration.json](integration.json). To repeat it, with the packages of Session A's lock file installed
 in a folder:
@@ -32,7 +35,7 @@ in a folder:
 python3 -I evaluation/integrate.py --pins evaluation/pins.json --tooling FOLDER_WITH_NODE_MODULES
 ```
 
-It exits with 1, because of the two failures in Session B.
+It exits with 0.
 
 ## Issues
 
@@ -47,8 +50,8 @@ It exits with 1, because of the two failures in Session B.
 | #53 | E | Epic, open | Independent shadow windows |
 | #54, #55, #56 | F | Epics, open | Holdouts, live clients, second operator |
 | #58, #59, #60, #61 | A | Built, PR 91 | Review; owner decisions on unconfirmed permissions; live transcript |
-| #62, #63, #64, #70 | B | Built, PR 93 | Change path, new contract of A, independent labels for posture cases |
-| #65, #66, #67, #68, #69 | C | Built, no PR | PR, review, `cf_worker_source` handler, live scan |
+| #62, #63, #64, #70 | B | Built, PR 93 | Independent security review, a plan format shared with D, independent labels for posture cases |
+| #65, #66, #67, #68, #69 | C | Built, PR 95 | Review, `cf_worker_source` handler, live scan |
 | #71, #72, #73, #74 | D | Built, PR 94 | Review, handlers for six tools, approval of several resources, lab |
 | #75, #76, #77, #78, #84 | E | Built, PR 92 | Independent windows, real rates and alerts |
 | #79 | F | Built | Transcript with an official remote client. HTTP is specified only |
@@ -62,36 +65,37 @@ It exits with 1, because of the two failures in Session B.
 
 | # | For | Finding | Precise fix |
 | --- | --- | --- | --- |
-| 1 | B | `tests/B/connector.test.ts` does not type-check (line 148, `plan` is missing), and tests "changes are refused, also with a real approval…" and "provider text is screened…" fail against A `a1c4a90` | Add `plan: null`. Expect `dependency_missing` or implement `beforeChange`. Expect cleaned text instead of `output_invalid` |
+| 1 | B, D | B reads `gefi.cloudflare.plan.v1`: one resource and one operation. D writes `gefi.cloudflare.change-plan.d1`, which can hold several changes and has no profile digest or resource key | Agree on one format. The state digest should be D's `stateDigest`, and the plan should name the digest of every body to send |
 | 2 | B | `policy/connector.ts` translates 5 of 18 tools. `cf_verify_identity`, `cf_metrics`, `cf_health` and `cf_events` are listed to clients and then always `policy_denied` | Translate them, or leave them out of what the host offers |
 | 3 | A | `scope.find` in `transport/invoke.ts` searches all resources again for each item. A page of 100 from 10,000 Workers takes about 1,750 ms | Index `context.resources` by kind and native id once per call. Tried on a copy: about 50 ms, and all 292 tests of A pass |
 | 4 | A | `workers.versions.create` and `workers.settings.edit` send nested values as `metadata[main_module]` form fields. Cloudflare's documentation asks for one JSON part | Send one JSON part named `metadata` or `settings`. Whether the live API takes the other form is unknown |
 | 5 | A | A busy server answers `rate_limited`, whose text blames Cloudflare | Add a reason of its own |
 | 6 | Owner, then D and B | A release plan of D covers several Workers under one approval. A's contract allows it, but `cf_deploy` takes one bundle, and B's plan names one resource | An owner decides. Until then A asks for one Worker and one approval per `cf_deploy` |
 | 7 | D | No handlers for `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`, `cf_rollback`, `cf_job`. The kinds `queue_consumer`, `ruleset`, `worker_secret` and `zone_setting` have no name in A's contract | Implement `ToolHandlers` and `PlanPort`; agree on names with A |
-| 8 | B, C, D | Three different sets of names and state digests (`d1` and `d1_database`; `stateDigest`) | One rule for the digest. `beforeChange` depends on it |
-| 9 | C | No `cf_worker_source` handler, and no pull request yet | Add the handler, open a draft |
+| 8 | B, C, D | Three sets of resource names, such as `d1` and `d1_database` | One table of names |
+| 9 | C | No `cf_worker_source` handler | Add the handler |
 | 10 | E, A | Health can never be `healthy`, because the Worker query does not ask for the sample interval | A adds `avg { sampleInterval }` |
 
 ## Recommended order
 
-1. A decision on findings 6 and 8 by the owners of A, B and D. It shapes everything after it.
+1. A decision on findings 1 and 6 by the owner and Sessions B and D. It shapes everything after it.
 2. Independent review and merge of PR 91 (A).
-3. PR 93 (B) after finding 1 is fixed. An independent security reviewer is needed.
-4. C and PR 92 (E), in any order. They only read.
+3. PR 93 (B). An independent security reviewer is needed.
+4. PR 95 (C) and PR 92 (E), in any order. They only read.
 5. PR 94 (D), after its handlers exist.
 6. F last, with new pins.
 
 The PRs 27 to 33 and 86 to 90 do not block this. Their order is in [pull-requests.md](pull-requests.md).
 
-**No integrated candidate branch was made.** Session B fails against the present Session A, and findings 6 to 8 need their owners.
+**No integrated candidate branch was made.** It would add nothing to the pins, which rebuild the same tree, and
+findings 1, 6 and 7 need their owners first.
 
 ## Checks of Session F
 
 | Check | Result |
 | --- | --- |
-| Type check of the joined tree | 1 error, in Session B's tests |
-| Tests of F and across sessions | 182 passed, 0 failed |
+| Type check of the joined tree | No error |
+| Tests of F and across sessions | 188 passed, 0 failed |
 | Python bridge tests, with GeFi's real contracts of PR 27 | 12 passed |
 | Inventory suite, core of Session A | 105 of 105 cases |
 | Foreign, forged and malformed calls | 1,000 of 1,000 refused, with no provider request |

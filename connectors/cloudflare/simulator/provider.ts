@@ -415,7 +415,10 @@ export class SimulatedProvider {
 
   #list(operation: Operation, visible: readonly Resource[], url: URL, request: ProviderRequest, faults: Set<FaultKind>): ProviderResponse {
     const query = url.searchParams;
-    let items = visible.map((r) => this.#read(r)).filter((body) => body !== null);
+    const owner = query.get('account.id');
+    const after = query.get('start_after');
+    let items = visible.filter((r) => owner === null || r.account === owner).map((r) => this.#read(r)).filter((body) => body !== null);
+    if (after !== null) items = items.filter((item) => String(item['name']) > after);
     const since = query.get('since');
     const until = query.get('before') ?? query.get('until');
     const time = (item: JsonObject): string => String((item['action'] as JsonObject | undefined)?.['time'] ?? item['created_on'] ?? '');
