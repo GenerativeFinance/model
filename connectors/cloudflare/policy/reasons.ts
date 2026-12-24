@@ -50,6 +50,7 @@ export const REASONS = {
   credential_changed: "The credential was rotated while the operation was being prepared.",
   permission_missing: "The credential is not known to hold the permission that this operation needs.",
   permission_excessive: "The credential holds a permission that its role must not have.",
+  snapshot_stale: "The observation is too old to say anything about today.",
   // running and recording
   halted: "All work is stopped until an operator resumes it.",
   halt_release_invalid: "The release does not name the current halt.",
