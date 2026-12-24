@@ -73,7 +73,8 @@ function statements(sql: string): Token[][] {
 
 const REFUSED = new Set(["ATTACH", "DETACH", "VACUUM", "BEGIN", "COMMIT", "END", "ROLLBACK", "SAVEPOINT", "RELEASE", "SELECT", "EXPLAIN", "ANALYZE", "WITH", "VALUES"]);
 
-function describe(statement: readonly Token[], fresh: Set<string>): Statement {
+/** `fresh` holds the tables that this file makes, `known` those of the files before it. */
+function describe(statement: readonly Token[], fresh: Set<string>, known: ReadonlySet<string>): Statement {
   const words = statement.map((token) => (token.kind === "word" ? token.value : ""));
   const nameAt = (index: number): string => {
     let at = index;
@@ -92,7 +93,8 @@ function describe(statement: readonly Token[], fresh: Set<string>): Statement {
     if (skip === 2 && words[1] !== "UNIQUE") throw new Refusal("migration_statement_refused", "a temporary object does not outlive its migration");
     const what = words[skip] ?? "";
     if (what === "TABLE") {
-      fresh.add(nameAt(skip + 1));
+      // With IF NOT EXISTS this can be a table that already holds rows.
+      if (!known.has(nameAt(skip + 1))) fresh.add(nameAt(skip + 1));
       return { effect: "additive", what: "create_table" };
     }
     if (what === "VIEW") return { effect: "additive", what: "create_view" };
@@ -125,6 +127,7 @@ export function readJournal(files: readonly File[]): MigrationJournal {
     if (!/^\d{4}_[a-z0-9_]+\.sql$/.test(file.path)) throw new Refusal("migration_name_invalid", "a file is not named NNNN_lower_snake.sql");
     if (Number(file.path.slice(0, 4)) !== index + 1) throw new Refusal("migration_order_broken", "the numbers have a gap or a repeat");
   });
+  const known = new Set<string>();
   const migrations = sorted.map((file) => {
     let sql: string;
     try {
@@ -133,7 +136,8 @@ export function readJournal(files: readonly File[]): MigrationJournal {
       throw new Refusal("migration_unreadable", "a file is not UTF-8");
     }
     const fresh = new Set<string>();
-    const found = statements(sql).map((statement) => describe(statement, fresh));
+    const found = statements(sql).map((statement) => describe(statement, fresh, known));
+    fresh.forEach((table) => known.add(table));
     if (found.length === 0) throw new Refusal("migration_empty", "a file holds no statement");
     return { name: file.path, digest: sha256(file.bytes), effect: worst(found.map((item) => item.effect)), statements: found };
   });

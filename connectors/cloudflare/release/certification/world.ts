@@ -285,9 +285,6 @@ export class CrashingStore implements Store {
   get(key: string): string | null {
     return this.#inner.get(key);
   }
-  remove(key: string): void {
-    this.#inner.remove(key);
-  }
   list(folder: string): readonly string[] {
     return this.#inner.list(folder);
   }

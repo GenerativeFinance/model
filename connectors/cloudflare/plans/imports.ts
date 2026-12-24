@@ -80,11 +80,10 @@ function project(type: string, state: unknown, unknown: unknown, scope: ImportSc
   return found;
 }
 
-function finish(kind: "terraform" | "pulumi", raw: unknown, changes: ImportedChange[], unchanged: number): Imported {
+function finish(kind: "terraform" | "pulumi", changes: ImportedChange[], unchanged: number): Imported {
   if (new Set(changes.map((change) => change.ref)).size !== changes.length) throw new Refusal("duplicate_target", "two addresses name one resource");
   const ordered = changes.sort((a, b) => (a.ref < b.ref ? -1 : 1));
   // The digest covers only what was carried over, so a secret in the rest cannot be tested against it.
-  void raw;
   return { source: { kind, digest: digest(ordered) }, changes: ordered, unchanged };
 }
 
@@ -133,7 +132,7 @@ export function importTerraform(input: unknown, scope: ImportScope): Imported {
     if (provider !== "registry.terraform.io/cloudflare/cloudflare") throw new Refusal("import_type_unsupported", "another provider");
     changes.push(change(item["address"], type, action, project(type, inner["before"], null, scope), project(type, inner["after"], inner["after_unknown"], scope), scope));
   }
-  return finish("terraform", input, changes, unchanged);
+  return finish("terraform", changes, unchanged);
 }
 
 const PULUMI_SECRET = "4dabf18193072939515e22adb298388d";
@@ -182,7 +181,7 @@ export function importPulumi(input: unknown, scope: ImportScope): Imported {
     };
     changes.push(change(step["urn"], mapped, action, inputs(old), inputs(next), scope));
   }
-  return finish("pulumi", input, changes, unchanged);
+  return finish("pulumi", changes, unchanged);
 }
 
 function canonicalHas(value: unknown, key: string): boolean {
@@ -256,7 +255,9 @@ export function readWranglerConfig(source: string, target: string | null): Worke
   const objects = own["durable_objects"] === undefined ? {} : object(own["durable_objects"], "durable_objects");
   for (const raw of (objects["bindings"] ?? []) as unknown[]) add(object(raw, "a binding")["name"], "durable_object", object(raw, "a binding")["class_name"]);
   const vars = own["vars"] === undefined ? {} : object(own["vars"], "vars");
-  for (const [key, value] of Object.entries(vars)) {
+  // The whole file is checked, because a secret in another section of it is exposed all the same.
+  const sections = [root, ...Object.values(environments).map((item) => object(item, "an environment"))];
+  for (const [key, value] of sections.flatMap((section) => (section["vars"] === undefined ? [] : Object.entries(object(section["vars"], "vars"))))) {
     if (typeof value === "string" && value !== "" && (SECRET_NAME.test(key) || looksSecret(value))) throw new Refusal("secret_in_input", "a plain variable looks like a secret");
   }
   if (new Set(bindings.map((item) => item.name)).size !== bindings.length) throw new Refusal("binding_duplicate", "two bindings share a name");

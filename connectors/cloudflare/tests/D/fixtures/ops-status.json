@@ -1,0 +1,20 @@
+{
+ "source": "Shape printed by `gefi-model ops status` of model PR 90 at 737f7b9a0aec62b037f36ce3d1aaa995c851d4c5. Values are synthetic.",
+ "halted": {
+  "health": {
+   "at": "2026-01-01T00:00:00Z", "contract": "gefi.model.health-report.v1", "mode": "read_only",
+   "checks": [
+    {"name": "halt", "status": "failed", "code": "halted"},
+    {"name": "limits", "status": "failed", "code": "limits_missing"},
+    {"name": "runtime", "status": "unknown", "code": "runtime_not_configured"}
+   ]
+  },
+  "note_elsewhere": {"event_head": null, "policy_epoch": 1, "trust_head": null},
+  "open_runs": []
+ },
+ "limits": {
+  "contract": "gefi.model.ops-limits.v1", "limits_id": "limits-1", "max_attempts": 1, "machine_ms_per_day": 1000, "hosted_microusd_per_day": 2500,
+  "hosted_approval": "approval-1", "stale_after_seconds": 60, "retention_days": 30, "max_state_bytes": 1000000,
+  "issued_at": "2026-01-01T00:00:00Z", "expires_at": "2026-01-03T00:00:00Z"
+ }
+}

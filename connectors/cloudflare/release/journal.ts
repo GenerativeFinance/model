@@ -45,7 +45,6 @@ export interface Receipt extends Entry {
 export interface Store {
   putOnce(key: string, value: string): boolean;
   get(key: string): string | null;
-  remove(key: string): void;
   list(folder: string): readonly string[];
 }
 
@@ -58,9 +57,6 @@ export class MemoryStore implements Store {
   }
   get(key: string): string | null {
     return this.#values.get(key) ?? null;
-  }
-  remove(key: string): void {
-    this.#values.delete(key);
   }
   list(folder: string): readonly string[] {
     return [...this.#values.keys()].filter((key) => key.startsWith(`${folder}/`)).map((key) => key.slice(folder.length + 1)).sort();
@@ -114,9 +110,6 @@ export class FileStore implements Store {
       throw error;
     }
   }
-  remove(key: string): void {
-    rmSync(this.#path(key), { force: true });
-  }
   list(folder: string): readonly string[] {
     try {
       return readdirSync(join(this.#root, folder)).sort();
@@ -165,15 +158,31 @@ export class Journal {
     return receipt;
   }
 
-  /** One job at a time per environment. The holder stays the holder after a crash; nobody can wait it out. */
+  /**
+   * One job at a time per environment. Owners are numbered lines, so a hand-over is a single write that one job wins, and
+   * the environment is never free in between. The holder stays the holder after a crash; nobody can wait it out.
+   */
   holder(scope: string): string | null {
-    return this.#store.get(`claims/${sha256(scope)}`);
+    return this.#owners(scope).at(-1) ?? null;
   }
-  claim(scope: string, job: string): boolean {
-    return this.#store.putOnce(`claims/${sha256(scope)}`, job) || this.holder(scope) === job;
+  /** `from` is the holder that the caller saw. Null means that the environment was free. */
+  claim(scope: string, job: string, from: string | null): boolean {
+    const owners = this.#owners(scope);
+    const now = owners.at(-1) ?? null;
+    if (now === job) return true;
+    return now === from && this.#store.putOnce(`claims/${sha256(scope)}/${key(owners.length + 1)}`, canonical({ job }));
   }
   release(scope: string, job: string): void {
-    if (this.holder(scope) === job) this.#store.remove(`claims/${sha256(scope)}`);
+    const owners = this.#owners(scope);
+    if (owners.at(-1) === job) this.#store.putOnce(`claims/${sha256(scope)}/${key(owners.length + 1)}`, canonical({ job: null }));
+  }
+  #owners(scope: string): readonly (string | null)[] {
+    const folder = `claims/${sha256(scope)}`;
+    return this.#store.list(folder).map((name, index) => {
+      const line = JSON.parse(this.#store.get(`${folder}/${name}`) ?? "null") as { job: string | null } | null;
+      if (name !== key(index + 1) || line === null || !(line.job === null || DIGEST.test(line.job))) throw new Refusal("journal_damaged", "an owner line is not what was written");
+      return line.job;
+    });
   }
 
   /** Sets an amount aside for a job, once per job and day, as a numbered line. Two writers cannot take the same line. */

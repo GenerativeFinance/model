@@ -1,0 +1,27 @@
+{
+ "source": "Written by hand after the public plan formats. All values are synthetic.",
+ "account": "0000000000000000000000000000000a",
+ "zone": "0000000000000000000000000000000b",
+ "terraform": {
+  "format_version": "1.2", "terraform_version": "1.9.0", "complete": true, "errored": false,
+  "resource_changes": [
+   {"address": "cloudflare_dns_record.app", "mode": "managed", "type": "cloudflare_dns_record", "name": "app", "provider_name": "registry.terraform.io/cloudflare/cloudflare",
+    "change": {"actions": ["update"],
+     "before": {"id": "synthetic-1", "zone_id": "0000000000000000000000000000000b", "type": "CNAME", "name": "app.demo.example", "content": "worker-a.demo.example", "ttl": 120, "proxied": true, "comment": null, "tags": []},
+     "after": {"id": "synthetic-1", "zone_id": "0000000000000000000000000000000b", "type": "CNAME", "name": "app.demo.example", "content": "worker-b.demo.example", "ttl": 120, "proxied": true, "comment": null, "tags": []},
+     "after_unknown": {"modified_on": true}, "before_sensitive": {}, "after_sensitive": {"tags": []}}},
+   {"address": "cloudflare_workers_kv_namespace.cache", "mode": "managed", "type": "cloudflare_workers_kv_namespace", "name": "cache", "provider_name": "registry.terraform.io/cloudflare/cloudflare",
+    "change": {"actions": ["create"], "before": null, "after": {"account_id": "0000000000000000000000000000000a", "title": "cache-b"}, "after_unknown": {"id": true}, "before_sensitive": false, "after_sensitive": {}}},
+   {"address": "cloudflare_zone_setting.tls", "mode": "managed", "type": "cloudflare_zone_setting", "name": "tls", "provider_name": "registry.terraform.io/cloudflare/cloudflare",
+    "change": {"actions": ["no-op"], "before": {}, "after": {}, "after_unknown": {}, "before_sensitive": {}, "after_sensitive": {}}}
+  ]
+ },
+ "pulumi": {
+  "steps": [
+   {"op": "same", "urn": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev", "newState": {"type": "pulumi:pulumi:Stack", "inputs": {}}},
+   {"op": "update", "urn": "urn:pulumi:dev::demo::cloudflare:index/dnsRecord:DnsRecord::app", "diffReasons": ["content"],
+    "oldState": {"type": "cloudflare:index/dnsRecord:DnsRecord", "inputs": {"__defaults": [], "zoneId": "0000000000000000000000000000000b", "type": "CNAME", "name": "app.demo.example", "content": "worker-a.demo.example", "ttl": 120, "proxied": true}},
+    "newState": {"type": "cloudflare:index/dnsRecord:DnsRecord", "inputs": {"__defaults": [], "zoneId": "0000000000000000000000000000000b", "type": "CNAME", "name": "app.demo.example", "content": "worker-b.demo.example", "ttl": 120, "proxied": true}}}
+  ]
+ }
+}

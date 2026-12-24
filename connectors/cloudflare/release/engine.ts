@@ -52,6 +52,7 @@ export interface Report {
 }
 
 const FINAL: readonly State[] = ["verified", "failed", "halted", "recovering"];
+const RECOVERABLE: readonly State[] = ["failed", "halted", "unknown_effect"];
 const MAX_REFUSALS = 100;
 
 export function stepsOf(plan: ChangePlan): readonly Step[] {
@@ -169,31 +170,27 @@ class Job {
     const approval = checkApproval(this.envelope, this.plan, authority, now);
     if (typeof approval === "string") return refuse(approval);
     const holder = journal.holder(this.scope);
-    const taken = holder !== null && holder !== this.id;
-    if (taken && approval.recovers !== holder) return "release_in_progress";
-    if (holder === null && approval.recovers !== null) {
-      // Only a hand-over that this same job began may be finished here.
-      const earlier = journal.read(approval.recovers).at(-1);
-      if (earlier?.to !== "recovering" || earlier.facts["by"] !== this.id) return refuse("nothing_to_recover");
+    if (holder !== null && holder !== this.id) {
+      if (approval.recovers !== holder) return "release_in_progress";
+      if (!RECOVERABLE.includes(journal.read(holder).at(-1)!.to)) return "earlier_job_still_at_work";
     }
+    if (holder === null && approval.recovers !== null) return refuse("nothing_to_recover");
     if (!journal.spend(approval.nonce, this.id)) return refuse("approval_already_used");
     const short = budget.reserve(this.id, this.plan.cost.estimatedMicrousd!, now);
     if (short !== null) return refuse(short);
-    if (taken) this.takeOver(holder);
-    if (!journal.claim(this.scope, this.id)) return "release_in_progress";
+    if (!journal.claim(this.scope, this.id, holder)) return "release_in_progress";
+    if (approval.recovers !== null) this.takeOver(approval.recovers);
     const { approvalId, epoch, expiresAt, recovers } = approval;
     this.move("authorized", "approved", null, { approvalId, epoch, expiresAt, recovers, reservedMicrousd: this.plan.cost.estimatedMicrousd });
     return null;
   }
 
-  /** Marks the earlier job as being recovered, then takes its place. An approval has named that job. */
+  /** Marks the earlier job as being recovered. This job owns the environment already, so nobody else can do the same. */
   takeOver(earlier: string): void {
     const { journal, clock } = this.ports;
-    const last = journal.read(earlier).at(-1);
-    if (last === undefined || !["failed", "halted", "unknown_effect", "recovering"].includes(last.to)) throw new Refusal("recovery_not_possible", "the earlier job is still at work");
-    if (last.to !== "recovering") journal.append(earlier, { at: clock(), from: last.to, to: "recovering", reason: "recovery_approved", step: null, change: null, facts: { by: this.id } });
-    else if (last.facts["by"] !== this.id) throw new Refusal("recovery_not_possible", "another job recovers it already");
-    journal.release(this.scope, earlier);
+    const last = journal.read(earlier).at(-1)!;
+    if (last.to === "recovering" && last.facts["by"] === this.id) return;
+    journal.append(earlier, { at: clock(), from: last.to, to: "recovering", reason: "recovery_approved", step: null, change: null, facts: { by: this.id } });
   }
 
   get approval(): Pick<Approval, "approvalId" | "epoch" | "expiresAt" | "recovers"> {
@@ -209,7 +206,8 @@ class Job {
     const now = clock();
     const stopped = authority.halted();
     if (stopped !== null) return this.end("halted", stopped, carried, step);
-    const problem = liveProblem(this.approval, authority, now) ?? (now >= this.plan.expiresAt ? "plan_expired" : null);
+    const problem = liveProblem(this.approval, authority, now) ?? (now >= this.plan.expiresAt ? "plan_expired" : null)
+      ?? (this.ports.journal.holder(this.scope) === this.id ? null : "environment_taken_over");
     if (problem !== null) return this.end("failed", problem, carried, step);
     const change = this.change(step);
     let before: string | null;
@@ -353,13 +351,16 @@ class Job {
     return this.dispatch(step + 1, facts);
   }
 
-  /** Frees the environment when nothing is left to look at, and closes the job that this one recovered. */
+  /**
+   * Frees the environment when nothing is left to look at, and closes the job that this one recovered. A recovery that did
+   * not succeed keeps the environment, even if it sent nothing: what it was meant to repair is still broken.
+   */
   settle(): void {
     const { journal, clock } = this.ports;
     const report = this.report(null);
-    if (this.state === "verified" || (this.state === "failed" && report.landed.length === 0 && report.unresolved.length === 0)) journal.release(this.scope, this.id);
-    const authorized = this.receipts.find((item) => item.to === "authorized");
-    const earlier = authorized?.facts["recovers"];
+    const earlier = this.receipts.find((item) => item.to === "authorized")?.facts["recovers"];
+    const untouched = ["failed", "halted"].includes(this.state) && report.landed.length === 0 && report.unresolved.length === 0;
+    if (this.state === "verified" || (untouched && typeof earlier !== "string")) journal.release(this.scope, this.id);
     if (typeof earlier !== "string" || !["verified", "failed", "halted"].includes(this.state)) return;
     if (journal.read(earlier).at(-1)?.to !== "recovering") return;
     journal.append(earlier, { at: clock(), from: "recovering", to: "failed", reason: this.state === "verified" ? "recovered" : "recovery_failed", step: null, change: null, facts: { by: this.id } });
