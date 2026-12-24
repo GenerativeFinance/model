@@ -1,0 +1,122 @@
+# Offline setup
+
+Everything here uses invented profiles. Do not enter a Cloudflare token anywhere: no step needs one.
+
+## Install
+
+You need Node 22.18 or newer. Python 3.11 or newer is needed only for the Python parts.
+
+```bash
+cd connectors/cloudflare
+npm ci --ignore-scripts
+```
+
+## Start the offline server
+
+The server speaks MCP over standard input and output. It takes no address, port or token.
+
+```bash
+env -i PATH="$PATH" node --no-warnings mcp/offline.ts
+```
+
+`env -i` starts it with an empty environment. If a variable looks like a credential, the server stops before it answers.
+It also blocks every network function of the process.
+
+| Option | Meaning |
+| --- | --- |
+| `--capabilities=R` | Only plain reads. The default is `R,S,P`. No option allows a change |
+| `--scenario=throttling_storm` | Start with a provider fault. `simulator/fixtures.ts` lists the names |
+
+## Claude Code
+
+Copy [`clients/claude-code.mcp.json`](../../clients/claude-code.mcp.json) to `.mcp.json` in `connectors/cloudflare`, and
+start Claude Code there. Or add the server by hand:
+
+```bash
+claude mcp add --scope local cloudflare-sim -- env -i PATH="$PATH" node --no-warnings mcp/offline.ts
+```
+
+## Codex
+
+Copy [`clients/codex.config.toml`](../../clients/codex.config.toml) to `.codex/config.toml` in `connectors/cloudflare`.
+Codex then asks a person before every call.
+
+## A local model, for example with MLX
+
+`LocalModelHost` in [`clients/cf_mcp.py`](../../clients/cf_mcp.py) turns model text into checked calls. You supply one
+function that takes messages and returns text. It starts no model and downloads nothing.
+
+```python
+from shutil import which
+
+from cf_mcp import Binding, LocalModelHost, McpClient
+
+SERVER = [which("node"), "--no-warnings", "mcp/offline.ts"]
+
+
+def generate(messages):  # replace with your local model
+    return '{"name": "cf_list", "arguments": {"kind": "worker", "page": {"limit": 5}}}'
+
+
+with McpClient(SERVER, {}) as client:
+    host = LocalModelHost(client, Binding("demo-dev", "dev"), generate)
+    print(host.run("Which Workers are there?")["data"]["resources"][0]["label"])
+```
+
+A wrong call is sent back to the model at most twice, and never for a tool that changes something.
+
+## Python and the engineering controller
+
+```python
+from shutil import which
+
+from cf_mcp import Binding, McpClient
+
+binding = Binding("demo-dev", "dev")
+with McpClient([which("node"), "--no-warnings", "mcp/offline.ts"], {}) as client:
+    answer = client.call("cf_inspect", binding.fill({"ref": "worker-a", "view": "bindings"}))
+    print(answer["status"], [item["label"] for item in answer["data"]["items"]])
+    refused = client.call("cf_inspect", binding.fill({"ref": "worker-b", "view": "summary"}))
+    print(refused["status"], refused["error"]["reason"])
+```
+
+Run both examples with `PYTHONPATH=clients` in `connectors/cloudflare`. The server gets an empty environment, so it needs the
+full path of `node`.
+
+`ControllerBridge` takes a `gefi.model.tool-request.v1` and returns a `gefi.model.tool-result.v1`. The controller has no
+capability for Cloudflare, so the bridge refuses everything until an owner fills `mapping`.
+
+## Why does a write fail?
+
+Four separate things stop it. Each one alone is enough.
+
+1. The offline server offers no capability that changes something, so `cf_apply`, `cf_deploy` and `cf_rollback` are not listed.
+2. A change needs an approval that a person signed for exactly this plan. A model can only write its name.
+3. Changes are off by default in the operation register.
+4. The connector refuses any transport that is not a mock.
+
+## Troubleshooting
+
+| You see | Cause | Do |
+| --- | --- | --- |
+| `refusing to start: credential-like variables are set` | The environment was passed on | Start with `env -i` |
+| `ERR_MODULE_NOT_FOUND` | `npm ci` was not run, or Session A's files are missing | Install, or use the integrated branch |
+| `ERR_UNKNOWN_FILE_EXTENSION` | Node is older than 22.18 | Update Node |
+| A tool is missing in the client | No handler or no capability | See the table in [README.md](README.md) |
+| `request_malformed` | A field is missing, extra or wrong | Compare with the card in [tools.md](tools.md) |
+| `resource_not_assigned` | Another project's handle, or an invented one. The two look the same on purpose | Use a handle from `cf_list` |
+| `cursor_invalid` or `cursor_expired` | The filter changed, or the cursor is old | Start again without a cursor |
+| `partial` with gaps | Some data could not be read | Use it and name the gaps |
+| `mutation_outcome_unknown` | A change may have happened | **Do not repeat.** Follow [the runbook](../runbooks/restore-safe-version.md) |
+
+## Which clients were really tried
+
+[`clients/compatibility.json`](../../clients/compatibility.json) is the recorded result, written by `clients/real_clients.py`.
+
+| Client | Connected | Same four calls | Note |
+| --- | --- | --- | --- |
+| Python bridge | passed | passed | |
+| Official TypeScript SDK 1.32.3 | passed | passed | It also checks every answer against the output schema |
+| Codex CLI 0.180.0 | passed | passed | Through its app server. No model chose the calls |
+| Claude Code 2.1.358 | passed | `not_run` | It calls tools only through a model, and none was used |
+| MLX host | `not_run` | `not_run` | Tested with scripted text only |

@@ -129,6 +129,12 @@ class ClientsTest(unittest.TestCase):
         for tool in model_tools(self.client.tools()):
             self.assertFalse({"profile", "env", "requestId"} & set(tool["function"]["parameters"]["properties"]))
 
+    def test_model_tools_handle_alternative_forms(self) -> None:
+        form = lambda name: {"type": "object", "properties": {"profile": {}, name: {}}, "required": ["profile", name]}  # noqa: E731
+        [tool] = model_tools([{"name": "t", "description": "", "inputSchema": {"type": "object", "oneOf": [form("a"), form("b")]}}])
+        forms = tool["function"]["parameters"]["oneOf"]
+        self.assertEqual([(list(f["properties"]), f["required"]) for f in forms], [(["a"], ["a"]), (["b"], ["b"])])
+
     def test_restricted_profile_sees_fewer_tools(self) -> None:
         with McpClient([*SERVER, "--profile=restricted"], {}) as client:
             self.assertEqual({t["name"] for t in client.tools()}, {"cf_capabilities", "cf_list", "cf_job"})

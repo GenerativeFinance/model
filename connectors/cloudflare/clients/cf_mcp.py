@@ -155,8 +155,9 @@ def model_tools(tools: Sequence[Json]) -> list[Json]:
     result = []
     for tool in tools:
         schema = json.loads(json.dumps(tool["inputSchema"]))
-        schema["properties"] = {k: v for k, v in schema["properties"].items() if k not in HOST_FIELDS}
-        schema["required"] = [k for k in schema.get("required", []) if k not in HOST_FIELDS]
+        for form in schema.get("oneOf", [schema]):  # some inputs have alternative forms
+            form["properties"] = {k: v for k, v in form["properties"].items() if k not in HOST_FIELDS}
+            form["required"] = [k for k in form.get("required", []) if k not in HOST_FIELDS]
         result.append({"type": "function", "function": {
             "name": tool["name"], "description": tool["description"], "parameters": schema,
         }})
