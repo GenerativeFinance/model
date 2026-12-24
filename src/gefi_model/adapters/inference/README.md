@@ -1,0 +1,36 @@
+# Local inference adapter (issue #10)
+
+`LocalInference` implements the shared `gefi_model.ports.InferenceBackend`. Behind it, `InferenceSession` guards one of
+three backends: `LlamaCppBackend`, `MlxBackend` or the deterministic `MockBackend`. There is no hosted backend, no
+fallback and no download.
+
+## What must hold
+
+- **Before loading**: approved and unexpired profile, resolved licence, no revocation, same host, matching runtime identity
+  and weight digests, enough memory, normal pressure. One model per host, enforced by a file lock.
+- **After loading**: the runtime must report the approved version, context size and chat template.
+- **For each request**: text only, a closed schema for every tool, and prompt plus output within the context, the session
+  budget and the caller's budget.
+- **For each reply**: plain text, a value matching the schema, an abstention, or tool *proposals* whose arguments match the
+  tool's schema. The adapter never runs a tool. A malformed or truncated call is refused, never repaired.
+- **Under pressure**: the model is unloaded and the request is refused.
+- **Receipt**: digests, counts, timings and the outcome. Never the prompt or the reply.
+
+Refusals are `GefiModelError`s with a stable code, for example `profile_not_approved` or `memory_pressure`.
+
+## Limits
+
+- Attaching to a llama.cpp server that someone else started is possible but labelled `attached`: we cannot prove which
+  weights it loaded, so `describe()` gives no weight digest and its measurements cannot support routing.
+- A process running as the same user can reach the private socket's directory. Separating users is Session 4's boundary.
+- Tested with real runtimes on Linux CPU with scripted models. **Not run**: Metal, macOS, or any candidate model.
+
+## Tests with real runtimes
+
+The tests are skipped unless you name an existing build. They install nothing. `tiny_models.py` writes the scripted models
+and needs the `gguf` and `mlx` packages in its own environment.
+
+```bash
+GEFI_TINY_MODELS=<dir> GEFI_LLAMA_SERVER=<llama-server> GEFI_MLX_PYTHON=<python> \
+  uv run pytest tests/inference/test_real_runtimes.py
+```

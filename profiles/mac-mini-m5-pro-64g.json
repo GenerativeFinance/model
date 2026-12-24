@@ -1,0 +1,45 @@
+{
+ "schema": "gefi.model.hardware-profile.v1",
+ "evidence_class": "declared",
+ "snapshot": {
+  "schema": "gefi.intel-local.hardware.v1",
+  "source": "declared",
+  "os": "darwin",
+  "arch": "arm64",
+  "label": "mac-mini-m5-pro-64g",
+  "memory": {
+   "kind": "unified",
+   "system_bytes": 68719476736
+  },
+  "accelerators": [
+   {
+    "kind": "apple_gpu",
+    "name": "Apple M5 Pro",
+    "memory_bytes": null
+   }
+  ],
+  "accelerator_discovery": "declared",
+  "cpu_logical_cores": 1
+ },
+ "machine": {
+  "model_code": null,
+  "chip": "Apple M5 Pro",
+  "performance_cores": null,
+  "efficiency_cores": null,
+  "gpu_cores": null
+ },
+ "os": {
+  "name": "macOS",
+  "version": null,
+  "build": null
+ },
+ "storage": null,
+ "gpu_wired_limit_bytes": null,
+ "runtimes": [],
+ "unavailable": [
+  "gpu_wired_limit",
+  "os.build",
+  "storage"
+ ],
+ "digest": "ea538b2a46ac77dbc0c297aec4863aeba7390976e0cf62539c1c9309dd37591c"
+}

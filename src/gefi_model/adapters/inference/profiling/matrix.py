@@ -40,6 +40,8 @@ def _row(candidate: Record, artifact: Record | None, host: Record, runtime: str,
     missing: list[str] = []
     if artifact is None:
         return {**base, "status": "unavailable", "reasons": [f"no_{RUNTIME_FORMATS[runtime]}_artifact_recorded"]}
+    if runtime == "mlx" and candidate["task"] != "chat":
+        refused.append(f"adapter_cannot_serve_{candidate['task']}")  # MlxBackend generates text only
     if candidate["architecture"] is None:
         missing.append("architecture_unverified")
     elif artifact["bytes"] is None:
