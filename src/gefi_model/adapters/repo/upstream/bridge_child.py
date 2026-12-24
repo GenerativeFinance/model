@@ -12,7 +12,26 @@ import sys
 JAVASCRIPT = (".js", ".mjs", ".cjs", ".jsx")
 
 
+def share_blobs(source):
+    """Let every GitTree in this process reuse blobs that one of them has already read and re-hashed."""
+    seen, read, read_many = {}, source.GitTree.read, source.GitTree.read_many
+
+    def shared_read(self, path):
+        entry = self.entries.get(path)
+        return seen[entry.blob] if entry and entry.blob in seen else read(self, path)
+
+    def shared_read_many(self, paths):
+        found = read_many(self, paths)
+        seen.update({self.entries[p].blob: data for p, data in found.items()})
+        return found
+
+    source.GitTree.read, source.GitTree.read_many = shared_read, shared_read_many
+
+
 def index(request):
+    from intelligence.repo_index import source
+
+    share_blobs(source)
     from intelligence.repo_index import graph as G
     from intelligence.repo_index import index as I
     from intelligence.repo_index import migrations as M
