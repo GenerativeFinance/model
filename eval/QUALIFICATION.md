@@ -85,7 +85,9 @@ decided. It supports the evidence that the patch does what its issue asks.
 
 ## Decisions needed
 
-1. **Custodian.** Someone outside the six sessions has to write and hold the 24 protected slots.
+1. **Custodian.** Someone outside the six sessions has to write and hold the 24 protected slots. They must be new tasks. On
+   2026-12-24 session 4 reported that it had seen some proposed held-out tasks (security, numerical specification,
+   general). Treat all tasks proposed there as exposed, and session 4 as not blind to them. No slot here uses one.
 2. **Judges.** Two, plus an adjudicator.
 3. **Thresholds, budgets and the 5% error rate.** Accept or change `protocol-v1/levels.json` and `plan.json`.
 4. **Invoice error code.** For an unknown field, Python answers `INVOICE_FIELDS` and TypeScript `INPUT_FIELDS`.
