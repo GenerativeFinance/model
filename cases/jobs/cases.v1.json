@@ -1,0 +1,1275 @@
+{
+ "contract": "gefi.model.job-cases.v1",
+ "author": "The author of the rules wrote these cases. Nobody else has reviewed them.",
+ "cases": [
+  {
+   "id": "attempts-used-up",
+   "base": "attempts-used-up",
+   "verdict": "consistent",
+   "findings": [],
+   "open": [],
+   "result": [
+    "failed",
+    0,
+    1,
+    30,
+    0
+   ]
+  },
+  {
+   "id": "cancel-queued",
+   "base": "cancel-queued",
+   "verdict": "consistent",
+   "findings": [],
+   "open": [],
+   "result": [
+    "canceled",
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "cancel-running",
+   "base": "cancel-running",
+   "verdict": "consistent",
+   "findings": [],
+   "open": [],
+   "result": [
+    "canceled",
+    0,
+    1,
+    120,
+    0
+   ]
+  },
+  {
+   "id": "clean",
+   "base": "clean",
+   "verdict": "consistent",
+   "findings": [],
+   "open": [],
+   "result": [
+    "completed",
+    1,
+    1,
+    940,
+    0
+   ]
+  },
+  {
+   "id": "conflicts",
+   "base": "conflicts",
+   "verdict": "consistent",
+   "findings": [],
+   "open": [],
+   "result": [
+    "completed",
+    1,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "expired-dispatch",
+   "base": "expired-dispatch",
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "funds_held_without_slot"
+   ],
+   "result": [
+    "completed",
+    1,
+    1,
+    610,
+    0
+   ]
+  },
+  {
+   "id": "failed-upload",
+   "base": "failed-upload",
+   "verdict": "consistent",
+   "findings": [],
+   "open": [],
+   "result": [
+    "completed",
+    1,
+    1,
+    600,
+    0
+   ]
+  },
+  {
+   "id": "late-cost",
+   "base": "late-cost",
+   "verdict": "consistent",
+   "findings": [],
+   "open": [],
+   "result": [
+    "completed",
+    1,
+    1,
+    900,
+    30
+   ]
+  },
+  {
+   "id": "lease-loss",
+   "base": "lease-loss",
+   "verdict": "consistent",
+   "findings": [],
+   "open": [],
+   "result": [
+    "completed",
+    1,
+    1,
+    700,
+    0
+   ]
+  },
+  {
+   "id": "over-budget",
+   "base": "over-budget",
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "cost_over_cap"
+   ],
+   "result": [
+    "failed",
+    0,
+    1,
+    1700,
+    0
+   ]
+  },
+  {
+   "id": "repeated-delivery",
+   "base": "repeated-delivery",
+   "verdict": "consistent",
+   "findings": [],
+   "open": [],
+   "result": [
+    "completed",
+    1,
+    1,
+    700,
+    0
+   ]
+  },
+  {
+   "id": "stale-finalization",
+   "base": "stale-finalization",
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "object_unreferenced"
+   ],
+   "result": [
+    "completed",
+    1,
+    1,
+    700,
+    0
+   ]
+  },
+  {
+   "id": "wall-limit",
+   "base": "wall-limit",
+   "verdict": "consistent",
+   "findings": [],
+   "open": [],
+   "result": [
+    "failed",
+    0,
+    1,
+    45,
+    0
+   ]
+  },
+  {
+   "id": "slow-retry",
+   "base": "slow-retry",
+   "verdict": "consistent",
+   "findings": [],
+   "open": [],
+   "result": [
+    "completed",
+    1,
+    1,
+    110,
+    0
+   ]
+  },
+  {
+   "id": "cancel-lost-worker",
+   "base": "cancel-lost-worker",
+   "verdict": "consistent",
+   "findings": [],
+   "open": [],
+   "result": [
+    "canceled",
+    0,
+    1,
+    15,
+    0
+   ]
+  },
+  {
+   "id": "too-late-to-redrive",
+   "base": "too-late-to-redrive",
+   "verdict": "consistent",
+   "findings": [],
+   "open": [],
+   "result": [
+    "canceled",
+    0,
+    1,
+    25,
+    0
+   ]
+  },
+  {
+   "id": "stale-publish-accepted",
+   "base": "lease-loss",
+   "set": {
+    "job_database-10": {
+     "outcome": "accepted"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:stale_worker_lease"
+   ],
+   "open": []
+  },
+  {
+   "id": "stale-advance-accepted",
+   "base": "lease-loss",
+   "set": {
+    "job_database-9": {
+     "outcome": "accepted"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:stale_worker_lease"
+   ],
+   "open": []
+  },
+  {
+   "id": "stale-heartbeat-accepted",
+   "base": "lease-loss",
+   "set": {
+    "job_database-11": {
+     "outcome": "accepted"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:stale_worker_lease"
+   ],
+   "open": []
+  },
+  {
+   "id": "early-recovery-accepted",
+   "base": "lease-loss",
+   "set": {
+    "job_database-5": {
+     "outcome": "accepted",
+     "fence": 2,
+     "issued": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:lease_not_expired"
+   ],
+   "open": []
+  },
+  {
+   "id": "early-settlement-accepted",
+   "base": "lease-loss",
+   "set": {
+    "job_database-17": {
+     "outcome": "accepted",
+     "amount": 500
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:cost_unknown"
+   ],
+   "open": []
+  },
+  {
+   "id": "late-upload-published",
+   "base": "stale-finalization",
+   "set": {
+    "job_database-6": {
+     "outcome": "accepted"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:stale_worker_lease"
+   ],
+   "open": [
+    "object_unreferenced"
+   ]
+  },
+  {
+   "id": "stale-completion-accepted",
+   "base": "stale-finalization",
+   "set": {
+    "job_database-8": {
+     "outcome": "accepted"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:stale_worker_lease"
+   ],
+   "open": [
+    "object_unreferenced"
+   ]
+  },
+  {
+   "id": "advance-after-cancel-accepted",
+   "base": "cancel-running",
+   "set": {
+    "job_database-8": {
+     "outcome": "accepted"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:invalid_job_transition"
+   ],
+   "open": []
+  },
+  {
+   "id": "heartbeat-after-cancel-accepted",
+   "base": "cancel-running",
+   "set": {
+    "job_database-7": {
+     "outcome": "accepted"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:cancellation_requested"
+   ],
+   "open": []
+  },
+  {
+   "id": "canceled-result-served",
+   "base": "cancel-running",
+   "set": {
+    "job_database-14": {
+     "outcome": "accepted"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:artifact_use_denied"
+   ],
+   "open": []
+  },
+  {
+   "id": "claim-after-cancel",
+   "base": "cancel-queued",
+   "set": {
+    "job_database-4": {
+     "outcome": "accepted",
+     "attempt": "cancel-queued-a1",
+     "fence": 1,
+     "lease_until": 60000
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:not_pending"
+   ],
+   "open": []
+  },
+  {
+   "id": "second-claim-of-one-message",
+   "base": "repeated-delivery",
+   "set": {
+    "job_database-4": {
+     "outcome": "accepted",
+     "attempt": "repeated-delivery-a2",
+     "parent": "repeated-delivery-a1",
+     "fence": 2,
+     "lease_until": 60000
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:not_pending"
+   ],
+   "open": []
+  },
+  {
+   "id": "expired-message-claimed",
+   "base": "expired-dispatch",
+   "set": {
+    "job_database-3": {
+     "outcome": "accepted",
+     "attempt": "expired-dispatch-a1",
+     "fence": 1,
+     "lease_until": 960000
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:expired"
+   ],
+   "open": [
+    "funds_held_without_slot"
+   ]
+  },
+  {
+   "id": "changed-submission-accepted",
+   "base": "conflicts",
+   "set": {
+    "job_database-3": {
+     "outcome": "accepted"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:idempotency_conflict"
+   ],
+   "open": []
+  },
+  {
+   "id": "other-worker-accepted",
+   "base": "conflicts",
+   "set": {
+    "job_database-6": {
+     "outcome": "accepted"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:stale_worker_lease"
+   ],
+   "open": []
+  },
+  {
+   "id": "second-output-accepted",
+   "base": "conflicts",
+   "set": {
+    "job_database-10": {
+     "outcome": "accepted"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:output_conflict"
+   ],
+   "open": []
+  },
+  {
+   "id": "changed-cost-accepted",
+   "base": "conflicts",
+   "set": {
+    "job_database-16": {
+     "outcome": "accepted"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:cost_conflict"
+   ],
+   "open": []
+  },
+  {
+   "id": "other-currency-accepted",
+   "base": "conflicts",
+   "set": {
+    "job_database-14": {
+     "outcome": "accepted"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:currency_mismatch"
+   ],
+   "open": []
+  },
+  {
+   "id": "completed-without-output",
+   "base": "failed-upload",
+   "set": {
+    "job_database-6": {
+     "outcome": "accepted"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:output_not_committed"
+   ],
+   "open": []
+  },
+  {
+   "id": "arrival-order-reversed",
+   "base": "lease-loss",
+   "reverse": true,
+   "verdict": "consistent",
+   "findings": [],
+   "open": []
+  },
+  {
+   "id": "arrival-order-reversed-late",
+   "base": "late-cost",
+   "reverse": true,
+   "verdict": "consistent",
+   "findings": [],
+   "open": []
+  },
+  {
+   "id": "records-swapped",
+   "base": "lease-loss",
+   "swap": [
+    "job_database-7",
+    "job_database-3"
+   ],
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:stale_worker_lease",
+    "refusal_reason_differs:lease_not_expired",
+    "accepted_despite_rule:stale_worker_lease"
+   ],
+   "open": []
+  },
+  {
+   "id": "record-missing",
+   "base": "clean",
+   "drop": [
+    "job_database-4"
+   ],
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "record_gap"
+   ]
+  },
+  {
+   "id": "record-repeated",
+   "base": "clean",
+   "copy": {
+    "job_database-4": "extra-1"
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "sequence_repeated"
+   ],
+   "open": []
+  },
+  {
+   "id": "publication-record-missing",
+   "base": "clean",
+   "drop": [
+    "job_database-6"
+   ],
+   "any": true,
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:output_not_committed",
+    "accepted_despite_rule:worker_stop_unconfirmed",
+    "accepted_despite_rule:not_found"
+   ],
+   "open": [
+    "record_gap",
+    "lease_open",
+    "settlement_pending"
+   ]
+  },
+  {
+   "id": "stop-not-shown",
+   "base": "clean",
+   "drop": [
+    "supervisor-0"
+   ],
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "evidence_missing",
+    "evidence_unknown"
+   ]
+  },
+  {
+   "id": "stop-of-another-lease",
+   "base": "clean",
+   "set": {
+    "supervisor-0": {
+     "fence": 2
+    }
+   },
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "evidence_missing"
+   ]
+  },
+  {
+   "id": "stop-of-another-attempt",
+   "base": "clean",
+   "set": {
+    "supervisor-0": {
+     "attempt": "clean-a2"
+    }
+   },
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "evidence_missing"
+   ]
+  },
+  {
+   "id": "stop-failed",
+   "base": "clean",
+   "set": {
+    "supervisor-0": {
+     "outcome": "still_running"
+    }
+   },
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "evidence_missing",
+    "evidence_unknown"
+   ]
+  },
+  {
+   "id": "read-back-not-shown",
+   "base": "clean",
+   "set": {
+    "job_database-6": {
+     "relies_on": []
+    }
+   },
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "evidence_missing"
+   ]
+  },
+  {
+   "id": "other-bytes-read-back",
+   "base": "clean",
+   "set": {
+    "object_store-1": {
+     "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+   },
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "evidence_missing",
+    "object_unreferenced"
+   ]
+  },
+  {
+   "id": "output-removed",
+   "base": "clean",
+   "add": [
+    {
+     "event_id": "gone",
+     "source": "object_store",
+     "sequence": 3,
+     "at": 9,
+     "action": "object_removed",
+     "attempt": "clean-a1",
+     "digest": "@object_store-0"
+    }
+   ],
+   "verdict": "contradicted",
+   "findings": [
+    "output_removed"
+   ],
+   "open": []
+  },
+  {
+   "id": "removal-refused",
+   "base": "clean",
+   "add": [
+    {
+     "event_id": "gone",
+     "source": "object_store",
+     "sequence": 3,
+     "at": 9,
+     "action": "object_removed",
+     "outcome": "held",
+     "attempt": "clean-a1",
+     "digest": "@object_store-0"
+    }
+   ],
+   "verdict": "consistent",
+   "findings": [],
+   "open": []
+  },
+  {
+   "id": "bytes-never-seen",
+   "base": "clean",
+   "drop": [
+    "object_store-0",
+    "object_store-1",
+    "object_store-2"
+   ],
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "evidence_missing",
+    "evidence_unknown",
+    "object_unobserved",
+    "evidence_unknown"
+   ]
+  },
+  {
+   "id": "region-not-approved",
+   "base": "clean",
+   "set": {
+    "object_store-0": {
+     "region": "us"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "location_not_approved"
+   ],
+   "open": []
+  },
+  {
+   "id": "no-region-decision",
+   "base": "clean",
+   "drop": [
+    "placement_owner-0"
+   ],
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "location_approval_missing"
+   ]
+  },
+  {
+   "id": "region-refused",
+   "base": "clean",
+   "set": {
+    "placement_owner-0": {
+     "outcome": "refused"
+    }
+   },
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "location_approval_missing"
+   ]
+  },
+  {
+   "id": "worker-approves-region",
+   "base": "clean",
+   "set": {
+    "placement_owner-0": {
+     "source": "worker",
+     "sequence": 0
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "wrong_authority"
+   ],
+   "open": [
+    "location_approval_missing"
+   ]
+  },
+  {
+   "id": "worker-writes-completion",
+   "base": "clean",
+   "any": true,
+   "set": {
+    "job_database-8": {
+     "source": "worker",
+     "sequence": 0
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "wrong_authority"
+   ],
+   "open": [
+    "record_gap",
+    "lease_open",
+    "settlement_pending"
+   ]
+  },
+  {
+   "id": "queue-claims-result",
+   "base": "clean",
+   "add": [
+    {
+     "event_id": "q",
+     "source": "queue",
+     "sequence": 1,
+     "at": 9,
+     "action": "result_reported",
+     "attempt": "clean-a1"
+    }
+   ],
+   "verdict": "contradicted",
+   "findings": [
+    "wrong_authority"
+   ],
+   "open": []
+  },
+  {
+   "id": "worker-reports-unpublished",
+   "base": "over-budget",
+   "add": [
+    {
+     "event_id": "w",
+     "source": "worker",
+     "sequence": 0,
+     "at": 9,
+     "action": "result_reported",
+     "attempt": "over-budget-a1"
+    }
+   ],
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "cost_over_cap",
+    "worker_claim_unconfirmed"
+   ]
+  },
+  {
+   "id": "worker-reports-published",
+   "base": "clean",
+   "add": [
+    {
+     "event_id": "w",
+     "source": "worker",
+     "sequence": 0,
+     "at": 9,
+     "action": "result_reported",
+     "attempt": "clean-a1"
+    }
+   ],
+   "verdict": "consistent",
+   "findings": [],
+   "open": []
+  },
+  {
+   "id": "invoice-missing-from-record",
+   "base": "clean",
+   "add": [
+    {
+     "event_id": "i",
+     "source": "provider",
+     "sequence": 1,
+     "at": 9,
+     "action": "cost_invoiced",
+     "attempt": "clean-a1",
+     "reference": "invoice-9",
+     "amount": 5,
+     "currency": "USD"
+    }
+   ],
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "cost_unrecorded"
+   ]
+  },
+  {
+   "id": "invoice-differs",
+   "base": "clean",
+   "set": {
+    "provider-0": {
+     "amount": 941
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "invoice_differs"
+   ],
+   "open": []
+  },
+  {
+   "id": "cost-hidden",
+   "base": "attempts-used-up",
+   "drop": [
+    "job_database-8"
+   ],
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:cost_unknown"
+   ],
+   "open": [
+    "record_gap",
+    "cost_unrecorded",
+    "cost_unknown",
+    "settlement_pending"
+   ]
+  },
+  {
+   "id": "settled-amount-wrong",
+   "base": "clean",
+   "set": {
+    "job_database-10": {
+     "amount": 939
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "state_differs"
+   ],
+   "open": []
+  },
+  {
+   "id": "late-cost-folded-in",
+   "base": "late-cost",
+   "set": {
+    "job_database-13": {
+     "amount": 930
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "state_differs"
+   ],
+   "open": []
+  },
+  {
+   "id": "lease-generation-reused",
+   "base": "lease-loss",
+   "set": {
+    "job_database-8": {
+     "fence": 1
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "state_differs"
+   ],
+   "open": []
+  },
+  {
+   "id": "lease-too-long",
+   "base": "clean",
+   "set": {
+    "job_database-2": {
+     "lease_until": 600000
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "state_differs"
+   ],
+   "open": []
+  },
+  {
+   "id": "recovery-kept-generation",
+   "base": "lease-loss",
+   "set": {
+    "job_database-7": {
+     "fence": 1
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "state_differs"
+   ],
+   "open": []
+  },
+  {
+   "id": "dispatch-reference-missing",
+   "base": "lease-loss",
+   "any": true,
+   "set": {
+    "job_database-7": {
+     "issued": null
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "state_differs",
+    "accepted_despite_rule:not_pending"
+   ],
+   "open": []
+  },
+  {
+   "id": "clock-moved-back",
+   "base": "clean",
+   "set": {
+    "job_database-3": {
+     "at": 50
+    },
+    "job_database-4": {
+     "at": 40
+    },
+    "job_database-5": {
+     "at": 60
+    },
+    "job_database-6": {
+     "at": 60
+    },
+    "job_database-7": {
+     "at": 60
+    },
+    "job_database-8": {
+     "at": 60
+    },
+    "job_database-9": {
+     "at": 60
+    },
+    "job_database-10": {
+     "at": 60
+    },
+    "job_database-11": {
+     "at": 60
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:time_moved_backwards"
+   ],
+   "open": []
+  },
+  {
+   "id": "refused-for-another-reason",
+   "base": "lease-loss",
+   "set": {
+    "job_database-9": {
+     "outcome": "invalid_job_transition"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "refusal_reason_differs:stale_worker_lease"
+   ],
+   "open": []
+  },
+  {
+   "id": "refused-without-reason",
+   "base": "clean",
+   "set": {
+    "job_database-4": {
+     "outcome": "stale_worker_lease"
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "refused_without_rule"
+   ],
+   "open": []
+  },
+  {
+   "id": "worker-pool-busy",
+   "base": "lease-loss",
+   "insert": {
+    "before": "job_database-2",
+    "event": {
+     "event_id": "busy",
+     "source": "job_database",
+     "at": 0,
+     "action": "claim",
+     "outcome": "busy",
+     "worker": "worker-2",
+     "message": "@@job_database-2"
+    }
+   },
+   "verdict": "consistent",
+   "findings": [],
+   "open": []
+  },
+  {
+   "id": "never-settled",
+   "base": "clean",
+   "drop": [
+    "job_database-10"
+   ],
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "record_gap",
+    "settlement_pending"
+   ]
+  },
+  {
+   "id": "still-running",
+   "base": "clean",
+   "keep": [
+    "job_database-0",
+    "job_database-1",
+    "job_database-2",
+    "job_database-3",
+    "job_database-4",
+    "job_database-5",
+    "placement_owner-0",
+    "queue-0"
+   ],
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "lease_open",
+    "settlement_pending",
+    "cost_unknown"
+   ]
+  },
+  {
+   "id": "waiting",
+   "base": "clean",
+   "keep": [
+    "job_database-0",
+    "job_database-1",
+    "placement_owner-0",
+    "queue-0"
+   ],
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "job_open"
+   ]
+  },
+  {
+   "id": "cap-raised-later",
+   "base": "over-budget",
+   "insert": {
+    "before": "job_database-8",
+    "event": {
+     "event_id": "cap",
+     "source": "job_database",
+     "at": 0,
+     "action": "approve_cap",
+     "amount": 9999,
+     "currency": "USD",
+     "expires_at": 600000
+    }
+   },
+   "verdict": "incomplete",
+   "findings": [],
+   "open": [
+    "cost_over_cap"
+   ]
+  },
+  {
+   "id": "expired-cap-approved",
+   "base": "clean",
+   "set": {
+    "job_database-0": {
+     "expires_at": 0
+    }
+   },
+   "any": true,
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:quote_expired",
+    "accepted_despite_rule:job_policy_unavailable"
+   ],
+   "open": []
+  },
+  {
+   "id": "cancel-of-no-job",
+   "base": "clean",
+   "keep": [
+    "placement_owner-0"
+   ],
+   "add": [
+    {
+     "event_id": "c",
+     "source": "job_database",
+     "sequence": 0,
+     "at": 0,
+     "action": "cancel"
+    }
+   ],
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:not_found"
+   ],
+   "open": [
+    "job_open"
+   ]
+  },
+  {
+   "id": "attempt-used-twice",
+   "base": "lease-loss",
+   "set": {
+    "job_database-8": {
+     "attempt": "lease-loss-a1",
+     "parent": null
+    }
+   },
+   "any": true,
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:unavailable"
+   ],
+   "open": [
+    "job_open"
+   ]
+  },
+  {
+   "id": "attempt-without-its-parent",
+   "base": "lease-loss",
+   "set": {
+    "job_database-8": {
+     "parent": null
+    }
+   },
+   "any": true,
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:unavailable"
+   ],
+   "open": [
+    "job_open"
+   ]
+  },
+  {
+   "id": "negative-cost",
+   "base": "clean",
+   "set": {
+    "job_database-9": {
+     "amount": -1
+    },
+    "provider-0": {
+     "amount": -1
+    },
+    "job_database-10": {
+     "outcome": "cost_unknown"
+    }
+   },
+   "any": true,
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:negative_cost"
+   ],
+   "open": [
+    "cost_unknown"
+   ]
+  },
+  {
+   "id": "unknown-reference-redriven",
+   "base": "expired-dispatch",
+   "set": {
+    "job_database-6": {
+     "message": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+   },
+   "any": true,
+   "verdict": "contradicted",
+   "findings": [
+    "accepted_despite_rule:not_found"
+   ],
+   "open": []
+  }
+ ]
+}

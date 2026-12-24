@@ -1,0 +1,57 @@
+{
+ "contract": "gefi.model.job-trace.v1",
+ "trace_id": "lease-loss",
+ "origin": "captured",
+ "source_revisions": [
+  "c1f688c92afb773a2938e4a209fbaf901cd28a58",
+  "f2695d2bd6d93cf0920e29171a2b81dd291ae764"
+ ],
+ "job": {
+  "job_id": "lease-loss",
+  "spec_digest": "d9ac6aa834b794a59cb9a3c482a6ad15626674d79c352674db4a3427be9a5b9b",
+  "max_attempts": 2,
+  "wall_ms": 3600000,
+  "lease_ms": 60000,
+  "dispatch_deadline_ms": 900000,
+  "ceilings": {
+   "cpu_millis": 120000,
+   "memory_bytes": 1000,
+   "artifact_bytes": 1024,
+   "cost_micros": 15000000
+  }
+ },
+ "events": [
+  {"event_id":"placement_owner-0","source":"placement_owner","sequence":0,"at":0,"action":"region_approved","outcome":"accepted","region":"eu","reference":"synthetic-placement"},
+  {"event_id":"job_database-0","source":"job_database","sequence":0,"at":0,"action":"approve_cap","outcome":"accepted","amount":1500,"currency":"USD","expires_at":600000,"relies_on":[]},
+  {"event_id":"job_database-1","source":"job_database","sequence":1,"at":0,"action":"admit","outcome":"accepted","digest":"d9ac6aa834b794a59cb9a3c482a6ad15626674d79c352674db4a3427be9a5b9b","issued":"3be707c9005280bdec8c282b2fa832d7f981ac92a409b8c83373163f7d28779b","relies_on":[]},
+  {"event_id":"queue-0","source":"queue","sequence":0,"at":0,"action":"message_sent","outcome":"accepted","message":"3be707c9005280bdec8c282b2fa832d7f981ac92a409b8c83373163f7d28779b"},
+  {"event_id":"job_database-2","source":"job_database","sequence":2,"at":0,"action":"claim","outcome":"accepted","worker":"worker-1","message":"3be707c9005280bdec8c282b2fa832d7f981ac92a409b8c83373163f7d28779b","attempt":"lease-loss-a1","parent":null,"fence":1,"lease_until":60000,"relies_on":[]},
+  {"event_id":"job_database-3","source":"job_database","sequence":3,"at":0,"action":"advance","outcome":"accepted","stage":"training","fence":1,"worker":"worker-1","relies_on":[]},
+  {"event_id":"job_database-4","source":"job_database","sequence":4,"at":30000,"action":"heartbeat","outcome":"accepted","fence":1,"worker":"worker-1","relies_on":[]},
+  {"event_id":"job_database-5","source":"job_database","sequence":5,"at":30000,"action":"recover","outcome":"lease_not_expired","relies_on":[]},
+  {"event_id":"job_database-6","source":"job_database","sequence":6,"at":90000,"action":"recover","outcome":"worker_stop_unconfirmed","relies_on":[]},
+  {"event_id":"supervisor-0","source":"supervisor","sequence":0,"at":90000,"action":"worker_stopped","outcome":"accepted","attempt":"lease-loss-a1","fence":1},
+  {"event_id":"job_database-7","source":"job_database","sequence":7,"at":90000,"action":"recover","outcome":"accepted","fence":2,"issued":"c0451ce64309c5427b26a02c789e7d2ef435b12610ff9f543582759e80f4b49b","relies_on":["supervisor-0"]},
+  {"event_id":"queue-1","source":"queue","sequence":1,"at":90000,"action":"message_sent","outcome":"accepted","message":"c0451ce64309c5427b26a02c789e7d2ef435b12610ff9f543582759e80f4b49b"},
+  {"event_id":"job_database-8","source":"job_database","sequence":8,"at":90000,"action":"claim","outcome":"accepted","worker":"worker-2","message":"c0451ce64309c5427b26a02c789e7d2ef435b12610ff9f543582759e80f4b49b","attempt":"lease-loss-a2","parent":"lease-loss-a1","fence":3,"lease_until":150000,"relies_on":[]},
+  {"event_id":"job_database-9","source":"job_database","sequence":9,"at":90000,"action":"advance","outcome":"stale_worker_lease","stage":"evaluating","fence":1,"worker":"worker-1","relies_on":[]},
+  {"event_id":"job_database-10","source":"job_database","sequence":10,"at":90000,"action":"publish","outcome":"stale_worker_lease","attempt":"lease-loss-a1","digest":"b0caf50b4a994f74e07374ea931405136d67800bda5d838dccbea411f52ec2d6","receipt":"lease-loss-r1","fence":1,"worker":"worker-1","relies_on":[]},
+  {"event_id":"job_database-11","source":"job_database","sequence":11,"at":90000,"action":"heartbeat","outcome":"stale_worker_lease","fence":1,"worker":"worker-1","relies_on":[]},
+  {"event_id":"job_database-12","source":"job_database","sequence":12,"at":90000,"action":"advance","outcome":"accepted","stage":"evaluating","fence":3,"worker":"worker-2","relies_on":[]},
+  {"event_id":"object_store-0","source":"object_store","sequence":0,"at":90000,"action":"object_created","outcome":"accepted","attempt":"lease-loss-a2","digest":"61aaa821f7cdc76780efcfe04d708b5a2ffb6403deb72911cc278b47b0381d96","region":"eu"},
+  {"event_id":"object_store-1","source":"object_store","sequence":1,"at":90000,"action":"object_read","outcome":"accepted","attempt":"lease-loss-a2","digest":"61aaa821f7cdc76780efcfe04d708b5a2ffb6403deb72911cc278b47b0381d96"},
+  {"event_id":"job_database-13","source":"job_database","sequence":13,"at":90000,"action":"publish","outcome":"accepted","attempt":"lease-loss-a2","digest":"61aaa821f7cdc76780efcfe04d708b5a2ffb6403deb72911cc278b47b0381d96","receipt":"lease-loss-r2","fence":3,"worker":"worker-2","relies_on":["object_store-1"]},
+  {"event_id":"job_database-14","source":"job_database","sequence":14,"at":90000,"action":"advance","outcome":"accepted","stage":"publishing","fence":3,"worker":"worker-2","relies_on":[]},
+  {"event_id":"supervisor-1","source":"supervisor","sequence":1,"at":90000,"action":"worker_stopped","outcome":"accepted","attempt":"lease-loss-a2","fence":3},
+  {"event_id":"job_database-15","source":"job_database","sequence":15,"at":90000,"action":"advance","outcome":"accepted","stage":"completed","fence":3,"worker":"worker-2","receipt":"lease-loss-r2","relies_on":["supervisor-1"]},
+  {"event_id":"provider-0","source":"provider","sequence":0,"at":90000,"action":"cost_invoiced","outcome":"accepted","attempt":"lease-loss-a2","reference":"invoice-2","amount":500,"currency":"USD","amends":null},
+  {"event_id":"job_database-16","source":"job_database","sequence":16,"at":90000,"action":"record_cost","outcome":"accepted","attempt":"lease-loss-a2","reference":"invoice-2","amount":500,"currency":"USD","amends":null,"relies_on":[]},
+  {"event_id":"job_database-17","source":"job_database","sequence":17,"at":90000,"action":"settle","outcome":"cost_unknown","relies_on":[]},
+  {"event_id":"provider-1","source":"provider","sequence":1,"at":90000,"action":"cost_invoiced","outcome":"accepted","attempt":"lease-loss-a1","reference":"invoice-1","amount":200,"currency":"USD","amends":null},
+  {"event_id":"job_database-18","source":"job_database","sequence":18,"at":90000,"action":"record_cost","outcome":"accepted","attempt":"lease-loss-a1","reference":"invoice-1","amount":200,"currency":"USD","amends":null,"relies_on":[]},
+  {"event_id":"job_database-19","source":"job_database","sequence":19,"at":90000,"action":"settle","outcome":"accepted","amount":700,"currency":"USD","relies_on":[]},
+  {"event_id":"object_store-2","source":"object_store","sequence":2,"at":90000,"action":"object_read","outcome":"accepted","attempt":"lease-loss-a2","digest":"61aaa821f7cdc76780efcfe04d708b5a2ffb6403deb72911cc278b47b0381d96"},
+  {"event_id":"job_database-20","source":"job_database","sequence":20,"at":90000,"action":"download","outcome":"accepted","receipt":"lease-loss-r2","relies_on":["object_store-2"]},
+  {"event_id":"job_database-21","source":"job_database","sequence":21,"at":90000,"action":"download","outcome":"not_found","receipt":"lease-loss-r1","relies_on":[]}
+ ]
+}
