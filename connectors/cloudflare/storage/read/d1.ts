@@ -46,6 +46,7 @@ export async function describeSchema(scan: Scan, place: Place, database: Ref, id
       query: { template: SCHEMA_STATEMENT.id },
       subject: database,
       gateSubject: id,
+      onlyOf: "array",
     });
     const objects = result === null ? null : schemaObjects(result);
     if (result !== null && objects === null) scan.gap("malformed", "d1_database", place, "d1.schema", database);

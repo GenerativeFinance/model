@@ -1,5 +1,6 @@
-import { compareText, digestOf } from "../../inventory/canonical.ts";
+import { compareText } from "../../inventory/canonical.ts";
 import type { OperationId } from "../../inventory/operations.ts";
+import { keep, type RestrictedArtifacts } from "../../inventory/ports.ts";
 import type { Place, Scan } from "../../inventory/scan.ts";
 import { bool, isRecord, list, oneOf, rec, str } from "../../inventory/text.ts";
 import type { Ref } from "../../inventory/types.ts";
@@ -55,7 +56,7 @@ const ZONE: RulesetOperations = { list: "rulesets.zone_list", get: "rulesets.zon
 const ACCOUNT: RulesetOperations = { list: "rulesets.account_list", get: "rulesets.account_get" };
 
 /** Rulesets of one zone or account. Expressions can hold paths, tokens or addresses, so rules leave only as digests. */
-export async function readRulesets(scan: Scan, place: Place, owner: Ref): Promise<void> {
+export async function readRulesets(scan: Scan, place: Place, owner: Ref, artifacts?: RestrictedArtifacts): Promise<void> {
   const operations = place.zone === undefined ? ACCOUNT : ZONE;
   const rulesets = await scan.enumerate({ operation: operations.list, place, idOf: (item) => str(item, "id") });
   for (const item of rulesets.items) {
@@ -72,11 +73,11 @@ export async function readRulesets(scan: Scan, place: Place, owner: Ref): Promis
     // `root` and `zone` rulesets are phase entry points. `custom` and `managed` act only where something executes them.
     if (kind === "root" || kind === "zone") scan.link(owner, "protected_by", policy, operations.list);
     if (kind === "managed") continue;
-    await readRules(scan, place, policy, id, str(item, "version"), operations.get);
+    await readRules(scan, place, policy, id, str(item, "version"), operations.get, artifacts);
   }
 }
 
-async function readRules(scan: Scan, place: Place, policy: Ref, id: string, version: string | null, operation: OperationId): Promise<void> {
+async function readRules(scan: Scan, place: Place, policy: Ref, id: string, version: string | null, operation: OperationId, artifacts?: RestrictedArtifacts): Promise<void> {
   const detail = await scan.single(operation, place, { path: { ruleset_id: id }, subject: policy });
   if (detail === null) return;
   // Between the list and this read the ruleset may have been republished. Mixing versions would describe neither.
@@ -89,7 +90,7 @@ async function readRules(scan: Scan, place: Place, policy: Ref, id: string, vers
     const action = oneOf(str(rule, "action"), ACTIONS) ?? "unknown";
     return bool(rule, "enabled") === false ? `${action} (disabled)` : action;
   });
-  const digest = digestOf(
+  const digest = await keep(
     rules.map((rule) => ({
       id: str(rule, "id"),
       version: str(rule, "version"),
@@ -98,6 +99,7 @@ async function readRules(scan: Scan, place: Place, policy: Ref, id: string, vers
       expression: str(rule, "expression"),
       parameters: rule["action_parameters"] ?? null,
     })),
+    artifacts,
   );
   // Order is precedence, so the list keeps the provider's order.
   scan.builder.extend(policy, { attrs: { rules: rules.length, actions, rule_digest: digest } });

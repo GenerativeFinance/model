@@ -68,6 +68,7 @@ export class GraphBuilder {
   readonly #byName = new Map<string, Set<Ref>>();
   readonly #references: Reference[] = [];
   readonly #conflicts: Gap[] = [];
+  #owned: Map<string, Ref[]> | null = null;
 
   constructor(project: string) {
     this.project = project;
@@ -102,6 +103,7 @@ export class GraphBuilder {
       return ref;
     }
     this.#nodes.set(ref, node);
+    this.#owned = null;
     this.#byId.set(indexKey(account, kind, input.id), ref);
     for (const name of new Set([input.label, ...(input.names ?? [])])) {
       const key = indexKey(account, kind, name);
@@ -118,6 +120,20 @@ export class GraphBuilder {
 
   find(account: string, kind: ResourceKind, id: string): Ref | undefined {
     return this.#byId.get(indexKey(account, kind, id));
+  }
+
+  /** Refs of one kind under one owner. Indexed on first use after a change, since a scan asks for every kind. */
+  ofKind(kind: ResourceKind, account: string, zone: string | null): readonly Ref[] {
+    if (this.#owned === null) {
+      this.#owned = new Map();
+      for (const node of this.#nodes.values()) {
+        const key = `${node.kind}|${node.account}|${node.zone ?? "-"}`;
+        const refs = this.#owned.get(key);
+        if (refs === undefined) this.#owned.set(key, [node.ref]);
+        else refs.push(node.ref);
+      }
+    }
+    return this.#owned.get(`${kind}|${account}|${zone ?? "-"}`) ?? [];
   }
 
   named(account: string, kind: ResourceKind, name: string): readonly Ref[] {

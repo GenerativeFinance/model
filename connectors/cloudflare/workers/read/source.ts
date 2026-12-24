@@ -3,16 +3,12 @@ import { sha256 } from "../../inventory/canonical.ts";
 import { InventoryError } from "../../inventory/errors.ts";
 import type { Place, Scan } from "../../inventory/scan.ts";
 import { str } from "../../inventory/text.ts";
+import type { RestrictedArtifacts } from "../../inventory/ports.ts";
 import type { Ref } from "../../inventory/types.ts";
 
 export interface SourceExpectation {
   /** Module name to SHA-256 of the exact bytes the reviewed build produced. */
   readonly modules: Readonly<Record<string, string>>;
-}
-
-/** Host-owned store outside model context. Discovery writes to it and never reads back. */
-export interface RestrictedArtifacts {
-  put(digest: string, bytes: Uint8Array): void | Promise<void>;
 }
 
 export const MAX_BUNDLE_BYTES = 32 * 1024 * 1024;

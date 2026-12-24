@@ -3,6 +3,7 @@
  * transport and contracts (#59, #61), Session B owns policy and audit (#63, #64), Session F the simulator (#81).
  * Conforming objects can be passed in without importing this file.
  */
+import { canonicalJson, sha256 } from "./canonical.ts";
 import type { OperationId } from "./operations.ts";
 import type { ResourceKind, Ref } from "./types.ts";
 
@@ -59,6 +60,19 @@ export interface PolicyDecision {
 /** Anything but an explicit `allow: true`, including an exception, is a denial. */
 export interface PolicyPort {
   authorize(request: PolicyRequest): PolicyDecision | Promise<PolicyDecision>;
+}
+
+/** Host-owned store outside model context. Discovery writes to it and never reads back. */
+export interface RestrictedArtifacts {
+  put(digest: string, bytes: Uint8Array): void | Promise<void>;
+}
+
+/** Keep the exact bytes behind a digest, so an authorized reviewer can replay a difference that only shows as one. */
+export async function keep(value: unknown, artifacts: RestrictedArtifacts | undefined): Promise<string> {
+  const text = canonicalJson(value);
+  const digest = sha256(text);
+  if (artifacts !== undefined) await artifacts.put(digest, Buffer.from(text, "utf8"));
+  return digest;
 }
 
 export interface Clock {

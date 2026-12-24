@@ -3,9 +3,10 @@ import { compareText } from "../../inventory/canonical.ts";
 import type { Place, Scan } from "../../inventory/scan.ts";
 import { bool, isRecord, list, num, oneOf, rec, str, strings } from "../../inventory/text.ts";
 import type { Attrs, Ref, ResourceKind } from "../../inventory/types.ts";
-import { compareWorkerSource, type SourceExpectation, type RestrictedArtifacts } from "./source.ts";
+import type { RestrictedArtifacts } from "../../inventory/ports.ts";
+import { compareWorkerSource, type SourceExpectation } from "./source.ts";
 
-export { compareWorkerSource, type RestrictedArtifacts, type SourceExpectation } from "./source.ts";
+export { compareWorkerSource, type SourceExpectation } from "./source.ts";
 
 export interface WorkerReadOptions {
   /** Compare the deployed bytes of these Workers with a reviewed build. Each name also needs a source approval. */

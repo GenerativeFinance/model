@@ -161,6 +161,7 @@ async function readConsumers(scan: Scan, place: Place, queue: Ref, id: string): 
         dead_letter: deadLetter !== null,
       },
     });
+    scan.link(queue, "owns", consumer, "queues.consumers");
     scan.link(consumer, "consumes", queue, "queues.consumers");
     // The API reference documents `script_name`; the pinned SDK also accepts the older `script`.
     const script = str(item, "script_name") ?? str(item, "script");

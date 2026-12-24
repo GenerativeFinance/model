@@ -1,4 +1,5 @@
-import { compareText, digestOf } from "../../inventory/canonical.ts";
+import { compareText } from "../../inventory/canonical.ts";
+import { keep, type RestrictedArtifacts } from "../../inventory/ports.ts";
 import type { Place, Scan } from "../../inventory/scan.ts";
 import { bool, isRecord, list, num, oneOf, str } from "../../inventory/text.ts";
 import type { Ref } from "../../inventory/types.ts";
@@ -14,7 +15,7 @@ const SELECTORS = [
   "service_token",
 ] as const;
 
-export async function readAccess(scan: Scan, place: Place, account: Ref): Promise<void> {
+export async function readAccess(scan: Scan, place: Place, account: Ref, artifacts?: RestrictedArtifacts): Promise<void> {
   const policies = await scan.enumerate({ operation: "access.policies", place, idOf: (item) => str(item, "id") });
   for (const item of policies.items) {
     scan.add(place, "access.policies", policies.cell, {
@@ -26,7 +27,7 @@ export async function readAccess(scan: Scan, place: Place, account: Ref): Promis
         policy_type: "access_policy",
         decision: oneOf(str(item, "decision"), DECISIONS),
         selectors: selectorsOf(item),
-        rule_digest: digestOf([list(item, "include"), list(item, "exclude"), list(item, "require")]),
+        rule_digest: await keep([list(item, "include"), list(item, "exclude"), list(item, "require")], artifacts),
         session_duration: str(item, "session_duration"),
       },
     });
@@ -75,7 +76,7 @@ const GATEWAY_ACTIONS = [
   "safesearch", "scan", "ytrestricted",
 ] as const;
 
-export async function readGateway(scan: Scan, place: Place, account: Ref): Promise<void> {
+export async function readGateway(scan: Scan, place: Place, account: Ref, artifacts?: RestrictedArtifacts): Promise<void> {
   const rules = await scan.enumerate({ operation: "gateway.rules", place, idOf: (item) => str(item, "id") });
   for (const item of rules.items) {
     // Traffic, identity and posture expressions name destinations and people. Their digest is enough to see a change.
@@ -88,7 +89,7 @@ export async function readGateway(scan: Scan, place: Place, account: Ref): Promi
         actions: [oneOf(str(item, "action"), GATEWAY_ACTIONS) ?? "unknown"],
         enabled: bool(item, "enabled"),
         precedence: num(item, "precedence"),
-        rule_digest: digestOf([str(item, "traffic"), str(item, "identity"), str(item, "device_posture")]),
+        rule_digest: await keep([str(item, "traffic"), str(item, "identity"), str(item, "device_posture")], artifacts),
       },
     });
     scan.link(account, "protected_by", rule, "gateway.rules");

@@ -70,6 +70,12 @@ export interface OperatorNotes {
 
 export type Adapter = (scan: Scan) => Promise<void>;
 
+const ACCOUNT_SCOPED = [
+  "worker", "pages_project", "domain", "d1_database", "r2_bucket", "kv_namespace", "queue", "durable_object_namespace", "ai_service", "workflow", "container",
+  "security_policy",
+] as const;
+const ZONE_SCOPED = ["route", "domain", "dns_record", "security_policy"] as const;
+
 /** One authorized pass over the granted accounts. Adapters read through it and never see the provider port. */
 export class Scan {
   readonly scope: Scope;
@@ -239,7 +245,7 @@ export class Scan {
   async single(
     id: OperationId,
     place: Place,
-    options: { path?: Readonly<Record<string, string>>; query?: Readonly<Record<string, string | number>>; subject?: Ref; gateSubject?: string; kind?: ResourceKind } = {},
+    options: { path?: Readonly<Record<string, string>>; query?: Readonly<Record<string, string | number>>; subject?: Ref; gateSubject?: string; kind?: ResourceKind; onlyOf?: "array" } = {},
   ): Promise<Record<string, unknown> | null> {
     const kind = options.kind ?? operation(id).kind;
     const subject = options.subject ?? null;
@@ -256,11 +262,14 @@ export class Scan {
       this.gap(response.code, kind, place, id, subject);
       return null;
     }
-    if (!isRecord(response.result)) {
+    // D1 answers with one entry per statement. More than one means that something else ran as well.
+    const { result } = response;
+    const item: unknown = options.onlyOf === "array" ? (Array.isArray(result) && result.length === 1 ? result[0] : null) : result;
+    if (!isRecord(item)) {
       this.gap("malformed", kind, place, id, subject);
       return null;
     }
-    return response.result;
+    return item;
   }
 
   /** Coverage of one object read by id: seen now, so it is complete. Used after `single` returned the object. */
@@ -284,6 +293,7 @@ export class Scan {
   }
 
   finish(): Snapshot {
+    this.#own();
     const cells = [...this.#cells.values()];
     const graph = this.builder.build((kind, account, value) => {
       const grant = this.scope.accounts.find((item) => item.alias === account);
@@ -306,6 +316,19 @@ export class Scan {
       cells,
       gaps: [...this.#gaps, ...graph.gaps],
     });
+  }
+
+  /** The scope of the path a resource was read under is its owner, so this edge needs no field from the provider. */
+  #own(): void {
+    const proof = this.derived("path_scope");
+    for (const { alias, zones } of this.scope.accounts) {
+      const [account] = this.builder.ofKind("account", alias, null);
+      for (const kind of ACCOUNT_SCOPED) for (const ref of this.builder.ofKind(kind, alias, null)) if (account !== undefined) this.builder.addEdge(account, "owns", ref, proof);
+      for (const zone of zones) {
+        const [owner] = this.builder.ofKind("zone", alias, zone.alias);
+        for (const kind of ZONE_SCOPED) for (const ref of this.builder.ofKind(kind, alias, zone.alias)) if (owner !== undefined) this.builder.addEdge(owner, "owns", ref, proof);
+      }
+    }
   }
 
   async #targeted(
@@ -359,7 +382,7 @@ export class Scan {
       if (page > maxPages || collected.size > maxItems) return stop("page_limit");
       const query: Record<string, string | number> = { ...request.query };
       if (paging === "page") Object.assign(query, { page, per_page: perPage });
-      if (paging === "cursor") Object.assign(query, { per_page: perPage }, cursor === null ? {} : { cursor });
+      if (paging === "cursor") Object.assign(query, { [id === "kv.keys" ? "limit" : "per_page"]: perPage }, cursor === null ? {} : { cursor });
       if (paging === "page_token") Object.assign(query, { per_page: perPage }, cursor === null ? {} : { page_token: cursor });
       const response = await this.#call(id, place, request.path ?? {}, query);
       if (!response.ok) return stop(response.code === "not_found" ? "unavailable" : response.code);

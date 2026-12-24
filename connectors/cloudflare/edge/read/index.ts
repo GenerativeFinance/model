@@ -1,4 +1,8 @@
-/** Zones, DNS, TLS, rulesets, Access, Gateway and API Shield (#69). */
+/**
+ * Zones, DNS, TLS, rulesets, Access, Gateway and API Shield (#69). Run it after the workers adapter: hostnames are joined
+ * to records and Access apps only when they are already in the graph.
+ */
+import type { RestrictedArtifacts } from "../../inventory/ports.ts";
 import type { Place, Scan } from "../../inventory/scan.ts";
 import { bool, num, oneOf, rec, str } from "../../inventory/text.ts";
 import { readAccess, readApiShield, readGateway } from "./access.ts";
@@ -12,6 +16,8 @@ export { KNOWN_PHASES, ORDERED_PHASES } from "./rulesets.ts";
 export interface EdgeReadOptions {
   /** Keys the digests of record contents, so that equal digests show equality but cannot be guessed from a word list. */
   readonly contentKey: Uint8Array;
+  /** Receives the rule definitions behind each `rule_digest`. They hold paths, people and addresses, so results never do. */
+  readonly artifacts?: RestrictedArtifacts;
 }
 
 /** TLS settings approved for reading. Each is a separate targeted call. */
@@ -31,13 +37,13 @@ export function edgeAdapter(options: EdgeReadOptions): (scan: Scan) => Promise<v
         if (accountRef !== null) scan.link(accountRef, "owns", zoneRef, "zones.get");
         await readTls(scan, inZone, zoneRef);
         await readDns(scan, inZone, zoneRef, options);
-        await readRulesets(scan, inZone, zoneRef);
+        await readRulesets(scan, inZone, zoneRef, options.artifacts);
         await readApiShield(scan, inZone, zoneRef);
       }
       if (accountRef !== null) {
-        await readRulesets(scan, place, accountRef);
-        await readAccess(scan, place, accountRef);
-        await readGateway(scan, place, accountRef);
+        await readRulesets(scan, place, accountRef, options.artifacts);
+        await readAccess(scan, place, accountRef, options.artifacts);
+        await readGateway(scan, place, accountRef, options.artifacts);
       }
     }
   };
@@ -97,6 +103,7 @@ async function readTls(scan: Scan, place: Place, zone: string): Promise<void> {
 
 async function readDns(scan: Scan, place: Place & { zone: NonNullable<Place["zone"]> }, zone: string, options: EdgeReadOptions): Promise<void> {
   const records = await scan.enumerate({ operation: "dns.list", place, idOf: (item) => str(item, "id") });
+  const addressed: { ref: string; name: string }[] = [];
   const zoneName = scan.builder.node(zone)?.label ?? "";
   for (const item of records.items) {
     const name = str(item, "name");
@@ -119,8 +126,28 @@ async function readDns(scan: Scan, place: Place & { zone: NonNullable<Place["zon
         delegation: delegationOf(type, name, zoneName),
       },
     });
-    scan.link(zone, "owns", ref, "dns.list");
+    if (type === "A" || type === "AAAA" || type === "CNAME") addressed.push({ ref, name });
   }
+  resolveHosts(scan, place, addressed);
+}
+
+/** Joins hostnames to the record of exactly that name. A wildcard could cover them too, but which one wins is not stated. */
+function resolveHosts(scan: Scan, place: Place, records: readonly { readonly ref: string; readonly name: string }[]): void {
+  const { alias } = place.account;
+  const routes = new Map<string, string[]>();
+  for (const ref of scan.builder.ofKind("route", alias, place.zone?.alias ?? null)) {
+    const host = routeHost(scan.builder.node(ref)?.label ?? "");
+    if (host !== null) routes.set(host, [...(routes.get(host) ?? []), ref]);
+  }
+  for (const { ref, name } of records) {
+    const domains = scan.builder.named(alias, "domain", name).filter((host) => scan.builder.node(host)?.attrs["source"] !== "registrar");
+    for (const host of [...domains, ...(routes.get(name) ?? [])]) scan.builder.addEdge(host, "resolved_by", ref, scan.derived("dns_exact_host"));
+  }
+}
+
+function routeHost(pattern: string): string | null {
+  const host = pattern.replace(/^https?:\/\//u, "").split("/", 1)[0] as string;
+  return host.includes("*") ? null : host;
 }
 
 async function readRegistrar(scan: Scan, place: Place): Promise<void> {
