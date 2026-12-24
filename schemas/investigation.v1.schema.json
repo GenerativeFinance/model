@@ -1,0 +1,491 @@
+{
+  "$defs": {
+    "FailureReason": {
+      "additionalProperties": false,
+      "description": "Explicit reason for any result that is not a success.",
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "title": "FailureReason",
+      "type": "object"
+    },
+    "Hypothesis": {
+      "additionalProperties": false,
+      "properties": {
+        "against": {
+          "default": [],
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Against",
+          "type": "array"
+        },
+        "commits": {
+          "default": [],
+          "description": "Commits in the range that touched these files, newest first.",
+          "items": {
+            "description": "Full Git object ID.",
+            "pattern": "^[0-9a-f]{40}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Commits",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "source",
+            "test",
+            "data",
+            "dependency",
+            "configuration",
+            "document"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "lessons": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Lessons",
+          "type": "array"
+        },
+        "paths": {
+          "description": "Files that have to be reverted together, such as both sides of a rename.",
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 2000,
+          "minItems": 1,
+          "title": "Paths",
+          "type": "array"
+        },
+        "rank": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Rank",
+          "type": "integer"
+        },
+        "result": {
+          "default": "untested",
+          "enum": [
+            "untested",
+            "confirmed",
+            "refuted",
+            "inconclusive"
+          ],
+          "title": "Result",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "integer"
+        },
+        "supports": {
+          "default": [],
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Supports",
+          "type": "array"
+        },
+        "symbols": {
+          "default": [],
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Symbols",
+          "type": "array"
+        }
+      },
+      "required": [
+        "rank",
+        "paths",
+        "symbols",
+        "kind",
+        "score",
+        "supports",
+        "against",
+        "lessons",
+        "commits",
+        "result"
+      ],
+      "title": "Hypothesis",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "ReplayRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "enum": [
+            "passed",
+            "failed",
+            "not_run",
+            "unavailable"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "patch_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Patch Digest",
+          "type": "string"
+        },
+        "purpose": {
+          "enum": [
+            "control_failing",
+            "control_good",
+            "counterfactual",
+            "repeat_failing",
+            "repeat_counterfactual",
+            "combination"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "receipt_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Receipt Digest"
+        },
+        "reverted": {
+          "description": "How many changed files were put back to the good commit.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Reverted",
+          "type": "integer"
+        },
+        "wall_ms": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Wall Ms"
+        }
+      },
+      "required": [
+        "purpose",
+        "reverted",
+        "patch_digest",
+        "outcome",
+        "receipt_digest",
+        "wall_ms"
+      ],
+      "title": "ReplayRecord",
+      "type": "object"
+    },
+    "Symptom": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Check"
+        },
+        "fingerprint": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fingerprint"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Untrusted text from the failing tool.",
+          "title": "Message"
+        },
+        "seen_at": {
+          "description": "Nothing learned after this moment is used.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Seen At",
+          "type": "string"
+        },
+        "test_id": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Test Id",
+          "type": "string"
+        },
+        "test_path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+          "title": "Test Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "test_id",
+        "test_path",
+        "check",
+        "fingerprint",
+        "message",
+        "seen_at"
+      ],
+      "title": "Symptom",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:investigation:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "bad_sha": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Bad Sha",
+      "type": "string"
+    },
+    "cause": {
+      "anyOf": [
+        {
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 2000,
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Set only after a counterfactual, two controls and repeats.",
+      "title": "Cause"
+    },
+    "changed_files": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Changed Files",
+      "type": "integer"
+    },
+    "confounders": {
+      "default": [],
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Confounders",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.investigation.v1",
+      "default": "gefi.model.investigation.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "failure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FailureReason"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "good_sha": {
+      "anyOf": [
+        {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Good Sha"
+    },
+    "hypotheses": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Hypothesis"
+      },
+      "maxItems": 50,
+      "title": "Hypotheses",
+      "type": "array"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "next_replay": {
+      "anyOf": [
+        {
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 2000,
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Revert these files and run the test once more.",
+      "title": "Next Replay"
+    },
+    "omitted_hypotheses": {
+      "default": 0,
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Omitted Hypotheses",
+      "type": "integer"
+    },
+    "replays": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ReplayRecord"
+      },
+      "maxItems": 64,
+      "title": "Replays",
+      "type": "array"
+    },
+    "repo": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+      "title": "Repo",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "confirmed",
+        "hypotheses",
+        "abstained"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "symptom": {
+      "$ref": "#/$defs/Symptom"
+    },
+    "withheld_lessons": {
+      "default": [],
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Withheld Lessons",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "repo",
+    "symptom",
+    "good_sha",
+    "bad_sha",
+    "changed_files",
+    "status",
+    "failure",
+    "cause",
+    "hypotheses",
+    "omitted_hypotheses",
+    "confounders",
+    "replays",
+    "next_replay",
+    "withheld_lessons",
+    "integration"
+  ],
+  "title": "Investigation",
+  "type": "object"
+}

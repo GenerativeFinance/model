@@ -6,6 +6,7 @@ GEFI_MODEL_PRODUCT_REPO is set; the two must agree on every assertion. Its resul
 
 from __future__ import annotations
 
+import ast
 import posixpath
 import re
 from typing import Any
@@ -15,19 +16,82 @@ from gefi_model.adapters.repo.git import Git
 
 LANG = {".ts": "typescript", ".tsx": "typescript", ".mjs": "typescript", ".py": "python", ".sql": "sql"}
 TS = re.compile(r"^(export )?(?:async )?(function|const|class|interface|type) (\w+)")
-PY = re.compile(r"^(def|class) (\w+)")
 SQL = re.compile(r'^CREATE TABLE "?(\w+)"?')
 
 
+def _python_symbols(path: str, lines: list[str]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+
+    def add(node: Any, name: str, kind: str, holder: str | None) -> None:
+        full = f"{holder}.{name}" if holder else name
+        body = "\n".join(lines[node.lineno - 1 : node.end_lineno])
+        out.append(
+            {
+                "name": name, "qualname": full, "kind": kind, "container": holder, "startLine": node.lineno,
+                "endLine": node.end_lineno, "exported": False, "digest": seal({"b": body})["digest"],
+                "signature": lines[node.lineno - 1], "id": f"{path}#{full}@{kind}",
+            }
+        )  # fmt: skip
+
+    for node in ast.parse("\n".join(lines)).body:
+        if isinstance(node, ast.FunctionDef):
+            add(node, node.name, "function", None)
+        elif isinstance(node, ast.ClassDef):
+            add(node, node.name, "class", None)
+            for item in node.body:
+                if isinstance(item, ast.FunctionDef):
+                    add(item, item.name, "method", node.name)
+        elif isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+            add(node, node.targets[0].id, "variable", None)
+    return out
+
+
+def _python_edges(path: str, text: str, symbols: dict[str, Any]) -> list[dict[str, Any]]:
+    """Absolute imports looked up in the file's own folder and those above it, and calls of imported names."""
+    out: list[dict[str, Any]] = []
+    local: dict[str, tuple[str, str]] = {}
+    tree = ast.parse(text)
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom):
+            module, names = str(node.module), [(a.name, a.asname or a.name) for a in node.names]
+        elif isinstance(node, ast.Import):
+            module, names = node.names[0].name, [("*module*", node.names[0].name)]
+        else:
+            continue
+        folder, target = posixpath.dirname(path), None
+        while folder and target is None:
+            place = f"{folder}/{module.replace('.', '/')}.py"
+            target, folder = (place if place in symbols else None), posixpath.dirname(folder)
+        shown = [{"imported": a, "local": b} for a, b in names]
+        edge = {"from": path, "kind": "import", "line": node.lineno, "names": shown, "specifier": module}
+        out.append({**edge, "status": "resolved", "to": target} if target else {**edge, "status": "external"})
+        local.update({b: (target, a) for a, b in names if target})
+    for holder in symbols[path]:
+        for call in (n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)):
+            name = call.func.id  # type: ignore[attr-defined]
+            if name not in local or not holder["startLine"] <= call.lineno <= holder["endLine"]:
+                continue
+            target, imported = local[name]
+            known = next((s for s in symbols[target] if s["name"] == imported), None)
+            if known and holder["kind"] != "class":
+                out.append(
+                    {
+                        "from": path, "kind": "call", "line": call.lineno, "specifier": "", "status": "resolved",
+                        "names": [{"imported": imported, "local": name}], "to": target, "toSymbol": known["id"],
+                        "caller": holder["id"],
+                    }
+                )  # fmt: skip
+    return out
+
+
 def _symbols(path: str, language: str, lines: list[str]) -> list[dict[str, Any]]:
+    if language == "python":
+        return _python_symbols(path, lines)
     out = []
     for number, line in enumerate(lines, 1):
         if language == "sql":
             m = SQL.match(line)
             kind, name = ("table", m[1]) if m else ("", "")
-        elif language == "python":
-            m = PY.match(line)
-            kind, name = ({"def": "function"}.get(m[1], m[1]), m[2]) if m else ("", "")
         else:
             m = TS.match(line)
             kind, name = ({"const": "constant"}.get(m[2], m[2]), m[3]) if m else ("", "")
@@ -37,11 +101,6 @@ def _symbols(path: str, language: str, lines: list[str]) -> list[dict[str, Any]]
         if not line.rstrip().endswith((";", "}")):
             closers = ("}", "});", ");")
             end = next((n for n in range(number + 1, len(lines) + 1) if lines[n - 1] in closers), number)
-            if language == "python":
-                end = (
-                    next((n for n in range(number + 1, len(lines) + 1) if not lines[n - 1].startswith(" ")), number + 1)
-                    - 1
-                )
         body = "\n".join(lines[number - 1 : end])
         out.append(
             {
@@ -80,6 +139,8 @@ class DoubleBridge:
             )  # fmt: skip
         symbols = {f["path"]: f["symbols"] for f in files}
         for path in sorted(tree):
+            if path.endswith(".py"):
+                edges += _python_edges(path, text[path], symbols)
             if LANG.get(posixpath.splitext(path)[1]) != "typescript":
                 continue
             edges += self._typescript(path, text[path].split("\n"), symbols)

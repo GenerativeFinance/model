@@ -167,21 +167,6 @@ def ci_import(request):
         bounded_archive.remove_quarantine(report, root)
 
 
-def lessons(request):
-    from intelligence.repair import history, retrieval
-
-    target = history.Target(**request["target"])
-    result = retrieval.retrieve(
-        request["lessons"],
-        target=target,
-        revision=request["revision"],
-        admitted=request["admitted"],
-        revoked=request["revoked"],
-        locate=lambda revision, t: retrieval.git_locator(request["repo"], revision, t),
-    )
-    return {"result": result}
-
-
 def main():
     package, operation, source, target = sys.argv[1:]
     sys.path.insert(0, package)
@@ -191,7 +176,6 @@ def main():
         answer = {
             "index": index,
             "ci_import": ci_import,
-            "lessons": lessons,
         }[operation](request)
     except Exception as error:  # noqa: BLE001 - typed upstream refusals carry a code; anything else is named by its class
         answer = {

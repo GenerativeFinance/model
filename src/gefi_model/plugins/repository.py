@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 
 from gefi_model.adapters.ci import github
@@ -23,6 +24,10 @@ from gefi_model.canonical import strict_loads
 from gefi_model.cli import emit, read_document
 from gefi_model.config import Settings
 from gefi_model.contracts import ContractRegistry, Task
+from gefi_model.contracts.common import format_timestamp
+from gefi_model.diagnosis.contracts import Investigation, Symptom
+from gefi_model.diagnosis.investigate import investigate
+from gefi_model.diagnosis.pins import find
 from gefi_model.errors import GefiModelError, ReasonCode
 from gefi_model.planner.planner import IndexPlanner
 from gefi_model.plugins import Command, Plugin
@@ -302,10 +307,50 @@ def _explain(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _investigate_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("test_id", help="failing test, such as test_steps.StepTests.test_send")
+    parser.add_argument("--test-path", required=True)
+    parser.add_argument("--bad", required=True, help="failing commit, full SHA")
+    parser.add_argument("--good", help="last commit known to pass; found in imported CI evidence when left out")
+    parser.add_argument("--lane", help="CI lane, to look for the good commit")
+    parser.add_argument("--check", help="CI check, to look for the good commit")
+    parser.add_argument("--message", help="failure message")
+    parser.add_argument("--seen-at", help="when the failure was seen, UTC; default is the time of the failing commit")
+    _repo_option(parser)
+
+
+def _investigate(args: argparse.Namespace, settings: Settings) -> int:
+    """Rank suspects from recorded facts. Nothing is replayed here, so nothing is confirmed."""
+    git, store = product(args, settings), _store(settings)
+    bad = Index(git, store.open(args.bad)[0])
+    good, doubts = args.good, []
+    if good is None and args.lane and args.check:
+        pins = find(git, EvidenceStore(settings.state_dir).records(), args.lane, args.check, args.bad)
+        good = pins.good
+        if pins.first_bad != args.bad:
+            doubts.append(f"The check already failed at {pins.first_bad}.")
+        if pins.ignored:
+            doubts.append(f"{len(pins.ignored)} recorded commits are not in the local clone.")
+    try:
+        good_index = Index(git, store.open(good)[0]) if good else None
+    except GefiModelError as error:
+        if not error.code.startswith("index_"):
+            raise
+        good_index = None
+        doubts.append("The good commit is not indexed, so every symbol of a changed file counts as changed.")
+    committed = int(git.run("show", "-s", "--format=%ct", git.commit(args.bad)).split()[0])
+    symptom = Symptom(
+        test_id=args.test_id, test_path=args.test_path, check=args.check, message=args.message,
+        seen_at=args.seen_at or format_timestamp(datetime.fromtimestamp(committed, UTC)),
+    )  # fmt: skip
+    emit(investigate(git, good, args.bad, bad, symptom, good_index=good_index, confounders=doubts).to_wire())
+    return 0
+
+
 PLUGIN = Plugin(
     name="repository",
     owner="session-2",
-    contracts=(Answer, CiReceipt, CiExplanation),
+    contracts=(Answer, CiReceipt, CiExplanation, Investigation),
     commands=(
         Command("upstream", "GeFi compatibility lock (#3)", _upstream_options, _upstream),
         Command("index", "build, inspect or roll back the commit index (#9)", _index_options, _index),
@@ -322,6 +367,7 @@ PLUGIN = Plugin(
         Command("ci-receipt", "bind saved GitHub documents to one job attempt (#15)", _receipt_options, _receipt),
         Command("ci-import", "verify and sanitize one CI artifact (#15)", _import_options, _import),
         Command("explain-run", "classify one recorded CI job attempt (#15)", _explain_options, _explain),
+        Command("investigate", "rank causes of a failing test (#23)", _investigate_options, _investigate),
         Command("plan", "cited plan for a task document (#11)", _plan_options, _plan),
     ),
 )
