@@ -1,0 +1,86 @@
+# Qualification report, 24 December 2026
+
+**Outcome: inconclusive. No model, tool or workflow is qualified at any level.** This report covers the measuring
+instruments. No model has been run, because no approved model or isolated executor exists yet.
+
+All evidence here is a synthetic benchmark or a replay of public history. None of it validates production finance. The
+author of the harness also ran it. No independent person has reviewed it.
+
+Product: `GenerativeFinance/gefi@a81d26931d59006789e1157a0260df00c39da205`. Retained record:
+[evidence/2026-12-24.json](evidence/2026-12-24.json). Commands: [README.md](README.md).
+
+## Measured
+
+| What | Result | Limit |
+|---|---|---|
+| Development slots ready | 24 of 24: 9 historical, 15 synthetic. TypeScript 6, Python 8, Rust 4, infrastructure 5, multi-file 1 | Public, so they cannot support a level |
+| Historical defects reproduced | 9 of 9 fail before the fix and pass after it, by test ID | Only commits whose tests could be replayed alone. No Rust one could |
+| Synthetic tasks | 6 of 6 valid: the test fails on the fault and passes on the correct code | Short files |
+| GF-M38 and GF-M49 against expected values | 115 of 116 cases match in Python and TypeScript. 1 is inconclusive, see decisions | Expected values were derived by the harness author |
+| Seeded faults put into both languages | 20 of 20 detected. Comparing the two languages alone detects none | Faults chosen by hand |
+| Unselected faults in the Python engines | 202 of 208 detected. The other 6 were read and change no result | Python only. The six judgements are the author's |
+| GeFi's own tests on the same 20 faults | 17 detected, 3 missed | Its five Python test files for these engines only |
+| Quantitative checks | A correct control passes 31 cases, and 31 of 31 seeded faults are detected by the intended check | Both written here. No GeFi research model was run through them |
+| Quantitative reference against GeFi's INT-08 oracles | Agrees on tail risk (300 random cases), portfolios (60) and options (100) | Point-in-time and regression oracles were not compared, because conventions differ |
+| Level rules against GeFi's policy | All six gates and the paired test are identical | |
+
+### Three faults that GeFi's tests miss
+
+| Fault | Effect |
+|---|---|
+| `collection-window-start-exclusive` | A receipt due on the first day of the window is misplaced |
+| `invoice-currency-unchecked` | An invoice in another currency is added to the total |
+| `decimal-comma-stripped` | "1,250" is accepted with the comma dropped, instead of refused |
+
+The current code is correct in all three. Only the tests are missing. The smallest test found for each is in
+[proposed-tests.v1.json](../cases/cash/proposed-tests.v1.json). `GenerativeFinance/gefi` was not changed.
+
+## Not measured
+
+| Capability | State | Needs |
+|---|---|---|
+| Accepted repairs, root causes, citations, tool use, test effectiveness and security findings of any model | `not_run` | An approved model ([#10](https://github.com/GenerativeFinance/model/issues/10)) and the executor ([#13](https://github.com/GenerativeFinance/model/issues/13)) |
+| Time and cost per accepted task | `unavailable` | The same |
+| The three arms: search, fixed model, retrieval | `unavailable` | [#9](https://github.com/GenerativeFinance/model/issues/9), [#10](https://github.com/GenerativeFinance/model/issues/10) |
+| The 24 protected slots | `blocked` | An independent custodian |
+| Agreement between judges | `not_run` | Two judges and an adjudicator |
+| Whether a model explains assumptions well | `not_run` | A model and a person. The code checks structure and citations, not wisdom |
+| Empirical performance, real market data, significance of a signal | `not_run` | Outside this benchmark |
+| American, path-dependent or multi-curve derivatives. Portfolios of more than a few assets | `not_run` | |
+| Persistence, API and browser display of these values | `not_run` | |
+
+## Other sessions' results
+
+Session 5 wrote none of these candidates. These checks were made by an AI session, and they are not human approval.
+
+| Result | Checked at | Finding |
+|---|---|---|
+| Five branches together with this one | `f3dd325`, `ae3c00f`, `d6f4068`, `a098e0a` | They merge without conflicts. 763 of their tests passed and 3 were skipped. One failed for lack of pull request heads in the clone |
+| Session 1: TypeScript rules | rules `fdc7572`, `83d3260` | All four published scores reproduced with separate scoring code: 14 of 14, 8 of 26, 16 of 26, 2 of 13. Case labels hold under Node |
+| | | The blind sets were committed after the rules they score. History cannot show that their authors were blind |
+| Session 1: controller | `3ff0ea8` | Works with this evaluator. A diverging replay sends the task back. Mock labels survive |
+| Session 2: compatibility lock | `a098e0a` | `upstream verify` returned `ok` after fetching the 106 pull request heads |
+| Session 3: Drive index | `ae3c00f` | A source without rights is not served. Synthetic Drive only |
+| Session 4: broker | `d6f4068` | Its evidence command passes, with two CI24 controls blocked. 11 new hostile requests were refused without changing state |
+| Session 6 | | No branch was published. `probe_inference` is ready |
+
+**One gap needs a fix by its owners.** The controller and the broker both accept a patch that adds `conftest.py`,
+`vitest.config.ts` or `package.json` inside the allowed path. Such a file can make failing tests pass. The evaluator
+here now rejects it, but sessions 1 and 4 should treat these files as protected too.
+
+## Decisions needed
+
+1. **Custodian.** Someone outside the six sessions has to write and hold the 24 protected slots.
+2. **Judges.** Two, plus an adjudicator.
+3. **Thresholds, budgets and the 5% error rate.** Accept or change `protocol-v1/levels.json` and `plan.json`.
+4. **Invoice error code.** For an unknown field, Python answers `INVOICE_FIELDS` and TypeScript `INPUT_FIELDS`.
+5. **Tied revisions.** One INT-08 oracle picks by record ID and another refuses. This profile refuses.
+6. **Transaction cost.** INT-08 charges a round trip per replaced share. This profile charges each side traded.
+
+## Issue status
+
+| Issue | Done | Still open |
+|---|---|---|
+| [#6](https://github.com/GenerativeFinance/model/issues/6) | Every slot has its parts or a named blocker. All required tests exist | Protected slots, arms, judges, human acceptance |
+| [#17](https://github.com/GenerativeFinance/model/issues/17) | Exact comparison, fault detection, proposed tests, receipts | A reviewing model, the error code decision, human acceptance |
+| [#18](https://github.com/GenerativeFinance/model/issues/18) | Time leakage, lineage, tolerances, seeded faults, replay by seed | A reviewing model, a real GeFi study, two convention decisions, human acceptance |

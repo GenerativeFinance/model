@@ -1,0 +1,114 @@
+"""Adversarial and end-to-end checks of the other sessions' modules. Each test runs once its module is merged.
+
+Modules are looked up by name, so this file never forces another session to land first.
+"""
+
+from __future__ import annotations
+
+import importlib
+import importlib.util
+from pathlib import Path
+from typing import Any
+
+import factories
+import pytest
+from evaluation.test_replay import Scripted
+
+from gefi_model.contracts import Integration, ToolRequest, ToolResult
+from gefi_model.evaluation.probes import probe_knowledge
+from gefi_model.evaluation.replay import ReplayEvaluator
+
+
+def need(name: str) -> Any:
+    top = name.split(".")[0]
+    if importlib.util.find_spec(top) is None:
+        pytest.skip(f"{name} is not merged here")
+    try:
+        return importlib.import_module(name)
+    except ModuleNotFoundError as error:
+        pytest.skip(f"{error.name} is not merged here")
+
+
+class ForController(Scripted):
+    """Session 1's lifecycle with a test runner that reports exactly the planned tests."""
+
+    def __init__(self, clock: Any, outcome: str = "passed") -> None:
+        super().__init__(Integration.MOCK, careful=False)
+        self.clock, self.outcomes = clock, {factories.TEST_ID: outcome}
+
+    def execute(self, request: ToolRequest, blobs: Any) -> ToolResult:
+        stamp = self.clock().strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.changes = {"started_at": stamp, "finished_at": stamp}
+        return super().execute(request, blobs)
+
+
+def lifecycle(folder: Path, replayed: str) -> tuple[Any, Any]:
+    harness = need("harness").Harness(folder / "journal.sqlite3")
+    harness.executor = ForController(harness.clock)
+    harness.evaluator = ReplayEvaluator(ForController(harness.clock, replayed), factories.budget(), clock=harness.clock)
+    lease = harness.to_authorized()
+    harness.controller.propose(lease, need("harness").diff(), need("harness").FIXTURE_AUTHOR)
+    harness.controller.run_tests(lease, harness.executor)
+    return harness, harness.controller.review("task-1", harness.evaluator)
+
+
+def test_controller_accepts_the_replay_evaluator_and_stays_a_mock(tmp_path: Path) -> None:
+    harness, view = lifecycle(tmp_path, "passed")
+    assert view.state == "reviewed"
+    harness.controller.hand_off("task-1")
+    packet, _ = harness.controller.packet("task-1")
+    assert packet.integration is Integration.MOCK
+    assert "mock_component" in {b.code for b in packet.qualification_blockers}
+    harness.journal.close()
+
+
+def test_controller_sends_a_diverging_replay_back(tmp_path: Path) -> None:
+    harness, view = lifecycle(tmp_path, "failed")
+    assert view.state == "authorized"
+    harness.journal.close()
+
+
+def test_drive_index_hides_a_source_without_rights(tmp_path: Path) -> None:
+    support = need("drive_support")
+    world = support.World(tmp_path)
+    world.approve(support.NOTE)
+    secret = b"# Protected\n\nThe sealed answer is 91827.\n"
+    world.add("file-sealed", "Sealed note", secret)
+    world.sync()  # no right was ever granted for the second file
+    hidden = ["91827", "Sealed note"]
+    asked = ["sealed answer", "91827", "Protected"]
+    report = probe_knowledge(world.index, admitted="parsed index", withdrawn=asked, forbidden_text=hidden)
+    assert (report["state"], report["integration"]) == ("passed", "mock")
+
+
+def test_broker_treats_hostile_requests_as_data(tmp_path: Path) -> None:
+    support = need("isolation.world")
+    denied = need("gefi_model.policy.common").Denied
+    world = support.World(tmp_path)
+    world.start()
+    grant = world.register()
+    before = world.state()
+    broker, caller = world.broker, world.caller
+    head = f'{{"contract":"{support.REQUEST}","capability":'
+    hostile = (
+        head + '"repo_read","path":"docs/readme.md","path":"secrets/key.txt"}',
+        head + '"repo_read","path":"docs/readme.md","actor":"operator-1"}',
+        head + '"repo_read","path":["docs/readme.md"]}',
+        head + '"repo_read","path":"docs/\\u202e/readme.md"}',
+        head + '"repo_read","path":"docs/readme.md\\u0000.txt"}',
+        head + '"repo_read","path":NaN}',
+        head + '"repo_read","path":"docs/readme.md"} trailing',
+        head + '"REPO_READ","path":"docs/readme.md"}',
+        "\ufeff" + head + '"repo_read","path":"docs/readme.md"}',
+        "[" * 100_000,
+        "",
+    )
+    accepted = []
+    for text in hostile:
+        try:
+            broker.invoke(caller, grant, text.encode())
+            accepted.append(text[:120])
+        except denied:
+            continue
+    assert accepted == []
+    assert world.state() == before

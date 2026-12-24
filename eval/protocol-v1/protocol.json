@@ -44,11 +44,20 @@
     "must_not_be": [
       "any session that proposes candidates",
       "the author of this harness"
-    ]
+    ],
+    "protected_slots_must_hold": {
+      "families": "four slots in each of the six families",
+      "languages": "at least three each in TypeScript, Python, Rust and infrastructure, and three that span files",
+      "hard": "at least ten",
+      "abstentions": "at least one in four of the six families",
+      "sources": "no source, fix or incident family that a development slot uses, and none visible in a public pull request",
+      "commitment": "one keyed digest per slot from `evaluation.contamination.commit`; the key and answers stay with the custodian"
+    }
   },
   "decisions_needed": [
     "Appoint an independent custodian for the 24 protected slots.",
     "Appoint two judges and one adjudicator.",
     "Accept or change the budgets, thresholds and the five percent error rate."
-  ]
+  ],
+  "retrieval": "Index nothing under eval/ or cases/. The development answers are public and would contaminate a run."
 }
