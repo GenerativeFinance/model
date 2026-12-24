@@ -27,7 +27,7 @@ from gefi_model.adapters.repo.git import Git
 from gefi_model.errors import GefiModelError
 
 PACKAGE = "platform/ci/intelligence"
-OPERATIONS = ("index", "bundle", "assertions", "lessons", "build_bundle")
+OPERATIONS = ("index", "ci_import", "lessons")
 CHILD = Path(__file__).with_name("bridge_child.py")
 
 

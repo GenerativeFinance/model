@@ -63,49 +63,108 @@ def index(request):
     return {"index": built, "graph": graph, "routes": routes, "migrations": migrations, "cachedRecords": reused}
 
 
-def bundle(request):
+def ci_import(request):
+    """Unpack one artifact into quarantine, verify it, and return redacted facts. The quarantine never outlives this."""
     from pathlib import Path
 
-    from intelligence import fingerprints, manifest
+    from intelligence import assertions as A
+    from intelligence import bounded_archive, bundle, canonical, fingerprints, manifest, redaction
 
-    folder = Path(request["dir"])
-    result = manifest.verify(str(folder), request["expected"])
-    out = {"verification": result, "manifest_schema": None, "fingerprints": None, "report": None, "report_error": None}
-    if result["manifest_sha256"]:
-        out["manifest_schema"] = json.loads((folder / manifest.MANIFEST_NAME).read_bytes())["schema"]
-    if result["verdict"] == "verified":
-        raw = (folder / f"{result['lane']}.json").read_bytes()
+    out = {
+        "verdict": None, "findings": [], "manifest_sha256": None, "manifest_schema": None, "lane": None,
+        "report_error": None, "source_sha256": None, "report_status": None, "checks": [], "uncovered": [],
+        "assertions": [], "redactions": 0,
+        "policies": {
+            "normalization": fingerprints.NORMALIZATION, "redaction": redaction.CONTRACT,
+            "extraction": bounded_archive.CONTRACT,
+        },
+    }  # fmt: skip
+    redactor = redaction.Redactor()
+
+    def clean(value):
+        if value is None:
+            return None
+        text, found = redactor.redact_text(str(value))
+        out["redactions"] += sum(found.values())
+        return "[REDACTED:residual]" if redactor.scan(text) else text
+
+    root = Path(request["quarantine"])
+    root.mkdir(mode=0o700)
+    try:
+        report = bounded_archive.extract_to_quarantine(Path(request["archive"]).read_bytes(), root)
+    except bounded_archive.ArchiveRefused as error:
+        out.update(verdict="rejected", findings=[{"code": error.reason}])
+        return out
+    folder = Path(report["quarantine"])
+    try:
+        checked = manifest.verify(str(folder), request["expected"])
+        # A finding may name a path from the archive, never its content.
+        out["findings"] = [
+            {k: clean(v) for k, v in f.items() if k in ("code", "field", "path")} for f in checked["findings"]
+        ]
+        out.update(verdict=checked["verdict"], manifest_sha256=checked["manifest_sha256"], lane=checked["lane"])
+        if checked["manifest_sha256"]:
+            out["manifest_schema"] = canonical.strict_loads((folder / manifest.MANIFEST_NAME).read_bytes())["schema"]
+        if checked["verdict"] != "verified":
+            return out
+        raw = (folder / f"{checked['lane']}.json").read_bytes()
         try:
-            out["report"] = fingerprints.parse_report(raw)
-            out["fingerprints"] = fingerprints.fingerprints(raw)
+            lane = fingerprints.parse_report(raw)
         except fingerprints.ReportInvalid as error:
             out["report_error"] = error.reason
-    return out
-
-
-def assertions(request):
-    from intelligence import assertions as A
-
-    with open(request["path"], "rb") as handle:
-        document = json.loads(handle.read())
-    if (
-        not isinstance(document, dict)
-        or document.get("schema") != A.SCHEMA
-        or not isinstance(document.get("assertions"), list)
-    ):
-        return {"refused": "assertions_schema_unknown"}
-    return {"comparison": A.compare(document, request.get("expected"))}
-
-
-def build_bundle(request):
-    """Synthetic fixtures only: seal a directory with the upstream manifest builder."""
-    from pathlib import Path
-
-    from intelligence import manifest
-
-    value = manifest.build(request["dir"], request["lane"], request["attribution"])
-    Path(request["dir"], manifest.MANIFEST_NAME).write_text(json.dumps(value, indent=2, sort_keys=True) + "\n")
-    return {"manifest_sha256": value["manifest_sha256"]}
+            return out
+        prints = {f["check"]: f for f in fingerprints.fingerprints(raw)}
+        out.update(source_sha256=lane["source_sha256"], report_status=lane["status"])
+        for check in lane["checks"]:
+            f = prints.get(check["name"]) or {}
+            failure = check.get("failure") or {}
+            line = failure.get("line")
+            out["checks"].append(
+                {
+                    "name": check["name"], "status": check["status"], "counts": check.get("counts"),
+                    "exit_code": check["exit_code"] if type(check.get("exit_code")) is int else None,
+                    "kind": clean(f.get("kind")), "fingerprint": f.get("fingerprint"),
+                    "test_id": clean(failure.get("test_id")), "file": clean(failure.get("file")),
+                    "line": line if type(line) is int and line > 0 else None,
+                    "message": clean(failure.get("message") or check.get("reason")),
+                }
+            )  # fmt: skip
+        documents = {}
+        for item in checked["artifacts"]:
+            if item["path"].endswith(".json"):
+                try:
+                    documents[item["path"]] = canonical.strict_loads((folder / item["path"]).read_bytes())
+                except canonical.CanonicalError:
+                    out["findings"].append({"code": "document_malformed", "path": clean(item["path"])})
+        entries = (documents.get("coverage.json") or {}) if isinstance(documents.get("coverage.json"), dict) else {}
+        out["uncovered"] = [
+            {"check": clean(e.get("check")), "state": clean(e.get("state"))}
+            for e in entries.get("entries", [])
+            if isinstance(e, dict) and e.get("state") not in ("passed", "not_passed")
+        ]
+        by_digest = {item["sha256"]: item["path"] for item in checked["artifacts"]}
+        for path in sorted(documents):
+            document = documents[path]
+            if not isinstance(document, dict) or document.get("schema") != A.SCHEMA:
+                continue
+            source = document.get("source") if isinstance(document.get("source"), dict) else {}
+            bound = bundle.bind(checked, document, source_path=by_digest.get(source.get("sha256"), "absent"))
+            row = {"path": clean(path), "group": clean(document.get("group")), "binding": bound["verdict"]}
+            row["findings"] = [f["code"] for f in bound["findings"]]
+            if bound["verdict"] == "bound":
+                result = A.compare(document, (request.get("expected_ids") or {}).get(document.get("group")))
+                known = {r["id"]: r for r in document["assertions"]}
+                row["verdict"] = result["verdict"]
+                row["counts"] = {k: len(result[k]) for k in (*A.OUTCOMES, "missing", "unexpected")}
+                row["missing"] = result["missing"][:100]
+                row["failed"] = [
+                    {"id": i, "file": clean(known[i]["file"]), "path": [clean(t) for t in known[i]["path"]]}
+                    for i in result["failed"][:100]
+                ]
+            out["assertions"].append(row)
+        return out
+    finally:
+        bounded_archive.remove_quarantine(report, root)
 
 
 def lessons(request):
@@ -131,10 +190,8 @@ def main():
     try:
         answer = {
             "index": index,
-            "bundle": bundle,
-            "assertions": assertions,
+            "ci_import": ci_import,
             "lessons": lessons,
-            "build_bundle": build_bundle,
         }[operation](request)
     except Exception as error:  # noqa: BLE001 - typed upstream refusals carry a code; anything else is named by its class
         answer = {

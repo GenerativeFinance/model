@@ -7,17 +7,22 @@ import json
 import re
 from pathlib import Path
 
+from gefi_model.adapters.ci import github
+from gefi_model.adapters.ci.contracts import CiExplanation, CiReceipt
+from gefi_model.adapters.ci.evidence import EvidenceStore
+from gefi_model.adapters.ci.explain import explain
 from gefi_model.adapters.repo.build import CONTENT
 from gefi_model.adapters.repo.changes import compare
 from gefi_model.adapters.repo.files import pretty, write_atomic
 from gefi_model.adapters.repo.git import Git
-from gefi_model.adapters.repo.query import CERTAINTY, Index, Span
+from gefi_model.adapters.repo.query import CERTAINTY, REPOSITORY, Index, Span
 from gefi_model.adapters.repo.store import Store
 from gefi_model.adapters.repo.upstream import reconcile, report
 from gefi_model.adapters.repo.upstream.bridge import Bridge
+from gefi_model.canonical import strict_loads
 from gefi_model.cli import emit, read_document
 from gefi_model.config import Settings
-from gefi_model.contracts import Task
+from gefi_model.contracts import ContractRegistry, Task
 from gefi_model.errors import GefiModelError, ReasonCode
 from gefi_model.planner.planner import IndexPlanner
 from gefi_model.plugins import Command, Plugin
@@ -230,10 +235,77 @@ def _evaluate(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _receipt_options(parser: argparse.ArgumentParser) -> None:
+    for name in ("run", "job", "artifacts"):
+        parser.add_argument(f"--{name}", required=True, help=f"saved GitHub API document: {name}")
+    parser.add_argument("--lane", required=True)
+    parser.add_argument("--tested-sha", required=True, help="commit that was checked out (the merge commit for a PR)")
+    parser.add_argument("--workflow-sha", required=True)
+    parser.add_argument("--observed-at", required=True, help="when the documents were fetched, YYYY-MM-DDTHH:MM:SSZ")
+    parser.add_argument("--synthetic", action="store_true", help="mark the receipt as a mock")
+    _repo_option(parser)
+
+
+def _receipt(args: argparse.Namespace, settings: Settings) -> int:
+    run, job, artifacts = (strict_loads(read_document(getattr(args, n))) for n in ("run", "job", "artifacts"))
+    path = str(run["path"]).partition("@")[0]
+    workflow = product(args, settings).show(args.workflow_sha, path).decode()
+    made = github.receipt(
+        run, job, artifacts["artifacts"], lane=args.lane, tested_sha=args.tested_sha, workflow=workflow,
+        workflow_sha=args.workflow_sha, observed_at=args.observed_at,
+        integration="mock" if args.synthetic else "integrated",
+    )  # fmt: skip
+    emit(made.to_wire())
+    return 0
+
+
+def _import_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("receipt", help="gefi.model.ci-receipt.v1 file, or - for stdin")
+    parser.add_argument("--artifact", type=Path, help="the downloaded archive, unopened")
+    parser.add_argument("--expected-ids", type=Path, help='JSON: {"check": ["ga1:...", ...]}')
+    parser.add_argument("--lock", type=Path, default=LOCK)
+    _repo_option(parser)
+
+
+def _import(args: argparse.Namespace, settings: Settings) -> int:
+    receipt = ContractRegistry([CiReceipt]).parse(read_document(args.receipt))
+    assert isinstance(receipt, CiReceipt)  # noqa: S101 - the registry holds nothing else
+    bridge = Bridge(product(args, settings).repo, reconcile.load(args.lock), settings.state_dir)
+    expected = strict_loads(args.expected_ids.read_bytes()) if args.expected_ids else None
+    done = EvidenceStore(settings.state_dir).add(receipt, args.artifact, bridge, expected)
+    evidence = done["record"]["evidence"]
+    emit({"status": done["status"], "evidence": evidence["state"], "findings": evidence["findings"]})
+    return 0
+
+
+def _explain_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("run_id", type=int)
+    parser.add_argument("--attempt", type=int, default=1)
+    parser.add_argument("--lane", required=True)
+    parser.add_argument("--github", default=REPOSITORY, help="repository that ran the workflow")
+    _repo_option(parser)
+
+
+def _explain(args: argparse.Namespace, settings: Settings) -> int:
+    """Exit 0 whatever the outcome: an explanation is information, never a check."""
+    store = EvidenceStore(settings.state_dir)
+    record = store.get(args.github, args.run_id, args.attempt, args.lane)
+    git = product(args, settings) if args.repo or settings.product_repo else None
+    index = None
+    if git is not None:
+        try:
+            index = Index(git, _store(settings).open(record["receipt"]["tested_sha"])[0])
+        except GefiModelError as error:
+            if not error.code.startswith("index_"):
+                raise
+    emit(explain(record, store.attempts(record), index, git).to_wire())
+    return 0
+
+
 PLUGIN = Plugin(
     name="repository",
     owner="session-2",
-    contracts=(Answer,),
+    contracts=(Answer, CiReceipt, CiExplanation),
     commands=(
         Command("upstream", "GeFi compatibility lock (#3)", _upstream_options, _upstream),
         Command("index", "build, inspect or roll back the commit index (#9)", _index_options, _index),
@@ -247,6 +319,9 @@ PLUGIN = Plugin(
             _evaluate_options,
             _evaluate,
         ),
+        Command("ci-receipt", "bind saved GitHub documents to one job attempt (#15)", _receipt_options, _receipt),
+        Command("ci-import", "verify and sanitize one CI artifact (#15)", _import_options, _import),
+        Command("explain-run", "classify one recorded CI job attempt (#15)", _explain_options, _explain),
         Command("plan", "cited plan for a task document (#11)", _plan_options, _plan),
     ),
 )
