@@ -1,0 +1,321 @@
+/** Agent-facing reads over one snapshot: list, inspect, search, traverse. Policy is asked again for every result. */
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { compareText, digestOf } from "./canonical.ts";
+import type { ErrorCode } from "./errors.ts";
+import { ResourceGraph, type Direction } from "./graph.ts";
+import { isRef } from "./identity.ts";
+import { authorized, type Clock, type PolicyPort, type PolicyRequest } from "./ports.ts";
+import type { Snapshot } from "./snapshot.ts";
+import { isRecord } from "./text.ts";
+import { EDGE_KINDS, EDGE_RULES, RESOURCE_KINDS, type Attrs, type EdgeKind, type Gap, type Ref, type ResourceKind, type ResourceNode } from "./types.ts";
+
+export interface Card {
+  readonly ref: Ref;
+  readonly kind: ResourceKind;
+  readonly label: string;
+  readonly env: string;
+  readonly account: string;
+  readonly zone: string | null;
+  readonly revision: string;
+}
+
+export interface EdgeCard {
+  readonly kind: EdgeKind;
+  readonly direction: Direction;
+  readonly other: Card;
+  readonly attrs: Attrs;
+  readonly basis: string;
+}
+
+/** Every answer states what it rests on. `plane` keeps repository intent from being read as provider state. */
+export interface Evidence {
+  readonly plane: Snapshot["plane"];
+  readonly integration: Snapshot["integration"];
+  readonly snapshot: string;
+  readonly observedAt: string;
+  readonly stale: boolean;
+}
+
+export type Result<T> =
+  | { readonly status: "ok" | "partial"; readonly data: T; readonly nextCursor: string | null; readonly complete: boolean; readonly gaps: readonly PublicGap[]; readonly evidence: Evidence }
+  | { readonly status: "error"; readonly error: { readonly code: ErrorCode } };
+
+export type PublicGap = Pick<Gap, "code" | "kind" | "account" | "zone" | "operation">;
+
+export interface InventoryOptions {
+  readonly snapshot: Snapshot;
+  readonly profile: string;
+  readonly policy: PolicyPort;
+  readonly clock: Clock;
+  readonly maxAgeMs: number;
+  /** Host secret that signs cursors. */
+  readonly cursorKey: Uint8Array;
+}
+
+export interface PageRequest {
+  readonly limit?: number;
+  readonly cursor?: string;
+}
+
+export const MAX_LIMIT = 100;
+export const MAX_SEARCH_TEXT = 64;
+export const MAX_TRAVERSE_DEPTH = 16;
+const MAX_TRAVERSE_NODES = 1000;
+/** Attributes that literal search may match besides the label. All hold names, never values. */
+const SEARCHABLE = ["hostname", "pattern", "name", "class_name", "model", "path"] as const;
+
+interface SearchEntry {
+  readonly text: string;
+  readonly field: string;
+  readonly node: ResourceNode;
+}
+
+export class Inventory {
+  readonly graph: ResourceGraph;
+  readonly #options: InventoryOptions;
+  readonly #byKind = new Map<ResourceKind, ResourceNode[]>();
+  #search: readonly SearchEntry[] | null = null;
+
+  constructor(options: InventoryOptions) {
+    this.#options = options;
+    this.graph = new ResourceGraph(options.snapshot);
+    for (const node of options.snapshot.nodes) {
+      const nodes = this.#byKind.get(node.kind);
+      if (nodes === undefined) this.#byKind.set(node.kind, [node]);
+      else nodes.push(node);
+    }
+    for (const nodes of this.#byKind.values()) nodes.sort(byLabel);
+  }
+
+  async list(request: PageRequest & { readonly kind: ResourceKind; readonly account?: string; readonly parentRef?: Ref }): Promise<Result<readonly Card[]>> {
+    const { kind, account, parentRef } = request;
+    if (!isKind(kind) || !validPage(request)) return failure("invalid");
+    let nodes: readonly ResourceNode[] = this.#byKind.get(kind) ?? [];
+    if (parentRef !== undefined) {
+      const parent = await this.#resolve(parentRef, "list");
+      if (parent === null) return failure("denied");
+      const children = new Set(this.graph.edges(parent.ref, "out").map((edge) => edge.to));
+      nodes = nodes.filter((node) => children.has(node.ref));
+    }
+    if (account !== undefined) nodes = nodes.filter((node) => node.account === account);
+    const visible: ResourceNode[] = [];
+    for (const node of nodes) if (await this.#may("list", node)) visible.push(node);
+    const gaps = this.#gapsFor([kind], account);
+    return this.#page(visible.map((node) => ({ key: sortKey(node), value: card(node) })), request, { op: "list", kind, account, parentRef }, gaps, this.#complete([kind], account));
+  }
+
+  async inspect(request: { readonly ref: Ref }): Promise<Result<{ readonly resource: Card; readonly attrs: Attrs; readonly facts: Attrs; readonly edges: readonly EdgeCard[]; readonly missingLinks: readonly { edge: EdgeKind; targetKind: ResourceKind; status: string }[] }>> {
+    const node = await this.#resolve(request.ref, "inspect");
+    if (node === null) return failure("denied");
+    const edges: EdgeCard[] = [];
+    let withheld = false;
+    for (const direction of ["out", "in"] as const) {
+      for (const edge of this.graph.edges(node.ref, direction)) {
+        const other = this.graph.node(direction === "out" ? edge.to : edge.from) as ResourceNode;
+        if (await this.#may("inspect", other)) {
+          edges.push({ kind: edge.kind, direction, other: card(other), attrs: edge.attrs, basis: edge.provenance.operation });
+        } else withheld = true;
+      }
+    }
+    const missingLinks = this.#options.snapshot.unresolved
+      .filter((item) => item.from === node.ref)
+      .map(({ edge, targetKind, status }) => ({ edge, targetKind, status }));
+    const gaps = this.#options.snapshot.gaps.filter((gap) => gap.subject === node.ref).map(publicGap);
+    if (withheld) gaps.push({ code: "target_hidden", kind: node.kind, account: node.account, zone: node.zone, operation: null });
+    return this.#ok({ resource: card(node), attrs: node.attrs, facts: node.facts, edges, missingLinks }, null, gaps, gaps.length === 0 && missingLinks.length === 0);
+  }
+
+  /** Literal, case-insensitive match. The text is never a pattern, so there is nothing to escape. */
+  async search(request: PageRequest & { readonly kinds: readonly ResourceKind[]; readonly text: string; readonly mode?: "prefix" | "contains" }): Promise<Result<readonly (Card & { readonly field: string })[]>> {
+    const { kinds, text, mode = "prefix" } = request;
+    if (typeof text !== "string" || text === "" || [...text].length > MAX_SEARCH_TEXT || !validPage(request)) return failure("invalid");
+    if (!Array.isArray(kinds) || kinds.length === 0 || !kinds.every(isKind) || (mode !== "prefix" && mode !== "contains")) return failure("invalid");
+    const wanted = new Set<ResourceKind>(kinds);
+    const needle = text.toLowerCase();
+    const found = new Map<Ref, SearchEntry>();
+    for (const entry of mode === "prefix" ? this.#withPrefix(needle) : this.#index()) {
+      if (!wanted.has(entry.node.kind) || (mode === "contains" && !entry.text.includes(needle)) || found.has(entry.node.ref)) continue;
+      found.set(entry.node.ref, entry);
+    }
+    const matches: { key: string; value: Card & { field: string } }[] = [];
+    for (const { node, field } of found.values()) {
+      if (await this.#may("search", node)) matches.push({ key: sortKey(node), value: { ...card(node), field } });
+    }
+    matches.sort((a, b) => compareText(a.key, b.key));
+    const sortedKinds = [...wanted].sort(compareText);
+    return this.#page(matches, request, { op: "search", kinds: sortedKinds, text: needle, mode }, this.#gapsFor(sortedKinds), this.#complete(sortedKinds));
+  }
+
+  async traverse(request: {
+    readonly ref: Ref;
+    readonly direction: Direction;
+    readonly edges?: readonly EdgeKind[];
+    readonly maxDepth?: number;
+  }): Promise<Result<{ readonly start: Card; readonly visits: readonly { readonly resource: Card; readonly depth: number; readonly via: readonly EdgeKind[] }[] }>> {
+    const { ref, direction, edges, maxDepth = MAX_TRAVERSE_DEPTH } = request;
+    if ((direction !== "out" && direction !== "in") || !Number.isInteger(maxDepth) || maxDepth < 1 || maxDepth > MAX_TRAVERSE_DEPTH) return failure("invalid");
+    if (edges !== undefined && (!Array.isArray(edges) || !edges.every((kind) => (EDGE_KINDS as readonly unknown[]).includes(kind)))) return failure("invalid");
+    const start = await this.#resolve(ref, "traverse");
+    if (start === null) return failure("denied");
+    // Policy may be asynchronous and the walk is not, so one decision per reachable node is taken first.
+    const follow = (kind: EdgeKind): boolean => (edges === undefined ? EDGE_RULES[kind].dependency === "forward" : edges.includes(kind));
+    const reach = this.graph.traverse(ref, { direction, follow: (edge) => follow(edge.kind), maxDepth, maxNodes: MAX_TRAVERSE_NODES });
+    const visible = new Set<Ref>();
+    for (const { node } of reach.visits) if (await this.#may("traverse", node)) visible.add(node.ref);
+    const walk = this.graph.traverse(ref, {
+      direction,
+      follow: (edge) => follow(edge.kind),
+      visible: (node) => visible.has(node.ref),
+      maxDepth,
+      maxNodes: MAX_TRAVERSE_NODES,
+    });
+    const reached = new Set<Ref>([ref, ...walk.visits.map((visit) => visit.node.ref)]);
+    const gaps = this.#options.snapshot.unresolved
+      .filter((item) => reached.has(item.from) && follow(item.edge) && direction === "out")
+      .map((item): PublicGap => ({ code: item.status === "missing" ? "dangling_reference" : item.status === "hidden" ? "target_hidden" : item.status === "ambiguous" ? "ambiguous_name" : "unresolved_reference", kind: item.targetKind, account: start.account, zone: null, operation: null }));
+    if (walk.withheld) gaps.push({ code: "target_hidden", kind: start.kind, account: start.account, zone: null, operation: null });
+    if (walk.truncated || reach.truncated) gaps.push({ code: "page_limit", kind: start.kind, account: start.account, zone: null, operation: null });
+    const visits = walk.visits.map((visit) => ({ resource: card(visit.node), depth: visit.depth, via: visit.path.map((edge) => edge.kind) }));
+    return this.#ok({ start: card(start), visits }, null, gaps, gaps.length === 0);
+  }
+
+  /** Same answer for an unknown ref, a malformed one and a denied one, so a caller cannot probe for foreign resources. */
+  async #resolve(ref: unknown, action: PolicyRequest["action"]): Promise<ResourceNode | null> {
+    const node = isRef(ref) ? this.graph.node(ref) : undefined;
+    return node !== undefined && (await this.#may(action, node)) ? node : null;
+  }
+
+  async #may(action: PolicyRequest["action"], node: ResourceNode): Promise<boolean> {
+    const { policy, profile, snapshot } = this.#options;
+    return authorized(policy, { project: snapshot.project, profile, action, operation: null, kind: node.kind, account: node.account, zone: node.zone, ref: node.ref });
+  }
+
+  #index(): readonly SearchEntry[] {
+    if (this.#search === null) {
+      const entries: SearchEntry[] = [];
+      for (const node of this.graph.nodes()) {
+        entries.push({ text: node.label.toLowerCase(), field: "label", node });
+        for (const field of SEARCHABLE) {
+          const value = node.attrs[field];
+          if (typeof value === "string" && value !== node.label) entries.push({ text: value.toLowerCase(), field, node });
+        }
+      }
+      entries.sort((a, b) => compareText(a.text, b.text) || compareText(a.node.ref, b.node.ref) || compareText(a.field, b.field));
+      this.#search = entries;
+    }
+    return this.#search;
+  }
+
+  *#withPrefix(prefix: string): Iterable<SearchEntry> {
+    const entries = this.#index();
+    let low = 0;
+    let high = entries.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if ((entries[middle] as SearchEntry).text < prefix) low = middle + 1;
+      else high = middle;
+    }
+    for (let index = low; index < entries.length && (entries[index] as SearchEntry).text.startsWith(prefix); index += 1) yield entries[index] as SearchEntry;
+  }
+
+  #gapsFor(kinds: readonly ResourceKind[], account?: string): PublicGap[] {
+    const seen = new Map<string, PublicGap>();
+    for (const gap of this.#options.snapshot.gaps) {
+      if (!kinds.includes(gap.kind) || (account !== undefined && gap.account !== account)) continue;
+      const shown = publicGap(gap);
+      seen.set(digestOf(shown), shown);
+    }
+    return [...seen.values()];
+  }
+
+  /** Complete only if the kind was enumerated in every account asked about. No cell at all is not completeness. */
+  #complete(kinds: readonly ResourceKind[], account?: string): boolean {
+    const { cells, accounts } = this.#options.snapshot;
+    const wanted = accounts.map((item) => item.alias).filter((alias) => account === undefined || alias === account);
+    return wanted.length > 0 && kinds.every((kind) => wanted.every((alias) => {
+      const relevant = cells.filter((cell) => cell.kind === kind && cell.account === alias);
+      return relevant.length > 0 && relevant.every((cell) => cell.state === "complete");
+    }));
+  }
+
+  #page<T>(items: readonly { readonly key: string; readonly value: T }[], request: PageRequest, filter: Record<string, unknown>, gaps: readonly PublicGap[], complete: boolean): Result<readonly T[]> {
+    const limit = request.limit ?? MAX_LIMIT;
+    // The cursor is bound to this snapshot, project, profile and filter, so it cannot be replayed elsewhere.
+    const binding = digestOf([this.#options.snapshot.digest, this.#options.snapshot.project, this.#options.profile, filter]);
+    let start = 0;
+    if (request.cursor !== undefined) {
+      const after = this.#openCursor(request.cursor, binding);
+      if (after === null) return failure("invalid");
+      start = items.findIndex((item) => compareText(item.key, after) > 0);
+      if (start < 0) start = items.length;
+    }
+    const page = items.slice(start, start + limit);
+    const more = start + limit < items.length;
+    return this.#ok(page.map((item) => item.value), more ? this.#sealCursor((page.at(-1) as { key: string }).key, binding) : null, gaps, complete);
+  }
+
+  #ok<T>(data: T, nextCursor: string | null, gaps: readonly PublicGap[], complete: boolean): Result<T> {
+    const { snapshot, clock, maxAgeMs } = this.#options;
+    const times = snapshot.cells.map((cell) => cell.observedAt);
+    // The oldest reading decides, since an answer is only as fresh as its weakest input.
+    const observedAt = times.reduce((oldest, time) => (time < oldest ? time : oldest), snapshot.createdAt);
+    const age = clock.now() - Date.parse(observedAt);
+    const stale = !(age >= 0 && age <= maxAgeMs);
+    return {
+      status: complete && !stale ? "ok" : "partial",
+      data,
+      nextCursor,
+      complete,
+      gaps,
+      evidence: { plane: snapshot.plane, integration: snapshot.integration, snapshot: snapshot.digest, observedAt, stale },
+    };
+  }
+
+  #sealCursor(after: string, binding: string): string {
+    const body = Buffer.from(JSON.stringify({ after }), "utf8").toString("base64url");
+    return `${body}.${this.#sign(body, binding)}`;
+  }
+
+  #openCursor(cursor: unknown, binding: string): string | null {
+    if (typeof cursor !== "string" || cursor.length > 4096) return null;
+    const [body = "", signature = "", ...rest] = cursor.split(".");
+    const expected = Buffer.from(this.#sign(body, binding));
+    const given = Buffer.from(signature);
+    if (rest.length > 0 || given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+    const value: unknown = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    return isRecord(value) && typeof value["after"] === "string" ? value["after"] : null;
+  }
+
+  #sign(body: string, binding: string): string {
+    return createHmac("sha256", this.#options.cursorKey).update(`${binding}\u0000${body}`).digest("base64url");
+  }
+}
+
+export function card(node: ResourceNode): Card {
+  const { ref, kind, label, env, account, zone, revision } = node;
+  return { ref, kind, label, env, account, zone, revision };
+}
+
+function publicGap({ code, kind, account, zone, operation }: Gap): PublicGap {
+  return { code, kind, account, zone, operation };
+}
+
+function sortKey(node: ResourceNode): string {
+  return `${node.label}\u0000${node.ref}`;
+}
+
+function byLabel(a: ResourceNode, b: ResourceNode): number {
+  return compareText(sortKey(a), sortKey(b));
+}
+
+function isKind(value: unknown): value is ResourceKind {
+  return (RESOURCE_KINDS as readonly unknown[]).includes(value);
+}
+
+function validPage({ limit }: PageRequest): boolean {
+  return limit === undefined || (Number.isInteger(limit) && limit >= 1 && limit <= MAX_LIMIT);
+}
+
+function failure(code: ErrorCode): { readonly status: "error"; readonly error: { readonly code: ErrorCode } } {
+  return { status: "error", error: { code } };
+}
