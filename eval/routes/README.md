@@ -25,7 +25,7 @@ On GeFi's own published tasks, held-out split, in thousandths:
 | `4583b4ff` | **683 / 750** | 625 / 625 | 535 / 750 |
 | `4a7e1480` | **197 / 250** | 0 / 0 | 68 / 125 |
 
-Lexical search alone ranked best on both. The samples are small (8 held-out tasks in the second file) and the labels are
+Adding the graph never beat lexical search alone, though recall tied in the first file. Each file has only 8 held-out tasks and the labels are
 public, so this is a baseline and not a qualification. The embedding and reranking arms are `unavailable`: no approved
 weights exist. `rerank_sources` can reorder a Session 2 search result without touching its citations.
 
