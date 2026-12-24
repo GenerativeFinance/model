@@ -48,7 +48,8 @@ export const REASONS = {
   response_too_large: ["unavailable", "The answer is larger than allowed."],
   response_interrupted: ["unavailable", "Cloudflare's answer was cut off."],
   operation_quarantined: ["unavailable", "The operation changed upstream and awaits review."],
-  rate_limited: ["rate_limited", "Cloudflare's rate limit is reached."],
+  rate_limited: ["rate_limited", "The rate limit for requests to Cloudflare is reached."],
+  connector_busy: ["rate_limited", "The connector is handling too many requests."],
   state_not_read: ["conflict", "The present state was not read before the change."],
   plan_changed: ["stale", "The plan is unknown or differs from its digest."],
   source_changed: ["stale", "The resource changed since the given revision."],
@@ -69,6 +70,7 @@ export const isReason = (value: string): value is Reason => Object.hasOwn(REASON
 
 const RETRYABLE: ReadonlySet<Reason> = new Set<Reason>([
   "rate_limited",
+  "connector_busy",
   "provider_unavailable",
   "response_interrupted",
   "dependency_failed",

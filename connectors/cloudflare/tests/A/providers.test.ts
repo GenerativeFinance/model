@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { OPERATIONS, sha256 } from "../../index.ts";
-import type { Json, Operation, ResourceBinding } from "../../index.ts";
+import type { Json, Operation, ProviderRequest, ResourceBinding } from "../../index.ts";
 import { ACCOUNT_ID, DATABASE_ID, RESOURCES, ZONE_ID } from "../../testing.ts";
 import { graphqlAdapter } from "../../transport/providers/graphql.ts";
 import { parseXml, r2Adapter } from "../../transport/providers/r2.ts";
@@ -33,13 +33,19 @@ test("the official SDK and the REST map build the same request for every read", 
   }
 });
 
+const MODULE = { name: "a.js", type: "application/javascript+module", base64: Buffer.from("export default {}").toString("base64") };
+const FORMS: Readonly<Record<string, Json>> = {
+  "workers.versions.create": { metadata: { main_module: "a.js", bindings: [{ type: "queue", name: "Q" }] }, files: [MODULE] },
+  "workers.settings.edit": { settings: { compatibility_date: "2026-01-01" } },
+};
+
 test("the SDK builds every change, with its body and without credentials", async (t) => {
   const changes = [...OPERATIONS.values()].filter((o) => o.mutates && o.state !== "unavailable");
   assert.equal(changes.length, 30);
   for (const operation of changes) {
     assert.ok(Object.hasOwn(SDK_CALLS, operation.id), operation.id);
     await t.test(operation.id, async () => {
-      const body: Json | undefined = operation.requestTypes.length ? { name: "demo", metadata: { main_module: "a.js" }, rules: [], settings: {} } : undefined;
+      const body: Json | undefined = FORMS[operation.id] ?? (operation.requestTypes.length ? { name: "demo", rules: [] } : undefined);
       const request = await buildWithSdk(input(operation.id, { path: pathFor(operation), body }));
       assert.equal(request.method, operation.method);
       assert.ok(request.url.startsWith("https://api.cloudflare.com/client/v4/"));
@@ -199,4 +205,34 @@ test("Wrangler evidence is bound to its digest and its Worker", async () => {
   assert.throws(() => read(session + line({ type: "future-entry" })), fails("provider_schema_changed"));
   const request = await wranglerAdapter.build(input("wrangler.release.evidence", { body: { digest: sha256("x") } }));
   assert.equal(request.url, `wrangler-evidence:${sha256("x")}`);
+});
+
+test("Worker configuration is sent as one JSON part, and each module as a file", async () => {
+  const build = (id: string, body: Json) => buildWithSdk(input(id, { path: pathFor(OPERATIONS.get(id)!), body }));
+  const parse = ({ headers, body }: ProviderRequest) => new Response(new Uint8Array(body!), { headers: { "content-type": headers["content-type"]! } }).formData();
+  const version = await build("workers.versions.create", FORMS["workers.versions.create"]!);
+  const form = await parse(version);
+  assert.deepEqual([...form.keys()], ["metadata", "a.js"]);
+  assert.deepEqual(JSON.parse(form.get("metadata") as string), { main_module: "a.js", bindings: [{ type: "queue", name: "Q" }] });
+  const module = form.get("a.js") as File;
+  assert.deepEqual([module.name, module.type, await module.text()], ["a.js", "application/javascript+module", "export default {}"]);
+  assert.match(Buffer.from(version.body!).toString(), /name="metadata"\r\ncontent-type: application\/json\r\n\r\n\{/);
+  assert.deepEqual((await build("workers.versions.create", FORMS["workers.versions.create"]!)).body, version.body, "same input, same bytes");
+  const settings = await parse(await build("workers.settings.edit", FORMS["workers.settings.edit"]!));
+  assert.deepEqual([...settings.entries()], [["settings", '{"compatibility_date":"2026-01-01"}']]);
+
+  const metadata = { main_module: "a.js" };
+  const refused: readonly [string, Json][] = [
+    ["workers.versions.create", {}],
+    ["workers.versions.create", { metadata: "text" }],
+    ["workers.versions.create", { metadata, extra: 1 }],
+    ["workers.versions.create", { metadata, files: [MODULE, MODULE] }],
+    ["workers.versions.create", { metadata, files: [{ ...MODULE, name: 'a"; name="metadata' }] }],
+    ["workers.versions.create", { metadata, files: [{ ...MODULE, name: "a\r\nx: y" }] }],
+    ["workers.versions.create", { metadata, files: [{ ...MODULE, name: "metadata" }, { ...MODULE, name: "metadata" }] }],
+    ["workers.versions.create", { metadata, files: [{ ...MODULE, type: "text/html" }] }],
+    ["workers.versions.create", { metadata, files: [{ ...MODULE, base64: "not base64!" }] }],
+    ["workers.settings.edit", { settings: {}, files: [MODULE] }],
+  ];
+  for (const [id, body] of refused) await assert.rejects(build(id, body), fails("request_malformed"), JSON.stringify(body));
 });

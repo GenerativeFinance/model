@@ -27,6 +27,7 @@ export const DOCUMENTS: Readonly<Record<string, Document>> = {
   viewer { accounts(filter: { accountTag: $tag }) {
     workersInvocationsAdaptive(limit: $limit, filter: { scriptName: $scriptName, datetime_geq: $start, datetime_lt: $end }, orderBy: [datetime_ASC]) {
       sum { requests errors subrequests }
+      avg { sampleInterval }
       quantiles { cpuTimeP50 cpuTimeP99 }
       dimensions { datetime status }
     }

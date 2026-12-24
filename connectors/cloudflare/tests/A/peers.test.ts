@@ -78,9 +78,7 @@ test("every kind can be listed from the simulator", { skip: simulator }, async (
   const zoneKinds = new Set<Kind>(["worker_route", "dns_record", "zone_ruleset", "api_operation"]);
   for (const kind of new Set(resources.map((r) => r.kind))) {
     if (off.has(kind)) continue;
-    // The pinned schema documents the `account.id` filter, which keeps other accounts' zones out of the answer.
-    const todo = kind === "zone" ? "session F's simulator does not accept the account.id filter yet" : false;
-    await t.test(kind, { todo }, async () => {
+    await t.test(kind, async () => {
       const refs: string[] = [];
       let cursor: string | null = null;
       do {

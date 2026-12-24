@@ -33,18 +33,25 @@ rule (`stateDigest` in `plans/plan.ts`).
 ## Peer branches, merged in a throwaway worktree
 
 At `cf/b-policy` `966f5a6`, `cf/c-discovery` `7396210`, `cf/d-operations` `dc2adbb`, `cf/e-monitoring` `6fdcb78`,
-`cf/f-integration` `681cfea`: no file conflicts, no type errors, and every session's own tests pass.
+`cf/f-integration` `4bf8513`: no file conflicts, no type errors, and the tests of A, C, D and E pass. 6 tests in B and 4 result
+lines in F fail, because they still expect the old form of a Worker upload (below).
 
 | Session | What still has to happen |
 | --- | --- |
-| B | Policy, budget, journal, replay and `beforeChange` are in place. It reads another plan format than session D writes (below) |
+| B | `tests/B/connector.test.ts:109` sends `{ version: 1 }`. A version needs `{ metadata: {} }`. Policy, budget, journal, replay and `beforeChange` are in place. It reads another plan format than session D writes (below) |
 | C | Its reader can take `scope.gateway.list` with `limit: 100` |
 | D | Provide `PlanPort`. Handlers for `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`, `cf_rollback`, `cf_job` |
 | E | Nothing found |
-| F | Accept `account.id` on `GET /zones` (documented in the pinned schema) |
+| F | Two `MISMATCH` cases in `a-core.test.ts` now succeed, and the generated reference needs `connector_busy` |
 
 **Plan format.** B reads `gefi.cloudflare.plan.v1` (one resource, one operation), D writes `gefi.cloudflare.change-plan.d1`
 (several changes). The connector passes a plan on without reading it, so B and D have to agree. Decision 3 below comes first.
+
+**Worker uploads.** `workers.versions.create` takes `{ metadata, files?: [{ name, type, base64 }] }` and `workers.settings.edit`
+takes `{ settings }`. Anything else is refused. The object is sent as one JSON part.
+
+**Findings of session F** (comment on pull request 91), all four done: resources are found through an index, the upload format,
+the reason `connector_busy` for a busy server, and the sample interval in Worker metrics.
 
 Answers to session B's other points:
 

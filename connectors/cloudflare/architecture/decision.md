@@ -127,3 +127,7 @@ Real latency, entitlements and the managed MCP transcript are `not_run`. They ne
 - Stopping a job has no approval handle in its request, so policy must name the approval itself.
 - `dbErrors` and queue history have no documented dataset and are refused.
 - D1 metrics leave out requests that failed before SQL started, as Cloudflare documents.
+- Worker metrics ask for `avg { sampleInterval }`. Cloudflare's documentation shows this field for another adaptive dataset, not
+  for `workersInvocationsAdaptive`. Introspection has to confirm it before the first live query.
+- Bodies of `workers.versions.create` and `workers.settings.edit` are written here and not by the SDK, because the pinned schema
+  asks for one JSON part. Modules are `files: [{ name, type, base64 }]`. No live upload has confirmed the format.

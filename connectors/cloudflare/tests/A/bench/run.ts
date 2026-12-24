@@ -79,6 +79,23 @@ do {
 } while (cursor);
 const paging = { items, calls, providerRequests: paged.transport.requests.length, millis: Math.round(performance.now() - begin) };
 
+// One page of 100 out of an account with 10,000 databases.
+const many = Array.from({ length: 10_000 }, (_, i) => ({ ...RESOURCES[4]!, ref: `db-y${i}`, nativeId: uuid(i), label: `database ${i}` }));
+// The provider lists them in the opposite order, so a search from the start would be at its slowest.
+const reversed = many.toReversed();
+const large = demoContext({ lease, resources: [...RESOURCES, ...many] });
+const largePorts = demoPorts(new MockTransport((request) => {
+  const query = new URL(request.url).searchParams;
+  const size = Number(query.get("per_page"));
+  const from = (Number(query.get("page") ?? 1) - 1) * size;
+  return ok(reversed.slice(from, from + size).map((d) => ({ uuid: d.nativeId })), { total_count: many.length });
+}), { budget: new MemoryBudget(Number.MAX_SAFE_INTEGER) });
+const largeConnector = createConnector({ clock: fixedClock, rates: rates() });
+results.push(await measure("dispatch: list 100 of 10,000", 200, async () => {
+  const result = await largeConnector.invoke(large, { tool: "cf_list", input: { ...common(), kind: "d1_database", page: { limit: 100 } } }, largePorts);
+  if (result.status !== "ok") throw new Error(JSON.stringify(result));
+}));
+
 const busy = session();
 const start = performance.now();
 await Promise.all(Array.from({ length: 1000 }, () => busy.call(inspect)));

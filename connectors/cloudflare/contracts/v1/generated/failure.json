@@ -180,6 +180,7 @@
       "response_interrupted",
       "operation_quarantined",
       "rate_limited",
+      "connector_busy",
       "state_not_read",
       "plan_changed",
       "source_changed",

@@ -13,6 +13,7 @@ import type { PhaseParam } from "cloudflare/resources/rulesets/rulesets";
 import { ConnectorError } from "../../contracts/v1/errors.ts";
 import type { ProviderRequest } from "../../contracts/v1/ports.ts";
 import { API_BASE, API_VERSION } from "../../registry/registry.ts";
+import { MULTIPART, multipartBody } from "./multipart.ts";
 import { pathOf, queryOf, readRest } from "./rest.ts";
 import type { BuildInput, ProviderAdapter } from "./types.ts";
 
@@ -164,7 +165,9 @@ export async function buildWithSdk(input: BuildInput): Promise<ProviderRequest> 
   const query = queryOf(input);
   const body = input.body ?? {};
   if (typeof body !== "object" || Array.isArray(body)) throw new ConnectorError("request_malformed");
-  const captured = await capture(call, { path: input.path, query, body: body as object });
+  const form = Object.hasOwn(MULTIPART, operation.id) ? multipartBody(operation.id, body) : null;
+  // For a form the SDK confirms only the address and the method.
+  const captured = await capture(call, { path: input.path, query, body: form ? {} : (body as object) });
   // The SDK and the reviewed map must describe the same request. If an upgrade changes one, nothing is sent.
   const url = new URL(captured.url);
   const sent = [...url.searchParams.entries()].map(([name, value]) => `${name}=${value}`).sort();
@@ -173,7 +176,8 @@ export async function buildWithSdk(input: BuildInput): Promise<ProviderRequest> 
     throw new ConnectorError("provider_version_unsupported");
   }
   url.searchParams.sort();
-  const type = captured.headers.get("content-type");
+  const type = form?.type ?? captured.headers.get("content-type");
+  const bytes = form?.bytes ?? captured.body;
   return {
     operationId: operation.id,
     audience: "rest",
@@ -183,9 +187,9 @@ export async function buildWithSdk(input: BuildInput): Promise<ProviderRequest> 
     headers: {
       accept: operation.responseTypes.join(", "),
       "api-version": API_VERSION,
-      ...(captured.body && type ? { "content-type": type } : {}),
+      ...(bytes && type ? { "content-type": type } : {}),
     },
-    body: captured.body,
+    body: bytes,
   };
 }
 

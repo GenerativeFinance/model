@@ -68,6 +68,14 @@ function visible(value: Json): Json {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, visible(item)]));
 }
 
+/** Resources by kind and provider identifier. A host context is frozen, so the index can be kept as long as the context. */
+const indexes = new WeakMap<HostContext, ReadonlyMap<string, readonly ResourceBinding[]>>();
+function byIdentity(context: HostContext) {
+  let index = indexes.get(context);
+  if (!index) indexes.set(context, (index = Map.groupBy(context.resources, (r) => `${r.kind}\n${r.nativeId}`)));
+  return index;
+}
+
 function parseCall(request: unknown): ToolCall {
   let copy: Json;
   let size: number;
@@ -332,8 +340,8 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
         context, targets, plan, authorization, clock, resolve, gateway: open, signal: limit.signal,
         slice: (items, at, revision) => open.slice(items, at, revision),
         find: (kind, nativeId, near) =>
-          context.resources.find(
-            (r) => r.kind === kind && r.nativeId === nativeId && r.accountId === near.accountId &&
+          byIdentity(context).get(`${kind}\n${nativeId}`)?.find(
+            (r) => r.accountId === near.accountId &&
               (near.zoneId === null || r.zoneId === null || r.zoneId === near.zoneId) && r.profile === input.profile && r.env === input.env,
           ),
       };
