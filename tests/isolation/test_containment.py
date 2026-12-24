@@ -143,6 +143,12 @@ def test_the_supervised_run_tells_broken_from_fixed(bench: Bench) -> None:
     assert bench.repository_state() == before
 
 
+def test_code_that_ends_the_process_early_has_not_passed(backend: NamespaceBackend, bench: Bench) -> None:
+    run = bench.run({"app/calc.py": "import os\ndef rounded(value):\n    os._exit(0)\n"})
+    assert [test.outcome for test in run.tests] == ["failed"]
+    assert run.receipt["exit_code"] == 1
+
+
 def test_the_guest_sees_no_git_data_and_no_ungranted_file(backend: NamespaceBackend, bench: Bench) -> None:
     listing = (
         "import os\ndef rounded(v):\n    print('SEEN', sorted(os.listdir('/work')), os.listdir('/'))\n    return 0\n"
