@@ -59,4 +59,10 @@ simulator. It is skipped, not passed, where that code is absent.
 
 1. Repeat the merge when a peer branch changes, and run one approved change through B's ledger, D's handler and F's simulator.
 2. Run `npm run registry:drift -- <clone>` against a newer `cloudflare/api-schemas`.
-3. Human decisions: the open questions in `architecture/gefi-mapping.md`, and the review of `workers.telemetry.query`.
+3. Human decision, asked by session D (pull request 94): may one approval cover a release of several Workers? The contract
+   allows either, because `ApprovalSubject` holds the plan digest and no resource. The text of issue 59 fits one Worker per
+   call: `cf_deploy` takes one bundle and returns one version, and an `H` approval is bound to one target. Until it is decided,
+   use one Worker and one approval per `cf_deploy`.
+4. Human decision, asked by session D: new rows in the matrix of issue 60 for a first Worker deployment, a Durable Object
+   lifecycle deployment, and changing or removing a queue consumer or custom domain. They stay refused until then.
+5. Human decisions: the open questions in `architecture/gefi-mapping.md`, and the review of `workers.telemetry.query`.
