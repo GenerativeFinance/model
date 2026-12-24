@@ -533,11 +533,15 @@ class ResearchStore(Store):
         """Revoke a source, a source revision, a claim or a derivative, with everything built on it.
 
         `node` is `source:<id>` for a whole source. `purge` also erases the text of affected claims. The tombstone
-        keeps only the digest, the cause and the time.
+        keeps only the digest, the cause and the time. Anyone with a role may revoke a derivative, because that can
+        only take something away; sources and claims need a reviewer or a rights officer.
         """
-        require(actor in self.policy.reviewers | self.policy.rights_officers, "role_not_authorized")
         identifier(reason, "reason_invalid")
         kind, _, identity = node.partition(":")
+        allowed = self.policy.reviewers | self.policy.rights_officers
+        if kind in DERIVATIVE_KINDS:
+            allowed |= self.policy.producers | self.policy.verifiers
+        require(actor in allowed, "role_not_authorized")
         with self.transaction():
             whole = kind == "source" and "@" not in identity
             roots = [node]
