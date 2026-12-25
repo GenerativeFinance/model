@@ -1,7 +1,7 @@
 // The whole connector in one process: Session A's `invoke`, Session B's policy and ledger, this session's tools and
 // Session F's simulated provider. integration: mock
 import { randomBytes } from "node:crypto";
-import { approvalSubjectDigest, createConnector, createHostContext, OPERATIONS } from "../../index.ts";
+import { approvalSubjectDigest, createConnector, createHostContext, OPERATIONS, TOOL_NAMES } from "../../index.ts";
 import type { HostContext, Ports, ProviderRequest, Result, ToolName, TransportPort } from "../../index.ts";
 import { Credentials } from "../../identity/credentials.ts";
 import { References, resourceKey } from "../../identity/profile.ts";
@@ -286,7 +286,9 @@ export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0
   const client = async (): Promise<(method: string, params?: object) => Promise<any>> => {
     const answers = new Map<unknown, unknown>();
     const live = new Proxy({} as Ports, { get: (_, key) => ports()[key as keyof Ports], ownKeys: () => Reflect.ownKeys(ports()), getOwnPropertyDescriptor: (_, key) => ({ configurable: true, enumerable: true, value: ports()[key as keyof Ports] }) });
-    const server = new McpServer(connectorCatalogue(), new ConnectorHost({ invoke: connector.invoke, context, ports: live, clock }), (message) => { answers.set(message["id"], message); }, CONNECTOR_LIMITS);
+    // Session F's next version asks the host what to show. This one shows everything.
+    const parts = { invoke: connector.invoke, context, ports: live, clock, offered: () => new Set(TOOL_NAMES) };
+    const server = new McpServer(connectorCatalogue(), new ConnectorHost(parts), (message) => { answers.set(message["id"], message); }, CONNECTOR_LIMITS);
     let id = 0;
     const ask = async (method: string, params: object = {}): Promise<any> => {
       const mine = ++id;

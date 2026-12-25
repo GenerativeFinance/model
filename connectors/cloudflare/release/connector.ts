@@ -534,11 +534,7 @@ export class ReleaseBook {
       const found = this.#find(input.planDigest);
       if (found === null || (found.plan.changes[found.position]!.desired as JsonObject | null)?.["version"] !== input.versionRef) throw new ConnectorError("plan_changed");
       const { entry, report, sent } = await this.#run(input, scope, (change) => change.kind === "worker" && change.action === "rollback");
-      if (report.state === "failed" && report.landed.length === 0 && report.unresolved.length === 0) {
-        const listed = (this.#receipts(entry).at(-1)!.facts["blockers"] ?? []) as readonly (string | { readonly code: string })[];
-        const blockers = [...new Set(listed.map((item) => (typeof item === "string" ? item : item.code)))];
-        return answer({ jobRef: entry.jobRef, restoredVersion: null, blockers: blockers.length > 0 ? blockers : [report.reason] }, []);
-      }
+      // Nothing was sent then. An answer would read as if something had been done; `cf_validate` names the blockers.
       this.#refuse(entry, report, sent);
       // The code is the old one again. What the newer code did to the data stays.
       return answer({ jobRef: entry.jobRef, restoredVersion: input.versionRef, blockers: [] }, [...this.#open(entry, report), "data_not_restored"]);

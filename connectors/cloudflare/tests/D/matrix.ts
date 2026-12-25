@@ -209,9 +209,10 @@ function recoveries(): Case[] {
     } });
   };
   const only = (parts: readonly Part[]): Part => parts[0]!;
-  const blocked = (code: string) => (_: Stack, done: Result): void => {
-    const { blockers, restoredVersion } = (done as { data: { blockers: string[]; restoredVersion: null } }).data;
-    must(restoredVersion === null && blockers.includes(code), `${JSON.stringify(blockers)} has no ${code}`);
+  const blocked = (code: string) => async (s: Stack, done: Result, repair: Part): Promise<void> => {
+    must(!gone(done), "it was allowed");
+    const { blockers } = ((await s.call("cf_validate", { planDigest: repair.planDigest })) as { data: { blockers: string[] } }).data;
+    must(blockers.includes(code), `${JSON.stringify(blockers)} has no ${code}`);
   };
   const denied = (_: Stack, done: Result): void => must(!gone(done), "it was allowed");
   refused("no plan for the data", (s, old, part) => only(s.publish(back(s, "worker-a", old), s.book.report(part.planDigest)!.job)), blocked("data_recovery_plan_missing"));

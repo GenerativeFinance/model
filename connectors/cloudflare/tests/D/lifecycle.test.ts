@@ -269,9 +269,7 @@ test("a rollback that does not fit is refused with its blockers, and nothing is 
   const checked = data(await s.call("cf_validate", { planDigest: part.planDigest }));
   assert.equal(checked.valid, false);
   assert.ok(checked.blockers.includes("rollback_version_never_verified"));
-  const refused = data(await s.rollback(part, target, s.approve(part)));
-  assert.equal(refused.restoredVersion, null);
-  assert.ok(refused.blockers.includes("rollback_version_never_verified"));
+  assert.equal(why(await s.rollback(part, target, s.approve(part))), "stale/source_changed");
   assert.deepEqual(s.effects(), []);
 });
 
