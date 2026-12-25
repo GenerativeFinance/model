@@ -1,0 +1,8 @@
+{
+  "id": "credit-topup",
+  "defect_class": "duplicate_settlement",
+  "layer": "persistence",
+  "path": "topups.ts",
+  "anchor": "await tx.insertOrIgnore(",
+  "summary": "The receipt insert skips an existing row on redelivery, but its result is discarded and the credit balance is incremented regardless."
+}

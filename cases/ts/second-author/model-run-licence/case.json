@@ -1,0 +1,8 @@
+{
+  "id": "model-run-licence",
+  "defect_class": "incomplete_entitlement_check",
+  "layer": "server_authorization",
+  "path": "licences.ts",
+  "anchor": "licence.state !== \"expired\"",
+  "summary": "The licence test excludes only the expired state, so a revoked or suspended licence whose end date is in the future still permits model runs."
+}

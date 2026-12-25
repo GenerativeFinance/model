@@ -1,0 +1,8 @@
+{
+  "id": "warehouse-bin-notes",
+  "defect_class": "cross_tenant_access",
+  "layer": "server_authorization",
+  "path": "bins.ts",
+  "anchor": "const bin = await repository.findBin(c.req.param(\"binId\"));",
+  "summary": "The bin is looked up by id alone after the warehouse check, so a bin in another organization's warehouse can be annotated."
+}

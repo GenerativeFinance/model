@@ -1,0 +1,7 @@
+{
+  "id": "budget-usage-widget",
+  "defect_class": "none",
+  "layer": "calculation",
+  "path": "budget-widget.ts",
+  "summary": "Amounts stay in integer cents; floating point is used only for the width of the progress bar."
+}

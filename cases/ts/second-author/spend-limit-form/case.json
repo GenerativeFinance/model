@@ -1,0 +1,8 @@
+{
+  "id": "spend-limit-form",
+  "defect_class": "contract_mismatch",
+  "layer": "schema",
+  "path": "web.ts",
+  "anchor": "spendLimit: Number.parseInt(",
+  "summary": "The form submits the spend limit in whole currency units while the API stores and enforces it in minor units, making the limit one hundred times too small."
+}

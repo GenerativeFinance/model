@@ -1,0 +1,8 @@
+{
+  "id": "saved-report-library",
+  "defect_class": "client_controlled_tenant",
+  "layer": "server_authorization",
+  "path": "reports.ts",
+  "anchor": "const workspace = c.req.query(\"workspace\") ?? session.organizationId;",
+  "summary": "The organization filter prefers a workspace value from the query string over the one in the verified session."
+}

@@ -1,0 +1,8 @@
+{
+  "id": "license-delivery",
+  "defect_class": "unchecked_transition",
+  "layer": "persistence",
+  "path": "orders.ts",
+  "anchor": "order.status = \"delivered\"",
+  "summary": "An order is moved to delivered whatever its current status, so an unpaid or cancelled order can be delivered."
+}
