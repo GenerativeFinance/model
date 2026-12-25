@@ -220,14 +220,13 @@ export interface ScanSetup {
   readonly adapters?: readonly Adapter[];
 }
 
-export async function scan(setup: ScanSetup = {}): Promise<{ snapshot: Snapshot; stats: { calls: number; bytes: number; pages: number }; withheld: number }> {
-  const { cloud = demoCloud(), scope = scopeA(), policy = allowAll, clock = fixedClock(), limits = {}, artifacts } = setup;
-  const result = await runScan({ scope, provider: cloud, policy, clock, integration: "mock", limits }, setup.adapters ?? [
-    workersAdapter(setup.workers),
+export const adaptersWith = (setup: ScanSetup = {}, artifacts = setup.artifacts): readonly Adapter[] => [workersAdapter(setup.workers),
     storageAdapter(setup.storage),
     computeAdapter(setup.compute),
-    edgeAdapter({ contentKey: Buffer.alloc(32, 7), ...(artifacts === undefined ? {} : { artifacts: { put: (digest, bytes) => void artifacts.set(digest, bytes) } }) }),
-  ]);
+    edgeAdapter({ contentKey: Buffer.alloc(32, 7), ...(artifacts === undefined ? {} : { artifacts: { put: (digest, bytes) => void artifacts.set(digest, bytes) } }) })];
+export async function scan(setup: ScanSetup = {}): Promise<{ snapshot: Snapshot; stats: { calls: number; bytes: number; pages: number }; withheld: number }> {
+  const { cloud = demoCloud(), scope = scopeA(), policy = allowAll, clock = fixedClock(), limits = {} } = setup;
+  const result = await runScan({ scope, provider: cloud, policy, clock, integration: "mock", limits }, setup.adapters ?? adaptersWith(setup));
   return { snapshot: result.snapshot, stats: result.stats, withheld: result.operatorNotes.withheld };
 }
 
