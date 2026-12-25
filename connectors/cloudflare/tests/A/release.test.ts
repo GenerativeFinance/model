@@ -33,12 +33,12 @@ function setup(work: (scope: HandlerScope) => Promise<unknown>, { document = pla
   const transport = new MockTransport((request) => (request.method === "GET" ? ok({ deployments: [] }) : (reply?.(request.operationId) ?? ok({ id: NEW }))));
   const plans = new MemoryPlans();
   plans.plans.set(digest(document), document);
-  const policy = new DemoPolicy({ approve: "D" });
+  const policy = new DemoPolicy({ approve: tool === "cf_apply" ? "H" : "D" });
   const handler = async (_: unknown, scope: HandlerScope) => { await work(scope); return DONE; };
   const ports = demoPorts(transport, { policy, plans, handlers: { [tool]: handler } as ToolHandlers, ...over });
   const connector = createConnector({ clock: new ManualClock(20_000), enabledOperations: ["workers.versions.create", "workers.deployments.create"] });
   const own = tool === "cf_deploy" ? { bundleDigest: ARTIFACT } : {};
-  const run = () => connector.invoke(demoContext({ resources, capabilities: ["R", "D"], ...context }), {
+  const run = () => connector.invoke(demoContext({ resources, capabilities: ["R", "D", "H", "X"], ...context }), {
     tool, input: { ...common(), planDigest: digest(document), approvalRef: "approval-1", idempotencyKey: "key-0123456789abcdef", ...own, ...input },
   }, ports);
   return { run, policy, changes: () => transport.requests.filter((request) => request.method !== "GET"), requests: transport.requests, last: () => (ports.journal as MemoryJournal).records.at(-1) };

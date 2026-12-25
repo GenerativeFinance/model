@@ -315,12 +315,12 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
         await port(policy.authorize({ context, call: checked, privilege, operations, targets, subject, plan }, limit.signal)),
         { context, now: clock.now(), privilege, operations, subject },
       );
-      // After the decision, so that policy hears of every attempt. `cf_validate` only looks at a plan.
-      const steps = plan === null ? null : stepPlanOf(plan);
-      if (steps && changes) checkCall(steps, checked, context, resolve(steps.ref), clock.now());
       // Copied, so that the policy object cannot change after it was checked.
       decision = Object.freeze({ ...allowed, operations: Object.freeze([...allowed.operations]) });
       const authorization = decision;
+      // After the decision, so that policy hears of every attempt and can close what it opened. `cf_validate` only looks at a plan.
+      const steps = plan === null ? null : stepPlanOf(plan);
+      if (steps && changes) checkCall(steps, checked, context, resolve(steps.ref), clock.now());
 
       // 6. Budget, then the claim on the idempotency key.
       reservation = await port(budget.reserve(context, authorization.maxCostUnits));

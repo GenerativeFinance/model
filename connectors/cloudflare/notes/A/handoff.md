@@ -6,14 +6,15 @@ Only mocks were used. No live call, credential, deployment or qualification.
 
 | Work | State |
 | --- | --- |
-| Shared change contract | Written and tested here. Sessions B and D have not accepted it. See `architecture/change-contract.md` |
-| Release steps | Run against a mock. B's policy refuses `plan.v2` until it reads the steps, so no path through B exists yet |
+| Shared change contract | `plan.v2` of sessions B and D, as schemas and rules in `contracts/v1/change.ts`. See `architecture/change-contract.md` |
+| Release steps | The connector checks each change against the plan, after policy. Runs through B's policy, D's engine and F's simulator in a merge |
 | Provider mapping | 85 rows compared again with the published schema and SDK, no drift. Answers in `notes/A/provider-review.md`, register in `architecture/reference/compatibility.md` |
 | Read-only transport | Off by default, tested with mock answers and a synthetic token. No live request was sent: `not_run` |
 | Reference | `npm run generate` writes `architecture/reference/`. `npm run check` fails when it is old |
 
-Merged for a check only with `cf/w4-c-resource-provenance` `7c60675` and `cf/w4-f-system-qualification` `fcaeece` (which contains
-pull request 99): no conflicts, no type errors, all tests pass, and the release steps change F's simulator as approved.
+Merged for a check only with `cf/w4-b-step-authorization` `daa1b37`, `cf/w4-c-resource-provenance` `5f1b492`, `cf/w4-d-lifecycle`
+`498b273` and `cf/w4-f-system-qualification` `6bb9b90`: no conflicts. One test and one type check fail there, and fail in the same
+way without this branch: `cf_job` after a half-applied setting (`tests/F/integration/journeys.test.ts`), and `mcp/compose.ts` line 31.
 
 Behaviour that changed for callers:
 
@@ -23,7 +24,8 @@ Behaviour that changed for callers:
   `provider_not_found`. Buckets are never reported as deleted because of this list.
 - `force` is refused for deployments and Worker deletion, and `format` for the model list.
 - An upload with `migrations`, `exports` or a binding inherited from a named version is refused.
-- The journal's outcome record can hold the provider's status and error numbers, and the evidence of a release.
+- The journal's outcome record can hold the provider's status and error numbers, and every change that was sent.
+- `PlanPort.get` gets the tool's name as a third argument.
 
 Human decisions:
 
