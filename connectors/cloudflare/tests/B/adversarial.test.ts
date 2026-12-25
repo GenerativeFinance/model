@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { performance } from "node:perf_hooks";
 import { gaps } from "../../audit/review.ts";
 import { digest } from "../../policy/canonical.ts";
-import type { Approval, Plan } from "../../policy/documents.ts";
+import type { Approval, SimplePlan } from "../../policy/documents.ts";
 import type { Result } from "../../policy/gate.ts";
 import { codeOf } from "../../policy/reasons.ts";
 import { Ledger } from "../../policy/ledger.ts";
@@ -146,7 +146,7 @@ test("at least 1,000 attacks are refused without an unauthorized provider call",
       ["plan for another environment", { environment: "staging" }, "plan_mismatch"],
       ["plan for another resource", { resource_key: digest("other") }, "plan_mismatch"],
       ["plan above the cost limit", { max_cost_microusd: 5001 }, "cost_exceeded"],
-    ] as [string, Partial<Plan>, string][]) {
+    ] as [string, Partial<SimplePlan>, string][]) {
       const plan = w.plan(edit, "worker-a", project);
       await s.attack("stale_plan", name, code, () => send(w.change({ ...plan, environment: "dev" }, null, { plan_digest: digest(plan) }), project));
     }

@@ -200,7 +200,7 @@ test("capabilities name what the caller may do, without provider IDs", async (t)
   const w = world(t);
   const mine = w.gate.capabilities(w.context(), "demo-gefi", "dev");
   assert.ok(mine.find((c) => c.alias === "worker-a")!.operations.includes("deploy"));
-  assert.deepEqual(mine.find((c) => c.alias === "frozen-a")!.operations, ["inspect"]);
+  assert.deepEqual(mine.find((c) => c.alias === "frozen-a")!.operations, ["inspect", "metrics", "health"]);
   assert.ok(!JSON.stringify(mine).includes(w.profile().resources[0]!.id));
   assert.throws(() => w.gate.capabilities(w.context("demo-two"), "demo-gefi", "dev"), { code: "profile_unknown" });
   assert.equal(w.provider.touched, 0);

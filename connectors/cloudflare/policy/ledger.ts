@@ -12,11 +12,12 @@ import { DatabaseSync } from "node:sqlite";
 import { BLANK, type AuditEvent, HOST, Journal, JOURNAL_SCHEMA } from "../audit/journal.ts";
 import { assertDisjoint, parseProfile, type Principal, type Profile, type Target } from "../identity/profile.ts";
 import { canonical, digest, type Json, sha256 } from "./canonical.ts";
-import { type Approval, type ChangeRequest, isChangeRequest, parseApproval, type Plan, type Request } from "./documents.ts";
+import { type Approval, type ChangeRequest, hasSteps, isChangeRequest, parseApproval, type Plan, type Request, type StepPlan } from "./documents.ts";
 import type { Keyring } from "./keyring.ts";
-import { isChange, phaseIn, type Rule, RULES } from "./operations.ts";
+import { isChange, isScopeRead, phaseIn, type Rule, RULES } from "./operations.ts";
 import { codeOf, Denied, type Reason } from "./reasons.ts";
-import { closed, DIGEST, type Env, int, oneOf, seconds, text } from "./shape.ts";
+import { closed, DIGEST, ENV, type Env, int, NAME, oneOf, seconds, text } from "./shape.ts";
+import { checkSteps, jobRef, stateAfter, UPLOAD } from "./state.ts";
 
 const SCHEMA = `
 CREATE TABLE control (one INTEGER PRIMARY KEY CHECK (one = 1), epoch INTEGER NOT NULL, halted INTEGER NOT NULL, halt_seq INTEGER NOT NULL, last_time INTEGER NOT NULL) STRICT;
@@ -34,6 +35,16 @@ CREATE TABLE usage (project TEXT NOT NULL, environment TEXT NOT NULL, day INTEGE
 CREATE TABLE claims (key TEXT PRIMARY KEY, request_digest TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('running','done','unknown')), until INTEGER NOT NULL, response TEXT) STRICT;
 CREATE TRIGGER claims_final BEFORE UPDATE ON claims WHEN OLD.state != 'running' OR NEW.request_digest != OLD.request_digest BEGIN SELECT RAISE(ABORT, 'final'); END;
 CREATE TRIGGER claims_kept BEFORE DELETE ON claims WHEN OLD.state != 'running' BEGIN SELECT RAISE(ABORT, 'final'); END;
+CREATE TABLE releases (release TEXT PRIMARY KEY, project TEXT NOT NULL, environment TEXT NOT NULL, digest TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('open','done','stopped','held','recovered','closed')), reason TEXT, cost INTEGER NOT NULL, opened_at INTEGER NOT NULL) STRICT;
+CREATE UNIQUE INDEX one_release ON releases (project, environment) WHERE state IN ('open','held');
+CREATE TRIGGER releases_forward BEFORE UPDATE ON releases WHEN NOT (OLD.state = 'open' AND NEW.state IN ('done','stopped','held') OR OLD.state = 'held' AND NEW.state IN ('recovered','closed')) OR NEW.digest != OLD.digest OR NEW.cost != OLD.cost BEGIN SELECT RAISE(ABORT, 'final'); END;
+CREATE TRIGGER releases_kept BEFORE DELETE ON releases BEGIN SELECT RAISE(ABORT, 'final'); END;
+CREATE TABLE sequences (plan_digest TEXT PRIMARY KEY, release TEXT NOT NULL REFERENCES releases, position INTEGER NOT NULL, resource_key TEXT NOT NULL, depends_on TEXT NOT NULL, bound TEXT NOT NULL, UNIQUE (release, position)) STRICT;
+CREATE TRIGGER sequences_fixed BEFORE UPDATE ON sequences BEGIN SELECT RAISE(ABORT, 'final'); END;
+CREATE TRIGGER sequences_kept BEFORE DELETE ON sequences BEGIN SELECT RAISE(ABORT, 'final'); END;
+CREATE TABLE steps (plan_digest TEXT NOT NULL REFERENCES sequences, step INTEGER NOT NULL, grant_body TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('pending','sent','unknown','done','failed')), attempt TEXT, version TEXT, PRIMARY KEY (plan_digest, step)) STRICT;
+CREATE TRIGGER steps_forward BEFORE UPDATE ON steps WHEN NEW.grant_body != OLD.grant_body OR NOT (OLD.state = 'pending' AND NEW.state = 'sent' OR OLD.state = 'sent' AND NEW.state IN ('unknown','done','failed') OR OLD.state = 'unknown' AND NEW.state IN ('done','failed')) BEGIN SELECT RAISE(ABORT, 'no way back'); END;
+CREATE TRIGGER steps_kept BEFORE DELETE ON steps BEGIN SELECT RAISE(ABORT, 'no way back'); END;
 CREATE TABLE withdrawals (node TEXT NOT NULL, identity TEXT NOT NULL, PRIMARY KEY (node, identity)) STRICT;
 CREATE TRIGGER withdrawals_no_update BEFORE UPDATE ON withdrawals BEGIN SELECT RAISE(ABORT, 'final'); END;
 CREATE TRIGGER withdrawals_no_delete BEFORE DELETE ON withdrawals BEGIN SELECT RAISE(ABORT, 'final'); END;
@@ -48,6 +59,7 @@ export type Node = (typeof NODES)[number];
 
 const WITHDRAWAL = closed({ contract: oneOf("gefi.cloudflare.withdrawal.v1"), node: oneOf(...NODES), identity: text(/^[a-z0-9:/#-]{1,256}$/) });
 const RESOLUTION = closed({ contract: oneOf("gefi.cloudflare.resolution.v1"), attempt: text(/^[0-9a-f-]{36}$/), finding: oneOf("applied", "not_applied") });
+const CLOSURE = closed({ contract: oneOf("gefi.cloudflare.release-closure.v1"), project: NAME, environment: ENV, release_digest: DIGEST });
 const RELEASE = closed({ contract: oneOf("gefi.cloudflare.halt-release.v1"), halt_seq: int(1, Number.MAX_SAFE_INTEGER) });
 
 /** What an attempt was admitted for. It holds references and digests only. */
@@ -71,6 +83,52 @@ export interface Bound {
   readonly approval_digest: string | null;
   readonly approval_expires: number | null;
   readonly reviewer: string | null;
+  /** The attempt carries out steps of this plan, one after another. */
+  readonly stepwise: boolean;
+}
+/** What exactly one step may do. It is stored when the release is reserved, and compared when the step is sent. */
+export interface Grant {
+  readonly principal: Principal;
+  readonly project: string;
+  readonly environment: Env;
+  readonly resource_key: string;
+  readonly operation: string;
+  readonly before_digest: string;
+  readonly after_digest: string;
+  readonly body_digest: string | null;
+  readonly artifact_digest: string | null;
+  readonly epoch: number;
+  readonly expires: number;
+  readonly max_cost_microusd: number;
+}
+export type StepState = "pending" | "sent" | "unknown" | "done" | "failed";
+export interface StepRow {
+  readonly step: number;
+  readonly grant: Grant;
+  readonly state: StepState;
+  readonly attempt: string | null;
+  /** The handle of the version that this step uploaded. */
+  readonly version: string | null;
+}
+export type ReleaseState = "open" | "done" | "stopped" | "held" | "recovered" | "closed";
+export interface ReleaseStatus {
+  readonly release_digest: string;
+  readonly state: ReleaseState;
+  readonly reason: Reason | null;
+  readonly parts: readonly { readonly plan_digest: string; readonly resource_key: string; readonly approval_id: string; readonly reviewer: string; readonly approval_digest: string; readonly expires: number; readonly principal: Principal; readonly steps: readonly StepRow[] }[];
+}
+/** One plan of a release with the approval that was given for it. */
+export interface Part {
+  readonly request: ChangeRequest;
+  readonly plan: StepPlan;
+}
+interface Member {
+  readonly plan_digest: string;
+  readonly resource_key: string;
+  readonly position: number;
+  readonly depends_on: readonly number[];
+  readonly bound: Bound;
+  readonly steps: readonly StepRow[];
 }
 export interface Admission {
   readonly attempt: string;
@@ -424,12 +482,15 @@ export class Ledger {
       draft.target = target.ref;
       const why = refusal(profile, caller.principal, rule);
       if (why) throw new Denied(why);
-      if (rule.operation === "list" ? target.type !== "scope" || target.kind !== rule.scope : target.type !== "resource" || target.kind !== rule.kind)
+      const whole = isScopeRead(rule) ? rule.kind : rule.operation === "list" ? rule.scope : null;
+      if (whole !== null ? target.type !== "scope" || target.kind !== whole : target.type !== "resource" || target.kind !== rule.kind)
         throw new Denied("operation_unregistered");
+      // A zone may be shared. Its events are only for a project that owns the zone itself.
+      if (isScopeRead(rule) && target.type === "scope" && target.kind === "zone" && !profile.resources.some((r) => r.kind === "zone" && r.zone === target.alias)) throw new Denied("resource_unknown");
       let bound: Bound = {
         project, environment, principal: caller.principal, task: caller.task, profile_digest: profileDigest, epoch: this.status().epoch, admitted_at: now,
         operation: request.operation, kind: request.kind, ref: target.ref, request_digest: requestDigest, plan_digest: null, plan_expires: null,
-        before_digest: null, desired_digest: null, approval_id: null, approval_digest: null, approval_expires: null, reviewer: null,
+        before_digest: null, desired_digest: null, approval_id: null, approval_digest: null, approval_expires: null, reviewer: null, stepwise: false,
       }; // prettier-ignore
       let cost = 0;
       const attempt = randomUUID();
@@ -442,16 +503,21 @@ export class Ledger {
           return { attempt: String(earlier.attempt), profile, rule, target, bound: JSON.parse(String(earlier.bound)) as Bound, earlier: { state: String(earlier.state), reason: earlier.reason === null ? null : String(earlier.reason) } };
         }
         draft.plan_digest = request.plan_digest;
-        const { approval, id, reviewer } = this.#approve(caller, request, target, profile, plan, now, draft);
-        cost = plan!.max_cost_microusd;
-        bound = {
-          ...bound, plan_digest: request.plan_digest, plan_expires: seconds(plan!.expires_at), before_digest: plan!.base_state_digest,
-          desired_digest: plan!.desired_state_digest, approval_id: approval.approval_id, approval_digest: id,
-          approval_expires: seconds(approval.expires_at), reviewer,
-        }; // prettier-ignore
-        const open = this.#db.prepare("SELECT 1 FROM attempts WHERE resource_key = ? AND change = 1 AND state IN ('reserved','dispatched','unknown')").get(target.key);
-        if (open) throw new Denied("resource_busy");
-        this.#db.prepare("UPDATE approvals SET used_by = ? WHERE project = ? AND approval_id = ?").run(attempt, project, approval.approval_id);
+        const known = plan !== null && hasSteps(plan) ? this.#member(request.plan_digest) : null;
+        bound = this.#approve(bound, caller, request, target, profile, plan, now, draft, known !== null);
+        const busy = this.#db.prepare("SELECT 1 FROM attempts WHERE resource_key = ? AND change = 1 AND state IN ('reserved','dispatched','unknown')").get(target.key);
+        if (busy) throw new Denied("resource_busy");
+        if (plan !== null && hasSteps(plan)) {
+          if (!known) {
+            if (plan.release.resource_keys.length !== 1) throw new Denied("release_not_reserved");
+            this.#open(profile, [{ plan, bound, target }], now);
+          } else if (known.bound.approval_id !== bound.approval_id) throw new Denied("approval_mismatch");
+          this.#next(request.plan_digest, now);
+        } else {
+          this.#release(project, environment, now, null);
+          cost = plan!.max_cost_microusd;
+          this.#db.prepare("UPDATE approvals SET used_by = ? WHERE project = ? AND approval_id = ?").run(attempt, project, bound.approval_id);
+        }
       }
       this.#charge(profile, now, cost);
       this.#db
@@ -462,7 +528,8 @@ export class Ledger {
     });
   }
 
-  #approve(caller: Caller, request: ChangeRequest, target: Target, profile: Profile, plan: Plan | null, now: number, draft: Draft): { approval: Approval; id: string; reviewer: string } {
+  /** Whether the plan and its approval allow this change by this caller now. `resumed` when the approval already carries this plan. */
+  #approve(bound: Bound, caller: Caller, request: ChangeRequest, target: Target, profile: Profile, plan: Plan | null, now: number, draft: Draft, resumed: boolean): Bound {
     if (target.type !== "resource" || target.resource.access !== "modify") throw new Denied("resource_read_only");
     if (!plan) throw new Denied("plan_unknown");
     const profileDigest = digest(profile);
@@ -481,8 +548,8 @@ export class Ledger {
     const id = String(row.digest);
     const reviewer = (draft.reviewer = String(row.reviewer));
     if (sha256(String(row.body)) !== id) throw new Denied("integrity_failed");
-    const a = parseApproval(JSON.parse(String(row.body)) as Json);
-    if (row.used_by !== null) throw new Denied("approval_consumed");
+    const a: Approval = parseApproval(JSON.parse(String(row.body)) as Json);
+    if (row.used_by !== null && !(resumed && row.used_by === request.plan_digest)) throw new Denied("approval_consumed");
     if (this.withdrawn("approval", id)) throw new Denied("approval_revoked");
     if (a.policy_epoch !== this.status().epoch) throw new Denied("epoch_stale");
     if (now < seconds(a.issued_at) || now >= seconds(a.expires_at)) throw new Denied("approval_expired");
@@ -495,7 +562,291 @@ export class Ledger {
     )
       throw new Denied("approval_mismatch");
     if (plan.max_cost_microusd > a.max_cost_microusd) throw new Denied("cost_exceeded");
-    return { approval: a, id, reviewer };
+    return {
+      ...bound, plan_digest: request.plan_digest, plan_expires: seconds(plan.expires_at), before_digest: plan.base_state_digest, desired_digest: plan.desired_state_digest,
+      approval_id: a.approval_id, approval_digest: id, approval_expires: seconds(a.expires_at), reviewer, stepwise: hasSteps(plan),
+    }; // prettier-ignore
+  }
+
+  // Releases. A release is reserved as a whole. Its steps then run one by one, in one call or in several.
+
+  #steps(planDigest: string): StepRow[] {
+    return this.#db.prepare("SELECT step, grant_body, state, attempt, version FROM steps WHERE plan_digest = ? ORDER BY step").all(planDigest).map((r) => ({
+      step: Number(r.step), grant: JSON.parse(String(r.grant_body)) as Grant, state: r.state as StepState, attempt: r.attempt === null ? null : String(r.attempt), version: r.version === null ? null : String(r.version),
+    })); // prettier-ignore
+  }
+  #members(where: "release" | "plan_digest", value: string): Member[] {
+    return this.#db.prepare(`SELECT plan_digest, resource_key, position, depends_on, bound FROM sequences WHERE ${where} = ? ORDER BY position`).all(value).map((r) => ({
+      plan_digest: String(r.plan_digest), resource_key: String(r.resource_key), position: Number(r.position), depends_on: JSON.parse(String(r.depends_on)) as number[],
+      bound: JSON.parse(String(r.bound)) as Bound, steps: this.#steps(String(r.plan_digest)),
+    })); // prettier-ignore
+  }
+  #member(planDigest: string): Member | null {
+    return this.#members("plan_digest", planDigest)[0] ?? null;
+  }
+  #releaseOf(planDigest: string): { release: string; state: ReleaseState; reason: Reason | null; digest: string } {
+    const r = this.#db.prepare("SELECT r.release, r.state, r.reason, r.digest FROM releases r JOIN sequences s ON s.release = r.release WHERE s.plan_digest = ?").get(planDigest);
+    if (!r) throw new Denied("attempt_unknown");
+    return { release: String(r.release), state: r.state as ReleaseState, reason: r.reason as Reason | null, digest: String(r.digest) };
+  }
+
+  /** Why the authority of a release is over, or null. One lost approval ends it for every part. */
+  #ended(members: readonly Member[], now: number): Reason | null {
+    try {
+      for (const m of members) {
+        // What is complete needs no more time, but its approval must not have been withdrawn.
+        const complete = m.steps.every((s) => s.state === "done");
+        this.#recheck(complete ? { ...m.bound, plan_expires: null, approval_expires: null } : m.bound, now);
+      }
+      return null;
+    } catch (error) {
+      return codeOf(error);
+    }
+  }
+
+  /** End a release, and give back what its unsent steps would have cost. It keeps the environment if it changed anything. */
+  #end(release: string, state: "done" | "stop", reason: Reason | null): void {
+    const row = this.#db.prepare("SELECT project, environment, cost, opened_at FROM releases WHERE release = ? AND state = 'open'").get(release);
+    if (!row) return;
+    const steps = this.#members("release", release).flatMap((m) => m.steps);
+    const sent = steps.filter((s) => s.state !== "pending");
+    const changed = sent.some((s) => s.state !== "failed" && s.grant.before_digest !== s.grant.after_digest);
+    this.#db.prepare("UPDATE releases SET state = ?, reason = ? WHERE release = ?").run(state === "done" ? "done" : changed ? "held" : "stopped", reason, release);
+    this.#use(String(row.project), row.environment as Env, Number(row.opened_at), 0, sent.reduce((sum, s) => sum + s.grant.max_cost_microusd, 0) - Number(row.cost));
+  }
+
+  /** Make room for a new change in this environment, or refuse it. `repairs` names a stopped release and what is repaired. */
+  #release(project: string, environment: Env, now: number, repairs: { digest: string; keys: readonly string[] } | null): void {
+    const find = () => this.#db.prepare("SELECT release, digest, state FROM releases WHERE project = ? AND environment = ? AND state IN ('open','held')").get(project, environment);
+    let row = find();
+    if (row?.state === "open") {
+      const why = this.#ended(this.#members("release", String(row.release)), now);
+      if (why) this.#end(String(row.release), "stop", why);
+      row = find();
+    }
+    if (!row) {
+      if (repairs) throw new Denied("recovery_incomplete");
+      return;
+    }
+    if (row.state !== "held" || !repairs) throw new Denied("environment_busy");
+    const unfinished = this.#members("release", String(row.release)).filter((m) => {
+      const moved = m.steps.some((s) => ["sent", "unknown", "done"].includes(s.state) && s.grant.before_digest !== s.grant.after_digest);
+      return moved && !m.steps.every((s) => s.state === "done");
+    });
+    if (row.digest !== repairs.digest || !unfinished.every((m) => repairs.keys.includes(m.resource_key))) throw new Denied("recovery_incomplete");
+    this.#db.prepare("UPDATE releases SET state = 'recovered' WHERE release = ?").run(String(row.release));
+  }
+
+  /** Reserve a whole release: its environment, its resources, its approvals and its cost. All of it or nothing. */
+  #open(profile: Profile, parts: readonly { plan: StepPlan; bound: Bound; target: Target }[], now: number): void {
+    const { project, environment } = profile;
+    for (const { plan, target } of parts) checkSteps(plan, target.type === "resource" ? target.resource.id : "");
+    const first = parts[0]!.plan;
+    const keys = first.release.resource_keys;
+    const whole =
+      parts.length === keys.length &&
+      parts.every(({ plan }, i) => plan.release.position === i && plan.release.digest === first.release.digest && canonical(plan.release.resource_keys) === canonical(keys) && plan.recovers === first.recovers);
+    const id = digest([project, environment, first.release.digest]);
+    if (!whole || this.#db.prepare("SELECT 1 FROM releases WHERE release = ?").get(id)) throw new Denied("release_mismatch");
+    if (this.#db.prepare("SELECT 1 FROM attempts WHERE project = ? AND environment = ? AND change = 1 AND state IN ('reserved','dispatched','unknown')").get(project, environment)) throw new Denied("environment_busy");
+    this.#release(project, environment, now, first.recovers === null ? null : { digest: first.recovers, keys });
+    const cost = parts.reduce((sum, { plan }) => sum + plan.max_cost_microusd, 0);
+    this.#charge(profile, now, cost);
+    this.#db.prepare("INSERT INTO releases VALUES (?, ?, ?, ?, 'open', NULL, ?, ?)").run(id, project, environment, first.release.digest, cost, now);
+    for (const { plan, bound } of parts) {
+      const plan_digest = bound.plan_digest!;
+      this.#db.prepare("UPDATE approvals SET used_by = ? WHERE project = ? AND approval_id = ?").run(plan_digest, project, bound.approval_id);
+      this.#db.prepare("INSERT INTO sequences VALUES (?, ?, ?, ?, ?, ?)").run(plan_digest, id, plan.release.position, plan.resource_key, canonical(plan.release.depends_on), canonical(bound as unknown as Json));
+      plan.steps.forEach((step, n) => {
+        const grant: Grant = {
+          principal: bound.principal, project, environment, resource_key: plan.resource_key, operation: step.operation, before_digest: step.state_digest, after_digest: stateAfter(plan, n),
+          body_digest: step.body_digest, artifact_digest: plan.artifact_digest, epoch: bound.epoch, expires: Math.min(bound.plan_expires!, bound.approval_expires!), max_cost_microusd: step.max_cost_microusd,
+        }; // prettier-ignore
+        this.#db.prepare("INSERT INTO steps VALUES (?, ?, ?, 'pending', NULL, NULL)").run(plan_digest, n, canonical(grant as unknown as Json));
+      });
+    }
+  }
+
+  /** The step that comes next, if the release may go on. */
+  #next(planDigest: string, now: number): StepRow {
+    const { release, state } = this.#releaseOf(planDigest);
+    if (state === "done") throw new Denied("approval_consumed");
+    if (state !== "open") throw new Denied("release_stopped");
+    const members = this.#members("release", release);
+    const why = this.#ended(members, now);
+    if (why) throw new Denied(why);
+    if (members.some((m) => m.steps.some((s) => s.state === "unknown" || s.state === "failed"))) throw new Denied("resource_busy");
+    const mine = members.find((m) => m.plan_digest === planDigest)!;
+    if (!mine.depends_on.every((d) => members[d]!.steps.every((s) => s.state === "done"))) throw new Denied("dependency_incomplete");
+    const next = mine.steps.find((s) => s.state !== "done");
+    if (!next) throw new Denied("approval_consumed");
+    if (next.state !== "pending") throw new Denied("resource_busy");
+    return next;
+  }
+
+  /**
+   * Reserve a release of one or more resources before its first step. `stateOf` is what the policy itself has just seen
+   * of a resource. Every plan, approval, target and state is checked, in one transaction with the reservation.
+   */
+  reserveRelease(caller: Caller, project: string, environment: Env, parts: readonly Part[], resolve: (profile: Profile, ref: string) => Target, stateOf: (key: string) => string | null): string {
+    return this.#decide("release_reserved", (draft, now) => {
+      Object.assign(draft, { actor: caller.principal.id, task: caller.task });
+      const profile = this.#profileOf(caller, project, environment, now);
+      const profileDigest = digest(profile);
+      Object.assign(draft, { chain: project, environment, budget: { project, environment }, profile_digest: profileDigest });
+      if (parts.length === 0) throw new Denied("release_mismatch");
+      const checked = parts.map(({ request, plan }) => {
+        const rule = RULES.get(`${plan.operation}:${plan.kind}`);
+        if (!rule || !isChange(rule) || request.profile !== project || request.environment !== environment) throw new Denied("operation_unregistered");
+        const target = resolve(profile, plan.ref);
+        const why = refusal(profile, caller.principal, rule);
+        if (why) throw new Denied(why);
+        const bound = this.#approve({
+          project, environment, principal: caller.principal, task: caller.task, profile_digest: profileDigest, epoch: this.status().epoch, admitted_at: now, operation: plan.operation, kind: plan.kind,
+          ref: target.ref, request_digest: digest(request), plan_digest: null, plan_expires: null, before_digest: null, desired_digest: null, approval_id: null, approval_digest: null,
+          approval_expires: null, reviewer: null, stepwise: true,
+        }, caller, request, target, profile, plan, now, draft, false); // prettier-ignore
+        if (this.withdrawn("principal", caller.principal.id)) throw new Denied("principal_revoked");
+        const seen = stateOf(target.key);
+        if (seen === null) throw new Denied("observation_missing");
+        if (seen !== plan.base_state_digest) throw new Denied("state_changed");
+        return { plan, bound, target };
+      });
+      this.#open(profile, checked, now);
+      const { digest: release } = parts[0]!.plan.release;
+      Object.assign(draft, { request_digest: release, approval_id: null, reviewer: null, cost_microusd: checked.reduce((sum, c) => sum + c.plan.max_cost_microusd, 0) });
+      return release;
+    });
+  }
+
+  /** The next step of an attempt, before it is sent. A refusal here means that nothing was sent. */
+  sendStep(attempt: string, generation: number, handle: string, asked: { readonly operation: string; readonly observed: string; readonly body: string | null }): StepRow {
+    return this.#decide("step_sent", (draft, now) => {
+      const { state, bound } = this.#attempt(attempt);
+      this.#describe(draft, attempt, bound);
+      draft.operation = asked.operation;
+      draft.credential_generation = generation;
+      if ((state !== "reserved" && state !== "dispatched") || !bound.stepwise) throw new Denied("attempt_unknown");
+      this.#recheck(bound, now);
+      if (generation < this.lowestUsable(handle)) throw new Denied("credential_revoked");
+      const step = this.#next(bound.plan_digest!, now);
+      const { grant } = step;
+      const same =
+        grant.principal.id === bound.principal.id && grant.principal.kind === bound.principal.kind && grant.project === bound.project && grant.environment === bound.environment &&
+        grant.operation === asked.operation && grant.body_digest === asked.body;
+      if (!same) throw new Denied("step_mismatch");
+      if (grant.epoch !== this.status().epoch) throw new Denied("epoch_stale");
+      if (now >= grant.expires) throw new Denied("approval_expired");
+      if (grant.before_digest !== asked.observed) throw new Denied("state_changed");
+      if (state === "reserved") this.#db.prepare("UPDATE attempts SET state = 'dispatched' WHERE attempt = ?").run(attempt);
+      this.#db.prepare("UPDATE steps SET state = 'sent', attempt = ? WHERE plan_digest = ? AND step = ?").run(attempt, bound.plan_digest, step.step);
+      Object.assign(draft, { request_digest: digest([bound.plan_digest!, step.step]), response_digest: null, cost_microusd: grant.max_cost_microusd });
+      return { ...step, state: "sent", attempt };
+    });
+  }
+
+  /** Record what the policy itself saw of a step: that it is done, or that the provider refused it. */
+  closeStep(planDigest: string, step: number, to: "done" | "failed", version: string | null = null): void {
+    this.#decide(to === "done" ? "step_done" : "step_failed", (draft) => {
+      const row = this.#member(planDigest)?.steps[step];
+      if (!row || (row.state !== "sent" && row.state !== "unknown")) throw new Denied("attempt_unknown");
+      this.#describe(draft, row.attempt!, this.#attempt(row.attempt!).bound);
+      Object.assign(draft, { operation: row.grant.operation, outcome: to === "done" ? "succeeded" : "failed", request_digest: digest([planDigest, step]) });
+      this.#closeStep(planDigest, step, to, version);
+    }, { whileHalted: true });
+  }
+  #closeStep(planDigest: string, step: number, to: "done" | "failed", version: string | null): void {
+    this.#db.prepare("UPDATE steps SET state = ?, version = ? WHERE plan_digest = ? AND step = ?").run(to, version, planDigest, step);
+    const { release } = this.#releaseOf(planDigest);
+    if (to === "failed") this.#end(release, "stop", "release_stopped");
+    else if (this.#members("release", release).every((m) => m.steps.every((s) => s.state === "done"))) this.#end(release, "done", null);
+  }
+
+  /** The state of the attempt from the state of its steps. A step without a known result makes it unknown. */
+  #settleSteps(attempt: string, planDigest: string, to: Final): Final {
+    const mine = this.#steps(planDigest).filter((s) => s.attempt === attempt);
+    for (const s of mine) if (s.state === "sent") this.#db.prepare("UPDATE steps SET state = 'unknown' WHERE plan_digest = ? AND step = ?").run(planDigest, s.step);
+    if (mine.some((s) => s.state === "sent" || s.state === "unknown")) return "unknown";
+    return mine.length === 0 ? to : mine.some((s) => s.state === "failed") ? "failed" : "succeeded";
+  }
+
+  /**
+   * Settle an unknown step from a state that the policy itself has just read. `stateFor` gives that state with the names
+   * that the plan uses. Neither state seen, or an upload, which no state shows: a person must look.
+   */
+  settleUnknown(resourceKey: string, stateFor: (planDigest: string) => string | null): "applied" | "not_applied" | null {
+    const row = this.#db.prepare("SELECT attempt FROM attempts WHERE resource_key = ? AND change = 1 AND state = 'unknown'").get(resourceKey);
+    if (!row) return null;
+    const attempt = String(row.attempt);
+    const { bound, lease } = this.#attempt(attempt);
+    if (!bound.stepwise || Math.max(this.#clock(), this.status().last_time) < lease + SETTLE_SECONDS) return null;
+    const planDigest = bound.plan_digest!;
+    const step = this.#steps(planDigest).find((s) => s.attempt === attempt && s.state === "unknown");
+    const seen = stateFor(planDigest);
+    if (!step || seen === null || step.grant.before_digest === step.grant.after_digest) return null;
+    const result = seen === step.grant.after_digest ? "applied" : seen === step.grant.before_digest ? "not_applied" : null;
+    if (result === null) return null;
+    this.#decide("reconciled", (draft) => {
+      if (this.#attempt(attempt).state !== "unknown") throw new Denied("attempt_unknown");
+      this.#describe(draft, attempt, bound);
+      Object.assign(draft, { response_digest: seen, outcome: result === "applied" ? "succeeded" : "failed" });
+      this.#db.prepare("UPDATE attempts SET state = ?, reason = 'reconciled' WHERE attempt = ?").run(draft.outcome, attempt);
+      this.#closeStep(planDigest, step.step, result === "applied" ? "done" : "failed", null);
+    }, { whileHalted: true });
+    return result;
+  }
+
+  #status(release: { release: string; state: ReleaseState; reason: Reason | null; digest: string }): ReleaseStatus {
+    const members = this.#members("release", release.release);
+    return {
+      // An open release may have lost its authority without anyone having asked for its next step yet.
+      release_digest: release.digest, state: release.state, reason: release.state === "open" ? this.#ended(members, Math.max(this.#clock(), this.status().last_time)) : release.reason,
+      parts: members.map((m) => ({
+        plan_digest: m.plan_digest, resource_key: m.resource_key, approval_id: m.bound.approval_id!, reviewer: m.bound.reviewer!, approval_digest: m.bound.approval_digest!,
+        expires: Math.min(m.bound.plan_expires!, m.bound.approval_expires!), principal: m.bound.principal, steps: m.steps,
+      })),
+    }; // prettier-ignore
+  }
+  /** Read-only: a release by one of its plans. */
+  releaseStatus(planDigest: string): ReleaseStatus {
+    return this.#status(this.#releaseOf(planDigest));
+  }
+  stepsOf(planDigest: string): readonly StepRow[] {
+    return this.#steps(planDigest);
+  }
+
+  /** The plan behind a job handle, for a caller of the same project. A foreign handle looks like an invented one. */
+  planOfJob(project: string, environment: Env, job: string): string {
+    const rows = this.#db.prepare("SELECT s.plan_digest FROM sequences s JOIN releases r ON r.release = s.release WHERE r.project = ? AND r.environment = ?").all(project, environment);
+    const found = rows.map((r) => String(r.plan_digest)).find((d) => jobRef(d) === job);
+    if (found === undefined) throw new Denied("resource_unknown");
+    return found;
+  }
+
+  /** Refuse every step that was not sent yet. It only takes permission away, so it also works during a halt. */
+  stopRelease(caller: Caller, planDigest: string): ReleaseStatus {
+    return this.#decide("release_stopped", (draft) => {
+      const member = this.#member(planDigest);
+      if (!member) throw new Denied("attempt_unknown");
+      Object.assign(draft, { chain: member.bound.project, environment: member.bound.environment, actor: caller.principal.id, task: caller.task, plan_digest: planDigest, approval_id: member.bound.approval_id });
+      if (member.bound.principal.id !== caller.principal.id || member.bound.principal.kind !== caller.principal.kind) throw new Denied("operation_denied");
+      this.#end(this.#releaseOf(planDigest).release, "stop", "release_stopped");
+      return this.#status(this.#releaseOf(planDigest));
+    }, { whileHalted: true });
+  }
+
+  /** An operator's signed statement that a stopped release needs no repair. It frees the environment. */
+  closeRelease(envelope: unknown): void {
+    this.#decide("release_closed", (draft, now) => {
+      const { actor, body } = this.keyring.verify(envelope, "operator");
+      draft.actor = actor;
+      const c = CLOSURE(body);
+      Object.assign(draft, { chain: c.project, environment: c.environment, request_digest: c.release_digest });
+      const id = digest([c.project, c.environment, c.release_digest]);
+      const why = this.#ended(this.#members("release", id), now);
+      if (why) this.#end(id, "stop", why);
+      if (Number(this.#db.prepare("UPDATE releases SET state = 'closed' WHERE release = ? AND state = 'held'").run(id).changes) !== 1) throw new Denied("attempt_unknown");
+    }, { whileHalted: true });
   }
 
   /** Everything that can change while an attempt is prepared or running. */
@@ -529,7 +880,7 @@ export class Ledger {
       const { state, bound } = this.#attempt(attempt);
       this.#describe(draft, attempt, bound);
       draft.credential_generation = generation;
-      if (state !== "reserved") throw new Denied("attempt_unknown");
+      if (state !== "reserved" || bound.stepwise) throw new Denied("attempt_unknown");
       this.#recheck(bound, now);
       if (generation < this.lowestUsable(handle)) throw new Denied("credential_revoked");
       if (bound.before_digest !== null && observed !== bound.before_digest) throw new Denied("state_changed");
@@ -546,6 +897,7 @@ export class Ledger {
       const { state, bound } = this.#attempt(attempt);
       if (state !== (handle === null ? "reserved" : "dispatched")) return "attempt_unknown";
       this.#recheck(bound, Math.max(this.#clock(), control.last_time));
+      if (bound.stepwise && !["open", "done"].includes(this.#releaseOf(bound.plan_digest!).state)) return "release_stopped";
       return handle !== null && generation < this.lowestUsable(handle) ? "credential_revoked" : null;
     } catch (error) {
       return codeOf(error);
@@ -553,10 +905,11 @@ export class Ledger {
   }
 
   /** Record the one terminal state of an attempt, or that its effect is unknown. Works during a halt. */
-  finish(attempt: string, to: Final, result: { reason?: Reason; status?: number | null; cost?: number; evidence?: Json; keepDays?: number } = {}): { event: string; evidence: string | null } {
+  finish(attempt: string, wanted: Final, result: { reason?: Reason; status?: number | null; cost?: number; evidence?: Json; keepDays?: number } = {}): { event: string; evidence: string | null } {
     return this.#decide("finished", (draft, now) => {
       const { state, bound, reserved } = this.#attempt(attempt);
       this.#describe(draft, attempt, bound);
+      const to = bound.stepwise ? this.#settleSteps(attempt, bound.plan_digest!, wanted) : wanted;
       if (!(state === "dispatched" || (state === "reserved" && to === "cancelled"))) throw new Denied("attempt_unknown");
       this.#db.prepare("UPDATE attempts SET state = ?, reason = ? WHERE attempt = ?").run(to, result.reason ?? null, attempt);
       // An unknown effect may have cost everything that was reserved.
@@ -581,9 +934,9 @@ export class Ledger {
           out.cancelled++;
         } else {
           // A read has no effect to be unsure about.
-          const to = row.change === 1 ? "unknown" : "failed";
-          this.finish(String(row.attempt), to, { reason: "internal" });
-          out[to]++;
+          this.finish(String(row.attempt), row.change === 1 ? "unknown" : "failed", { reason: "internal" });
+          const to = this.stateOf(String(row.attempt)); // The steps of an attempt may be known already.
+          if (to !== "succeeded") out[to as "unknown" | "failed"]++;
         }
       } catch (error) {
         if (codeOf(error) !== "attempt_unknown") throw error; // Its own process finished it in the meantime.
@@ -602,7 +955,7 @@ export class Ledger {
     return this.#decide("reconciliation_started", (draft, now) => {
       const { state, bound, lease } = this.#attempt(attempt);
       this.#describe(draft, attempt, bound);
-      if (state !== "unknown") throw new Denied("attempt_unknown");
+      if (state !== "unknown" || bound.stepwise) throw new Denied("attempt_unknown");
       if (now < lease + SETTLE_SECONDS) throw new Denied("settle_time_not_reached");
       return { bound, profile: this.#live(bound.project, bound.environment, now) };
     });
@@ -614,7 +967,7 @@ export class Ledger {
       const { state, bound } = this.#attempt(attempt);
       this.#describe(draft, attempt, bound);
       draft.response_digest = DIGEST(observed);
-      if (state !== "unknown") throw new Denied("attempt_unknown");
+      if (state !== "unknown" || bound.stepwise) throw new Denied("attempt_unknown");
       const result = observed === bound.desired_digest ? "applied" : observed === bound.before_digest ? "not_applied" : "unresolved";
       draft.outcome = result === "applied" ? "succeeded" : result === "not_applied" ? "failed" : "unknown";
       if (result !== "unresolved") this.#db.prepare("UPDATE attempts SET state = ?, reason = 'reconciled' WHERE attempt = ?").run(draft.outcome, attempt);
@@ -633,6 +986,9 @@ export class Ledger {
       if (state !== "unknown") throw new Denied("attempt_unknown");
       draft.outcome = finding.finding === "applied" ? "succeeded" : "failed";
       this.#db.prepare("UPDATE attempts SET state = ?, reason = 'operator' WHERE attempt = ?").run(draft.outcome, finding.attempt);
+      const step = bound.stepwise ? this.#steps(bound.plan_digest!).find((s) => s.attempt === finding.attempt && s.state === "unknown") : undefined;
+      // The finding does not say which version an upload made, so no later step can name it. The release ends.
+      if (step) this.#closeStep(bound.plan_digest!, step.step, finding.finding === "applied" && step.grant.operation !== UPLOAD ? "done" : "failed", null);
     });
   }
 

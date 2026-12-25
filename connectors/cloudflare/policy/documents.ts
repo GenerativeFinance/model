@@ -2,15 +2,14 @@
 import type { Json } from "./canonical.ts";
 import { KINDS, OPERATIONS } from "./operations.ts";
 import { PRINCIPAL, REF } from "../identity/profile.ts";
-import { closed, DIGEST, ENV, int, NAME, NONCE, nullable, type Of, oneOf, seconds, text, time } from "./shape.ts";
+import { closed, DIGEST, ENV, int, list, NAME, NONCE, nullable, type Of, oneOf, seconds, text, time } from "./shape.ts";
 import { Denied } from "./reasons.ts";
 
 const OPERATION = oneOf(...OPERATIONS);
 const KIND = oneOf(...KINDS);
 const COST = int(0, 1_000_000_000);
 
-const PLAN = closed({
-  contract: oneOf("gefi.cloudflare.plan.v1"),
+const PLAN_FIELDS = {
   project: NAME,
   environment: ENV,
   profile_digest: DIGEST,
@@ -24,8 +23,46 @@ const PLAN = closed({
   max_cost_microusd: COST,
   created_at: time,
   expires_at: time,
+};
+const PLAN = closed({ contract: oneOf("gefi.cloudflare.plan.v1"), ...PLAN_FIELDS });
+export type SimplePlan = Of<typeof PLAN>;
+
+/** A version is a handle, or `$step:n` for the one that step n of the same plan uploads. */
+const VERSION = text(/^(?:ref_[0-9a-f]{40}|\$step:\d)$/);
+const STEP = closed({
+  operation: text(/^[a-z0-9_]+(?:\.[a-z0-9_]+)+$/),
+  /** The state right before this step. The state after it is that of the next step, or the plan's desired state. */
+  state_digest: DIGEST,
+  /** Digest of the body with handles in place of provider identifiers. Null when the operation has no body. */
+  body_digest: nullable(DIGEST),
+  /** For a deployment of a Worker: which versions serve afterwards, and how much. */
+  traffic: nullable(list(closed({ version: VERSION, percent: int(0, 100) }), 2, 1)),
+  max_cost_microusd: COST,
 });
-export type Plan = Of<typeof PLAN>;
+const RELEASE = closed({
+  /** The same in every plan of one release. */
+  digest: DIGEST,
+  position: int(0, 15),
+  resource_keys: list(DIGEST, 16, 1),
+  /** Earlier positions that must be complete before this one starts. */
+  depends_on: list(int(0, 14), 15),
+});
+/** A plan that names every step. Only this format is accepted outside dev. */
+const STEP_PLAN = closed({
+  contract: oneOf("gefi.cloudflare.plan.v2"),
+  ...PLAN_FIELDS,
+  /** For a rollback: the version that serves everything in the end. */
+  version_ref: nullable(REF),
+  /** The digest of a stopped release that this one repairs. */
+  recovers: nullable(DIGEST),
+  release: RELEASE,
+  steps: list(STEP, 16, 1),
+});
+export type StepPlan = Of<typeof STEP_PLAN>;
+export type Step = StepPlan["steps"][number];
+export type Traffic = NonNullable<Step["traffic"]>;
+export type Plan = SimplePlan | StepPlan;
+export const hasSteps = (plan: Plan): plan is StepPlan => plan.contract === "gefi.cloudflare.plan.v2";
 
 const APPROVAL = closed({
   contract: oneOf("gefi.cloudflare.approval.v1"),
@@ -70,7 +107,7 @@ export const MAX_PLAN_SECONDS = 86_400;
 export function parsePlan(value: unknown): Plan {
   let plan: Plan;
   try {
-    plan = PLAN(value);
+    plan = typeof value === "object" && value !== null && Object.hasOwn(value, "steps") ? STEP_PLAN(value) : PLAN(value);
   } catch {
     throw new Denied("plan_mismatch");
   }

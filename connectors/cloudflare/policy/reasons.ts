@@ -41,6 +41,16 @@ export const REASONS = {
   cost_exceeded: "The operation may cost more than its profile or approval allows.",
   idempotency_conflict: "The key was used for a different request.",
   resource_busy: "Another change to this resource is open or has an unknown result.",
+  // releases and their steps
+  steps_invalid: "The steps of the plan do not form one permitted sequence.",
+  step_mismatch: "This is not the next approved step.",
+  observation_missing: "The policy itself has not seen the present state in this call.",
+  release_mismatch: "The plans and approvals do not form one complete release.",
+  release_not_reserved: "A release of several resources must be reserved as a whole first.",
+  release_stopped: "The release was stopped. Its remaining steps are refused.",
+  dependency_incomplete: "A part of the release that must come first is not complete.",
+  environment_busy: "Another release holds this environment.",
+  recovery_incomplete: "The release does not repair every resource that the stopped one left unfinished.",
   cursor_invalid: "The cursor was changed, belongs to someone else, or is out of date.",
   // credentials
   credential_unavailable: "The vault has no usable credential for this role.",
