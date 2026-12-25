@@ -9,7 +9,7 @@ import type { Scope } from "../../inventory/scope.ts";
 import type { Snapshot } from "../../inventory/snapshot.ts";
 import { storageAdapter } from "../../storage/read/index.ts";
 import { workersAdapter } from "../../workers/read/index.ts";
-import { ACCOUNT_A, ACCOUNT_B, allowAll, demoCloud, EPOCH, fail, type FakeCloud, find, fixedClock, fullApprovals, scan, scopeA } from "./cloud.ts";
+import { ACCOUNT_A, ACCOUNT_B, allowAll, demoCloud, EPOCH, fail, type FakeCloud, find, fixedClock, fullApprovals, scan, scopeA, seeded } from "./cloud.ts";
 
 const HOUR = 3_600_000;
 const at = (hours: number): string => new Date(EPOCH + hours * HOUR).toISOString();
@@ -90,6 +90,116 @@ test("a field that one scan could not read is compared with the last one that di
   assert.ok(changes[1]!.fields.some((field) => field.field === "schema_digest"));
 });
 
+test("a value that goes back while other fields are unread is still a change", async () => {
+  const scope = scopeA({ approvals: fullApprovals });
+  const log = history();
+  const cloud = demoCloud();
+  const first = await read(cloud, 0, scope);
+  log.append(first);
+  const { ref } = find(first, "d1_database");
+  cloud.fault = ({ operation }) => (operation === "d1.schema" ? fail("timeout") : undefined);
+  for (const [hours, value] of [[1, "us"], [2, "fedramp"], [3, "eu"]] as const) {
+    cloud.rows("d1.list", ACCOUNT_A)[0]!["jurisdiction"] = value;
+    log.append(await read(cloud, hours, scope));
+  }
+  assert.deepEqual(log.eventsOf(ref, at(3)).flatMap((item) => item.fields.map((field) => `${field.before}>${field.after}`)), ["eu>us", "us>fedramp", "fedramp>eu"]);
+  assert.equal(log.revisionOf(ref, at(3)), 4);
+  cloud.fault = ({ operation }) => (operation === "d1.list" ? fail("timeout") : undefined);
+  log.append(await read(cloud, 4, scope));
+  cloud.fault = () => undefined;
+  log.append(await read(cloud, 5, scope));
+  assert.deepEqual(log.eventsOf(ref, at(5)).slice(-2).map((item) => [item.event, item.fields.length]), [["lost", 0], ["seen_again", 0]]);
+});
+
+test("what was gone is unknown again when a later read fails", async () => {
+  const { log, queue } = await story();
+  const cloud = demoCloud();
+  cloud.fault = ({ operation }) => (operation === "queues.list" ? fail("timeout") : undefined);
+  log.append(await read(cloud, 4));
+  const later = log.stateAt(queue, at(4));
+  assert.ok(later.status === "unknown" && later.lastSeen.version === 2);
+  assert.equal(log.stateAt(queue, at(3)).status, "absent");
+  const old = log.stateAt(queue, at(3.5));
+  assert.ok(old.status === "absent" && old.observedAt === at(3) && !old.expired);
+});
+
+test("the parts of a removed Worker stay absent as long as it does", async () => {
+  const log = history();
+  const cloud = demoCloud();
+  const first = await read(cloud, 0);
+  log.append(first);
+  const { ref } = find(first, "version", "v2");
+  cloud.rows("workers.list", ACCOUNT_A).shift();
+  for (const hours of [1, 2]) log.append(await read(cloud, hours));
+  assert.deepEqual([log.stateAt(ref, at(1)).status, log.stateAt(ref, at(2)).status], ["absent", "absent"]);
+  cloud.fault = ({ operation }) => (operation === "workers.list" ? fail("timeout") : undefined);
+  log.append(await read(cloud, 3));
+  assert.equal(log.stateAt(ref, at(3)).status, "unknown");
+});
+
+test("a revocation covers the parts of a resource, whose names describe it", async () => {
+  const { log, worker, first } = await story();
+  const before = log.searchAt("", at(0), { limit: 1000 }).matches.length;
+  log.revoke({ ref: worker }, at(5));
+  const shown = log.searchAt("", at(0), { limit: 1000 }).matches;
+  assert.ok(shown.length < before - 10);
+  assert.ok(!shown.some((item) => item.label.startsWith("worker-a") || ["binding", "version", "build"].includes(item.kind)), JSON.stringify(shown));
+  const inward = log.dependenciesAt(find(first, "d1_database").ref, at(0), "in")!;
+  assert.ok(inward.withheld && !inward.complete && inward.resources.every((item) => item.resource.kind !== "binding"));
+});
+
+test("a caller cannot edit what the history returns", async () => {
+  const { log, queue } = await story();
+  const state = log.stateAt(queue, at(1));
+  assert.throws(() => { (state as unknown as { node: { attrs: Record<string, unknown> } }).node.attrs["delivery_delay"] = 7; }, TypeError);
+  assert.throws(() => { (log.eventsOf(queue, at(1))[0] as { event: string }).event = "removed"; }, TypeError);
+  (log.versions as unknown[]).length = 0;
+  assert.equal(log.versions.length, 4);
+});
+
+/** Random changes and failing reads. A second scan without failures says what really existed. */
+test("random histories never call something gone that exists", async () => {
+  const operations = ["d1.list", "d1.schema", "queues.list", "queues.consumers", "workers.list", "workers.settings", "workers.versions", "workers.deployments", "kv.list", "workflows.list", "durable_objects.list"];
+  const scope = scopeA({ approvals: fullApprovals });
+  let absent = 0;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const random = seeded(seed);
+    const [cloud, log] = [demoCloud(), history()];
+    const lists = ([["queues.list", ""], ["d1.list", ""], ["kv.list", ""], ["workers.list", ""], ["workers.versions", "worker-a"], ["workers.settings", "worker-a"]] as const).map(([id, parent]) => {
+      const rows = cloud.rows(id, ACCOUNT_A, parent);
+      return { rows, all: [...rows] };
+    });
+    const snapshots: Snapshot[] = [];
+    const truth: Set<string>[] = [];
+    for (let hour = 0; hour < 7; hour += 1) {
+      for (let count = 0; hour > 0 && count < 3; count += 1) {
+        const { rows, all } = lists[Math.floor(random() * lists.length)]!;
+        const item = all[Math.floor(random() * all.length)]!;
+        if (rows.includes(item)) rows.splice(rows.indexOf(item), 1);
+        else rows.push(item);
+      }
+      for (const row of cloud.rows("d1.list", ACCOUNT_A)) row["jurisdiction"] = random() < 0.5 ? "eu" : "us";
+      cloud.fault = () => undefined;
+      truth.push(new Set((await read(cloud, hour, scope)).nodes.map((node) => node.ref)));
+      const failing = new Set(operations.filter(() => random() < 0.2));
+      cloud.fault = ({ operation }) => (failing.has(operation) ? fail("timeout") : undefined);
+      snapshots.push(await read(cloud, hour, scope));
+      log.append(snapshots.at(-1)!);
+    }
+    for (const ref of new Set(snapshots.flatMap((snapshot) => snapshot.nodes.map((node) => node.ref)))) {
+      snapshots.forEach((snapshot, hour) => {
+        const { status } = log.stateAt(ref, at(hour));
+        const node = snapshot.nodes.find((item) => item.ref === ref);
+        assert.equal(status === "present", node !== undefined, `seed ${seed}, hour ${hour}`);
+        if (status !== "absent") return;
+        absent += 1;
+        assert.ok(!truth[hour]!.has(ref), `seed ${seed}, hour ${hour}: called absent and exists`);
+      });
+    }
+  }
+  assert.ok(absent > 100, "the test saw removals");
+});
+
 test("old evidence is marked as expired and still says when it was read", async () => {
   const { log, worker } = await story();
   const fresh = log.stateAt(worker, at(26));
@@ -108,6 +218,7 @@ test("dependencies follow the graph of the time asked about", async () => {
   assert.equal(log.dependenciesAt("ref_" + "0".repeat(40), at(0), "out"), null);
   assert.equal(log.driftBetween(at(0), at(1))?.changed.length, 1);
   assert.equal(log.driftBetween(at(-1), at(1)), null);
+  assert.throws(() => log.driftBetween(at(1), at(0)), { code: "invalid" });
 });
 
 test("a revocation hides every time at once, and only a newer decision lifts it", async () => {
@@ -209,6 +320,18 @@ test("an increment equals a full scan and keeps the age of what it did not read"
   log.append(snapshot);
   const age = (label: string, account: string): unknown => { const state = log.stateAt(snapshot.nodes.find((node) => node.label === label && node.account === account)!.ref, at(2)); return state.status === "present" && state.expired; };
   assert.deepEqual([age("worker-a", "acct-a"), age("worker-new", "acct-b")], [true, false]);
+});
+
+test("two increments from one base cannot undo each other", async () => {
+  const cloud = demoCloud();
+  const base = (await scan({ cloud, scope: TWO, adapters: ADAPTERS })).snapshot;
+  cloud.rows("d1.list", ACCOUNT_A).push({ uuid: "d1-new", name: "db-new" });
+  const [one, two] = [await runIncrement({ ...options(cloud, 1), base, accounts: ["acct-a"] }, ADAPTERS), await runIncrement({ ...options(cloud, 2), base, accounts: ["acct-b"] }, ADAPTERS)];
+  const log = history();
+  log.append(base);
+  log.append(one.snapshot);
+  assert.throws(() => log.append(two.snapshot), { code: "stale" }, "it still holds the first account as it was before");
+  assert.throws(() => mergeScans({ ...base, nodes: [] }, two.snapshot, TWO), { code: "conflict" }, "an edited base gets no new seal");
 });
 
 test("an increment under other grants, policy or time is refused", async () => {

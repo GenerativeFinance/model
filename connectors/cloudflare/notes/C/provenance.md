@@ -13,9 +13,9 @@ Refs #65, #66, #67; prepares #35, #36, #37, #38. `integration: mock`. Samples ar
 ## `cf_worker_source`
 
 `workerSourceHandler({ reviewed, load, failure, maxAgeMs })` downloads the script once, hashes each module and compares the set
-with a build that a person reviewed. `match: true` needs all of these: the reviewed record exists, all bytes are equal, and
-the last scan shows one version with all traffic, built from the reviewed commit. Otherwise the answer is `partial` and names
-the gap. Source text never leaves the handler.
+with a build that a person reviewed. A complete match needs all of these: the reviewed record exists, all bytes are equal, and
+the last scan read all versions and deployments and shows one version with all traffic, built from the reviewed commit.
+`match` alone compares bytes. Rely on it only when `coverage.complete` is true; otherwise the answer is `partial` and names the gap. Source text never leaves the handler.
 
 The connector lists `workers.scripts.content` as gated. Without `enabledOperations: ["workers.scripts.content"]` the answer is
 `operation_disabled` and nothing is sent.
@@ -36,7 +36,7 @@ both know, in three projects.
 
 ```ts
 const history = new History({ store: new MemoryStore(), maxAgeMs });
-history.append(snapshot);                     // refuses a snapshot that is older or of another project
+history.append(snapshot);                     // refuses an edited one, one of another project, and one with older reads than the last
 history.stateAt(ref, "2026-03-01T00:00:00Z"); // present, unknown, absent or not_recorded
 history.dependenciesAt(ref, time, "in");
 history.driftBetween(from, to);
@@ -47,7 +47,9 @@ const { snapshot: next } = await runIncrement({ ...options, base: snapshot, acco
 ```
 
 - A question about a time is answered from the last snapshot of that time or before. If there is none, the answer is `not_recorded`.
-- A failed read makes a resource `unknown`. Only a complete read makes it `absent`.
+- A failed read makes a resource `unknown`. Only a complete read makes it `absent`, and the next failed read makes it `unknown` again.
+- A revocation also hides what the resource contains: bindings, versions, builds, deployments and Durable Object namespaces.
+- Run increments one after another, each from the newest version. A second one from the same base is refused as `stale`.
 - `expired` says that the evidence was already older than the limit at the time asked about.
 - An increment reads whole accounts. The others keep their own observation times, so old evidence stays old. A changed grant,
   policy or revocation is refused before any read, because it needs a full scan.
@@ -61,7 +63,8 @@ purpose, jurisdiction, retention, transformations, projects, revocation and appr
 to inventory refs.
 
 `judge(request)` walks the revision and everything it was derived from. Each input needs its own rights. The cutoff selects the data;
-the rights are always those of today. A dataset of another project gets the same answer as one that does not exist.
+the rights are always those of today. A dataset of another project gets the same answer as one that does not exist. If a result has
+such an input, the answer says `withheldInputs: true` without a name, and is valid only at the moment of asking.
 
 | Refusal | Do |
 | --- | --- |
@@ -81,7 +84,7 @@ datasets, rights, approvals and twelve requests with their answers.
 
 `mapSpecialists` builds relations from profiles that the product repository owns: version, engine, dataset, storage, evidence,
 evaluation, owner. Each relation is `recorded`, `missing` or `conflicting`. Missing is never filled in. `readiness` answers
-`blocked` with reasons or `needs_review`. It never says ready. `restingOn(map, target)` finds the profiles that a bucket, dataset or
+`blocked` with reasons or `needs_review`. It never says ready. `restingOn(map, type, id)` finds the profiles that a bucket, dataset or
 engine supports.
 
 ## Failure, escalation, rollback

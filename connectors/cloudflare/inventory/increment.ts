@@ -7,7 +7,7 @@
 import { InventoryError } from "./errors.ts";
 import { runScan, type Adapter, type OperatorNotes, type ScanOptions, type ScanStats } from "./scan.ts";
 import { scopeDigest, type Approvals, type Scope } from "./scope.ts";
-import { sealSnapshot, type Snapshot } from "./snapshot.ts";
+import { sealSnapshot, verifySnapshot, type Snapshot } from "./snapshot.ts";
 
 /** The same grants for fewer accounts. */
 export function narrowScope(scope: Scope, aliases: readonly string[]): Scope {
@@ -38,6 +38,9 @@ export async function runIncrement(
 
 /** `part` replaces its accounts in `base`. Both must have been read under the grants and policy in force now. */
 export function mergeScans(base: Snapshot, part: Snapshot, scope: Scope): Snapshot {
+  // The result gets a new seal, which would hide an edit of either part.
+  verifySnapshot(base);
+  verifySnapshot(part);
   assertSameGrants(base, scope, part.integration);
   const read = part.accounts.map((account) => account.alias);
   if (part.scopeDigest !== scopeDigest(narrowScope(scope, read)) || part.policyRevision !== scope.policyRevision) throw new InventoryError("conflict", "the new part was read under other grants");

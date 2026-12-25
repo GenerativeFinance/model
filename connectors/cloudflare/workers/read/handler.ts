@@ -20,6 +20,8 @@ export interface ReviewedBuild {
   readonly commit: string | null;
 }
 
+const VERSION_READS: readonly string[] = ["workers.versions", "workers.deployments"];
+
 export interface SourceHandlerOptions extends HandlerOptions {
   /**
    * The reviewed build of this Worker with this revision, or null when no record exists. The revision is the build's
@@ -98,9 +100,15 @@ function serving(graph: ResourceGraph, scope: Scope, worker: HandleBinding, comm
   const { node } = new Locator(graph, scope).locate(worker);
   const [deployment] = node === null ? [] : graph.neighbours(node.ref, "out", "serves_via");
   if (node === null || deployment === undefined) return ["active_version_unknown"];
+  // A version or deployment that was not read could be the one that serves.
+  const own = new Set([node.ref, deployment.ref]);
+  const { cells, gaps } = graph.snapshot;
+  const complete = VERSION_READS.every((operation) => cells.some((cell) => cell.operation === operation && cell.parent === node.ref && cell.state === "complete"));
+  if (!complete || gaps.some((gap) => gap.subject !== null && own.has(gap.subject) && VERSION_READS.includes(gap.operation ?? ""))) return ["versions_not_fully_read"];
   const active = graph.edges(deployment.ref, "out", "activates").filter((edge) => edge.attrs["percentage"] !== 0).map((edge) => graph.node(edge.to) as ResourceNode);
   const unresolved = graph.snapshot.unresolved.some((item) => item.from === deployment.ref && item.edge === "activates");
-  if (active.length === 0 || unresolved) return ["active_version_unknown"];
+  const share = graph.edges(deployment.ref, "out", "activates").reduce((sum, edge) => sum + Number(edge.attrs["percentage"]), 0);
+  if (active.length === 0 || unresolved || share !== 100) return ["active_version_unknown"];
   if (active.length > 1) return ["several_active_versions"];
   const number = (version: ResourceNode): number => (typeof version.attrs["number"] === "number" ? version.attrs["number"] : Number.NaN);
   const version = active[0] as ResourceNode;

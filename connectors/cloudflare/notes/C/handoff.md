@@ -1,4 +1,58 @@
-# Session C handoff
+# Session C handoff, wave 4
+
+Refs #65, #66, #67, #68, #69; prepares #35, #36, #37, #38. Branch `cf/w4-c-resource-provenance`, based on `main` at `26e2416`.
+`integration: mock`: nothing here qualifies a live service, and no independent reviewer has accepted it. The handoff of
+[wave 2](#session-c-handoff-wave-2) follows below and describes its own state.
+
+## Status
+
+| Work package | State | Evidence |
+| --- | --- | --- |
+| Discovery, `cf_worker_source` | Done with mock data. No tool is wired to it yet, see session F | `source.test.ts`, `storage.test.ts` |
+| Identities | Done. Equal to Session B's keys for 11 shared kinds. Plans need [PR 99](https://github.com/GenerativeFinance/model/pull/99) | `identities.test.ts` |
+| GeFi estate | Done from files of one commit | [gefi-estate.md](gefi-estate.md) |
+| Provenance bridge | Done with synthetic records. It writes the store's record formats and is not connected to a running store | `provenance.test.ts` |
+| Specialist relations | Design and mapping done. All 92 profiles are blocked by missing records | [gefi-estate.md](gefi-estate.md) |
+| History | Done in memory. A lasting store is the host's choice | `history.test.ts` |
+| 50,000 resources | Done | [evaluation.md](evaluation.md) |
+
+## Run
+
+```bash
+npm ci
+```
+
+```bash
+GEFI_REPO=<clone of gefi> KNOWLEDGE_PYTHON=<python with gefi_model> node --test tests/C/*.test.ts tests/C/gefi/*.test.ts
+```
+
+Without the two variables, five tests are skipped and say why.
+
+## Not run
+
+| Check | State | Reason |
+| --- | --- | --- |
+| Any read of a real Cloudflare account | `not_run` | Forbidden |
+| Independent review | `not_run` | An agent of this session reviewed the code and found 15 groups of defects. All are fixed and tested. That is not an independent review |
+| Plans that take `ref_` handles | `unavailable` | Session D's change is in an open pull request |
+| Drive research behind #35 | `not_run` | Private. Nothing was read or copied |
+| Is a script download the active version or the newest upload? | Unverified | The handler therefore requires both to be one version |
+| Order of WAF phases, several consumers for one queue | Unverified | As in wave 2 |
+
+One quote in the estate may occur more than once in its file. The note then links to the first place.
+
+## For the others
+
+| Session | Needed |
+| --- | --- |
+| A | `INSPECT` has no view for ten kinds: Durable Object namespace, Vectorize index, AI model, AI gateway, workflow, container, Worker domain, gateway rule, API operation, registration. Our blind spot for buckets has the name used in [PR 101](https://github.com/GenerativeFinance/model/pull/101) |
+| B | Nothing new. Source reads still need one approval for each Worker |
+| D | `planInventory` fits the `Inventory` port. It has no version digests, so `versions()` raises `unavailable` |
+| E | `eventsOf` and `driftBetween` can feed incident timelines |
+| F | Register `workerSourceHandler` in `mcp/handlers.ts`, and let the host enable `workers.scripts.content` |
+| Knowledge and specialist owners | The four decisions in [gefi-estate.md](gefi-estate.md). The [crosswalk fixture](../../tests/C/gefi/crosswalk.synthetic.json) shows the records. No code outside this session's paths was written |
+
+# Session C handoff, wave 2
 
 Refs #65, #66, #67, #68, #69; parent #50. Branch `cf/c-discovery`, based on `main` at
 `3ce8c2f`. `integration: mock` throughout: this cannot qualify a live service, and no independent reviewer has accepted it.

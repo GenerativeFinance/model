@@ -81,9 +81,10 @@ export function buildEstate(files: RepositoryFiles, components: readonly Compone
     if (quotes.length === 0) throw new InventoryError("invalid", "a rule needs a quote");
     const proofs: Proof[] = [];
     for (const { path, text, after } of quotes) {
+      if (text.trim() === "" || after?.trim() === "") throw new InventoryError("invalid", "a quote without text proves nothing");
       const file = open(path);
-      const start = file === null ? -1 : after === undefined ? 0 : file.text.indexOf(after);
-      const found = file === null || start < 0 ? -1 : file.text.indexOf(text, start);
+      const anchor = file === null ? -1 : file.text.indexOf(after ?? "");
+      const found = file === null || anchor < 0 ? -1 : file.text.indexOf(text, anchor + (after ?? "").length);
       if (file === null || found < 0) {
         unsupported.push({ subject, reason: file === null ? "file_missing" : "text_missing", path });
         return null;
@@ -93,9 +94,9 @@ export function buildEstate(files: RepositoryFiles, components: readonly Compone
     return proofs;
   };
 
+  if (new Set(components.map((item) => item.id)).size !== components.length) throw new InventoryError("conflict", "two rules have the same id");
   const drawn = new Map<string, Component>();
   for (const { quotes, resource, ...rule } of components) {
-    if (drawn.has(rule.id)) throw new InventoryError("conflict", "two rules have the same id");
     const evidence = prove(rule.id, quotes);
     if (evidence === null) continue;
     const matches = resource === undefined ? [] : intended.nodes.filter((node) => node.kind === resource.kind && node.label === resource.label);

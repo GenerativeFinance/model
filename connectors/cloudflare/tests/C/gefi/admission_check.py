@@ -29,4 +29,7 @@ for case in request["cases"]:
     if case["revoked"]:
         store.revoke(f"source:{source.source_id}", actor="fixture-officer", reason="synthetic")
     answers.append(store.source_problems(source.source_id, source.revision, case["use"]))
-json.dump({"requires": {use: [str(right) for right in rights] for use, rights in REQUIRES.items()}, "answers": answers}, sys.stdout)
+json.dump(
+    {"requires": {use: [str(right) for right in rights] for use, rights in REQUIRES.items()}, "answers": answers},
+    sys.stdout,
+)

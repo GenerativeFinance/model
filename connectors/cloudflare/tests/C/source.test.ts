@@ -9,7 +9,7 @@ import type { Snapshot } from "../../inventory/snapshot.ts";
 import { ConnectorAuthority } from "../../policy/connector.ts";
 import { moduleSetDigest, workerSourceHandler, type ReviewedBuild } from "../../workers/read/index.ts";
 import { profileOf, World } from "../B/world.ts";
-import { CANARY, COMMIT, FakeCloud, find, fullApprovals, scan, scopeA } from "./cloud.ts";
+import { CANARY, COMMIT, fail, FakeCloud, find, fullApprovals, scan, scopeA } from "./cloud.ts";
 import type { RestrictedArtifacts } from "../../inventory/ports.ts";
 
 const INDEX = `export default { secret: "${CANARY}" }`;
@@ -92,7 +92,17 @@ test("the answer says what keeps it from describing the code that users reach", 
   assert.deepEqual(await gaps(await serving([["v2", 90], ["v1", 10]])), ["several_active_versions"]);
   assert.deepEqual(await gaps(await serving([["v2", 100], ["v1", 0]])), []);
   assert.deepEqual(await gaps(await serving([["v1", 100]])), ["active_version_not_newest"]);
-  assert.deepEqual(await gaps(await serving([["v9", 100]])), ["active_version_unknown"]);
+  assert.deepEqual(await gaps(await serving([["v9", 100]])), ["versions_not_fully_read"]);
+  assert.deepEqual(await gaps(await serving([["v2", 10]])), ["versions_not_fully_read"], "the split does not add up");
+  const cut = async (operation: string, edit: (cloud: FakeCloud) => void): Promise<readonly string[]> => {
+    const cloud = cloudWith([["v2", 100]]);
+    edit(cloud);
+    cloud.fault = (call) => (call.operation === operation ? fail("timeout") : undefined);
+    return gaps((await scan({ cloud, scope })).snapshot);
+  };
+  assert.deepEqual(await cut("none", (cloud) => cloud.rows("workers.versions", ACCOUNT_ID, "worker-a").unshift({ number: 3 })), ["versions_not_fully_read"], "a newer version was unreadable");
+  assert.deepEqual(await cut("none", (cloud) => { cloud.rows("workers.deployments", ACCOUNT_ID, "worker-a")[0]!["versions"] = [{ version_id: "v2", percentage: 50 }, { percentage: 50 }]; }), ["active_version_unknown"]);
+  assert.deepEqual(await cut("workers.versions", () => undefined), ["versions_not_fully_read"]);
   assert.deepEqual(await gaps(await serving([["v2", 100]], "2".repeat(40))), ["build_commit_differs"]);
   assert.deepEqual(await gaps(await serving(), { ...BUILD, commit: null }), ["build_link_missing"]);
   const { snapshot } = await scan({ cloud: cloudWith([["v2", 100]]), scope: { ...scope, project: "demo-other" } });

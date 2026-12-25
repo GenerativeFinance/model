@@ -30,7 +30,7 @@ test("a complete chain runs from the profile to the bucket, and ends in a review
   const complete = map(profile("spec-a"));
   assert.ok(complete.relations.every((item) => item.state === "recorded"));
   assert.deepEqual(complete.relations.map((item) => item.kind), ["has_version", "calculated_by", "needs_dataset", "stored_in", "supported_by", "evaluated_as", "owned_by"]);
-  for (const target of [BUCKET, "synthetic-prices", "engine.run", "spec-a-1"]) assert.deepEqual(restingOn(complete, target), ["spec-a"], target);
+  for (const [type, id] of [["resource", BUCKET], ["dataset", "synthetic-prices"], ["engine", "engine.run"], ["version", "spec-a-1"]] as const) assert.deepEqual(restingOn(complete, type, id), ["spec-a"], id);
   assert.deepEqual(readiness(complete, prepared(), "spec-a", "spec-a-1", ask).outcome, "needs_review");
 });
 
@@ -39,7 +39,10 @@ test("each gap in the records blocks", () => {
     ["no owner", { owner: null }, ["owner_not_assigned"]],
     ["no evidence", { evidence: [], evaluation: "none" }, ["evaluation_none", "no_admitted_evidence"]],
     ["a study passed but is not admitted", { evidence: [{ id: "s", digest: A, outcome: "passed", admitted: false }] }, ["no_admitted_evidence"]],
-    ["failed", { evidence: [{ id: "s", digest: A, outcome: "failed", admitted: true }], evaluation: "failed" }, ["evaluation_failed", "no_admitted_evidence"]],
+    ["failed", { evidence: [{ id: "s", digest: A, outcome: "failed", admitted: true }], evaluation: "failed" }, ["admitted_evidence_failed", "evaluation_failed", "no_admitted_evidence"]],
+    ["one of two protocols failed", { evidence: [{ id: "p", digest: A, outcome: "passed", admitted: true }, { id: "q", digest: A, outcome: "failed", admitted: true }] }, ["admitted_evidence_failed"]],
+    ["empty data list", { versions: [version("v", { datasets: [] })] }, ["data_need_not_recorded"]],
+    ["nothing pinned", { versions: [version("v", { expectedDigest: null, engine: { id: "e", path: "e.py", digest: A, expectedDigest: null } })] }, ["declaration_digest_not_pinned", "engine_digest_not_pinned"]],
     ["withdrawn", { withdrawnAt: "2026-01-01T00:00:00Z" }, ["withdrawn"]],
     ["data need unknown", { versions: [version("v", { datasets: null })] }, ["data_need_not_recorded"]],
     ["data need unnamed", { versions: [version("v", { datasets: null, unnamedData: "snapshot" })] }, ["dataset_not_named"]],
