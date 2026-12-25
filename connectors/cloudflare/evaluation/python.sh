@@ -8,3 +8,4 @@ uv run mypy --config-file $own/evaluation/mypy.ini $own/clients $own/evaluation
 GEFI_MODEL_SRC="$PWD/src" uv run python -B $own/tests/F/clients_test.py
 # GEFI_INFERENCE_TREE, a checkout of the inference branch, adds the tests with its session. They are skipped without it.
 GEFI_MODEL_SRC="$PWD/src" uv run python -B $own/tests/F/agent_test.py
+uv run python -B $own/tests/F/decisions_test.py
