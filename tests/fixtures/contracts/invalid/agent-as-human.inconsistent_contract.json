@@ -1,0 +1,29 @@
+{
+  "candidate": {
+    "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "patch_digest": "e89f3a7bd657dd4ffdfebd5637d9a5bfba6256a53b9601e242ccfa9fc4f5f374",
+    "plan_digest": "daea09e1afd758c4d14ca74b5cbba651dc36026d36a084e419285e03fe749dfa",
+    "repo": "GenerativeFinance/gefi",
+    "task_digest": "3823b03b311130451040d0a9262691769ea27cc1ebcc71b97d662aab458ea8dd",
+    "test_manifest_digest": "cc8c9b270e52a85a57ac2c541c5b36781e420d6318be2663af8343970b76580f"
+  },
+  "contract": "gefi.model.review-receipt.v1",
+  "execution_receipt_digest": "7779fd4789aadb04b6f3de6c2cd3c8f07284aab0543f3c03bf1552523c1d10b8",
+  "expires_at": "2026-12-25T12:00:00Z",
+  "finding_digests": [],
+  "integration": "mock",
+  "kind": "human",
+  "proposer": {
+    "id": "writer-1",
+    "kind": "agent"
+  },
+  "reasons": [],
+  "receipt_id": "review-1",
+  "replay_receipt_digest": "d824a7da9b7fdad0a9276a2b9fa52f66760e6d3c7c4d70511b3c4b602ab38cf8",
+  "reviewed_at": "2026-12-24T12:05:00Z",
+  "reviewer": {
+    "id": "reviewer-1",
+    "kind": "agent"
+  },
+  "verdict": "approved"
+}

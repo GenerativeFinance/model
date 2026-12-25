@@ -1,0 +1,325 @@
+{
+  "$defs": {
+    "DataClass": {
+      "enum": [
+        "public",
+        "synthetic",
+        "internal",
+        "restricted"
+      ],
+      "title": "DataClass",
+      "type": "string"
+    },
+    "DriveLocator": {
+      "additionalProperties": false,
+      "description": "Points at a document revision. The document text itself is never carried.",
+      "properties": {
+        "file_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "File Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "drive",
+          "default": "drive",
+          "title": "Kind",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Revision",
+          "type": "string"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
+        }
+      },
+      "required": [
+        "kind",
+        "file_id",
+        "revision",
+        "section"
+      ],
+      "title": "DriveLocator",
+      "type": "object"
+    },
+    "EvidenceClass": {
+      "description": "How strong a result is. Never collapse these; see the programme epic.",
+      "enum": [
+        "production_measured",
+        "reproduced",
+        "synthetic_benchmark",
+        "demo",
+        "research_only",
+        "specification_only",
+        "unavailable",
+        "failed",
+        "inconclusive"
+      ],
+      "title": "EvidenceClass",
+      "type": "string"
+    },
+    "FixtureLocator": {
+      "additionalProperties": false,
+      "properties": {
+        "fixture_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Fixture Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "fixture",
+          "default": "fixture",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "fixture_id"
+      ],
+      "title": "FixtureLocator",
+      "type": "object"
+    },
+    "GitHubLocator": {
+      "additionalProperties": false,
+      "description": "Issue or pull request snapshot. `updated_at` pins the version that was read.",
+      "properties": {
+        "item": {
+          "enum": [
+            "issue",
+            "pull_request"
+          ],
+          "title": "Item",
+          "type": "string"
+        },
+        "kind": {
+          "const": "github",
+          "default": "github",
+          "title": "Kind",
+          "type": "string"
+        },
+        "number": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Number",
+          "type": "integer"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        },
+        "updated_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "repo",
+        "item",
+        "number",
+        "updated_at"
+      ],
+      "title": "GitHubLocator",
+      "type": "object"
+    },
+    "GitLocator": {
+      "additionalProperties": false,
+      "properties": {
+        "blob_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Blob Sha",
+          "type": "string"
+        },
+        "commit_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Commit Sha",
+          "type": "string"
+        },
+        "kind": {
+          "const": "git",
+          "default": "git",
+          "title": "Kind",
+          "type": "string"
+        },
+        "line_end": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line End"
+        },
+        "line_start": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line Start"
+        },
+        "path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+          "title": "Path",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "repo",
+        "commit_sha",
+        "path",
+        "blob_sha",
+        "line_start",
+        "line_end"
+      ],
+      "title": "GitLocator",
+      "type": "object"
+    },
+    "ReceiptLocator": {
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Contract",
+          "type": "string"
+        },
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "kind": {
+          "const": "receipt",
+          "default": "receipt",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "contract",
+        "digest"
+      ],
+      "title": "ReceiptLocator",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:evidence-reference:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "content_sha256": {
+      "description": "Digest of the exact cited bytes.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.evidence-reference.v1",
+      "default": "gefi.model.evidence-reference.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "data_class": {
+      "$ref": "#/$defs/DataClass"
+    },
+    "evidence_class": {
+      "$ref": "#/$defs/EvidenceClass"
+    },
+    "locator": {
+      "discriminator": {
+        "mapping": {
+          "drive": "#/$defs/DriveLocator",
+          "fixture": "#/$defs/FixtureLocator",
+          "git": "#/$defs/GitLocator",
+          "github": "#/$defs/GitHubLocator",
+          "receipt": "#/$defs/ReceiptLocator"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/GitLocator"
+        },
+        {
+          "$ref": "#/$defs/DriveLocator"
+        },
+        {
+          "$ref": "#/$defs/GitHubLocator"
+        },
+        {
+          "$ref": "#/$defs/ReceiptLocator"
+        },
+        {
+          "$ref": "#/$defs/FixtureLocator"
+        }
+      ],
+      "title": "Locator"
+    },
+    "reference_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Reference Id",
+      "type": "string"
+    },
+    "retrieved_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Retrieved At",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "reference_id",
+    "title",
+    "locator",
+    "content_sha256",
+    "data_class",
+    "evidence_class",
+    "retrieved_at"
+  ],
+  "title": "EvidenceReference",
+  "type": "object"
+}

@@ -1,0 +1,73 @@
+# One owner per path. A path covers everything beneath it, and the longest match wins.
+# tests/unit/test_ownership.py checks that every tracked file has an owner and that no path is listed twice.
+version = 1
+
+[sessions.workspace]
+number = 1
+issues = [2, 12, 14, 16]
+paths = [
+  ".github", ".gitignore", ".python-version", "AGENTS.md", "CONTRIBUTING.md", "README.md", "SECURITY.md",
+  "ownership.toml", "pyproject.toml", "uv.lock",
+  "docs/STATUS.md", "docs/adr", "docs/controller.md", "docs/typescript-specialist.md", "docs/repair-01.md",
+  "schemas",
+  "src/gefi_model/__init__.py", "src/gefi_model/__main__.py", "src/gefi_model/py.typed",
+  "src/gefi_model/canonical.py", "src/gefi_model/cli.py", "src/gefi_model/config.py", "src/gefi_model/errors.py",
+  "src/gefi_model/paths.py", "src/gefi_model/ports.py", "src/gefi_model/contracts",
+  "src/gefi_model/plugins/__init__.py", "src/gefi_model/plugins/controller.py",
+  "src/gefi_model/plugins/typescript.py", "src/gefi_model/plugins/repair01.py",
+  "src/gefi_model/adapters/__init__.py", "src/gefi_model/adapters/github", "src/gefi_model/adapters/mocks",
+  "src/gefi_model/controller", "src/gefi_model/profiles/__init__.py", "src/gefi_model/profiles/typescript",
+  "src/gefi_model/pilots", "src/gefi_model/policy/__init__.py", "src/gefi_model/policy/checks.py",
+  "cases/ts", "pilots/repair-01",
+  "tests",
+]
+
+[sessions.repository]
+number = 2
+issues = [3, 9, 11, 15, 23]
+paths = [
+  "contracts/gefi-lock.json", "docs/upstream.md",
+  "src/gefi_model/adapters/repo", "src/gefi_model/adapters/ci", "src/gefi_model/retrieval",
+  "src/gefi_model/planner", "src/gefi_model/diagnosis", "src/gefi_model/plugins/repository.py", "tests/repo",
+]
+
+[sessions.knowledge]
+number = 3
+issues = [4, 8, 21]
+paths = [
+  "docs/data-policy.md", "docs/lesson-review.md", "schemas/claim.v1.json",
+  "src/gefi_model/adapters/drive", "src/gefi_model/knowledge", "src/gefi_model/experience",
+  "src/gefi_model/plugins/knowledge.py", "tests/drive",
+]
+
+[sessions.isolation]
+number = 4
+issues = [5, 13, 19]
+paths = [
+  "docs/threat-model.md", "policy", "src/gefi_model/policy", "src/gefi_model/runner",
+  "src/gefi_model/profiles/protocols", "src/gefi_model/plugins/isolation.py", "cases/federation", "tests/isolation",
+]
+
+[sessions.evaluation]
+number = 5
+issues = [6, 17, 18]
+paths = [
+  "eval", "src/gefi_model/evaluation", "src/gefi_model/profiles/corporate", "src/gefi_model/profiles/quant",
+  "src/gefi_model/plugins/evaluation.py", "cases/cash", "cases/quant", "tests/evaluation",
+]
+
+[sessions.inference]
+number = 6
+issues = [7, 10, 22]
+paths = [
+  "profiles", "src/gefi_model/adapters/inference", "src/gefi_model/routing", "src/gefi_model/plugins/inference.py",
+  "eval/routes", "tests/inference",
+]
+
+# Later milestones. Claim them by editing this file in a pull request before starting work.
+[unassigned]
+issues = [20, 24, 25, 26]
+paths = [
+  "docs/runbook.md", "docs/model-card.md", "experiments", "src/gefi_model/ops", "src/gefi_model/profiles/operations",
+  "cases/jobs",
+]

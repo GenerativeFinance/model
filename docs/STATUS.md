@@ -1,0 +1,12 @@
+# Status
+
+Session 1 (workspace) keeps this file so that work can restart from it. Other sessions report in their own pull requests.
+
+Product pin: `GenerativeFinance/gefi@a81d26931d59006789e1157a0260df00c39da205`
+
+| Issue | State | Open items |
+|---|---|---|
+| #2 Bootstrap | In review | Independent review and merge |
+| #12 Controller | Not started | |
+| #16 TypeScript specialist | Not started | |
+| #14 First repair | Not started | Failing and fixing revisions identified and reproduced locally |
