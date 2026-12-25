@@ -625,7 +625,12 @@ export class Ledger {
       row = find();
     }
     if (!row) {
-      if (repairs) throw new Denied("recovery_incomplete");
+      if (!repairs) return;
+      // A finished release may turn out to be bad, for example when a health check fails afterwards. Only the newest
+      // one can be named, and only by a change of one of its resources. This allows nothing beyond the new approval.
+      const last = this.#db.prepare("SELECT release, digest, state FROM releases WHERE project = ? AND environment = ? ORDER BY rowid DESC LIMIT 1").get(project, environment);
+      const touched = last?.state === "done" && last.digest === repairs.digest && this.#members("release", String(last.release)).some((m) => repairs.keys.includes(m.resource_key));
+      if (!touched) throw new Denied("recovery_incomplete");
       return;
     }
     if (row.state !== "held" || !repairs) throw new Denied("environment_busy");
