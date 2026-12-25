@@ -65,14 +65,12 @@ export interface Options {
   readonly who?: 'agent' | 'auditor';
   readonly enabled?: readonly string[];
   readonly profile?: (profile: Shared) => void;
-  /** Contract of the plans for settings. Version 1 works in dev only. */
-  readonly settings?: 1 | 2;
   /** Session E's registered health checks. */
   readonly checks?: ReadonlyMap<string, object>;
 }
 export type Stack = Awaited<ReturnType<typeof realStack>>;
 
-export async function realStack({ scenario = SCENARIOS['healthy']!, faults, environment = 'dev', who = 'agent', enabled = CHANGE_OPERATIONS, profile: edit, settings = 2, checks }: Options = {}) {
+export async function realStack({ scenario = SCENARIOS['healthy']!, faults, environment = 'dev', who = 'agent', enabled = CHANGE_OPERATIONS, profile: edit, checks }: Options = {}) {
   const provider = new SimulatedProvider({ ...scenario, ...(faults ? { faults } : {}) });
   const { collections } = provider.world;
   const rows = (name: string): Resource[] => collections.get(name)!;
@@ -156,6 +154,7 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
     named: (kind, name) => seen(world.cloud.named(kind, name)),
     versions: (ref) => {
       const worker = aliasOf(ref)!;
+      if (PLACES[worker]?.[1] !== 'worker') return []; // Only a Worker has uploads.
       const like = world.cloud.versions(inRehearsal(ref))[0]!;
       const part = world.manifest.components.find((item) => item.worker === worker)!;
       const databases = like.databases.map((item) => ({ ...item, ref: refs['d1-a'] }));
@@ -165,19 +164,41 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
   const journals = { ...world.journals, [refs['d1-a']]: world.journals['ref-db']! };
 
   // The host: signed approvals that the ledger accepted, and Session D's book over them.
-  const recorded = new Map<string, Recorded & { readonly digest: string }>();
+  type Signed = Recorded & { readonly digest: string; readonly planDigest: string };
+  /** The newest approval of each plan, and every approval by its name. */
+  const recorded = new Map<string, Signed>();
+  const approvals = new Map<string, Signed>();
+  // A release that is over is ended in the ledger as well, once the call that noticed it is back.
+  const over = new Set<string>();
+  let busy = 0;
+  const end = (): void => {
+    for (const planDigest of over) {
+      try {
+        ledger.stopRelease(caller as never, planDigest);
+      } catch {
+        // The ledger never heard of this release.
+      }
+    }
+    over.clear();
+  };
   const host: Host = {
     store: new MemoryStore(), clock: () => iso(seconds()), inventory, policy: world.policy, budget: world.budget,
     approvals: {
-      find: (planDigest) => { const found = recorded.get(planDigest); if (!found) return null; const { digest: _, ...rest } = found; return rest; },
-      revoked: (approvalId) => { const found = [...recorded.values()].find((item) => item.approvalId === approvalId); return found === undefined || ledger.withdrawn('approval', found.digest); },
+      find: (planDigest, approvalId) => {
+        const found = approvalId === undefined ? recorded.get(planDigest) : approvals.get(approvalId);
+        if (found?.planDigest !== planDigest) return null;
+        const { digest: _, planDigest: __, ...rest } = found;
+        return rest;
+      },
+      revoked: (approvalId) => { const found = approvals.get(approvalId); return found === undefined || ledger.withdrawn('approval', found.digest); },
       epoch: () => ledger.status().epoch,
       halted: () => (ledger.status().halted ? 'emergency_halt' : null),
     },
-    site: { profileDigest: digest(profile), target: null, contract: 2, resourceKey: (ref) => {
+    site: { profileDigest: digest(profile), target: null, resourceKey: (ref) => {
       const found = profile.resources.find((r) => refs[r.alias as Alias] === ref);
       return found === undefined ? digest(['not in the profile', ref]) : resourceKey(profile, found);
     } },
+    ended: (planDigest) => { over.add(planDigest); if (busy === 0) end(); },
     preflights: (good) => ({
       release: releasePreflight({ verified: world.manifest, journals, knownGood: new Set(good.keys()) }),
       migration: migrationPreflight(journals), storage: storagePreflight, removal: removalPreflight, edge: edgePreflight,
@@ -197,7 +218,6 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
   const caller = { principal: { kind: 'agent', id: `demo-gefi-${who}` }, task: 'task-one', session: 'session-one' } as const;
   let authority!: ConnectorAuthority;
   let book!: ReleaseBook;
-  let settingsBook!: ReleaseBook;
   let ports!: Composed;
   let context: HostContext | null = null;
   let offered: ReadonlySet<ToolName> = new Set();
@@ -210,7 +230,6 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
   const start = (): void => {
     authority = new ConnectorAuthority({ ledger, references, credentials, clock: seconds, operations: OPERATIONS, approvalSubjectDigest });
     book = new ReleaseBook(host);
-    settingsBook = new ReleaseBook({ ...host, site: { ...host.site, contract: settings } });
     ports = composePorts({ authority, book, transport: new SimulatedTransport(provider), reads });
     connect();
   };
@@ -234,9 +253,18 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
   await ask('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
   await server.receive({ jsonrpc: '2.0', method: 'notifications/initialized' });
   let n = 0;
-  const call = async (name: string, input: object): Promise<any> => (await ask('tools/call', {
+  const during = async <T>(work: () => Promise<T>): Promise<T> => {
+    busy += 1;
+    try {
+      return await work();
+    } finally {
+      busy -= 1;
+      if (busy === 0) end();
+    }
+  };
+  const call = async (name: string, input: object): Promise<any> => (await during(() => ask('tools/call', {
     name, arguments: { requestId: `00000000-0000-4000-8000-${String((n += 1)).padStart(12, '0')}`, profile: 'demo-gefi', env: environment, version: 1, deadlineMs: 5000, ...input },
-  })).structuredContent;
+  }))).structuredContent;
 
   // Plans, as the host's own planner would make them.
   const base = { region: null, dependsOn: [], estimate: { microusd: 1000, source: 'synthetic-rates' }, restore: null, retention: null } as const;
@@ -254,8 +282,7 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
   }) as const;
   const extras = { built: world.built, identity: world.release };
   const publish = (changes: readonly ChangeRequest[], { recovers = null, dataPlan = null, seconds: lives = 7200 }: { recovers?: string | null; dataPlan?: string | null; seconds?: number } = {}): Part[] => {
-    const which = changes.every((item) => item.action === 'deploy' || item.action === 'rollback') ? book : settingsBook;
-    return [...which.publish(compilePlan({ ...request(changes, dataPlan), createdAt: iso(seconds()), expiresAt: iso(seconds() + lives) }, inventory), { ...extras, recovers })];
+    return [...book.publish(compilePlan({ ...request(changes, dataPlan), createdAt: iso(seconds()), expiresAt: iso(seconds() + lives) }, inventory), { ...extras, recovers })];
   };
 
   const approve = (part: Part, lives = 900, signer: 'reviewer' | 'stranger' = 'reviewer'): string => {
@@ -267,7 +294,9 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
       profile_digest: plan['profile_digest'], operation: plan['operation'], resource_key: plan['resource_key'], expected_state_digest: plan['base_state_digest'], plan_digest: part.planDigest, artifact_digest: plan['artifact_digest'],
       max_cost_microusd: 1000, policy_epoch: terms.epoch, issued_at: terms.issuedAt, expires_at: terms.expiresAt,
     }));
-    recorded.set(part.planDigest, { ...terms, approvalId: name, reviewer: 'reviewer-one', maxCostMicrousd: 1000, digest: signed });
+    const entry: Signed = { ...terms, approvalId: name, reviewer: 'reviewer-one', maxCostMicrousd: 1000, digest: signed, planDigest: part.planDigest };
+    recorded.set(part.planDigest, entry);
+    approvals.set(name, entry);
     return name;
   };
   const refOf = (part: Part): string => recorded.get(part.planDigest)?.approvalId ?? 'approval-none';
@@ -275,7 +304,7 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
 
   return {
     provider, ledger, vault, tokens, profile, refs, foreign, world, host, sent, log, server, mcpHost, inventory, reviewed, scanned, clock, seconds, serves, versionsOf, own, ask, call, wanted, releaseOf, setting, rollbackOf, request, extras, publish, approve, release,
-    get authority() { return authority; }, get book() { return book; }, get settingsBook() { return settingsBook; }, get ports() { return ports; }, get offered() { return offered; },
+    get authority() { return authority; }, get book() { return book; }, get ports() { return ports; }, get offered() { return offered; },
     invoke: connector.invoke,
     context: (): HostContext => context!,
     revoke: (): void => { context = null; server.grantChanged(); },

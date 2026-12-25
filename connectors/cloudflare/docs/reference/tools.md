@@ -749,6 +749,7 @@ Answer: `partial`, 0 provider requests, 1 audit record, gaps: `compared_with_sna
     "drift",
     "cost",
     "expiry",
+    "newest_upload",
     "release",
     "migration",
     "storage",

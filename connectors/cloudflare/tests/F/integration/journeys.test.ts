@@ -76,7 +76,8 @@ test('nothing is sent before every part is approved and the release is reserved 
   assert.deepEqual([checked.data?.valid, checked.data?.blockers], [true, []], JSON.stringify(checked));
   assert.equal(why(await s.deploy(a)), 'denied/approval_required');
   s.approve(a);
-  assert.equal(why(await s.deploy(a, 2)), 'denied/approval_required');
+  // The policy refuses first now: a release needs a reservation, and that needs every approval.
+  assert.equal(why(await s.deploy(a, 2)), 'denied/policy_denied');
   s.approve(b);
   refused(await s.deploy(a, 3));
   assert.equal(s.denied(), 'release_not_reserved');
@@ -134,6 +135,7 @@ test('one setting of each family is changed once, and a repeated call sends noth
   const s = await stack(t);
   for (const [index, [alias, desired, wanted]] of SETTINGS.entries()) {
     const [part] = s.publish(s.setting(alias, desired)) as [Part];
+    assert.equal((await s.call('cf_validate', { planDigest: part.planDigest })).data?.valid, true, alias);
     s.approve(part);
     const done = await s.apply(part);
     assert.equal(why(done), wanted, `${alias} ${s.denied()}`);
@@ -144,17 +146,13 @@ test('one setting of each family is changed once, and a repeated call sends noth
   clean(s);
 });
 
-test('a setting outside dev runs under contract 2, and a plan of contract 1 is refused there', async (t) => {
-  for (const [environment, settings, wanted, sent] of [['staging', 2, 'ok', 1], ['staging', 1, null, 0], ['dev', 1, 'ok', 1]] as const) {
-    const s = await stack(t, { environment, settings });
-    const [part] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 86_400, deliveryDelaySeconds: 5 })) as [Part];
-    s.approve(part);
-    const done = await s.apply(part);
-    if (wanted === null) refused(done);
-    else assert.equal(why(done), wanted, `${environment} ${settings} ${s.denied()}`);
-    assert.equal(s.effects().length, sent, `${environment} ${settings}`);
-    clean(s);
-  }
+test('a setting outside dev runs as well', async (t) => {
+  const s = await stack(t, { environment: 'staging' });
+  const [part] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 86_400, deliveryDelaySeconds: 5 })) as [Part];
+  s.approve(part);
+  assert.equal(why(await s.apply(part)), 'ok', s.denied() ?? '');
+  assert.equal(s.effects().length, 1);
+  clean(s);
 });
 
 test('somebody else was faster: another deployment, a newer upload, or another setting', async (t) => {
@@ -204,7 +202,15 @@ test('an upload without an answer is never sent again, and nothing more of the r
   const job = (await s.job(a)).data;
   assert.deepEqual([job.steps[0].state, job.unresolved], ['unknown', ['change_0_upload']]);
   // An upload does not change what is served. So a look at the unchanged traffic must not pass for its result.
-  assert.deepEqual([s.steps(a)[0], s.ledger.releaseStatus(a.planDigest).state, s.ledger.unresolved().length], ['unknown', 'open', 1]);
+  assert.deepEqual([s.steps(a)[0], s.ledger.releaseStatus(a.planDigest).state, s.ledger.unresolved().length], ['unknown', 'stopped', 1]);
+  // Nobody knows whether that upload exists. So the next release is neither reserved, nor sent, nor called valid.
+  const [next, second] = s.publish(s.releaseOf([100])) as [Part, Part];
+  s.approve(next);
+  s.approve(second);
+  await assert.rejects(s.reserve([next, second]), (error: any) => error.code === 'environment_busy');
+  refused(await s.deploy(next));
+  assert.deepEqual((await s.call('cf_validate', { planDigest: next.planDigest })).data.blockers, ['newest_upload_from_elsewhere']);
+  assert.deepEqual(s.effects(), [UPLOAD]);
   clean(s);
 });
 
@@ -283,11 +289,10 @@ test('environment locking: a held release keeps every other one out until a roll
   s.approve(next);
   s.approve(second);
   await s.reserve([next, second]);
-  // Known limit: the newest upload is the one that was rolled back, and Session D deploys only while the newest upload
-  // is the one in use. So this Worker cannot be released again here, although the plan is called valid. This fails once it is fixed.
+  // The newest upload was given up by the rollback. Its bindings came from the version in use, so the next one may follow.
   assert.equal((await s.call('cf_validate', { planDigest: next.planDigest })).data.valid, true);
-  assert.equal(why(await s.deploy(next)), 'stale/source_changed');
-  assert.deepEqual(s.effects(), [UPLOAD, MOVE, MOVE]);
+  assert.equal(why(await s.deploy(next)), 'partial', s.denied() ?? '');
+  assert.deepEqual(s.effects(), [UPLOAD, MOVE, MOVE, UPLOAD, MOVE]);
   clean(s);
 });
 

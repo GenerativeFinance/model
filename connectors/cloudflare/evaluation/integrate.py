@@ -190,7 +190,8 @@ def main() -> int:
                     report["problems"].append(f"{name}: needs a full commit that somebody read")
                     continue
                 # Commits that another pin holds as well are counted there. A branch may contain its predecessors.
-                others = [f"^{other}" for other in pinned if other != sha]
+                # `foreign` names merged commits of a session without a pin, such as an older state of Session F.
+                others = [f"^{other}" for other in (*pinned, *pin.get("foreign", [])) if other != sha]
                 log = git("log", "--no-merges", "--format=", "--name-only", f"{base}..{sha}", *others, cwd=root)
                 files = sorted(set(log.split()))
                 outside = [f for f in files if not any(f.startswith(BASE + p) for p in OWNED[name])]
