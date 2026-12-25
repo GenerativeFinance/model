@@ -1,0 +1,261 @@
+// The whole connector in one process: Session A's `invoke`, Session B's policy and ledger, this session's tools and
+// Session F's simulated provider. With `steps`, a labelled stand-in takes the place of the policy. integration: mock
+import { randomBytes } from "node:crypto";
+import { approvalSubjectDigest, createConnector, createHostContext, OPERATIONS } from "../../index.ts";
+import type { HostContext, Ports, ProviderRequest, Result, ToolName, TransportPort } from "../../index.ts";
+import { Credentials } from "../../identity/credentials.ts";
+import { References, resourceKey } from "../../identity/profile.ts";
+import { SyntheticVault } from "../../identity/vault.ts";
+import { digest } from "../../plans/core.ts";
+import type { JsonObject } from "../../plans/core.ts";
+import type { ChangePlan, ChangeRequest, Inventory, Observed } from "../../plans/plan.ts";
+import { compilePlan, stateDigest } from "../../plans/plan.ts";
+import { ConnectorAuthority } from "../../policy/connector.ts";
+import { Keyring } from "../../policy/keyring.ts";
+import { Ledger } from "../../policy/ledger.ts";
+import { ceiling } from "../../policy/operations.ts";
+import { World } from "../../release/certification/world.ts";
+import { ReleaseBook, versionRef } from "../../release/connector.ts";
+import type { Host, Part, Recorded } from "../../release/connector.ts";
+import { MemoryStore } from "../../release/journal.ts";
+import type { Store } from "../../release/journal.ts";
+import { migrationPreflight } from "../../changes/state/migrations.ts";
+import { removalPreflight, storagePreflight } from "../../changes/state/resources.ts";
+import { edgePreflight } from "../../changes/protected/edge.ts";
+import { releasePreflight } from "../../release/preflight.ts";
+import { SimulatedProvider } from "../../simulator/provider.ts";
+import type { Scenario } from "../../simulator/provider.ts";
+import { SimulatedTransport, sessionClock } from "../../simulator/transport.ts";
+import { ACCOUNT, fakeId, fakeUuid, ZONE } from "../../simulator/world.ts";
+import { demoPorts } from "../../testing.ts";
+import { KEYS, profileOf, sign } from "../B/world.ts";
+import { copy } from "./helpers.ts";
+import { oneToken, StepPolicy } from "./steps.ts";
+
+export const iso = (seconds: number): string => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
+export const why = (result: Result): string => (result.status === "error" ? `${result.error.code}/${result.error.reason}` : result.status);
+const id = (name: string): string => fakeId(`a:${name}`);
+
+/** Each resource under its alias: where the rehearsal world, Session B and the simulator keep it. */
+const PLACES = {
+  "worker-a": { local: "ref-a", kind: "worker", id: "worker-a", in: "script_settings", zoned: false },
+  "worker-b": { local: "ref-b", kind: "worker", id: "worker-b", in: "script_settings", zoned: false },
+  "queue-a": { local: "ref-queue", kind: "queue", id: id("queue"), in: "queues", zoned: false },
+  "kv-a": { local: "ref-kv", kind: "kv", id: id("kv"), in: "kv", zoned: false },
+  "dns-www": { local: "ref-dns", kind: "dns_record", id: id("dns-www"), in: "dns", zoned: true },
+  "route-a": { local: "ref-route", kind: "worker_route", id: id("route"), in: "routes", zoned: true },
+} as const;
+export type Alias = keyof typeof PLACES;
+const ALIASES = Object.keys(PLACES) as Alias[];
+const ENABLED = ["workers.versions.create", "workers.deployments.create", "workers.settings.edit", "queues.edit", "kv.namespaces.update", "dns.records.edit", "workers.routes.update"];
+
+export interface Options {
+  readonly faults?: Scenario["faults"];
+  readonly steps?: boolean;
+  readonly store?: Store;
+}
+export type Stack = ReturnType<typeof stack>;
+
+export function stack({ faults = [], steps = false, store = new MemoryStore() }: Options = {}) {
+  const provider = new SimulatedProvider({ name: "release", seed: 1, faults });
+  const { collections } = provider.world;
+  const own = (collection: string, name: string) => collections.get(collection)!.find((r) => r.account === ACCOUNT.a && r.id === name)!;
+  // The shared world has one Worker and leaves out some settings. This adds what the tools read.
+  const settings = own("script_settings", "worker-a");
+  settings.body = { ...settings.body, observability: { enabled: true } };
+  const queue = own("queues", id("queue"));
+  queue.body = { settings: { message_retention_period: 345_600, delivery_delay: 0 }, ...queue.body };
+  for (const name of ["scripts", "script_settings"]) collections.get(name)!.push({ ...copy(own(name, "worker-a")), id: "worker-b" });
+  for (const name of ["versions", "deployments"]) {
+    collections.get(name)!.push(...collections.get(name)!.filter((r) => r.account === ACCOUNT.a).map((r) => JSON.parse(
+      JSON.stringify({ ...r, parent: "worker-b" }).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, (text) => fakeUuid(`b of ${text}`)))));
+  }
+  const started = sessionClock();
+  let ahead = 0;
+  const clock = { ...started, now: () => started.now() + ahead * 1000 };
+  const seconds = (): number => Math.floor(clock.now() / 1000);
+
+  // Session B: the ledger, one signed profile, and a vault with one token for each role.
+  const ledger = new Ledger(":memory:", new Keyring(KEYS), seconds);
+  ledger.releaseHalt(sign("operator", { contract: "gefi.cloudflare.halt-release.v1", halt_seq: ledger.status().halt_seq }));
+  const profile = profileOf("demo-gefi", "dev", (p: any) => {
+    p.account.id = ACCOUNT.a;
+    p.zones[0].id = ZONE.a;
+    p.resources = ALIASES.map((alias) => ({ alias, label: alias, kind: PLACES[alias].kind, id: PLACES[alias].id, zone: PLACES[alias].zoned ? "zone-a" : null, access: "modify" }));
+  });
+  ledger.activateProfile(sign("issuer", profile));
+  const vault = new SyntheticVault();
+  for (const { role, handle } of profile.vault) {
+    const permissions = [...ceiling(role, "dev")] as string[];
+    const known = new Set(vault.canaries());
+    vault.put({ handle, type: "account_token", project: profile.project, environment: "dev", role, account: ACCOUNT.a, zones: [ZONE.a], permissions, not_before: seconds() - 60, expires_at: seconds() + 86_400 } as never);
+    provider.world.tokens.set(vault.canaries().find((value: string) => !known.has(value))!, { permissions: new Set(permissions), accounts: new Set([ACCOUNT.a]), zones: new Set([ZONE.a]), expiresAt: null, kind: "account", status: "active" } as never);
+  }
+  const references = new References(randomBytes(32));
+  const credentials = new Credentials(vault, { verify: async () => ({ status: "active", expires_at: null }) } as never, { lowestUsable: (handle: string) => ledger.lowestUsable(handle) }, seconds);
+  const authority = new ConnectorAuthority({ ledger, references, credentials, clock: seconds, operations: OPERATIONS, approvalSubjectDigest });
+  const refs = Object.fromEntries(references.all(profile).flatMap((r) => (r.type === "resource" ? [[r.resource.alias, r.ref]] : []))) as Record<Alias, string>;
+
+  // The inventory: the rehearsal world with this stack's references and the state that the simulator has now.
+  const world = new World();
+  const place = { accountId: ACCOUNT.a };
+  const versionsOf = (worker: string) => collections.get("versions")!.filter((r) => r.account === ACCOUNT.a && r.parent === worker);
+  const first = new Set(collections.get("versions")!.map((r) => r.id));
+  const serves = (worker: string): readonly { version_id: string; percentage: number }[] =>
+    collections.get("deployments")!.filter((r) => r.account === ACCOUNT.a && r.parent === worker).at(-1)!.body["versions"] as never;
+  const stateOf = (alias: Alias, before: JsonObject): JsonObject => {
+    const spot = PLACES[alias];
+    const body = own(spot.in, spot.id).body as any;
+    switch (spot.kind) {
+      case "worker": return {
+        ...before, observability: body.observability.enabled, logpush: body.logpush,
+        active: serves(alias).map((v) => ({ version: versionRef({ ...place, nativeId: alias }, v.version_id), percent: v.percentage })),
+      };
+      case "queue": return { name: body.queue_name, retentionSeconds: body.settings.message_retention_period, deliveryDelaySeconds: body.settings.delivery_delay };
+      case "kv": return { name: body.title };
+      case "dns_record": return { type: body.type, name: body.name, content: body.content, ttl: body.ttl, proxied: body.proxied };
+      case "worker_route": return { pattern: body.pattern, worker: body.script };
+    }
+  };
+  let frozen: Map<string, Observed> | null = null;
+  const theirs = (seen: Observed | null): Observed | null => {
+    const alias = ALIASES.find((item) => seen !== null && PLACES[item].local === seen.ref);
+    if (alias === undefined || seen === null) return seen;
+    return frozen?.get(refs[alias]) ?? { ...seen, ref: refs[alias], dependents: [], state: stateOf(alias, seen.state as JsonObject) };
+  };
+  const local = (ref: string): string => { const found = ALIASES.find((item) => refs[item] === ref); return found === undefined ? ref : PLACES[found].local; };
+  const inventory: Inventory = {
+    observe: (ref) => theirs(world.cloud.observe(local(ref))),
+    named: (kind, name) => theirs(world.cloud.named(kind, name)),
+    versions: (ref) => {
+      const worker = ALIASES.find((item) => refs[item] === ref)!;
+      const like = world.cloud.versions(local(ref))[0]!;
+      const part = world.manifest.components.find((item) => item.worker === worker)!;
+      const fresh = { bundleDigest: part.bundle_sha256, configDigest: part.config_sha256 };
+      return versionsOf(worker).toReversed().map((r) => ({ ...like, ...(first.has(r.id) ? {} : fresh), version: versionRef({ ...place, nativeId: worker }, r.id) }));
+    },
+  };
+  world.now = iso(seconds());
+
+  // The host: it records signed approvals, so it knows which plans have one.
+  const recorded = new Map<string, Recorded & { readonly id: string }>();
+  let uploaded = "";
+  const policy = new StepPolicy(clock.now, (version) => (version === "$step:0" ? uploaded
+    : collections.get("versions")!.find((r) => r.account === ACCOUNT.a && versionRef({ ...place, nativeId: r.parent! }, r.id) === version)?.id ?? "unknown"));
+  const host: Host = {
+    store, clock: () => iso(seconds()), inventory, policy: world.policy, budget: world.budget,
+    approvals: {
+      find: (planDigest) => {
+        const found = recorded.get(planDigest);
+        if (found === undefined) return null;
+        const { id: _, ...rest } = found;
+        return rest;
+      },
+      revoked: (approvalId) => {
+        const found = [...recorded.values()].find((item) => item.approvalId === approvalId);
+        return found === undefined || (steps ? policy.terms.get(approvalId)!.withdrawn : ledger.withdrawn("approval", found.id));
+      },
+      epoch: () => ledger.status().epoch,
+      halted: () => (ledger.status().halted || policy.halted ? "emergency_halt" : null),
+    },
+    site: { profileDigest: digest(profile), target: null, contract: steps ? 2 : 1, resourceKey: (ref) => {
+      const found = profile.resources.find((r) => refs[r.alias as Alias] === ref);
+      return found === undefined ? digest(["not in the profile", ref]) : resourceKey(profile, found);
+    } },
+    preflights: (good) => ({
+      release: releasePreflight({ verified: world.manifest, journals: world.journals, knownGood: new Set(good.keys()) }),
+      migration: migrationPreflight(world.journals), storage: storagePreflight, removal: removalPreflight, edge: edgePreflight,
+    }),
+  };
+  let book = new ReleaseBook(host);
+
+  const base = { region: null, dependsOn: [], estimate: { microusd: 1000, source: "synthetic-rates" }, restore: null, retention: null } as const;
+  const wanted = (changes: readonly Partial<ChangeRequest>[]): ChangeRequest[] => changes.map((item) => ({ ...base, desired: null, ...item, baseDigest: item.baseDigest ?? stateDigest(inventory.observe(item.ref!)!) }) as ChangeRequest);
+  const releaseOf = (traffic: readonly number[] = [100], edit: (changes: any[]) => void = () => undefined): ChangeRequest[] => {
+    const changes: any[] = copy(world.releaseOf(traffic)).map((item: any) => ({ ...item, ref: refs[item.desired.worker as Alias], dependsOn: item.dependsOn === undefined ? [] : [refs["worker-a"]] }));
+    edit(changes);
+    return wanted(changes);
+  };
+  const request = (changes: readonly ChangeRequest[], dataRecoveryPlan: string | null = null) => ({
+    project: "demo-gefi", environment: "dev", account: "acct-a", actor: "planner", manager: "connector:demo", source: { kind: "manual", digest: null },
+    artifactDigest: changes.some((item) => item.action === "deploy") ? world.manifest.manifest_digest : null, costCeilingMicrousd: 500_000, dataRecoveryPlan, changes,
+  }) as const;
+  const compile = (changes: readonly ChangeRequest[], dataPlan: string | null = null): ChangePlan => compilePlan({ ...request(changes, dataPlan), createdAt: iso(seconds()), expiresAt: iso(seconds() + 7200) }, inventory);
+  const extras = { built: world.built, identity: world.release };
+  const publish = (changes: readonly ChangeRequest[] = releaseOf(), recovers: string | null = null, dataPlan: string | null = null): readonly Part[] => book.publish(compile(changes, dataPlan), { ...extras, recovers });
+  const setting = (alias: Alias, desired: JsonObject, action = alias.startsWith("worker") ? "configure" : "update"): ChangeRequest[] =>
+    wanted([{ ref: refs[alias], kind: { worker: "worker", queue: "queue", kv: "kv_namespace", dns_record: "dns_record", worker_route: "worker_route" }[PLACES[alias].kind], action, desired }]);
+
+  const uploads: ProviderRequest[] = [];
+  const through = new SimulatedTransport(provider);
+  const transport: TransportPort = { integration: "mock", send: async (sent, signal) => {
+    if (sent.operationId !== "workers.versions.create") return through.send(sent, signal);
+    uploads.push(sent);
+    // Cloudflare documents `bindings_inherit`. Session F's simulator does not know it yet and would refuse the request.
+    const url = new URL(sent.url);
+    url.searchParams.delete("bindings_inherit");
+    try {
+      return await through.send({ ...sent, url: url.href }, signal);
+    } finally {
+      uploaded = collections.get("versions")!.at(-1)!.id;
+    }
+  } };
+  const input = authority.contextFor({ kind: "agent", id: "demo-gefi-agent" } as never, "task-one", "session-one", "demo-gefi", "dev");
+  const context: HostContext = createHostContext(steps ? { ...input, capabilities: [...input.capabilities, "P"], policyRevision: "stand-in" } : input);
+  const token = provider.issueToken("steps", { permissions: [...new Set([...OPERATIONS.values()].flatMap((o) => (o.permission === null ? [] : [o.permission])))], accounts: [ACCOUNT.a], zones: [ZONE.a] });
+  const memory = demoPorts(transport, { policy, credentials: oneToken(token) });
+  const ports = (): Ports => {
+    // Session A does not yet tell the plan port which tool asks. The stand-in path passes it on, as proposed.
+    const plans = steps ? { get: (at: HostContext, planDigest: string) => book.plans.get(at, planDigest, asking) } : book.plans;
+    return steps ? { ...memory, handlers: book.handlers, plans } : { ...authority.ports, transport, handlers: book.handlers, plans };
+  };
+  let asking: ToolName | undefined;
+
+  const connector = createConnector({ clock, enabledOperations: ENABLED });
+  let number = 0;
+  const approve = (part: Part, seconds_ = 900): string => {
+    const name = `approval-${++number}`;
+    const plan = book.document(part.planDigest)!;
+    const nonce = digest(name).slice(0, 32);
+    const terms = { approvalId: name, reviewer: "reviewer-one", nonce, epoch: ledger.status().epoch, maxCostMicrousd: 1000, issuedAt: iso(seconds()), expiresAt: iso(seconds() + seconds_) };
+    let signed = name;
+    if (steps) policy.terms.set(name, { planDigest: part.planDigest, reviewer: terms.reviewer, nonce, expires: (seconds() + seconds_) * 1000, position: 0, withdrawn: false });
+    else {
+      signed = ledger.recordApproval(sign("reviewer", {
+        contract: "gefi.cloudflare.approval.v1", approval_id: name, nonce, principal: { kind: "agent", id: "demo-gefi-agent" }, task: "task-one", project: "demo-gefi", environment: "dev",
+        profile_digest: plan["profile_digest"], operation: plan["operation"], resource_key: plan["resource_key"], expected_state_digest: plan["base_state_digest"], plan_digest: part.planDigest, artifact_digest: plan["artifact_digest"],
+        max_cost_microusd: 1000, policy_epoch: ledger.status().epoch, issued_at: terms.issuedAt, expires_at: terms.expiresAt,
+      } as never));
+    }
+    recorded.set(part.planDigest, { ...terms, id: signed });
+    return name;
+  };
+  const withdraw = (part: Part): void => {
+    const found = recorded.get(part.planDigest)!;
+    if (steps) policy.terms.get(found.approvalId)!.withdrawn = true;
+    else ledger.withdraw(sign("operator", { contract: "gefi.cloudflare.withdrawal.v1", node: "approval", identity: found.id }));
+  };
+  const call = async (tool: ToolName, more: object): Promise<Result> => {
+    asking = tool;
+    return connector.invoke(context, { tool, input: { requestId: `00000000-0000-4000-8000-${String(++number).padStart(12, "0")}`, profile: "demo-gefi", env: "dev", version: 1, deadlineMs: 5000, ...more } }, ports());
+  };
+  const once = (part: Part, attempt: number) => ({ planDigest: part.planDigest, idempotencyKey: `key-${attempt}-${part.planDigest.slice(0, 32)}` });
+  const deploy = (part: Part, approvalRef: string, attempt = 1, more: object = {}): Promise<Result> => call("cf_deploy", { ...once(part, attempt), bundleDigest: part.bundleDigest, approvalRef, ...more });
+  const apply = (part: Part, approvalRef: string, attempt = 1, more: object = {}): Promise<Result> => call("cf_apply", { ...once(part, attempt), approvalRef, ...more });
+  const rollback = (part: Part, versionRef_: string, approvalRef: string, attempt = 1, more: object = {}): Promise<Result> => call("cf_rollback", { ...once(part, attempt), versionRef: versionRef_, approvalRef, ...more });
+  const job = (jobRef: string, action: "status" | "stop" = "status"): Promise<Result> => call("cf_job", { jobRef, action });
+
+  return {
+    provider, collections, ledger, policy, world, inventory, refs, host, context, uploads, serves, own, stateOf, releaseOf, wanted, request, compile, extras, publish, setting,
+    approve, withdraw, call, deploy, apply, rollback, job, recorded, place, profile,
+    get book() { return book; },
+    /** A new process: everything in memory is gone, the stored receipts and plans are not. */
+    restart: (): void => { book = new ReleaseBook(host); },
+    pass: (more: number): void => { ahead += more; world.now = iso(seconds()); },
+    /** From now on the inventory shows the world as it is at this moment. */
+    freeze: (): void => { frozen = null; frozen = new Map(ALIASES.map((alias) => [refs[alias], inventory.observe(refs[alias])!])); },
+    effects: (): string[] => provider.effects.map((item) => item.operation),
+    old: (worker: "worker-a" | "worker-b"): string => versionRef({ ...place, nativeId: worker }, serves(worker)[0]!.version_id),
+    healthy: (part: Part): Promise<string> => book.confirm(part.planDigest, { ok: true, release: world.release }),
+  };
+}
