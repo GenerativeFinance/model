@@ -1,0 +1,366 @@
+"""The local event ledger: one hash-chained line per fact, and the open runs it implies.
+
+A run is started, may leave checkpoints, and ends once. Caps are checked in the transaction that starts the run, so two
+starters cannot both take the last of a budget. A closed run accepts nothing more, which fences off a worker that was
+declared lost and then comes back.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass, field
+from typing import Any
+
+from pydantic import ValidationError
+
+from gefi_model.canonical import canonical_bytes
+from gefi_model.contracts.common import Integration, parse_timestamp
+from gefi_model.ops.common import CHAIN, ChainStore, Refused, stamp
+from gefi_model.ops.contracts import (
+    AttemptFinished,
+    AttemptStarted,
+    Body,
+    Checkpoint,
+    Correlation,
+    Halted,
+    OpsEvent,
+    OpsLimits,
+    Outcome,
+    Restored,
+    RetentionApplied,
+    Reviewed,
+    TaskClosed,
+    Usage,
+)
+from gefi_model.policy.common import MODEL_REPO, PRODUCT_REPO, has_secret
+
+SCOPE = (MODEL_REPO, PRODUCT_REPO)
+DAY = 86_400
+_TABLES = """
+CREATE TABLE runs (run_id TEXT PRIMARY KEY, repo TEXT NOT NULL, task_id TEXT NOT NULL, role TEXT NOT NULL,
+  attempt INTEGER NOT NULL, mock INTEGER NOT NULL, heartbeat INTEGER NOT NULL, ended INTEGER, outcome TEXT,
+  machine_ms INTEGER NOT NULL, hosted_microusd INTEGER, UNIQUE (task_id, role, attempt));
+CREATE UNIQUE INDEX one_open_run ON runs (task_id, role) WHERE ended IS NULL;
+CREATE TABLE tasks (task_id TEXT PRIMARY KEY, repo TEXT NOT NULL, decision TEXT);
+"""
+
+
+@dataclass
+class Run:
+    """What the events say about one run."""
+
+    correlation: Correlation
+    started: AttemptStarted
+    mock: bool
+    finished: AttemptFinished | None = None
+    checkpoint: Checkpoint | None = None
+    reviews: list[Reviewed] = field(default_factory=list)
+
+
+class EventLedger(ChainStore):
+    schema = CHAIN + _TABLES
+
+    # Writing
+
+    def _append(
+        self, conn: sqlite3.Connection, now: int, body: Body, correlation: Correlation | None, integration: Integration
+    ) -> None:
+        seq, previous = self.last(conn)
+        try:
+            event = OpsEvent(
+                seq=seq + 1,
+                previous=previous,
+                at=stamp(now),
+                correlation=correlation,
+                integration=integration,
+                body=body,
+            )
+        except ValidationError:
+            raise Refused("event_invalid") from None
+        if has_secret(event.canonical()):
+            raise Refused("secret_in_record")
+        self.add(conn, event.to_wire())
+
+    def _now(self, conn: sqlite3.Connection) -> int:
+        """Never earlier than the newest event: a clock that steps back must not revive a limit or a worker."""
+        row = conn.execute("SELECT json_extract(body, '$.at') FROM chain ORDER BY seq DESC LIMIT 1").fetchone()
+        return max(int(self.clock()), int(parse_timestamp(row[0]).timestamp()) if row else 0)
+
+    def _of(self, conn: sqlite3.Connection, run_id: str, *, still_open: bool) -> tuple[Correlation, Integration]:
+        row = conn.execute(
+            "SELECT repo, task_id, attempt, mock, ended FROM runs WHERE run_id = ?", (run_id,)
+        ).fetchone()
+        if row is None:
+            raise Refused("attempt_unknown")
+        if still_open and row[4] is not None:
+            raise Refused("attempt_closed")
+        correlation = Correlation(repo=row[0], task_id=row[1], run_id=run_id, attempt=row[2])
+        return correlation, Integration.MOCK if row[3] else Integration.INTEGRATED
+
+    def start(
+        self,
+        *,
+        repo: str,
+        task_id: str,
+        run_id: str,
+        started: AttemptStarted,
+        limits: OpsLimits,
+        integration: Integration = Integration.MOCK,
+    ) -> int:
+        """Open a run inside the limits and return its attempt number."""
+        if repo not in SCOPE:
+            raise Refused("repository_denied")
+        with self.write() as conn:
+            now = self._now(conn)
+            if stamp(now) >= limits.expires_at or stamp(now) < limits.issued_at:
+                raise Refused("limits_expired")
+            task = conn.execute("SELECT repo, decision FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+            if task and task[0] != repo:
+                raise Refused("event_invalid")
+            if task and task[1]:
+                raise Refused("task_closed")
+            conn.execute("INSERT OR IGNORE INTO tasks VALUES (?, ?, NULL)", (task_id, repo))
+            attempt, open_now = conn.execute(
+                "SELECT count(*) + 1, count(*) - count(ended) FROM runs WHERE task_id = ? AND role = ?",
+                (task_id, started.role),
+            ).fetchone()
+            if open_now:
+                raise Refused("task_not_ready")
+            if attempt > limits.max_attempts:
+                raise Refused("attempt_limit_reached")
+            self._within_caps(conn, now, started, limits)
+            if conn.execute("SELECT 1 FROM runs WHERE run_id = ?", (run_id,)).fetchone():
+                raise Refused("event_invalid")
+            conn.execute(
+                "INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)",
+                (
+                    run_id,
+                    repo,
+                    task_id,
+                    started.role,
+                    attempt,
+                    integration is Integration.MOCK,
+                    now,
+                    started.reserved_machine_ms,
+                    started.reserved_hosted_microusd,
+                ),
+            )
+            try:
+                correlation = Correlation.model_validate(
+                    {"repo": repo, "task_id": task_id, "run_id": run_id, "attempt": attempt}
+                )
+            except ValidationError:
+                raise Refused("event_invalid") from None
+            self._append(conn, now, started, correlation, integration)
+        return int(attempt)
+
+    @staticmethod
+    def _within_caps(conn: sqlite3.Connection, now: int, started: AttemptStarted, limits: OpsLimits) -> None:
+        """Open runs count with what they reserved, ended ones with what they used."""
+        machine, hosted, unknown = conn.execute(
+            "SELECT coalesce(sum(machine_ms), 0), coalesce(sum(hosted_microusd), 0),"
+            " count(*) - count(hosted_microusd) FROM runs WHERE ended IS NULL OR ended > ?",
+            (now - DAY,),
+        ).fetchone()
+        if started.reserved_hosted_microusd or started.hosted_approval is not None:
+            if started.hosted_approval is None or started.hosted_approval != limits.hosted_approval:
+                raise Refused("hosted_use_not_approved")
+            if unknown:
+                raise Refused("cost_unknown")
+            if hosted + started.reserved_hosted_microusd > limits.hosted_microusd_per_day:
+                raise Refused("cost_cap_reached")
+        if machine + started.reserved_machine_ms > limits.machine_ms_per_day:
+            raise Refused("machine_cap_reached")
+
+    def heartbeat(self, run_id: str) -> None:
+        """A worker that gets `attempt_closed` here must stop."""
+        with self.write() as conn:
+            self._of(conn, run_id, still_open=True)
+            conn.execute("UPDATE runs SET heartbeat = ? WHERE run_id = ?", (self._now(conn), run_id))
+
+    def checkpoint(self, run_id: str, stage: str, state_digest: str) -> None:
+        try:
+            body = Checkpoint(stage=stage, state_digest=state_digest)
+        except ValidationError:
+            raise Refused("event_invalid") from None
+        with self.write() as conn:
+            now = self._now(conn)
+            self._append(conn, now, body, *self._of(conn, run_id, still_open=True))
+            conn.execute("UPDATE runs SET heartbeat = ? WHERE run_id = ?", (now, run_id))
+
+    def finish(self, run_id: str, outcome: Outcome, usage: Usage) -> None:
+        with self.write() as conn:
+            self._finish(conn, self._now(conn), run_id, outcome, usage)
+
+    def _finish(self, conn: sqlite3.Connection, now: int, run_id: str, outcome: Outcome, usage: Usage) -> None:
+        try:
+            body = AttemptFinished(outcome=outcome, usage=usage)
+        except ValidationError:
+            raise Refused("event_invalid") from None
+        self._append(conn, now, body, *self._of(conn, run_id, still_open=True))
+        # A run that never reported counts with its whole reservation. A reported run that names no hosted cost after
+        # reserving some leaves the cost unknown, and unknown stops further hosted runs.
+        conn.execute(
+            "UPDATE runs SET ended = ?, outcome = ?, machine_ms = coalesce(?, machine_ms), hosted_microusd ="
+            " CASE WHEN ? IS NOT NULL THEN ? WHEN hosted_microusd = 0 OR ? THEN hosted_microusd END WHERE run_id = ?",
+            (
+                now,
+                outcome,
+                usage.machine_ms,
+                usage.hosted_microusd,
+                usage.hosted_microusd,
+                outcome in ("lost", "cancelled"),
+                run_id,
+            ),
+        )
+
+    def review(self, run_id: str, body: Reviewed) -> None:
+        with self.write() as conn:
+            correlation, integration = self._of(conn, run_id, still_open=False)
+            if self._decision(conn, correlation.task_id):
+                raise Refused("task_closed")
+            self._append(conn, self._now(conn), body, correlation, integration)
+
+    @staticmethod
+    def _decision(conn: sqlite3.Connection, task_id: str) -> str | None:
+        row = conn.execute("SELECT decision FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+        if row is None:
+            raise Refused("attempt_unknown")
+        return None if row[0] is None else str(row[0])
+
+    def close_task(self, task_id: str, body: TaskClosed) -> None:
+        """Once per task, so an accepted task counts once however many tries it took."""
+        with self.write() as conn:
+            if self._decision(conn, task_id):
+                raise Refused("task_closed")
+            runs = conn.execute(
+                "SELECT run_id, outcome FROM runs WHERE task_id = ? ORDER BY rowid", (task_id,)
+            ).fetchall()
+            good = [run_id for run_id, outcome in runs if outcome == "succeeded"]
+            if any(outcome is None for _, outcome in runs) or (body.decision == "accepted" and not good):
+                raise Refused("task_not_ready")
+            correlation, integration = self._of(conn, (good or [run_id for run_id, _ in runs])[-1], still_open=False)
+            self._append(conn, self._now(conn), body, correlation, integration)
+            conn.execute("UPDATE tasks SET decision = ? WHERE task_id = ?", (body.decision, task_id))
+
+    def close_stale(self, limits: OpsLimits) -> list[str]:
+        """End every run whose worker has been silent too long. The caller then stops those workers."""
+        with self.write() as conn:
+            now = self._now(conn)
+            rows = conn.execute(
+                "SELECT run_id FROM runs WHERE ended IS NULL AND heartbeat <= ? ORDER BY rowid",
+                (now - limits.stale_after_seconds,),
+            ).fetchall()
+            for (run_id,) in rows:
+                self._finish(conn, now, run_id, "lost", Usage())
+        return [run_id for (run_id,) in rows]
+
+    def halt(self, cause: Any, outcome: Outcome = "cancelled") -> list[str]:
+        """End every open run and record why. New runs are stopped by the authority ledger, not here."""
+        with self.write() as conn:
+            now = self._now(conn)
+            rows = conn.execute("SELECT run_id FROM runs WHERE ended IS NULL ORDER BY rowid").fetchall()
+            for (run_id,) in rows:
+                self._finish(conn, now, run_id, outcome, Usage())
+            self._append(conn, now, Halted(cause=cause, runs_closed=len(rows)), None, Integration.INTEGRATED)
+        return [run_id for (run_id,) in rows]
+
+    def note_restore(self, body: Restored) -> None:
+        with self.write() as conn:
+            self._append(conn, self._now(conn), body, None, Integration.INTEGRATED)
+
+    def apply_retention(self, limits: OpsLimits) -> int:
+        """Remove the oldest events, up to the first that is recent or belongs to a task that is still open.
+
+        The chain stays checkable: the last removed digest becomes its anchor, and an event records the removal.
+        """
+        with self.write() as conn:
+            now = self._now(conn)
+            row = conn.execute(
+                "SELECT seq FROM chain LEFT JOIN tasks ON task_id = json_extract(body, '$.correlation.task_id')"
+                " WHERE json_extract(body, '$.at') > ? OR (task_id IS NOT NULL AND decision IS NULL)"
+                " ORDER BY seq LIMIT 1",
+                (stamp(now - limits.retention_days * DAY),),
+            ).fetchone()
+            keep_from = row[0] if row else self.last(conn)[0] + 1
+            cut = conn.execute("SELECT seq, digest FROM chain WHERE seq = ?", (keep_from - 1,)).fetchone()
+            if cut is None:
+                return 0
+            self._append(
+                conn, now, RetentionApplied(removed_through=cut[0], removed_head=cut[1]), None, Integration.INTEGRATED
+            )
+            conn.execute("UPDATE anchor SET seq = ?, digest = ?", cut)
+            removed = conn.execute("DELETE FROM chain WHERE seq <= ?", (cut[0],)).rowcount
+        return int(removed)
+
+    # Reading
+
+    def events(self, expected_head: str | None = None) -> list[OpsEvent]:
+        return [OpsEvent.model_validate_json(canonical_bytes(entry)) for entry in self.entries(expected_head)]
+
+    def open_runs(self) -> list[str]:
+        with self.connect() as conn:
+            return [row[0] for row in conn.execute("SELECT run_id FROM runs WHERE ended IS NULL ORDER BY rowid")]
+
+    def stale_runs(self, limits: OpsLimits) -> list[str]:
+        with self.connect() as conn:
+            silent = self._now(conn) - limits.stale_after_seconds
+            rows = conn.execute("SELECT run_id FROM runs WHERE ended IS NULL AND heartbeat <= ?", (silent,))
+            return [row[0] for row in rows]
+
+    def resume_point(self, task_id: str, role: str, binding: str, trust_entries: int) -> Checkpoint | None:
+        """The last checkpoint of the latest run, if work may continue from it.
+
+        It counts only for the same inputs, after an interruption, and while nothing was withdrawn since. Otherwise a
+        checkpoint could carry withdrawn knowledge past its withdrawal.
+        """
+        runs = [
+            run
+            for run in history(self.events()).values()
+            if run.correlation.task_id == task_id and run.started.role == role
+        ]
+        if not runs:
+            return None
+        last = runs[-1]
+        usable = (
+            last.finished is not None
+            and last.finished.outcome in ("lost", "cancelled", "timed_out")
+            and last.started.binding == binding
+            and last.started.trust_entries == trust_entries
+        )
+        return last.checkpoint if usable else None
+
+    def verify(self, expected_head: str | None = None) -> None:
+        """Check the chain, and that the tables say what the events say."""
+        events = self.events(expected_head)
+        runs = history(events)
+        with self.connect() as conn:
+            stored = conn.execute("SELECT run_id, outcome, ended IS NULL FROM runs").fetchall()
+            decided = {row[0] for row in conn.execute("SELECT task_id FROM tasks WHERE decision IS NOT NULL")}
+        table = {run_id: outcome for run_id, outcome, _ in stored}
+        derived = {run_id: run.finished.outcome if run.finished else None for run_id, run in runs.items()}
+        closed = {e.correlation.task_id for e in events if e.correlation and e.body.kind == "task_closed"}
+        # Retention may have removed events of closed tasks, so those rows alone may lack events.
+        if any(table.get(run_id, "") != outcome for run_id, outcome in derived.items()) or not closed <= decided:
+            raise Refused("chain_broken", file=self.path.name)
+        if any(is_open and run_id not in derived for run_id, _, is_open in stored):
+            raise Refused("chain_broken", file=self.path.name)
+
+
+def history(events: list[OpsEvent]) -> dict[str, Run]:
+    runs: dict[str, Run] = {}
+    for event in events:
+        if event.correlation is None:
+            continue
+        body, run_id = event.body, event.correlation.run_id
+        if isinstance(body, AttemptStarted):
+            runs[run_id] = Run(event.correlation, body, event.integration is Integration.MOCK)
+        elif (run := runs.get(run_id)) is None:
+            continue  # Its beginning was removed by retention.
+        elif isinstance(body, AttemptFinished):
+            run.finished = body
+        elif isinstance(body, Checkpoint):
+            run.checkpoint = body
+        elif isinstance(body, Reviewed):
+            run.reviews.append(body)
+    return runs

@@ -1,0 +1,160 @@
+{
+  "$defs": {
+    "ComponentState": {
+      "additionalProperties": false,
+      "properties": {
+        "application_id": {
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "title": "Application Id",
+          "type": "integer"
+        },
+        "bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        },
+        "schema_sha256": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Schema Sha256",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "tables": {
+          "items": {
+            "$ref": "#/$defs/TableState"
+          },
+          "maxItems": 200,
+          "title": "Tables",
+          "type": "array"
+        },
+        "user_version": {
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "title": "User Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "sha256",
+        "bytes",
+        "application_id",
+        "user_version",
+        "schema_sha256",
+        "tables"
+      ],
+      "title": "ComponentState",
+      "type": "object"
+    },
+    "TableState": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        },
+        "rows": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Rows",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "rows"
+      ],
+      "title": "TableState",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:backup-manifest:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Its digest is the identity of the generation. Note that digest outside the backup.",
+  "properties": {
+    "build": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Build",
+      "type": "string"
+    },
+    "components": {
+      "items": {
+        "$ref": "#/$defs/ComponentState"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "title": "Components",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.backup-manifest.v1",
+      "default": "gefi.model.backup-manifest.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "created_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Created At",
+      "type": "string"
+    },
+    "created_by": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Created By",
+      "type": "string"
+    },
+    "policy_epoch": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Policy Epoch",
+      "type": "integer"
+    },
+    "trust_entries": {
+      "description": "Length of the trust register at the time of the backup.",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Trust Entries",
+      "type": "integer"
+    },
+    "trust_head": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Trust Head"
+    }
+  },
+  "required": [
+    "contract",
+    "created_at",
+    "created_by",
+    "build",
+    "policy_epoch",
+    "trust_entries",
+    "trust_head",
+    "components"
+  ],
+  "title": "BackupManifest",
+  "type": "object"
+}
