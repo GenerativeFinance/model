@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import type * as Core from '../../../index.ts';
 import { drift } from '../../../evaluation/drift.ts';
 import type { JsonRecord } from '../../../mcp/server.ts';
+import { offeredWithoutProfile } from '../../../mcp/offer.ts';
 import { McpServer } from '../../../mcp/server.ts';
 import { SCENARIOS } from '../../../simulator/fixtures.ts';
 import { SimulatedProvider, type Scenario } from '../../../simulator/provider.ts';
@@ -59,7 +60,7 @@ async function session({ scenario = SCENARIOS['healthy']!, approve = false, port
   const connector = core.createConnector({ clock, enabledOperations: ['queues.edit'] });
   let context: Core.HostContext | null = simulated.simulatedContext({ ...(approve ? { capabilities: ['R', 'S', 'P', 'D'] as const } : {}), ...input }, side);
   const sent: JsonRecord[] = [];
-  const mcp = new McpServer(host.connectorCatalogue(), new host.ConnectorHost({ invoke: connector.invoke, context: () => context, ports, clock }), (m) => sent.push(m), host.CONNECTOR_LIMITS);
+  const mcp = new McpServer(host.connectorCatalogue(), new host.ConnectorHost({ invoke: connector.invoke, context: () => context, offered: () => offeredWithoutProfile(context!, handlers), ports, clock }), (m) => sent.push(m), host.CONNECTOR_LIMITS);
   let id = 0;
   const request = async (method: string, params: JsonRecord): Promise<any> => {
     id += 1;

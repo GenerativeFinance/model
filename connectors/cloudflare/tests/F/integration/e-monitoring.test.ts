@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import type * as Core from '../../../index.ts';
+import { offeredWithoutProfile } from '../../../mcp/offer.ts';
 import { McpServer, type JsonRecord } from '../../../mcp/server.ts';
 import { SCENARIOS } from '../../../simulator/fixtures.ts';
 import { SimulatedProvider } from '../../../simulator/provider.ts';
@@ -35,7 +36,7 @@ async function session(scenario = 'healthy') {
   const connector: { readonly invoke: Core.Invoke } = core.createConnector({ clock, enabledOperations: ['graphql.zones.firewall_events'] });
   const context = transport.simulatedContext();
   const sent: any[] = [];
-  const server = new McpServer(mcp.connectorCatalogue(), new mcp.ConnectorHost({ invoke: connector.invoke, context: () => context, ports, clock }), (m) => sent.push(m), mcp.CONNECTOR_LIMITS);
+  const server = new McpServer(mcp.connectorCatalogue(), new mcp.ConnectorHost({ invoke: connector.invoke, context: () => context, offered: () => offeredWithoutProfile(context, handlers), ports, clock }), (m) => sent.push(m), mcp.CONNECTOR_LIMITS);
   await server.receive({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '0' } } });
   await server.receive({ jsonrpc: '2.0', method: 'notifications/initialized' });
   let id = 0;

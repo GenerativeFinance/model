@@ -1,6 +1,6 @@
 /** Compare an operation register with the simulator's copy of the table in model issue #60. */
 
-import { OPERATIONS } from '../simulator/operations.ts';
+import { OPERATIONS, PROTOCOLS } from '../simulator/operations.ts';
 
 export interface Registered { readonly method: string; readonly path: string; readonly permission: string | null }
 export interface Drift { readonly missing: readonly string[]; readonly unknown: readonly string[]; readonly permission: readonly { operation: string; ours: string | null; theirs: string | null }[] }
@@ -20,6 +20,6 @@ export function drift(theirs: readonly Registered[]): Drift {
 
 /** Permission labels that are not in the table at all, for a register that has no paths. */
 export function unknownPermissions(labels: Iterable<string>): string[] {
-  const known = new Set(OPERATIONS.map((row) => row.permission));
+  const known = new Set<string | null>([...OPERATIONS, ...PROTOCOLS].map((row) => row.permission));
   return [...new Set(labels)].filter((label) => !known.has(label)).sort();
 }

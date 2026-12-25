@@ -108,7 +108,7 @@ export function createWorld(extraScripts = 0): World {
     add('r2', 'bucket-a', { name: 'bucket-a', creation_date: at(-9000), location: 'WEUR' }, here);
     add('kv', id('kv'), { id: id('kv'), title: 'kv-a', supports_url_encoding: true }, here);
     for (let n = 0; n < 5; n += 1) add('kv_keys', `key-${n}`, { name: `key-${n}` }, { account, parent: id('kv') });
-    add('queues', id('queue'), { queue_id: id('queue'), queue_name: 'queue-a', consumers_total_count: 1 }, here);
+    add('queues', id('queue'), { queue_id: id('queue'), queue_name: 'queue-a', consumers_total_count: 1, settings: { delivery_delay: 0, message_retention_period: 345_600 } }, here);
     add('queue_metrics', id('queue'), { backlog_count: 4, backlog_bytes: 512, oldest_message_timestamp_ms: EPOCH - 5000 }, here);
     add('consumers', id('consumer'), { consumer_id: id('consumer'), type: 'worker', script_name: 'worker-a' }, { account, parent: id('queue') });
     add('durable_objects', id('do'), { id: id('do'), name: 'Room', script: 'worker-a' }, here);
