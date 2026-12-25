@@ -1,0 +1,2 @@
+{"id": "session-role", "defect_class": "stale_permission", "layer": "server_authorization", "path": "api.ts",
+ "anchor": "includes(session.role)", "summary": "The role from sign-in is trusted after it has been revoked"}

@@ -1,0 +1,104 @@
+{
+  "$defs": {
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:authorization:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A person's permission to work on one exact plan with one exact set of tests.",
+  "properties": {
+    "authorized_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Authorized At",
+      "type": "string"
+    },
+    "authorized_by": {
+      "$ref": "#/$defs/Principal"
+    },
+    "base_sha": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Base Sha",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.authorization.v1",
+      "default": "gefi.model.authorization.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "identity_assurance": {
+      "const": "claimed",
+      "default": "claimed",
+      "title": "Identity Assurance",
+      "type": "string"
+    },
+    "plan_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Plan Digest",
+      "type": "string"
+    },
+    "task_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Task Digest",
+      "type": "string"
+    },
+    "task_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "test_manifest_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Test Manifest Digest",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "task_id",
+    "task_digest",
+    "plan_digest",
+    "test_manifest_digest",
+    "base_sha",
+    "authorized_by",
+    "identity_assurance",
+    "authorized_at",
+    "expires_at"
+  ],
+  "title": "Authorization",
+  "type": "object"
+}

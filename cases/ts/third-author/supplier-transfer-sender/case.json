@@ -1,0 +1,8 @@
+{
+  "id": "supplier-transfer-sender",
+  "defect_class": "unstable_idempotency_key",
+  "layer": "persistence",
+  "path": "transfer_sender.ts",
+  "anchor": "\"idempotency-key\": `supplier-transfer:${orderId}:${attempt}`,",
+  "summary": "The idempotency key contains the attempt number, so a retry after a timeout is a new transfer to the provider."
+}

@@ -29,6 +29,8 @@ After the first `uv sync`, everything works offline, without secrets and without
 | `src/gefi_model/policy/` | Checks across documents: budgets, scope, identity, independence |
 | `src/gefi_model/plugins/` | Drop-in commands and contracts |
 | `schemas/` | JSON Schemas generated from the contracts |
+| `pilots/repair-01/` | The first supervised repair ([docs](docs/repair-01.md)) |
+| `cases/ts/` | Synthetic TypeScript defects, each with a corrected twin ([docs](docs/typescript-specialist.md)) |
 | `ownership.toml` | Which session owns which path |
 | `docs/adr/` | Architecture decisions |
 

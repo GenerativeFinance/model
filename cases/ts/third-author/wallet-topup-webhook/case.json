@@ -1,0 +1,8 @@
+{
+  "id": "wallet-topup-webhook",
+  "defect_class": "duplicate_settlement",
+  "layer": "persistence",
+  "path": "topups.ts",
+  "anchor": "const receipt = notification.deliveryId;",
+  "summary": "Processed notifications are remembered by delivery attempt id, so a redelivery of the same event credits the wallet again."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "workspace-switcher-documents",
+  "defect_class": "none",
+  "layer": "server_authorization",
+  "path": "documents.ts",
+  "summary": "The requested workspace is accepted only with a current membership, and documents are loaded within it."
+}

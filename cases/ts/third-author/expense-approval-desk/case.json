@@ -1,0 +1,8 @@
+{
+  "id": "expense-approval-desk",
+  "defect_class": "stale_permission",
+  "layer": "server_authorization",
+  "path": "approvals.ts",
+  "anchor": "if (!APPROVER_ROLES.has(session.role))",
+  "summary": "Approval is decided by the role stored in the session at sign-in instead of the current membership row."
+}
