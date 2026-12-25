@@ -8,6 +8,7 @@
     "approval_required": "No recorded approval matches this exact candidate, test manifest, command and image.",
     "artifact_kind_forbidden": "The run produced something other than a regular file, such as a link or device.",
     "artifact_limit_exceeded": "The run produced more artifact files or bytes than the grant allows.",
+    "blob_mismatch": "An input is missing or its bytes do not match its digest.",
     "call_budget_exhausted": "The grant has no calls left.",
     "candidate_changed": "The proposed bytes differ from the bytes that were approved.",
     "candidate_empty": "There is no proposed change to run.",
@@ -18,6 +19,7 @@
     "count_out_of_range": "A number is missing, not an integer, or outside its hard limit.",
     "emergency_halt": "The emergency halt is engaged. It is engaged by default.",
     "evidence_class_insufficient": "Synthetic or prototype evidence was offered where a certified boundary is required.",
+    "fencing_token_stale": "A newer lease generation has already used this task.",
     "grant_expired": "The grant validity window has ended.",
     "grant_identity_conflict": "The grant id is already registered with different content.",
     "grant_malformed": "The grant is not a closed, valid grant.v1 document.",
@@ -32,6 +34,8 @@
     "ledger_integrity_failed": "The audit chain or stored state does not verify.",
     "network_permission_unsupported": "No grant can have network access of any kind.",
     "operation_denied": "The operation is unknown or not granted.",
+    "patch_malformed": "The patch does not apply to the base commit.",
+    "patch_unsupported": "The patch deletes a file, changes a mode, or adds something other than a regular file.",
     "path_malformed": "The path is absolute, traverses, or uses a forbidden character or segment.",
     "path_out_of_scope": "The path is well formed but outside the granted scope.",
     "path_protected": "Grants can never write this path.",
@@ -46,12 +50,16 @@
     "revision_mismatch": "The source is not at the granted revision.",
     "role_separation_violated": "One identity holds two roles that must be independent.",
     "run_cancelled": "The run was cancelled.",
+    "run_interrupted": "The supervisor stopped before the run ended. Nothing from the run is kept.",
     "secret_material_detected": "The bytes look like a credential.",
     "signature_invalid": "The document is unsigned, altered, or signed by an unknown key.",
     "signer_role_denied": "The signing key does not hold the role this document needs.",
     "source_integrity_failed": "The repository bytes do not match their Git identity.",
+    "supervisor_busy": "Another supervisor holds the run journal.",
+    "test_manifest_mismatch": "The test manifest differs from the approved one, or a protected file is changed or missing.",
     "ticket_consumed": "The execution ticket was already redeemed.",
     "ticket_expired": "The execution ticket is past its expiry.",
-    "ticket_unknown": "No execution ticket has this id."
+    "ticket_unknown": "No execution ticket has this id.",
+    "tool_unsupported": "The executor has no such tool, version or argument."
   }
 }

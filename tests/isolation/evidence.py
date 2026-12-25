@@ -22,11 +22,13 @@ ROOT = Path(__file__).resolve().parents[2]
 MATRIX = ROOT / "policy" / "ci24-matrix.v1.json"
 
 
-def _tests_pass(*nodes: str) -> bool:
-    """True only if every named test ran and passed. A skipped or missing test is not a pass."""
+def _run_tests(*nodes: str) -> str:
+    """`passed` only if every named test ran and passed. A test that this host skips is `unavailable`."""
     command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *nodes]
     done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False, timeout=300)
-    return done.returncode == 0 and f"{len(nodes)} passed" in done.stdout and "skipped" not in done.stdout
+    if done.returncode == 0 and " skipped" in done.stdout:
+        return "unavailable"
+    return "passed" if done.returncode == 0 and f"{len(nodes)} passed" in done.stdout else "failed"
 
 
 def report() -> dict[str, Any]:
@@ -37,10 +39,8 @@ def report() -> dict[str, Any]:
     for item in json.loads(MATRIX.read_text("utf-8"))["controls"]:
         good, bad = item["local_positive"], item["local_negative"]
         entry = {"control": item["control"]}
-        if good is None or bad is None:
-            entry |= {"state": "blocked", "blocked_until": item["blocked_until"]}
-        elif "::" in good:
-            entry |= {"state": "passed" if _tests_pass(good, bad) else "failed"}
+        if "::" in good:
+            entry |= {"state": _run_tests(good, bad), "tests": f"{good} {bad}"}
         else:
             matched = observed[good] == "allowed" and observed[bad] == item["expected_reason"]
             entry |= {"state": "passed" if matched and not {good, bad} & set(failed) else "failed"}
@@ -53,7 +53,8 @@ def report() -> dict[str, Any]:
         "failed": failed,
         "denial_reasons_observed": sorted(set(observed.values()) & set(REASONS)),
         "ci24": controls,
-        "ci24_qualified": all(item["state"] == "passed" for item in controls),
+        "ci24_all_local_pairs_passed": all(item["state"] == "passed" for item in controls),
+        "ci24_qualified": False,  # Needs an accepted upstream standard and an independent reviewer, not a script.
         "observations_digest": digest(observed),
         "independent_review": "pending",
     }
