@@ -13,12 +13,17 @@
 | Two independent inference hosts | 37,777 s | 810 | $23.52 |
 | Two hosts, one model each | 37,840 s | 16 | $23.52 |
 
-- **Human review is the bottleneck.** With one reviewer, changing the machines moves p95 time by well under 1%.
-- **Break-even depends on the price of waiting.** A second host pays off above 80% single-host utilization at $0.10 per
-  hour of delay, 47% at $1 and 22% at $10. If waiting costs nothing, it never does. The base case runs at 39%.
+- **In the table, review is the bottleneck because we assumed it.** It has one reviewer and declared review times, so
+  changing the machines moves p95 time by well under 1%.
+- **With enough reviewers, a second host can win.** A second sweep has eight reviewers. At the same arrival rate a single
+  host is then 65% busy, and two hosts were cheaper per accepted task in 8 of 8 seeds.
+- **Break-even depends on the price of waiting.** In that sweep a second host pays off above 80% single-host utilization
+  at $0.10 per hour of delay, 47% at $1 and 22% at $10. If waiting costs nothing, it never does. These limits do not
+  apply to the table, where a single host is 39% busy.
 - **Memory is never pooled.** Each host must fit its whole workload by itself.
-- **Failures were safe.** Disconnects, crashes, slow disks, memory pressure, duplicate completions and wrong digests
-  caused no overlapping run and no double completion.
+- **Failures are tested, not compared.** The table has no failures in it. One unit test puts disconnects, crashes, slow
+  disks, memory pressure, duplicate completions and wrong digests into every arrangement and finds no overlapping run
+  and no double completion.
 
 Not modelled: heat, network time, and whether the model or arrangement changes the acceptance rate.
 

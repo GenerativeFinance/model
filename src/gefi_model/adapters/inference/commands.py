@@ -55,7 +55,7 @@ def _backend(args: argparse.Namespace, profile: Record) -> Backend:
     if profile["runtime"]["kind"] == "mlx" and args.python:
 
         def installed() -> str:
-            return str(hardware.mlx_runtime()["artifact_sha256"])
+            return str(hardware.mlx_runtime(args.python)["artifact_sha256"])
 
         return MlxBackend(
             python=args.python, models_dir=args.models_dir, artifact_check=installed, runtime_dir=args.state_dir
@@ -65,7 +65,9 @@ def _backend(args: argparse.Namespace, profile: Record) -> Backend:
 
 def _measure(args: argparse.Namespace) -> Record:
     profile, entry = _read(args.profile), _read(args.entry)
-    host = hardware.probe(args.models_dir, label=args.label)
+    # MLX is looked up where it will run, not in the environment of this command.
+    runtimes = hardware.discover_runtimes(mlx_python=args.python) if args.python else None
+    host = hardware.probe(args.models_dir, label=args.label, runtimes=runtimes)
     session = InferenceSession(
         profile=profile,
         entry=entry,
@@ -136,7 +138,7 @@ def configure(parser: argparse.ArgumentParser) -> None:
     for name in ("profile", "entry", "models-dir", "requests", "revocations", "state-dir"):
         run.add_argument(f"--{name}", type=Path, required=True)
     run.add_argument("--executable", type=Path, help="llama-server")
-    run.add_argument("--python", type=Path, help="interpreter of the MLX environment that runs this command")
+    run.add_argument("--python", type=Path, help="interpreter of the MLX environment")
     run.add_argument("--label", default="this-host")
     run.add_argument("--source-revision", required=True)
     search = add("retrieval", "Score lexical and graph retrieval on a published GeFi task file. Loads no model.")

@@ -9,19 +9,57 @@ from __future__ import annotations
 import fcntl
 import json
 import os
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from gefi_model.adapters.inference.profiling.approval import validate as validate_profile
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal, check_seal, strict_loads, when
+from gefi_model.adapters.inference.profiling.measure import usable, verify
 from gefi_model.contracts import QualificationReceipt
 from gefi_model.routing.engine import validate_table
 from gefi_model.routing.gate import SCHEMA as ASSESSMENT_SCHEMA
 
 
-def check_qualification(route: Record, evidence: Record, receipt: QualificationReceipt | None) -> None:
-    """An independent evaluator must have qualified exactly this runtime profile, for at least as long as we rely on it.
+@dataclass(frozen=True)
+class Proofs:
+    """Everything a table refers to by digest. `suites` names the evaluation suite that qualifies each skill."""
+
+    profiles: Sequence[Record] = ()
+    measurements: Sequence[Record] = ()
+    qualifications: Sequence[QualificationReceipt] = ()
+    assessments: Sequence[Record] = ()
+    suites: Mapping[str, str] = field(default_factory=dict)
+
+
+def check_profile(route: Record, profile: Record | None) -> Record:
+    """The route may promise only what its approved profile allows."""
+    if profile is None:
+        raise Refusal("route_profile_missing")
+    if (route["model_id"], route["weight_digest"]) != (profile["model_id"], profile["weight_digest"]):
+        raise Refusal("route_differs_from_profile")
+    if profile["approval"] is None:
+        raise Refusal("route_profile_not_approved")
+    if any(route[name] > profile["limits"][name] for name in ("context_tokens", "max_output_tokens")):
+        raise Refusal("route_exceeds_profile_limits")
+    return profile
+
+
+def check_measurement(profile: Record, receipt: Record | None) -> None:
+    if receipt is None:
+        raise Refusal("route_measurement_missing")
+    problems = usable(receipt, profile)
+    if problems:
+        raise Refusal("route_measurement_not_usable:" + ",".join(problems))
+
+
+def check_qualification(
+    route: Record, evidence: Record, receipt: QualificationReceipt | None, suite: str | None, start: str
+) -> None:
+    """An independent evaluator must have qualified exactly this runtime profile, with the suite for this skill and for
+    the whole time we rely on it.
 
     The receipt type already refuses self-qualification, mock runs and open blockers.
     """
@@ -31,32 +69,48 @@ def check_qualification(route: Record, evidence: Record, receipt: QualificationR
         raise Refusal("route_not_qualified")
     if (receipt.subject.kind, receipt.subject.digest) != ("model", route["profile_digest"]):
         raise Refusal("route_qualification_for_other_subject")
-    if evidence["expires_at"] > receipt.valid_until:
+    if receipt.suite_digest != suite:
+        raise Refusal("route_qualification_for_other_suite")
+    if when(receipt.valid_from) > when(start):
+        raise Refusal("route_qualification_not_yet_valid")
+    if when(evidence["expires_at"]) > when(receipt.valid_until):
         raise Refusal("route_evidence_outlives_qualification")
 
 
-def check_evidence(
-    table: Record, assessments: Sequence[Record], qualifications: Sequence[QualificationReceipt]
-) -> None:
-    """Every route needs a qualification, and every route beside the control an `enable` assessment against it."""
-    known = {check_seal(item, ASSESSMENT_SCHEMA)["digest"]: item for item in assessments}
-    receipts = {item.digest(): item for item in qualifications}
+def check_evidence(table: Record, proofs: Proofs) -> None:
+    """Every route needs its profile, a measurement and a qualification of that profile. Every route beside the control
+    also needs an `enable` assessment of these two exact profiles."""
+    assessments = {check_seal(item, ASSESSMENT_SCHEMA)["digest"]: item for item in proofs.assessments}
+    receipts = {item.digest(): item for item in proofs.qualifications}
+    profiles = {validate_profile(item)["digest"]: item for item in proofs.profiles}
+    measurements = {verify(item)["digest"]: item for item in proofs.measurements}
+    subjects = {
+        r["route_id"]: {"route_id": r["route_id"], "profile_digest": r["profile_digest"]} for r in table["routes"]
+    }
     for route in table["routes"]:
+        profile = check_profile(route, profiles.get(route["profile_digest"]))
         for skill, evidence in route["evidence"].items():
             control = table["controls"].get(skill)
             if control is None:
                 raise Refusal("route_skill_without_control")
-            check_qualification(route, evidence, receipts.get(evidence["qualification_digest"]))
+            check_measurement(profile, measurements.get(evidence["measurement_digest"]))
+            check_qualification(
+                route,
+                evidence,
+                receipts.get(evidence["qualification_digest"]),
+                proofs.suites.get(skill),
+                table["created_at"],
+            )
             if control == route["route_id"]:
                 continue
-            proof = known.get(evidence["assessment_digest"])
+            proof = assessments.get(evidence["assessment_digest"])
             if proof is None:
                 raise Refusal("route_assessment_missing")
             if (proof["outcome"], proof["skill"], proof["control"], proof["candidate"]) != (
                 "enable",
                 skill,
-                control,
-                route["route_id"],
+                subjects[control],
+                subjects[route["route_id"]],
             ):
                 raise Refusal("route_assessment_does_not_enable")
             arm = proof["arms"]["candidate"]
@@ -121,14 +175,13 @@ class RouteStore:
     def publish(
         self,
         table: Record,
-        assessments: Sequence[Record],
-        qualifications: Sequence[QualificationReceipt],
+        proofs: Proofs,
         *,
         expected: str | None,
     ) -> None:
         """Add and activate the next generation. `expected` is the digest the caller believes is active, or None."""
         validate_table(table)
-        check_evidence(table, assessments, qualifications)
+        check_evidence(table, proofs)
         with self._locked():
             active, latest = self.current(), self._latest()
             if (active and active["digest"]) != expected:

@@ -15,8 +15,8 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable, Sequence
-from importlib import metadata
 from pathlib import Path
 from typing import Any
 
@@ -99,18 +99,60 @@ def _runtime(kind: str, status: str, version: str | None = None, artifact: str |
     return {"kind": kind, "status": status, "version": version, "artifact_sha256": artifact}
 
 
-def mlx_runtime(distribution: Any = metadata.distribution) -> Record:
-    """MLX-LM and the MLX core it runs on, identified by the file hashes that pip recorded for both."""
+# Runs inside the MLX environment. It hashes the installed files itself: RECORD only says what pip once wrote.
+MLX_IDENTITY = """
+import base64, hashlib, json
+from importlib import metadata
+try:
+    packages = [metadata.distribution(name) for name in ("mlx-lm", "mlx")]
+except metadata.PackageNotFoundError:
+    print(json.dumps({"status": "absent"}))
+    raise SystemExit
+records, intact = [], True
+for package in packages:
+    record = package.read_text("RECORD")
+    records.append(record or "")
+    intact = intact and bool(record)
+    for item in package.files or ():
+        if item.hash is None or item.suffix == ".pyc":
+            continue
+        try:
+            found = hashlib.new(item.hash.mode, item.locate().read_bytes()).digest()
+        except (OSError, ValueError):
+            intact = False
+            continue
+        intact = intact and base64.urlsafe_b64encode(found).rstrip(b"=").decode() == item.hash.value
+digest = hashlib.sha256("\\0".join(records).encode()).hexdigest() if intact else None
+print(json.dumps({"status": "present", "version": packages[0].version, "artifact_sha256": digest}))
+"""
+
+
+def mlx_runtime(python: str | Path = sys.executable) -> Record:
+    """MLX-LM and MLX core as installed for `python`, the interpreter that will run them.
+
+    The identity covers the file hashes that pip recorded for both, and only if the files on disk still have them.
+    """
     try:
-        packages = [distribution(name) for name in ("mlx-lm", "mlx")]
-    except metadata.PackageNotFoundError:
+        done = subprocess.run(  # noqa: S603 - a fixed script; -I ignores PYTHON* and the working directory
+            [str(python), "-I", "-c", MLX_IDENTITY],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=True,
+            stdin=subprocess.DEVNULL,
+            env={"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"},
+        )
+        found = json.loads(done.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
         return _runtime("mlx", "absent")
-    records = [package.read_text("RECORD") for package in packages]
-    identity = hashlib.sha256("\0".join(records).encode()).hexdigest() if all(records) else None
-    return _runtime("mlx", "present", packages[0].version, identity)
+    if found["status"] != "present":
+        return _runtime("mlx", "absent")
+    return _runtime("mlx", "present", found["version"], found["artifact_sha256"])
 
 
-def discover_runtimes(which: Any = shutil.which, version_of: Any = None) -> list[Record]:
+def discover_runtimes(
+    which: Any = shutil.which, version_of: Any = None, mlx_python: str | Path = sys.executable
+) -> list[Record]:
     """List installed runtimes. Looks only at PATH and package metadata; starts no server and loads no model."""
 
     def binary_version(path: str) -> str | None:
@@ -136,7 +178,7 @@ def discover_runtimes(which: Any = shutil.which, version_of: Any = None) -> list
         found.append(
             _runtime(kind, "present", version_of(path), binary_identity(path)) if path else _runtime(kind, "absent")
         )
-    found.append(mlx_runtime())
+    found.append(mlx_runtime(mlx_python))
     return sorted(found, key=lambda item: item["kind"])
 
 

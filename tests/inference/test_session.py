@@ -1,20 +1,24 @@
 from __future__ import annotations
 
 import json
+import os
+import pwd
 import tempfile
 import threading
 import time
 import unittest
 from collections.abc import Generator
+from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 from inference import support as s
 
 from gefi_model.adapters.inference.mock import MockBackend
 from gefi_model.adapters.inference.profiling import approval, hardware, memory
-from gefi_model.adapters.inference.profiling.canon import Refusal
-from gefi_model.adapters.inference.session import Budget, ReceiptLog
+from gefi_model.adapters.inference.profiling.canon import Refusal, seal
+from gefi_model.adapters.inference.session import RECEIPT_SCHEMA, Budget, HostLock, ReceiptLog, host_lock_directory
 
 
 class Base(unittest.TestCase):
@@ -302,7 +306,139 @@ class Interruption(Base):
         assert time.monotonic() - started < 5
 
 
+class LateBackend(MockBackend):
+    """Cancelled while it counts the prompt, or just before its stream opens. The first cancel is then lost."""
+
+    def __init__(self, when: str) -> None:
+        super().__init__()
+        self.when, self.session, self.cancels = when, None, 0
+        self.wake = threading.Event()
+
+    def count_prompt(self, req: Any, tools: Any, timeout: Any) -> Any:
+        if self.when == "count":
+            self.session.cancel()  # type: ignore[attr-defined]
+        return super().count_prompt(req, tools, timeout)
+
+    def stream(self, req: Any, tools: Any, timeout: Any) -> Generator[Any]:
+        if self.when == "open":
+            self.session.cancel()  # type: ignore[attr-defined]
+        self.wake.clear()
+        self.wake.wait(5)
+        raise Refusal("transport_interrupted")
+        yield {}
+
+    def cancel(self) -> None:
+        self.cancels += 1
+        self.wake.set()
+
+
+class LostSignals(Base):
+    def test_an_early_cancel_is_not_lost(self) -> None:
+        for moment in ("count", "open"):
+            backend = LateBackend(moment)
+            session = backend.session = s.session(self.dir, backend=backend)
+            session.load()
+            started = time.monotonic()
+            with self.subTest(moment):
+                self.refuses("cancelled", session.generate, s.ask())
+                assert time.monotonic() - started < 2
+                assert session.budget.spent["calls"] == (0 if moment == "count" else 1)
+            session.unload()
+
+    def test_a_cancel_after_the_end_does_not_reach_the_next_request(self) -> None:
+        session = s.session(self.dir)
+        session.load()
+        session.generate(s.ask())
+        session.cancel()
+        assert session.generate(s.ask())["result"]["kind"] == "text"
+        session.unload()
+
+    def test_closing_the_stream_is_charged(self) -> None:
+        session = s.session(self.dir, budget=Budget(calls=2, tokens=10**6, time_us=10**9))
+        session.load()
+        for _ in range(2):
+            stream = session.stream(s.ask())
+            next(stream)
+            stream.close()
+        assert session.budget.spent["calls"] == 2
+        assert session.budget.spent["tokens"] >= 2 * 64
+        self.refuses("budget_exhausted:calls", session.generate, s.ask())
+        session.unload()
+
+    def test_a_broken_batch_unloads(self) -> None:
+        class Broken(MockBackend):
+            def embed(self, texts: Any, timeout: Any) -> Any:
+                raise Refusal("transport_interrupted")
+
+        session = s.session(self.dir, model=s.entry(task="embedding"), backend=Broken())
+        session.load()
+        self.refuses("transport_interrupted", session.embed, ["a"])
+        self.refuses("model_not_loaded", session.embed, ["a"])
+
+
+class Binding(Base):
+    def test_one_lock_for_all_state_directories(self) -> None:
+        lock = s.private_dir(self.dir, "shared")
+        sessions = []
+        for name in ("one", "two"):
+            os.mkdir(f"{self.dir}/{name}")
+            session = s.session(f"{self.dir}/{name}")
+            session.lock = HostLock(lock)
+            sessions.append(session)
+        sessions[0].load()
+        self.refuses("host_busy", sessions[1].load)
+        sessions[0].unload()
+
+    def test_the_lock_place_ignores_the_environment(self) -> None:
+        home = pwd.struct_passwd(("u", "x", os.getuid(), 0, "", self.dir, "/bin/sh"))
+        changed = {"HOME": "/elsewhere", "TMPDIR": "/elsewhere"}
+        with mock.patch.object(pwd, "getpwuid", return_value=home), mock.patch.dict(os.environ, changed):
+            assert host_lock_directory() == Path(self.dir) / ".gefi-model"
+
+    def test_a_memory_plan_for_a_smaller_model_is_refused(self) -> None:
+        small, large = s.entry(), s.entry(files=[{"path": "m.gguf", "sha256": s.sha("w"), "bytes": 30 * s.GIB}])
+        made = s.profile(large)
+        body = {k: v for k, v in made.items() if k != "digest"}
+        prof = seal({**body, "memory_plan": s.profile(small)["memory_plan"]})
+        self.refuses("memory_plan_for_other_model", s.session(self.dir, model=large, prof=prof).load)
+
+    def test_files_replaced_while_loading_are_refused(self) -> None:
+        folder = Path(self.dir)
+        weights = folder / "models" / "model.gguf"
+        weights.parent.mkdir()
+        weights.write_text("weights")
+
+        class Replacing(MockBackend):
+            measurement = "measured"
+
+            def open(self, *args: Any) -> Any:
+                (folder / "new").write_text("WEIGHTS")
+                os.replace(folder / "new", weights)
+                return super().open(*args)
+
+        model = s.entry(files=[{"path": "model.gguf", "sha256": s.sha("weights"), "bytes": 7}])
+        session = s.session(self.dir, model=model, backend=Replacing(), models_dir=weights.parent)
+        self.refuses("weights_changed_during_load", session.load)
+        assert session.loaded is None
+
+
 class Receipts(Base):
+    def test_two_sessions_share_one_chain(self) -> None:
+        path = s.private_dir(self.dir) / "receipts.jsonl"
+        logs = [ReceiptLog(path) for _ in range(4)]
+        body = {"schema": RECEIPT_SCHEMA}
+        threads = [threading.Thread(target=lambda log=log: [log.append(body) for _ in range(20)]) for log in logs]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert len(self.receipts()) == 80
+        ReceiptLog(path)
+
+    def test_a_refused_load_leaves_a_receipt(self) -> None:
+        self.refuses("profile_not_approved", s.session(self.dir, prof=s.profile(approve=False)).load)
+        assert [r["outcome"] for r in self.receipts()] == ["load_refused:profile_not_approved"]
+
     def test_restart_continues_the_chain_and_tampering_is_found(self) -> None:
         for _ in range(2):
             session = s.session(self.dir)

@@ -21,6 +21,7 @@ class MockBackend:
     """
 
     measurement = "simulated"
+    hold: tuple[int, ...] = ()
 
     def __init__(
         self,

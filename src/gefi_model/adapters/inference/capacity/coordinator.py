@@ -241,6 +241,7 @@ class Coordinator:
             expected = sign(worker["key"] if worker else b"\0" * 32, MESSAGE, body)
             if (
                 not isinstance(message["mac"], str)
+                or not HEX64.fullmatch(message["mac"])  # also keeps text that cannot be encoded out of the comparison
                 or not hmac.compare_digest(expected.encode(), message["mac"].encode())
                 or worker is None
             ):

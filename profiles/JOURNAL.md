@@ -23,6 +23,13 @@ Product pin `GenerativeFinance/gefi@a81d26931d59006789e1157a0260df00c39da205`.
 | Any candidate model, Apple hardware, Metal, MLX or llama.cpp speed | not_run |
 | Apple Mac mini specification page | unavailable: blocked by the network policy |
 
+## Corrections after a second read (2026-12-25)
+
+An agent that had not seen this work read revision `bc26843` and reported 14 defects. All are fixed with regression tests.
+The main ones: a runtime could outlive a killed host and free the host lock; a route, a comparison and a matrix row were
+bound to names instead of digests; a caller who closed a stream was not charged; two sessions could break one receipt chain.
+The author of the code made the fixes, so this is not an independent approval.
+
 ## Needed from people
 
 1. An authorized Apple Silicon host, and permission to run the probe there.

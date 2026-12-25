@@ -7,6 +7,7 @@ decisions; only an entry can be budgeted for a load, verified on disk or qualifi
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -220,6 +221,16 @@ def rights_reasons(entry: Record, now: str, use: str = "local_inference") -> lis
     elif not entry["rights"]["grants"][use]:
         reasons.append(f"use_not_granted:{use}")
     return reasons
+
+
+def file_marks(entry: Record, root: str | Path) -> list[tuple[int, ...]]:
+    """Identity and change time of every registered file. Equal marks before hashing and after loading mean that the
+    runtime opened the bytes that were hashed, because a write or a replacement moves the change time or the inode."""
+    try:
+        stats = [os.stat(Path(root) / item["path"]) for item in entry["files"]]
+    except OSError as error:
+        raise Refusal("weight_file_unavailable") from error
+    return [(s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns) for s in stats]
 
 
 def verify_files(entry: Record, root: str | Path) -> Any:

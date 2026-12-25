@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,6 +19,7 @@ from gefi_model.adapters.inference.profiling.canon import (
     Refusal,
     canonical,
     digest,
+    need_keys,
     percentile,
     seal,
     strict_loads,
@@ -41,7 +45,11 @@ class Canon(unittest.TestCase):
         assert canonical({"b": 1, "a": "é"}) == '{"a":"é","b":1}'.encode()
         assert digest("a", {}) != digest("b", {})
         refuses(self, "non_canonical_value:$.x", canonical, {"x": 1.0})
-        refuses(self, "json_duplicate_key:a", strict_loads, '{"a":1,"a":2}')
+        refuses(self, "json_duplicate_key", strict_loads, '{"secret words":1,"secret words":2}')
+        refuses(self, "json_malformed", strict_loads, '{"n":' + "9" * 5000 + "}")
+        refuses(self, "non_canonical_value:$", canonical, strict_loads('"\\ud800"'))
+        refuses(self, "x_unknown_field:extra", need_keys, {"extra": 1}, "x", ())
+        refuses(self, "x_unknown_field", need_keys, {"the model wrote this": 1}, "x", ())
         refuses(self, "json_malformed", strict_loads, b"\xff")
         assert [percentile([4, 1, 3, 2], p) for p in (500, 950, 1000)] == [2, 4, 4]
 
@@ -165,6 +173,40 @@ class Memory(unittest.TestCase):
         assert (
             self.plan(64, prompt_cache_bytes=8 * s.GIB)["required_bytes"] - self.plan(64)["required_bytes"] == 8 * s.GIB
         )
+
+
+def fake_mlx(root: Path, code: str = "generate") -> Path:
+    """An interpreter whose `mlx-lm` and `mlx` are two tiny packages installed under `root`."""
+    site = root / "site"
+    for name in ("mlx-lm", "mlx"):
+        stem = name.replace("-", "_")
+        info = site / f"{stem}-0.32.2.dist-info"
+        info.mkdir(parents=True)
+        (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: 0.32.2\n")
+        (site / f"{stem}.py").write_text(code)
+        recorded = base64.urlsafe_b64encode(hashlib.sha256(code.encode()).digest()).rstrip(b"=").decode()
+        (info / "RECORD").write_text(f"{stem}.py,sha256={recorded},{len(code)}\n{stem}-0.32.2.dist-info/RECORD,,\n")
+    python = root / "python"
+    lines = (f"#!{sys.executable}", "import sys", f"sys.path.insert(0, {str(site)!r})", "exec(sys.argv[3])")
+    python.write_text("\n".join(lines))
+    python.chmod(0o700)
+    return python
+
+
+class Mlx(unittest.TestCase):
+    def test_identity_comes_from_the_interpreter_that_will_run_it(self) -> None:
+        with tempfile.TemporaryDirectory() as one, tempfile.TemporaryDirectory() as two:
+            first, second = fake_mlx(Path(one)), fake_mlx(Path(two), "changed")
+            found = hardware.mlx_runtime(first)
+            assert (found["status"], found["version"]) == ("present", "0.32.2")
+            assert found["artifact_sha256"]
+            assert found["artifact_sha256"] != hardware.mlx_runtime(second)["artifact_sha256"]
+            listed = hardware.discover_runtimes(which=lambda _: None, mlx_python=first)
+            assert found in listed
+            # A file that no longer has its recorded hash leaves no identity, so no profile can match it.
+            (Path(one) / "site" / "mlx_lm.py").write_text("patched")
+            assert hardware.mlx_runtime(first)["artifact_sha256"] is None
+        assert hardware.mlx_runtime("/nonexistent/python")["status"] == "absent"
 
 
 class Models(unittest.TestCase):
@@ -306,12 +348,12 @@ class Matrix(unittest.TestCase):
             "repo": "synthetic/x",
             "revision": "c" * 40,
             "format": "gguf",
-            "scheme": "q4",
+            "scheme": "q4-synthetic",
             "bits_per_weight_milli": 4500,
             "bytes": 18 * s.GIB,
             "publisher": "synthetic",
             "conversion": "synthetic",
-            "file_sha256": {"model.gguf": s.sha("w")},
+            "file_sha256": {"model.gguf": s.sha("weights")},
         }
         return {
             "schema": models.CANDIDATES_SCHEMA,
@@ -354,10 +396,40 @@ class Matrix(unittest.TestCase):
             runtimes=("llama_cpp",),
             contexts=(8192,),
             source_revision="0" * 40,
-            measured=[("synthetic-64g", "synthetic-8b", "q4", "llama_cpp", 8192, prof, receipt)],
+            measured=[("synthetic-64g", "synthetic-8b", "q4-synthetic", "llama_cpp", 8192, s.entry(), prof, receipt)],
         )
         assert not result["rows"][0]["routable"]
         assert "measurement_synthetic" in result["rows"][0]["reasons"]
+
+    def measured(self, machine: Any, model: Any = None, scheme: Any = "q4-synthetic", candidates: Any = None) -> Any:
+        """A matrix for `machine` with a genuine-looking receipt that was made on the 64 GB host."""
+        model, host = model or s.entry(), s.observed_host()
+        prof, receipt = s.measured(model, host, limits={"context_tokens": 8192})
+        label = machine["snapshot"]["label"]
+        return matrix.build(
+            candidates or self.candidates(),
+            [machine],
+            runtimes=("llama_cpp",),
+            contexts=(8192,),
+            source_revision="0" * 40,
+            measured=[(label, "synthetic-8b", scheme, "llama_cpp", 8192, model, prof, receipt)],
+        )["rows"][0]
+
+    def test_a_receipt_counts_only_for_its_own_host_scheme_and_files(self) -> None:
+        row = self.measured(s.observed_host())
+        assert (row["status"], row["routable"], row["reasons"]) == ("measured", True, [])
+        other = s.observed_host(cores=99)  # same label, another machine
+        refuses(self, "matrix_receipt_for_other_host", self.measured, other)
+        refuses(self, "matrix_receipt_does_not_match_row", self.measured, s.observed_host(), scheme="q8")
+        files = [{"path": "model.gguf", "sha256": s.sha("other weights"), "bytes": 4 * s.GIB}]
+        row = self.measured(s.observed_host(), s.entry(files=files))
+        assert (row["routable"], row["reasons"]) == (False, ["measurement_for_other_files"])
+
+    def test_a_receipt_does_not_lift_a_refusal(self) -> None:
+        candidates = self.candidates()
+        candidates["models"][0]["artifacts"][0]["bytes"] = 900 * s.GIB
+        row = self.measured(s.observed_host(), candidates=candidates)
+        assert (row["status"], row["routable"]) == ("refused", False)
 
 
 if __name__ == "__main__":

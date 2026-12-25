@@ -22,6 +22,7 @@ from gefi_model.adapters.inference.profiling.canon import (
     when,
 )
 from gefi_model.adapters.inference.profiling.hardware import host_digest
+from gefi_model.adapters.inference.profiling.memory import gpu_bytes
 from gefi_model.adapters.inference.profiling.models import entry_digest, rights_reasons, weight_digest
 
 SCHEMA = "gefi.model.runtime-profile.v1"
@@ -125,6 +126,10 @@ def check(profile: Record, *, entry: Record, hardware: Record, revocations: Reco
         reasons += profile["memory_plan"]["reasons"]
     if profile["memory_plan"]["host_digest"] != profile["host_digest"]:
         reasons.append("memory_plan_for_other_host")
+    if profile["memory_plan"]["gpu_bytes"] != gpu_bytes(
+        entry["architecture"], sum(item["bytes"] for item in entry["files"]), profile["memory_plan"]["workload"]
+    ):
+        reasons.append("memory_plan_for_other_model")
     if profile["runtime"]["kind"] != "mock":
         installed = [
             r for r in hardware["runtimes"] if r["kind"] == profile["runtime"]["kind"] and r["status"] == "present"

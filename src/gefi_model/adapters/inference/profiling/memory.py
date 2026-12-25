@@ -77,6 +77,16 @@ def cache_bytes(architecture: Record, context_tokens: int, element_milli: int = 
     return total
 
 
+def gpu_bytes(architecture: Record, weight_bytes: int, load: Record) -> dict[str, int]:
+    count = load["concurrency"]
+    return {
+        "weights": weight_bytes,
+        "cache": cache_bytes(architecture, load["context_tokens"], load["kv_bytes_per_element_milli"]) * count,
+        "scratch": load["scratch_per_sequence_bytes"] * count,
+        "runtime_fixed": load["runtime_fixed_bytes"],
+    }
+
+
 def plan(
     architecture: Record, weight_bytes: int, hardware: Record, load: Record, *, files_present: bool = False
 ) -> Record:
@@ -89,13 +99,7 @@ def plan(
     reasons = []
     if load["context_tokens"] > architecture["max_context_tokens"]:
         reasons.append("context_exceeds_model_max")
-    count = load["concurrency"]
-    gpu = {
-        "weights": weight_bytes,
-        "cache": cache_bytes(architecture, load["context_tokens"], load["kv_bytes_per_element_milli"]) * count,
-        "scratch": load["scratch_per_sequence_bytes"] * count,
-        "runtime_fixed": load["runtime_fixed_bytes"],
-    }
+    gpu = gpu_bytes(architecture, weight_bytes, load)
     host = {
         "prompt_cache": load["prompt_cache_bytes"],
         "os": load["os_bytes"],

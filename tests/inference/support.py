@@ -10,7 +10,7 @@ from typing import Any
 
 from gefi_model.adapters.inference.contract import request
 from gefi_model.adapters.inference.mock import MockBackend
-from gefi_model.adapters.inference.profiling import approval, hardware, memory
+from gefi_model.adapters.inference.profiling import approval, hardware, measure, memory
 from gefi_model.adapters.inference.profiling.canon import Record
 from gefi_model.adapters.inference.session import Budget, InferenceSession
 from gefi_model.contracts import QualificationReceipt
@@ -202,6 +202,7 @@ def session(
         backend=backend or MockBackend(script, clock=clock),
         budget=budget or Budget(calls=10**6, tokens=10**9, time_us=10**15),
         state_dir=private_dir(state_dir),
+        lock_dir=private_dir(state_dir, "lock"),
         sample=sample or calm(),
         now=now if callable(now) else lambda: now,
         clock_us=clock,
@@ -213,3 +214,58 @@ def session(
 def ask(text: Any = "Explain the failing assertion.", **options: Any) -> Any:
     options.setdefault("max_output_tokens", 64)
     return request([{"role": "user", "content": text}], **options)
+
+
+def observed_host(cores: int = 18) -> Any:
+    """A host record as a real probe on an Apple machine would give it. No such machine was used."""
+    run = {"gpu": json.dumps({"SPDisplaysDataType": [{"sppci_model": "Apple Synthetic", "sppci_cores": "20"}]})}
+    runtime = {"kind": "llama_cpp", "status": "present", "version": "1", "artifact_sha256": sha("runtime")}
+    return hardware.probe(
+        "/",
+        run=lambda name, *_: run.get(name),
+        system="Darwin",
+        arch="arm64",
+        memory_bytes=64 * GIB,
+        cores=cores,
+        runtimes=[runtime],
+        label="synthetic-observed",
+    )
+
+
+class Measured:
+    """Stands in for a session with a real runtime, to test what may be built on a complete receipt."""
+
+    def __init__(self, prof: Record, clock: Clock) -> None:
+        self.prof, self.clock = prof, clock
+
+    def describe(self) -> Record:
+        return {"profile_digest": self.prof["digest"], "measurement": "measured"}
+
+    def load(self) -> Record:
+        return {"load_us": 1, "peak_memory_bytes": GIB, "peak_memory_source": "synthetic"}
+
+    def generate(self, _: Any) -> Record:
+        self.clock.advance(60 * 10**6)
+        usage = {"prompt_tokens": 9, "completion_tokens": 9, "first_token_us": 1000, "latency_us": 60 * 10**6}
+        return {"usage": {**usage, "peak_memory_bytes": GIB}}
+
+    def unload(self) -> None:
+        pass
+
+
+def measured(model: Any, machine: Any, **options: Any) -> tuple[Record, Record]:
+    """A profile and a receipt that `measure.usable` accepts. The numbers are invented."""
+    clock = Clock()
+    runtime = {"kind": "llama_cpp", "version": "1", "artifact_sha256": sha("runtime"), "backend": "metal"}
+    prof = profile(model, machine, runtime=runtime, **options)
+    receipt = measure.run(
+        Measured(prof, clock),
+        profile=prof,
+        hardware=machine,
+        requests=[None],
+        clock_us=clock,
+        sample=calm(),
+        observed_at=NOW,
+        source_revision="0" * 40,
+    )
+    return prof, receipt

@@ -36,6 +36,7 @@ from gefi_model.routing.engine import SKILLS
 PLAN_SCHEMA = "gefi.model.route-comparison-plan.v1"
 SCHEMA = "gefi.model.route-assessment.v1"
 GOALS = ("quality", "cost")
+SUBJECT = ("route_id", "profile_digest")
 CASE = ("case_id", "case_digest", "protected")
 RESULT = (
     "accepted",
@@ -55,8 +56,8 @@ RESULT = (
 def plan(
     *,
     skill: str,
-    control: str,
-    candidate: str,
+    control: Record,
+    candidate: Record,
     goal: str,
     cases: list[Record],
     minimum_pairs: int,
@@ -67,6 +68,12 @@ def plan(
     created_at: str,
     evidence_class: str,
 ) -> Record:
+    """`control` and `candidate` name a route and the exact runtime profile behind it. Reusing a route ID for another
+    model or setting therefore needs a new comparison."""
+    for subject in (control, candidate):
+        need_keys(subject, "comparison_route", SUBJECT)
+        need_str(subject["route_id"], "route_id", IDENT)
+        need_str(subject["profile_digest"], "profile_digest", HEX64)
     body = {
         "schema": PLAN_SCHEMA,
         "skill": skill,
@@ -86,7 +93,8 @@ def plan(
     if (
         skill not in SKILLS
         or goal not in GOALS
-        or control == candidate
+        or control["route_id"] == candidate["route_id"]
+        or control["profile_digest"] == candidate["profile_digest"]
         or evidence_class not in ("measured", "synthetic")
     ):
         raise Refusal("comparison_plan_malformed")
@@ -188,11 +196,13 @@ def assess(
         for _, a, b in pairs
         for r in (a, b)
     )
+    spent = [sum(pair[side]["microusd"] for pair in pairs) for side in (1, 2)]
     p_quality, p_cost = sign_test(gained, lost), sign_test(cheaper, dearer)
     goal_met = (
         (gained > lost and p_quality <= alpha)
         if sealed_plan["goal"] == "quality"
-        else (lost == 0 and cheaper > dearer and p_cost <= alpha)
+        # Many small savings must not hide one large loss, so the total has to fall as well.
+        else (lost == 0 and cheaper > dearer and p_cost <= alpha and spent[1] < spent[0])
     )
     open_points = [
         name

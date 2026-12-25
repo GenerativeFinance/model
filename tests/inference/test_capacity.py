@@ -228,6 +228,14 @@ class Messages(Rig):
         ):
             with self.subTest(raw[:20]):
                 assert json.loads(self.queue.handle(raw))["mac"] is None
+
+    def test_text_without_a_unicode_form_is_refused_by_name(self) -> None:
+        body = {"worker_id": "w1", "instance": "i1", "seq": 1, "action": "register", "data": "\ud800"}
+        for message in ({"body": body, "mac": "0" * 64}, {"body": {**body, "data": {}}, "mac": "\ud800"}):
+            reply = json.loads(self.queue.handle(json.dumps(message).encode()))
+            assert reply["body"]["status"] == "refused"
+            assert reply["mac"] is None
+        assert json.loads(self.queue.handle(b'{"body":' + b"9" * 5000 + b"}"))["body"]["reason"] == "json_malformed"
         with self.refused("reply_not_authentic"):
             WorkerClient("w1", KEY["w2"], self.queue.handle, lambda: 0, "i1", 50).call("register")
 

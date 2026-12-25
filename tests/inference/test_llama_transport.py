@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import os
+import subprocess
 import sys
 import tempfile
+import textwrap
 import threading
 import time
 import unittest
@@ -72,6 +76,49 @@ class LlamaCpp(unittest.TestCase):
         session.unload()
         assert child.poll() is not None
         assert not work.exists()
+
+    def test_the_runtime_dies_with_a_killed_host_and_keeps_the_lock_until_then(self) -> None:
+        lock = s.private_dir(self.dir, "lock") / "inference.lock"
+        pid_file = self.dir / "pid"
+        runtime = self.dir / "runtime"
+        # It ignores SIGTERM, so only the guard's second step can end it.
+        runtime.write_text(f"#!/bin/sh\ntrap '' TERM\necho $$ > {pid_file}\nwhile :; do sleep 0.1; done\n")
+        runtime.chmod(0o700)
+        host = textwrap.dedent(f"""
+            import fcntl, os, time
+            from gefi_model.adapters.inference.launch import RuntimeProcess
+            from gefi_model.adapters.inference.profiling.hardware import binary_identity
+            handle = os.open({str(lock)!r}, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            process = RuntimeProcess({str(runtime)!r}, binary_identity({str(runtime)!r}))
+            process.start([], hold=(handle,))
+            time.sleep(60)
+        """)
+        parent = subprocess.Popen([sys.executable, "-c", host])
+        self.addCleanup(parent.kill)
+        while not pid_file.exists() or not pid_file.read_text().strip():
+            assert parent.poll() is None
+            time.sleep(0.02)
+        pid = int(pid_file.read_text())
+        parent.kill()
+        parent.wait()
+        with open(lock, "rb") as handle:
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)  # the orphan still runs
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    time.sleep(0.05)
+            else:
+                raise AssertionError("the lock was never freed")
+        with contextlib.suppress(ProcessLookupError):
+            while time.monotonic() < deadline:
+                os.kill(pid, 0)
+                time.sleep(0.05)
+            raise AssertionError("the runtime is still there")
 
     def test_wire_faults_are_named_and_unload(self) -> None:
         cases = {

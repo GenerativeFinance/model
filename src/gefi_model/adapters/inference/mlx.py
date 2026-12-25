@@ -42,6 +42,7 @@ class MlxBackend:
     ) -> None:
         self.python, self.models_dir, self.artifact_check = Path(python), Path(models_dir), artifact_check
         self.runtime_dir, self._write = runtime_dir, threading.Lock()
+        self.hold: tuple[int, ...] = ()
         self.process: RuntimeProcess | None = None
         self.child: subprocess.Popen[bytes] | None = None
         self.lines: queue.Queue[bytes] = queue.Queue()
@@ -89,7 +90,9 @@ class MlxBackend:
             raise Refusal("runtime_changed")
         # -I ignores PYTHON* variables and the working directory.
         self.process = RuntimeProcess(self.python, binary_identity(self.python), self.runtime_dir)
-        self.child = child = self.process.start(["-I", str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.child = child = self.process.start(
+            ["-I", str(WORKER)], hold=self.hold, stdin=subprocess.PIPE, stdout=subprocess.PIPE
+        )
         self.lines = queue.Queue()
         threading.Thread(target=self._pump, args=(child.stdout, self.lines), daemon=True).start()
         self._send(op="load", path=str(self.models_dir.resolve(strict=True)))
@@ -155,8 +158,9 @@ class MlxBackend:
             self.close()
 
     def cancel(self) -> None:
-        if self._stop_by is None:
-            self._stop_by = time.monotonic() + CANCEL_GRACE
+        if self._stop_by is not None:
+            return  # already asked; the session may repeat a cancel
+        self._stop_by = time.monotonic() + CANCEL_GRACE
         with contextlib.suppress(Refusal):
             self._send(op="cancel")
 

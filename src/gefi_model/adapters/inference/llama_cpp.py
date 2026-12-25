@@ -42,6 +42,7 @@ class LlamaCppBackend:
         self.models_dir, self.executable, self.runtime_dir = Path(models_dir), executable, runtime_dir
         self.transport = transport or (HttpTransport(endpoint) if endpoint else None)
         self.measurement = "measured" if executable else "attached"
+        self.hold: tuple[int, ...] = ()
         self.process: RuntimeProcess | None = None
         self.child: subprocess.Popen[bytes] | None = None
 
@@ -90,7 +91,9 @@ class LlamaCppBackend:
         if self.executable:
             self.process = RuntimeProcess(self.executable, profile["runtime"]["artifact_sha256"], self.runtime_dir)
             socket_path, key_path = self.process.socket_and_key()
-            self.child = self.process.start(self.arguments(profile, entry, model_path, socket_path, key_path))
+            self.child = self.process.start(
+                self.arguments(profile, entry, model_path, socket_path, key_path), hold=self.hold
+            )
             self.transport = HttpTransport(Endpoint(f"unix:{socket_path}", key_path))
         while True:
             if self.process and not self.process.running:

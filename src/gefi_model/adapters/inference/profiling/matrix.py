@@ -14,10 +14,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from gefi_model.adapters.inference.profiling.approval import validate as validate_profile
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal, seal
+from gefi_model.adapters.inference.profiling.hardware import host_digest
 from gefi_model.adapters.inference.profiling.measure import usable
 from gefi_model.adapters.inference.profiling.memory import plan, workload
-from gefi_model.adapters.inference.profiling.models import validate_candidates
+from gefi_model.adapters.inference.profiling.models import entry_digest, validate_candidates
 
 SCHEMA = "gefi.model.qualification-matrix.v1"
 RUNTIME_FORMATS = {"llama_cpp": "gguf", "mlx": "mlx", "ollama": "gguf"}
@@ -75,6 +77,13 @@ def _row(candidate: Record, artifact: Record | None, host: Record, runtime: str,
     return {**base, "status": "unavailable", "reasons": [*missing, "measurement_absent"]}
 
 
+def _file_problems(artifact: Record, entry: Record) -> list[str]:
+    known = set(artifact["file_sha256"].values())
+    if not known:
+        return ["artifact_digests_unverified"]
+    return [] if known <= {item["sha256"] for item in entry["files"]} else ["measurement_for_other_files"]
+
+
 def build(
     candidates: Record,
     hosts: Any,
@@ -85,18 +94,21 @@ def build(
     measured: Any = (),
     source_revision: str,
 ) -> Record:
-    """`measured` holds (host label, model_id, scheme, runtime, context, profile, receipt) tuples."""
+    """`measured` holds (host label, model_id, scheme, runtime, context, entry, profile, receipt) tuples."""
     validate_candidates(candidates)
     load = load or workload()
     receipts = {}
-    for label, model_id, scheme, runtime, context, profile, receipt in measured:
+    for label, model_id, scheme, runtime, context, entry, profile, receipt in measured:
+        validate_profile(profile)
         if (
             profile["model_id"] != model_id
+            or profile["entry_digest"] != entry_digest(entry)
+            or entry["quantization"]["scheme"] != scheme
             or profile["runtime"]["kind"] != runtime
             or (profile["limits"]["context_tokens"] != context)
         ):
             raise Refusal("matrix_receipt_does_not_match_row")
-        receipts[(label, model_id, scheme, runtime, context)] = (profile, receipt)
+        receipts[(label, model_id, scheme, runtime, context)] = (entry, profile, receipt)
     rows = []
     for host in hosts:
         for candidate in candidates["models"]:
@@ -109,10 +121,15 @@ def build(
                         row = _row(candidate, artifact, host, runtime, context, load)
                         found = receipts.pop((row["host"], row["model_id"], row["scheme"], runtime, context), None)
                         if found:
-                            profile, receipt = found
-                            problems = usable(receipt, profile)
+                            entry, profile, receipt = found
+                            # The label and the scheme are only names. What was measured is the host and the files.
+                            if profile["host_digest"] != host_digest(host):
+                                raise Refusal("matrix_receipt_for_other_host")
+                            problems = usable(receipt, profile) + _file_problems(artifact, entry)
+                            if row["status"] == "refused":
+                                problems = row["reasons"] + problems
                             row.update(
-                                status="unavailable" if problems else "measured",
+                                status=row["status"] if problems else "measured",
                                 reasons=problems,
                                 receipt_digest=receipt["digest"],
                                 routable=not problems,

@@ -36,6 +36,8 @@ def main() -> None:
             if command["op"] == "cancel":
                 cancelled.set()
             else:
+                # Cleared here, in arrival order: a cancel that follows its request can then never be lost.
+                cancelled.clear()
                 inbox.put(command)
         os._exit(0)  # the parent is gone
 
@@ -65,7 +67,6 @@ def main() -> None:
             elif command["op"] == "count":
                 send(ok=True, tokens=len(_prompt(tokenizer, command)))
             elif command["op"] == "generate":
-                cancelled.clear()
                 _generate(model, tokenizer, command, cancelled, send)
         except ValueError as error:
             text = str(error)

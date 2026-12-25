@@ -1,6 +1,7 @@
 """One guarded inference session: checks before load, limits during generation, a receipt after every attempt.
 
 Order of checks: approval and identity, files on disk, live memory pressure, the host lock, then the runtime itself.
+A refused load is recorded too.
 Any failure is a named refusal. There is no fallback to another model, backend or host.
 """
 
@@ -10,10 +11,11 @@ import fcntl
 import hashlib
 import json
 import os
+import pwd
 import threading
 import time
-from collections.abc import Callable, Generator, Sequence
-from contextlib import suppress
+from collections.abc import Callable, Generator, Iterator, Sequence
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -34,11 +36,31 @@ from gefi_model.adapters.inference.profiling.canon import (
     seal,
     strict_loads,
 )
-from gefi_model.adapters.inference.profiling.models import verify_files
+from gefi_model.adapters.inference.profiling.models import file_marks, verify_files
 from gefi_model.adapters.inference.transport import private_path
 
 RECEIPT_SCHEMA = "gefi.model.generation-receipt.v1"
 WATCH_SECONDS = 1.0
+# After one of these the runtime's state is unknown, so it is stopped. Reloading is an explicit step.
+UNLOAD_AFTER = (
+    "memory_",
+    "available_memory",
+    "swap_",
+    "thermal_",
+    "transport_",
+    "request_timeout",
+    "runtime_error",
+)
+
+
+def host_lock_directory() -> Path:
+    """One fixed place per account. It ignores $HOME and $TMPDIR, so two sessions cannot end up with two locks."""
+    path = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".gefi-model"
+    try:
+        path.mkdir(mode=0o700, exist_ok=True)
+    except OSError as error:
+        raise Refusal("host_lock_unavailable") from error
+    return path
 
 
 class Budget:
@@ -63,7 +85,10 @@ class Budget:
 
 
 class HostLock:
-    """One active model per host, across processes. The kernel releases it if the holder dies."""
+    """One active model per account on a host, across processes and state directories.
+
+    The runtime inherits `handle`, so the kernel frees the lock only when the session and its runtime are both gone.
+    """
 
     def __init__(self, directory: str | Path) -> None:
         self.path = private_path(directory, directory=True) / "inference.lock"
@@ -90,31 +115,53 @@ class ReceiptLog:
         self.path = Path(path)
         private_path(self.path.parent, directory=True)
         self.last: str | None = None
+        self.size = 0
         if self.path.exists():
-            for line in private_path(self.path).read_bytes().splitlines():
-                self.last = self._follow(strict_loads(line))
+            private_path(self.path)
+            with self._open() as stream:
+                self._catch_up(stream)
 
-    def _follow(self, receipt: Record) -> str:
-        check_seal(receipt, RECEIPT_SCHEMA)
-        if receipt["previous"] != self.last:
+    @contextmanager
+    def _open(self) -> Iterator[Any]:
+        """The file under an exclusive lock, which closing it releases."""
+        handle = os.open(self.path, os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        with os.fdopen(handle, "r+b") as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            yield stream
+
+    def _catch_up(self, stream: Any) -> None:
+        """Follow what other sessions wrote since the last look."""
+        size = os.fstat(stream.fileno()).st_size
+        if size < self.size:
             raise Refusal("receipt_chain_broken")
-        return str(receipt["digest"])
+        stream.seek(self.size)
+        for line in stream.read(size - self.size).splitlines(keepends=True):
+            receipt = check_seal(strict_loads(line), RECEIPT_SCHEMA)
+            if not line.endswith(b"\n") or receipt["previous"] != self.last:
+                raise Refusal("receipt_chain_broken")
+            self.last = str(receipt["digest"])
+        self.size = size
 
     def append(self, body: Record) -> Record:
-        receipt = seal({**body, "previous": self.last})
-        handle = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
-        with os.fdopen(handle, "wb") as stream:
-            stream.write(json.dumps(receipt, sort_keys=True).encode() + b"\n")
+        with self._open() as stream:
+            self._catch_up(stream)
+            receipt = seal({**body, "previous": self.last})
+            line = json.dumps(receipt, sort_keys=True).encode() + b"\n"
+            stream.write(line)
             stream.flush()
             os.fsync(stream.fileno())
-        self.last = receipt["digest"]
+            self.last, self.size = receipt["digest"], self.size + len(line)
         return receipt
 
 
 class Backend(Protocol):
-    """One runtime. `stream` yields `text`, `reasoning`, `progress`, `call` and one final `end` event."""
+    """One runtime. `stream` yields `text`, `reasoning`, `progress`, `call` and one final `end` event.
+
+    `hold` lists descriptors that a launched runtime must inherit. `cancel` may be called more than once.
+    """
 
     measurement: str
+    hold: tuple[int, ...]
 
     def open(self, profile: Record, entry: Record, timeout: float) -> Record: ...
     def count_prompt(self, req: Record, tools: Sequence[Any], timeout: float) -> int: ...
@@ -144,14 +191,17 @@ class InferenceSession:
         models_dir: str | Path | None = None,
         clock_us: Callable[[], int] | None = None,
         watch_seconds: float = WATCH_SECONDS,
+        lock_dir: str | Path | None = None,
     ) -> None:
         self.profile, self.entry, self.hardware, self.revocations = profile, entry, hardware, revocations
         self.backend, self.budget, self.sample, self.now, self.models_dir = backend, budget, sample, now, models_dir
         self.clock_us = clock_us or (lambda: time.monotonic_ns() // 1000)
-        self.lock, self.log = HostLock(state_dir), ReceiptLog(Path(state_dir) / "receipts.jsonl")
+        self.lock = HostLock(lock_dir or host_lock_directory())
+        self.log = ReceiptLog(Path(state_dir) / "receipts.jsonl")
         self.loaded: Record | None = None
         self.watch_seconds = watch_seconds
         self._active = threading.Lock()
+        self._gate = threading.Lock()  # orders interrupts against the end of a request
         self._interrupt: str | None = None
         self._swap: int | None = None
 
@@ -181,12 +231,22 @@ class InferenceSession:
         return reading
 
     def load(self) -> Record:
+        started = self.clock_us()
+        try:
+            return self._load()
+        except Refusal as refusal:
+            self._record(None, False, f"load_refused:{refusal.reason}", None, self.clock_us() - started, None)
+            raise
+
+    def _load(self) -> Record:
         if self.loaded:
             raise Refusal("already_loaded")
         self._admit()
+        marks: list[tuple[int, ...]] = []
         if self.backend.measurement != "simulated":
             if self.models_dir is None:
                 raise Refusal("weights_unverified")
+            marks = file_marks(self.entry, self.models_dir)
             verify_files(self.entry, self.models_dir)
         # The planned GPU bytes must be free now, not only on paper. Other apps may hold the memory.
         self._swap = None
@@ -195,6 +255,7 @@ class InferenceSession:
             raise Refusal("insufficient_available_memory")
         self.lock.acquire()
         started = self.clock_us()
+        self.backend.hold = () if self.lock.handle is None else (self.lock.handle,)
         try:
             identity = self.backend.open(self.profile, self.entry, self.profile["limits"]["load_timeout_ms"] / 1000)
             if identity["runtime_version"] != self.profile["runtime"]["version"]:
@@ -205,6 +266,8 @@ class InferenceSession:
                 raise Refusal(
                     "chat_template_missing" if identity["template_sha256"] is None else "chat_template_mismatch"
                 )
+            if self.models_dir is not None and marks and file_marks(self.entry, self.models_dir) != marks:
+                raise Refusal("weights_changed_during_load")
             self._swap = reading["swap_used_bytes"]
             self._pressure()
         except BaseException:
@@ -236,20 +299,39 @@ class InferenceSession:
         self._stop("cancelled")
 
     def _stop(self, reason: str) -> None:
-        if self._active.locked() and self._interrupt is None:
-            self._interrupt = reason
-            self.backend.cancel()
+        with self._gate:
+            if self._active.locked():
+                self._interrupt = self._interrupt or reason
+                self.backend.cancel()
+
+    def _release(self) -> None:
+        """End the request. An interrupt that comes later finds the session idle instead of hitting the next request."""
+        with self._gate:
+            self._interrupt = None
+            self._active.release()
+
+    def _go_on(self) -> None:
+        if self._interrupt:
+            raise Refusal(self._interrupt)
 
     def _watch(self, finished: threading.Event, deadline: float) -> None:
+        """Interrupt on timeout or pressure, and repeat an interrupt until the request ends: the first may have come
+        when the backend had nothing open that it could cancel."""
         while not finished.wait(self.watch_seconds):
-            if time.monotonic() >= deadline:
-                self._stop("request_timeout")
-                return
-            try:
-                self._pressure()
-            except Refusal as refusal:
-                self._stop(refusal.reason)
-                return
+            reason = self._interrupt
+            if reason is None and time.monotonic() >= deadline:
+                reason = "request_timeout"
+            if reason is None:
+                try:
+                    self._pressure()
+                except Refusal as refusal:
+                    reason = refusal.reason
+            if reason:
+                with self._gate:
+                    if finished.is_set():
+                        return
+                    self._interrupt = self._interrupt or reason
+                    self.backend.cancel()
 
     def generate(self, raw: Record, *, max_total_tokens: int | None = None) -> Record:
         """Run one request to its validated response."""
@@ -270,8 +352,8 @@ class InferenceSession:
         req: Record | None = None
         response: Record | None = None
         sent: int | None = None
+        reserved = 0
         finished, unload = threading.Event(), False
-        self._interrupt = None
         try:
             try:
                 req = validate_request(raw)
@@ -287,13 +369,15 @@ class InferenceSession:
                 except Refusal:
                     unload = True
                     raise
+                threading.Thread(target=self._watch, args=(finished, time.monotonic() + timeout), daemon=True).start()
                 prompt = need_int(self.backend.count_prompt(req, tools, timeout), "prompt_token_count", 1)
                 if prompt + req["max_output_tokens"] > limits["context_tokens"]:
                     raise Refusal("context_exceeded")
                 if max_total_tokens is not None and prompt + req["max_output_tokens"] > max_total_tokens:
                     raise Refusal("budget_exceeded:model_tokens")
-                self.budget.reserve(prompt + req["max_output_tokens"], limits["request_timeout_ms"] * 1000)
-                threading.Thread(target=self._watch, args=(finished, time.monotonic() + timeout), daemon=True).start()
+                reserved = prompt + req["max_output_tokens"]
+                self.budget.reserve(reserved, limits["request_timeout_ms"] * 1000)
+                self._go_on()
                 text: list[str] = []
                 calls: list[Record] = []
                 end: Record | None = None
@@ -302,8 +386,7 @@ class InferenceSession:
                 source = self.backend.stream(req, tools, timeout)
                 try:
                     for event in source:
-                        if self._interrupt:
-                            raise Refusal(self._interrupt)
+                        self._go_on()
                         first = first if first is not None else self.clock_us()
                         if event["type"] == "text":
                             text.append(event["text"])
@@ -350,24 +433,13 @@ class InferenceSession:
                 # A watchdog stop surfaces as a broken stream; report the cause, not the symptom.
                 reason = self._interrupt or refusal.reason
                 outcome = f"refused:{reason}"
-                # After pressure or a transport fault the runtime's state is unknown, so drop it. Reload is explicit.
-                unload = unload or reason.startswith(
-                    (
-                        "memory_",
-                        "available_memory",
-                        "swap_",
-                        "thermal_",
-                        "transport_",
-                        "request_timeout",
-                        "runtime_error",
-                    )
-                )
-                if req is not None and sent is not None and usage is None:
-                    # It reached the runtime, so charge the reserved worst case.
-                    self.budget.charge(prompt + req["max_output_tokens"], self.clock_us() - sent)
+                unload = unload or reason.startswith(UNLOAD_AFTER)
                 raise Refusal(reason) from refusal
         finally:
             finished.set()
+            if sent is not None and usage is None:
+                # It reached the runtime but did not finish, also when the caller closed it: charge the worst case.
+                self.budget.charge(reserved, self.clock_us() - sent)
             try:
                 self._record(
                     raw if req is None else req,
@@ -378,9 +450,11 @@ class InferenceSession:
                     response["result"] if response else None,
                 )
             finally:
-                if unload:
-                    self._drop()
-                self._active.release()
+                try:
+                    if unload:
+                        self._drop()
+                finally:
+                    self._release()
         yield {"response": response}
 
     def embed(self, texts: Sequence[str]) -> list[list[int]]:
@@ -400,7 +474,7 @@ class InferenceSession:
     def _batch(self, task: str, texts: Sequence[str], call: Callable[[float], Any]) -> Any:
         if not self._active.acquire(blocking=False):
             raise Refusal("session_busy")
-        self._interrupt, outcome = None, "refused:internal"
+        outcome, unload = "refused:internal", False
         started, finished = self.clock_us(), threading.Event()
         try:
             if self.entry["task"] != task:
@@ -419,22 +493,28 @@ class InferenceSession:
             self.budget.reserve(sum(sizes), limits["request_timeout_ms"] * 1000)
             deadline = time.monotonic() + limits["request_timeout_ms"] / 1000
             threading.Thread(target=self._watch, args=(finished, deadline), daemon=True).start()
+            self._go_on()
             try:
                 result = call(limits["request_timeout_ms"] / 1000)
             finally:
                 self.budget.charge(sum(sizes), self.clock_us() - started)
+            self._go_on()
             outcome = f"completed:{task}"
             return result
         except Refusal as refusal:
             reason = self._interrupt or refusal.reason
-            outcome = f"refused:{reason}"
+            outcome, unload = f"refused:{reason}", reason.startswith(UNLOAD_AFTER)
             raise Refusal(reason) from refusal
         finally:
             finished.set()
             try:
                 self._record(None, False, outcome, None, self.clock_us() - started, None)
             finally:
-                self._active.release()
+                try:
+                    if unload:
+                        self._drop()
+                finally:
+                    self._release()
 
     def _record(self, req: Any, valid: bool, outcome: str, usage: Record | None, elapsed: int, result: Any) -> None:
         self.log.append(

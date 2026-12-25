@@ -80,7 +80,8 @@ def receipt(**changes: Any) -> QualificationReceipt:
 
 def test_route_needs_an_independent_qualification_of_the_same_profile() -> None:
     route, evidence = {"profile_digest": s.sha("profile")}, {"expires_at": "2027-01-15T00:00:00Z"}
-    check_qualification(route, evidence, receipt())
+    suite, start = s.sha("suite"), "2026-12-20T00:00:00Z"
+    check_qualification(route, evidence, receipt(), suite, start)
     blocked = {"outcome": "inconclusive", "blockers": [{"code": "too_few", "message": "Too few.", "retryable": False}]}
     cases: Any = [
         ("route_qualification_missing", evidence, None),
@@ -89,9 +90,15 @@ def test_route_needs_an_independent_qualification_of_the_same_profile() -> None:
     ]
     for reason, proof, item in cases:
         with pytest.raises(Refusal, match=reason):
-            check_qualification(route, proof, item)
+            check_qualification(route, proof, item, suite, start)
     with pytest.raises(Refusal, match="route_qualification_for_other_subject"):
-        check_qualification({"profile_digest": s.sha("other")}, evidence, receipt())
+        check_qualification({"profile_digest": s.sha("other")}, evidence, receipt(), suite, start)
+    with pytest.raises(Refusal, match="route_qualification_for_other_suite"):
+        check_qualification(route, evidence, receipt(), s.sha("other suite"), start)
+    with pytest.raises(Refusal, match="route_qualification_for_other_suite"):
+        check_qualification(route, evidence, receipt(), None, start)
+    with pytest.raises(Refusal, match="route_qualification_not_yet_valid"):
+        check_qualification(route, evidence, receipt(), suite, "2026-12-19T00:00:00Z")
 
 
 class Shortest:

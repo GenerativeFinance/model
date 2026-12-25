@@ -21,6 +21,7 @@ from gefi_model.errors import ContractError, GefiModelError
 Record = dict[str, Any]
 """A plain JSON object. Closed validators check its keys, so it stays readable next to the upstream records."""
 HEX64 = re.compile(r"[a-f0-9]{64}")
+FIELD = re.compile(r"[a-z][a-z0-9_]{0,39}")
 IDENT = re.compile(r"[a-z0-9][a-z0-9._-]{0,127}")
 TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 
@@ -70,7 +71,7 @@ def strict_loads(raw: str | bytes | bytearray) -> Any:
         out = {}
         for key, value in items:
             if key in out:
-                raise Refusal(f"json_duplicate_key:{key}")
+                raise Refusal("json_duplicate_key")  # the key may be model output, so it is not quoted
             out[key] = value
         return out
 
@@ -80,7 +81,7 @@ def strict_loads(raw: str | bytes | bytearray) -> Any:
     try:
         text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw
         return json.loads(text, object_pairs_hook=pairs, parse_constant=constant)
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
+    except (ValueError, RecursionError) as error:  # ValueError also covers integers too long to convert
         raise Refusal("json_malformed") from error
 
 
@@ -105,7 +106,9 @@ def need_keys(value: Any, name: str, required: Any, optional: Any = ()) -> Recor
         raise Refusal(f"{name}_missing:{missing[0]}")
     unknown = sorted(set(value) - set(required) - set(optional))
     if unknown:
-        raise Refusal(f"{name}_unknown_field:{unknown[0]}")
+        # Name the field only when it looks like one: an unknown key is input, and refusals are logged.
+        shown = f":{unknown[0]}" if FIELD.fullmatch(unknown[0]) else ""
+        raise Refusal(f"{name}_unknown_field{shown}")
     return value
 
 

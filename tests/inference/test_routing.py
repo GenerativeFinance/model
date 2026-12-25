@@ -4,6 +4,7 @@ import hashlib
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -13,11 +14,28 @@ from inference.support import NOW, sha
 
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal, seal
 from gefi_model.routing import engine, gate, retrieval
-from gefi_model.routing.store import RouteStore, check_evidence
+from gefi_model.routing.store import Proofs, RouteStore, check_evidence
 
 LATER = "2027-01-15T00:00:00Z"
-QUALIFIED = [support.qualification(sha(name + "-profile"), receipt_id=name) for name in ("control", "new")]
-QUALIFICATION = {name: item.digest() for name, item in zip(("control", "new"), QUALIFIED, strict=True)}
+NAMES = ("control", "new")
+
+
+def made(name: str) -> tuple[Record, Record]:
+    files = [{"path": "model.gguf", "sha256": sha(name + "-weights"), "bytes": 4 * support.GIB}]
+    limits = {"context_tokens": 8192, "max_output_tokens": 1024}
+    return support.measured(support.entry(files=files, model_id=name), support.observed_host(), limits=limits)
+
+
+MADE = {name: made(name) for name in NAMES}
+PROFILE = {name: prof for name, (prof, _) in MADE.items()}
+QUALIFIED = [support.qualification(PROFILE[name]["digest"], receipt_id=name) for name in NAMES]
+PROOFS = Proofs(
+    profiles=list(PROFILE.values()),
+    measurements=[receipt for _, receipt in MADE.values()],
+    qualifications=QUALIFIED,
+    suites={"typescript": sha("suite")},
+)
+QUALIFICATION = {name: item.digest() for name, item in zip(NAMES, QUALIFIED, strict=True)}
 
 
 def evidence(**changes: Any) -> Record:
@@ -36,19 +54,30 @@ def evidence(**changes: Any) -> Record:
     }
 
 
+def subject(name: str) -> Record:
+    return {"route_id": name, "profile_digest": PROFILE[name]["digest"] if name in PROFILE else sha(name + "-profile")}
+
+
+def pinned(name: str) -> Record:
+    """The digests that evidence for one of the two prepared routes refers to."""
+    if name not in MADE:
+        return {}
+    return {"qualification_digest": QUALIFICATION[name], "measurement_digest": MADE[name][1]["digest"]}
+
+
 def route(name: Any = "control", skills: Any = ("typescript",), **changes: Any) -> Record:
     return {
         "route_id": name,
         "location": "local",
         "task": "chat",
         "model_id": name,
-        "profile_digest": sha(name + "-profile"),
-        "weight_digest": sha(name + "-weights"),
+        "profile_digest": subject(name)["profile_digest"],
+        "weight_digest": PROFILE[name]["weight_digest"] if name in PROFILE else sha(name + "-weights"),
         "context_tokens": 8192,
         "max_output_tokens": 1024,
         "data_classes": ["public", "internal"],
         "tools": ["read_file"],
-        "evidence": {skill: evidence(qualification_digest=QUALIFICATION.get(name, sha("q"))) for skill in skills},
+        "evidence": {skill: evidence(**pinned(name)) for skill in skills},
         **changes,
     }
 
@@ -225,8 +254,8 @@ class Gate(unittest.TestCase):
     def assess(self, old: Any, new: Any, **changes: Any) -> Any:
         options = {
             "skill": "typescript",
-            "control": "control",
-            "candidate": "new",
+            "control": subject("control"),
+            "candidate": subject("new"),
             "goal": "quality",
             "cases": CASES,
             "minimum_pairs": 12,
@@ -256,6 +285,19 @@ class Gate(unittest.TestCase):
         same = self.assess([result()] * 12, [result()] * 12)
         assert (same["outcome"], same["reasons"]) == ("inconclusive", ["goal_not_met"])
         assert self.assess([result()] * 12, [result(microusd=50)] * 12, goal="cost")["outcome"] == "enable"
+
+    def test_a_cost_win_must_lower_the_total(self) -> None:
+        old = [result()] * 12
+        new = [result(microusd=99)] * 11 + [result(microusd=400)]  # eleven small savings, one large loss
+        outcome = self.assess(old, new, goal="cost")
+        assert (outcome["outcome"], outcome["reasons"]) == ("inconclusive", ["goal_not_met"])
+
+    def test_a_plan_names_two_different_profiles(self) -> None:
+        same = {**subject("new"), "profile_digest": subject("control")["profile_digest"]}
+        with pytest.raises(Refusal, match="comparison_plan_malformed"):
+            self.assess([], [], candidate=same)
+        with pytest.raises(Refusal, match="comparison_route_malformed"):
+            self.assess([], [], candidate="new")
 
     def test_small_gain_is_inconclusive_and_more_comparisons_need_more(self) -> None:
         old = [result(False)] * 6 + [result()] * 6
@@ -291,8 +333,8 @@ class Gate(unittest.TestCase):
         outcome = gate.assess(
             gate.plan(
                 skill="typescript",
-                control="a",
-                candidate="b",
+                control=subject("a"),
+                candidate=subject("b"),
                 goal="quality",
                 cases=CASES,
                 minimum_pairs=12,
@@ -314,8 +356,8 @@ class Gate(unittest.TestCase):
     def test_independence_and_sealed_plan(self) -> None:
         plan = gate.plan(
             skill="typescript",
-            control="a",
-            candidate="b",
+            control=subject("a"),
+            candidate=subject("b"),
             goal="quality",
             cases=CASES,
             minimum_pairs=12,
@@ -343,11 +385,11 @@ class Store(unittest.TestCase):
 
     def test_publish_conflict_and_rollback(self) -> None:
         first = table()
-        self.store.publish(first, [], QUALIFIED, expected=None)
+        self.store.publish(first, PROOFS, expected=None)
         second = table(generation=2, previous=first["digest"], expires_at="2027-01-10T00:00:00Z")
         with pytest.raises(Refusal, match="route_table_conflict"):
-            self.store.publish(second, [], QUALIFIED, expected=None)
-        self.store.publish(second, [], QUALIFIED, expected=first["digest"])
+            self.store.publish(second, PROOFS, expected=None)
+        self.store.publish(second, PROOFS, expected=first["digest"])
         assert self.store.current() == second
         assert self.store.rollback(1, expected=second["digest"], now=NOW) == first
         assert self.store.current() == first
@@ -355,16 +397,53 @@ class Store(unittest.TestCase):
             self.store.rollback(2, expected=first["digest"], now=LATER)
         # History goes on from the newest generation, not from the one rolled back to.
         with pytest.raises(Refusal, match="route_table_history"):
-            self.store.publish(table(generation=2, previous=first["digest"]), [], QUALIFIED, expected=first["digest"])
-        self.store.publish(table(generation=3, previous=second["digest"]), [], QUALIFIED, expected=first["digest"])
+            self.store.publish(table(generation=2, previous=first["digest"]), PROOFS, expected=first["digest"])
+        self.store.publish(table(generation=3, previous=second["digest"]), PROOFS, expected=first["digest"])
 
     def test_an_unqualified_route_cannot_be_published(self) -> None:
         with pytest.raises(Refusal, match="route_qualification_missing"):
-            self.store.publish(table(), [], [], expected=None)
+            self.store.publish(table(), replace(PROOFS, qualifications=[]), expected=None)
         assert self.store.current() is None
 
+    def test_a_route_is_bound_to_its_profile_and_measurement(self) -> None:
+        def item(**changes: Any) -> Record:
+            return table([route(evidence={"typescript": evidence(**{**pinned("control"), **changes})})])
+
+        synthetic = {k: v for k, v in MADE["control"][1].items() if k != "digest"}
+        fake = seal({**synthetic, "evidence_class": "synthetic"})
+        _, foreign = MADE["new"]
+        cases: Any = {
+            "route_profile_missing": (table(), replace(PROOFS, profiles=[])),
+            "route_differs_from_profile": (table([route(weight_digest=sha("other"))]), PROOFS),
+            "route_exceeds_profile_limits": (table([route(context_tokens=10**9)]), PROOFS),
+            "route_measurement_missing": (item(measurement_digest=sha("bogus")), PROOFS),
+            "route_measurement_not_usable:measurement_for_other_profile": (
+                item(measurement_digest=foreign["digest"]),
+                PROOFS,
+            ),
+            "route_measurement_not_usable:measurement_synthetic": (
+                item(measurement_digest=fake["digest"]),
+                replace(PROOFS, measurements=[fake]),
+            ),
+            "route_qualification_for_other_suite": (table(), replace(PROOFS, suites={})),
+        }
+        for reason, (value, proofs) in cases.items():
+            with self.subTest(reason), pytest.raises(Refusal, match=reason):
+                self.store.publish(value, proofs, expected=None)
+        assert self.store.current() is None
+
+    def test_an_assessment_of_another_profile_does_not_enable(self) -> None:
+        weak, strong = [result()] * 2 + [result(False)] * 10, [result()] * 12
+        proof = Gate().assess(weak, strong, candidate={"route_id": "new", "profile_digest": sha("earlier model")})
+        assert proof["outcome"] == "enable"
+        good = evidence(**pinned("new"), assessment_digest=proof["digest"])
+        with pytest.raises(Refusal, match="does_not_enable"):
+            check_evidence(
+                table([route(), route("new", evidence={"typescript": good})]), replace(PROOFS, assessments=[proof])
+            )
+
     def test_tampered_generation_is_refused(self) -> None:
-        self.store.publish(table(), [], QUALIFIED, expected=None)
+        self.store.publish(table(), PROOFS, expected=None)
         path = next(Path(self.dir.name, "generations").glob("*.json"))
         path.write_text(json.dumps({**json.loads(path.read_text()), "expires_at": "2030-01-01T00:00:00Z"}))
         with pytest.raises(Refusal, match="digest_mismatch"):
@@ -376,20 +455,21 @@ class Store(unittest.TestCase):
         arm = proof["arms"]["candidate"]
         good = evidence(
             assessment_digest=proof["digest"],
-            qualification_digest=QUALIFICATION["new"],
+            **pinned("new"),
             **{
                 k: arm[k]
                 for k in ("attempted", "accepted", "valid_tool_milli", "microusd_per_accepted_task", "latency_p95_us")
             },
         )
-        check_evidence(table([route(), route("new", evidence={"typescript": good})]), [proof], QUALIFIED)
+        check_evidence(
+            table([route(), route("new", evidence={"typescript": good})]), replace(PROOFS, assessments=[proof])
+        )
         with pytest.raises(Refusal, match="route_assessment_missing"):
-            check_evidence(table([route(), route("new", evidence={"typescript": good})]), [], QUALIFIED)
+            check_evidence(table([route(), route("new", evidence={"typescript": good})]), PROOFS)
         with pytest.raises(Refusal, match="route_evidence_differs"):
             check_evidence(
                 table([route(), route("new", evidence={"typescript": {**good, "microusd_per_accepted_task": 1}})]),
-                [proof],
-                QUALIFIED,
+                replace(PROOFS, assessments=[proof]),
             )
         weakproof = Gate().assess(weak, strong, evidence_class="synthetic")
         with pytest.raises(Refusal, match="does_not_enable"):
@@ -397,8 +477,7 @@ class Store(unittest.TestCase):
                 table(
                     [route(), route("new", evidence={"typescript": {**good, "assessment_digest": weakproof["digest"]}})]
                 ),
-                [weakproof],
-                QUALIFIED,
+                replace(PROOFS, assessments=[weakproof]),
             )
 
 
