@@ -142,7 +142,7 @@ export class GatewayProvider implements LiveProvider {
     } else if (step.kind === "upload") {
       const active = (this.#seen!.state as unknown as { active: readonly Serving[] }).active;
       // Bindings and secrets are taken over from the newest upload. That is only right while it is the version in use.
-      if (active.length !== 1 || active[0]!.version !== [...this.#versions.keys()][0]) throw new Rejected("a newer upload exists", "source_changed");
+      if (active.length !== 1 || active[0]!.version !== [...this.#versions.keys()][0]) throw new Rejected("a newer upload exists", "source_changed", true);
       operation = "workers.versions.create";
       body = this.#upload;
     } else {
@@ -152,7 +152,7 @@ export class GatewayProvider implements LiveProvider {
       const others = (this.#seen!.state as unknown as { active: readonly Serving[] }).active.filter((item) => item.version !== next);
       const native = (ref: string): string => {
         const id = this.#versions.get(ref);
-        if (id === undefined) throw new Rejected("the provider does not list this version", "version_not_listed");
+        if (id === undefined) throw new Rejected("the provider does not list this version", "version_not_listed", true);
         return id;
       };
       body = deploymentBody([{ version: native(next), percent: share }, ...(share === 100 ? [] : [{ version: native(others[0]!.version), percent: 100 - share }])]);
@@ -165,7 +165,7 @@ export class GatewayProvider implements LiveProvider {
       }));
     } catch (error) {
       // Every other reason of the gateway means that nothing was sent, or that the provider refused it as a whole.
-      if (error instanceof ConnectorError && error.reason !== "mutation_outcome_unknown") throw new Rejected("refused", error.reason);
+      if (error instanceof ConnectorError && error.reason !== "mutation_outcome_unknown") throw new Rejected("refused", error.reason, true);
       throw error;
     }
     const facts = { operation, observed: observedDigest, body: bodyDigest(body) };

@@ -27,11 +27,13 @@ export class NotAsked extends Error {}
 
 /** The provider answered and refused. Anything else that `send` throws means that nobody knows what happened. */
 export class Rejected extends Error {
-  /** A fixed code for the receipt. */
   readonly reason: string;
-  constructor(message: string, reason = "provider_rejected") {
+  /** The provider takes this request as a whole or not at all, so a refusal alone shows that nothing changed. */
+  readonly whole: boolean;
+  constructor(message: string, reason = "provider_rejected", whole = false) {
     super(message);
     this.reason = reason;
+    this.whole = whole;
   }
 }
 

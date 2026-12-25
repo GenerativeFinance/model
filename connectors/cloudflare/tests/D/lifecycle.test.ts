@@ -10,6 +10,7 @@ import { FAMILIES } from "../../release/families.ts";
 import { FileStore } from "../../release/journal.ts";
 import type { Part } from "../../release/connector.ts";
 import { refuses } from "./helpers.ts";
+import { sign } from "../B/world.ts";
 import { stack, why } from "./stack.ts";
 import type { Alias, Stack } from "./stack.ts";
 
@@ -97,11 +98,11 @@ test("cf_apply does not take a release, and cf_deploy no setting", async () => {
   const s = stack();
   const [release, second] = s.publish() as [Part, Part];
   s.approve(second);
-  assert.equal(why(await s.apply(release, s.approve(release))), "invalid/unsupported_operation");
+  assert.equal(why(await s.apply(release, s.approve(release))), "denied/policy_denied");
   const t = stack();
   const [part] = t.publish(t.setting("kv-a", { name: "cache-b" })) as [Part];
   const approval = t.approve(part);
-  assert.equal(why(await t.call("cf_deploy", { planDigest: part.planDigest, bundleDigest: digest("x"), approvalRef: approval, idempotencyKey: "key-000000000000001" })), "stale/plan_changed");
+  assert.equal(why(await t.call("cf_deploy", { planDigest: part.planDigest, bundleDigest: digest("x"), approvalRef: approval, idempotencyKey: "key-000000000000001" })), "denied/policy_denied");
   assert.deepEqual([...s.effects(), ...t.effects()], []);
 });
 
@@ -119,11 +120,19 @@ test("a DNS record that changed again while resolvers held the old one is not ca
   assert.equal(s.effects().length, 1);
 });
 
-test("a lost answer to a setting is settled by reading it", async () => {
+test("a lost answer to a setting stays unknown for the caller until an operator has looked", async () => {
   const s = stack({ faults: [{ kind: "lost_acknowledgement", operation: "storage_change.patch.queues" }] });
   const [part] = s.publish(s.setting("queue-a", SETTINGS[0]![1])) as [Part];
-  assert.equal(why(await s.apply(part, s.approve(part))), "ok");
-  assert.equal(s.effects().length, 1);
+  assert.equal(why(await s.apply(part, s.approve(part))), "unknown_effect/mutation_outcome_unknown");
+  // The setting reads as planned. The policy still waits for a person, because it cannot foresee the whole resource.
+  assert.equal(s.book.report(part.planDigest)!.state, "verified");
+  assert.deepEqual(s.ledger.stepsOf(part.planDigest).map((item) => item.state), ["unknown"]);
+  const [next] = s.publish(s.setting("queue-a", { name: "queue-a", retentionSeconds: 60, deliveryDelaySeconds: 1 })) as [Part];
+  const right = s.approve(next);
+  assert.equal(why(await s.apply(next, right)), "denied/policy_denied");
+  s.ledger.resolve(sign("operator", { contract: "gefi.cloudflare.resolution.v1", attempt: s.ledger.stepsOf(part.planDigest)[0]!.attempt, finding: "applied" }));
+  assert.equal(why(await s.apply(next, right, 2)), "ok");
+  assert.equal(s.effects().length, 2);
 });
 
 test("a setting that the provider applied by half is not called done, and the environment stays closed", async () => {
@@ -220,7 +229,7 @@ test("cf_rollback restores the earlier version with an approval of its own, and 
   const { s, old } = await released();
   const [part] = s.publish(back(s, old), null, DATA_PLAN) as [Part];
   assert.equal(s.book.document(part.planDigest)!["version_ref"], old);
-  assert.equal(why(await s.rollback(part, old, "approval-1")), "denied/approval_required");
+  assert.equal(why(await s.rollback(part, old, "approval-1")), "denied/approval_mismatch");
   const approval = s.approve(part);
   assert.equal(why(await s.rollback(part, s.old("worker-b"), approval)), "denied/approval_mismatch");
   const before = s.effects().length;
@@ -243,10 +252,10 @@ test("a release that failed its health check is repaired by a rollback that name
   s.approve(b);
   await s.deploy(a, first);
   assert.equal(await s.book.confirm(a.planDigest, { ok: false }), "readback_not_ok");
-  assert.equal(why(await s.deploy(a, first, 2)), "stale/source_changed");
+  assert.equal(why(await s.deploy(a, first, 2)), "denied/policy_denied");
   // Without naming the failed job, nobody gets the environment.
   const [stranger] = s.publish(back(s, old), null, DATA_PLAN) as [Part];
-  assert.equal(why(await s.rollback(stranger, old, s.approve(stranger))), "conflict/in_progress");
+  assert.equal(why(await s.rollback(stranger, old, s.approve(stranger))), "denied/policy_denied");
   const [part] = s.publish(back(s, old), s.book.report(a.planDigest)!.job, DATA_PLAN) as [Part];
   assert.equal(why(await s.rollback(part, old, s.approve(part))), "partial");
   assert.deepEqual(s.serves("worker-a").map((item) => item.percentage), [100]);
@@ -264,7 +273,9 @@ test("a rollback that does not fit is refused with its blockers, and nothing is 
   const checked = data(await s.call("cf_validate", { planDigest: part.planDigest }));
   assert.equal(checked.valid, false);
   assert.ok(checked.blockers.includes("rollback_version_never_verified"));
-  assert.equal(why(await s.rollback(part, target, s.approve(part))), "stale/source_changed");
+  const refused = data(await s.rollback(part, target, s.approve(part)));
+  assert.equal(refused.restoredVersion, null);
+  assert.ok(refused.blockers.includes("rollback_version_never_verified"));
   assert.deepEqual(s.effects(), []);
 });
 
@@ -284,9 +295,12 @@ test("cf_job stops a release between two steps, for good", async () => {
   const t = stack();
   const [c, d] = t.publish() as [Part, Part];
   t.approve(d);
+  const right = t.approve(c);
   assert.equal(data(await t.job(c.jobRef)).state, "queued");
+  assert.equal((await t.job(d.jobRef, "stop")).status, "error"); // The ledger knows a job from its reservation on.
+  await t.reserve(c);
   assert.equal(data(await t.job(d.jobRef, "stop")).state, "stopped");
-  assert.equal(why(await t.deploy(c, t.approve(c))), "stale/source_changed");
+  assert.equal(why(await t.deploy(c, right)), "denied/policy_denied");
   assert.deepEqual(t.effects(), []);
   assert.equal(why(await t.job("ref-unknown")), "denied/resource_not_assigned");
 });
@@ -332,7 +346,10 @@ test("every step needs the exact state, the exact body and a living approval", a
     await t.healthy(c);
     if (end === "expire") t.pass(901);
     else if (end === "withdraw") t.withdraw(d); // The approval of the other Worker counts as well.
-    else t.ledger.engageHalt();
+    else {
+      t.keep();
+      t.ledger.engageHalt();
+    }
     assert.equal((await t.deploy(c, right, 2)).status, "error", end);
     assert.deepEqual(t.effects(), [UPLOAD, MOVE], end);
   }
@@ -344,6 +361,6 @@ test("two calls at the same moment do the work of one", async () => {
   const first = s.approve(a);
   s.approve(b);
   const both = await Promise.all([s.deploy(a, first, 1), s.deploy(a, first, 2)]);
-  assert.deepEqual(both.map(why).sort(), ["conflict/in_progress", "partial"]);
+  assert.deepEqual(both.map(why).sort(), ["denied/policy_denied", "partial"]);
   assert.deepEqual(s.effects(), [UPLOAD, MOVE]);
 });

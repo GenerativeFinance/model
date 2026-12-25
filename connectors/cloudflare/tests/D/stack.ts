@@ -64,6 +64,11 @@ export function stack({ faults = [], store = new MemoryStore() }: Options = {}) 
   const queue = own("queues", id("queue"));
   queue.body = { settings: { message_retention_period: 345_600, delivery_delay: 0 }, ...queue.body };
   for (const name of ["scripts", "script_settings"]) collections.get(name)!.push({ ...copy(own(name, "worker-a")), id: "worker-b" });
+  // What the versions in use are bound to, by the names in the two configurations.
+  const secret = { type: "secret_text", name: "SIGNING_SEED" };
+  settings.body = { ...settings.body, bindings: [{ type: "d1", name: "DB", id: fakeUuid("a:db") }, { type: "queue", name: "JOBS", queue_name: "queue-a" }, secret] };
+  const second = own("script_settings", "worker-b");
+  second.body = { ...second.body, bindings: [{ type: "service", name: "API", service: "worker-a" }, secret] };
   for (const name of ["versions", "deployments"]) {
     collections.get(name)!.push(...collections.get(name)!.filter((r) => r.account === ACCOUNT.a).map((r) => JSON.parse(
       JSON.stringify({ ...r, parent: "worker-b" }).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, (text) => fakeUuid(`b of ${text}`)))));
@@ -199,18 +204,17 @@ export function stack({ faults = [], store = new MemoryStore() }: Options = {}) 
     wanted([{ ref: refs[alias], kind: { worker: "worker", queue: "queue", kv: "kv_namespace", dns_record: "dns_record", worker_route: "worker_route" }[PLACES[alias].kind], action, desired }]);
 
   const uploads: ProviderRequest[] = [];
+  const calls: string[] = [];
   const through = new SimulatedTransport(provider);
-  const transport: TransportPort = authority.watch({ integration: "mock", send: async (sent, signal) => {
-    if (sent.operationId !== "workers.versions.create") return through.send(sent, signal);
-    uploads.push(sent);
-    // Cloudflare documents `bindings_inherit`. Session F's simulator does not know it yet and would refuse the request.
-    const url = new URL(sent.url);
-    url.searchParams.delete("bindings_inherit");
-    return through.send({ ...sent, url: url.href }, signal);
+  const transport: TransportPort = authority.watch({ integration: "mock", send: (sent, signal) => {
+    calls.push(sent.operationId);
+    if (sent.operationId === "workers.versions.create") uploads.push(sent);
+    return through.send(sent, signal);
   } });
   const agent = { kind: "agent", id: "demo-gefi-agent" };
-  // A session of the policy lasts 15 minutes, so each call brings a new one.
-  const context = (): HostContext => createHostContext(authority.contextFor(agent as never, "task-one", "session-one", "demo-gefi", "dev"));
+  // A session of the policy lasts 15 minutes, so each call brings a new one, unless a test keeps one.
+  let kept: HostContext | null = null;
+  const context = (): HostContext => kept ?? createHostContext(authority.contextFor(agent as never, "task-one", "session-one", "demo-gefi", "dev"));
   const ports = (): Ports => ({ ...authority.ports, transport, handlers: { ...book.handlers, cf_inspect: authority.look }, plans: book.plans });
 
   const connector = createConnector({ clock, enabledOperations: ENABLED });
@@ -262,14 +266,16 @@ export function stack({ faults = [], store = new MemoryStore() }: Options = {}) 
   const job = (jobRef: string, action: "status" | "stop" = "status"): Promise<Result> => call("cf_job", { jobRef, action });
 
   return {
-    provider, collections, ledger, world, inventory, refs, host, context, uploads, serves, own, stateOf, releaseOf, wanted, request, compile, extras, publish, setting,
-    approve, withdraw, refusals, call, deploy, apply, rollback, job, recorded, place, profile,
+    provider, collections, ledger, world, inventory, refs, host, context, uploads, calls, serves, own, stateOf, releaseOf, wanted, request, compile, extras, publish, setting,
+    approve, withdraw, reserve, refusals, call, deploy, apply, rollback, job, recorded, place, profile,
     get book() { return book; },
     /** A new process: everything in memory is gone, the stored receipts and plans are not. */
     restart: (): void => { book = new ReleaseBook(host); },
     pass: (more: number): void => { ahead += more; world.now = iso(seconds()); },
     /** From now on the inventory shows the world as it is at this moment. */
     freeze: (): void => { frozen = null; frozen = new Map(ALIASES.map((alias) => [refs[alias], { seen: inventory.observe(refs[alias])!, raw: rawOf(alias) }])); },
+    /** The session that is open now stays in use, for instance when a halt comes. */
+    keep: (): void => { kept = context(); },
     effects: (): string[] => provider.effects.map((item) => item.operation),
     old: (worker: "worker-a" | "worker-b"): string => versionRef({ ...place, nativeId: worker }, serves(worker)[0]!.version_id),
     healthy: (part: Part): Promise<string> => book.confirm(part.planDigest, { ok: true, release: world.release }),
