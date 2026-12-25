@@ -8,10 +8,11 @@ import type { Json } from "../contracts/v1/canonical.ts";
 import type { ResourceBinding } from "../contracts/v1/context.ts";
 import type { Reason } from "../contracts/v1/errors.ts";
 import type { HandlerScope, ToolHandler, ToolHandlers } from "../contracts/v1/ports.ts";
-import type { ToolData } from "../contracts/v1/tools.ts";
+import type { ToolCall, ToolData } from "../contracts/v1/tools.ts";
 import type { IssueDraft } from "../incident/draft.ts";
 import { DAY, MINUTE, SignalError, byText, digest, instant, stamp, type Window } from "./basics.ts";
 import { assessHealth, type HealthPolicy, type Probe } from "./health.ts";
+import { monitoringNeed, type GrantAnswer, type Signal } from "./grants.ts";
 import type { Point, Series } from "./query.ts";
 
 export interface ConnectorParts {
@@ -20,6 +21,8 @@ export interface ConnectorParts {
   readonly checks: ReadonlyMap<string, HealthPolicy>;
   /** Owned health endpoint of a check. Without it the state of a Worker stays unknown. */
   readonly probe?: (checkId: string) => Promise<Probe | null>;
+  /** Signals that the owner granted for this one resource. Without the port only the host's policy decides. */
+  readonly monitoring?: (project: string, env: string, ref: string, signal: Signal) => GrantAnswer;
   /** Finds the draft of a case that the host stored for exactly these findings of this project. */
   readonly draft?: (project: string, findings: readonly string[], timeline: string) => Promise<IssueDraft | null>;
 }
@@ -32,7 +35,7 @@ const FIVE = 5 * MINUTE;
 const codeOf = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^[^a-z]+|_+$/g, "").slice(0, 64) || "other";
 const sorted = (gaps: Iterable<string>): string[] => [...new Set(gaps)].sort(byText);
 
-export function createHandlers({ fail, checks, probe, draft }: ConnectorParts): ToolHandlers {
+export function createHandlers({ fail, checks, probe, draft, monitoring }: ConnectorParts): ToolHandlers {
   const changed = (): Error => fail("provider_schema_changed");
   const object = (value: Json | undefined): Readonly<Record<string, Json>> => {
     if (typeof value !== "object" || value === null || Array.isArray(value)) throw changed();
@@ -55,6 +58,19 @@ export function createHandlers({ fail, checks, probe, draft }: ConnectorParts): 
     const [target] = scope.targets;
     if (!target) throw fail("request_malformed");
     return target;
+  };
+
+  /** Every resource of the call is checked before the first read, so a refusal costs no provider call. */
+  const permitted = (call: ToolCall, scope: HandlerScope): void => {
+    if (!monitoring) return;
+    for (const { ref, kind, env } of scope.targets) {
+      const need = monitoringNeed(call, kind);
+      if (!need) throw fail("unsupported_operation");
+      for (const signal of need.signals) {
+        const answer = monitoring(scope.context.project, env, ref, signal);
+        if (answer !== "granted") throw fail(answer === "not_granted" ? "capability_missing" : "scope_revoked");
+      }
+    }
   };
 
   async function invocations(scope: HandlerScope, target: ResourceBinding, window: Window): Promise<{ rows: Counted[]; gaps: readonly string[] }> {
@@ -132,6 +148,7 @@ export function createHandlers({ fail, checks, probe, draft }: ConnectorParts): 
   }
 
   const metrics: ToolHandler<"cf_metrics"> = async (input, scope) => {
+    permitted({ tool: "cf_metrics", input }, scope);
     const window = span(input.window), all: Sample[] = [], gaps: string[] = [];
     for (const target of scope.targets) {
       const found = await samplesOf(scope, target, input.metric, window, input.bucketSeconds * 1000);
@@ -169,6 +186,7 @@ export function createHandlers({ fail, checks, probe, draft }: ConnectorParts): 
   }
 
   const health: ToolHandler<"cf_health"> = async (input, scope) => {
+    permitted({ tool: "cf_health", input }, scope);
     const target = only(scope), policy = checks.get(input.checkId);
     if (!policy || policy.ref !== target.ref) throw fail("resource_not_assigned");
     if (target.kind !== "worker") throw fail("dependency_missing");
@@ -199,6 +217,7 @@ export function createHandlers({ fail, checks, probe, draft }: ConnectorParts): 
   const own = (from: Readonly<Record<string, string>>, key: Json | undefined, or: string): string => (typeof key === "string" && Object.hasOwn(from, key) ? from[key] ?? or : or);
 
   const events: ToolHandler<"cf_events"> = async (input, scope) => {
+    permitted({ tool: "cf_events", input }, scope);
     const target = only(scope), window = span(input.window), { project } = scope.context;
     const inside = (at: number): boolean => at >= window.from && at < window.to;
     const listed = (operation: string, query: Record<string, string>, make: (row: Readonly<Record<string, Json>>, raw: Json) => { at: number; event: Event }) =>
