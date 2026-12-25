@@ -105,7 +105,7 @@ test("a change that is no step of the plan is never sent", async (t) => {
   }
 });
 
-test("a plan that does not fit the call ends it before policy is asked", async (t) => {
+test("a plan that does not fit the call ends it, although policy would allow it", async (t) => {
   const with_ = (over: object) => ({ ...plan, ...over }) as unknown as Json;
   const cases: Readonly<Record<string, readonly [Setup, string]>> = {
     "a rollback through cf_deploy": [{ document: with_({ operation: "rollback", version_ref: old }) }, "plan_changed"],
@@ -127,7 +127,7 @@ test("a plan that does not fit the call ends it before policy is asked", async (
       const authorize = policy.authorize;
       policy.authorize = (...args) => { asked += 1; return authorize(...args); };
       assert.equal(reason(await run()), expected);
-      assert.deepEqual([requests.length, asked], [0, 0]);
+      assert.deepEqual([requests.length, asked], [0, 1], "policy hears of it, and nothing is sent");
     });
   }
 });
