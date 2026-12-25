@@ -1,6 +1,7 @@
 import { hasShape, tooDeep } from "./shapes.ts";
 import { canonicalJson, sha256 } from "./canonical.ts";
 import { cellId, GraphBuilder, type NodeInput } from "./builder.ts";
+import { hasBlindSpot } from "./coverage.ts";
 import { InventoryError } from "./errors.ts";
 import { operation, type OperationId } from "./operations.ts";
 import { authorized, type Clock, type PageInfo, type PolicyPort, type ProviderPort, type ProviderResponse } from "./ports.ts";
@@ -315,7 +316,7 @@ export class Scan {
       if (grant === undefined || !isAllowed(grant, kind, value)) return "hidden";
       const relevant = cells.filter((cell) => cell.kind === kind && cell.account === account && cell.parent === null);
       if (relevant.length === 0) return "unknown";
-      return relevant.every((cell) => cell.state === "complete") ? "missing" : "unknown";
+      return !hasBlindSpot(kind) && relevant.every((cell) => cell.state === "complete") ? "missing" : "unknown";
     });
     return sealSnapshot({
       project: this.scope.project,

@@ -5,7 +5,7 @@
  * TypeScript checks them against `contracts/v1/ports.ts` wherever both are present. Nothing here reaches a provider.
  */
 import { compareText } from "./canonical.ts";
-import { shortfalls } from "./coverage.ts";
+import { isBlindSpot, shortfalls } from "./coverage.ts";
 import { ResourceGraph } from "./graph.ts";
 import { HANDLED, KIND_MAP, Locator, OPERATION_OF, ZONED, type HandleBinding, type LocateStatus, type ToolKind } from "./identities.ts";
 import type { Scope } from "./scope.ts";
@@ -140,13 +140,19 @@ class View {
     return this.#handleOf.get(node.ref);
   }
 
-  /** Codes that say what an enumeration of this kind missed. Empty only when every one of them was complete. */
-  gapsOf(tool: ToolKind, accounts: ReadonlySet<string>, zone: string | null = null): string[] {
+  /**
+   * Codes that say what an enumeration of this kind missed. Empty only when every one of them was complete. What a list
+   * can never show matters only if an assigned resource was not seen.
+   */
+  gapsOf(tool: ToolKind, accounts: ReadonlySet<string>, unseen: boolean, zone: string | null = null): string[] {
     const [kind] = KIND_MAP[tool];
     const operation = OPERATION_OF[tool];
     const codes = new Set<string>();
     for (const account of accounts) {
-      for (const { state } of shortfalls(this.snapshot, kind, account, { zone, ...(operation === undefined ? {} : { operation }) })) codes.add(state === "not_attempted" ? "not_scanned" : `scan_${state}`);
+      for (const { state } of shortfalls(this.snapshot, kind, account, { zone, ...(operation === undefined ? {} : { operation }) })) {
+        if (!isBlindSpot(state)) codes.add(state === "not_attempted" ? "not_scanned" : `scan_${state}`);
+        else if (unseen) codes.add(state);
+      }
     }
     if (accounts.size === 0) codes.add("not_scanned");
     if (this.stale) codes.add("snapshot_stale");
@@ -194,7 +200,7 @@ export function inventoryHandlers(options: HandlerOptions) {
         .filter((item): item is HandleBinding & { kind: K } => item.kind === input.kind && item.accountId === place.accountId && (parent?.zoneId == null || item.zoneId === parent.zoneId))
         .sort((a, b) => compareText(a.label, b.label) || compareText(a.ref, b.ref));
       const seen = wanted.filter((item) => view.node(item.ref) !== undefined);
-      const gaps = view.gapsOf(input.kind, aliases([place]), zone);
+      const gaps = view.gapsOf(input.kind, aliases([place]), seen.length < wanted.length, zone);
       // Assigned by the host and not in the snapshot: the caller learns that one is missing, not which.
       if (seen.length < wanted.length) gaps.push("assigned_resource_not_seen");
       const { items, coverage } = scope.slice(seen.map((item) => resource(view, item)), input.page, view.snapshot.digest);
@@ -213,7 +219,7 @@ export function inventoryHandlers(options: HandlerOptions) {
         if (field !== undefined) matches.push({ ref: item.ref, field, revision: node.revision });
       }
       const accounts = aliases(mine);
-      const gaps = input.kinds.flatMap((kind) => view.gapsOf(kind, accounts));
+      const gaps = input.kinds.flatMap((kind) => view.gapsOf(kind, accounts, mine.some((item) => item.kind === kind && view.node(item.ref) === undefined)));
       const { items, coverage } = scope.slice(matches, input.page, view.snapshot.digest);
       return { data: { matches: [...items] }, coverage: covered(coverage, gaps), evidence: [view.evidence], revision: view.snapshot.digest };
     },
