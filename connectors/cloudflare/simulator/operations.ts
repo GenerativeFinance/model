@@ -1,5 +1,6 @@
 /**
  * The 85 provider mappings of model issue #60, as fixtures for the simulator.
+ * The sixth column holds the query parameters that the simulator really honours. It refuses every other one.
  *
  * This is not the connector's register. Session A owns that in `registry/`; `evaluation/drift.ts` compares the two.
  * `permission: null` means that the issue lists the permission as unconfirmed, so the operation starts disabled.
@@ -15,6 +16,7 @@ export interface Operation {
   readonly method: string;
   readonly path: string;
   readonly permission: string | null;
+  /** Query parameters that change the answer here. */
   readonly paging: readonly string[];
   readonly behaviour: Behaviour;
   readonly collection: string;
@@ -79,8 +81,8 @@ const ROWS: readonly Row[] = [
   ['signal.get.queue_metrics.item', 'signal', 'GET', '/accounts/{account_id}/queues/{queue_id}/metrics', 'Queues Metadata Read', '', 'item', 'queue_metrics', null],
   ['signal.get.billing', 'signal', 'GET', '/accounts/{account_id}/billing/history', 'Billing Read', 'page per_page', 'list', 'billing', null],
   ['signal.get.subscriptions', 'signal', 'GET', '/accounts/{account_id}/subscriptions', 'Billing Read', 'page per_page', 'list', 'subscriptions', null],
-  ['release.post.versions', 'release', 'POST', '/accounts/{account_id}/workers/scripts/{script_name}/versions', 'Workers Scripts Write', '', 'upload', 'versions', null],
-  ['release.post.deployments', 'release', 'POST', '/accounts/{account_id}/workers/scripts/{script_name}/deployments', 'Workers Scripts Write', '', 'deploy', 'deployments', null],
+  ['release.post.versions', 'release', 'POST', '/accounts/{account_id}/workers/scripts/{script_name}/versions', 'Workers Scripts Write', 'bindings_inherit', 'upload', 'versions', null],
+  ['release.post.deployments', 'release', 'POST', '/accounts/{account_id}/workers/scripts/{script_name}/deployments', 'Workers Scripts Write', 'force', 'deploy', 'deployments', null],
   ['release.patch.script_settings', 'release', 'PATCH', '/accounts/{account_id}/workers/scripts/{script_name}/settings', 'Workers Scripts Write', '', 'merge', 'script_settings', null],
   ['release.put.secrets', 'release', 'PUT', '/accounts/{account_id}/workers/scripts/{script_name}/secrets', 'Workers Scripts Write', '', 'secret', 'secrets', null],
   ['release.post.routes', 'release', 'POST', '/zones/{zone_id}/workers/routes', 'Workers Routes Write', '', 'create', 'routes', null],
@@ -99,8 +101,8 @@ const ROWS: readonly Row[] = [
   ['edge_change.post.dns', 'edge change', 'POST', '/zones/{zone_id}/dns_records', 'DNS Write', '', 'create', 'dns', null],
   ['edge_change.patch.dns', 'edge change', 'PATCH', '/zones/{zone_id}/dns_records/{dns_record_id}', 'DNS Write', '', 'merge', 'dns', null],
   ['edge_change.patch.zone_settings', 'edge change', 'PATCH', '/zones/{zone_id}/settings/{setting_id}', 'Zone Settings Write', '', 'merge', 'zone_settings', null],
-  ['edge_change.put.zone_rulesets', 'edge change', 'PUT', '/zones/{zone_id}/rulesets/{ruleset_id}', 'Zone WAF Write', '', 'replace', 'zone_rulesets', null],
-  ['edge_change.put.account_rulesets', 'edge change', 'PUT', '/accounts/{account_id}/rulesets/{ruleset_id}', 'Account WAF Write', '', 'replace', 'account_rulesets', null],
+  ['edge_change.put.zone_rulesets', 'edge change', 'PUT', '/zones/{zone_id}/rulesets/{ruleset_id}', 'Zone WAF Write', 'dry_run', 'replace', 'zone_rulesets', null],
+  ['edge_change.put.account_rulesets', 'edge change', 'PUT', '/accounts/{account_id}/rulesets/{ruleset_id}', 'Account WAF Write', 'dry_run', 'replace', 'account_rulesets', null],
   ['edge_change.put.access_apps', 'edge change', 'PUT', '/accounts/{account_id}/access/apps/{app_id}', 'Access: Apps Write', '', 'replace', 'access_apps', null],
   ['edge_change.put.access_policies', 'edge change', 'PUT', '/accounts/{account_id}/access/policies/{policy_id}', 'Access: Policies Write', '', 'replace', 'access_policies', null],
   ['retire.delete.dns', 'retire', 'DELETE', '/zones/{zone_id}/dns_records/{dns_record_id}', 'DNS Write', '', 'delete', 'dns', null],

@@ -75,7 +75,7 @@ async function compose(scenario: Scenario) {
     async observe(call: any, secret: any, { signal }: any): Promise<string> {
       const { status, body } = await ask(paths[`observe:${call.kind}`]!(call), secret, signal);
       if (status !== 200) throw new Error('not readable');
-      return digest(body.result.deployments.at(-1).versions);
+      return digest(body.result.deployments[0].versions);
     },
     async execute(call: any, secret: any, { signal }: any): Promise<any> {
       const change = call.desired_state_digest !== null;

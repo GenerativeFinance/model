@@ -4,7 +4,7 @@ import { coverage } from '../../simulator/coverage.ts';
 import { coverageToken, graphqlRequest, objectsRequest, requestFor, SCENARIOS } from '../../simulator/fixtures.ts';
 import { blockNetwork, credentialNames } from '../../simulator/offline.ts';
 import { isWrite, OPERATIONS } from '../../simulator/operations.ts';
-import { NoResponse, SimulatedProvider, UnregisteredOperation, type ProviderResponse } from '../../simulator/provider.ts';
+import { NoResponse, SimulatedProvider, UnregisteredOperation, type ProviderResponse, type Scenario } from '../../simulator/provider.ts';
 import { Recorder, replay } from '../../simulator/transcript.ts';
 import { ACCOUNT, CANARY, EPOCH, fakeId, fakeUuid, ZONE } from '../../simulator/world.ts';
 
@@ -188,4 +188,123 @@ test('secret values are never kept, and credential variables are noticed', async
   assert.ok(!new TextDecoder().decode(answer.body).includes(CANARY));
   assert.ok(!JSON.stringify([provider.effects, provider.calls]).includes(CANARY));
   assert.deepEqual(credentialNames({ PATH: '/bin', CLOUDFLARE_API_TOKEN: 'x', MY_SECRET: 'x' }), ['CLOUDFLARE_API_TOKEN', 'MY_SECRET']);
+});
+
+// Everything below is about changes: what Cloudflare documents, and what this simulator therefore has to do.
+
+test('every parameter that Cloudflare publishes is either simulated or refused as a gap of the simulator', async () => {
+  const { default: schema } = await import('../../registry/operations/snapshot.v1.json', { with: { type: 'json' } });
+  const shape = (method: string, path: string): string => `${method} ${path.replace(/\{\w+\}/g, '{}')}`;
+  const rows = new Map(schema.operations.map((row) => [shape(row.method, row.path), row]));
+  let gaps = 0;
+  for (const row of OPERATIONS) {
+    const published = rows.get(shape(row.method, row.path));
+    assert.ok(published, `${row.id} is in the published schema`);
+    if (row.permission !== null && row.permission !== 'self verify') assert.ok((published.permissions as string[]).includes(row.permission), `${row.id}: ${row.permission}`);
+    const names = published.query.map((item) => item.name) as string[];
+    assert.deepEqual(row.paging.filter((name) => !names.includes(name)), [], `${row.id} simulates only what exists`);
+    const { provider, token } = make('healthy');
+    const request = requestFor(row, token);
+    for (const name of names.filter((item) => !row.paging.includes(item))) {
+      gaps += 1;
+      await assert.rejects(provider.send({ ...request, url: `${request.url}?${encodeURIComponent(name)}=x` }), /exists but is not simulated/, `${row.id} ${name}`);
+    }
+    assert.equal(provider.effects.length, 0);
+    // A required header of the schema is required here too.
+    for (const name of published.requiredHeaders as string[]) {
+      const { [name]: _, ...headers } = request.headers ?? {};
+      assert.equal((await provider.send({ ...request, headers })).status, 400, `${row.id} without ${name}`);
+    }
+  }
+  assert.ok(gaps > 100, `${gaps} parameters are known gaps`);
+});
+
+const SCRIPT = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT.a}/workers/scripts/worker-a`;
+function worker(name = 'healthy', faults: Scenario['faults'] = []) {
+  const provider = new SimulatedProvider(name === 'healthy' ? { name: 'change', seed: 1, faults } : SCENARIOS[name]!);
+  const token = coverageToken(provider);
+  const send = async (method: string, path: string, body?: unknown, multipart = false): Promise<{ status: number; body: any }> => {
+    const content = JSON.stringify(body);
+    const answer = await provider.send({
+      method, url: SCRIPT + path, token, ...(body === undefined ? {} : {
+        headers: { 'content-type': multipart ? 'multipart/form-data; boundary=b' : 'application/json' },
+        body: multipart ? `--b\r\ncontent-disposition: form-data; name="metadata"\r\n\r\n${content}\r\n--b--\r\n` : content,
+      }),
+    });
+    return { status: answer.status, body: parse(answer) };
+  };
+  return {
+    provider,
+    upload: (bindings: unknown[], query = '', more: object = {}) => send('POST', `/versions${query}`, { main_module: 'index.js', bindings, ...more }, true),
+    deploy: (split: Record<string, number>, query = '') => send('POST', `/deployments${query}`, { strategy: 'percentage', versions: Object.entries(split).map(([version_id, percentage]) => ({ version_id, percentage })) }),
+    secret: (secretName: string) => send('PUT', '/secrets', { name: secretName, text: CANARY, type: 'secret_text' }),
+    serving: async (): Promise<any> => Object.fromEntries((await send('GET', '/deployments')).body.result.deployments[0].versions.map((v: any) => [v.version_id, v.percentage])),
+  };
+}
+const inherit = (name: string, more: object = {}): object => ({ type: 'inherit', name, ...more });
+const V = { 1: fakeUuid('a:v1'), 2: fakeUuid('a:v2'), 3: fakeUuid('a:v3') };
+
+test('bindings_inherit: strict finds every binding of the newest upload or refuses, and without it a missing one disappears', async () => {
+  const w = worker();
+  const first = await w.upload([inherit('JOBS'), inherit('KEY', { old_name: 'SIGNING_KEY' })], '?bindings_inherit=strict');
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.deepEqual(first.body.result.resources.bindings.map((b: any) => [b.type, b.name]), [['queue', 'JOBS'], ['secret_text', 'KEY']]);
+  assert.ok(!JSON.stringify(first.body).includes(CANARY), 'a secret value is never shown');
+  // The newest upload has no SIGNING_KEY any more, although the version in use still has it.
+  const lost = await w.upload([inherit('JOBS'), inherit('SIGNING_KEY')], '?bindings_inherit=strict');
+  assert.deepEqual([lost.status, lost.body.errors[0].code], [400, 10057]);
+  assert.match(lost.body.errors[0].message, /^inherit binding 'SIGNING_KEY' is invalid/);
+  const silent = await w.upload([inherit('JOBS'), inherit('SIGNING_KEY')]);
+  assert.deepEqual(silent.body.result.resources.bindings.map((b: any) => b.name), ['JOBS']);
+  for (const [bindings, query] of [[[], '?bindings_inherit=loose'], [[inherit('JOBS', { version_id: V[3] })], '?bindings_inherit=strict']] as const) {
+    const refused = await w.upload([...bindings], query);
+    assert.deepEqual([refused.status, refused.body.errors[0].code], [400, 10057]);
+  }
+  const kept = await w.upload([], '', { keep_bindings: ['queue'] });
+  assert.deepEqual(kept.body.result.resources.bindings.map((b: any) => b.name), ['JOBS']);
+  assert.equal(w.provider.effects.length, 3, 'a refused upload leaves nothing');
+});
+
+test('a gradual rollout moves in steps, and going back is one more deployment', async () => {
+  const w = worker();
+  const next = (await w.upload([inherit('JOBS')], '?bindings_inherit=strict')).body.result.id;
+  assert.deepEqual(await w.serving(), { [V[3]]: 100 }, 'an upload alone moves no traffic');
+  for (const share of [10, 50]) {
+    assert.equal((await w.deploy({ [next]: share, [V[3]]: 100 - share })).status, 200);
+    assert.deepEqual(await w.serving(), { [next]: share, [V[3]]: 100 - share });
+  }
+  assert.equal((await w.deploy({ [V[3]]: 100 })).status, 200);
+  assert.deepEqual(await w.serving(), { [V[3]]: 100 });
+  const bad: Record<string, number>[] = [{ [next]: 20, [V[2]]: 30, [V[3]]: 50 }, { [next]: 90 }, { [next]: -10, [V[3]]: 110 }, { [fakeUuid('nobody')]: 100 }, {}];
+  for (const split of bad) assert.equal((await w.deploy(split)).status, 400, JSON.stringify(split));
+  assert.deepEqual(w.provider.effects.map((e) => e.operation), ['release.post.versions', ...Array(3).fill('release.post.deployments')]);
+});
+
+test('a secret that changed blocks the way back until somebody insists', async () => {
+  const w = worker();
+  assert.equal((await w.secret('SIGNING_KEY')).status, 200);
+  const [now] = Object.keys(await w.serving());
+  assert.ok(now !== V[3], 'a new secret is a new version in use');
+  const blocked = await w.deploy({ [V[2]]: 100 });
+  assert.deepEqual([blocked.status, blocked.body.errors[0].code], [400, 10220]);
+  assert.match(blocked.body.errors[0].message, /secrets have changed: SIGNING_KEY/);
+  assert.equal((await w.deploy({ [V[2]]: 100 }, '?force=true')).status, 200);
+  assert.equal((await w.deploy({ [now!]: 100 })).status, 200, 'the version with the new secret needs no force');
+});
+
+test('only the newest 100 uploads can be deployed', async () => {
+  const w = worker();
+  for (let n = 0; n < 98; n += 1) await w.upload([]);
+  assert.equal((await w.deploy({ [V[1]]: 100 })).status, 400);
+  assert.equal((await w.deploy({ [V[2]]: 100 })).status, 200);
+});
+
+test('a dry run of a ruleset changes nothing', async () => {
+  const { provider, token } = make('healthy');
+  const update = requestFor(operation('edge_change.put.zone_rulesets'), token);
+  const before = JSON.stringify(provider.truth('zone_rulesets', fakeId('a:waf')));
+  const dry = await provider.send({ ...update, url: `${update.url}?dry_run=true`, body: '{"rules":[]}' });
+  assert.deepEqual([dry.status, parse(dry).result], [200, null]);
+  assert.equal(JSON.stringify(provider.truth('zone_rulesets', fakeId('a:waf'))), before);
+  assert.equal(provider.effects.length, 0);
 });

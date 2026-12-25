@@ -255,7 +255,7 @@ export class ReferenceConnector implements Host {
   async #current(known: Known, signal: AbortSignal): Promise<JsonObject> {
     if (known.kind === 'zone_setting') return (await this.#provider('edge.get.zone_settings.item', { path: { setting_id: known.id }, signal })).result;
     if (known.kind === 'dns') return (await this.#provider('edge.get.dns.item', { path: { dns_record_id: known.id }, signal })).result;
-    if (known.kind === 'worker') return { versions: (await this.#all('worker.get.deployments', { path: { script_name: known.id }, signal })).at(-1)?.['versions'] ?? [] };
+    if (known.kind === 'worker') return { versions: (await this.#all('worker.get.deployments', { path: { script_name: known.id }, signal }))[0]?.['versions'] ?? [] };
     throw new Refusal('invalid', 'unsupported_kind_for_change');
   }
   async baseDigest(reference: string): Promise<string> { return sha256(canonical(await this.#current(this.#resolve(reference), new AbortController().signal))); }
