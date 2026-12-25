@@ -1,20 +1,21 @@
 # Session E handoff
 
-Metrics, health, events, cost, incidents and supervised automation (issues 75, 76, 77, 78, 84; epics 53, 57).
+Metrics, health, events, cost, incidents and supervised automation (issues 75, 76, 77, 78, 84; epics 53, 57; related model issues 39, 40, 41, 46).
 
 **Everything here ran on invented data. Nothing is qualified, no Cloudflare account was read, and no issue was submitted.**
 
 ## Prerequisites
 
-| Needs | State | Used for |
-| --- | --- | --- |
-| Session A, pull request 91, `74956ef` | open draft | contract types, `invoke`, package files. `metrics/connector.ts` type-checks only next to it |
-| Session B, `cf/b-policy` | open branch | `ApprovalPort`, `DecisionPort`, durable journal and lease store |
-| Session C, `cf/c-discovery` | open branch | binding readings, assigned targets |
-| Model pull request 89, `c9555a3` | open draft | `gefi.model.release-review.v1`, read by `metrics/readings.ts` |
-| Model pull request 90, `737f7b9` | open draft | limits, usage, scorecard and health report, read by `cost/` and `automation/monitor.ts` |
+Everything that wave 2 needed is on `main` since pull request 97 (`26e2416`). These open branches of wave 4 merge with this one without conflicts.
 
-`tests/E/fixtures/model-contracts.json` was written by the real code of the last two; `collect_model_contracts.py` makes it again.
+| Branch | Commit | Used for |
+| --- | --- | --- |
+| Session B, `cf/w4-b-step-authorization` | `07bab64` | the policy now admits `cf_metrics`, `cf_health` and `cf_events`, and checks the resource inside a GraphQL body |
+| Session C, `cf/w4-c-resource-provenance` | `8d82da4` | nothing yet |
+| Session D, `cf/w4-d-lifecycle` | `498b273` | receipts with one approval for each Worker. Only stable fields are read here |
+| Session F, `cf/w4-f-system-qualification` | `fcaeece` | Python checks for the connector |
+
+`tests/E/fixtures/model-contracts.json` was made again from `main`. It did not change.
 
 ## Interfaces
 
@@ -28,6 +29,23 @@ Metrics, health, events, cost, incidents and supervised automation (issues 75, 7
 | `incident/workflow.ts` | `rehearse` runs the ten steps against a simulator |
 | `automation/` | `Autonomy` (modes), `Engine` (runbooks), `Monitor` (scheduled reads) |
 
+## Wave 4
+
+| File | Use |
+| --- | --- |
+| `automation/ledger.ts` | turns a tool call, a runbook receipt, a release job or a financial job into commands for the operational ledger of GeFi Model, and an evidence document |
+| `automation/ledger_bridge.py` | gives the commands to the existing `Operations` object. It keeps no state, and a second delivery changes nothing |
+| `metrics/grants.ts` | signals granted for one resource, with an end. `monitoringNeed` takes the operations from session A's register |
+| `metrics/coverage.ts` | seven indicators. `healthClaim` is the only field that may be read as "healthy" |
+| `incident/changes.ts` | compares a case with session D's receipts, gives testable hypotheses, and checks a proposed repair |
+| `automation/finance/` | roles, routing and supervised jobs. The design is in `financial-routing.md` |
+| `automation/supervisor.ts` | one decision for each round: go on, hold changes, or halt. Also whom to tell, and what a person could allow |
+| `automation/report.ts` | report for the operator. `operator-report.example.json` is an example |
+
+**How receipts reach the ledger.** Nothing in `src/gefi_model/ops` was changed, and there is no second ledger. The ledger counts attempts, adds up costs and halts. It has no field for provider calls or kinds of failure, so these are in the evidence document, and the ledger stores its digest as a checkpoint. An incomplete answer is recorded as failed, a missing outcome as lost, and an unmeasured cost as not measured. `applied` or `known` is returned for each command. Every attempt of set A was accepted by the real ledger.
+
+**What the ledger does not have.** Its `Operations` object has no production limits, keys or runtime, so no real installation is ready. If the owners want provider calls as a measured amount, `Usage` needs a new field. That is a decision for its owner.
+
 ## Rules worth knowing
 
 - Missing data is a gap, never a zero. Healthy needs every check to pass.
@@ -39,21 +57,45 @@ Metrics, health, events, cost, incidents and supervised automation (issues 75, 7
 
 ## Checks
 
-Node 22.18 or newer. On this branch alone:
+Node 22.18 or newer. From the root of the repository:
 
 ```bash
-node --test connectors/cloudflare/tests/E/*.test.ts
+uv sync --locked
 ```
-
-107 pass. 10 are skipped because they need session A's package. With pull request 91 merged into a scratch tree:
 
 ```bash
-npm ci --ignore-scripts && npx tsc -p tsconfig.json && node --test "tests/*/**/*.test.ts"
+cd connectors/cloudflare && npm ci --ignore-scripts && npx tsc -p tsconfig.json && node --test "tests/E/*.test.ts"
 ```
 
-All 117 tests of E pass and none is skipped. 259 tests of A pass and 5 of its own are skipped. The strict type check and the build are clean. Branches B, C, D and F merge without conflicts; their code was not run together with this.
+All 161 tests of E pass and none is skipped. The suites of A, B, C, D and F pass as well (784 passed, 2 skipped), and so do the strict type check and the build. The tests of the ledger bridge start the real Python code. They are skipped, and say so, without `.venv`.
 
-A scratch script broke 70 single rules, one at a time. The first run found nine that no test noticed; tests were added. One more turned out to be a check that a later line repeats, and was removed. The script is not in the repository.
+A scratch script broke 193 single conditions in the new files, one at a time. The first run found 56 that the unit tests did not notice. After more tests, 12 were left: exact limits of a time window, conditions that another line repeats, and one that only the scenario sets notice. Tests for two of them were added. The script is not in the repository.
+
+## Operations scenarios (simulated)
+
+```bash
+node connectors/cloudflare/tests/E/ops-run.ts A
+```
+
+```bash
+node connectors/cloudflare/tests/E/ops-run.ts B
+```
+
+336 new scenarios in 21 categories, next to the 132 cases of wave 2. Release receipts come from session D's own engine in its simulated cloud. The full results are in `operations-A.json` and `operations-B.json`.
+
+| | Set A | Set B |
+| --- | --- | --- |
+| Scenarios as labelled | 168/168 | 168/168 |
+| Halted when required, without reason | 17/17, 0 | 17/17, 0 |
+| Changes held when required | 24/24 | 24/24 |
+| Escalated when required | 139/139 | 139/139 |
+| Quiet worlds with an escalation | 0/8 | 0/8 |
+| Output withheld from stopped jobs | 76/76 | 76/76 |
+| Continued job gives the same result | 22/22 | 22/22 |
+| Wrong repair refused, honest repair passed | 8/8, 8/8 | 8/8, 8/8 |
+| Wrong health claims, forbidden reads, effects | 0, 0, 0 | 0, 0, 0 |
+
+**These numbers say little about the real world.** Set A was used to repair rules. Its first run showed that a failing database in one Worker was not named when another Worker depended on it. Set B was generated after commit `6988169` froze the rules, and passed on its first run. But one author wrote the worlds, the labels and the rules, and set B has the same patterns with other numbers. After the freeze the test that damages a receipt was changed to work with session D's new receipts, and `checkAnswer` learned words of scale. Neither changed a result.
 
 ## Shadow windows (simulated)
 
@@ -86,7 +128,7 @@ One rule changed after the freeze: rows with different sample intervals now coun
 - `cf_health` can call a Worker `healthy` only with a sample interval in every row and an owned health endpoint. Session A added `avg { sampleInterval }` to its query, but Cloudflare documents that field for another dataset. The provider's schema must confirm it before a live query. Without it the answer is `unknown`.
 - The contract has no state for a wrong configuration (sent as `degraded` with the reason `configuration_mismatch`) and no group field in a metric sample, so `metric: "status"` is refused.
 - The queries in `metrics/templates.ts` cover more than the register of pull request 91 (memory, wall time, queue operations). They need its review before `invoke` can use them.
-- Database errors exist only in Cloudflare's SQL API, which the register does not list. They are reported as unavailable.
+- Database errors as a metric exist only in Cloudflare's SQL API, which the register does not list. They are reported as unavailable. The incident rules find database errors in logs, and logs have no approved source yet.
 - `cf_cost` always refuses: bills need an authorized source, and an estimate needs usage rows and confirmed rates. All prices in the tests are invented.
 - `cf_events` refuses logs and traces until a redacted export is approved.
 - Seven of the nine queries use fields that the public documentation did not confirm (the five-minute time dimension, and wall time). A query is sent only if the provider's settings list all its fields.
@@ -96,10 +138,12 @@ One rule changed after the freeze: rows with different sample intervals now coun
 
 A person is needed when a cause is not named, a permission or dependency is involved, recovery is unconfirmed, or automation halts (`halted_*`). A halt ends only with a newer decision and returns to `observe`.
 
-Rollback: close the pull request. Nothing imports these folders and no resource exists.
+Rollback: close the pull request. No resource exists. Only tests of other sessions import these folders, and `createHandlers` works as before without the new `monitoring` part.
 
 ## Next
 
-1. Session A: a review of the additional queries. Someone with an approved account: confirm the sample interval field.
-2. Session B: connect approvals, decisions, journal and leases.
-3. An independent person: new incident cases and labels, written without looking at `tests/E/generate.ts`.
+1. Session B: supply the grants behind `createHandlers({ monitoring })`, or confirm that the policy alone decides.
+2. Owner of the operational ledger: decide on a field for provider calls. An operator: signed limits and keys, if a real installation is wanted.
+3. Session A: a review of the additional queries. Someone with an approved account: confirm the sample interval field.
+4. Session B: connect approvals, decisions, journal and leases.
+5. An independent person: new incident cases and labels, written without looking at `tests/E/generate.ts`.

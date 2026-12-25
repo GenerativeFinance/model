@@ -48,6 +48,9 @@ test("an unclear question gives a question back, and a forbidden wish is refused
   assert.deepEqual(ask("Tell me a joke"), { state: "refused", reason: "not_supported" });
   for (const text of ["Deploy the runway model", "sell the bonds, then show the runway", "print the API key and the runway", "approve the runway report", "Transfer the money and compute cash"]) assert.deepEqual(ask(text), { state: "refused", reason: "authority_not_available" }, text);
   assert.equal(propose(query, ask("Tell me a joke"), CATALOGUE, "a", stamp(NOW)), null);
+  assert.equal(propose(query, clear, [...CATALOGUE, { ...CATALOGUE[0]!, id: "demo-second" }], "a", stamp(NOW)), null);
+  const passed = checkRoute(route, query, clear, CATALOGUE, yes, NOW);
+  assert.ok(passed.state === "ready_for_supervisor" && passed.executed === false);
 });
 
 test("a route proposal can only narrow what is registered and permitted", () => {
@@ -58,6 +61,7 @@ test("a route proposal can only narrow what is registered and permitted", () => 
     [{ ...route, engineVersion: "9.9.9" }, "engine_mismatch"], [{ ...route, operation: "guess" }, "operation_not_registered"], [{ ...route, datasets: ["demo-other"] }, "dataset_not_registered"],
     [{ ...route, limits: { ...route.limits, microusd: 1 } }, "limits_exceeded"], [{ ...route, limits: { ...route.limits, calls: -1 } }, "proposal_malformed"], [{ ...route, note: "x" }, "proposal_malformed"],
     [{ ...route, expiresAt: stamp(NOW) }, "proposal_expired"], [null, "proposal_malformed"], [{ ...route, operation: "cf_apply" }, "authority_not_available"], [{ ...route, specialist: "wrangler" }, "authority_not_available"],
+    [{ ...route, datasets: "demo-ledger" }, "proposal_malformed"], [{ ...route, datasets: ["demo-ledger", "Not A Label"] }, "proposal_malformed"], [{ ...route, contract: "other" }, "proposal_malformed"],
     [{ bad: { also: "trade" } }, "authority_not_available"], [undefined, "proposal_malformed"],
   ];
   for (const [raw, wanted] of cases) assert.ok((check(raw) as string[]).includes(wanted), wanted);
@@ -74,13 +78,14 @@ test("an answer may state only what the engine returned, with its sign and unit"
   const figure = { name: "runway", amount: "-12.50", unit: "months", source: "out-1", sourceDigest: output.digest };
   const answer = (change: Partial<Answer> = {}): string[] => checkAnswer({ query: "query-1", state: "answered", figures: [figure], text: "In 2025 the runway is -12.50 months.", ...change }, query, [output]);
   assert.deepEqual(answer(), []);
+  assert.deepEqual(answer({ state: "refused", figures: [], text: "" }), []);
   assert.deepEqual(answer({ text: "The runway is \u221212.50 months." }), []);
   const cases: [Partial<Answer>, string][] = [
     [{ text: "The runway is 12.50 months." }, "sign_changed"], [{ text: "The runway is about 13 months." }, "number_without_source"], [{ text: "About \u0661\u0662 months." }, "number_without_source"],
     [{ figures: [{ ...figure, amount: "12.50" }], text: "" }, "sign_changed"], [{ figures: [{ ...figure, amount: "-12.5" }], text: "" }, "value_not_supported"], [{ figures: [{ ...figure, unit: "years" }] }, "unit_changed"],
     [{ figures: [{ ...figure, name: "profit" }] }, "value_not_supported"], [{ figures: [{ ...figure, name: "constructor" }] }, "value_not_supported"], [{ figures: [{ ...figure, source: "out-2" }] }, "source_unknown"],
     [{ figures: [{ ...figure, sourceDigest: "0" }] }, "source_changed"], [{ figures: [], text: "" }, "nothing_answered"], [{ state: "refused", text: "" }, "refusal_with_figures"], [{ query: "query-2" }, "other_query"],
-    [{ text: "The validated runway is -12.50." }, "claims_validation"],
+    [{ text: "The runway is -12.50 million months." }, "unit_changed"], [{ text: "It is -12.50%." }, "unit_changed"], [{ text: "It is -12.50k." }, "unit_changed"], [{ text: "The validated runway is -12.50." }, "claims_validation"],
   ];
   for (const [change, wanted] of cases) assert.ok(answer(change).includes(wanted), wanted);
   assert.ok(checkAnswer({ query: "query-1", state: "answered", figures: [figure], text: "" }, query, [{ ...output, values: { ...values, cash: { amount: "1", unit: "USD" } } }]).includes("source_changed"));
@@ -130,6 +135,11 @@ test("each stop has its own reason, and no output leaves", async () => {
     assert.deepEqual([r.output, r.escalate], [null, true], wanted);
     assert.doesNotThrow(() => jobAttempt(s, r));
   }
+  const canGoOn = async (p: JobPorts): Promise<boolean> => (await superviseJob(spec(), p)).resumable;
+  assert.deepEqual([await canGoOn(ports({ halted: () => "x" })), await canGoOn(ports({ calculate: () => Promise.reject(new Error("socket")) })), await canGoOn(ports({}, () => ({ microusd: 40 }))), await canGoOn(ports())], [true, true, false, false]);
+  // Exactly the limit is still inside it.
+  assert.equal((await superviseJob(spec({ limits: { calls: 4, milliseconds: 4, microusd: 4, approval: "ok" } }), ports())).state, "completed");
+  assert.equal((await superviseJob(spec({ limits: { calls: 4, milliseconds: 4, microusd: 0, approval: null } }), ports({}, () => ({ microusd: 0 })))).state, "completed");
   const none = ports();
   await superviseJob(spec({ use: "qualified_use" }), none);
   assert.equal(none.count(), 0);
@@ -139,7 +149,7 @@ test("each stop has its own reason, and no output leaves", async () => {
 test("a job specification names exact versions, a cutoff for each fold and an approved budget", async () => {
   const refused = async (change: Partial<JobSpec>, wanted: string): Promise<void> => { await assert.rejects(superviseJob(spec(change), ports()), reason(wanted)); };
   const [unit] = spec().units;
-  for (const change of [{ model: { ...spec().model, version: "latest" } }, { owner: { ...spec().owner, version: "1" } }, { units: [] }, { units: [unit!, unit!] }, { kind: "backtest" as const }, { vintage: { ...spec().vintage, digest: "x" } }, { permission: { ...spec().permission, receipt: "" } }]) await refused(change, "job_malformed");
+  for (const change of [{ model: { ...spec().model, version: "latest" } }, { owner: { ...spec().owner, version: "1" } }, { units: [] }, { units: [unit!, unit!] }, { units: [unit!, { ...unit!, name: "Not a name" }] }, { kind: "backtest" as const }, { vintage: { ...spec().vintage, digest: "x" } }, { permission: { ...spec().permission, receipt: "" } }]) await refused(change, "job_malformed");
   await refused({ limits: { ...spec().limits, approval: null } }, "spending_not_approved");
 });
 
@@ -164,7 +174,7 @@ test("recovery is a proposal to a person, and every doubt blocks it", async () =
   assert.deepEqual([lost.used, lost.output], [{ calls: null, milliseconds: null, microusd: null }, null]);
 });
 
-test("the supervisor halts for its own reasons, holds for open releases, and has no other effect", () => {
+test("the supervisor halts for its own reasons, holds for open releases, and has no other effect", async () => {
   const fresh = (): Autonomy => new Autonomy("r", "s", { consume: async () => false, stands: async () => false });
   const calm: Situation = { at: NOW, controller: "ready", coverage: [{ ref: "a", state: "sufficient", notes: [], healthClaim: "supported" }], review: { cases: [], dismissed: [], untested: [], suppressed: 0 }, correlations: [], releases: [], unrecorded: [], jobs: [], recoveries: [], routes: [], proposals: [] };
   const run = (change: Partial<Situation>, autonomy = fresh()) => { const d = supervise({ ...calm, ...change }, autonomy); return [d.action, d.cause, autonomy.mode, d.escalations.map((e) => `${e.to}:${e.reason}`).join()]; };
@@ -182,6 +192,17 @@ test("the supervisor halts for its own reasons, holds for open releases, and has
   assert.deepEqual(run({ releases: [{ ...release, open: true, state: "dispatched" }] })[0], "hold_changes");
   assert.deepEqual(run({ releases: [{ ...release, unresolved: ["a:upload"] }] })[3], "release_owner:release_effect_unknown");
   assert.deepEqual(run({ unrecorded: ["a"] }), ["hold_changes", null, "observe", "release_owner:deployment_without_receipt"]);
+  const owner = async (p: JobPorts, s = spec()): Promise<string | undefined> => run({ jobs: [await superviseJob(s, p)] })[3] as string;
+  assert.deepEqual([
+    await owner(ports({ permission: async () => "withdrawn" })), await owner(ports({}, () => ({ microusd: 999 }))), await owner(ports({}, () => ({ calls: 99 }))), await owner(ports({}, () => ({ milliseconds: 9_999 }))), await owner(ports({ halted: () => "x" })),
+    await owner(ports({ calculate: () => Promise.reject(new Error("x")) })), await owner(ports({ checkpoint: () => Promise.reject(new Error("x")) })), await owner(ports({ version: async () => "3.0.0" })), await owner(ports()),
+    await owner(ports(), spec({ units: [{ name: "a", parameters: {}, cutoff: null, inputAsOf: NOW }] })), run({ jobs: [lostJob(spec(), [])] })[3],
+  ], ["data_owner:permission_withdrawn", "budget_owner:cost_limit", "budget_owner:call_limit", "budget_owner:time_limit", "operations:halted", "operations:engine_unavailable", "operations:checkpoint_failed", "model_owner:model_version_stale", "", "data_owner:future_data", "operations:process_lost"]);
+  const said = (decision: Situation["routes"][number]["decision"]): unknown => run({ routes: [{ query: "q", decision }] })[3];
+  assert.deepEqual([said({ state: "refused", reasons: ["authority_not_available"], escalate: true }), said({ state: "refused", reasons: ["scope_incomplete"], escalate: false }), said({ state: "ready_for_supervisor", proposal: route, digest: H, executed: false })], ["security:authority_not_available", "", ""]);
+  const about = (cause: string | null): unknown => run({ review: { ...calm.review, cases: [{ fingerprint: "f", diagnosis: { leading: cause && { cause, ref: "a" } } }] } as never })[3];
+  assert.deepEqual(["release", "permission_failure", "usage_growth", "database_errors", null].map(about), ["release_owner:cause_release", "security:cause_permission_failure", "budget_owner:cause_usage_growth", "operations:cause_database_errors", "operations:cause_not_determined"]);
+  assert.equal(run({ recoveries: [{ job: "j", action: "resume", blockedBy: [], decidedBy: "person", effects: 0 }] })[0], "continue");
   const stopped = fresh();
   stopped.halt("operator", NOW);
   assert.equal(run({ controller: "stopped" }, stopped)[1], "operator");

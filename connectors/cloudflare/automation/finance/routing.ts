@@ -184,6 +184,9 @@ export function checkAnswer(answer: Answer, query: Query, outputs: readonly Tool
     const amount = found.replace(/[.,]+$/, "").replace("\u2212", "-");
     if (!stated.has(amount)) problems.add([...stated].some((s) => plain(s) === plain(amount)) ? "sign_changed" : "number_without_source");
   }
+  // "12.50 million" is another value than 12.50, unless the engine's own unit says so.
+  const scale = text.match(/\d\s*(thousand|million|billion|trillion|percent|bps|bn|[km](?![a-z])|%)/i)?.[1]?.toLowerCase();
+  if (scale !== undefined && !answer.figures.some((f) => f.unit.toLowerCase() === scale || f.unit.toLowerCase().split(/[\s_]+/).includes(scale))) problems.add("unit_changed");
   if (/\b(validated|verified|qualified|guaranteed|audited)\b/i.test(answer.text)) problems.add("claims_validation");
   return [...problems].sort();
 }

@@ -55,7 +55,7 @@ class Tampered implements Store {
   list(folder: string): readonly string[] { return this.inner.list(folder); }
   get(key: string): string | null {
     const value = this.inner.get(key);
-    return this.broken && key.startsWith("jobs/") && key.endsWith("000005") ? (value?.replace("dispatched", "verifying") ?? null) : value;
+    return this.broken && key.startsWith("jobs/") && key.endsWith("000005") ? (value?.replace('"seq":5', '"seq":6') ?? null) : value;
   }
 }
 function released(script: ReleaseScript | null): { source: JobSource; jobs: ReleaseJob[]; journal: Journal; version: string | null } {

@@ -1,0 +1,261 @@
+{
+ "contract": "gefi.cloudflare.operator-report.v1",
+ "project": "demo-gefi",
+ "env": "dev",
+ "at": "2026-01-08T12:00:00Z",
+ "integration": "simulated",
+ "qualifies": false,
+ "mode": "observe",
+ "controller": "ready",
+ "sections": {
+  "infrastructure_health": {
+   "state": "known",
+   "reasons": [],
+   "items": [
+    {
+     "ref": "bank-a",
+     "state": "healthy",
+     "observed_at": "2026-01-08T12:00:00Z",
+     "coverage": "sufficient",
+     "indicators": []
+    },
+    {
+     "ref": "store-a",
+     "state": "unavailable",
+     "observed_at": "2026-01-08T12:00:00Z",
+     "coverage": "sufficient",
+     "indicators": []
+    },
+    {
+     "ref": "worker-a",
+     "state": "unavailable",
+     "observed_at": "2026-01-08T12:00:00Z",
+     "coverage": "limited",
+     "indicators": [
+      "audit:delayed",
+      "deployment:delayed",
+      "log:delayed",
+      "security:delayed",
+      "trace:delayed"
+     ]
+    },
+    {
+     "ref": "worker-b",
+     "state": "unavailable",
+     "observed_at": "2026-01-08T12:00:00Z",
+     "coverage": "limited",
+     "indicators": [
+      "audit:delayed",
+      "deployment:delayed",
+      "log:delayed",
+      "security:delayed",
+      "trace:delayed"
+     ]
+    },
+    {
+     "ref": "worker-c",
+     "state": "healthy",
+     "observed_at": "2026-01-08T12:00:00Z",
+     "coverage": "limited",
+     "indicators": [
+      "audit:delayed",
+      "deployment:delayed",
+      "log:delayed",
+      "security:delayed",
+      "trace:delayed"
+     ]
+    }
+   ]
+  },
+  "specialist_jobs": {
+   "state": "known",
+   "reasons": [],
+   "items": [
+    {
+     "job": "job-A-outage_during_job-1",
+     "kind": "model_execution",
+     "state": "interrupted",
+     "reason": "engine_unavailable",
+     "units_done": 1,
+     "resumable": true,
+     "evaluation": "accepted_elsewhere",
+     "financial_correctness": "not_assessed",
+     "calls": 3,
+     "microusd": 4000
+    },
+    {
+     "job": "job-A-quiet_control-1",
+     "kind": "model_execution",
+     "state": "completed",
+     "reason": "all_units_done",
+     "units_done": 4,
+     "resumable": false,
+     "evaluation": "accepted_elsewhere",
+     "financial_correctness": "not_assessed",
+     "calls": 5,
+     "microusd": 10000
+    }
+   ]
+  },
+  "incidents": {
+   "state": "known",
+   "reasons": [],
+   "items": [
+    {
+     "case": "6dc5105a70ca9122b85fadbfbc02cb03",
+     "disposition": "incident",
+     "services": [
+      "store-a",
+      "worker-a",
+      "worker-b"
+     ],
+     "cause": "dependency_outage",
+     "confidence": "high",
+     "established": false,
+     "holds": [
+      "release_effect_unknown:c5ea948f88e2"
+     ],
+     "next": [
+      "read_dependency_health_and_status_page:store-a",
+      "read_again:log",
+      "read_again:trace"
+     ]
+    }
+   ]
+  },
+  "pending_approvals": {
+   "state": "known",
+   "reasons": [],
+   "items": [
+    {
+     "ref": "approval-request-1",
+     "about": "release",
+     "asked_at": "2026-01-08T11:10:00Z",
+     "expires_at": "2026-01-08T12:10:00Z",
+     "expired": false
+    }
+   ]
+  },
+  "active_releases": {
+   "state": "known",
+   "reasons": [],
+   "items": [
+    {
+     "job": "c5ea948f88e24450bf0f59d6a74ee69e1650dd3174324c8407c678f2f2f57969",
+     "state": "failed",
+     "reason": "effect_not_observed",
+     "services": [
+      "worker-a"
+     ],
+     "unresolved": [
+      "worker-a:upload"
+     ],
+     "readable": true
+    }
+   ]
+  },
+  "usage": {
+   "state": "known",
+   "reasons": [],
+   "items": [
+    {
+     "group": "all:all",
+     "attempts": 3,
+     "open_attempts": 0,
+     "unsuccessful_attempts": 2,
+     "machine_ms": 108000,
+     "machine_ms_missing": 0,
+     "inference_ms": 0,
+     "inference_ms_missing": 0,
+     "energy_mj": 5400000,
+     "energy_mj_missing": 0
+    },
+    {
+     "group": "model:none",
+     "attempts": 3,
+     "open_attempts": 0,
+     "unsuccessful_attempts": 2,
+     "machine_ms": 108000,
+     "machine_ms_missing": 0,
+     "inference_ms": 0,
+     "inference_ms_missing": 0,
+     "energy_mj": 5400000,
+     "energy_mj_missing": 0
+    }
+   ]
+  },
+  "cost": {
+   "state": "known",
+   "reasons": [],
+   "items": [
+    {
+     "hosted_microusd": 0,
+     "hosted_missing": 0,
+     "cost_per_accepted_task_microusd": 1011100,
+     "unavailable": null
+    },
+    {
+     "hosted_limit_microusd_per_day": 2000000,
+     "hosted_approved": true,
+     "limits_expire": "2026-02-01T00:00:00Z"
+    }
+   ]
+  },
+  "qualification": {
+   "state": "known",
+   "reasons": [],
+   "items": [
+    {
+     "status": "not_qualified",
+     "open_gates": [
+      "evidence_is_simulated",
+      "two_independent_windows_required",
+      "halt_and_recovery_not_fully_tested",
+      "independent_review_missing"
+     ],
+     "decided_by": "independent_person"
+    }
+   ]
+  },
+  "outstanding_evidence": {
+   "state": "known",
+   "reasons": [],
+   "items": [
+    {
+     "name": "live_monitoring_window",
+     "state": "not_run",
+     "owner": "operations"
+    },
+    {
+     "name": "independent_incident_labels",
+     "state": "missing",
+     "owner": "independent_person"
+    },
+    {
+     "name": "financial_evaluation_receipt",
+     "state": "missing",
+     "owner": "model_owner"
+    },
+    {
+     "name": "shadow_scenarios",
+     "state": "simulated_only",
+     "owner": "operations"
+    }
+   ]
+  }
+ },
+ "attention": [
+  "active_releases:c5ea948f88e2:effect_unknown",
+  "incidents:6dc5105a70ca:incident",
+  "infrastructure_health:store-a:unavailable",
+  "infrastructure_health:worker-a:unavailable",
+  "infrastructure_health:worker-b:unavailable",
+  "outstanding_evidence:financial_evaluation_receipt:missing",
+  "outstanding_evidence:independent_incident_labels:missing",
+  "outstanding_evidence:live_monitoring_window:not_run",
+  "outstanding_evidence:shadow_scenarios:simulated_only",
+  "pending_approvals:approval-request-1:waits_for_a_person",
+  "specialist_jobs:job-A-outage_during_job-1:engine_unavailable"
+ ],
+ "digest": "f58c980f47086356dc9fd43983f8c9c8560921e288c7c1a28e98a6463b0566a8"
+}

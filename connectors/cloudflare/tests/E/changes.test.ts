@@ -55,6 +55,17 @@ test("the factors carry their order, and each hypothesis can be tested", async (
   assert.ok((await kinds([{ kind: "usage", ref: "worker-c", ago: 120 }])).has("cost_anomaly"));
 });
 
+test("the first event of a kind counts, and events of other services or older ones do not", async () => {
+  const { snapshot, file } = await incident(), onset = correlate(snapshot, file, []).onset ?? 0;
+  const entry = (ref: string, eventTime: number, code: string) => ({ ...snapshot.timeline.entries[0]!, id: `${ref}${eventTime}`, ref, eventTime, code }) as Snapshot["timeline"]["entries"][number];
+  const times = (list: ReturnType<typeof entry>[]) => correlate({ ...snapshot, timeline: { ...snapshot.timeline, entries: list } }, file, []).factors.filter((f) => f.kind === "queue_congestion").map((f) => [f.at! - onset, f.order]);
+  assert.deepEqual(times([entry("worker-c", onset - 2 * M, "queue_retry"), entry("worker-c", onset - 9 * M, "queue_retry"), entry("worker-c", onset + 60 * M, "queue_retry")]), [[-9 * M, "before"]]);
+  assert.deepEqual(times([entry("worker-c", onset + 60 * M, "queue_retry")]), [[60 * M, "with_or_after"]]);
+  assert.deepEqual(times([entry("worker-a", onset, "queue_retry"), entry("worker-c", onset - 3 * HOUR, "queue_retry")]), []);
+  const undated = { ...file, symptoms: file.symptoms.map((x) => ({ ...x, onset: null })) };
+  assert.ok(correlate(snapshot, undated, []).factors.every((f) => f.order === "undated"));
+});
+
 test("database errors are named, and without logs nothing is", async () => {
   const faults = [{ kind: "database", ref: "worker-b", ago: 50, share: 3_000 }] as const;
   const { file, snapshot } = await incident({ ...base, faults });

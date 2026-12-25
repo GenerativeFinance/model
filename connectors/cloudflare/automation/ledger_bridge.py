@@ -36,6 +36,7 @@ def apply(
         if digest(dict(document)) != name:
             raise Refused("event_invalid")
     done: list[str] = []
+    stored: dict[str, list[Checkpoint | AttemptFinished]] = {}
     position: dict[str, int] = {}
     for command in commands:
         op = command.get("op")
@@ -48,19 +49,26 @@ def apply(
             done.append("applied")
             continue
         run_id = str(command["run_id"])
-        known = [e for e in operations.events.events() if e.correlation and e.correlation.run_id == run_id]
         if op == "start":
+            # Reading checks the whole chain, so it happens once for each run. The ledger itself refuses a second end.
+            known = [e for e in operations.events.events() if e.correlation and e.correlation.run_id == run_id]
+            stored[run_id] = [e.body for e in known if isinstance(e.body, Checkpoint | AttemptFinished)]
             position[run_id] = 0
             if not known:
                 about = dict(command["about"])
                 operations.start_run(
-                    repo=command["repo"], task_id=command["task_id"], run_id=run_id, integration=Integration.MOCK, **about
+                    repo=command["repo"],
+                    task_id=command["task_id"],
+                    run_id=run_id,
+                    integration=Integration.MOCK,
+                    **about,
                 )
                 done.append("applied")
                 continue
             body, correlation = known[0].body, known[0].correlation
-            same = isinstance(body, AttemptStarted) and correlation is not None
-            if not same or (correlation.repo, correlation.task_id) != (command["repo"], command["task_id"]):
+            if not isinstance(body, AttemptStarted) or correlation is None:
+                raise Refused("event_invalid")
+            if (correlation.repo, correlation.task_id) != (command["repo"], command["task_id"]):
                 raise Refused("event_invalid")
             if any(getattr(body, name, None) != value for name, value in command["about"].items()):
                 raise Refused("event_invalid")
@@ -69,16 +77,18 @@ def apply(
         if run_id not in position:
             raise Refused("attempt_unknown")
         # Commands of one run come in order. What the ledger already holds must be the beginning of them.
-        stored = [e.body for e in known if isinstance(e.body, Checkpoint | AttemptFinished)]
+        past = stored[run_id]
         at = position[run_id]
         position[run_id] = at + 1
         if op == "checkpoint":
-            wanted: Checkpoint | AttemptFinished = Checkpoint(stage=command["stage"], state_digest=command["state_digest"])
+            wanted: Checkpoint | AttemptFinished = Checkpoint(
+                stage=command["stage"], state_digest=command["state_digest"]
+            )
         else:
             wanted = AttemptFinished(outcome=command["outcome"], usage=Usage(**command["usage"]))
-        if at < len(stored):
-            if stored[at] != wanted:
-                raise Refused("attempt_closed" if isinstance(stored[-1], AttemptFinished) else "event_invalid")
+        if at < len(past):
+            if past[at] != wanted:
+                raise Refused("attempt_closed" if isinstance(past[-1], AttemptFinished) else "event_invalid")
             done.append("known")
         elif isinstance(wanted, Checkpoint):
             operations.events.checkpoint(run_id, wanted.stage, wanted.state_digest)

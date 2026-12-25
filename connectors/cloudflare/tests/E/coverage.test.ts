@@ -22,7 +22,7 @@ test("each monitoring call has a named signal from the register, and the rest ca
   assert.deepEqual([
     need("cf_metrics", { refs: ["a"], metric: "requests" }, "worker" as never), need("cf_metrics", { refs: ["a"], metric: "queueDepth" }, "queue" as never), need("cf_events", { ref: "z", category: "security" }, "zone" as never),
   ], [["analytics", "R"], ["queue", "R"], ["security", "S"]]);
-  for (const [tool, input, kind] of [["cf_metrics", { refs: ["a"], metric: "requests" }, "zone"], ["cf_events", { ref: "a", category: "nothing" }, "worker"], ["cf_deploy", {}, "worker"], ["cf_cost", { accountRef: "a" }, "account"]] as const) assert.equal(need(tool, input, kind as never), null);
+  for (const [tool, input, kind] of [["cf_metrics", { refs: ["a"], metric: "requests" }, "zone"], ["cf_events", { ref: "a", category: "nothing" }, "worker"], ["cf_events", { ref: "a", category: "log" }, "worker"], ["cf_deploy", {}, "worker"], ["cf_cost", { accountRef: "a" }, "account"]] as const) assert.equal(need(tool, input, kind as never), null);
   for (const metric of ["requests", "errors", "cpu", "status", "dbErrors", "queueDepth"]) for (const kind of ["worker", "queue", "d1_database", "zone"]) for (const id of monitoringNeed(call("cf_metrics", { refs: ["a"], metric }), kind as never)?.operations ?? []) assert.ok(OPERATIONS.has(id), id);
 });
 
@@ -34,7 +34,7 @@ test("grants are for one resource and one signal, run out, and can be withdrawn"
     ["granted", "not_granted", "not_granted", "not_granted", "not_granted", "expired"]);
   grants.withdraw("d1");
   assert.deepEqual([ask("p", "dev", "ref-a", "analytics"), ask("p", "dev", "ref-b", "analytics")], ["withdrawn", "granted"]);
-  for (const bad of [[grant(), grant()], [grant({ signals: [] })], [grant({ signals: ["everything" as Signal] })], [grant({ decision: "" })], [grant({ expiresAt: Number.NaN })]]) assert.throws(() => new MonitoringGrants(bad), SignalError);
+  for (const bad of [[grant(), grant()], [grant({ signals: [] })], [grant({ signals: ["everything" as Signal] })], [grant({ signals: ["analytics", "everything" as Signal] })], [grant({ decision: "" })], [grant({ expiresAt: Number.NaN })]]) assert.throws(() => new MonitoringGrants(bad), SignalError);
 });
 
 test("through the connector, a missing grant costs no provider call", async () => {
@@ -107,4 +107,22 @@ test("an error, a gap that nobody knows and plain numbers never support a health
     claim({ tool: "cf_metrics", data: { samples: [] } }), claim({ observedAt: "never" }),
   ]) assert.equal(c.healthClaim, "not_supported");
   assert.equal(claim({ coverage: { complete: false, gaps: ["sampling_unknown"], nextCursor: null } }).notes[0]?.indicator, "sampled");
+});
+
+test("one doubt about the measurements is enough to withhold a health claim", async () => {
+  const s = await look(new World(calm)), facts = s.services.get("worker-c"), store = s.services.get("store-a");
+  assert.ok(facts?.requests && facts.errors && store);
+  const requests = facts.requests, claim = (change: object, at = s.at, timeline = s.timeline): string => { const c = coverageOf({ ...facts, ...change }, timeline, at); return `${c.healthClaim}:${c.notes.map((n) => `${n.signal}/${n.indicator}/${n.detail}`).join()}`; };
+  const quiet = { ...s.timeline, gaps: [] };
+  assert.equal(claim({}, s.at, quiet), "supported:");
+  const cases: [object, string][] = [
+    [{ requests: null }, "not_supported:requests/missing_telemetry/not_read"], [{ requests: { ...requests, state: "unavailable", reason: "not_reported" } }, "not_supported:requests/missing_telemetry/not_reported"],
+    [{ errors: { ...facts.errors, state: "unavailable", reason: "permission" } }, "not_supported:errors/dataset_unavailable/permission"], [{ requests: { ...requests, sampling: "unknown" } }, "not_supported:requests/sampled/sampling_unknown"],
+    [{ requests: { ...requests, sampling: "sampled" } }, "supported:requests/sampled/estimate"], [{ requests: { ...requests, state: "partial" } }, "supported:requests/partial/buckets_missing"],
+    [{ requests: { ...requests, newest: null } }, "not_supported:requests/delayed/newest_value_is_old"], [{ queue: { ref: "q", observedAt: 0, unavailable: "budget" } }, "not_supported:queue/dataset_unavailable/budget"],
+    [{ deployment: { ref: "q", observedAt: 0, unavailable: "budget" } }, "supported:deployments/dataset_unavailable/budget"], [{ deployment: null }, "supported:"], [{ usageAnomalies: null }, "supported:usage/missing_telemetry/not_read"],
+  ];
+  for (const [change, wanted] of cases) assert.equal(claim(change, s.at, quiet), wanted);
+  assert.ok(claim({}, s.at + HOUR, quiet).includes("verdict/stale_state/too_old") && claim({}, s.at - HOUR, quiet).startsWith("not_supported:verdict/stale_state/from_the_future"));
+  assert.deepEqual([coverageOf(store, quiet, s.at).healthClaim, coverageOf(store, quiet, s.at + HOUR).healthClaim], ["supported", "not_supported"]);
 });

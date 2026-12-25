@@ -117,6 +117,7 @@ test("a tool call counts its calls, and a missing outcome is lost and not a succ
   const lost = fromToolCall(audit(), null, "task-1");
   assert.deepEqual([lost.outcome, lost.reason, lost.calls, lost.escalate], ["lost", "outcome_record_missing", null, true]);
   assert.throws(() => outcome({ outcome: "ok", requestId: "request-2" }), reason("audit_records_do_not_match"));
+  for (const change of [{ tool: "cf_health" }, { requestDigest: B }, { phase: "decision" }] as const) assert.throws(() => outcome({ outcome: "ok", ...change }), reason("audit_records_do_not_match"));
   assert.throws(() => outcome({ outcome: "started" }), reason("audit_records_do_not_match"));
   assert.throws(() => fromToolCall(audit({ tool: null }), null, "t"), reason("audit_record_incomplete"));
 });
@@ -133,12 +134,13 @@ test("release jobs keep their own journal, and only their end and proof are hand
   const run = (prepare: (w: ReleaseWorld) => void, approve = true): Attempt => {
     const w = new ReleaseWorld(), plan = w.plan(w.releaseOf([10, 100]));
     prepare(w);
-    w.run(plan, approve ? w.approve(plan) : null);
+    if (approve) w.run(plan, w.approve(plan)); else w.run(plan);
     return fromRelease(w.journal.read(plan.planDigest), "release-1");
   };
   const good = run(() => undefined), waiting = run(() => undefined, false), lost = run((w) => { w.cloud.faults.set(1, "lost_before"); w.cloud.after.set(1, () => { w.cloud.readsFail = true; }); });
   assert.deepEqual([good.outcome, good.stages.length, good.resumable, good.calls], ["succeeded", 6, false, null]);
-  assert.deepEqual([waiting.outcome, waiting.failure], [null, null]);
+  assert.deepEqual([waiting.outcome, waiting.failure, waiting.escalate, good.escalate, lost.escalate], [null, null, false, false, true]);
+  assert.equal(run((w) => { w.cloud.faults.set(1, "rejected"); }).outcome, "failed");
   assert.notEqual(lost.outcome, "succeeded");
   const refused = run((w) => { w.policy = { ...w.policy, enabled: [] }; });
   assert.deepEqual([refused.outcome, refused.failure, refused.stages.length], ["refused", "refused", 0]);
