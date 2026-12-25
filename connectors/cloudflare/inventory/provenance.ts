@@ -233,6 +233,12 @@ export class ProvenanceRegister {
     return [...this.#byKey.values()].filter((entry) => entry.storedIn.includes(ref) && entry.projects.includes(project)).map(idOf);
   }
 
+  /** Where the newest revision is on record as stored. Empty for a dataset the project may not know of. */
+  placesOf(datasetId: string, project: string): readonly Ref[] {
+    const last = this.#revisions.get(datasetId)?.at(-1);
+    return last?.projects.includes(project) === true ? last.storedIn : [];
+  }
+
   judge(request: UseRequest): Judgement {
     if (!isUse(request.use)) invalid("unknown use");
     const now = this.#clock.now();
