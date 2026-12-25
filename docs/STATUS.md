@@ -6,7 +6,7 @@ Product pin: `GenerativeFinance/gefi@a81d26931d59006789e1157a0260df00c39da205`
 
 | Issue | State | Open items |
 |---|---|---|
-| #2 Bootstrap | In review | Independent review and merge |
-| #12 Controller | Not started | |
+| #2 Bootstrap | [PR 27](https://github.com/GenerativeFinance/model/pull/27), in review | Independent review and merge |
+| #12 Controller | In review | Real planner (#11), executor (#13) and evaluator (#6). Independent review |
 | #16 TypeScript specialist | Not started | |
 | #14 First repair | Not started | Failing and fixing revisions identified and reproduced locally |
