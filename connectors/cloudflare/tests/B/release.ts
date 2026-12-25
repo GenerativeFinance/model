@@ -13,7 +13,7 @@ import { ConnectorAuthority } from "../../policy/connector.ts";
 import type { Approval, Step, StepPlan, Traffic } from "../../policy/documents.ts";
 import { type Ledger } from "../../policy/ledger.ts";
 import { type Env, stamp } from "../../policy/shape.ts";
-import { bodyDigest, DEPLOYMENT, deploymentBody, SERVING, servingDigest, servingOf, UPLOAD, versionRef } from "../../policy/state.ts";
+import { bodyDigest, DEPLOYMENT, deploymentBody, entryOf, resourceDigest, SERVING, servingDigest, servingOf, UPLOAD, versionRef } from "../../policy/state.ts";
 import { type Draft, hex, profileOf, sign, uuid, World } from "./world.ts";
 
 export const CHANGE_OPERATIONS = [...a.OPERATIONS.values()].filter((o) => o.mutates).map((o) => o.id);
@@ -63,6 +63,7 @@ export interface Member {
 }
 let n = 0;
 const next = (): string => String(++n).padStart(12, "0");
+export const SETTING_BODY: Json = { settings: { wanted: true } };
 export const UPLOAD_BODY: Json = { metadata: { main_module: "index.js" }, files: [] };
 
 /** Two Workers more than the common profile has, so that a release can have several parts. */
@@ -125,9 +126,11 @@ export class Releases {
     if (at < 0) return;
     let uploaded = this.uploads.get(digest(plan));
     if (plan.operation !== "deploy" && plan.operation !== "rollback") {
-      const read = { worker: "workers.settings.get", queue: "queues.get", dns_record: "dns.records.get" }[plan.kind as "worker"];
-      const { value } = await scope.gateway.read(read, { target });
-      await scope.gateway.mutate(plan.steps[0]!.operation, { target, body: edit({ settings: { usage_model: "standard" } }, plan.steps[0]!.operation), observedDigest: digest(value) });
+      const { operation } = plan.steps[0]!;
+      const list = { kv: "kv.namespaces.list", worker_route: "workers.routes.list" }[plan.kind as "kv"];
+      const single = { worker: "workers.settings.get", queue: "queues.get", dns_record: "dns.records.get" }[plan.kind as "worker"];
+      const value = list ? ((await scope.gateway.list(list, { target }, { limit: 100 }, (item) => ({ key: String((item as { id: string }).id), value: item }))).items as Json) : (await scope.gateway.read(single, { target })).value;
+      await scope.gateway.mutate(operation, { target, body: edit(SETTING_BODY, operation), observedDigest: resourceDigest(operation, entryOf(value, target.nativeId)) ?? digest("unclear") });
       return;
     }
     const end = Math.min(plan.steps.length, at + steps + (plan.steps[at]!.operation === UPLOAD ? 1 : 0));
