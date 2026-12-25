@@ -12,6 +12,9 @@ Only mocks were used. No live call, credential, deployment or qualification.
 | Read-only transport | Off by default, tested with mock answers and a synthetic token. No live request was sent: `not_run` |
 | Reference | `npm run generate` writes `architecture/reference/`. `npm run check` fails when it is old |
 
+Merged for a check only with `cf/w4-c-resource-provenance` `7c60675` and `cf/w4-f-system-qualification` `fcaeece` (which contains
+pull request 99): no conflicts, no type errors, all tests pass, and the release steps change F's simulator as approved.
+
 Behaviour that changed for callers:
 
 - After a refusal by policy, scope or provider (401, 403) nothing more is sent in the same call.

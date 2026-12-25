@@ -45,6 +45,6 @@ upload_version  (deploy_version  readback  verify_health) x 1..6  [rollback_vers
 | --- | --- |
 | B | Read `plan.v2` with `ReleasePlan`. In `beforeChange` compare `step.expectedStateDigest`, `step.requestDigest` and `bodyDigest` with the signed plan, and accept each step once. Until then B refuses version 2 |
 | D | Build plans with `buildReleasePlan` and call `scope.release.run` instead of `gateway.mutate`. Provide `HealthPort` |
-| F | Accept `bindings_inherit=strict` in the simulator, and an `/versions` list ordered by `number` |
+| F | Nothing. The simulator on `cf/w4-f-system-qualification` (`fcaeece`) runs these steps, forward and back |
 
 A separate `cf_rollback` after the release has ended still needs its own plan and approval. It is not part of this contract.
