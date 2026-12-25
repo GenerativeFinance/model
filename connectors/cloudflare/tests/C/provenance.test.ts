@@ -1,11 +1,13 @@
 /** Connector metadata may add a refusal and never a permission. Every record is synthetic. integration: mock */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { History, MemoryStore } from "../../inventory/history.ts";
 import { RIGHTS, RIGHTS_FOR, storageFrom, type Judgement, type ProvenanceRegister, type Right, type RightsRecord, type StorageFact, type Use, type UseRequest } from "../../inventory/provenance.ts";
 import { demoCloud, EPOCH, find, fixedClock, scan, scopeA, seeded } from "./cloud.ts";
+import { crosswalk, type Crosswalk } from "./gefi/crosswalk.ts";
 import { BUCKET, dataset, NOW, PRESENT, register, right, rightsDecision, sourceRevision, specialist, YEAR } from "./gefi/admission.ts";
 
 const ask = (extra: Partial<UseRequest> = {}): UseRequest => ({ datasetId: "synthetic-prices", use: "retrieval", project: "demo-gefi", specialist: "spec-a", jurisdiction: "eu", ...extra });
@@ -43,6 +45,7 @@ test("each missing, unknown or expired fact refuses", () => {
     ["unknown", (log) => log.decide(right("prices", "rag", { decision: "unknown", decidedAt: "2026-02-01T00:00:00Z" })), {}, ["right_unknown:rag"]],
     ["expired right", (log) => log.decide(right("prices", "index", { decidedAt: "2026-02-01T00:00:00Z", expiresAt: NOW })), {}, ["right_expired:index"]],
     ["approval withdrawn", (log) => log.approve(specialist("prices", "spec-a", ["retrieval"], { decision: "withdrawn" })), {}, ["specialist_not_approved"]],
+    ["approval expired", (log) => log.approve(specialist("prices", "spec-a", ["retrieval"], { decidedAt: "2026-02-01T00:00:00Z", expiresAt: NOW })), {}, ["specialist_not_approved"]],
     ["revoked revision", (log) => log.revoke({ datasetId: "synthetic-prices", revision: "r1" }), {}, ["revoked"]],
     ["revoked dataset", (log) => log.revoke({ datasetId: "synthetic-prices" }), {}, ["revoked"]],
     ["elsewhere", () => {}, { jurisdiction: "us" }, ["jurisdiction_not_covered"]],
@@ -173,6 +176,18 @@ test("records that contradict themselves or the log are refused", () => {
 
 test("a real dataset cannot be written as a fixture", () => {
   assert.throws(() => sourceRevision({ ...dataset("x"), datasetId: "real-prices" }, YEAR), { code: "denied" });
+});
+
+test("the crosswalk fixture is current, synthetic and answers as written", () => {
+  const stored = JSON.parse(readFileSync(new URL("./gefi/crosswalk.synthetic.json", import.meta.url), "utf8")) as Crosswalk;
+  assert.deepEqual(stored, JSON.parse(JSON.stringify(crosswalk())));
+  assert.ok(stored.synthetic && stored.datasets.every((item) => item.datasetId.startsWith("synthetic-")));
+  assert.deepEqual(stored.cases.map((item) => [item.request.datasetId.slice(10), item.revision, item.codes.join()]), [
+    ["prices", "r1", ""], ["prices", "r2", "right_absent,right_absent,right_absent,specialist_not_approved"], ["prices", null, "no_revision_by_cutoff"], ["prices", "r1", "right_absent,specialist_not_approved"],
+    ["prices", "r1", "right_absent,specialist_not_approved"], ["prices", "r1", "jurisdiction_not_covered"], ["prices", "r1", "specialist_not_approved"], ["features", "r1", ""],
+    ["features", "r1", "right_absent,specialist_not_approved,right_absent,specialist_not_approved,right_absent,specialist_not_approved"],
+    ["unreviewed", "r1", "right_absent,right_absent,right_absent,specialist_not_approved"], ["other-team", null, "dataset_unknown"], ["missing", null, "dataset_unknown"],
+  ]);
 });
 
 const python = process.env["KNOWLEDGE_PYTHON"] ?? "";

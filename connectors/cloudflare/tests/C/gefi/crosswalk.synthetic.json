@@ -1,0 +1,472 @@
+{
+ "contract": "gefi.cloudflare.crosswalk-fixture.v1",
+ "synthetic": true,
+ "now": "2026-06-01T00:00:00Z",
+ "resources": [
+  {
+   "ref": "ref_57fe44774d66c74157b36f67fcb731a57df0df1b",
+   "status": "present",
+   "jurisdiction": "eu"
+  }
+ ],
+ "datasets": [
+  {
+   "datasetId": "synthetic-prices",
+   "revision": "r1",
+   "contentDigest": "a89e8f3b2c49789ace923a264e72da5d2570d27ccf2ec9a48acea7a7f4180bf4",
+   "vintage": "2026-01-01T00:00:00Z",
+   "retrievedAt": "2026-01-02T00:00:00Z",
+   "recordedAt": "2026-01-02T00:00:00Z",
+   "recordedBy": "fixture-producer",
+   "jurisdictions": [
+    "eu"
+   ],
+   "retainUntil": "2027-06-01T00:00:00Z",
+   "transformations": [],
+   "projects": [
+    "demo-gefi"
+   ],
+   "storedIn": [
+    "ref_57fe44774d66c74157b36f67fcb731a57df0df1b"
+   ]
+  },
+  {
+   "datasetId": "synthetic-calendar",
+   "revision": "r1",
+   "contentDigest": "36f47bf15df54da7bcbe14405f0ac584e56d86fe7970eb0777abfe58dfb4007c",
+   "vintage": "2026-01-01T00:00:00Z",
+   "retrievedAt": "2026-01-02T00:00:00Z",
+   "recordedAt": "2026-01-02T00:00:00Z",
+   "recordedBy": "fixture-producer",
+   "jurisdictions": "any",
+   "retainUntil": "2027-06-01T00:00:00Z",
+   "transformations": [],
+   "projects": [
+    "demo-gefi"
+   ],
+   "storedIn": [
+    "ref_57fe44774d66c74157b36f67fcb731a57df0df1b"
+   ]
+  },
+  {
+   "datasetId": "synthetic-unreviewed",
+   "revision": "r1",
+   "contentDigest": "59547d7dd6f5c777eff3958eef2ab03934b105f1fa956f86bf9991370ba224e3",
+   "vintage": "2026-01-01T00:00:00Z",
+   "retrievedAt": "2026-01-02T00:00:00Z",
+   "recordedAt": "2026-01-02T00:00:00Z",
+   "recordedBy": "fixture-producer",
+   "jurisdictions": [
+    "eu"
+   ],
+   "retainUntil": "2027-06-01T00:00:00Z",
+   "transformations": [],
+   "projects": [
+    "demo-gefi"
+   ],
+   "storedIn": [
+    "ref_57fe44774d66c74157b36f67fcb731a57df0df1b"
+   ]
+  },
+  {
+   "datasetId": "synthetic-other-team",
+   "revision": "r1",
+   "contentDigest": "69da7e61c0b815ee78cfe13aeccf940292d6c2dc7538e5b74cdd940e65632121",
+   "vintage": "2026-01-01T00:00:00Z",
+   "retrievedAt": "2026-01-02T00:00:00Z",
+   "recordedAt": "2026-01-02T00:00:00Z",
+   "recordedBy": "fixture-producer",
+   "jurisdictions": [
+    "eu"
+   ],
+   "retainUntil": "2027-06-01T00:00:00Z",
+   "transformations": [],
+   "projects": [
+    "demo-other"
+   ],
+   "storedIn": [
+    "ref_57fe44774d66c74157b36f67fcb731a57df0df1b"
+   ]
+  },
+  {
+   "datasetId": "synthetic-features",
+   "revision": "r1",
+   "contentDigest": "8d4fb5f9617486085277f207aefbddd86b8bd46009e98a9dcea30081fa1fd4b6",
+   "vintage": "2026-01-01T00:00:00Z",
+   "retrievedAt": "2026-02-01T00:00:00Z",
+   "recordedAt": "2026-02-01T00:00:00Z",
+   "recordedBy": "fixture-producer",
+   "jurisdictions": [
+    "eu"
+   ],
+   "retainUntil": "2027-06-01T00:00:00Z",
+   "transformations": [
+    {
+     "id": "join-calendar",
+     "version": "1.0.0",
+     "codeDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "inputs": [
+      {
+       "datasetId": "synthetic-prices",
+       "revision": "r1"
+      },
+      {
+       "datasetId": "synthetic-calendar",
+       "revision": "r1"
+      }
+     ]
+    }
+   ],
+   "projects": [
+    "demo-gefi"
+   ],
+   "storedIn": [
+    "ref_57fe44774d66c74157b36f67fcb731a57df0df1b"
+   ]
+  },
+  {
+   "datasetId": "synthetic-prices",
+   "revision": "r2",
+   "contentDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "vintage": "2026-03-01T00:00:00Z",
+   "retrievedAt": "2026-03-02T00:00:00Z",
+   "recordedAt": "2026-03-02T00:00:00Z",
+   "recordedBy": "fixture-producer",
+   "jurisdictions": [
+    "eu"
+   ],
+   "retainUntil": "2027-06-01T00:00:00Z",
+   "transformations": [],
+   "projects": [
+    "demo-gefi"
+   ],
+   "storedIn": [
+    "ref_57fe44774d66c74157b36f67fcb731a57df0df1b"
+   ]
+  }
+ ],
+ "rights": [
+  {
+   "datasetId": "synthetic-prices",
+   "revision": "r1",
+   "right": "storage",
+   "decision": "granted",
+   "basis": "licence_review",
+   "basisDigest": "f814472ad6c5ea7186e3f4c2eab5dbc04c5a78b5dd99884f424a5ef2669e39b3",
+   "decidedBy": "fixture-officer",
+   "decidedAt": "2026-01-03T00:00:00Z",
+   "expiresAt": "2027-06-01T00:00:00Z"
+  },
+  {
+   "datasetId": "synthetic-prices",
+   "revision": "r1",
+   "right": "index",
+   "decision": "granted",
+   "basis": "licence_review",
+   "basisDigest": "f814472ad6c5ea7186e3f4c2eab5dbc04c5a78b5dd99884f424a5ef2669e39b3",
+   "decidedBy": "fixture-officer",
+   "decidedAt": "2026-01-03T00:00:00Z",
+   "expiresAt": "2027-06-01T00:00:00Z"
+  },
+  {
+   "datasetId": "synthetic-prices",
+   "revision": "r1",
+   "right": "rag",
+   "decision": "granted",
+   "basis": "licence_review",
+   "basisDigest": "f814472ad6c5ea7186e3f4c2eab5dbc04c5a78b5dd99884f424a5ef2669e39b3",
+   "decidedBy": "fixture-officer",
+   "decidedAt": "2026-01-03T00:00:00Z",
+   "expiresAt": "2027-06-01T00:00:00Z"
+  },
+  {
+   "datasetId": "synthetic-calendar",
+   "revision": "r1",
+   "right": "storage",
+   "decision": "granted",
+   "basis": "licence_review",
+   "basisDigest": "f814472ad6c5ea7186e3f4c2eab5dbc04c5a78b5dd99884f424a5ef2669e39b3",
+   "decidedBy": "fixture-officer",
+   "decidedAt": "2026-01-03T00:00:00Z",
+   "expiresAt": "2027-06-01T00:00:00Z"
+  },
+  {
+   "datasetId": "synthetic-calendar",
+   "revision": "r1",
+   "right": "index",
+   "decision": "granted",
+   "basis": "licence_review",
+   "basisDigest": "f814472ad6c5ea7186e3f4c2eab5dbc04c5a78b5dd99884f424a5ef2669e39b3",
+   "decidedBy": "fixture-officer",
+   "decidedAt": "2026-01-03T00:00:00Z",
+   "expiresAt": "2027-06-01T00:00:00Z"
+  },
+  {
+   "datasetId": "synthetic-calendar",
+   "revision": "r1",
+   "right": "rag",
+   "decision": "granted",
+   "basis": "licence_review",
+   "basisDigest": "f814472ad6c5ea7186e3f4c2eab5dbc04c5a78b5dd99884f424a5ef2669e39b3",
+   "decidedBy": "fixture-officer",
+   "decidedAt": "2026-01-03T00:00:00Z",
+   "expiresAt": "2027-06-01T00:00:00Z"
+  },
+  {
+   "datasetId": "synthetic-features",
+   "revision": "r1",
+   "right": "storage",
+   "decision": "granted",
+   "basis": "licence_review",
+   "basisDigest": "f814472ad6c5ea7186e3f4c2eab5dbc04c5a78b5dd99884f424a5ef2669e39b3",
+   "decidedBy": "fixture-officer",
+   "decidedAt": "2026-01-03T00:00:00Z",
+   "expiresAt": "2027-06-01T00:00:00Z"
+  },
+  {
+   "datasetId": "synthetic-features",
+   "revision": "r1",
+   "right": "index",
+   "decision": "granted",
+   "basis": "licence_review",
+   "basisDigest": "f814472ad6c5ea7186e3f4c2eab5dbc04c5a78b5dd99884f424a5ef2669e39b3",
+   "decidedBy": "fixture-officer",
+   "decidedAt": "2026-01-03T00:00:00Z",
+   "expiresAt": "2027-06-01T00:00:00Z"
+  },
+  {
+   "datasetId": "synthetic-features",
+   "revision": "r1",
+   "right": "rag",
+   "decision": "granted",
+   "basis": "licence_review",
+   "basisDigest": "f814472ad6c5ea7186e3f4c2eab5dbc04c5a78b5dd99884f424a5ef2669e39b3",
+   "decidedBy": "fixture-officer",
+   "decidedAt": "2026-01-03T00:00:00Z",
+   "expiresAt": "2027-06-01T00:00:00Z"
+  }
+ ],
+ "approvals": [
+  {
+   "datasetId": "synthetic-prices",
+   "revision": "r1",
+   "specialist": "synthetic-specialist",
+   "uses": [
+    "retrieval"
+   ],
+   "decision": "approved",
+   "decidedBy": "fixture-reviewer",
+   "decidedAt": "2026-01-03T00:00:00Z",
+   "expiresAt": "2027-06-01T00:00:00Z"
+  },
+  {
+   "datasetId": "synthetic-calendar",
+   "revision": "r1",
+   "specialist": "synthetic-specialist",
+   "uses": [
+    "retrieval"
+   ],
+   "decision": "approved",
+   "decidedBy": "fixture-reviewer",
+   "decidedAt": "2026-01-03T00:00:00Z",
+   "expiresAt": "2027-06-01T00:00:00Z"
+  },
+  {
+   "datasetId": "synthetic-features",
+   "revision": "r1",
+   "specialist": "synthetic-specialist",
+   "uses": [
+    "retrieval"
+   ],
+   "decision": "approved",
+   "decidedBy": "fixture-reviewer",
+   "decidedAt": "2026-01-03T00:00:00Z",
+   "expiresAt": "2027-06-01T00:00:00Z"
+  }
+ ],
+ "cases": [
+  {
+   "request": {
+    "datasetId": "synthetic-prices",
+    "use": "retrieval",
+    "project": "demo-gefi",
+    "specialist": "synthetic-specialist",
+    "jurisdiction": "eu",
+    "cutoff": "2026-02-15T00:00:00Z"
+   },
+   "outcome": "needs_admission",
+   "codes": [],
+   "revision": "r1"
+  },
+  {
+   "request": {
+    "datasetId": "synthetic-prices",
+    "use": "retrieval",
+    "project": "demo-gefi",
+    "specialist": "synthetic-specialist",
+    "jurisdiction": "eu"
+   },
+   "outcome": "refused",
+   "codes": [
+    "right_absent",
+    "right_absent",
+    "right_absent",
+    "specialist_not_approved"
+   ],
+   "revision": "r2"
+  },
+  {
+   "request": {
+    "datasetId": "synthetic-prices",
+    "use": "retrieval",
+    "project": "demo-gefi",
+    "specialist": "synthetic-specialist",
+    "jurisdiction": "eu",
+    "cutoff": "2025-12-31T00:00:00Z"
+   },
+   "outcome": "refused",
+   "codes": [
+    "no_revision_by_cutoff"
+   ],
+   "revision": null
+  },
+  {
+   "request": {
+    "datasetId": "synthetic-prices",
+    "use": "training",
+    "project": "demo-gefi",
+    "specialist": "synthetic-specialist",
+    "jurisdiction": "eu",
+    "cutoff": "2026-02-15T00:00:00Z"
+   },
+   "outcome": "refused",
+   "codes": [
+    "right_absent",
+    "specialist_not_approved"
+   ],
+   "revision": "r1"
+  },
+  {
+   "request": {
+    "datasetId": "synthetic-prices",
+    "use": "redistribution",
+    "project": "demo-gefi",
+    "specialist": "synthetic-specialist",
+    "jurisdiction": "eu",
+    "cutoff": "2026-02-15T00:00:00Z"
+   },
+   "outcome": "refused",
+   "codes": [
+    "right_absent",
+    "specialist_not_approved"
+   ],
+   "revision": "r1"
+  },
+  {
+   "request": {
+    "datasetId": "synthetic-prices",
+    "use": "retrieval",
+    "project": "demo-gefi",
+    "specialist": "synthetic-specialist",
+    "jurisdiction": "us",
+    "cutoff": "2026-02-15T00:00:00Z"
+   },
+   "outcome": "refused",
+   "codes": [
+    "jurisdiction_not_covered"
+   ],
+   "revision": "r1"
+  },
+  {
+   "request": {
+    "datasetId": "synthetic-prices",
+    "use": "retrieval",
+    "project": "demo-gefi",
+    "specialist": "synthetic-other",
+    "jurisdiction": "eu",
+    "cutoff": "2026-02-15T00:00:00Z"
+   },
+   "outcome": "refused",
+   "codes": [
+    "specialist_not_approved"
+   ],
+   "revision": "r1"
+  },
+  {
+   "request": {
+    "datasetId": "synthetic-features",
+    "use": "retrieval",
+    "project": "demo-gefi",
+    "specialist": "synthetic-specialist",
+    "jurisdiction": "eu"
+   },
+   "outcome": "needs_admission",
+   "codes": [],
+   "revision": "r1"
+  },
+  {
+   "request": {
+    "datasetId": "synthetic-features",
+    "use": "training",
+    "project": "demo-gefi",
+    "specialist": "synthetic-specialist",
+    "jurisdiction": "eu"
+   },
+   "outcome": "refused",
+   "codes": [
+    "right_absent",
+    "specialist_not_approved",
+    "right_absent",
+    "specialist_not_approved",
+    "right_absent",
+    "specialist_not_approved"
+   ],
+   "revision": "r1"
+  },
+  {
+   "request": {
+    "datasetId": "synthetic-unreviewed",
+    "use": "retrieval",
+    "project": "demo-gefi",
+    "specialist": "synthetic-specialist",
+    "jurisdiction": "eu"
+   },
+   "outcome": "refused",
+   "codes": [
+    "right_absent",
+    "right_absent",
+    "right_absent",
+    "specialist_not_approved"
+   ],
+   "revision": "r1"
+  },
+  {
+   "request": {
+    "datasetId": "synthetic-other-team",
+    "use": "retrieval",
+    "project": "demo-gefi",
+    "specialist": "synthetic-specialist",
+    "jurisdiction": "eu"
+   },
+   "outcome": "refused",
+   "codes": [
+    "dataset_unknown"
+   ],
+   "revision": null
+  },
+  {
+   "request": {
+    "datasetId": "synthetic-missing",
+    "use": "retrieval",
+    "project": "demo-gefi",
+    "specialist": "synthetic-specialist",
+    "jurisdiction": "eu"
+   },
+   "outcome": "refused",
+   "codes": [
+    "dataset_unknown"
+   ],
+   "revision": null
+  }
+ ]
+}

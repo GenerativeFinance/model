@@ -17,7 +17,7 @@ const history = (extra: Partial<HistoryOptions> = {}): History => new History({ 
 const read = async (cloud: FakeCloud, hours: number, scope: Scope = scopeA()): Promise<Snapshot> => (await scan({ cloud, scope, clock: fixedClock(EPOCH + hours * HOUR) })).snapshot;
 
 /** Hour 0: as in the fixture. Hour 1: the queue moves faster. Hour 2: the queue read fails. Hour 3: the queue is gone. */
-async function story(): Promise<{ log: History; queue: string; worker: string }> {
+async function story(): Promise<{ log: History; first: Snapshot; queue: string; worker: string }> {
   const log = history();
   const cloud = demoCloud();
   const first = await read(cloud, 0);
@@ -30,7 +30,7 @@ async function story(): Promise<{ log: History; queue: string; worker: string }>
   cloud.fault = () => undefined;
   cloud.rows("queues.list", ACCOUNT_A).shift();
   log.append(await read(cloud, 3));
-  return { log, queue: find(first, "queue", "queue-a").ref, worker: find(first, "worker").ref };
+  return { log, first, queue: find(first, "queue", "queue-a").ref, worker: find(first, "worker").ref };
 }
 
 test("each time is answered from what was known then", async () => {
@@ -111,23 +111,39 @@ test("dependencies follow the graph of the time asked about", async () => {
 });
 
 test("a revocation hides every time at once, and only a newer decision lifts it", async () => {
-  const { log, queue, worker } = await story();
+  const { log, first, queue, worker } = await story();
   assert.equal(log.searchAt("queue-a", at(0), { kinds: ["queue"] }).matches.length, 2);
   log.revoke({ ref: queue }, at(5));
   assert.equal(log.stateAt(queue, at(0)).status, "not_recorded", "the answer is the one for a resource that never existed");
   assert.deepEqual(log.searchAt("queue-a", at(0), { kinds: ["queue"] }).matches.map((item) => item.label), ["queue-a-dlq"]);
   assert.deepEqual([log.eventsOf(queue, at(9)), log.dependencyEventsOf(queue, at(9))], [[], []]);
-  assert.ok(!log.dependencyEventsOf(worker, at(9)).some((item) => item.to === queue));
+  const linked = (ref: string): boolean => first.edges.some((edge) => edge.to === queue && log.dependencyEventsOf(edge.from, at(9)).some((item) => item.to === ref));
+  assert.ok(first.edges.some((edge) => edge.to === queue) && !linked(queue), "its neighbours do not name it either");
   const seen = log.dependenciesAt(worker, at(0), "out")!;
   assert.ok(seen.withheld && !seen.complete && !JSON.stringify(seen).includes(queue));
   const drift = log.driftBetween(at(0), at(3))!;
   assert.ok(!JSON.stringify(drift).includes(queue) && !drift.conclusive);
+  const unrelated = log.driftBetween(at(0), at(1))!;
+  assert.deepEqual([unrelated.unchanged, unrelated.conclusive], [0, false], "no count that would tell how much is hidden");
+  log.restore({ ref: queue }, at(5));
+  assert.equal(log.stateAt(queue, at(0)).status, "not_recorded", "at the same time the revocation wins");
   log.restore({ ref: queue }, at(4));
   assert.equal(log.stateAt(queue, at(0)).status, "not_recorded", "an older decision that arrives late changes nothing");
   log.restore({ ref: queue }, at(6));
   assert.equal(log.stateAt(queue, at(0)).status, "present");
   log.revoke({ account: "acct-a" }, at(7));
   assert.deepEqual([log.stateAt(worker, at(0)).status, log.searchAt("", at(0)).matches.length], ["not_recorded", 0]);
+});
+
+test("a comparison that hides something is never called conclusive", async () => {
+  const cloud = demoCloud();
+  const [log, scope] = [history(), scopeA({ approvals: fullApprovals })];
+  const at0 = (await scan({ cloud, scope, adapters: [storageAdapter()] })).snapshot;
+  log.append(at0);
+  log.append((await scan({ cloud, scope, adapters: [storageAdapter()], clock: fixedClock(EPOCH + HOUR) })).snapshot);
+  assert.equal(log.driftBetween(at(0), at(1))!.conclusive, true);
+  log.revoke({ ref: find(at0, "d1_database").ref }, at(1));
+  assert.equal(log.driftBetween(at(0), at(1))!.conclusive, false);
 });
 
 test("a version that is older, damaged or foreign is refused", async () => {
@@ -213,4 +229,5 @@ test("an increment under other grants, policy or time is refused", async () => {
 test("narrowing never widens an approval that names no account", () => {
   assert.deepEqual(narrowScope(TWO, ["acct-a"]).approvals?.r2Prefixes, { "acct-a/bucket-a": ["reports/"] });
   assert.deepEqual(narrowScope(TWO, ["acct-b"]).approvals?.r2Prefixes, {});
+  assert.deepEqual(narrowScope({ ...TWO, approvals: { workerSource: ["worker-a", "acct-b/worker-a"] } }, ["acct-b"]).approvals?.workerSource, ["acct-b/worker-a"]);
 });

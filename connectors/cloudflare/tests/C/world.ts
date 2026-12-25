@@ -18,7 +18,7 @@ export interface World {
 /** Unlike the short ids of the small fixture, these cannot collide. */
 export const worldId = (text: string): string => sha256(text).slice(0, 32);
 
-interface Size {
+export interface Size {
   readonly workers: number;
   readonly stores: number;
   readonly records: number;
