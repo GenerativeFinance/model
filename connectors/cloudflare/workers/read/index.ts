@@ -6,7 +6,8 @@ import type { Attrs, Ref, ResourceKind } from "../../inventory/types.ts";
 import type { RestrictedArtifacts } from "../../inventory/ports.ts";
 import { compareWorkerSource, type SourceExpectation } from "./source.ts";
 
-export { compareWorkerSource, type SourceExpectation } from "./source.ts";
+export { workerSourceHandler, type ReviewedBuild, type SourceHandlerOptions } from "./handler.ts";
+export { compareWorkerSource, moduleSetDigest, type SourceExpectation } from "./source.ts";
 
 export interface WorkerReadOptions {
   /** Compare the deployed bytes of these Workers with a reviewed build. Each name also needs a source approval. */

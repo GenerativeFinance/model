@@ -148,6 +148,11 @@ export function parseSnapshot(text: string): Snapshot {
   } catch {
     throw new InventoryError("invalid", "snapshot is not JSON");
   }
+  return verifySnapshot(value);
+}
+
+/** Checks schema, digest and graph of a snapshot that was not sealed here. */
+export function verifySnapshot(value: unknown): Snapshot {
   if (!isRecord(value) || value["schema"] !== SNAPSHOT_SCHEMA) throw new InventoryError("invalid", "snapshot schema is not supported");
   for (const field of ["nodes", "edges", "cells", "gaps", "unresolved", "accounts"]) {
     if (!Array.isArray(value[field])) throw new InventoryError("invalid", `snapshot ${field} is not a list`);

@@ -1,7 +1,7 @@
 /** Counts and masked groups for R2 objects and KV keys. Names stay inside this file. */
 import { compareText } from "../../inventory/canonical.ts";
 import type { Place, Scan } from "../../inventory/scan.ts";
-import { num, str } from "../../inventory/text.ts";
+import { num, oneOf, str } from "../../inventory/text.ts";
 import type { Ref } from "../../inventory/types.ts";
 
 export async function summarizeObjects(scan: Scan, place: Place, bucket: Ref, name: string): Promise<void> {
@@ -9,6 +9,10 @@ export async function summarizeObjects(scan: Scan, place: Place, bucket: Ref, na
   const prefixes = scan.prefixes(place, name);
   let objects = 0;
   let bytes = 0;
+  let undated = 0;
+  let oldest = Number.POSITIVE_INFINITY;
+  let newest = Number.NEGATIVE_INFINITY;
+  const classes = new Map<string, number>();
   let complete = true;
   for (const prefix of prefixes) {
     if (!isSafePrefix(prefix)) {
@@ -30,10 +34,22 @@ export async function summarizeObjects(scan: Scan, place: Place, bucket: Ref, na
       }
       objects += 1;
       bytes += num(item, "size") ?? 0;
+      const time = Date.parse(str(item, "last_modified") ?? "");
+      if (Number.isNaN(time)) undated += 1;
+      else [oldest, newest] = [Math.min(oldest, time), Math.max(newest, time)];
+      const storage = oneOf(str(item, "storage_class"), ["Standard", "InfrequentAccess"]) ?? "unknown";
+      classes.set(storage, (classes.get(storage) ?? 0) + 1);
     }
     complete &&= page.complete;
   }
-  scan.builder.extend(bucket, { facts: { objects_seen: objects, bytes_seen: bytes, prefixes_read: prefixes.length, objects_complete: complete } });
+  scan.builder.extend(bucket, {
+    facts: {
+      objects_seen: objects, bytes_seen: bytes, prefixes_read: prefixes.length, objects_complete: complete,
+      // When an object was written. That is not the vintage of the data in it.
+      objects_oldest: undated < objects ? new Date(oldest).toISOString() : null, objects_newest: undated < objects ? new Date(newest).toISOString() : null, objects_undated: undated,
+      storage_classes: [...classes].sort(([a], [b]) => compareText(a, b)).map(([name, count]) => `${name}=${count}`),
+    },
+  });
 }
 
 export async function summarizeKeys(scan: Scan, place: Place, namespace: Ref, id: string): Promise<void> {
