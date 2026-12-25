@@ -102,7 +102,7 @@ export function assess(profile: Profile, references: References, rawSnapshot: un
 
 function finding(rule: Rule, v: Verdict, coverage: Coverage, expected: Expected, profile: Profile, now: number): Omit<Finding, "evidence"> {
   const id = digest({ project: profile.project, environment: profile.environment, rule: rule.id, ref: v.ref, subject: v.subject });
-  const allowed = expected.exceptions.filter((e) => e.rule === rule.id && e.subject === v.subject);
+  const allowed = expected.exceptions.filter((e) => e.rule === rule.id && e.ref === v.ref && e.subject === v.subject);
   const active = allowed.find((e) => seconds(e.expires_at) > now);
   const latest = active ?? allowed.at(-1);
   const proposal = { finding: id, rule: rule.id, rule_version: rule.version, resource: v.ref, subject: v.subject, observed: v.observed, action: v.fix, prerequisites: rule.needs };
