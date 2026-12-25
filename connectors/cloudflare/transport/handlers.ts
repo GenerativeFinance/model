@@ -9,6 +9,7 @@ import { ConnectorError } from "../contracts/v1/errors.ts";
 import type { HandlerScope, ToolHandler, ToolHandlers } from "../contracts/v1/ports.ts";
 import { KINDS } from "../contracts/v1/tools.ts";
 import type { Kind, ToolData } from "../contracts/v1/tools.ts";
+import { OPERATIONS } from "../registry/registry.ts";
 import { INSPECT, LIST } from "../registry/tuples.ts";
 
 type Data = Record<string, Json>;
@@ -70,6 +71,13 @@ const list: ToolHandler<"cf_list"> = async (input, scope) => {
     const binding = scope.find(input.kind, id, target);
     return binding ? { key: binding.ref, value: publicResource(binding) } : null;
   });
+  // An assigned resource that a full list does not show is either gone or out of the list's sight.
+  const blindSpot = OPERATIONS.get(operationId!)?.blindSpot;
+  const assigned = scope.context.resources.filter((r) =>
+    r.kind === input.kind && r.accountId === target.accountId && r.profile === input.profile && r.env === input.env).length;
+  if (blindSpot && coverage.complete && input.page.cursor === undefined && items.length < assigned) {
+    return { data: { resources: [...items] }, coverage: { ...coverage, complete: false, gaps: [blindSpot] } };
+  }
   return { data: { resources: [...items] }, coverage };
 };
 
@@ -143,7 +151,7 @@ async function findInList({ gateway }: HandlerScope, operationId: string, target
     record(item)[idField] === target.nativeId ? { key: target.ref, value: item } : null);
   if (items[0] !== undefined) return { value: items[0], revision: null, gaps: [] };
   // Only a complete list proves that something is absent.
-  throw new ConnectorError(coverage.complete ? "provider_not_found" : "coverage_incomplete");
+  throw new ConnectorError(coverage.complete && !OPERATIONS.get(operationId)?.blindSpot ? "provider_not_found" : "coverage_incomplete");
 }
 const coverageOf = (gaps: readonly string[]) => ({ complete: gaps.length === 0, gaps: [...gaps].sort(), nextCursor: null });
 

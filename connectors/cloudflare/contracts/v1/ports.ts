@@ -5,6 +5,7 @@
  * the MCP projection. Every port may be missing; the connector then refuses the call (see `transport/defaults.ts`).
  */
 import type { Json } from "./canonical.ts";
+import type { RecoveryEvidence, ReleasePlan, StepAction, StepReceipt } from "./change.ts";
 import type { HostContext, ResourceBinding } from "./context.ts";
 import type { Coverage } from "./envelope.ts";
 import type { ErrorCode, Reason } from "./errors.ts";
@@ -33,6 +34,15 @@ export interface PendingChange {
   readonly observedDigest: string;
   /** Digest of what will be sent, or null when there is no body. */
   readonly bodyDigest: string | null;
+  /** Set for a plan with steps. The connector has already compared all of it with the plan. */
+  readonly step?: {
+    readonly id: string;
+    readonly index: number;
+    readonly action: StepAction;
+    readonly requestDigest: string;
+    /** The one state in which this step may start. */
+    readonly expectedStateDigest: string;
+  };
 }
 
 /** Everything a human approval is bound to. `approvalSubjectDigest` gives its identity. */
@@ -108,6 +118,14 @@ export interface AuditRecord {
   readonly responseDigest: string | null;
   readonly costUnits: number;
   readonly integration: Integration;
+  /** What a release with steps did. Only in the outcome record of such a release. */
+  readonly release?: RecoveryEvidence;
+  /** Status and numeric error codes of a request that the provider refused. Its text is never kept. */
+  readonly provider?: ProviderFault;
+}
+export interface ProviderFault {
+  readonly status: number;
+  readonly codes: readonly number[];
 }
 export interface JournalPort {
   /** Resolve only when the record is durable. Returns its public identifier. */
@@ -182,6 +200,16 @@ export interface ReleaseEvidencePort {
   read(context: HostContext, evidenceDigest: string, signal: AbortSignal): Promise<string>;
 }
 
+/** Checks a Worker from outside, on an address that the host knows. It is needed for a plan with health steps. */
+export interface HealthPort {
+  /** Anything but `healthy` ends the release. `version` is the version that must answer. */
+  verify(
+    context: HostContext,
+    about: { readonly target: ResourceBinding; readonly check: string; readonly version: string; readonly artifactDigest: string },
+    signal: AbortSignal,
+  ): Promise<"healthy" | "unhealthy" | "unknown">;
+}
+
 export interface Clock {
   now(): number;
   /** Call back once after `ms`. Returns a function that cancels it. */
@@ -226,6 +254,18 @@ export interface GatewayPort {
   /** Sent at most once per idempotency key, operation and target. Never retried. */
   mutate(operationId: string, input: ChangeInput): Promise<OperationAnswer>;
 }
+/**
+ * Runs the steps of an approved release, each one once and in their order. A handler cannot choose an operation, a version
+ * or a share of traffic: all of that comes from the plan.
+ */
+export interface ReleasePort {
+  readonly plan: ReleasePlan;
+  /** What may run now. Null when the release has ended. After a failed check this is the rollback, if the plan has one. */
+  readonly next: string | null;
+  /** `upload` is the body of `workers.versions.create` and goes with the upload step only. */
+  run(stepId: string, upload?: Json): Promise<StepReceipt>;
+  readonly evidence: RecoveryEvidence;
+}
 export interface HandlerScope {
   readonly context: HostContext;
   readonly targets: readonly ResourceBinding[];
@@ -233,6 +273,8 @@ export interface HandlerScope {
   readonly plan: Json | null;
   readonly authorization: Allowed;
   readonly gateway: GatewayPort;
+  /** Set only for `cf_deploy` with a plan that has steps. `gateway.mutate` is refused then. */
+  readonly release?: ReleasePort;
   readonly signal: AbortSignal;
   readonly clock: Clock;
   /** Page through a list that is already in memory. `revision` identifies its contents; a change makes cursors stale. */
@@ -262,5 +304,6 @@ export interface Ports {
   readonly transport?: TransportPort;
   readonly credentials?: CredentialPort;
   readonly releaseEvidence?: ReleaseEvidencePort;
+  readonly health?: HealthPort;
   readonly handlers?: ToolHandlers;
 }

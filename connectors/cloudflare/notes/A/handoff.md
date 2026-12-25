@@ -2,6 +2,33 @@
 
 Only mocks were used. No live call, credential, deployment or qualification.
 
+## Wave 4, state on 2026-12-25
+
+| Work | State |
+| --- | --- |
+| Shared change contract | Written and tested here. Sessions B and D have not accepted it. See `architecture/change-contract.md` |
+| Release steps | Run against a mock. B's policy refuses `plan.v2` until it reads the steps, so no path through B exists yet |
+| Provider mapping | 85 rows compared again with the published schema and SDK, no drift. Results in `architecture/reference/compatibility.md` |
+| Read-only transport | Off by default, tested with mock answers and a synthetic token. No live request was sent: `not_run` |
+| Reference | `npm run generate` writes `architecture/reference/`. `npm run check` fails when it is old |
+
+Behaviour that changed for callers:
+
+- After a refusal by policy, scope or provider (401, 403) nothing more is sent in the same call.
+- One call makes at most six retries over all its requests.
+- `r2.buckets.list` shows only the default jurisdiction. A bucket that it lacks gives `coverage_incomplete`, no longer
+  `provider_not_found`. Buckets are never reported as deleted because of this list.
+- `force` is refused for deployments and Worker deletion, and `format` for the model list.
+- An upload with `migrations`, `exports` or a binding inherited from a named version is refused.
+- The journal's outcome record can hold the provider's status and error numbers, and the evidence of a release.
+
+Human decisions:
+
+1. Who authorizes a canary, for which account and operations. The template is `architecture/canary.template.json`.
+2. Whether the operations in `registry/unregistered.ts` get a reviewed row.
+3. When to move from the eight Worker operations that Cloudflare marks as legacy. They still work.
+4. Making the CI job of pull request 100 a required check.
+
 ## Interfaces for the other sessions
 
 Import from the package root, or from `contracts/v1/index.ts` inside the package. Report a problem in pull request 91; do

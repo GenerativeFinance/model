@@ -6,7 +6,8 @@ Status: proposed, for issue #58. Needs a human review. Reviewed on 2026-12-24.
 
 GeFi's agents reach Cloudflare through one TypeScript package with 18 typed tools. Provider calls come from a fixed list
 of reviewed operations. Reads use explicitly mapped REST. Changes use the official TypeScript SDK as a request builder.
-The package sends, limits and reads every request itself. Live calls are refused in this version.
+The package sends, limits and reads every request itself. Live changes are refused. Live reads are off, and need a
+configuration that a person authorized (`transport/remote.ts`).
 
 TypeScript fits because the official SDK is typed there, and because product and Workers code are TypeScript too. The
 Python controller stays as it is and gets a mapping, not a second implementation.
@@ -129,5 +130,6 @@ Real latency, entitlements and the managed MCP transcript are `not_run`. They ne
 - D1 metrics leave out requests that failed before SQL started, as Cloudflare documents.
 - Worker metrics ask for `avg { sampleInterval }`. Cloudflare's documentation shows this field for another adaptive dataset, not
   for `workersInvocationsAdaptive`. Introspection has to confirm it before the first live query.
+- Requests that may leave the machine are built by the official SDK and must equal the reviewed REST map.
 - Bodies of `workers.versions.create` and `workers.settings.edit` are written here and not by the SDK, because the pinned schema
   asks for one JSON part. Modules are `files: [{ name, type, base64 }]`. No live upload has confirmed the format.

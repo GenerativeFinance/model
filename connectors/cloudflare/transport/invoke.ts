@@ -25,6 +25,9 @@ import { Gateway } from "./gateway.ts";
 import { assertSafe } from "./guard.ts";
 import { BUILT_IN } from "./handlers.ts";
 import { RateAccountant } from "./ratelimit.ts";
+import { checkRelease, ReleaseRunner } from "./release.ts";
+import { RemoteReads } from "./remote.ts";
+import { releasePlanOf } from "../contracts/v1/change.ts";
 
 export const MAX_REQUEST_BYTES = 64 * 1024;
 /** Time kept for writing the outcome after the caller's deadline. */
@@ -39,6 +42,11 @@ export interface ConnectorConfig {
   readonly enabledOperations?: readonly string[];
   /** Operations blocked by schema drift. */
   readonly quarantined?: ReadonlySet<string>;
+  /**
+   * The transport for read-only requests to the real API. It must also be passed as `ports.transport`. Without it every
+   * transport that is not a mock is refused.
+   */
+  readonly remote?: RemoteReads;
 }
 export type Invoke = (context: HostContext, request: unknown, ports?: Ports, signal?: AbortSignal) => Promise<Result>;
 
@@ -147,6 +155,8 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
   const sealer = new CursorSealer(config.cursorKey ?? randomBytes(32));
   const enabledOperations = new Set(config.enabledOperations);
   const quarantined = config.quarantined ?? new Set<string>();
+  const remote = config.remote ?? null;
+  if (remote !== null && !(remote instanceof RemoteReads)) throw new TypeError("remote reads need a RemoteReads transport");
   for (const id of [...enabledOperations, ...quarantined]) {
     if (!OPERATIONS.has(id)) throw new TypeError("the configuration names an unknown operation");
   }
@@ -155,6 +165,8 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
     let call: ToolCall | null = null;
     let decision: Allowed | null = null;
     let gateway: Gateway | null = null;
+    let release: ReleaseRunner | null = null;
+    let provider: ConnectorError["provider"];
     let auditId: string | null = null;
     let reservation: { readonly id: string } | null = null;
     let replayKey: string | null = null;
@@ -193,6 +205,8 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       responseDigest: gateway?.responseDigest ?? null,
       costUnits: gateway?.requests ?? 0,
       integration: ports.transport?.integration ?? "mock",
+      ...(phase === "outcome" && release ? { release: release.evidence } : {}),
+      ...(phase === "outcome" && provider ? { provider } : {}),
     });
     const append = async (entry: AuditRecord, within: Deadline): Promise<string> => {
       if (!ports.journal) throw new ConnectorError("dependency_missing");
@@ -268,8 +282,10 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       if (!policy || !journal || !redactor || !budget) throw new ConnectorError("dependency_missing");
       const handler = (ports.handlers?.[tool] ?? BUILT_IN[tool]) as ToolHandler<ToolName> | undefined;
       if (!handler) throw new ConnectorError("dependency_missing");
-      if (ports.transport && ports.transport.integration !== "mock") throw new ConnectorError("remote_disabled");
       const changes = TOOLS[tool].mutates;
+      // Remote requests are for reading. The two refusals are separate on purpose: neither relies on the other.
+      if (ports.transport && ports.transport.integration !== "mock" && (ports.transport !== remote || changes)) throw new ConnectorError("remote_disabled");
+      if (ports.transport === remote && remote !== null && (changes || input.env !== remote.config.environment)) throw new ConnectorError("remote_disabled");
       if (changes && !ports.replay) throw new ConnectorError("dependency_missing");
 
       if (changes && !policy.beforeChange) throw new ConnectorError("dependency_missing");
@@ -296,6 +312,16 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
         })();
         if (!matches) throw new ConnectorError("plan_changed");
         plan = freeze(plainCopy(stored));
+      }
+      const steps = plan === null ? null : releasePlanOf(plan);
+      let releasing: ResourceBinding | null = null;
+      if (steps) {
+        // No other tool can run a plan with steps, and `cf_validate` only looks at it.
+        if (changes && checked.tool !== "cf_deploy") throw new ConnectorError("unsupported_operation");
+        if (checked.tool === "cf_deploy") {
+          releasing = checkRelease(steps, { context, target: resolve(steps.ref), bundleDigest: checked.input.bundleDigest, now: clock.now(), health: ports.health });
+          targets = [releasing];
+        }
       }
       const allowed = checkDecision(
         await port(policy.authorize({ context, call: checked, privilege, operations, targets, subject, plan }, limit.signal)),
@@ -330,14 +356,25 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       const { page, ...filter } = scoped as typeof scoped & { page?: { limit: number } };
       gateway = new Gateway({
         context, authorization, operations, ports, clock, rates, sealer, enabledOperations, quarantined, deadline: limit,
+        remote: ports.transport === remote ? remote : null, stepsOnly: steps !== null,
         cursorBinding: digest({
           actor: context.principal.alias, project: context.project, policy: context.policyRevision, registry: REGISTRY_DIGEST,
           tool, limit: page?.limit ?? null, filter: filter as unknown as Json,
         }),
       });
       const open = gateway;
+      if (steps && releasing && planDigest !== null) {
+        release = new ReleaseRunner({
+          plan: steps, planDigest, approvalRef: authorization.approval!.ref, target: releasing, context, gateway: open, health: ports.health,
+          integration: ports.transport?.integration ?? "mock", deadline: limit, clock,
+        });
+      }
+      const runner = release;
       const scope: HandlerScope = {
-        context, targets, plan, authorization, clock, resolve, gateway: open, signal: limit.signal,
+        context, targets, plan, authorization, clock, resolve, signal: limit.signal,
+        // Only the public methods. The one that a release step uses is not among them.
+        gateway: { read: (id, at) => open.read(id, at), list: (id, at, page, project) => open.list(id, at, page, project), mutate: (id, at) => open.mutate(id, at) },
+        ...(runner ? { release: { plan: runner.plan, run: (id, upload) => runner.run(id, upload), get next() { return runner.next; }, get evidence() { return runner.evidence; } } } : {}),
         slice: (items, at, revision) => open.slice(items, at, revision),
         find: (kind, nativeId, near) =>
           byIdentity(context).get(`${kind}\n${nativeId}`)?.find(
@@ -361,7 +398,9 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       };
       const about = { tool, privilege };
       const data = valid(await port(redactor.redact(valid(visible(plainCopy(answer.data))), about)));
-      const coverage = answer.coverage ?? NO_COVERAGE;
+      const stated = answer.coverage ?? NO_COVERAGE;
+      // A handler cannot call a release finished that is not.
+      const coverage = runner ? { ...stated, gaps: [...new Set([...stated.gaps, ...runner.gaps])].sort() } : stated;
       const evidence = [...(answer.evidence ?? [])];
       assertSafe([data, evidence, [...coverage.gaps]], context);
       const text = canonical(data);
@@ -391,6 +430,7 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       let error = asError(caught, "internal");
       const open = gateway as Gateway | null;
       open?.close();
+      provider = error.provider;
       if (open?.mayHaveChanged) error = new ConnectorError("mutation_outcome_unknown", { cause: caught });
       try {
         await close(error.code, error.reason, null);

@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "noEmit": false, "outDir": "dist", "rootDir": ".", "declaration": true, "sourceMap": true },
-  "exclude": ["node_modules", "dist", "tests", "registry/import-spec.ts", "registry/drift-cli.ts", "contracts/generate.ts"]
+  "exclude": ["node_modules", "dist", "tests", "registry/import-spec.ts", "registry/drift-cli.ts", "contracts/generate.ts", "architecture"]
 }

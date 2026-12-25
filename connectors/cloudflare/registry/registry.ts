@@ -37,12 +37,22 @@ export interface Operation {
   readonly requestTypes: readonly string[];
   readonly responseTypes: readonly string[];
   readonly mutates: boolean;
+  /** How the answer differs from Cloudflare's usual `{ success, errors, messages, result }`. */
+  readonly envelope: "v4" | "result_only" | "no_result";
+  /** What a list leaves out however far it is read. Whoever takes a missing item for a deleted one has to check this. */
+  readonly blindSpot: string | null;
 }
 
 const ITEMS_KEY: Readonly<Record<string, string>> = {
   "workers.versions.list": "items",
   "workers.deployments.list": "deployments",
   "r2.buckets.list": "buckets",
+};
+/** Buckets in another jurisdiction appear only with a header that this version does not send. */
+const BLIND_SPOTS: Readonly<Record<string, string>> = { "r2.buckets.list": "default_jurisdiction_only" };
+/** Documented arguments that switch off a safety check of the provider or change the shape of its answer. */
+export const REFUSED_QUERY: Readonly<Record<string, readonly string[]>> = {
+  "workers.deployments.create": ["force"], "workers.scripts.delete": ["force"], "ai.models.list": ["format"],
 };
 const PAGING_KEYS = new Set(["page", "per_page", "cursor", "prev_cursor", "page_token", "limit"]);
 /** Largest page this connector asks for. Where the schema gives no limit it asks for few and reads on. */
@@ -74,17 +84,19 @@ function restOperation([id, family, privilege, method, path, permission, sdkMeth
     id, audience: "rest", family, privilege, method, path, permission, sdkMethod, state, stateReason, mutates,
     paging: method === "GET" ? paging(reviewed) : { mode: "none" },
     itemsKey: ITEMS_KEY[id] ?? null,
-    query: new Set(reviewed.query.map((parameter) => parameter.name).filter((name) => !PAGING_KEYS.has(name))),
+    query: new Set(reviewed.query.map((parameter) => parameter.name).filter((name) => !PAGING_KEYS.has(name) && !REFUSED_QUERY[id]?.includes(name))),
     requiredQuery: reviewed.query.filter((parameter) => parameter.required).map((parameter) => parameter.name),
     requestTypes: reviewed.requestTypes,
     responseTypes: reviewed.responseTypes,
+    envelope: reviewed.envelope,
+    blindSpot: BLIND_SPOTS[id] ?? null,
   };
 }
 
 const other = (id: string, audience: Audience, path: string, extra: Partial<Operation>): Operation => ({
   id, audience, path, family: "signal", privilege: "R", method: "POST", permission: null, sdkMethod: null,
   state: "supported", stateReason: null, paging: { mode: "none" }, itemsKey: null, query: new Set(), requiredQuery: [],
-  requestTypes: ["application/json"], responseTypes: ["application/json"], mutates: false, ...extra,
+  requestTypes: ["application/json"], responseTypes: ["application/json"], mutates: false, envelope: "v4", blindSpot: null, ...extra,
 });
 
 /** Protocols that are not in the REST schema (issue #60, "Separate protocols and restrictions"). */

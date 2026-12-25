@@ -1,0 +1,2601 @@
+{
+ "contract": "gefi.cloudflare.catalogue.v1",
+ "registry": "1526a9317151614b1de1d889ad77473a1c61b4e4ced6fde240a5438027bf2636",
+ "api_version": "2026-12-24",
+ "qualified": false,
+ "tools": [
+  {
+   "name": "cf_capabilities",
+   "description": "List the accounts and zones assigned to the caller.",
+   "privileges": [
+    "R"
+   ],
+   "paged": true,
+   "mutates": false,
+   "remote": "canary_only",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+     },
+     "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Assigned profile alias."
+     },
+     "env": {
+      "type": "string",
+      "enum": [
+       "dev",
+       "staging",
+       "prod"
+      ]
+     },
+     "version": {
+      "type": "number",
+      "const": 1
+     },
+     "deadlineMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30000
+     },
+     "accountRef": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Opaque handle of a resource assigned to the caller's project."
+     },
+     "page": {
+      "type": "object",
+      "properties": {
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "cursor": {
+        "type": "string",
+        "maxLength": 4096,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "Opaque continuation. Do not parse."
+       }
+      },
+      "required": [
+       "limit"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "requestId",
+     "profile",
+     "env",
+     "version",
+     "deadlineMs",
+     "page"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "cf_verify_identity",
+   "description": "Check that the current principal's credential is active.",
+   "privileges": [
+    "S"
+   ],
+   "paged": false,
+   "mutates": false,
+   "remote": "canary_only",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+     },
+     "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Assigned profile alias."
+     },
+     "env": {
+      "type": "string",
+      "enum": [
+       "dev",
+       "staging",
+       "prod"
+      ]
+     },
+     "version": {
+      "type": "number",
+      "const": 1
+     },
+     "deadlineMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30000
+     }
+    },
+    "required": [
+     "requestId",
+     "profile",
+     "env",
+     "version",
+     "deadlineMs"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "cf_list",
+   "description": "List assigned resources of one kind.",
+   "privileges": [
+    "R"
+   ],
+   "paged": true,
+   "mutates": false,
+   "remote": "canary_only",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+     },
+     "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Assigned profile alias."
+     },
+     "env": {
+      "type": "string",
+      "enum": [
+       "dev",
+       "staging",
+       "prod"
+      ]
+     },
+     "version": {
+      "type": "number",
+      "const": 1
+     },
+     "deadlineMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30000
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "account",
+       "zone",
+       "registration",
+       "worker",
+       "worker_domain",
+       "worker_route",
+       "pages_project",
+       "d1_database",
+       "r2_bucket",
+       "kv_namespace",
+       "queue",
+       "do_namespace",
+       "vectorize_index",
+       "ai_model",
+       "ai_gateway",
+       "workflow",
+       "container",
+       "dns_record",
+       "zone_ruleset",
+       "account_ruleset",
+       "access_app",
+       "access_policy",
+       "gateway_rule",
+       "api_operation"
+      ]
+     },
+     "parentRef": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Opaque handle of a resource assigned to the caller's project."
+     },
+     "page": {
+      "type": "object",
+      "properties": {
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "cursor": {
+        "type": "string",
+        "maxLength": 4096,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "Opaque continuation. Do not parse."
+       }
+      },
+      "required": [
+       "limit"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "requestId",
+     "profile",
+     "env",
+     "version",
+     "deadlineMs",
+     "kind",
+     "page"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "cf_search",
+   "description": "Search the permitted local index by literal prefix.",
+   "privileges": [
+    "R"
+   ],
+   "paged": true,
+   "mutates": false,
+   "remote": "canary_only",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+     },
+     "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Assigned profile alias."
+     },
+     "env": {
+      "type": "string",
+      "enum": [
+       "dev",
+       "staging",
+       "prod"
+      ]
+     },
+     "version": {
+      "type": "number",
+      "const": 1
+     },
+     "deadlineMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30000
+     },
+     "kinds": {
+      "minItems": 1,
+      "maxItems": 24,
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "account",
+        "zone",
+        "registration",
+        "worker",
+        "worker_domain",
+        "worker_route",
+        "pages_project",
+        "d1_database",
+        "r2_bucket",
+        "kv_namespace",
+        "queue",
+        "do_namespace",
+        "vectorize_index",
+        "ai_model",
+        "ai_gateway",
+        "workflow",
+        "container",
+        "dns_record",
+        "zone_ruleset",
+        "account_ruleset",
+        "access_app",
+        "access_policy",
+        "gateway_rule",
+        "api_operation"
+       ]
+      },
+      "uniqueItems": true
+     },
+     "prefix": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[^\\p{Cc}\\p{Cs}\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]*$"
+     },
+     "page": {
+      "type": "object",
+      "properties": {
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "cursor": {
+        "type": "string",
+        "maxLength": 4096,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "Opaque continuation. Do not parse."
+       }
+      },
+      "required": [
+       "limit"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "requestId",
+     "profile",
+     "env",
+     "version",
+     "deadlineMs",
+     "kinds",
+     "prefix",
+     "page"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "cf_inspect",
+   "description": "Read one resource's details and dependencies.",
+   "privileges": [
+    "R",
+    "S"
+   ],
+   "paged": true,
+   "mutates": false,
+   "remote": "canary_only",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+     {
+      "type": "object",
+      "properties": {
+       "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+       },
+       "profile": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96,
+        "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+        "description": "Assigned profile alias."
+       },
+       "env": {
+        "type": "string",
+        "enum": [
+         "dev",
+         "staging",
+         "prod"
+        ]
+       },
+       "version": {
+        "type": "number",
+        "const": 1
+       },
+       "deadlineMs": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30000
+       },
+       "ref": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96,
+        "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+        "description": "Opaque handle of a resource assigned to the caller's project."
+       },
+       "view": {
+        "type": "string",
+        "enum": [
+         "summary",
+         "config",
+         "bindings",
+         "schema"
+        ]
+       }
+      },
+      "required": [
+       "requestId",
+       "profile",
+       "env",
+       "version",
+       "deadlineMs",
+       "ref",
+       "view"
+      ],
+      "additionalProperties": false
+     },
+     {
+      "type": "object",
+      "properties": {
+       "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+       },
+       "profile": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96,
+        "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+        "description": "Assigned profile alias."
+       },
+       "env": {
+        "type": "string",
+        "enum": [
+         "dev",
+         "staging",
+         "prod"
+        ]
+       },
+       "version": {
+        "type": "number",
+        "const": 1
+       },
+       "deadlineMs": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30000
+       },
+       "ref": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96,
+        "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+        "description": "Opaque handle of a resource assigned to the caller's project."
+       },
+       "view": {
+        "type": "string",
+        "enum": [
+         "routes",
+         "versions",
+         "builds",
+         "deployments",
+         "migrations",
+         "keys",
+         "objects",
+         "policies"
+        ]
+       },
+       "page": {
+        "type": "object",
+        "properties": {
+         "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+         },
+         "cursor": {
+          "type": "string",
+          "maxLength": 4096,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Opaque continuation. Do not parse."
+         }
+        },
+        "required": [
+         "limit"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "requestId",
+       "profile",
+       "env",
+       "version",
+       "deadlineMs",
+       "ref",
+       "view",
+       "page"
+      ],
+      "additionalProperties": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "cf_worker_source",
+   "description": "Compare deployed Worker source with an approved revision. Never returns the source.",
+   "privileges": [
+    "S"
+   ],
+   "paged": false,
+   "mutates": false,
+   "remote": "canary_only",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+     },
+     "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Assigned profile alias."
+     },
+     "env": {
+      "type": "string",
+      "enum": [
+       "dev",
+       "staging",
+       "prod"
+      ]
+     },
+     "version": {
+      "type": "number",
+      "const": 1
+     },
+     "deadlineMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30000
+     },
+     "ref": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Opaque handle of a resource assigned to the caller's project."
+     },
+     "expectedRevision": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, lower-case hex."
+     }
+    },
+    "required": [
+     "requestId",
+     "profile",
+     "env",
+     "version",
+     "deadlineMs",
+     "ref",
+     "expectedRevision"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "cf_metrics",
+   "description": "Aggregate one metric over a time window.",
+   "privileges": [
+    "R"
+   ],
+   "paged": true,
+   "mutates": false,
+   "remote": "canary_only",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+     },
+     "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Assigned profile alias."
+     },
+     "env": {
+      "type": "string",
+      "enum": [
+       "dev",
+       "staging",
+       "prod"
+      ]
+     },
+     "version": {
+      "type": "number",
+      "const": 1
+     },
+     "deadlineMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30000
+     },
+     "refs": {
+      "minItems": 1,
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 3,
+       "maxLength": 96,
+       "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+       "description": "Opaque handle of a resource assigned to the caller's project."
+      },
+      "uniqueItems": true
+     },
+     "metric": {
+      "type": "string",
+      "enum": [
+       "requests",
+       "cpu",
+       "errors",
+       "status",
+       "dbErrors",
+       "queueDepth",
+       "security",
+       "usage"
+      ]
+     },
+     "window": {
+      "type": "object",
+      "properties": {
+       "start": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+       },
+       "end": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+       }
+      },
+      "required": [
+       "start",
+       "end"
+      ],
+      "additionalProperties": false,
+      "description": "UTC, start included and end excluded. At most 24 hours."
+     },
+     "bucketSeconds": {
+      "type": "integer",
+      "minimum": 60,
+      "maximum": 86400
+     },
+     "page": {
+      "type": "object",
+      "properties": {
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "cursor": {
+        "type": "string",
+        "maxLength": 4096,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "Opaque continuation. Do not parse."
+       }
+      },
+      "required": [
+       "limit"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "requestId",
+     "profile",
+     "env",
+     "version",
+     "deadlineMs",
+     "refs",
+     "metric",
+     "window",
+     "bucketSeconds",
+     "page"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "cf_events",
+   "description": "Read sanitized events for one resource.",
+   "privileges": [
+    "S"
+   ],
+   "paged": true,
+   "mutates": false,
+   "remote": "canary_only",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+     },
+     "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Assigned profile alias."
+     },
+     "env": {
+      "type": "string",
+      "enum": [
+       "dev",
+       "staging",
+       "prod"
+      ]
+     },
+     "version": {
+      "type": "number",
+      "const": 1
+     },
+     "deadlineMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30000
+     },
+     "ref": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Opaque handle of a resource assigned to the caller's project."
+     },
+     "category": {
+      "type": "string",
+      "enum": [
+       "log",
+       "trace",
+       "audit",
+       "security",
+       "deployment"
+      ]
+     },
+     "window": {
+      "type": "object",
+      "properties": {
+       "start": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+       },
+       "end": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+       }
+      },
+      "required": [
+       "start",
+       "end"
+      ],
+      "additionalProperties": false,
+      "description": "UTC, start included and end excluded. At most 24 hours."
+     },
+     "page": {
+      "type": "object",
+      "properties": {
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "cursor": {
+        "type": "string",
+        "maxLength": 4096,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "Opaque continuation. Do not parse."
+       }
+      },
+      "required": [
+       "limit"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "requestId",
+     "profile",
+     "env",
+     "version",
+     "deadlineMs",
+     "ref",
+     "category",
+     "window",
+     "page"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "cf_cost",
+   "description": "Attribute usage and spend for one account.",
+   "privileges": [
+    "S"
+   ],
+   "paged": true,
+   "mutates": false,
+   "remote": "canary_only",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+     },
+     "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Assigned profile alias."
+     },
+     "env": {
+      "type": "string",
+      "enum": [
+       "dev",
+       "staging",
+       "prod"
+      ]
+     },
+     "version": {
+      "type": "number",
+      "const": 1
+     },
+     "deadlineMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30000
+     },
+     "accountRef": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Opaque handle of a resource assigned to the caller's project."
+     },
+     "window": {
+      "type": "object",
+      "properties": {
+       "start": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+       },
+       "end": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+       }
+      },
+      "required": [
+       "start",
+       "end"
+      ],
+      "additionalProperties": false,
+      "description": "UTC, start included and end excluded. At most 24 hours."
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "estimated",
+       "reported"
+      ]
+     },
+     "page": {
+      "type": "object",
+      "properties": {
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "cursor": {
+        "type": "string",
+        "maxLength": 4096,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "Opaque continuation. Do not parse."
+       }
+      },
+      "required": [
+       "limit"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "requestId",
+     "profile",
+     "env",
+     "version",
+     "deadlineMs",
+     "accountRef",
+     "window",
+     "mode",
+     "page"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "cf_health",
+   "description": "Evaluate one registered health check.",
+   "privileges": [
+    "R"
+   ],
+   "paged": false,
+   "mutates": false,
+   "remote": "canary_only",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+     },
+     "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Assigned profile alias."
+     },
+     "env": {
+      "type": "string",
+      "enum": [
+       "dev",
+       "staging",
+       "prod"
+      ]
+     },
+     "version": {
+      "type": "number",
+      "const": 1
+     },
+     "deadlineMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30000
+     },
+     "ref": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Opaque handle of a resource assigned to the caller's project."
+     },
+     "checkId": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Registered health check."
+     },
+     "window": {
+      "type": "object",
+      "properties": {
+       "start": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+       },
+       "end": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+       }
+      },
+      "required": [
+       "start",
+       "end"
+      ],
+      "additionalProperties": false,
+      "description": "UTC, start included and end excluded. At most 24 hours."
+     }
+    },
+    "required": [
+     "requestId",
+     "profile",
+     "env",
+     "version",
+     "deadlineMs",
+     "ref",
+     "checkId",
+     "window"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "cf_assess",
+   "description": "Compare a stored snapshot with a rule set.",
+   "privileges": [
+    "S"
+   ],
+   "paged": true,
+   "mutates": false,
+   "remote": "canary_only",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+     },
+     "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Assigned profile alias."
+     },
+     "env": {
+      "type": "string",
+      "enum": [
+       "dev",
+       "staging",
+       "prod"
+      ]
+     },
+     "version": {
+      "type": "number",
+      "const": 1
+     },
+     "deadlineMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30000
+     },
+     "snapshotDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, lower-case hex."
+     },
+     "ruleSetDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, lower-case hex."
+     },
+     "page": {
+      "type": "object",
+      "properties": {
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "cursor": {
+        "type": "string",
+        "maxLength": 4096,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "Opaque continuation. Do not parse."
+       }
+      },
+      "required": [
+       "limit"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "requestId",
+     "profile",
+     "env",
+     "version",
+     "deadlineMs",
+     "snapshotDigest",
+     "ruleSetDigest",
+     "page"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "cf_plan",
+   "description": "Propose a change. Nothing is changed.",
+   "privileges": [
+    "P"
+   ],
+   "paged": false,
+   "mutates": false,
+   "remote": "canary_only",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+     {
+      "type": "object",
+      "properties": {
+       "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+       },
+       "profile": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96,
+        "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+        "description": "Assigned profile alias."
+       },
+       "env": {
+        "type": "string",
+        "enum": [
+         "dev",
+         "staging",
+         "prod"
+        ]
+       },
+       "version": {
+        "type": "number",
+        "const": 1
+       },
+       "deadlineMs": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30000
+       },
+       "action": {
+        "type": "string",
+        "const": "create"
+       },
+       "parentRef": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96,
+        "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+        "description": "Opaque handle of a resource assigned to the caller's project."
+       },
+       "desiredDigest": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "SHA-256, lower-case hex."
+       },
+       "baseDigest": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "SHA-256, lower-case hex."
+       }
+      },
+      "required": [
+       "requestId",
+       "profile",
+       "env",
+       "version",
+       "deadlineMs",
+       "action",
+       "parentRef",
+       "desiredDigest",
+       "baseDigest"
+      ],
+      "additionalProperties": false
+     },
+     {
+      "type": "object",
+      "properties": {
+       "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+       },
+       "profile": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96,
+        "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+        "description": "Assigned profile alias."
+       },
+       "env": {
+        "type": "string",
+        "enum": [
+         "dev",
+         "staging",
+         "prod"
+        ]
+       },
+       "version": {
+        "type": "number",
+        "const": 1
+       },
+       "deadlineMs": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30000
+       },
+       "action": {
+        "type": "string",
+        "enum": [
+         "update",
+         "configure",
+         "deploy",
+         "rollback",
+         "migrate",
+         "rotateSecret",
+         "retire"
+        ]
+       },
+       "ref": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96,
+        "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+        "description": "Opaque handle of a resource assigned to the caller's project."
+       },
+       "desiredDigest": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "SHA-256, lower-case hex."
+       },
+       "baseDigest": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "SHA-256, lower-case hex."
+       }
+      },
+      "required": [
+       "requestId",
+       "profile",
+       "env",
+       "version",
+       "deadlineMs",
+       "action",
+       "ref",
+       "desiredDigest",
+       "baseDigest"
+      ],
+      "additionalProperties": false
+     },
+     {
+      "type": "object",
+      "properties": {
+       "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+       },
+       "profile": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96,
+        "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+        "description": "Assigned profile alias."
+       },
+       "env": {
+        "type": "string",
+        "enum": [
+         "dev",
+         "staging",
+         "prod"
+        ]
+       },
+       "version": {
+        "type": "number",
+        "const": 1
+       },
+       "deadlineMs": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30000
+       },
+       "action": {
+        "type": "string",
+        "const": "remediate"
+       },
+       "ref": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96,
+        "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+        "description": "Opaque handle of a resource assigned to the caller's project."
+       },
+       "findingId": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96,
+        "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+        "description": "Opaque handle of a finding."
+       },
+       "desiredDigest": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "SHA-256, lower-case hex."
+       },
+       "baseDigest": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "SHA-256, lower-case hex."
+       }
+      },
+      "required": [
+       "requestId",
+       "profile",
+       "env",
+       "version",
+       "deadlineMs",
+       "action",
+       "ref",
+       "findingId",
+       "desiredDigest",
+       "baseDigest"
+      ],
+      "additionalProperties": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "cf_validate",
+   "description": "Check a plan for drift and impact.",
+   "privileges": [
+    "P"
+   ],
+   "paged": false,
+   "mutates": false,
+   "remote": "canary_only",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+     },
+     "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Assigned profile alias."
+     },
+     "env": {
+      "type": "string",
+      "enum": [
+       "dev",
+       "staging",
+       "prod"
+      ]
+     },
+     "version": {
+      "type": "number",
+      "const": 1
+     },
+     "deadlineMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30000
+     },
+     "planDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, lower-case hex."
+     }
+    },
+    "required": [
+     "requestId",
+     "profile",
+     "env",
+     "version",
+     "deadlineMs",
+     "planDigest"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "cf_apply",
+   "description": "Carry out one approved plan. Refuses deploy and rollback plans.",
+   "privileges": [
+    "D",
+    "H",
+    "X"
+   ],
+   "paged": false,
+   "mutates": true,
+   "remote": "never",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+     },
+     "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Assigned profile alias."
+     },
+     "env": {
+      "type": "string",
+      "enum": [
+       "dev",
+       "staging",
+       "prod"
+      ]
+     },
+     "version": {
+      "type": "number",
+      "const": 1
+     },
+     "deadlineMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30000
+     },
+     "planDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, lower-case hex."
+     },
+     "approvalRef": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Handle of a human approval. It grants nothing by itself."
+     },
+     "idempotencyKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,128}$"
+     }
+    },
+    "required": [
+     "requestId",
+     "profile",
+     "env",
+     "version",
+     "deadlineMs",
+     "planDigest",
+     "approvalRef",
+     "idempotencyKey"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "cf_deploy",
+   "description": "Release one exact Worker bundle.",
+   "privileges": [
+    "D",
+    "H"
+   ],
+   "paged": false,
+   "mutates": true,
+   "remote": "never",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+     },
+     "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Assigned profile alias."
+     },
+     "env": {
+      "type": "string",
+      "enum": [
+       "dev",
+       "staging",
+       "prod"
+      ]
+     },
+     "version": {
+      "type": "number",
+      "const": 1
+     },
+     "deadlineMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30000
+     },
+     "planDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, lower-case hex."
+     },
+     "bundleDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, lower-case hex."
+     },
+     "approvalRef": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Handle of a human approval. It grants nothing by itself."
+     },
+     "idempotencyKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,128}$"
+     }
+    },
+    "required": [
+     "requestId",
+     "profile",
+     "env",
+     "version",
+     "deadlineMs",
+     "planDigest",
+     "bundleDigest",
+     "approvalRef",
+     "idempotencyKey"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "cf_rollback",
+   "description": "Restore a version that is known to be compatible.",
+   "privileges": [
+    "H"
+   ],
+   "paged": false,
+   "mutates": true,
+   "remote": "never",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+     },
+     "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Assigned profile alias."
+     },
+     "env": {
+      "type": "string",
+      "enum": [
+       "dev",
+       "staging",
+       "prod"
+      ]
+     },
+     "version": {
+      "type": "number",
+      "const": 1
+     },
+     "deadlineMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30000
+     },
+     "planDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, lower-case hex."
+     },
+     "versionRef": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Opaque handle of a Worker version."
+     },
+     "approvalRef": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Handle of a human approval. It grants nothing by itself."
+     },
+     "idempotencyKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,128}$"
+     }
+    },
+    "required": [
+     "requestId",
+     "profile",
+     "env",
+     "version",
+     "deadlineMs",
+     "planDigest",
+     "versionRef",
+     "approvalRef",
+     "idempotencyKey"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "cf_job",
+   "description": "Read a job's state, or stop its remaining steps.",
+   "privileges": [
+    "R",
+    "H"
+   ],
+   "paged": false,
+   "mutates": false,
+   "remote": "canary_only",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+     },
+     "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Assigned profile alias."
+     },
+     "env": {
+      "type": "string",
+      "enum": [
+       "dev",
+       "staging",
+       "prod"
+      ]
+     },
+     "version": {
+      "type": "number",
+      "const": 1
+     },
+     "deadlineMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30000
+     },
+     "jobRef": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "description": "Opaque handle of a job."
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "status",
+       "stop"
+      ]
+     }
+    },
+    "required": [
+     "requestId",
+     "profile",
+     "env",
+     "version",
+     "deadlineMs",
+     "jobRef",
+     "action"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "cf_incident",
+   "description": "Draft an engineering incident, or submit an approved draft.",
+   "privileges": [
+    "P",
+    "H"
+   ],
+   "paged": false,
+   "mutates": false,
+   "remote": "canary_only",
+   "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+     {
+      "type": "object",
+      "properties": {
+       "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+       },
+       "profile": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96,
+        "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+        "description": "Assigned profile alias."
+       },
+       "env": {
+        "type": "string",
+        "enum": [
+         "dev",
+         "staging",
+         "prod"
+        ]
+       },
+       "version": {
+        "type": "number",
+        "const": 1
+       },
+       "deadlineMs": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30000
+       },
+       "mode": {
+        "type": "string",
+        "const": "draft"
+       },
+       "findingRefs": {
+        "minItems": 1,
+        "maxItems": 50,
+        "type": "array",
+        "items": {
+         "type": "string",
+         "minLength": 3,
+         "maxLength": 96,
+         "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+         "description": "Opaque handle of a finding."
+        },
+        "uniqueItems": true
+       },
+       "timelineDigest": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "SHA-256, lower-case hex."
+       }
+      },
+      "required": [
+       "requestId",
+       "profile",
+       "env",
+       "version",
+       "deadlineMs",
+       "mode",
+       "findingRefs",
+       "timelineDigest"
+      ],
+      "additionalProperties": false
+     },
+     {
+      "type": "object",
+      "properties": {
+       "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+       },
+       "profile": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96,
+        "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+        "description": "Assigned profile alias."
+       },
+       "env": {
+        "type": "string",
+        "enum": [
+         "dev",
+         "staging",
+         "prod"
+        ]
+       },
+       "version": {
+        "type": "number",
+        "const": 1
+       },
+       "deadlineMs": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30000
+       },
+       "mode": {
+        "type": "string",
+        "const": "submit"
+       },
+       "findingRefs": {
+        "minItems": 1,
+        "maxItems": 50,
+        "type": "array",
+        "items": {
+         "type": "string",
+         "minLength": 3,
+         "maxLength": 96,
+         "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+         "description": "Opaque handle of a finding."
+        },
+        "uniqueItems": true
+       },
+       "timelineDigest": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "SHA-256, lower-case hex."
+       },
+       "approvalRef": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96,
+        "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+        "description": "Handle of a human approval. It grants nothing by itself."
+       }
+      },
+      "required": [
+       "requestId",
+       "profile",
+       "env",
+       "version",
+       "deadlineMs",
+       "mode",
+       "findingRefs",
+       "timelineDigest",
+       "approvalRef"
+      ],
+      "additionalProperties": false
+     }
+    ]
+   }
+  }
+ ],
+ "documents": {
+  "plan.v1": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "contract": {
+     "type": "string",
+     "const": "gefi.cloudflare.plan.v1"
+    },
+    "project": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 96
+    },
+    "environment": {
+     "type": "string",
+     "enum": [
+      "dev",
+      "staging",
+      "prod"
+     ]
+    },
+    "profile_digest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "operation": {
+     "type": "string",
+     "maxLength": 40,
+     "pattern": "^[a-z_]+$"
+    },
+    "kind": {
+     "type": "string",
+     "maxLength": 40,
+     "pattern": "^[a-z0-9_]+$",
+     "description": "Short name of the policy, such as `d1`."
+    },
+    "ref": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "Opaque handle of a resource assigned to the caller's project."
+    },
+    "resource_key": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "base_state_digest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "desired_state_digest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "artifact_digest": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$",
+       "description": "SHA-256, lower-case hex."
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "max_cost_microusd": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000000000
+    },
+    "created_at": {
+     "type": "string",
+     "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "expires_at": {
+     "type": "string",
+     "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+   },
+   "required": [
+    "contract",
+    "project",
+    "environment",
+    "profile_digest",
+    "operation",
+    "kind",
+    "ref",
+    "resource_key",
+    "base_state_digest",
+    "desired_state_digest",
+    "artifact_digest",
+    "max_cost_microusd",
+    "created_at",
+    "expires_at"
+   ],
+   "additionalProperties": false
+  },
+  "plan.v2": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "contract": {
+     "type": "string",
+     "const": "gefi.cloudflare.plan.v2"
+    },
+    "project": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 96
+    },
+    "environment": {
+     "type": "string",
+     "const": "dev"
+    },
+    "profile_digest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "operation": {
+     "type": "string",
+     "const": "deploy"
+    },
+    "kind": {
+     "type": "string",
+     "const": "worker"
+    },
+    "ref": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "Opaque handle of a resource assigned to the caller's project."
+    },
+    "resource_key": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "base_state_digest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "desired_state_digest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "artifact_digest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "max_cost_microusd": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000000000
+    },
+    "created_at": {
+     "type": "string",
+     "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "expires_at": {
+     "type": "string",
+     "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "base_version": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "The version that serves all traffic now, and to which a rollback returns."
+    },
+    "steps": {
+     "minItems": 4,
+     "maxItems": 21,
+     "type": "array",
+     "items": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-z][a-z0-9_]*$"
+         },
+         "action": {
+          "type": "string",
+          "const": "upload_version"
+         },
+         "operation": {
+          "type": "string",
+          "const": "workers.versions.create"
+         },
+         "request_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256, lower-case hex."
+         },
+         "body_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256, lower-case hex."
+         },
+         "expected_state_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256, lower-case hex."
+         }
+        },
+        "required": [
+         "id",
+         "action",
+         "operation",
+         "request_digest",
+         "body_digest",
+         "expected_state_digest"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-z][a-z0-9_]*$"
+         },
+         "action": {
+          "type": "string",
+          "const": "deploy_version"
+         },
+         "operation": {
+          "type": "string",
+          "const": "workers.deployments.create"
+         },
+         "percent": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+         },
+         "request_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256, lower-case hex."
+         },
+         "body_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256, lower-case hex."
+         },
+         "expected_state_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256, lower-case hex."
+         },
+         "result_state_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256, lower-case hex."
+         }
+        },
+        "required": [
+         "id",
+         "action",
+         "operation",
+         "percent",
+         "request_digest",
+         "body_digest",
+         "expected_state_digest",
+         "result_state_digest"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-z][a-z0-9_]*$"
+         },
+         "action": {
+          "type": "string",
+          "const": "readback"
+         },
+         "expected_state_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256, lower-case hex."
+         }
+        },
+        "required": [
+         "id",
+         "action",
+         "expected_state_digest"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-z][a-z0-9_]*$"
+         },
+         "action": {
+          "type": "string",
+          "const": "verify_health"
+         },
+         "check": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 96,
+          "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+          "description": "Registered health check."
+         }
+        },
+        "required": [
+         "id",
+         "action",
+         "check"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-z][a-z0-9_]*$"
+         },
+         "action": {
+          "type": "string",
+          "const": "rollback_version"
+         },
+         "operation": {
+          "type": "string",
+          "const": "workers.deployments.create"
+         },
+         "request_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256, lower-case hex."
+         },
+         "body_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256, lower-case hex."
+         },
+         "expected_state_digests": {
+          "minItems": 1,
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "pattern": "^[0-9a-f]{64}$",
+           "description": "SHA-256, lower-case hex."
+          },
+          "description": "Results of the deployments that it may undo, in their order."
+         },
+         "result_state_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256, lower-case hex."
+         },
+         "compatibility_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Evidence that the earlier version still fits its bindings, data and Durable Object classes."
+         }
+        },
+        "required": [
+         "id",
+         "action",
+         "operation",
+         "request_digest",
+         "body_digest",
+         "expected_state_digests",
+         "result_state_digest",
+         "compatibility_digest"
+        ],
+        "additionalProperties": false
+       }
+      ]
+     }
+    }
+   },
+   "required": [
+    "contract",
+    "project",
+    "environment",
+    "profile_digest",
+    "operation",
+    "kind",
+    "ref",
+    "resource_key",
+    "base_state_digest",
+    "desired_state_digest",
+    "artifact_digest",
+    "max_cost_microusd",
+    "created_at",
+    "expires_at",
+    "base_version",
+    "steps"
+   ],
+   "additionalProperties": false
+  },
+  "recovery-evidence.v1": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "contract": {
+     "type": "string",
+     "const": "gefi.cloudflare.recovery-evidence.v1"
+    },
+    "integration": {
+     "type": "string",
+     "enum": [
+      "mock",
+      "live"
+     ],
+     "description": "Evidence from a mock never qualifies anything."
+    },
+    "plan_digest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "approval_ref": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "Handle of a human approval. It grants nothing by itself."
+    },
+    "base_version": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "Opaque handle of a Worker version."
+    },
+    "uploaded_version": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 3,
+       "maxLength": 96,
+       "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+       "description": "Opaque handle of a Worker version."
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "outcome": {
+     "type": "string",
+     "enum": [
+      "not_changed",
+      "released",
+      "rolled_back",
+      "stopped",
+      "unknown"
+     ]
+    },
+    "receipts": {
+     "maxItems": 21,
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "step": {
+        "type": "string",
+        "maxLength": 40,
+        "pattern": "^[a-z][a-z0-9_]*$"
+       },
+       "action": {
+        "type": "string",
+        "enum": [
+         "upload_version",
+         "deploy_version",
+         "readback",
+         "verify_health",
+         "rollback_version"
+        ]
+       },
+       "status": {
+        "type": "string",
+        "enum": [
+         "done",
+         "failed",
+         "refused",
+         "unknown"
+        ]
+       },
+       "at": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+       },
+       "request_digest": {
+        "anyOf": [
+         {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256, lower-case hex."
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "observed_state_digest": {
+        "anyOf": [
+         {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256, lower-case hex."
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "step",
+       "action",
+       "status",
+       "at",
+       "request_digest",
+       "observed_state_digest"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "data_restored": {
+     "type": "boolean",
+     "const": false,
+     "description": "Going back to an earlier version never brings data back."
+    }
+   },
+   "required": [
+    "contract",
+    "integration",
+    "plan_digest",
+    "approval_ref",
+    "base_version",
+    "uploaded_version",
+    "outcome",
+    "receipts",
+    "data_restored"
+   ],
+   "additionalProperties": false
+  },
+  "canary.v1": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "contract": {
+     "type": "string",
+     "const": "gefi.cloudflare.canary.v1"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "environment": {
+     "type": "string",
+     "const": "dev"
+    },
+    "authorization": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "ref": {
+         "type": "string",
+         "minLength": 3,
+         "maxLength": 96,
+         "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+         "description": "Handle of a human approval. It grants nothing by itself."
+        },
+        "approved_by": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 256,
+         "pattern": "^[^\\p{Cc}\\p{Cs}\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]*$"
+        },
+        "starts_at": {
+         "type": "string",
+         "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        },
+        "expires_at": {
+         "type": "string",
+         "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        }
+       },
+       "required": [
+        "ref",
+        "approved_by",
+        "starts_at",
+        "expires_at"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "account_id": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^[0-9a-f]{32}$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "zone_ids": {
+     "minItems": 0,
+     "maxItems": 20,
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+     },
+     "uniqueItems": true
+    },
+    "operations": {
+     "minItems": 1,
+     "maxItems": 43,
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "uniqueItems": true
+    },
+    "limits": {
+     "type": "object",
+     "properties": {
+      "requests": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500
+      },
+      "retries_per_call": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 4
+      },
+      "timeout_ms": {
+       "type": "integer",
+       "minimum": 100,
+       "maximum": 15000
+      },
+      "response_bytes": {
+       "type": "integer",
+       "minimum": 1024,
+       "maximum": 8388608
+      }
+     },
+     "required": [
+      "requests",
+      "retries_per_call",
+      "timeout_ms",
+      "response_bytes"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "contract",
+    "enabled",
+    "environment",
+    "authorization",
+    "account_id",
+    "zone_ids",
+    "operations",
+    "limits"
+   ],
+   "additionalProperties": false
+  }
+ },
+ "reasons": [
+  "request_malformed",
+  "request_too_large",
+  "unknown_tool",
+  "unsupported_version",
+  "unsupported_operation",
+  "cursor_invalid",
+  "cursor_expired",
+  "context_untrusted",
+  "context_expired",
+  "profile_mismatch",
+  "resource_not_assigned",
+  "capability_missing",
+  "policy_denied",
+  "scope_revoked",
+  "approval_required",
+  "approval_mismatch",
+  "operation_disabled",
+  "remote_disabled",
+  "budget_exhausted",
+  "provider_unauthenticated",
+  "provider_forbidden",
+  "dependency_missing",
+  "dependency_failed",
+  "audit_failed",
+  "provider_unavailable",
+  "provider_rejected",
+  "provider_not_found",
+  "provider_schema_changed",
+  "provider_version_unsupported",
+  "response_too_large",
+  "response_interrupted",
+  "operation_quarantined",
+  "rate_limited",
+  "connector_busy",
+  "state_not_read",
+  "plan_changed",
+  "source_changed",
+  "idempotency_conflict",
+  "in_progress",
+  "provider_conflict",
+  "coverage_incomplete",
+  "deadline_exceeded",
+  "cancelled",
+  "mutation_outcome_unknown",
+  "output_invalid",
+  "output_unsafe",
+  "internal"
+ ]
+}

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
-import { createConnector, OPERATIONS } from "../../index.ts";
+import { buildReleasePlan, canonicalKind, createConnector, digest, KINDS, OPERATIONS, releasePlanOf, resourceKeyOf, servingDigest, versionRefOf } from "../../index.ts";
 import type { Answer, Kind, ResourceBinding, Result, TransportPort } from "../../index.ts";
 import { common, demoContext, demoPorts, DemoPolicy, ManualClock } from "../../testing.ts";
 
@@ -116,3 +116,37 @@ test("the simulator's faults end in the right way", { skip: simulator }, async (
     });
   }
 });
+
+test("session B's policy names and identifies resources as the shared contract does", { skip: without("identity/profile.ts") }, async () => {
+  const [{ resourceKey }, { KINDS: theirs }, { parsePlan }] = await Promise.all([load("identity/profile.ts"), load("policy/operations.ts"), load("policy/documents.ts")]);
+  // The policy knows fewer kinds. Each one it knows has exactly one counterpart here.
+  assert.deepEqual((theirs as string[]).filter((name) => !canonicalKind(name, KINDS)), []);
+  assert.deepEqual([canonicalKind("d1", KINDS), canonicalKind("zone_setting", KINDS)], [{ kind: "d1_database", part: null }, { kind: "zone", part: "zone_setting" }]);
+  const target = { accountId: "a".repeat(32), zoneId: null, kind: "d1_database" as const, nativeId: "db" };
+  assert.equal(resourceKeyOf(target), resourceKey({ account: { id: target.accountId }, zones: [] }, { kind: "d1", id: "db", zone: null }));
+  assert.equal(
+    resourceKeyOf({ ...target, kind: "dns_record", zoneId: "b".repeat(32) }),
+    resourceKey({ account: { id: target.accountId }, zones: [{ alias: "z", id: "b".repeat(32) }] }, { kind: "dns_record", id: "db", zone: "z" }),
+  );
+  const { steps: _steps, base_version: _base, ...fields } = release();
+  const first = { ...fields, contract: "gefi.cloudflare.plan.v1" };
+  assert.deepEqual(parsePlan(first), first);
+  assert.equal(releasePlanOf(first), null, "both readers take the same document");
+  assert.throws(() => parsePlan(release()), "a policy that has not learned the steps refuses them");
+});
+
+test("session D's release names versions and states as the shared contract does", { skip: without("release/connector.ts") }, async () => {
+  const theirs = await load("release/connector.ts");
+  const worker = { accountId: "a".repeat(32), nativeId: "worker-a" };
+  const version = versionRefOf(worker, "v");
+  assert.equal(theirs["versionRef"](worker, "v"), version);
+  assert.equal(theirs["servingDigest"]("worker-a", [{ version, percent: 100 }]), servingDigest("worker-a", [{ version, percent: 100 }]));
+});
+
+function release() {
+  const target = { ref: `ref_${"c".repeat(40)}`, kind: "worker" as const, accountId: "a".repeat(32), zoneId: null, nativeId: "worker-a" };
+  return buildReleasePlan({
+    project: "demo-gefi", profileDigest: digest("profile"), target, baseVersion: versionRefOf(target, "v"), artifactDigest: digest("bundle"), upload: { metadata: {} },
+    percents: [100], check: "check-a", compatibilityDigest: null, maxCostMicrousd: 0, createdAt: "2026-01-01T00:00:00Z", expiresAt: "2026-01-01T01:00:00Z",
+  });
+}
