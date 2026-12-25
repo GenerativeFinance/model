@@ -5,8 +5,10 @@ import { digest } from "../../policy/canonical.ts";
 import { ok as answer } from "../../testing.ts";
 import type { StepPlan } from "../../policy/documents.ts";
 import { Ledger } from "../../policy/ledger.ts";
-import { bodyDigest, DEPLOYMENT, jobRef, UPLOAD } from "../../policy/state.ts";
-import { type Member, reason, releaseProfile, Releases, UPLOAD_BODY, why } from "./release.ts";
+import type { Json } from "../../index.ts";
+import type { Kind } from "../../policy/operations.ts";
+import { bodyDigest, DEPLOYMENT, jobRef, SERVING, settingDigest, UPLOAD } from "../../policy/state.ts";
+import { type Member, reason, releaseProfile, Releases, SETTING_BODY, UPLOAD_BODY, why } from "./release.ts";
 import { sign, uuid } from "./world.ts";
 
 function start(t: TestContext, ...args: ConstructorParameters<typeof Releases>): Releases {
@@ -277,6 +279,21 @@ test("a lost answer is never sent again, and the next look settles it", async (t
   }
 });
 
+test("a handler that looks again after a lost upload does not make it done", async (t) => {
+  const x = start(t);
+  const m = x.single();
+  x.cloud.fault = (r, apply) => { if (r.operationId !== UPLOAD) return undefined; apply(); throw new Error("connection lost"); };
+  x.handler = async (scope, plan, target) => {
+    // Session D's engine does this: an upload does not change what serves, so the state is the approved one.
+    await x.run(scope, plan, target, 1).catch(() => undefined);
+    await scope.gateway.read(SERVING, { target });
+  };
+  await x.step(m);
+  assert.equal(x.states(m)[0], "unknown");
+  assert.equal(x.w.ledger.unresolved().length, 1, "a person is asked");
+  assert.equal(x.cloud.effects.length, 1);
+});
+
 test("an upload without an answer needs a person, and ends the release", async (t) => {
   const x = start(t);
   const m = x.single();
@@ -286,6 +303,7 @@ test("an upload without an answer needs a person, and ends the release", async (
   x.w.now += 66;
   await x.see("worker-a");
   assert.equal(x.states(m)[0], "unknown");
+  assert.equal(x.w.ledger.unresolved().length, 1, "a person is asked");
   x.operator("gefi.cloudflare.resolution.v1", { attempt: x.w.ledger.unresolved()[0]!.attempt, finding: "applied" });
   assert.equal(x.w.ledger.releaseStatus(digest(m.plan)).state, "stopped");
   assert.equal(why(await x.step(m)), "policy_denied");
@@ -350,26 +368,68 @@ test("a call that dies between its steps leaves the rest to the next one", async
   assert.deepEqual(x.states(m), ["done", "failed", "pending"]);
 });
 
-test("a change of one resource with one step works the same way", async (t) => {
-  const x = start(t);
-  const { ref, key, resource, profile } = x.worker("queue-a");
-  const body = { settings: { usage_model: "standard" } };
-  const make = (base: string): StepPlan => x.stored({
-    ...x.draft("worker-a", "demo-gefi", "deploy", [100]), operation: "update", kind: "queue", ref, resource_key: key, artifact_digest: null, base_state_digest: base, desired_state_digest: digest("after"),
-    profile_digest: digest(profile), release: { digest: digest(["queue", base]), position: 0, resource_keys: [key], depends_on: [] },
-    steps: [{ operation: "queues.edit", state_digest: base, body_digest: bodyDigest(body), traffic: null, max_cost_microusd: 0 }],
-  });
-  const stale = make(digest("older"));
-  assert.equal(why(await x.step({ plan: stale, approval: x.approve(stale) })), "source_changed");
-  await x.call("cf_job", { jobRef: jobRef(digest(stale)), action: "stop" });
-  const plan = make(digest({ id: resource.id, compatibility_date: "2025-12-01", bindings: [] }));
-  const m = { plan, approval: x.approve(plan) };
-  x.handler = (s, p, r) => x.run(s, p, r, 1, () => ({ settings: { usage_model: "other" } }));
-  assert.notEqual(why(await x.step(m)), "ok");
-  assert.equal(x.cloud.effects.length, 0);
-  x.handler = (...args) => x.run(...args);
-  assert.equal(why(await x.step(m)), "ok");
-  assert.equal(x.cloud.effects.length, 1);
+/** What the provider answers for each kind, the settings that Session D's plans cover, and one that they do not. */
+const SETTINGS: readonly [alias: string, kind: Kind, operation: string, name: string, answer: Record<string, Json>, state: Record<string, Json>, goal: Record<string, Json>, change: (a: any) => void][] = [
+  ["worker-a", "worker", "workers.settings.edit", "worker", { observability: { enabled: true, head_sampling_rate: 0.1 }, logpush: false }, { observability: true, logpush: false }, { observability: false, logpush: false }, (a) => void (a.observability.enabled = false)],
+  ["queue-a", "queue", "queues.edit", "queue", { queue_name: "jobs", settings: { delivery_delay: 5, message_retention_period: 3600 } }, { name: "jobs", retentionSeconds: 3600, deliveryDelaySeconds: 5 }, { name: "jobs", retentionSeconds: 3600, deliveryDelaySeconds: 6 }, (a) => void (a.settings.delivery_delay = 6)],
+  ["kv-a", "kv", "kv.namespaces.update", "kv_namespace", { title: "cache" }, { name: "cache" }, { name: "other" }, (a) => void (a.title = "other")],
+  ["route-a", "worker_route", "workers.routes.update", "worker_route", { pattern: "example.com/*", script: "shop" }, { pattern: "example.com/*", worker: "shop" }, { pattern: "example.com/*", worker: "other" }, (a) => void (a.script = "other")],
+  ["dns-a", "dns_record", "dns.records.edit", "dns_record", { type: "CNAME", name: "www.example.com", content: "example.com", ttl: 300, proxied: true }, { type: "CNAME", name: "www.example.com", content: "example.com", ttl: 300, proxied: true }, { type: "CNAME", name: "www.example.com", content: "example.com", ttl: 300, proxied: false }, (a) => void (a.proxied = false)],
+]; // prettier-ignore
+
+test("a change of settings compares what it covers, read by the policy itself, for each kind", async (t) => {
+  for (const [alias, kind, operation, name, given, state, goal, change] of SETTINGS) {
+    const x = start(t);
+    const { ref, key, resource, profile } = x.worker(alias);
+    let shown: Record<string, Json> = { id: resource.id, ...given };
+    let applies = true;
+    x.cloud.fault = (r, apply) => {
+      if (r.method !== "GET") { if (applies) change(shown); return answer(apply() as Json); }
+      return answer(r.operationId.endsWith(".list") ? [{ ...shown, id: "another" }, shown] : shown);
+    };
+    const before = settingDigest(name, state);
+    const after = settingDigest(name, goal);
+    const make = (base: string, name = ""): Member => {
+      const plan = x.stored({
+        ...x.draft("worker-a", "demo-gefi", "deploy", [100]), operation: "update", kind, ref, resource_key: key, artifact_digest: null, base_state_digest: base, desired_state_digest: after,
+        profile_digest: digest(profile), release: { digest: digest([alias, base, name]), position: 0, resource_keys: [key], depends_on: [] },
+        steps: [{ operation, state_digest: base, body_digest: bodyDigest(SETTING_BODY), traffic: null, max_cost_microusd: 0 }],
+      });
+      return { plan, approval: x.approve(plan) };
+    };
+    const refusedAs = async (m: Member, code: string): Promise<void> => {
+      assert.equal(why(await x.step(m)), "source_changed", alias);
+      assert.equal(reason(x.w), code, alias);
+      assert.equal(x.cloud.effects.length, 0, alias);
+    };
+    const stale = make(digest("older"));
+    await refusedAs(stale, "state_changed");
+    await x.call("cf_job", { jobRef: jobRef(digest(stale.plan)), action: "stop" });
+    const m = make(before);
+    const original = structuredClone(shown);
+    change(shown);
+    await refusedAs(m, "state_changed");
+    // A setting that the provider leaves out is not taken for its default.
+    shown = Object.fromEntries(Object.entries(original).filter(([k]) => k !== Object.keys(given)[0]));
+    await refusedAs(m, "state_changed");
+    shown = { ...structuredClone(original), modified_on: "2026-01-01T00:00:00Z" };
+    x.handler = (s, p, r) => x.run(s, p, r, 1, () => ({ settings: { wanted: false } }));
+    await refusedAs(m, "step_mismatch");
+    x.handler = (...args) => x.run(...args);
+    assert.equal(why(await x.step(m)), "ok", alias);
+    assert.deepEqual(x.cloud.effects.map((e) => e.operation), [operation]);
+    assert.notEqual(why(await x.step(m)), "ok");
+    assert.equal(x.cloud.effects.length, 1);
+
+    // The provider says yes, and the setting does not show. That is not done.
+    shown = structuredClone(original);
+    applies = false;
+    const half = make(before, "half");
+    await x.step(half);
+    assert.deepEqual(x.states(half), ["unknown"], alias);
+    assert.equal(x.w.ledger.unresolved().length, 1);
+    assert.equal(why(await x.call("cf_job", { jobRef: jobRef(digest(half.plan)), action: "status" })), "ok");
+  }
 });
 
 test("a finished release can be named as the one that is repaired, but only the newest, and for its own resource", async (t) => {
@@ -388,4 +448,83 @@ test("a finished release can be named as the one that is repaired, but only the 
   assert.equal(why(await x.step({ plan: m.plan, approval: second.approval })), "approval_mismatch", "naming it is no approval");
   assert.equal(why(await x.step(m)), "ok");
   assert.deepEqual(x.serving(), [{ version: old, percent: 100 }]);
+});
+
+test("a reservation needs parts of one new release, each in the state that was approved", async (t) => {
+  const x = start(t);
+  const reserve = (parts: readonly Member[]) => x.authority.reserveRelease(x.context(), parts.map((m) => ({ plan: m.plan, approvalRef: m.approval.approval_id })));
+  const both = (): Member[] => x.release(["worker-a", "worker-b"].map((alias) => x.draft(alias, "demo-gefi", "deploy", [100]))).map((plan) => ({ plan, approval: x.approve(plan) }));
+  const look = async (): Promise<void> => { for (const alias of ["worker-a", "worker-b"]) await x.see(alias); };
+  await look();
+  assert.throws(() => reserve([]), { code: "release_mismatch" });
+  // Parts of two releases that agree on everything else.
+  assert.throws(() => reserve([both()[0]!, both()[1]!]), { code: "release_mismatch" });
+  // Somebody deployed after the approval, and the policy has seen it.
+  const old = both();
+  const { account, resource } = x.worker("worker-b");
+  x.cloud.worker(account, resource.id, [{ version_id: uuid("theirs"), percentage: 100 }]);
+  await look();
+  assert.throws(() => reserve(old), { code: "state_changed" });
+  assert.equal(x.w.ledger.usage("demo-gefi", "dev").cost, 0);
+  // The same release a second time, with new approvals.
+  const good = both();
+  reserve(good);
+  x.w.ledger.stopRelease({ principal: { kind: "agent", id: "demo-gefi-agent" }, task: "task-one", session: "s" }, digest(good[0]!.plan));
+  const again = good.map((m) => ({ plan: x.stored({ ...m.plan, max_cost_microusd: 999 }), approval: m.approval })).map(({ plan }) => ({ plan, approval: x.approve(plan) }));
+  assert.throws(() => reserve(again), { code: "release_mismatch" });
+  assert.equal(x.cloud.effects.length, 0);
+});
+
+test("parts that do not wait for each other still stop when the result of one is unknown", async (t) => {
+  const x = start(t);
+  const id = digest("independent");
+  const drafts = ["worker-a", "worker-b"].map((alias) => x.draft(alias, "demo-gefi", "deploy", [100]));
+  const [a, b] = drafts.map((d, position) => x.stored({ ...d, release: { digest: id, position, resource_keys: drafts.map((o) => o.resource_key), depends_on: [] } })).map((plan) => ({ plan, approval: x.approve(plan) })) as [Member, Member];
+  for (const alias of ["worker-a", "worker-b"]) await x.see(alias);
+  x.authority.reserveRelease(x.context(), [a, b].map((m) => ({ plan: m.plan, approvalRef: m.approval.approval_id })));
+  x.cloud.fault = (r, apply) => { if (r.operationId !== UPLOAD) return undefined; apply(); throw new Error("connection lost"); };
+  await x.step(a);
+  x.cloud.fault = null;
+  assert.notEqual(why(await x.step(b)), "ok");
+  assert.equal(reason(x.w), "resource_busy");
+  assert.equal(x.cloud.effects.length, 1);
+});
+
+test("the ledger itself refuses a step that is not the granted one", (t) => {
+  const x = start(t);
+  const m = x.single([50, 100]);
+  const { w } = x;
+  const caller = { principal: { kind: "agent" as const, id: "demo-gefi-agent" }, task: "task-one", session: "s" };
+  const { attempt } = w.ledger.admit(caller, w.change(m.plan as never, m.approval) as never, (p, ref) => w.references.resolve(p, ref), m.plan as never);
+  const handle = w.profile().vault[1]!.handle;
+  const { grant } = w.ledger.stepsOf(digest(m.plan))[0]!;
+  const send = (edit: object) => () => w.ledger.sendStep(attempt, 1, handle, { operation: grant.operation, observed: grant.before_digest, body: grant.body_digest, ...edit });
+  assert.throws(send({ operation: DEPLOYMENT }), { code: "step_mismatch" });
+  assert.throws(send({ body: digest("x") }), { code: "step_mismatch" });
+  assert.throws(send({ observed: digest("x") }), { code: "state_changed" });
+  send({})();
+  assert.throws(send({}), { code: "resource_busy" }, "it is on its way");
+});
+
+test("a second approval of the same plan does not carry on what the first one began", async (t) => {
+  const x = start(t);
+  const m = x.single([50, 100]);
+  const second = x.approve(m.plan);
+  assert.equal(why(await x.step(m)), "ok");
+  const sent = x.cloud.effects.length;
+  assert.equal(why(await x.step({ plan: m.plan, approval: second })), "approval_mismatch");
+  assert.equal(reason(x.w), "approval_mismatch");
+  assert.equal(x.cloud.effects.length, sent);
+  assert.equal(why(await x.step(m)), "ok");
+});
+
+test("a change without steps and a release exclude each other in one environment", (t) => {
+  const x = start(t);
+  const { w } = x;
+  const caller = { principal: { kind: "agent" as const, id: "demo-gefi-agent" }, task: "task-one", session: "s" };
+  const admit = (plan: unknown, approval: unknown) => w.ledger.admit(caller, w.change(plan as never, approval as never) as never, (p, ref) => w.references.resolve(p, ref), plan as never);
+  const old = w.plan({}, "worker-b");
+  admit(old, w.approve(old));
+  const m = x.single([100]);
+  assert.throws(() => admit(m.plan, m.approval), { code: "environment_busy" });
 });
