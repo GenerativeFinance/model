@@ -27,7 +27,7 @@ import { isChange, type Kind, type Operation, riskIn, type Rule, RULES } from ".
 import { codeOf, Denied, type Reason } from "./reasons.ts";
 import { type Env, NAME, seconds } from "./shape.ts";
 import { assess } from "../posture/assess.ts";
-import { bodyDigest, CHANGES, DEPLOYMENT, deploymentBody, entryOf, resourceDigest, SERVING, servingDigest, servingOf, stateReadOf, trafficOf, UPLOAD, versionRef } from "./state.ts";
+import { bodyDigest, CHANGES, DEPLOYMENT, deploymentBody, entryOf, readBack, resourceDigest, SERVING, servingDigest, servingOf, stateReadOf, trafficOf, UPLOAD, versionRef } from "./state.ts";
 
 /** Session A's kinds that this policy knows. Any other kind is refused. */
 export const KIND_OF: Readonly<Partial<Record<ToolKind, Kind>>> = {
@@ -251,9 +251,9 @@ export class ConnectorAuthority {
     if (target?.type !== "resource") return;
     const { id } = target.resource;
     if (step) {
-      // An upload is done when it has a version. A deployment is done when its state was read back.
+      // An upload is done when it has a version. A deployment and a setting are done when their state was read back.
       const version = step.grant.operation === UPLOAD && typeof (result as { id?: unknown } | null)?.id === "string" ? versionRef(profile.account.id, id, (result as { id: string }).id) : null;
-      if (step.grant.operation === UPLOAD ? version !== null : step.grant.operation !== DEPLOYMENT) ledger.closeStep(bound.plan_digest!, step.step, "done", version);
+      if (step.grant.operation === UPLOAD ? version !== null : !readBack(step.grant.operation)) ledger.closeStep(bound.plan_digest!, step.step, "done", version);
       return;
     }
     const serving = request.operationId === SERVING;

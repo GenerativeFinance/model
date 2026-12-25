@@ -77,6 +77,8 @@ const SETTINGS: Readonly<Record<string, { readonly kind: string; readonly fields
   "workers.routes.update": { kind: "worker_route", fields: [["pattern", ["pattern"], "string"], ["worker", ["script"], "string"]] },
   "dns.records.edit": { kind: "dns_record", fields: [["type", ["type"], "string"], ["name", ["name"], "string"], ["content", ["content"], "string"], ["ttl", ["ttl"], "number"], ["proxied", ["proxied"], "boolean"]] },
 }; // prettier-ignore
+/** Whether a step is done only when its state was read back. For any other one, the provider's own yes must do. */
+export const readBack = (operation: string): boolean => operation === DEPLOYMENT || Object.hasOwn(SETTINGS, operation);
 export const settingDigest = (kind: string, state: Json): string => digest({ kind, state });
 
 /** The state of one resource as the registered operation that will change it sees it. */

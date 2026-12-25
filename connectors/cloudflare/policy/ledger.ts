@@ -822,7 +822,8 @@ export class Ledger {
 
   /** The plan behind a job handle, for a caller of the same project. A foreign handle looks like an invented one. */
   planOfJob(project: string, environment: Env, job: string): string {
-    const rows = this.#db.prepare("SELECT s.plan_digest FROM sequences s JOIN releases r ON r.release = s.release WHERE r.project = ? AND r.environment = ?").all(project, environment);
+    // A plan without steps has no release, only its attempt.
+    const rows = this.#db.prepare("SELECT s.plan_digest FROM sequences s JOIN releases r ON r.release = s.release WHERE r.project = ? AND r.environment = ? UNION SELECT json_extract(bound, '$.plan_digest') FROM attempts WHERE project = ? AND environment = ? AND change = 1").all(project, environment, project, environment);
     const found = rows.map((r) => String(r.plan_digest)).find((d) => jobRef(d) === job);
     if (found === undefined) throw new Denied("resource_unknown");
     return found;

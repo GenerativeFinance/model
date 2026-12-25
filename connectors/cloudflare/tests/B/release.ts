@@ -129,8 +129,10 @@ export class Releases {
       const { operation } = plan.steps[0]!;
       const list = { kv: "kv.namespaces.list", worker_route: "workers.routes.list" }[plan.kind as "kv"];
       const single = { worker: "workers.settings.get", queue: "queues.get", dns_record: "dns.records.get" }[plan.kind as "worker"];
-      const value = list ? ((await scope.gateway.list(list, { target }, { limit: 100 }, (item) => ({ key: String((item as { id: string }).id), value: item }))).items as Json) : (await scope.gateway.read(single, { target })).value;
+      const again = async (): Promise<Json> => (list ? ((await scope.gateway.list(list, { target }, { limit: 100 }, (item) => ({ key: String((item as { id: string }).id), value: item }))).items as Json) : (await scope.gateway.read(single, { target })).value);
+      const value = await again();
       await scope.gateway.mutate(operation, { target, body: edit(SETTING_BODY, operation), observedDigest: resourceDigest(operation, entryOf(value, target.nativeId)) ?? digest("unclear") });
+      await again();
       return;
     }
     const end = Math.min(plan.steps.length, at + steps + (plan.steps[at]!.operation === UPLOAD ? 1 : 0));

@@ -369,26 +369,30 @@ test("a call that dies between its steps leaves the rest to the next one", async
 });
 
 /** What the provider answers for each kind, the settings that Session D's plans cover, and one that they do not. */
-const SETTINGS: readonly [alias: string, kind: Kind, operation: string, name: string, answer: Record<string, Json>, state: Record<string, Json>, covered: (a: any) => void][] = [
-  ["worker-a", "worker", "workers.settings.edit", "worker", { observability: { enabled: true, head_sampling_rate: 0.1 }, logpush: false }, { observability: true, logpush: false }, (a) => void (a.observability.enabled = false)],
-  ["queue-a", "queue", "queues.edit", "queue", { queue_name: "jobs", settings: { delivery_delay: 5, message_retention_period: 3600 } }, { name: "jobs", retentionSeconds: 3600, deliveryDelaySeconds: 5 }, (a) => void (a.settings.delivery_delay = 6)],
-  ["kv-a", "kv", "kv.namespaces.update", "kv_namespace", { title: "cache" }, { name: "cache" }, (a) => void (a.title = "other")],
-  ["route-a", "worker_route", "workers.routes.update", "worker_route", { pattern: "example.com/*", script: "shop" }, { pattern: "example.com/*", worker: "shop" }, (a) => void (a.script = "other")],
-  ["dns-a", "dns_record", "dns.records.edit", "dns_record", { type: "CNAME", name: "www.example.com", content: "example.com", ttl: 300, proxied: true }, { type: "CNAME", name: "www.example.com", content: "example.com", ttl: 300, proxied: true }, (a) => void (a.proxied = false)],
+const SETTINGS: readonly [alias: string, kind: Kind, operation: string, name: string, answer: Record<string, Json>, state: Record<string, Json>, goal: Record<string, Json>, change: (a: any) => void][] = [
+  ["worker-a", "worker", "workers.settings.edit", "worker", { observability: { enabled: true, head_sampling_rate: 0.1 }, logpush: false }, { observability: true, logpush: false }, { observability: false, logpush: false }, (a) => void (a.observability.enabled = false)],
+  ["queue-a", "queue", "queues.edit", "queue", { queue_name: "jobs", settings: { delivery_delay: 5, message_retention_period: 3600 } }, { name: "jobs", retentionSeconds: 3600, deliveryDelaySeconds: 5 }, { name: "jobs", retentionSeconds: 3600, deliveryDelaySeconds: 6 }, (a) => void (a.settings.delivery_delay = 6)],
+  ["kv-a", "kv", "kv.namespaces.update", "kv_namespace", { title: "cache" }, { name: "cache" }, { name: "other" }, (a) => void (a.title = "other")],
+  ["route-a", "worker_route", "workers.routes.update", "worker_route", { pattern: "example.com/*", script: "shop" }, { pattern: "example.com/*", worker: "shop" }, { pattern: "example.com/*", worker: "other" }, (a) => void (a.script = "other")],
+  ["dns-a", "dns_record", "dns.records.edit", "dns_record", { type: "CNAME", name: "www.example.com", content: "example.com", ttl: 300, proxied: true }, { type: "CNAME", name: "www.example.com", content: "example.com", ttl: 300, proxied: true }, { type: "CNAME", name: "www.example.com", content: "example.com", ttl: 300, proxied: false }, (a) => void (a.proxied = false)],
 ]; // prettier-ignore
 
 test("a change of settings compares what it covers, read by the policy itself, for each kind", async (t) => {
-  for (const [alias, kind, operation, name, given, state, change] of SETTINGS) {
+  for (const [alias, kind, operation, name, given, state, goal, change] of SETTINGS) {
     const x = start(t);
     const { ref, key, resource, profile } = x.worker(alias);
     let shown: Record<string, Json> = { id: resource.id, ...given };
-    x.cloud.fault = (r) => (r.method !== "GET" ? undefined : answer(r.operationId.endsWith(".list") ? [{ ...shown, id: "another" }, shown] : shown));
+    let applies = true;
+    x.cloud.fault = (r, apply) => {
+      if (r.method !== "GET") { if (applies) change(shown); return answer(apply() as Json); }
+      return answer(r.operationId.endsWith(".list") ? [{ ...shown, id: "another" }, shown] : shown);
+    };
     const before = settingDigest(name, state);
-    const after = settingDigest(name, { ...state, wanted: true });
-    const make = (base: string): Member => {
+    const after = settingDigest(name, goal);
+    const make = (base: string, name = ""): Member => {
       const plan = x.stored({
         ...x.draft("worker-a", "demo-gefi", "deploy", [100]), operation: "update", kind, ref, resource_key: key, artifact_digest: null, base_state_digest: base, desired_state_digest: after,
-        profile_digest: digest(profile), release: { digest: digest([alias, base]), position: 0, resource_keys: [key], depends_on: [] },
+        profile_digest: digest(profile), release: { digest: digest([alias, base, name]), position: 0, resource_keys: [key], depends_on: [] },
         steps: [{ operation, state_digest: base, body_digest: bodyDigest(SETTING_BODY), traffic: null, max_cost_microusd: 0 }],
       });
       return { plan, approval: x.approve(plan) };
@@ -408,7 +412,7 @@ test("a change of settings compares what it covers, read by the policy itself, f
     // A setting that the provider leaves out is not taken for its default.
     shown = Object.fromEntries(Object.entries(original).filter(([k]) => k !== Object.keys(given)[0]));
     await refusedAs(m, "state_changed");
-    shown = { ...original, modified_on: "2026-01-01T00:00:00Z" };
+    shown = { ...structuredClone(original), modified_on: "2026-01-01T00:00:00Z" };
     x.handler = (s, p, r) => x.run(s, p, r, 1, () => ({ settings: { wanted: false } }));
     await refusedAs(m, "step_mismatch");
     x.handler = (...args) => x.run(...args);
@@ -416,6 +420,15 @@ test("a change of settings compares what it covers, read by the policy itself, f
     assert.deepEqual(x.cloud.effects.map((e) => e.operation), [operation]);
     assert.notEqual(why(await x.step(m)), "ok");
     assert.equal(x.cloud.effects.length, 1);
+
+    // The provider says yes, and the setting does not show. That is not done.
+    shown = structuredClone(original);
+    applies = false;
+    const half = make(before, "half");
+    await x.step(half);
+    assert.deepEqual(x.states(half), ["unknown"], alias);
+    assert.equal(x.w.ledger.unresolved().length, 1);
+    assert.equal(why(await x.call("cf_job", { jobRef: jobRef(digest(half.plan)), action: "status" })), "ok");
   }
 });
 
