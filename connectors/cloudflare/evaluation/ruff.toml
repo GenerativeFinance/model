@@ -1,0 +1,13 @@
+# Checks the Python files of the connector, with the rules of the workspace. The workspace configuration leaves this
+# folder out. `evaluation/python.sh` runs everything.
+target-version = "py312"
+line-length = 120
+extend-exclude = ["node_modules"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "C4", "RUF", "PT", "SIM", "DTZ", "BLE"]
+
+[lint.per-file-ignores]
+# Fixed commands of this repository, started without a shell.
+"**" = ["S603", "S607"]
+"**/tests/**" = ["S101", "PT009", "PT027"]

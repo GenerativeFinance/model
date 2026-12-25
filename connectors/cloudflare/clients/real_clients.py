@@ -29,14 +29,24 @@ ROOT = Path(__file__).resolve().parent.parent
 CORE = "--core" in sys.argv[1:]
 SERVER = "mcp/offline.ts" if CORE else "tests/F/harness/serve.ts"
 TRANSCRIPT = json.loads((ROOT / f"clients/transcript{'-core' if CORE else ''}.json").read_text())
-HOST = {"requestId": "00000000-0000-4000-8000-000000000001", "profile": TRANSCRIPT["profile"], "env": "dev", "version": 1, "deadlineMs": 15000}
+HOST = {
+    "requestId": "00000000-0000-4000-8000-000000000001",
+    "profile": TRANSCRIPT["profile"],
+    "env": "dev",
+    "version": 1,
+    "deadlineMs": 15000,
+}
 Json = dict[str, Any]
 
 
 def outcome(envelope: Json) -> Json:
     """What must be the same everywhere. Audit identifiers and times differ per run."""
     data = json.dumps(envelope.get("data"), sort_keys=True).encode()
-    return {"status": envelope["status"], "code": (envelope.get("error") or {}).get("code"), "data_sha256": hashlib.sha256(data).hexdigest()}
+    return {
+        "status": envelope["status"],
+        "code": (envelope.get("error") or {}).get("code"),
+        "data_sha256": hashlib.sha256(data).hexdigest(),
+    }
 
 
 def judged(results: list[Json]) -> str:
@@ -53,19 +63,31 @@ def python_bridge(server: list[str]) -> Json:
     with McpClient(server, {}) as client:
         results = [outcome(client.call(s["tool"], binding.fill(s["arguments"]))) for s in TRANSCRIPT["steps"]]
         tools = len(client.tools())
-    return {"kind": "real_client", "version": platform.python_version(), "tools": tools, "transcript": judged(results), "results": results}
+    return {
+        "kind": "real_client",
+        "version": platform.python_version(),
+        "tools": tools,
+        "transcript": judged(results),
+        "results": results,
+    }
 
 
 def claude_code(binary: str, server: list[str]) -> Json:
     with tempfile.TemporaryDirectory() as home:
         env = clean_env(home) | {"CLAUDE_CONFIG_DIR": home}
-        run = lambda *a: subprocess.run([binary, *a], env=env, cwd=home, capture_output=True, text=True, timeout=90)  # noqa: E731
+
+        def run(*a: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run([binary, *a], env=env, cwd=home, capture_output=True, text=True, timeout=90)
+
         version = run("--version").stdout.split()[0]
         added = run("mcp", "add", "--scope", "local", "cloudflare-sim", "--", *server)
         shown = run("mcp", "get", "cloudflare-sim").stdout
     return {
-        "kind": "real_client", "version": version, "connect": "passed" if added.returncode == 0 and "Connected" in shown else "failed",
-        "transcript": "not_run", "reason": "Claude Code calls tools only through a model, and no model was used.",
+        "kind": "real_client",
+        "version": version,
+        "connect": "passed" if added.returncode == 0 and "Connected" in shown else "failed",
+        "transcript": "not_run",
+        "reason": "Claude Code calls tools only through a model, and no model was used.",
     }
 
 
@@ -74,45 +96,78 @@ def codex(binary: str, server: list[str]) -> Json:
     base = Path.home() / ".cache"
     base.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=base) as home:
-        config = f"[mcp_servers.cloudflare-sim]\ncommand = {json.dumps(server[0])}\nargs = {json.dumps(server[1:])}\nstartup_timeout_sec = 20\n"
+        config = (
+            f"[mcp_servers.cloudflare-sim]\ncommand = {json.dumps(server[0])}\nargs = {json.dumps(server[1:])}\n"
+            "startup_timeout_sec = 20\n"
+        )
         Path(home, "config.toml").write_text(config)
         env = clean_env(home) | {"CODEX_HOME": home}
-        version = subprocess.run([binary, "--version"], env=env, capture_output=True, text=True, timeout=60).stdout.split()[-1]
-        process = subprocess.Popen([binary, "app-server"], env=env, cwd=home, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        assert process.stdin and process.stdout
+        version = subprocess.run(
+            [binary, "--version"], env=env, capture_output=True, text=True, timeout=60
+        ).stdout.split()[-1]
+        process = subprocess.Popen(
+            [binary, "app-server"],
+            env=env,
+            cwd=home,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        stdin, stdout = process.stdin, process.stdout
+        if stdin is None or stdout is None:
+            raise RuntimeError("no pipes")
         count = 0
 
         def ask(method: str, params: Json) -> Json:
             nonlocal count
             count += 1
-            process.stdin.write(json.dumps({"id": count, "method": method, "params": params}) + "\n")
-            process.stdin.flush()
-            for line in process.stdout:
+            stdin.write(json.dumps({"id": count, "method": method, "params": params}) + "\n")
+            stdin.flush()
+            for line in stdout:
                 message = json.loads(line)
                 if message.get("id") == count and "method" not in message:
                     if "error" in message:
                         raise RuntimeError(f"{method}: {message['error'].get('message')}")
-                    return message["result"]
+                    return dict(message["result"])
             raise RuntimeError("codex closed")
 
         try:
-            ask("initialize", {"clientInfo": {"name": "transcript", "version": "1"}, "capabilities": {"experimentalApi": True}})
-            process.stdin.write('{"method":"initialized"}\n')
+            ask(
+                "initialize",
+                {"clientInfo": {"name": "transcript", "version": "1"}, "capabilities": {"experimentalApi": True}},
+            )
+            stdin.write('{"method":"initialized"}\n')
             listed = ask("mcpServerStatus/list", {})["data"]
             tools = next(len(s["tools"]) for s in listed if s["name"] == "cloudflare-sim")
             thread = ask("thread/start", {"cwd": home, "ephemeral": True})["thread"]["id"]
             results = []
             for step in TRANSCRIPT["steps"]:
-                answer = ask("mcpServer/tool/call", {"server": "cloudflare-sim", "threadId": thread, "tool": step["tool"], "arguments": step["arguments"] | HOST})
+                answer = ask(
+                    "mcpServer/tool/call",
+                    {
+                        "server": "cloudflare-sim",
+                        "threadId": thread,
+                        "tool": step["tool"],
+                        "arguments": step["arguments"] | HOST,
+                    },
+                )
                 results.append(outcome(answer["structuredContent"]))
         finally:
-            process.stdin.close()
+            stdin.close()
             try:
                 process.wait(10)
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
-    return {"kind": "real_client", "version": version, "tools": tools, "transcript": judged(results), "results": results, "note": "Called through the app server. No model chose these calls."}
+    return {
+        "kind": "real_client",
+        "version": version,
+        "tools": tools,
+        "transcript": judged(results),
+        "results": results,
+        "note": "Called through the app server. No model chose these calls.",
+    }
 
 
 SDK = """
@@ -127,7 +182,10 @@ const client = new Client({ name: 'sdk-check', version: '1' });
 await client.connect(new StdioClientTransport({ command, args, env: {} }));
 const { tools } = await client.listTools();
 const envelopes = [];
-for (const step of JSON.parse(steps)) envelopes.push((await client.callTool({ name: step.tool, arguments: { ...step.arguments, ...JSON.parse(host) } })).structuredContent);
+for (const { tool, arguments: own } of JSON.parse(steps)) {
+  const answer = await client.callTool({ name: tool, arguments: { ...own, ...JSON.parse(host) } });
+  envelopes.push(answer.structuredContent);
+}
 await client.close();
 const version = JSON.parse(readFileSync(dir + '/node_modules/@modelcontextprotocol/sdk/package.json')).version;
 console.log(JSON.stringify({ version, tools: tools.length, envelopes }));
@@ -138,12 +196,24 @@ def sdk(directory: str, node: str, server: list[str]) -> Json:
     with tempfile.TemporaryDirectory() as home:
         script = Path(home, "check.mjs")
         script.write_text(SDK)
-        done = subprocess.run([node, str(script), directory, json.dumps(server), json.dumps(TRANSCRIPT["steps"]), json.dumps(HOST)],
-                              env=clean_env(home), capture_output=True, text=True, timeout=60, check=True)
+        done = subprocess.run(
+            [node, str(script), directory, json.dumps(server), json.dumps(TRANSCRIPT["steps"]), json.dumps(HOST)],
+            env=clean_env(home),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        )
     found = json.loads(done.stdout)
     results = [outcome(e) for e in found["envelopes"]]
-    return {"kind": "real_client", "version": found["version"], "tools": found["tools"], "transcript": judged(results), "results": results,
-            "note": "The SDK also checks every result against the tool's output schema."}
+    return {
+        "kind": "real_client",
+        "version": found["version"],
+        "tools": found["tools"],
+        "transcript": judged(results),
+        "results": results,
+        "note": "The SDK also checks every result against the tool's output schema.",
+    }
 
 
 def main() -> int:
@@ -160,12 +230,20 @@ def main() -> int:
         "claude_code": claude_code(options.claude, server) if options.claude else absent,
         "codex_cli": codex(options.codex, server) if options.codex else absent,
         "official_typescript_sdk": sdk(options.sdk, options.node, server) if options.sdk else absent,
-        "mlx_host": {"kind": "simulation", "transcript": "not_run", "reason": "No MLX runtime or model here. tests/F/clients_test.py runs the host with scripted model output."},
+        "mlx_host": {
+            "kind": "simulation",
+            "transcript": "not_run",
+            "reason": "No MLX runtime or model here. tests/F/clients_test.py runs the host with scripted model output.",
+        },
     }
     same = {json.dumps(c["results"], sort_keys=True) for c in clients.values() if "results" in c}
     report = {
-        "contract": "cf.client.compatibility.v1", "integration": "mock", "server": f"{SERVER} (simulated provider)",
-        "platform": f"{platform.system()} {platform.machine()}", "identical_results": len(same) == 1, "clients": clients,
+        "contract": "cf.client.compatibility.v1",
+        "integration": "mock",
+        "server": f"{SERVER} (simulated provider)",
+        "platform": f"{platform.system()} {platform.machine()}",
+        "identical_results": len(same) == 1,
+        "clients": clients,
     }
     text = json.dumps(report, indent=2, sort_keys=True) + "\n"
     if options.out:
