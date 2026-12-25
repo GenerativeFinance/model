@@ -9,16 +9,17 @@ credential was used. Nothing is qualified.**
 
 | What | Commit |
 |---|---|
-| Base | `main` at `3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89` |
-| Branch | `cf/d-operations`. It did not exist when this session started, so there was no earlier work to resume |
+| Base | `main` at `9a937815e8ccd82fa853967f9a206f446120b2f3`, which holds the merged work of Sessions A to F and model PR 94 |
+| Branch | `cf/d-operations` |
 | GeFi, read only | `a81d26931d59006789e1157a0260df00c39da205` |
-| Session A, merged locally | `a1c4a90aedb55a2fab70b28c0ff945f67ea37c89` (model PR 91) |
-| Session B, merged locally | `8d60734f81a4bb6c8f99f791a776da09023ee325` |
-| Session C, merged locally | `acbfc206c627d40f97f58c411729cfb31968d1b7` |
-| Session F, merged locally | `58d9ccd4e66720fab77876c4a193f7c0894b5c39` |
-| Operations status and limits, read | `737f7b9a0aec62b037f36ce3d1aaa995c851d4c5` (model PR 90) |
 
-This branch imports nothing from another branch.
+`release/connector.ts` imports Session A's contracts. Its test also imports the code of Sessions B and F. Nothing else in
+this part imports another session's package.
+
+## Decision
+
+On 2026-12-25 the owner chose one approval for each Worker, with the release waiting for all of them. The engine applies
+it to every changed resource. Until then, one approval covered a whole release.
 
 ## Done
 
@@ -32,29 +33,34 @@ This branch imports nothing from another branch.
 
 ## Commands and results
 
-There is no package file on this branch, because Session A owns it. Node 22.18 or newer runs the files directly.
+Run in `connectors/cloudflare` after `npm ci`.
 
 ```bash
-node --test 'connectors/cloudflare/tests/D/*.test.ts'
+npx tsc -p tsconfig.json
 ```
 
 ```bash
-node connectors/cloudflare/release/certification/run.ts
+node --test 'tests/D/*.test.ts'
+```
+
+```bash
+node release/certification/run.ts
 ```
 
 | Check | Result |
 |---|---|
-| Tests, clean clone, Node 22.24 | 87 passed, 0 failed |
-| Tests, merged with Sessions A, B, C and F, Node 24.24 | 87 passed, 0 failed |
-| Type check with Session A's settings, merged tree | No error in this session's files. 1 error in Session B's tests and 3 in Session F's tests |
-| Deployment rehearsals | 29 of 29 as expected, 20 required |
+| Tests of this part, Node 22.24 and 24 | 102 passed, 0 failed |
+| Tests of Sessions A, B, C, E and F on this branch, Node 22.24 | 294, 68, 147, 117 and 188 passed, 0 failed |
+| Type check, generated schemas and build of the whole package | No error |
+| Deployment rehearsals | 34 of 34 as expected, 20 required |
 | Recovery rehearsals | 16 of 16 as expected, 10 required |
 | Resource, migration and settings rehearsals | 18 of 18 as expected |
-| Refused approvals | 138 of 138 as expected, 100 required. The same plan then works with a genuine approval |
-| Same evidence on every run and on both Node versions | `f8dbd84a7f4c57e640f291a0bf41707791b9bdb381ba5695faa3bb73dade2e36` |
-| Measured load of all 201 rehearsals | 341 commands, 3702 reads, 0 duplicate effects, about 1 second, 152277 bytes of evidence |
-| Manifest rules | Same manifests, byte for byte, as the pinned Python module on synthetic input |
-| Each condition switched off once | 565 variants, 527 noticed by a test. The other 38 are mostly type checks that a second check repeats |
+| Refused approvals | 162 of 162 as expected, 100 required. The same plan then works with genuine approvals |
+| Same evidence on both Node versions | `5bcf9cc099f2c2e25ed8327039f2560b55efbbc317f271805a9f483b7d19a9ec` |
+| Load of all 230 rehearsals | 383 commands, 4135 reads, 0 duplicate effects, about 1 second |
+| Release of two Workers through `invoke`, the policy, the ledger and the simulator | Passed, `integration: mock` |
+| Manifest rules | Same manifests, byte for byte, as the pinned Python module on synthetic input. Not repeated here |
+| Each condition switched off once, in approval, engine, journal and connector | 177 variants. 13 are not noticed, mostly because another check gives the same result |
 
 A failed control, as an example: `rollback-schema-moved-on` ends as `failed:validation_failed` with the blocker
 `schema_incompatible` and no command. A successful one: `roll-back-unhealthy-release` returns all traffic to the earlier
@@ -69,7 +75,9 @@ version, and the first job ends as `failed` with the reason `recovered`.
 | Offline build with the product's pinned Wrangler | `not_run` | Its command is `wrangler deploy --dry-run`, and this session may not run `wrangler deploy` |
 | Comparison of the simulated provider with Cloudflare | `not_run` | The same lab |
 | Real release from GeFi's configuration | `unavailable` | The pinned configurations still hold placeholders instead of database IDs |
-| Joining with the policy gate, inventory and `invoke` | `unavailable` | Reviewed revisions of Sessions A, B and C, and the decisions in interface.md |
+| Gradual rollout, rollback, planning and job status through the connector | `unavailable` | Changes in Session B's policy, see interface.md |
+| Joining with Session C's inventory | `not_run` | An adapter from its snapshots to `Inventory` |
+| `bindings_inherit=strict` against a provider | `not_run` | Session F's simulator refuses this documented parameter. The test takes it out of the request after checking it |
 | Independent review | `not_run` | Somebody who did not write this |
 
 ## Review needed
@@ -79,8 +87,10 @@ An independent reviewer should look at these first, because a mistake there is t
 1. `release/engine.ts`: what happens between a receipt and its command, and when an environment is freed.
 2. `release/approval.ts`: whether anything is missing from what an approval is bound to.
 3. `changes/state/migrations.ts`: whether any statement gets too harmless an effect.
-4. `release/simulated.ts`: whether the provider behaves here as the documentation says.
+4. `release/connector.ts`: whether taking bindings and secrets over from the newest upload is right in every case.
+5. `release/simulated.ts`: whether the provider behaves here as the documentation says.
 
 ## Rollback
 
-Close the pull request and delete the branch. Nothing imports this code and nothing was created outside the repository.
+Revert the pull request. No other session imports this code and nothing was created outside the repository. Approvals in
+the format `d1` are no longer read, but none exist outside the rehearsals.

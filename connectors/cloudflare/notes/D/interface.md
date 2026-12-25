@@ -11,8 +11,8 @@ simulated.
 | 1. Describe | `plans/imports.ts`, `release/compose.ts` | Typed changes from a Terraform plan, a Pulumi preview or a verified offline Wrangler build |
 | 2. Compile | `compilePlan(request, inventory)` | A `ChangePlan` whose digest covers every field |
 | 3. Check | `validatePlan(plan, inventory, policy, now, preflights)` | Every blocker by code. Nothing is written |
-| 4. Run | `runJob(plan, approval, ports)` | A chain of receipts and a report |
-| 5. Get back | `proposeRecovery(plan, report, inventory)` | A request for a new plan, which needs its own approval |
+| 4. Run | `runJob(plan, approvals, ports)` | A chain of receipts and a report |
+| 5. Get back | `proposeRecovery(plan, report, inventory)` | A request for a new plan, which needs its own approvals |
 
 `runJob` can be called again at any time, also in a new process. It continues from the receipts.
 
@@ -39,6 +39,41 @@ A job that was recovered stays `failed`, as in GeFi's release module. `TRANSITIO
 - A new resource is never deleted automatically. The recovery proposal lists it under `leftInPlace`.
 - Returning to an earlier Worker version is no evidence about data. Every report says `dataRestored: false`.
 
+### Approvals
+
+- Every change needs its own approval, also in a rollback. It is bound to the target, the operation, the digests of the
+  present and the wanted state, the environment, the plan, a cost limit, an expiry and a nonce.
+- Approvals may arrive one by one. `Report.missing` names the resources that still need one.
+- Nothing is claimed or sent until all of them are valid at the same moment. So their lifetimes have to overlap.
+- Withdrawing any of them stops the job. One that only expires matters until its own change is finished.
+
+## Through the connector
+
+`ReleaseBook` in `release/connector.ts` offers Session A's `PlanPort` and a handler for `cf_deploy`.
+
+| Step | Who | What |
+|---|---|---|
+| `publish(plan, validation, inventory, built, identity, site)` | Host | One plan in Session B's format for each Worker. Each commits to the whole release |
+| `document(planDigest)` | Host | What the reviewer reads and signs |
+| `cf_deploy` | Agent | One call for each Worker, with that Worker's approval |
+| `confirm(planDigest, healthAnswer)` | Host | Opens the way for the next Worker |
+
+- The lookup refuses with `approval_required` until every Worker has an approval, and with `in_progress` until the
+  Workers ahead are healthy. Session A asks it before the policy, so a call that comes too early spends no approval.
+- The handler uploads, sends all traffic to the new version and reads back. It answers `partial` with the gap
+  `health_not_checked`, because an active version is not yet a healthy one.
+- Bindings and secrets are taken over from the newest upload, and only while that is also the version in use.
+
+Limits of this path:
+
+- It refuses a gradual rollout, a change of bindings, a first deployment, and `placement`, `limits` or `assets`.
+- After an upload whose deployment did not follow, the newest upload is not the version in use. The next release of that
+  Worker is refused until a person has cleared this up.
+- It does not go through `runJob`. The receipts, the environment lock and the recovery proposals of the engine do not
+  apply. Session B's ledger and journal do.
+- Progress is in the `Store`. The published plans are in memory, and a host that restarts has to publish them again from
+  the saved plan and validation.
+
 ## Ports
 
 | Port | Owner | Here |
@@ -52,15 +87,15 @@ A job that was recovered stays `failed`, as in GeFi's release module. `TRANSITIO
 
 ### Differences from the other sessions that need a decision
 
-1. **Approval.** Session B's plan document names one resource. A release plan here covers several under one approval, so
-   that nobody can approve half a release. Session A's contract binds an approval to the plan digest and allows both, but
-   `cf_deploy` names a single `bundleDigest`. Either B accepts a plan with several resources, or a release is split.
-2. **State digests.** A plan names the digest from `stateDigest`. B and C must use the same fields: identity, manager,
-   project, environment, region and state.
+1. **Gradual rollout.** Session B's policy compares every request of a call with the one state in the plan. The second
+   traffic step of a rollout always meets another state, so it would be refused. Production needs a gradual rollout.
+   Until B's plan can hold one state for each step, the connector path covers one-step releases only.
+2. **State digests.** This part has two: `stateDigest` for the engine and `servingDigest` for `cf_deploy`, because the
+   handler sees only what the deployment list returns. B, C and D should agree on one rule.
 3. **Names.** B says `d1`, `r2` and `kv`. This part says `d1_database`, `r2_bucket` and `kv_namespace`.
-4. **Handlers.** Session A expects a `PlanPort` and `ToolHandlers` for `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`,
-   `cf_rollback` and `cf_job`. They are not written. They need the contracts of model PR 91, which still change, and a
-   decision on point 1. Each change will have to pass the `stateDigest` that was just read as `observedDigest`.
+4. **Handlers that are missing.** B's policy lets only `cf_apply` and `cf_deploy` through. `cf_plan`, `cf_validate`,
+   `cf_rollback` and `cf_job` are refused there as `operation_unregistered`, so writing them now would prove nothing.
+   `cf_apply` is allowed but not written.
 5. **Missing rows in the register of issue 60.** There is no row for a first Worker deployment, for a deployment with a
    Durable Object lifecycle change, or for changing or removing a queue consumer or a custom domain. These are refused.
 
@@ -84,23 +119,25 @@ Escalate to a person whenever a report has entries under `unresolved`. Do not re
 
 ## Sample
 
-A release where a model tries to approve, a person approves, the new version is unhealthy at 10 percent, and a second
-approved plan goes back. Taken from a simulated run:
+A one-step release of two Workers. The approval for `ref-b` arrives later than the one for `ref-a`, and nothing is sent
+until both count. Taken from a simulated run:
 
 ```text
-release                                              return
- 1 planned            received                       1 planned            received
- 2 validated          no_blockers                    2 validated          no_blockers
- 3 awaiting_approval  needs_D                        3 awaiting_approval  needs_H
- 4 awaiting_approval  approval_refused_approver_not_human
- 5 authorized         approved                       4 authorized         approved
- 6 dispatched  ref-a  upload                         5 dispatched  ref-a  rollback
- 7 verifying   ref-a  answered                       6 verifying   ref-a  answered
- 8 dispatched  ref-a  traffic_10                     7 verified    ref-a  read_back
- 9 verifying   ref-a  answered
-10 failed      ref-a  readback_not_ok
-11 recovering         recovery_approved
-12 failed             recovered
+ 1 planned                   received
+ 2 validated                 no_blockers
+ 3 awaiting_approval         needs_D
+ 4 awaiting_approval  ref-a  approval_held
+ 5 awaiting_approval  ref-b  approval_held
+ 6 authorized                approved
+ 7 dispatched         ref-a  upload
+ 8 verifying          ref-a  answered
+ 9 dispatched         ref-a  traffic_100
+10 verifying          ref-a  answered
+11 dispatched         ref-b  upload
+12 verifying          ref-b  answered
+13 dispatched         ref-b  traffic_100
+14 verifying          ref-b  answered
+15 verified           ref-b  read_back
 ```
 
 ## Limits
