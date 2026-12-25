@@ -362,7 +362,7 @@ class Job {
       const command: Command = { intent, change, step: this.steps[step]!, version: this.uploadedVersion(change.ref) };
       answer = (yield { kind: "send", command }) as typeof answer;
     } catch (error) {
-      if (error instanceof Rejected) return yield* this.afterRejection(step, before, error.reason);
+      if (error instanceof Rejected) return yield* this.afterRejection(step, before, error);
       this.move("unknown_effect", "answer_lost", step, { intent });
       return null;
     }
@@ -371,7 +371,7 @@ class Job {
   }
 
   /** A refusal can still leave something behind, such as the first files of a migration. So it is read, not assumed. */
-  *afterRejection(step: number, before: string | null, reason: string): Work<null> {
+  *afterRejection(step: number, before: string | null, { reason, whole }: Rejected): Work<null> {
     const change = this.change(step);
     try {
       yield { kind: "refresh", ref: change.ref };
@@ -380,7 +380,7 @@ class Job {
       const facts: JsonObject = { effect: "partial", ...(change.action === "migrate" ? { applied: appliedNames(seen?.state ?? null).length } : {}) };
       return this.end("failed", change.action === "migrate" ? "migration_partial" : "state_unexpected", facts, step);
     } catch {
-      return this.end("failed", reason, { effect: "unknown" }, step);
+      return this.end("failed", reason, { effect: whole ? "none" : "unknown" }, step);
     }
   }
 

@@ -49,30 +49,46 @@ A job that was recovered stays `failed`, as in GeFi's release module. `TRANSITIO
 
 ## Through the connector
 
-`ReleaseBook` in `release/connector.ts` offers Session A's `PlanPort` and a handler for `cf_deploy`.
+`ReleaseBook` in `release/connector.ts` offers Session A's `PlanPort` and the handlers `cf_plan`, `cf_validate`,
+`cf_apply`, `cf_deploy`, `cf_rollback` and `cf_job`. The three that change something run the same engine as `runJob`. So
+the receipts, the environment lock, the lease, the readback and the recovery of the engine apply to every call.
 
 | Step | Who | What |
 |---|---|---|
-| `publish(plan, validation, inventory, built, identity, site)` | Host | One plan in Session B's format for each Worker. Each commits to the whole release |
+| `draft(request)` | Host | The wanted changes, as input for `cf_plan` |
+| `cf_plan`, `cf_validate` | Agent | One plan for each resource, in Session B's format `gefi.cloudflare.plan.v2`, and every blocker. Nothing is sent |
 | `document(planDigest)` | Host | What the reviewer reads and signs |
-| `cf_deploy` | Agent | One call for each Worker, with that Worker's approval |
-| `confirm(planDigest, healthAnswer)` | Host | Opens the way for the next Worker |
+| `reserveRelease` of Session B | Host | Takes the environment for a release of several resources, after a look at each |
+| `cf_apply`, `cf_deploy`, `cf_rollback` | Agent | One resource for each call, and at most one traffic step |
+| `confirm(planDigest, healthAnswer)` | Host | Answers the health question of a Worker. Only then does the next traffic step go out |
+| `settle(planDigest)` | Host | Finishes a change that takes time to spread, such as DNS, from a new snapshot. It sends nothing |
+| `stop(planDigest)` | Person at the host | Stops a release, also before it began. An agent stops a running one with `cf_job` |
+| `evidence(planDigest)` | Host | Plan, artifact, approval, observed state, body, version and readback of each step, in one file with a digest |
 
-- The lookup refuses with `approval_required` until every Worker has an approval, and with `in_progress` until the
-  Workers ahead are healthy. Session A asks it before the policy, so a call that comes too early spends no approval.
-- The handler uploads, sends all traffic to the new version and reads back. It answers `partial` with the gap
-  `health_not_checked`, because an active version is not yet a healthy one.
-- Bindings and secrets are taken over from the newest upload, and only while that is also the version in use.
+What the host has to supply is the interface `Host`. `ended` tells it that a release is over before its last step, so that
+it ends the release in Session B's ledger too.
+
+What a caller sees:
+
+- `partial` with the gap `health_awaited`: the step is in effect, and its health is not known yet.
+- `unknown_effect`: something may have changed. Reading settles it later. Nobody else gets the environment until then.
+- Most refusals of the ledger, such as a reservation that is missing or an environment in use, arrive as `denied/policy_denied`.
+- An idempotency key is used up by a refused call as well. The next attempt needs a new one.
 
 Limits of this path:
 
-- It refuses a gradual rollout, a change of bindings, a first deployment, and `placement`, `limits` or `assets`.
-- After an upload whose deployment did not follow, the newest upload is not the version in use. The next release of that
-  Worker is refused until a person has cleared this up.
-- It does not go through `runJob`. The receipts, the environment lock and the recovery proposals of the engine do not
-  apply. Session B's ledger and journal do.
-- Progress is in the `Store`. The published plans are in memory, and a host that restarts has to publish them again from
-  the saved plan and validation.
+- It refuses a change of bindings, a first deployment, `placement`, `limits` and `assets`. Migrations, secrets, removals,
+  creations and security rules each have their own refusal in `cf_apply`. They keep the checks in `changes/`.
+- An upload takes bindings and secrets over from the newest upload. The connector notes for each of its uploads where they
+  came from. If the newest upload and the version in use have one origin, for instance after a rollback, the next release
+  goes on. If somebody else uploaded in between, or the answer to an upload was lost, `cf_validate` reports
+  `newest_upload_from_elsewhere` and `cf_deploy` refuses until a person has cleared this up.
+- When the answer to a changed setting is lost, both the engine and Session B's ledger settle it by reading in the same
+  call. When the process ends before that, or an upload loses its answer, an operator has to sign a resolution.
+- An agent can ask `cf_job` only about a release that Session B's ledger knows, so from its reservation on.
+- The covered fields of each kind in `release/families.ts` and in `SETTINGS` of `policy/state.ts` have to be the same.
+- Approvals for a release have to last until its last step, soaks included.
+- The gradual rollout is simulated. No production rollout is supported.
 
 ## Ports
 
@@ -85,18 +101,10 @@ Limits of this path:
 | Halt | model PR 90 | `readOpsStatus` reads the output of `gefi-model ops status`. Anything stale or unclear counts as halted |
 | `Store` | host | `FileStore` and `MemoryStore` |
 
-### Differences from the other sessions that need a decision
+### Differences from the other sessions
 
-1. **Gradual rollout.** Session B's policy compares every request of a call with the one state in the plan. The second
-   traffic step of a rollout always meets another state, so it would be refused. Production needs a gradual rollout.
-   Until B's plan can hold one state for each step, the connector path covers one-step releases only.
-2. **State digests.** This part has two: `stateDigest` for the engine and `servingDigest` for `cf_deploy`, because the
-   handler sees only what the deployment list returns. B, C and D should agree on one rule.
-3. **Names.** B says `d1`, `r2` and `kv`. This part says `d1_database`, `r2_bucket` and `kv_namespace`.
-4. **Handlers that are missing.** B's policy lets only `cf_apply` and `cf_deploy` through. `cf_plan`, `cf_validate`,
-   `cf_rollback` and `cf_job` are refused there as `operation_unregistered`, so writing them now would prove nothing.
-   `cf_apply` is allowed but not written.
-5. **Missing rows in the register of issue 60.** There is no row for a first Worker deployment, for a deployment with a
+1. **Names.** B says `d1`, `r2` and `kv`. This part says `d1_database`, `r2_bucket` and `kv_namespace`. The connector translates.
+2. **Missing rows in the register of issue 60.** There is no row for a first Worker deployment, for a deployment with a
    Durable Object lifecycle change, or for changing or removing a queue consumer or a custom domain. These are refused.
 
 ## Refusals that a caller will meet

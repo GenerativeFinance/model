@@ -19,11 +19,11 @@ test("two Workers, two approvals: nothing is sent until both are there, and the 
   const [a, b] = s.publish() as [Part, Part];
   assert.notEqual(a.planDigest, b.planDigest);
   const first = s.approve(a);
-  assert.equal(why(await s.deploy(a, first)), "denied/approval_required");
+  assert.equal(why(await s.deploy(a, first)), "denied/policy_denied");
   assert.equal(s.provider.calls.length, 0);
   const second = s.approve(b);
-  assert.equal(why(await s.deploy(b, second)), "conflict/in_progress");
-  assert.equal(s.provider.calls.length, 0);
+  assert.equal(why(await s.deploy(b, second)), "denied/policy_denied");
+  assert.deepEqual(s.effects(), []);
   // Coming too early has used up neither approval.
   const done = await s.deploy(a, first);
   assert.equal(done.status, "partial", why(done));
@@ -34,7 +34,7 @@ test("two Workers, two approvals: nothing is sent until both are there, and the 
   assert.equal(await s.healthy(b), "not_deployed");
   assert.equal(await s.healthy(a), "match");
   assert.equal(await s.healthy(a), "match");
-  assert.equal(why(await s.deploy(b, second)), "partial");
+  assert.equal(why(await s.deploy(b, second, 2)), "partial"); // The refused call has used up its idempotency key.
   assert.deepEqual(s.effects(), [...RELEASED, ...RELEASED]);
   assert.deepEqual(s.serves("worker-b").map((item) => item.percentage), [100]);
   assert.equal(await s.healthy(b), "match");
@@ -50,7 +50,7 @@ test("a wrong answer on the health check ends the release, and the second Worker
   await s.deploy(a, first);
   assert.equal(await s.book.confirm(a.planDigest, { ok: false }), "readback_not_ok");
   assert.equal(await s.healthy(a), "not_deployed"); // A better answer later changes nothing.
-  assert.equal(why(await s.deploy(b, second)), "stale/source_changed");
+  assert.equal(why(await s.deploy(b, second)), "denied/policy_denied"); // The release was ended in the ledger too.
   assert.deepEqual(s.effects(), RELEASED);
   assert.equal(s.book.knownGood().size, 0);
 });
@@ -83,8 +83,9 @@ test("a withdrawn approval of the second Worker holds back the first", async () 
   const first = s.approve(a);
   s.approve(b);
   s.withdraw(b);
-  assert.equal(why(await s.deploy(a, first)), "denied/approval_required");
-  assert.equal(s.provider.calls.length, 0);
+  assert.equal(why(await s.deploy(a, first)), "denied/policy_denied");
+  assert.deepEqual(s.refusals, ["approval_revoked"]);
+  assert.deepEqual(s.effects(), []);
 });
 
 test("another deployment or a newer upload in the meantime stops the call before anything is sent", async () => {
@@ -101,7 +102,9 @@ test("another deployment or a newer upload in the meantime stops the call before
       const old = list.get("deployments")!.find((r) => r.account === ACCOUNT.a && r.parent === "worker-a")!;
       list.get("deployments")!.push({ ...old, id: fakeUuid("other"), body: { ...old.body, id: fakeUuid("other"), created_on: new Date(s.provider.now() + 1000).toISOString() } });
     }
-    assert.equal(why(await s.deploy(a, first)), "stale/source_changed", change);
+    // The policy sees what serves. That a newer upload exists is the tool's own check.
+    assert.equal(why(await s.deploy(a, first)), change === "upload" ? "stale/source_changed" : "denied/policy_denied", change);
+    assert.deepEqual(s.refusals, change === "upload" ? [] : ["state_changed"]);
     assert.deepEqual(s.effects(), []);
   }
 });
@@ -113,7 +116,7 @@ test("a lost answer to an upload stays unknown, nothing is sent again, and the o
   const second = s.approve(b);
   assert.equal(why(await s.deploy(a, first)), "unknown_effect/mutation_outcome_unknown");
   for (const attempt of [1, 2]) assert.equal((await s.deploy(a, first, attempt)).status, "error");
-  assert.equal(why(await s.deploy(b, second)), "stale/source_changed");
+  assert.equal(why(await s.deploy(b, second)), "denied/policy_denied");
   assert.equal(await s.healthy(a), "not_deployed");
   assert.deepEqual(s.effects(), RELEASED.slice(0, 1));
   assert.deepEqual(s.book.report(a.planDigest)!.unresolved, [`${s.refs["worker-a"]} upload`]);
@@ -136,6 +139,7 @@ test("a halt stops the release between two Workers", async () => {
   const second = s.approve(b);
   await s.deploy(a, first);
   await s.healthy(a);
+  s.keep();
   s.ledger.engageHalt();
   assert.equal((await s.deploy(b, second)).status, "error");
   assert.deepEqual(s.effects(), RELEASED);
@@ -161,7 +165,6 @@ test("the upload holds exactly the bytes of the plan and takes over bindings and
 test("a plan is published only when this path can carry it out in full", () => {
   const s = stack();
   const plan = s.compile(s.releaseOf());
-  refuses("gradual_rollout_unsupported", () => s.publish(s.releaseOf([10, 100])));
   const other = s.world.built.map((item) => ({ ...item, bundle: item.bundle.slice(0, 1).map((file) => ({ ...file, bytes: new Uint8Array([1]) })) }));
   refuses("artifact_differs", () => s.book.publish(plan, { ...s.extras, built: other }));
   refuses("artifact_differs", () => s.book.publish(plan, { ...s.extras, built: [] }));
@@ -169,9 +172,6 @@ test("a plan is published only when this path can carry it out in full", () => {
   refuses("artifact_differs", () => s.book.publish(plan, { built: s.world.built, identity: { ...s.world.release, manifest_digest: digest("x") } }));
   const rebound = new ReleaseBook({ ...s.host, inventory: { ...s.inventory, versions: (ref) => s.inventory.versions(ref).map((item) => ({ ...item, bindings: [] })) } });
   refuses("binding_change_unsupported", () => rebound.publish(plan, s.extras));
-  const back = s.wanted([{ ref: s.refs["worker-a"], kind: "worker", action: "rollback", desired: { worker: "worker-a", version: s.old("worker-a") } }]);
-  refuses("rollback_unsupported", () => s.publish(back));
-  refuses("rollback_unsupported", () => s.publish(s.releaseOf(), digest("job")));
 });
 
 test("a build that the version endpoint cannot take in full is refused", () => {
@@ -198,19 +198,13 @@ test("a build that the version endpoint cannot take in full is refused", () => {
   refuses("binding_change_unsupported", () => unseen.publish(s.compile(s.releaseOf()), s.extras));
 });
 
-test("a plan is given only to its own project, and a finished one also after its approval is gone", async () => {
+test("a plan is given only to its own project", async () => {
   const s = stack();
-  const [a, b] = s.publish() as [Part, Part];
+  const [a] = s.publish() as [Part, Part];
   const own = { project: "demo-gefi" } as HostContext;
   assert.equal(await s.book.plans.get(own, digest("unknown")), null);
-  const first = s.approve(a);
-  s.approve(b);
-  assert.notEqual(await s.book.plans.get(own, a.planDigest), null);
+  assert.equal(digest(await s.book.plans.get(own, a.planDigest) as Json), a.planDigest);
   assert.equal(await s.book.plans.get({ project: "other" } as HostContext, a.planDigest), null);
-  await s.deploy(a, first);
-  s.withdraw(b);
-  assert.notEqual(await s.book.plans.get(own, a.planDigest), null);
-  await assert.rejects(s.book.plans.get(own, b.planDigest), { reason: "approval_required" });
   assert.equal(await s.book.confirm(digest("unknown"), {}), "not_deployed");
   assert.equal(s.book.document(digest("unknown")), null);
   assert.equal(s.book.report(digest("unknown")), null);
@@ -230,7 +224,7 @@ test("answers that leave a question open stop the handler before it sends anythi
     const s = stack();
     const [a, b] = s.publish() as [Part, Part];
     const sent: string[] = [];
-    s.approve(a);
+    const approvalRef = s.approve(a);
     s.approve(b);
     const scope = {
       context: { project: "demo-gefi" },
@@ -248,7 +242,7 @@ test("answers that leave a question open stop the handler before it sends anythi
         },
       },
     } as unknown as HandlerScope;
-    const reason = await s.book.handlers.cf_deploy!({ planDigest: a.planDigest, bundleDigest: a.bundleDigest, ...over.input } as never, scope).then(() => "done", (error: ConnectorError) => error.reason);
+    const reason = await s.book.handlers.cf_deploy!({ planDigest: a.planDigest, bundleDigest: a.bundleDigest, approvalRef, ...over.input } as never, scope).then(() => "done", (error: ConnectorError) => error.reason);
     assert.equal(await s.healthy(a), reason === "done" ? "match" : "not_deployed");
     return { reason, sent };
   };
