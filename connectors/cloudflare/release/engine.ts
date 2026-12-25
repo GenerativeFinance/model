@@ -43,6 +43,8 @@ export interface Report {
   readonly reason: string;
   /** Why the job waits, when it has not ended. */
   readonly waiting: string | null;
+  /** While it waits for approvals: the resources that have none. */
+  readonly missing: readonly string[];
   readonly landed: readonly { readonly change: string; readonly step: string; readonly confirmed: boolean }[];
   /** Commands whose effect nobody could establish. A person must look before anything else happens. */
   readonly unresolved: readonly string[];
@@ -51,6 +53,7 @@ export interface Report {
   readonly head: string;
 }
 
+type Held = Pick<Approval, "target" | "approvalId" | "epoch" | "expiresAt" | "recovers">;
 const FINAL: readonly State[] = ["verified", "failed", "halted", "recovering"];
 const RECOVERABLE: readonly State[] = ["failed", "halted", "unknown_effect"];
 const MAX_REFUSALS = 100;
@@ -67,24 +70,24 @@ export function stepsOf(plan: ChangePlan): readonly Step[] {
 const label = (step: Step): string => (step.kind === "traffic" ? `traffic_${step.percent}` : step.kind);
 
 /** Runs until the job ends or has to wait. Calling it again continues from the receipts, also in a new process. */
-export function runJob(plan: ChangePlan, envelope: unknown, ports: Ports): Report {
+export function runJob(plan: ChangePlan, envelopes: readonly unknown[], ports: Ports): Report {
   intact(plan);
   if (ports.provider.simulated !== true) throw new Refusal("live_provider_refused", "only a simulated provider may be used");
-  return new Job(plan, envelope, ports).run();
+  return new Job(plan, envelopes, ports).run();
 }
 
 class Job {
   readonly plan: ChangePlan;
-  readonly envelope: unknown;
+  readonly envelopes: readonly unknown[];
   readonly ports: Ports;
   readonly id: string;
   readonly steps: readonly Step[];
   readonly scope: string;
   receipts: Receipt[];
 
-  constructor(plan: ChangePlan, envelope: unknown, ports: Ports) {
+  constructor(plan: ChangePlan, envelopes: readonly unknown[], ports: Ports) {
     this.plan = plan;
-    this.envelope = envelope;
+    this.envelopes = envelopes;
     this.ports = ports;
     this.id = plan.planDigest;
     this.steps = stepsOf(plan);
@@ -157,32 +160,77 @@ class Job {
     return null;
   }
 
+  /**
+   * Every change needs its own approval, and nothing is claimed or sent until all of them count at the same moment. They
+   * may arrive one by one: each is written down, and one that lapses or is withdrawn while the others are awaited is
+   * missing again.
+   */
   authorize(): string | null {
-    const { journal, authority, budget, clock } = this.ports;
+    const { journal, budget, clock } = this.ports;
     const now = clock();
     if (now >= this.plan.expiresAt) return this.end("failed", "plan_expired");
-    if (this.envelope === null || this.envelope === undefined) return "approval_missing";
-    const refuse = (code: string): string => {
-      const before = this.receipts.filter((item) => item.reason.startsWith("approval_refused_")).length;
-      if (before < MAX_REFUSALS) this.move("awaiting_approval", `approval_refused_${code}`);
-      return code;
-    };
-    const approval = checkApproval(this.envelope, this.plan, authority, now);
-    if (typeof approval === "string") return refuse(approval);
-    const holder = journal.holder(this.scope);
-    if (holder !== null && holder !== this.id) {
-      if (approval.recovers !== holder) return "release_in_progress";
-      if (!RECOVERABLE.includes(journal.read(holder).at(-1)!.to)) return "earlier_job_still_at_work";
+    let problem: string | null = null;
+    for (const envelope of this.envelopes) {
+      const refused = this.accept(envelope, now); // Always asked, so one bad approval does not hide a good one.
+      problem ??= refused;
     }
-    if (holder === null && approval.recovers !== null) return refuse("nothing_to_recover");
-    if (!journal.spend(approval.nonce, this.id)) return refuse("approval_already_used");
+    const held = this.held(now);
+    if (this.missing(now).length > 0) return problem ?? "approval_missing";
+    // The environment may have changed hands since the first approval arrived.
+    const wrong = held.map((item) => this.handOver(item.recovers)).find((code) => code !== null);
+    if (wrong !== undefined) return wrong;
     const short = budget.reserve(this.id, this.plan.cost.estimatedMicrousd!, now);
-    if (short !== null) return refuse(short);
-    if (!journal.claim(this.scope, this.id, holder)) return "release_in_progress";
-    if (approval.recovers !== null) this.takeOver(approval.recovers);
-    const { approvalId, epoch, expiresAt, recovers } = approval;
-    this.move("authorized", "approved", null, { approvalId, epoch, expiresAt, recovers, reservedMicrousd: this.plan.cost.estimatedMicrousd });
+    if (short !== null) return this.refuse(short);
+    if (!journal.claim(this.scope, this.id, journal.holder(this.scope))) return "release_in_progress";
+    const { recovers } = held[0]!;
+    if (recovers !== null) this.takeOver(recovers);
+    const approvals = held.map(({ target, approvalId, epoch, expiresAt }) => ({ target, approvalId, epoch, expiresAt }));
+    this.move("authorized", "approved", null, { approvals, recovers, reservedMicrousd: this.plan.cost.estimatedMicrousd });
     return null;
+  }
+
+  refuse(code: string): string {
+    const before = this.receipts.filter((item) => item.reason.startsWith("approval_refused_")).length;
+    if (before < MAX_REFUSALS) this.move("awaiting_approval", `approval_refused_${code}`);
+    return code;
+  }
+
+  /** Writes one approval down, or says why it does not count. */
+  accept(envelope: unknown, now: string): string | null {
+    const { journal, authority } = this.ports;
+    const approval = checkApproval(envelope, this.plan, authority, now);
+    if (typeof approval === "string") return this.refuse(approval);
+    const { target, approvalId, epoch, expiresAt, recovers } = approval;
+    if (this.held(now).some((item) => item.approvalId === approvalId && item.target === target)) return null;
+    const wrong = this.handOver(recovers);
+    if (wrong !== null) return wrong === "nothing_to_recover" ? this.refuse(wrong) : wrong;
+    if (!journal.spend(approval.nonce, digest({ job: this.id, target, approvalId }))) return this.refuse("approval_already_used");
+    this.move("awaiting_approval", "approval_held", null, { target, approvalId, epoch, expiresAt, recovers });
+    return null;
+  }
+
+  /** The newest approval of each change, in the order of the plan, as far as it still counts. */
+  held(now: string): readonly Held[] {
+    return this.plan.changes.flatMap((change) => {
+      const newest = this.receipts.findLast((item) => item.reason === "approval_held" && item.facts["target"] === change.ref);
+      const approval = newest?.facts as unknown as Held | undefined;
+      return approval !== undefined && liveProblem(approval, this.ports.authority, now) === null ? [approval] : [];
+    });
+  }
+  missing(now: string): readonly string[] {
+    const held = new Set(this.held(now).map((item) => item.target));
+    return this.plan.changes.map((change) => change.ref).filter((item) => !held.has(item));
+  }
+
+  /** An approval has to name exactly the job that this one takes the environment from, or none when it is free. */
+  handOver(recovers: string | null): string | null {
+    const { journal } = this.ports;
+    const holder = journal.holder(this.scope);
+    const mine = holder === this.id; // Taken before the process ended.
+    const from = mine ? journal.previous(this.scope) : holder;
+    if (from === null) return recovers === null ? null : "nothing_to_recover";
+    if (recovers !== from) return "release_in_progress";
+    return mine || RECOVERABLE.includes(journal.read(from).at(-1)!.to) ? null : "earlier_job_still_at_work";
   }
 
   /** Marks the earlier job as being recovered. This job owns the environment already, so nobody else can do the same. */
@@ -193,8 +241,16 @@ class Job {
     journal.append(earlier, { at: clock(), from: last.to, to: "recovering", reason: "recovery_approved", step: null, change: null, facts: { by: this.id } });
   }
 
-  get approval(): Pick<Approval, "approvalId" | "epoch" | "expiresAt" | "recovers"> {
-    return this.receipts.find((item) => item.to === "authorized")!.facts as unknown as Approval;
+  /** Withdrawing any approval stops the whole job. One that merely ran out matters only until its change is finished. */
+  approvalProblem(step: number, now: string): string | null {
+    const approvals = this.receipts.find((item) => item.to === "authorized")!.facts["approvals"] as unknown as readonly Held[];
+    const at = this.plan.changes.findIndex((item) => item.ref === this.steps[step]!.change);
+    for (const approval of approvals) {
+      const problem = liveProblem(approval, this.ports.authority, now);
+      const finished = this.plan.changes.findIndex((item) => item.ref === approval.target) < at;
+      if (problem !== null && !(finished && problem === "approval_expired")) return problem;
+    }
+    return null;
   }
   change(step: number): PlannedChange {
     return this.plan.changes.find((item) => item.ref === this.steps[step]!.change)!;
@@ -206,7 +262,7 @@ class Job {
     const now = clock();
     const stopped = authority.halted();
     if (stopped !== null) return this.end("halted", stopped, carried, step);
-    const problem = liveProblem(this.approval, authority, now) ?? (now >= this.plan.expiresAt ? "plan_expired" : null)
+    const problem = this.approvalProblem(step, now) ?? (now >= this.plan.expiresAt ? "plan_expired" : null)
       ?? (this.ports.journal.holder(this.scope) === this.id ? null : "environment_taken_over");
     if (problem !== null) return this.end("failed", problem, carried, step);
     const change = this.change(step);
@@ -383,6 +439,7 @@ class Job {
     }
     return {
       integration: "simulated", qualifies: false, job: this.id, state: this.state, reason: this.last.reason, waiting,
+      missing: this.state === "awaiting_approval" ? this.missing(this.ports.clock()) : [],
       landed, unresolved, claims: { dataRestored: false, secretValueVerified: false, live: false },
       receipts: this.receipts.length, head: this.last.digest,
     };

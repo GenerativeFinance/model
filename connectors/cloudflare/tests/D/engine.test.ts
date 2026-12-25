@@ -58,7 +58,7 @@ test("a process that stops after `dispatched` finds out by reading, and never se
   const store = new MemoryStore();
   const plan = world.plan([KV]);
   const envelope = world.approve(plan);
-  world.journal = new Journal(new CrashingStore(store, 5, "after"));
+  world.journal = new Journal(new CrashingStore(store, 6, "after"));
   assert.throws(() => world.run(plan, envelope), Crash);
   world.journal = new Journal(store);
   const report = world.run(plan, envelope);
@@ -135,8 +135,8 @@ test("only a provider that says it is simulated is used, and only an unchanged p
   const plan = world.plan([KV]);
   const reads = world.cloud.reads;
   const live = new Proxy(world.cloud, { get: (target, key) => (key === "simulated" ? false : Reflect.get(target, key, target)) });
-  refuses("live_provider_refused", () => runJob(plan, null, { ...world.ports(), provider: live as never }));
-  refuses("plan_changed", () => runJob({ ...copy(plan), account: "acct-b" }, null, world.ports()));
+  refuses("live_provider_refused", () => runJob(plan, [], { ...world.ports(), provider: live as never }));
+  refuses("plan_changed", () => runJob({ ...copy(plan), account: "acct-b" }, [], world.ports()));
   assert.equal(world.cloud.reads, reads);
 });
 
@@ -204,8 +204,8 @@ test("a resource that somebody else made under our name is not taken for ours", 
 test("receipts and reports hold no approval text, signature or provider answer", () => {
   const world = new World();
   const plan = world.plan([KV]);
-  const envelope = world.approve(plan);
-  const report = world.run(plan, envelope);
+  const envelope = world.approve(plan)[0]!;
+  const report = world.run(plan, [envelope]);
   const text = JSON.stringify([world.journal.read(plan.planDigest), report]);
   assert.equal(text.includes(envelope.signature), false);
   assert.equal(text.includes(String((envelope.payload as { nonce: string }).nonce)), false);

@@ -165,6 +165,10 @@ export class Journal {
   holder(scope: string): string | null {
     return this.#owners(scope).at(-1) ?? null;
   }
+  /** Who held the environment directly before the present holder. Null when it was free. */
+  previous(scope: string): string | null {
+    return this.#owners(scope).at(-2) ?? null;
+  }
   /** `from` is the holder that the caller saw. Null means that the environment was free. */
   claim(scope: string, job: string, from: string | null): boolean {
     const owners = this.#owners(scope);
