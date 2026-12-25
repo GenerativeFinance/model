@@ -105,6 +105,59 @@ test("a change that is no step of the plan is never sent", async (t) => {
   }
 });
 
+test("what is sent is what was approved, even if the handler's object changes", async (t) => {
+  const approved = () => ({ strategy: "percentage", versions: [{ version_id: NEW, percentage: 10 }, { version_id: OLD, percentage: 90 }] });
+  const other = { strategy: "percentage", versions: [{ version_id: NEW, percentage: 100 }] };
+  const send = (scope: HandlerScope, input: object) =>
+    scope.gateway.mutate("workers.deployments.create", { target: scope.resolve(ref)!, observedDigest: state(base), body: approved(), ...input });
+  /** Gives the first value once and the second one from then on. */
+  const turning = (name: string, first: unknown, then: unknown, rest: object = {}) => {
+    let asked = 0;
+    return Object.defineProperty(rest, name, { enumerable: true, get: () => (asked++ === 0 ? first : then) });
+  };
+  const cases: Readonly<Record<string, (scope: HandlerScope) => Promise<unknown>>> = {
+    "changed after the call": (scope) => {
+      const body = approved();
+      const running = send(scope, { body });
+      body.versions = other.versions;
+      return running;
+    },
+    "a hidden toJSON that changes its answer": (scope) => {
+      let asked = 0;
+      return send(scope, { body: Object.defineProperty({ ...other }, "toJSON", { enumerable: false, value: () => (asked++ === 0 ? approved() : other) }) });
+    },
+    "a hidden toJSON that hides other fields": (scope) => send(scope, { body: Object.defineProperty({ ...other }, "toJSON", { enumerable: false, value: approved }) }),
+    "a field that changes when it is read": (scope) => send(scope, { body: turning("versions", approved().versions, other.versions, { strategy: "percentage" }) }),
+    "an input that changes when it is read": (scope) => {
+      const input = turning("body", approved(), other);
+      return scope.gateway.mutate("workers.deployments.create", Object.assign(input, { target: scope.resolve(ref)!, observedDigest: state(base) }) as never);
+    },
+  };
+  // Without steps only policy knows the approved body, so its digest has to be the digest of what is sent.
+  const { steps: _steps, release: _release, version_ref: _version, recovers: _recovers, ...rest } = plan;
+  const single = { ...rest, contract: "gefi.cloudflare.plan.v1" } as unknown as Json;
+  for (const [kind, document] of Object.entries({ "with steps": plan as unknown as Json, "without steps": single })) {
+    for (const [name, work] of Object.entries(cases)) {
+      await t.test(`${name}, ${kind}`, async () => {
+        const { run, changes, policy } = setup(async (scope) => { await look(scope); await work(scope); }, { document });
+        assert.equal(reason(await run()), "ok");
+        assert.equal(policy.changes[0]?.bodyDigest, bodyDigestOf(approved()));
+        assert.deepEqual(changes().map((request) => JSON.parse(Buffer.from(request.body!).toString())), [approved()]);
+      });
+    }
+  }
+  await t.test("a body that is no JSON is refused before policy is asked", async () => {
+    const loop: Record<string, unknown> = {};
+    loop["self"] = loop;
+    for (const body of [loop, () => 1, 1n]) {
+      const { run, changes, policy } = setup(async (scope) => { await look(scope); await send(scope, { body }); });
+      assert.equal(reason(await run()), "request_malformed");
+      assert.equal(policy.changes.length, 0);
+      assert.equal(changes().length, 0);
+    }
+  });
+});
+
 test("a plan that does not fit the call ends it, although policy would allow it", async (t) => {
   const with_ = (over: object) => ({ ...plan, ...over }) as unknown as Json;
   const cases: Readonly<Record<string, readonly [Setup, string]>> = {
@@ -152,7 +205,7 @@ test("the journal says what became of each change, whatever the handler says", a
 
 test("a plan port hears for which tool it is asked", async () => {
   const seen: string[] = [];
-  const { run } = setup(upload, { over: { plans: { get: async (_, __, tool) => { seen.push(tool); return plan as unknown as Json; } } } });
+  const { run } = setup(upload, { over: { plans: { get: async (_, __, tool) => { seen.push(tool ?? "none"); return plan as unknown as Json; } } } });
   await run();
   assert.deepEqual(seen, ["cf_deploy"]);
 });
