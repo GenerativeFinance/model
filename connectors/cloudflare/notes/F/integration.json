@@ -1,153 +1,316 @@
 {
- "contract": "cf.integration.report.v1",
- "integration": "mock",
- "base": "3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89",
- "sessions": {
-  "A": {
-   "sha": "74956efdab58c91691a3f620285c0c5113815579",
-   "review": "Session F, an agent, read the code and the test changes since the earlier pin fee030e before running it. Not an independent acceptance.",
-   "files": 95,
-   "outside_owned_paths": [],
-   "conflicts": [],
-   "status": "combined",
-   "tests": {
+  "contract": "cf.integration.report.v1",
+  "integration": "mock",
+  "base": "26e24168833d643d9a47aad5509d630acd17f31b",
+  "sessions": {
+    "A": {
+      "sha": "3a456516d911af518a66b2dead145c2820b3402f",
+      "review": "Session F, an agent, read the code and tests, and what its generated reference changed,, and searched the parts it only skimmed for input, output and processes, before running it. Not an independent acceptance.",
+      "files": 38,
+      "outside_owned_paths": [],
+      "status": "combined",
+      "tests": {
+        "status": "passed",
+        "pass": 442,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "seconds": 9
+      }
+    },
+    "B": {
+      "sha": "96f216ff6e1d3fc31b6704c9aaf483bef986d679",
+      "review": "Session F, an agent, read the code and most tests, and searched the rest for input, output and processes, before running it. Not an independent acceptance.",
+      "files": 5,
+      "outside_owned_paths": [],
+      "status": "combined",
+      "tests": {
+        "status": "passed",
+        "pass": 125,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "seconds": 96
+      }
+    },
+    "C": {
+      "sha": "b43bf82ccce9dae13dd06515d8f31e28f6ea350e",
+      "review": "Session F, an agent, read the code and tests, and skimmed the notes,, and searched the parts it only skimmed for input, output and processes, before running it. Not an independent acceptance.",
+      "files": 50,
+      "outside_owned_paths": [],
+      "status": "combined",
+      "tests": {
+        "status": "passed",
+        "pass": 218,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "seconds": 92
+      }
+    },
+    "D": {
+      "sha": "28ceb70c5768851e0ca61b0b0ef52f7f835101e1",
+      "review": "Session F, an agent, read the code and tests, and searched the parts it only skimmed for input, output and processes, before running it. Not an independent acceptance.",
+      "files": 21,
+      "outside_owned_paths": [],
+      "status": "combined",
+      "tests": {
+        "status": "passed",
+        "pass": 135,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "seconds": 88
+      }
+    },
+    "E": {
+      "sha": "1cf98069d23c82782e6cf98d93a7e488feca40c7",
+      "review": "Session F, an agent, read the code, and searched the tests, scenarios and labels for input, output and processes, before running it. Not an independent acceptance.",
+      "files": 37,
+      "outside_owned_paths": [],
+      "status": "combined",
+      "tests": {
+        "status": "passed",
+        "pass": 161,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "seconds": 71
+      }
+    },
+    "F": {
+      "sha": null,
+      "review": "working tree",
+      "status": "combined",
+      "tests": {
+        "status": "passed",
+        "pass": 44,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "seconds": 9
+      }
+    }
+  },
+  "problems": [],
+  "inference": "29001b83a98da84472b39d8cc74c39b9a4dcca9e",
+  "typecheck": {
     "status": "passed",
-    "pass": 294,
-    "fail": 0,
-    "cancelled": 0,
-    "skipped": 0
-   }
+    "seconds": 4
   },
-  "B": {
-   "sha": "8de698ca22b3e637765f366adbaca37d7b829b72",
-   "review": "Session F, an agent, read it before running it. The earlier revision fce6e10 was run once before it had been read completely; it was read afterwards. Not an independent acceptance.",
-   "files": 37,
-   "outside_owned_paths": [],
-   "conflicts": [],
-   "status": "combined",
-   "tests": {
+  "generated_contracts": {
     "status": "passed",
-    "pass": 68,
-    "fail": 0,
-    "cancelled": 0,
-    "skipped": 1
-   }
+    "seconds": 0
   },
-  "C": {
-   "sha": "7396210f3c389be4004e654826904e35e4323c28",
-   "review": "Session F, an agent, read the scan, ports, adapters, types, handlers and every change since d9503d8, and searched the rest for input and output. Not an independent acceptance.",
-   "files": 62,
-   "outside_owned_paths": [],
-   "conflicts": [],
-   "status": "combined",
-   "tests": {
+  "generated_architecture": {
     "status": "passed",
-    "pass": 147,
-    "fail": 0,
-    "cancelled": 0,
-    "skipped": 1
-   }
+    "seconds": 1
   },
-  "D": {
-   "sha": "dc2adbb5632a9031f15e35cb9f1d6a8cf9c5295b",
-   "review": "Session F, an agent, read it before running it. Not an independent acceptance.",
-   "files": 38,
-   "outside_owned_paths": [],
-   "conflicts": [],
-   "status": "combined",
-   "tests": {
-    "status": "passed",
-    "pass": 87,
-    "fail": 0,
-    "cancelled": 0,
-    "skipped": 0
-   }
+  "cross_session": {
+    "a-core": {
+      "status": "passed",
+      "pass": 114,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "seconds": 3
+    },
+    "b-policy": {
+      "status": "passed",
+      "pass": 5,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "seconds": 1
+    },
+    "c-discovery": {
+      "status": "passed",
+      "pass": 10,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "seconds": 11
+    },
+    "core-suite": {
+      "status": "passed",
+      "pass": 3,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "seconds": 1
+    },
+    "d-operations": {
+      "status": "passed",
+      "pass": 2,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "seconds": 0
+    },
+    "e-monitoring": {
+      "status": "passed",
+      "pass": 5,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "seconds": 5
+    },
+    "full-stack": {
+      "status": "passed",
+      "pass": 13,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "seconds": 6
+    },
+    "journeys": {
+      "status": "passed",
+      "pass": 19,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "seconds": 4
+    },
+    "stack-suite": {
+      "status": "passed",
+      "pass": 1,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "seconds": 30
+    }
   },
-  "E": {
-   "sha": "db6d11d36b3a013bb2aa137fa04ae47175e236f8",
-   "review": "Session F, an agent, read the connector handlers, the automation engine, autonomy, the issue draft and the health types, and searched every other file for input, output and processes before running it. Not an independent acceptance.",
-   "files": 46,
-   "outside_owned_paths": [],
-   "conflicts": [],
-   "status": "combined",
-   "tests": {
-    "status": "passed",
-    "pass": 117,
-    "fail": 0,
-    "cancelled": 0,
-    "skipped": 0
-   }
+  "connector_python": {
+    "lint": {
+      "status": "passed",
+      "seconds": 0
+    },
+    "format": {
+      "status": "passed",
+      "seconds": 0
+    },
+    "types": {
+      "status": "passed",
+      "seconds": 3
+    },
+    "clients": {
+      "status": "passed",
+      "pass": 13,
+      "fail": 0,
+      "skipped": 0,
+      "seconds": 3
+    },
+    "agent": {
+      "status": "passed",
+      "pass": 19,
+      "fail": 0,
+      "skipped": 0,
+      "seconds": 27
+    },
+    "decisions": {
+      "status": "passed",
+      "pass": 21,
+      "fail": 0,
+      "skipped": 0,
+      "seconds": 0
+    }
   },
-  "F": {
-   "sha": null,
-   "review": "working tree of the commit that adds this file",
-   "status": "combined",
-   "tests": {
-    "status": "passed",
-    "pass": 38,
-    "fail": 0,
-    "cancelled": 0,
-    "skipped": 0
-   }
-  }
- },
- "problems": [],
- "typecheck": {
-  "status": "passed"
- },
- "generated_contracts": {
-  "status": "passed"
- },
- "cross_session": {
-  "a-core": {
-   "status": "passed",
-   "pass": 114,
-   "fail": 0,
-   "cancelled": 0,
-   "skipped": 0
+  "repository_python": {
+    "lint": {
+      "status": "passed",
+      "seconds": 0
+    },
+    "format": {
+      "status": "passed",
+      "seconds": 0
+    },
+    "types": {
+      "status": "passed",
+      "seconds": 7
+    },
+    "schemas": {
+      "status": "passed",
+      "seconds": 1
+    },
+    "tests_adaptation": {
+      "status": "passed",
+      "pass": 95,
+      "fail": 0,
+      "skipped": 0,
+      "seconds": 8
+    },
+    "tests_contract": {
+      "status": "passed",
+      "pass": 75,
+      "fail": 0,
+      "skipped": 2,
+      "seconds": 1,
+      "skips": {
+        "no schema to select": 2
+      }
+    },
+    "tests_drive": {
+      "status": "passed",
+      "pass": 105,
+      "fail": 0,
+      "skipped": 1,
+      "seconds": 4,
+      "skips": {
+        "could not import 'pypdf': No module named 'pypdf'": 1
+      }
+    },
+    "tests_experience": {
+      "status": "passed",
+      "pass": 88,
+      "fail": 0,
+      "skipped": 0,
+      "seconds": 3
+    },
+    "tests_integration": {
+      "status": "passed",
+      "pass": 83,
+      "fail": 0,
+      "skipped": 0,
+      "seconds": 40
+    },
+    "tests_isolation": {
+      "status": "passed",
+      "pass": 662,
+      "fail": 0,
+      "skipped": 1,
+      "seconds": 51,
+      "skips": {
+        "random traces need capture.mts and a local PostgreSQL": 1
+      }
+    },
+    "tests_knowledge": {
+      "status": "passed",
+      "pass": 68,
+      "fail": 0,
+      "skipped": 0,
+      "seconds": 1
+    },
+    "tests_repo": {
+      "status": "passed",
+      "pass": 306,
+      "fail": 0,
+      "skipped": 0,
+      "seconds": 106
+    },
+    "tests_security": {
+      "status": "passed",
+      "pass": 95,
+      "fail": 0,
+      "skipped": 0,
+      "seconds": 1
+    },
+    "tests_unit": {
+      "status": "passed",
+      "pass": 73,
+      "fail": 0,
+      "skipped": 0,
+      "seconds": 1
+    }
   },
-  "b-policy": {
-   "status": "passed",
-   "pass": 5,
-   "fail": 0,
-   "cancelled": 0,
-   "skipped": 0
-  },
-  "c-discovery": {
-   "status": "passed",
-   "pass": 10,
-   "fail": 0,
-   "cancelled": 0,
-   "skipped": 0
-  },
-  "core-suite": {
-   "status": "passed",
-   "pass": 3,
-   "fail": 0,
-   "cancelled": 0,
-   "skipped": 0
-  },
-  "d-operations": {
-   "status": "passed",
-   "pass": 2,
-   "fail": 0,
-   "cancelled": 0,
-   "skipped": 0
-  },
-  "e-monitoring": {
-   "status": "passed",
-   "pass": 5,
-   "fail": 0,
-   "cancelled": 0,
-   "skipped": 0
-  },
-  "full-stack": {
-   "status": "passed",
-   "pass": 11,
-   "fail": 0,
-   "cancelled": 0,
-   "skipped": 0
-  }
- },
- "missing_sessions": []
+  "missing_sessions": []
 }

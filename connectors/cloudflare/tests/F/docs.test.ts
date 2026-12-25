@@ -21,7 +21,10 @@ test('every local link leads to a file and a heading', () => {
       const [path, anchor] = target!.split('#');
       const url = path ? new URL(path, at(page)) : at(page);
       assert.ok(existsSync(url), `${page}: ${target}`);
-      if (anchor) assert.match(readFileSync(url, 'utf8').toLowerCase(), new RegExp(`^#+ ${anchor}$`, 'm'), `${page}: ${target}`);
+      if (!anchor) continue;
+      // GitHub makes the anchor from the heading: lower case, no punctuation, and a dash for each space.
+      const headings = [...readFileSync(url, 'utf8').matchAll(/^#+ (.+)$/gm)].map((m) => m[1]!.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replaceAll(' ', '-'));
+      assert.ok(headings.includes(anchor), `${page}: ${target}`);
     }
   }
 });
