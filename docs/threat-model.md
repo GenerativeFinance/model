@@ -96,7 +96,8 @@ audit row commit together, and if the row cannot be written the action does not 
 
 An operator can revoke a grant at any time, including during a halt. Registering the same grant again does not restore
 it. After restoring an old ledger, call `engage_halt(minimum_epoch=...)` with the highest epoch known outside the backup.
-Otherwise a grant that was revoked after the backup could be registered again.
+Otherwise a grant that was revoked after the backup could be registered again. `gefi-model ops restore` does this. See the
+[runbook](runbook.md).
 
 ## Audit minimization
 

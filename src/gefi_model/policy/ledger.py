@@ -11,8 +11,8 @@ import json
 import os
 import secrets
 import sqlite3
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -80,6 +80,8 @@ class Ledger:
                 for statement in _statements(_SCHEMA):
                     conn.execute(statement)
             conn.execute("COMMIT")
+            if _objects(conn) != _expected_objects():  # A missing trigger or a half-made migration.
+                raise Denied("ledger_integrity_failed")
         self.verify_audit()
 
     @contextmanager
@@ -188,6 +190,12 @@ class Ledger:
             if tx.conn.execute("UPDATE grants SET revoked = 1 WHERE digest = ?", (tx.grant_digest,)).rowcount != 1:
                 raise Denied("grant_unknown")
 
+    def block_grants(self, identities: Iterable[str]) -> int:
+        """Revoke known grants again after a restore. Unsigned, like the halt: it can only take permission away."""
+        with self.decision("block_grants", require_running=False) as tx:
+            known = [(matching(identity, SHA256),) for identity in identities]
+            return tx.conn.executemany("UPDATE grants SET revoked = 1 WHERE digest = ? AND revoked = 0", known).rowcount
+
     def engage_halt(self, *, minimum_epoch: int = 1) -> int:
         """Stop every new decision. It needs no signature: stopping must work when keys are unavailable.
 
@@ -265,6 +273,11 @@ class Ledger:
             "last_time": last,
             "unbudgeted_denials": unbudgeted,
         }
+
+    def grant_states(self) -> dict[str, bool]:
+        """Every registered grant, and whether it is revoked."""
+        with self.connect() as conn:
+            return {row[0]: bool(row[1]) for row in conn.execute("SELECT digest, revoked FROM grants")}
 
     def audit_records(self) -> list[dict[str, Any]]:
         with self.connect() as conn:
@@ -377,6 +390,17 @@ class Transaction:
             "reason": reason,
         }
         self.conn.execute("INSERT INTO audit VALUES (?, ?, ?)", (body["seq"], digest(body), canonical_bytes(body)))
+
+
+def _objects(conn: sqlite3.Connection) -> list[tuple[str, str]]:
+    return conn.execute("SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name").fetchall()
+
+
+def _expected_objects() -> list[tuple[str, str]]:
+    with closing(sqlite3.connect(":memory:")) as conn:
+        for statement in _statements(_SCHEMA):
+            conn.execute(statement)
+        return _objects(conn)
 
 
 def _statements(script: str) -> Iterator[str]:
