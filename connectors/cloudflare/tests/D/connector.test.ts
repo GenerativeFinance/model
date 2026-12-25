@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { approvalSubjectDigest, createConnector, createHostContext, OPERATIONS } from "../../index.ts";
-import type { Clock, Ports, ProviderRequest, Result, TransportPort } from "../../index.ts";
+import type { Clock, ConnectorError, HandlerScope, HostContext, Ports, ProviderRequest, Result, TransportPort } from "../../index.ts";
 import { Credentials } from "../../identity/credentials.ts";
 import { References, resourceKey } from "../../identity/profile.ts";
 import { SyntheticVault } from "../../identity/vault.ts";
-import { digest } from "../../plans/core.ts";
+import { digest, sha256 } from "../../plans/core.ts";
 import type { Json, JsonObject } from "../../plans/core.ts";
 import type { ChangePlan, Inventory, Observed } from "../../plans/plan.ts";
 import { compilePlan, stateDigest } from "../../plans/plan.ts";
@@ -21,6 +21,8 @@ import { World } from "../../release/certification/world.ts";
 import { ReleaseBook, versionRef } from "../../release/connector.ts";
 import type { Part } from "../../release/connector.ts";
 import { MemoryStore } from "../../release/journal.ts";
+import { treeDigest } from "../../release/manifest.ts";
+import type { File } from "../../release/manifest.ts";
 import { SimulatedProvider } from "../../simulator/provider.ts";
 import type { Scenario } from "../../simulator/provider.ts";
 import { SimulatedTransport, sessionClock } from "../../simulator/transport.ts";
@@ -275,5 +277,108 @@ test("a plan is published only when this path can carry it out in full", () => {
   const rebound: Inventory = { ...s.inventory, versions: (ref) => s.inventory.versions(ref).map((item) => ({ ...item, bindings: [] })) };
   refuses("binding_change_unsupported", () => s.book.publish(plan, s.check(plan), rebound, s.world.built, s.world.release, s.site));
   const kv = s.world.plan([{ ref: "ref-kv", kind: "kv_namespace", action: "update", desired: { name: "cache-b" } }]);
+  const rollback = { ...plan.changes[0]!, action: "rollback" as const };
+  const { planDigest: _, ...rest } = { ...plan, changes: [rollback] };
+  const back = { ...rest, planDigest: digest(rest) } as ChangePlan;
+  refuses("connector_plan_unsupported", () => s.book.publish(back, { ...s.check(plan), planDigest: back.planDigest }, ...args));
   refuses("connector_plan_unsupported", () => s.book.publish(kv, { ...s.check(plan), planDigest: kv.planDigest, valid: true }, ...args));
+});
+
+test("a build that the version endpoint cannot take in full is refused", () => {
+  const s = stack();
+  const text = new TextDecoder().decode(s.world.built[0]!.config);
+  const publish = (config: string, bundle: readonly File[] = s.world.built[0]!.bundle, planned?: Json) => {
+    const files = { ...s.world.built[0]!, config: new TextEncoder().encode(config), bundle };
+    const plan = s.compile([100], (changes) => {
+      Object.assign(changes[0].desired, { configDigest: sha256(files.config), bundleDigest: treeDigest(bundle) }, planned === undefined ? {} : { bindings: planned });
+    });
+    const valid = { ...s.check(plan), valid: true };
+    return s.book.publish(plan, valid, s.inventory, [files, s.world.built[1]!], s.world.release, s.site);
+  };
+  assert.equal(publish(text).length, 2);
+  const edited = (more: object): string => JSON.stringify({ ...JSON.parse(text), ...more });
+  for (const more of [{ placement: { mode: "smart" } }, { limits: { cpu_ms: 50 } }, { assets: { directory: "x" } }]) refuses("upload_setting_unsupported", () => publish(edited(more)));
+  refuses("main_module_missing", () => publish(edited({ main: "src/other.ts" })));
+  refuses("compatibility_date_missing", () => publish(edited({ compatibility_date: undefined })));
+  refuses("artifact_differs", () => publish(edited({ name: "worker-z" })));
+  refuses("artifact_differs", () => publish(edited({ d1_databases: [] })));
+  refuses("module_type_unknown", () => publish(text, [...s.world.built[0]!.bundle, { path: "tool.exe", bytes: new Uint8Array([1]) }]));
+  const plan = s.compile();
+  const wrongConfig = [{ ...s.world.built[0]!, config: new TextEncoder().encode(edited({ vars: {} })) }, s.world.built[1]!];
+  refuses("artifact_differs", () => s.book.publish(plan, s.check(plan), s.inventory, wrongConfig, s.world.release, s.site));
+  const unseen: Inventory = { ...s.inventory, versions: () => [] };
+  refuses("binding_change_unsupported", () => s.book.publish(plan, s.check(plan), unseen, s.world.built, s.world.release, s.site));
+});
+
+test("a plan is given only to its own project, and a finished one also after its approval is gone", async () => {
+  const s = stack();
+  const [a, b] = s.published() as [Part, Part];
+  const own = { project: "demo-gefi" } as HostContext;
+  assert.equal(await s.book.plans.get(own, digest("unknown")), null);
+  const first = s.approve(a);
+  s.approve(b);
+  assert.notEqual(await s.book.plans.get(own, a.planDigest), null);
+  assert.equal(await s.book.plans.get({ project: "other" } as HostContext, a.planDigest), null);
+  await s.deploy(a, first);
+  s.withdraw(b);
+  assert.notEqual(await s.book.plans.get(own, a.planDigest), null);
+  await assert.rejects(s.book.plans.get(own, b.planDigest), { reason: "approval_required" });
+  assert.equal(s.book.confirm(digest("unknown"), {}), "not_deployed");
+});
+
+/** The handler alone, with provider answers that the simulator never gives. */
+test("answers that leave a question open stop the handler before it sends anything more", async () => {
+  const target = { ref: "", kind: "worker", nativeId: "worker-a", accountId: ACCOUNT.a };
+  const day = (n: number): string => `2025-12-0${n}T00:00:00Z`;
+  const old = { id: "d1", created_on: day(1), versions: [{ version_id: "v1", percentage: 100 }] };
+  const made = { id: "d2", created_on: day(2), versions: [{ version_id: "new", percentage: 100 }] };
+  const full = { complete: true, gaps: [] as string[], nextCursor: null };
+  const attempt = async (over: {
+    deployments?: unknown[]; after?: unknown[]; versions?: unknown[]; coverage?: object; uploaded?: Json; target?: object | null; input?: object;
+  }): Promise<{ reason: string; sent: string[] }> => {
+    const s = stack();
+    const [a] = s.published() as [Part, Part];
+    const sent: string[] = [];
+    const scope = {
+      resolve: () => (over.target === null ? undefined : { ...target, ...over.target }),
+      gateway: {
+        list: async (operation: string, _: unknown, __: unknown, project: (item: unknown) => { value: unknown }) => {
+          const items = operation === "workers.versions.list" ? over.versions ?? [{ id: "v1", number: 1 }]
+            : sent.length === 2 ? over.after ?? [made, old] : over.deployments ?? [old];
+          return { items: items.map((item) => project(item).value), coverage: { ...full, ...over.coverage } };
+        },
+        mutate: async (operation: string) => {
+          sent.push(operation);
+          return { value: over.uploaded === undefined ? { id: "new" } : over.uploaded, revision: null, gaps: [] };
+        },
+      },
+    } as unknown as HandlerScope;
+    const reason = await s.book.handlers.cf_deploy!({ planDigest: a.planDigest, bundleDigest: a.bundleDigest, ...over.input } as never, scope).then(() => "done", (error: ConnectorError) => error.reason);
+    assert.equal(s.healthy(a), reason === "done" ? "match" : "not_deployed");
+    return { reason, sent };
+  };
+  const both = ["workers.versions.create", "workers.deployments.create"];
+  assert.deepEqual(await attempt({}), { reason: "done", sent: both });
+  // A long history is fine while the newest entry visibly comes first.
+  assert.deepEqual(await attempt({ deployments: [old, { ...old, id: "d0", created_on: "2025-11-01T00:00:00Z" }], versions: [{ id: "v1", number: 2 }, { id: "v0", number: 1 }], coverage: { complete: false } }), { reason: "done", sent: both });
+  const before: readonly [Parameters<typeof attempt>[0], string][] = [
+    [{ input: { planDigest: digest("unknown") } }, "plan_changed"],
+    [{ input: { bundleDigest: digest("other") } }, "plan_changed"],
+    [{ target: null }, "resource_not_assigned"],
+    [{ target: { kind: "queue" } }, "resource_not_assigned"],
+    [{ target: { nativeId: "worker-b" } }, "resource_not_assigned"],
+    [{ deployments: [] }, "provider_schema_changed"],
+    [{ deployments: [{ ...old, created_on: "soon" }] }, "provider_schema_changed"],
+    [{ deployments: [{ ...old, versions: null }] }, "provider_schema_changed"],
+    [{ deployments: [{ ...old, versions: [{ version_id: "v1", percentage: "100" }] }] }, "provider_schema_changed"],
+    [{ deployments: [{ ...old, versions: [{ version_id: "", percentage: 100 }] }] }, "provider_schema_changed"],
+    [{ versions: [{ id: "v1", number: "1" }] }, "provider_schema_changed"],
+    [{ deployments: [old, { ...old, id: "d0" }] }, "coverage_incomplete"],
+    [{ coverage: { gaps: ["later_pages_missing"] } }, "coverage_incomplete"],
+    [{ versions: [{ id: "v0", number: 1 }, { id: "v1", number: 2 }], coverage: { complete: false } }, "coverage_incomplete"],
+    [{ deployments: [{ ...old, versions: [{ version_id: "v1", percentage: 90 }, { version_id: "v0", percentage: 10 }] }] }, "source_changed"],
+  ];
+  for (const [over, reason] of before) assert.deepEqual(await attempt(over), { reason, sent: [] }, JSON.stringify(over));
+  for (const uploaded of [null, {}, { id: 7 }]) assert.deepEqual(await attempt({ uploaded }), { reason: "provider_schema_changed", sent: both.slice(0, 1) });
+  assert.deepEqual(await attempt({ after: [old] }), { reason: "source_changed", sent: both });
 });
