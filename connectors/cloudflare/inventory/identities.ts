@@ -17,7 +17,7 @@ import { InventoryError } from "./errors.ts";
 import type { ResourceGraph } from "./graph.ts";
 import { dependentsOf } from "./impact.ts";
 import { refFor } from "./identity.ts";
-import { isAllowed, zoneEnv, type AccountGrant, type Scope } from "./scope.ts";
+import { allowedIds, isAllowed, scopeDigest, zoneEnv, type AccountGrant, type Scope } from "./scope.ts";
 import type { AttrValue, Ref, ResourceKind, ResourceNode } from "./types.ts";
 
 /** What the host says about one handle. The same members as `ResourceBinding` in `contracts/v1`. */
@@ -64,7 +64,7 @@ export function isToolKind(kind: string): kind is ToolKind {
 /** Equal to `resourceKey` in `identity/profile.ts` for every kind that policy knows. */
 export function resourceKey(binding: Pick<HandleBinding, "kind" | "accountId" | "zoneId" | "nativeId">): string {
   const { accountId: account, nativeId: id } = binding;
-  const kind = POLICY_KIND[binding.kind] ?? binding.kind;
+  const kind = Object.hasOwn(POLICY_KIND, binding.kind) ? (POLICY_KIND[binding.kind] as string) : binding.kind;
   if (kind === "account" || kind === "zone") return digestOf({ contract: "gefi.cloudflare.scope.v1", account, kind, id });
   return digestOf({ contract: "gefi.cloudflare.resource.v1", account, zone: ZONED.has(binding.kind) ? binding.zoneId : null, kind, id });
 }
@@ -86,12 +86,15 @@ export class Locator {
   readonly #graph: ResourceGraph;
   readonly #scope: Scope;
   readonly #accounts: ReadonlyMap<string, AccountGrant>;
+  /** False for files, and for a snapshot of other grants: what was not asked for then is not absent now. */
+  readonly provesAbsence: boolean;
   #byLabel: ReadonlyMap<string, readonly ResourceNode[]> | null = null;
 
   constructor(graph: ResourceGraph, scope: Scope) {
     if (graph.snapshot.project !== scope.project) throw new InventoryError("conflict", "snapshot and scope belong to different projects");
     this.#graph = graph;
     this.#scope = scope;
+    this.provesAbsence = graph.snapshot.plane === "observed" && graph.snapshot.scopeDigest === scopeDigest(scope);
     this.#accounts = new Map(scope.accounts.map((account) => [account.id, account]));
   }
 
@@ -103,20 +106,27 @@ export class Locator {
     if (account === undefined) return none("not_in_scope");
     const zones = account.zones.filter((zone) => binding.zoneId === null || zone.id === binding.zoneId);
     if (binding.zoneId !== null && zones.length === 0) return none("not_in_scope");
+    const operation = OPERATION_OF[binding.kind];
     const places = [{ env: account.env, zone: null as string | null }, ...zones.map((zone) => ({ env: zoneEnv(account, zone), zone: zone.alias }))];
     const found = places.flatMap(({ env, zone }) => {
       const node = this.#graph.node(refFor({ project: this.#scope.project, env, account: account.alias, zone, kind, identity: "provider", id: `${prefix}${binding.nativeId}` }));
-      return node === undefined ? [] : [node];
+      return node === undefined || (operation !== undefined && node.provenance.operation !== operation) ? [] : [node];
     });
-    if (found.length === 0 && BY_LABEL.has(binding.kind)) found.push(...this.#labelled(kind, account.alias, binding.otherIds?.["name"] ?? binding.nativeId));
+    if (found.length === 0 && BY_LABEL.has(binding.kind)) {
+      const labelled = (name: string): readonly ResourceNode[] => this.#labelled(kind, account.alias, name).filter((node) => operation === undefined || node.provenance.operation === operation);
+      found.push(...labelled(binding.nativeId));
+      // The id is not there, but something else now carries the name. It may be a successor, so it is not matched.
+      const name = binding.otherIds?.["name"];
+      if (found.length === 0 && name !== undefined && labelled(name).length > 0) return none("unknown");
+    }
     if (found.length > 1) return none("ambiguous_name");
     const [node] = found;
     if (node !== undefined) return node.env === binding.env ? { status: "matched", node } : none("wrong_environment");
-    const operation = OPERATION_OF[binding.kind];
-    const zone = ZONED.has(binding.kind) ? (zones[0]?.alias ?? null) : null;
+    // Without a zone in the handle, every granted zone would have to be read.
+    const zone = ZONED.has(binding.kind) && binding.zoneId !== null ? (zones[0]?.alias ?? null) : null;
     const missing = shortfalls(this.#graph.snapshot, kind, account.alias, { zone, ...(operation === undefined ? {} : { operation }) });
     // In a shared account only the listed ids were read, so nothing is known about any other.
-    return none(missing.length === 0 && isAllowed(account, kind, binding.nativeId) ? "absent" : "unknown");
+    return none(this.provesAbsence && missing.length === 0 && isAllowed(account, kind, binding.nativeId) ? "absent" : "unknown");
   }
 
   #labelled(kind: ResourceKind, account: string, label: string): readonly ResourceNode[] {
@@ -183,6 +193,10 @@ export function identityReport(graph: ResourceGraph, scope: Scope, bindings: rea
     if (distinct(group, (row) => row.env) > 1) add("environment_overlap", group);
     for (const same of Map.groupBy(group, (row) => `${row.profile}\u0000${row.env}`).values()) if (distinct(same, (row) => row.handle) > 1) add("resource_twice", same);
   }
+  // Two ids that lead to one resource, such as its id and its name.
+  for (const group of Map.groupBy(rows.filter((row) => row.inventoryRef !== null), (row) => `${row.inventoryRef}\u0000${row.profile}`).values()) {
+    if (distinct(group, (row) => row.handle) > 1 && distinct(group, (row) => row.key) > 1) add("resource_twice", group);
+  }
   const labels = Map.groupBy(bindings, (item) => `${item.kind}\u0000${item.accountId}\u0000${item.profile}\u0000${item.env}\u0000${item.label}`);
   for (const group of labels.values()) if (new Set(group.map(resourceKey)).size > 1) add("label_shared", group.map((item) => ({ handle: item.ref })));
   for (const row of rows) if (row.status !== "matched") add(row.status, [row]);
@@ -231,10 +245,13 @@ export interface PlanSource {
 export function planInventory(source: PlanSource): { observe(ref: string): PlanResource | null; named(kind: string, name: string): PlanResource | null; versions(ref: string): never; unread(ref: string): readonly string[] } {
   const { graph, scope, environment } = source;
   const mine = source.bindings.filter((item) => item.env === environment);
-  const report = identityReport(graph, scope, mine);
+  // Over all environments, or a resource that is also assigned to another one would look safe.
+  const report = identityReport(graph, scope, source.bindings);
+  const { provesAbsence } = new Locator(graph, scope);
   const byHandle = new Map(mine.map((item) => [item.ref, item]));
-  const rows = new Map(report.rows.map((row) => [row.handle, row]));
-  const handles = new Map(report.rows.flatMap((row) => (row.inventoryRef === null ? [] : [[row.inventoryRef, row.handle] as const])));
+  const own = report.rows.filter((row) => row.env === environment);
+  const rows = new Map(own.map((row) => [row.handle, row]));
+  const handles = new Map(own.flatMap((row) => (row.inventoryRef === null ? [] : [[row.inventoryRef, row.handle] as const])));
   const unsafe = new Set(report.problems.filter(isConflict).flatMap((problem) => problem.handles));
   const unavailable = (message: string): never => { throw new InventoryError("unavailable", message); };
 
@@ -273,13 +290,15 @@ export function planInventory(source: PlanSource): { observe(ref: string): PlanR
     named: (kind, name) => {
       const matches = mine.filter((item) => item.kind === kind && (item.nativeId === name || item.otherIds?.["name"] === name || rows.get(item.ref)?.status === "matched" && item.label === name));
       if (matches.length > 1) throw new InventoryError("conflict", "several resources carry this name");
-      if (matches[0] !== undefined) return observe(matches[0].ref);
+      const seen = matches[0] === undefined ? null : observe(matches[0].ref);
+      if (seen !== null) return seen;
+      // The handle's own resource is gone, but another one may have taken the name since.
       const [inventoryKind] = isToolKind(kind) ? KIND_MAP[kind] : [];
       if (inventoryKind === undefined) return unavailable("the inventory has no such kind");
       // The provider's names are unique whoever owns them, so a name held by an unassigned resource is taken, not free.
       if ([...graph.nodes()].some((node) => node.kind === inventoryKind && node.label === name)) return unavailable("the name belongs to a resource that is not assigned to this caller");
-      const open = scope.accounts.some((account) => account.isolation !== "dedicated" || shortfalls(graph.snapshot, inventoryKind, account.alias).length > 0);
-      return open ? unavailable("the scan cannot show that the name is free") : null;
+      const open = scope.accounts.some((account) => allowedIds(account, inventoryKind) !== null || shortfalls(graph.snapshot, inventoryKind, account.alias).length > 0);
+      return open || !provesAbsence ? unavailable("the scan cannot show that the name is free") : null;
     },
     versions: () => unavailable("version digests are not part of the inventory"),
   };

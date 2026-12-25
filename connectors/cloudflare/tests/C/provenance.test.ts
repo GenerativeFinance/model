@@ -94,7 +94,7 @@ test("a cutoff selects what was published and retrieved by then", () => {
   assert.deepEqual(codes(log.judge(ask({ cutoff: "2025-12-31T00:00:00Z" }))), ["no_revision_by_cutoff"]);
   const undated = register();
   undated.add(dataset("prices", { vintage: null }));
-  assert.equal(undated.revisionAt("synthetic-prices", NOW), null, "an unknown publication time is never inside a cutoff");
+  assert.equal(undated.revisionAt("synthetic-prices", NOW, null), null, "an unknown publication time is never inside a cutoff");
 });
 
 /** `report` was made from `prices` and from `secret`, which another project owns. */
@@ -107,13 +107,25 @@ function derived(): ProvenanceRegister {
   return log;
 }
 
+test("a revision outside the boundary cannot be found by trying cutoffs", () => {
+  const log = prepared();
+  log.add(dataset("prices", { revision: "r2", projects: ["demo-other"], retrievedAt: "2026-04-01T00:00:00Z", recordedAt: "2026-04-01T00:00:00Z" }));
+  const answers = ["2026-03-31T23:59:59Z", "2026-04-01T00:00:00Z", undefined].map((cutoff) => log.judge(ask(cutoff === undefined ? {} : { cutoff })).revision?.revision);
+  assert.deepEqual(answers, ["r1", "r1", "r1"]);
+  assert.deepEqual(log.placesOf("synthetic-prices", "demo-gefi"), [BUCKET]);
+  assert.throws(() => (log.revisionAt("synthetic-prices", NOW, null)!.projects as string[]).push("demo-gefi"), TypeError);
+});
+
 test("a result falls with any of its inputs", () => {
   const request = ask({ datasetId: "synthetic-report" });
   const log = derived();
   const before = log.judge(request);
   assert.equal(before.outcome, "needs_admission");
+  assert.deepEqual([before.withheldInputs, before.validUntil], [true, NOW], "no date that belongs to a right the project may not know of");
+  assert.deepEqual(log.dependents({ datasetId: "synthetic-secret", revision: "r1" }, "demo-gefi"), []);
+  assert.equal(log.dependents({ datasetId: "synthetic-secret", revision: "r1" }, null).length, 1, "the host sees all");
   assert.deepEqual(before.lineage, [{ datasetId: "synthetic-prices", revision: "r1" }], "the other project's input is not named");
-  assert.deepEqual(log.dependents({ datasetId: "synthetic-prices", revision: "r1" }), [{ datasetId: "synthetic-report", revision: "r1" }]);
+  assert.deepEqual(log.dependents({ datasetId: "synthetic-prices", revision: "r1" }, "demo-gefi"), [{ datasetId: "synthetic-report", revision: "r1" }]);
   log.decide(right("prices", "rag", { decision: "denied", decidedAt: "2026-02-01T00:00:00Z" }));
   const after = log.judge(request);
   assert.deepEqual(after.refusals, [{ code: "right_denied", right: "rag", subject: { datasetId: "synthetic-prices", revision: "r1" } }]);

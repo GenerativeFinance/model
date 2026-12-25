@@ -101,8 +101,10 @@ export function mapSpecialists(commit: string, input: readonly SpecialistProfile
     if (profile.versions.some((item) => versions.get(item.id) !== 1)) report("duplicate_version");
     if (profile.versions.length === 0) relate(profile.id, "has_version", null, profile.source, null, "no_declared_version");
     for (const version of profile.versions) {
-      relate(profile.id, "has_version", version.id, version.source, version.expectedDigest !== null && version.expectedDigest !== version.source.digest ? "declaration_digest_differs" : null);
-      const { engine, datasets } = version;
+      relate(profile.id, "has_version", version.id, version.source, version.expectedDigest !== null && version.expectedDigest !== version.source.digest ? "declaration_digest_differs" : null, null, version.expectedDigest === null ? "declaration_digest_not_pinned" : null);
+      const { engine } = version;
+      // An empty list says neither which data is needed nor that none is.
+      const datasets = version.datasets?.length === 0 ? null : version.datasets;
       if (engine === null) relate(version.id, "calculated_by", null, version.source, null, "engine_not_recorded");
       else relate(version.id, "calculated_by", engine.id, version.source, engine.digest !== null && engine.expectedDigest !== null && engine.digest !== engine.expectedDigest ? "engine_digest_differs" : null, engine.digest === null ? "engine_file_missing" : null, engine.expectedDigest === null ? "engine_digest_not_pinned" : null);
       if (datasets === null) relate(version.id, "needs_dataset", null, version.source, null, version.unnamedData === undefined ? "data_need_not_recorded" : "dataset_not_named");
@@ -142,19 +144,34 @@ export function readiness(map: SpecialistMap, register: ProvenanceRegister, prof
   if (profile.evaluation !== "passed") blockers.add(`evaluation_${profile.evaluation}`);
   const subjects = new Set([profileId, versionId]);
   // An unnamed owner or input is a reason to stop, not a detail: someone has to answer for the use.
-  for (const relation of map.relations) if (subjects.has(relation.from) && relation.state !== "recorded") blockers.add(relation.reason as string);
+  for (const { from, state, reason } of map.relations) if (subjects.has(from) && reason !== null && (state !== "recorded" || reason.endsWith("_not_pinned"))) blockers.add(reason);
+  // One passed protocol does not cancel another that counts as evidence and did not pass.
+  for (const item of profile.evidence) if (item.admitted && item.outcome !== "passed") blockers.add(`admitted_evidence_${item.outcome}`);
   const judgements = Array.isArray(version.datasets) ? version.datasets.map((datasetId) => register.judge({ ...request, datasetId, specialist: profileId })) : [];
   if (judgements.some((item) => item.outcome === "refused")) blockers.add("dataset_refused");
   return { outcome: blockers.size === 0 ? "needs_review" : "blocked", blockers: [...blockers].sort(compareText), judgements };
 }
 
+export type RecordType = "profile" | "version" | "engine" | "dataset" | "resource" | "evidence";
+/** Types of both ends. An engine and a profile may carry the same id. */
+const ENDS: Partial<Record<RelationKind, readonly [from: RecordType, to: RecordType]>> = {
+  has_version: ["profile", "version"], derived_from: ["profile", "profile"], calculated_by: ["version", "engine"], needs_dataset: ["version", "dataset"], stored_in: ["dataset", "resource"],
+  supported_by: ["profile", "evidence"], tested_by: ["profile", "evidence"],
+};
+
 /** Profiles that rest on a record, such as an engine, a dataset or a bucket. */
-export function restingOn(map: SpecialistMap, target: string): readonly string[] {
-  const found = new Set([target]);
+export function restingOn(map: SpecialistMap, type: RecordType, target: string): readonly string[] {
+  const keyOf = (kind: RecordType, id: string): string => `${kind}|${id}`;
+  const found = new Set([keyOf(type, target)]);
   // A Set visits items that are added during the walk. A parent takes its extensions with it.
-  for (const current of found) for (const relation of map.relations) if (relation.to === current && relation.kind !== "evaluated_as" && relation.kind !== "owned_by") found.add(relation.from);
-  const ids = new Set(map.profiles.map((item) => item.id));
-  return [...found].filter((id) => id !== target && ids.has(id)).sort(compareText);
+  for (const current of found) {
+    for (const { kind, from, to } of map.relations) {
+      const ends = ENDS[kind];
+      if (ends !== undefined && to !== null && keyOf(ends[1], to) === current) found.add(keyOf(ends[0], from));
+    }
+  }
+  found.delete(keyOf(type, target));
+  return [...found].filter((key) => key.startsWith("profile|")).map((key) => key.slice("profile|".length)).sort(compareText);
 }
 
 function cyclic(start: SpecialistProfile, byId: ReadonlyMap<string, SpecialistProfile>): boolean {

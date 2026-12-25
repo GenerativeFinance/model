@@ -40,6 +40,9 @@ test("an estate cannot rest on observations or on another commit", async () => {
   const { snapshot } = await scan({});
   assert.throws(() => buildEstate(files(TEXT), [], [], snapshot), { code: "conflict" });
   assert.throws(() => build(TEXT, [rule("api"), rule("api")]), { code: "conflict" });
+  assert.throws(() => build(TEXT, [rule("api", { quotes: [{ path: "none.yml", text: "x" }] }), rule("api")]), { code: "conflict" });
+  assert.throws(() => build(TEXT, [rule("api", { quotes: [{ path: "run.yml", text: "\n" }] })]), { code: "invalid" });
+  assert.equal(buildEstate(files(TEXT), [rule("api", { quotes: [{ path: "run.yml", text: "calls: store", after: "calls: store" }] })], [], empty).unsupported.length, 1, "a quote is not its own anchor");
   assert.throws(() => buildEstate(files(TEXT), [rule("api", { quotes: [] })], [], empty), { code: "invalid" });
 });
 

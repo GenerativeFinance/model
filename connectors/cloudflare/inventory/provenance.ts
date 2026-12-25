@@ -8,6 +8,7 @@
 import { compareText, digestOf } from "./canonical.ts";
 import { InventoryError } from "./errors.ts";
 import type { History } from "./history.ts";
+import { freeze } from "./snapshot.ts";
 import type { Clock } from "./ports.ts";
 import type { Ref } from "./types.ts";
 
@@ -101,10 +102,15 @@ export interface Judgement {
   readonly revision: (RevisionId & Pick<DatasetRevision, "contentDigest" | "vintage" | "retrievedAt">) | null;
   /** Every input the project may know of, nearest first. */
   readonly lineage: readonly RevisionId[];
+  /** There are inputs that the project may not know of. */
+  readonly withheldInputs: boolean;
   /** Digest over the rights and approvals this rests on. It changes with any of them. */
   readonly permissionDigest: string;
   readonly judgedAt: string;
-  /** The earliest expiry among what this rests on. Null for a refusal. */
+  /**
+   * The earliest expiry among what this rests on. Null for a refusal. With withheld inputs it is the time of the
+   * judgement: ask again before each use, because a later date would tell when a hidden right ends.
+   */
   readonly validUntil: string | null;
 }
 
@@ -151,7 +157,7 @@ export class ProvenanceRegister {
 
   /** Adds a revision. The same bytes again change nothing. A digest that was missing can be filled in once. */
   add(input: DatasetRevision): void {
-    const entry = structuredClone(input);
+    const entry = freeze(structuredClone(input));
     this.#identifiers(entry.datasetId, entry.revision, entry.recordedBy, ...entry.projects, ...entry.storedIn);
     this.#past(entry.retrievedAt, entry.recordedAt);
     if (entry.contentDigest !== null) digest(entry.contentDigest);
@@ -213,20 +219,25 @@ export class ProvenanceRegister {
     this.#revoked.add(subject.revision === undefined ? subject.datasetId : keyOf({ datasetId: subject.datasetId, revision: subject.revision }));
   }
 
-  /** The revision in use at a cutoff: published and retrieved by then. A later one is never offered in its place. */
-  revisionAt(datasetId: string, cutoff: string): DatasetRevision | null {
+  /**
+   * The revision in use at a cutoff: published and retrieved by then. A later one is never offered in its place. With a
+   * project, revisions outside its boundary are passed over, so their dates cannot be found by trying cutoffs.
+   */
+  revisionAt(datasetId: string, cutoff: string, project: string | null): DatasetRevision | null {
     const limit = time(cutoff);
     // `add` refuses a vintage after its retrieval, so what was retrieved by the cutoff was also published by then.
-    return (this.#revisions.get(datasetId) ?? []).findLast((item) => item.vintage !== null && time(item.retrievedAt) <= limit) ?? null;
+    return (this.#revisions.get(datasetId) ?? []).findLast((item) => (project === null || item.projects.includes(project)) && item.vintage !== null && time(item.retrievedAt) <= limit) ?? null;
   }
 
-  /** Datasets that rest on a revision, directly or not. These fall with it. */
-  dependents(subject: RevisionId): readonly RevisionId[] {
+  /** Datasets that rest on a revision, directly or not. These fall with it. Null instead of a project asks for the host. */
+  dependents(subject: RevisionId, project: string | null): readonly RevisionId[] {
+    const visible = (key: string): boolean => project === null || this.#byKey.get(key)?.projects.includes(project) === true;
+    if (!visible(keyOf(subject))) return [];
     const found = new Map([[keyOf(subject), idOf(subject)]]);
     // Inputs are always on record before results, so one pass in that order finds all.
     for (const entry of this.#byKey.values()) if (inputsOf(entry).some((item) => found.has(keyOf(item)))) found.set(keyOf(entry), idOf(entry));
     found.delete(keyOf(subject));
-    return [...found.values()].sort((a, b) => compareText(keyOf(a), keyOf(b)));
+    return [...found].filter(([key]) => visible(key)).map(([, id]) => id).sort((a, b) => compareText(keyOf(a), keyOf(b)));
   }
 
   /** Datasets of a project that a resource is on record as holding. */
@@ -234,10 +245,9 @@ export class ProvenanceRegister {
     return [...this.#byKey.values()].filter((entry) => entry.storedIn.includes(ref) && entry.projects.includes(project)).map(idOf);
   }
 
-  /** Where the newest revision is on record as stored. Empty for a dataset the project may not know of. */
+  /** Where the newest revision that the project may know of is on record as stored. */
   placesOf(datasetId: string, project: string): readonly Ref[] {
-    const last = this.#revisions.get(datasetId)?.at(-1);
-    return last?.projects.includes(project) === true ? last.storedIn : [];
+    return this.#revisions.get(datasetId)?.findLast((item) => item.projects.includes(project))?.storedIn ?? [];
   }
 
   judge(request: UseRequest): Judgement {
@@ -248,15 +258,16 @@ export class ProvenanceRegister {
     const evidence: unknown[] = [];
     const expiries: string[] = [];
     const lineage = new Map<string, RevisionId>();
+    let withheldInputs = false;
     const refuse = (code: RefusalCode, subject: RevisionId | null, right: Right | null = null): void => {
       refusals.set(`${code}|${right}|${subject === null ? "" : keyOf(subject)}`, { code, right, subject });
     };
     const finish = (entry: DatasetRevision | null): Judgement => {
       const refused = refusals.size > 0;
       return {
-        outcome: refused ? "refused" : "needs_admission", refusals: [...refusals.values()], request, lineage: [...lineage.values()], judgedAt: seconds(now),
+        outcome: refused ? "refused" : "needs_admission", refusals: [...refusals.values()], request, lineage: [...lineage.values()], withheldInputs, judgedAt: seconds(now),
         revision: entry === null ? null : { ...idOf(entry), contentDigest: entry.contentDigest, vintage: entry.vintage, retrievedAt: entry.retrievedAt },
-        permissionDigest: digestOf(evidence), validUntil: refused ? null : (expiries.sort(compareText)[0] ?? null),
+        permissionDigest: digestOf(evidence), validUntil: refused ? null : withheldInputs ? seconds(now) : (expiries.sort(compareText)[0] ?? null),
       };
     };
     // A project outside the boundary gets the answer for a dataset that does not exist.
@@ -265,13 +276,14 @@ export class ProvenanceRegister {
       refuse("dataset_unknown", null);
       return finish(null);
     }
-    const chosen = request.cutoff === undefined ? all.at(-1) as DatasetRevision : this.revisionAt(request.datasetId, request.cutoff);
-    if (chosen === null || !chosen.projects.includes(request.project)) {
-      refuse(request.cutoff === undefined ? "dataset_unknown" : "no_revision_by_cutoff", null);
+    const chosen = request.cutoff === undefined ? last : this.revisionAt(request.datasetId, request.cutoff, request.project);
+    if (chosen === null) {
+      refuse("no_revision_by_cutoff", null);
       return finish(null);
     }
     if (request.revision !== undefined && request.revision !== chosen.revision) refuse("revision_differs", idOf(chosen));
 
+    const visited = new Map([[keyOf(chosen), 0]]);
     const check = (entry: DatasetRevision, depth: number): void => {
       const visible = entry.projects.includes(request.project);
       const subject = visible ? idOf(entry) : null;
@@ -303,14 +315,14 @@ export class ProvenanceRegister {
       for (const input of inputsOf(entry)) {
         const key = keyOf(input);
         if (visited.has(key)) continue;
-        visited.add(key);
+        visited.set(key, depth + 1);
         const source = this.#byKey.get(key) as DatasetRevision;
         if (source.projects.includes(request.project)) lineage.set(key, idOf(input));
-        check(source, depth + 1);
+        else withheldInputs = true;
       }
     };
-    const visited = new Set([keyOf(chosen)]);
-    check(chosen, 0);
+    // A Map visits entries that are added while it is walked, so the nearest inputs come first.
+    for (const [key, depth] of visited) check(this.#byKey.get(key) as DatasetRevision, depth);
     this.#place(chosen, refuse);
     return finish(chosen);
   }

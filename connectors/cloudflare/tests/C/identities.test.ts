@@ -189,6 +189,30 @@ test("a plan sees null only for what is proven absent", async () => {
   assert.throws(() => blind.named("worker", "worker-free"), { code: "unavailable" });
 });
 
+test("a name or resource is not free because the scan was not allowed to see it", async () => {
+  const plan = (graph: ResourceGraph, scope: Scope, bindings: readonly HandleBinding[]) => planInventory({ graph, scope, bindings, environment: "dev", manager: () => "connector:gefi", revision: () => 1 });
+  const [account] = scopeA().accounts;
+  const filtered = scopeA({ accounts: [{ ...account!, allow: { worker: [] } }] });
+  const narrow = await graphOf({ scope: filtered });
+  assert.throws(() => plan(narrow, filtered, []).named("worker", "worker-a"), { code: "unavailable" }, "the allow-list hides it");
+  assert.throws(() => plan(narrow, scopeA(), [BASE[1]!]).observe("ref-a"), { code: "unavailable" }, "the grant grew after the scan");
+  const graph = await graphOf();
+  const stale = bind("db-old", "d1_database", "d1-old", { otherIds: { name: "db-a" } });
+  assert.throws(() => plan(graph, scopeA(), [stale]).named("d1_database", "db-a"), { code: "unavailable" }, "a successor holds the name");
+  assert.throws(() => plan(graph, scopeA(), [BASE[1]!, bind("ref-prod", "worker", "worker-a", { env: "prod" })]).observe("ref-a"), { code: "conflict" }, "also assigned to production");
+});
+
+test("a handle never joins a resource of another kind, or a successor with the same name", async () => {
+  const graph = await graphOf();
+  const locate = (binding: HandleBinding): string => new Locator(graph, scopeA()).locate(binding).status;
+  assert.equal(locate(bind("flow", "workflow", "wf-old", { otherIds: { name: "flow-a" } })), "unknown");
+  assert.notEqual(locate(bind("model", "ai_model", "index-a")), "matched", "a Vectorize index is no model");
+  assert.deepEqual(codes(graph, [bind("one", "workflow", "wf-1"), bind("two", "workflow", "flow-a")]), ["resource_twice: one two"]);
+  const zones = scopeA({ accounts: [{ ...scopeA().accounts[0]!, zones: [...scopeA().accounts[0]!.zones, { alias: "zone-b", id: "f".repeat(32) }] }] });
+  assert.equal(new Locator(new ResourceGraph((await scan({ scope: zones })).snapshot), zones).locate(bind("dns", "dns_record", "rec-z")).status, "unknown", "one of two zones could not be read");
+  assert.equal(resourceKey(bind("odd", "constructor", "x")).length, 64);
+});
+
 test("handles of one snapshot find nothing in another project's snapshot", async () => {
   const { snapshot }: { snapshot: Snapshot } = await scan();
   assert.throws(() => new Locator(new ResourceGraph(snapshot), { ...scopeA(), project: "demo-other" }), { code: "conflict" });
