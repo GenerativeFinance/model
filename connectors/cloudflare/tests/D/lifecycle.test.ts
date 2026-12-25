@@ -484,3 +484,23 @@ test("a stored plan that is not what was written is not used", async () => {
     assert.deepEqual(s.effects(), []);
   }
 });
+
+test("a job of another project or environment is as unknown as one that never was", async () => {
+  const s = stack();
+  const [part] = s.publish(s.setting("kv-a", { name: "cache-b" })) as [Part];
+  const ask = (project: string, env: string, action = "status") => s.book.handlers.cf_job!({ jobRef: part.jobRef, action, env } as never, { context: { project } } as never);
+  assert.equal(data(await ask("demo-gefi", "dev")).jobRef ?? part.jobRef, part.jobRef);
+  await assert.rejects(ask("demo-two", "dev", "stop"), { reason: "resource_not_assigned" });
+  await assert.rejects(ask("demo-gefi", "prod", "stop"), { reason: "resource_not_assigned" });
+  assert.equal(why(await s.apply(part, s.approve(part))), "ok"); // Nobody has stopped it.
+});
+
+test("a resource that is only listed is found by its identifier, on any page, and never replaced by its neighbour", async () => {
+  const family = FAMILIES["kv_namespace.update"]!;
+  const lists = (...pages: string[][]) => ({ gateway: { list: async (_: string, __: unknown, { cursor }: { cursor?: string }) => {
+    const at = Number(cursor ?? 0);
+    return { items: pages[at]!.map((id) => ({ id, title: `name-${id}` })), coverage: { complete: at === pages.length - 1, nextCursor: at === pages.length - 1 ? null : String(at + 1), gaps: [] } };
+  } } }) as never;
+  assert.deepEqual(await family.read(lists(["a", "b"], ["c", "d"]), { nativeId: "d" } as never), { id: "d", title: "name-d" });
+  await assert.rejects(family.read(lists(["a", "b"]), { nativeId: "d" } as never), { reason: "provider_not_found" });
+});
