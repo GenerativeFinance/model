@@ -3,11 +3,11 @@
  * tree. The simulator was written by session F from the same issues, so it checks our requests with a second reading.
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
-import { buildReleasePlan, canonicalKind, createConnector, digest, KINDS, OPERATIONS, releasePlanOf, resourceKeyOf, servingDigest, versionRefOf } from "../../index.ts";
-import type { Answer, Json, Kind, ResourceBinding, Result, TransportPort } from "../../index.ts";
-import { common, demoContext, demoPorts, DemoPolicy, ManualClock, MemoryJournal, MemoryPlans } from "../../testing.ts";
+import { bodyDigestOf, canonicalKind, createConnector, deploymentBody, digest, KINDS, OPERATIONS, plannedVersion, resourceKeyOf, servingDigest, stepPlanOf, versionRefOf } from "../../index.ts";
+import type { Answer, Kind, ResourceBinding, Result, TransportPort } from "../../index.ts";
+import { common, demoContext, demoPorts, DemoPolicy, ManualClock } from "../../testing.ts";
 
 const root = new URL("../../", import.meta.url);
 const load = async (path: string): Promise<Record<string, any>> => import(new URL(path, root).href);
@@ -69,7 +69,7 @@ async function simulated(scenario: string) {
   const ports = demoPorts(transport, { policy: new DemoPolicy() });
   const connector = createConnector({ clock: new ManualClock(20_000) });
   const context = demoContext({ resources });
-  return { provider, resources, transport, run: (tool: string, input: object): Promise<Result> => connector.invoke(context, { tool, input: { ...common({ deadlineMs: 30_000 }), ...input } }, ports) };
+  return { provider, resources, run: (tool: string, input: object): Promise<Result> => connector.invoke(context, { tool, input: { ...common({ deadlineMs: 30_000 }), ...input } }, ports) };
 }
 
 test("every kind can be listed from the simulator", { skip: simulator }, async (t) => {
@@ -117,7 +117,7 @@ test("the simulator's faults end in the right way", { skip: simulator }, async (
   }
 });
 
-test("session B's policy names and identifies resources as the shared contract does", { skip: without("identity/profile.ts") }, async () => {
+test("session B's policy names and identifies resources as the shared contract does", { skip: without("identity/profile.ts") }, async (t) => {
   const [{ resourceKey }, { KINDS: theirs }, { parsePlan }] = await Promise.all([load("identity/profile.ts"), load("policy/operations.ts"), load("policy/documents.ts")]);
   // The policy knows fewer kinds. Each one it knows has exactly one counterpart here.
   assert.deepEqual((theirs as string[]).filter((name) => !canonicalKind(name, KINDS)), []);
@@ -128,60 +128,32 @@ test("session B's policy names and identifies resources as the shared contract d
     resourceKeyOf({ ...target, kind: "dns_record", zoneId: "b".repeat(32) }),
     resourceKey({ account: { id: target.accountId }, zones: [{ alias: "z", id: "b".repeat(32) }] }, { kind: "dns_record", id: "db", zone: "z" }),
   );
-  const { steps: _steps, base_version: _base, ...fields } = release();
-  const first = { ...fields, contract: "gefi.cloudflare.plan.v1" };
+  const fields = {
+    project: "demo-gefi", environment: "dev", profile_digest: digest("p"), operation: "deploy", kind: "worker", ref: `ref_${"c".repeat(40)}`, resource_key: digest("r"),
+    base_state_digest: digest("s"), desired_state_digest: digest("t"), artifact_digest: digest("a"), max_cost_microusd: 0, created_at: "2026-01-01T00:00:00Z", expires_at: "2026-01-01T01:00:00Z",
+  };
+  const first = { contract: "gefi.cloudflare.plan.v1", ...fields };
   assert.deepEqual(parsePlan(first), first);
-  assert.equal(releasePlanOf(first), null, "both readers take the same document");
-  assert.throws(() => parsePlan(release()), "a policy that has not learned the steps refuses them");
+  assert.equal(stepPlanOf(first), null, "both readers take the same document");
+  const step = { operation: "workers.versions.create", state_digest: digest("s"), body_digest: digest("b"), traffic: null, max_cost_microusd: 0 };
+  const second = {
+    ...fields, contract: "gefi.cloudflare.plan.v2", version_ref: null, recovers: null, release: { digest: digest("x"), position: 0, resource_keys: [digest("r")], depends_on: [] },
+    steps: [step, { ...step, operation: "workers.deployments.create", traffic: [{ version: "$step:0", percent: 100 }] }],
+  };
+  assert.deepEqual(stepPlanOf(second), second);
+  // The policy in this tree may not know steps yet. If it does, it must read the same document.
+  if ("checkSteps" in (existsSync(new URL("policy/state.ts", root)) ? await load("policy/state.ts") : {})) assert.deepEqual(parsePlan(second), second);
+  else t.diagnostic("not_run: the policy in this tree has no plans with steps");
 });
 
-test("session D's release names versions and states as the shared contract does", { skip: without("release/connector.ts") }, async () => {
-  const theirs = await load("release/connector.ts");
-  const worker = { accountId: "a".repeat(32), nativeId: "worker-a" };
-  const version = versionRefOf(worker, "v");
-  assert.equal(theirs["versionRef"](worker, "v"), version);
-  assert.equal(theirs["servingDigest"]("worker-a", [{ version, percent: 100 }]), servingDigest("worker-a", [{ version, percent: 100 }]));
-});
-
-const upstream = simulator || (/bindings_inherit/.test(readFileSync(new URL("simulator/provider.ts", root), "utf8")) ? false : "unavailable: the simulator in this tree refuses bindings_inherit");
-test("the release steps change session F's simulator as approved", { skip: upstream }, async (t) => {
-  for (const [health, percents, expected] of [["healthy", [100], "released"], ["healthy", [25, 100], "released"], ["unhealthy", [25, 100], "rolled_back"]] as const) {
-    await t.test(`${health} at ${percents.join(" and ")} percent`, async () => {
-      const { provider, resources, transport } = await simulated("healthy");
-      const target = resources.find((r) => r.kind === "worker")!;
-      const live = () => provider.world.collections.get("deployments").filter((r: any) => r.account === target.accountId && r.parent === target.nativeId).at(-1).body.versions;
-      const [{ version_id: old }] = live();
-      const upload: Json = { metadata: { main_module: "index.js", compatibility_date: "2026-01-01", bindings: [] }, files: [{ name: "index.js", type: "application/javascript+module", base64: "YQ==" }] };
-      const plan = buildReleasePlan({
-        project: "demo-gefi", profileDigest: digest("profile"), target, baseVersion: versionRefOf(target, old), artifactDigest: digest("bundle"), upload, percents, check: "check-a",
-        compatibilityDigest: digest("proof"), maxCostMicrousd: 0, createdAt: "2026-01-01T00:00:00Z", expiresAt: "2026-01-01T01:00:00Z",
-      });
-      const plans = new MemoryPlans();
-      plans.plans.set(digest(plan), plan);
-      const journal = new MemoryJournal();
-      const ports = demoPorts(transport, {
-        plans, journal, policy: new DemoPolicy({ approve: "D" }), health: { verify: async () => health },
-        handlers: { cf_deploy: async (_, { release }) => {
-          for (let step = release!.next; step !== null; step = release!.next) await release!.run(step, step === "upload" ? upload : undefined);
-          return { data: { jobRef: "job-1", targetVersion: "version-1", verificationRef: null } };
-        } },
-      });
-      const connector = createConnector({ clock: new ManualClock(20_000), enabledOperations: ["workers.versions.create", "workers.deployments.create"] });
-      const result = await connector.invoke(demoContext({ resources, capabilities: ["R", "D"] }), {
-        tool: "cf_deploy", input: { ...common(), planDigest: digest(plan), bundleDigest: digest("bundle"), approvalRef: "approval-1", idempotencyKey: "key-0123456789abcdef" },
-      }, ports);
-      assert.equal(result.status, expected === "released" ? "ok" : "partial", JSON.stringify(result));
-      assert.equal(journal.records.at(-1)?.release?.outcome, expected);
-      assert.deepEqual(live().map((each: any) => [each.version_id === old, each.percentage]), [[expected === "rolled_back", 100]]);
-      assert.equal(provider.effects.length, expected === "released" ? 1 + percents.length : 3);
-    });
-  }
-});
-
-function release() {
-  const target = { ref: `ref_${"c".repeat(40)}`, kind: "worker" as const, accountId: "a".repeat(32), zoneId: null, nativeId: "worker-a" };
-  return buildReleasePlan({
-    project: "demo-gefi", profileDigest: digest("profile"), target, baseVersion: versionRefOf(target, "v"), artifactDigest: digest("bundle"), upload: { metadata: {} },
-    percents: [100], check: "check-a", compatibilityDigest: null, maxCostMicrousd: 0, createdAt: "2026-01-01T00:00:00Z", expiresAt: "2026-01-01T01:00:00Z",
+for (const [session, path] of [["B", "policy/state.ts"], ["D", "release/live.ts"]] as const) {
+  test(`session ${session} names versions, states and bodies as the shared contract does`, { skip: without(path) }, async () => {
+    const theirs = await load(path);
+    const worker = { accountId: "a".repeat(32), nativeId: "worker-a" };
+    const version = versionRefOf(worker, "v");
+    const serving = [{ version: plannedVersion(0), percent: 10 }, { version, percent: 90 }];
+    assert.equal(session === "B" ? theirs["versionRef"](worker.accountId, worker.nativeId, "v") : theirs["versionRef"](worker, "v"), version);
+    assert.equal(theirs["servingDigest"]("worker-a", serving), servingDigest("worker-a", serving));
+    assert.equal(theirs["bodyDigest"](theirs["deploymentBody"](serving)), bodyDigestOf(deploymentBody(serving)));
   });
 }

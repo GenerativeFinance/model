@@ -1862,8 +1862,7 @@
     },
     "project": {
      "type": "string",
-     "minLength": 1,
-     "maxLength": 96
+     "pattern": "^[a-z][a-z0-9-]{0,62}$"
     },
     "environment": {
      "type": "string",
@@ -1881,7 +1880,8 @@
     "operation": {
      "type": "string",
      "maxLength": 40,
-     "pattern": "^[a-z_]+$"
+     "pattern": "^[a-z_]+$",
+     "description": "The policy's verb, such as `deploy`."
     },
     "kind": {
      "type": "string",
@@ -1891,10 +1891,7 @@
     },
     "ref": {
      "type": "string",
-     "minLength": 3,
-     "maxLength": 96,
-     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
-     "description": "Opaque handle of a resource assigned to the caller's project."
+     "pattern": "^ref_[0-9a-f]{40}$"
     },
     "resource_key": {
      "type": "string",
@@ -1965,12 +1962,15 @@
     },
     "project": {
      "type": "string",
-     "minLength": 1,
-     "maxLength": 96
+     "pattern": "^[a-z][a-z0-9-]{0,62}$"
     },
     "environment": {
      "type": "string",
-     "const": "dev"
+     "enum": [
+      "dev",
+      "staging",
+      "prod"
+     ]
     },
     "profile_digest": {
      "type": "string",
@@ -1979,18 +1979,19 @@
     },
     "operation": {
      "type": "string",
-     "const": "deploy"
+     "maxLength": 40,
+     "pattern": "^[a-z_]+$",
+     "description": "The policy's verb, such as `deploy`."
     },
     "kind": {
      "type": "string",
-     "const": "worker"
+     "maxLength": 40,
+     "pattern": "^[a-z0-9_]+$",
+     "description": "Short name of the policy, such as `d1`."
     },
     "ref": {
      "type": "string",
-     "minLength": 3,
-     "maxLength": 96,
-     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
-     "description": "Opaque handle of a resource assigned to the caller's project."
+     "pattern": "^ref_[0-9a-f]{40}$"
     },
     "resource_key": {
      "type": "string",
@@ -2008,9 +2009,16 @@
      "description": "SHA-256, lower-case hex."
     },
     "artifact_digest": {
-     "type": "string",
-     "pattern": "^[0-9a-f]{64}$",
-     "description": "SHA-256, lower-case hex."
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$",
+       "description": "SHA-256, lower-case hex."
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "max_cost_microusd": {
      "type": "integer",
@@ -2025,228 +2033,149 @@
      "type": "string",
      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
     },
-    "base_version": {
-     "type": "string",
-     "minLength": 3,
-     "maxLength": 96,
-     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
-     "description": "The version that serves all traffic now, and to which a rollback returns."
+    "version_ref": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^ref_[0-9a-f]{40}$"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "For a rollback: the version that serves everything in the end."
+    },
+    "recovers": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$",
+       "description": "SHA-256, lower-case hex."
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "The stopped release that this one repairs."
+    },
+    "release": {
+     "type": "object",
+     "properties": {
+      "digest": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$",
+       "description": "SHA-256, lower-case hex."
+      },
+      "position": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 15
+      },
+      "resource_keys": {
+       "minItems": 1,
+       "maxItems": 16,
+       "type": "array",
+       "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "SHA-256, lower-case hex."
+       }
+      },
+      "depends_on": {
+       "maxItems": 15,
+       "type": "array",
+       "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 14
+       }
+      }
+     },
+     "required": [
+      "digest",
+      "position",
+      "resource_keys",
+      "depends_on"
+     ],
+     "additionalProperties": false
     },
     "steps": {
-     "minItems": 4,
-     "maxItems": 21,
+     "minItems": 1,
+     "maxItems": 16,
      "type": "array",
      "items": {
-      "oneOf": [
-       {
-        "type": "object",
-        "properties": {
-         "id": {
-          "type": "string",
-          "maxLength": 40,
-          "pattern": "^[a-z][a-z0-9_]*$"
-         },
-         "action": {
-          "type": "string",
-          "const": "upload_version"
-         },
-         "operation": {
-          "type": "string",
-          "const": "workers.versions.create"
-         },
-         "request_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$",
-          "description": "SHA-256, lower-case hex."
-         },
-         "body_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$",
-          "description": "SHA-256, lower-case hex."
-         },
-         "expected_state_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$",
-          "description": "SHA-256, lower-case hex."
-         }
-        },
-        "required": [
-         "id",
-         "action",
-         "operation",
-         "request_digest",
-         "body_digest",
-         "expected_state_digest"
-        ],
-        "additionalProperties": false
+      "type": "object",
+      "properties": {
+       "operation": {
+        "type": "string",
+        "maxLength": 80,
+        "pattern": "^[a-z0-9_]+(?:\\.[a-z0-9_]+)+$",
+        "description": "A registered provider operation."
        },
-       {
-        "type": "object",
-        "properties": {
-         "id": {
-          "type": "string",
-          "maxLength": 40,
-          "pattern": "^[a-z][a-z0-9_]*$"
-         },
-         "action": {
-          "type": "string",
-          "const": "deploy_version"
-         },
-         "operation": {
-          "type": "string",
-          "const": "workers.deployments.create"
-         },
-         "percent": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100
-         },
-         "request_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$",
-          "description": "SHA-256, lower-case hex."
-         },
-         "body_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$",
-          "description": "SHA-256, lower-case hex."
-         },
-         "expected_state_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$",
-          "description": "SHA-256, lower-case hex."
-         },
-         "result_state_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$",
-          "description": "SHA-256, lower-case hex."
-         }
-        },
-        "required": [
-         "id",
-         "action",
-         "operation",
-         "percent",
-         "request_digest",
-         "body_digest",
-         "expected_state_digest",
-         "result_state_digest"
-        ],
-        "additionalProperties": false
+       "state_digest": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "The one state in which this step may start."
        },
-       {
-        "type": "object",
-        "properties": {
-         "id": {
-          "type": "string",
-          "maxLength": 40,
-          "pattern": "^[a-z][a-z0-9_]*$"
-         },
-         "action": {
-          "type": "string",
-          "const": "readback"
-         },
-         "expected_state_digest": {
+       "body_digest": {
+        "anyOf": [
+         {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$",
           "description": "SHA-256, lower-case hex."
+         },
+         {
+          "type": "null"
          }
-        },
-        "required": [
-         "id",
-         "action",
-         "expected_state_digest"
         ],
-        "additionalProperties": false
+        "description": "Digest of the body, with handles in place of provider identifiers. Null without a body."
        },
-       {
-        "type": "object",
-        "properties": {
-         "id": {
-          "type": "string",
-          "maxLength": 40,
-          "pattern": "^[a-z][a-z0-9_]*$"
-         },
-         "action": {
-          "type": "string",
-          "const": "verify_health"
-         },
-         "check": {
-          "type": "string",
-          "minLength": 3,
-          "maxLength": 96,
-          "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
-          "description": "Registered health check."
-         }
-        },
-        "required": [
-         "id",
-         "action",
-         "check"
-        ],
-        "additionalProperties": false
-       },
-       {
-        "type": "object",
-        "properties": {
-         "id": {
-          "type": "string",
-          "maxLength": 40,
-          "pattern": "^[a-z][a-z0-9_]*$"
-         },
-         "action": {
-          "type": "string",
-          "const": "rollback_version"
-         },
-         "operation": {
-          "type": "string",
-          "const": "workers.deployments.create"
-         },
-         "request_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$",
-          "description": "SHA-256, lower-case hex."
-         },
-         "body_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$",
-          "description": "SHA-256, lower-case hex."
-         },
-         "expected_state_digests": {
+       "traffic": {
+        "anyOf": [
+         {
           "minItems": 1,
-          "maxItems": 6,
+          "maxItems": 2,
           "type": "array",
           "items": {
-           "type": "string",
-           "pattern": "^[0-9a-f]{64}$",
-           "description": "SHA-256, lower-case hex."
-          },
-          "description": "Results of the deployments that it may undo, in their order."
+           "type": "object",
+           "properties": {
+            "version": {
+             "type": "string",
+             "pattern": "^(?:ref_[0-9a-f]{40}|\\$step:\\d)$"
+            },
+            "percent": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 100
+            }
+           },
+           "required": [
+            "version",
+            "percent"
+           ],
+           "additionalProperties": false
+          }
          },
-         "result_state_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$",
-          "description": "SHA-256, lower-case hex."
-         },
-         "compatibility_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$",
-          "description": "Evidence that the earlier version still fits its bindings, data and Durable Object classes."
+         {
+          "type": "null"
          }
-        },
-        "required": [
-         "id",
-         "action",
-         "operation",
-         "request_digest",
-         "body_digest",
-         "expected_state_digests",
-         "result_state_digest",
-         "compatibility_digest"
         ],
-        "additionalProperties": false
+        "description": "For a deployment: which versions serve afterwards, and how much."
+       },
+       "max_cost_microusd": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000000000
        }
-      ]
+      },
+      "required": [
+       "operation",
+       "state_digest",
+       "body_digest",
+       "traffic",
+       "max_cost_microusd"
+      ],
+      "additionalProperties": false
      }
     }
    },
@@ -2265,156 +2194,10 @@
     "max_cost_microusd",
     "created_at",
     "expires_at",
-    "base_version",
+    "version_ref",
+    "recovers",
+    "release",
     "steps"
-   ],
-   "additionalProperties": false
-  },
-  "recovery-evidence.v1": {
-   "$schema": "https://json-schema.org/draft/2020-12/schema",
-   "type": "object",
-   "properties": {
-    "contract": {
-     "type": "string",
-     "const": "gefi.cloudflare.recovery-evidence.v1"
-    },
-    "integration": {
-     "type": "string",
-     "enum": [
-      "mock",
-      "live"
-     ],
-     "description": "Evidence from a mock never qualifies anything."
-    },
-    "plan_digest": {
-     "type": "string",
-     "pattern": "^[0-9a-f]{64}$",
-     "description": "SHA-256, lower-case hex."
-    },
-    "approval_ref": {
-     "type": "string",
-     "minLength": 3,
-     "maxLength": 96,
-     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
-     "description": "Handle of a human approval. It grants nothing by itself."
-    },
-    "base_version": {
-     "type": "string",
-     "minLength": 3,
-     "maxLength": 96,
-     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
-     "description": "Opaque handle of a Worker version."
-    },
-    "uploaded_version": {
-     "anyOf": [
-      {
-       "type": "string",
-       "minLength": 3,
-       "maxLength": 96,
-       "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
-       "description": "Opaque handle of a Worker version."
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "outcome": {
-     "type": "string",
-     "enum": [
-      "not_changed",
-      "released",
-      "rolled_back",
-      "stopped",
-      "unknown"
-     ]
-    },
-    "receipts": {
-     "maxItems": 21,
-     "type": "array",
-     "items": {
-      "type": "object",
-      "properties": {
-       "step": {
-        "type": "string",
-        "maxLength": 40,
-        "pattern": "^[a-z][a-z0-9_]*$"
-       },
-       "action": {
-        "type": "string",
-        "enum": [
-         "upload_version",
-         "deploy_version",
-         "readback",
-         "verify_health",
-         "rollback_version"
-        ]
-       },
-       "status": {
-        "type": "string",
-        "enum": [
-         "done",
-         "failed",
-         "refused",
-         "unknown"
-        ]
-       },
-       "at": {
-        "type": "string",
-        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
-       },
-       "request_digest": {
-        "anyOf": [
-         {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$",
-          "description": "SHA-256, lower-case hex."
-         },
-         {
-          "type": "null"
-         }
-        ]
-       },
-       "observed_state_digest": {
-        "anyOf": [
-         {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$",
-          "description": "SHA-256, lower-case hex."
-         },
-         {
-          "type": "null"
-         }
-        ]
-       }
-      },
-      "required": [
-       "step",
-       "action",
-       "status",
-       "at",
-       "request_digest",
-       "observed_state_digest"
-      ],
-      "additionalProperties": false
-     }
-    },
-    "data_restored": {
-     "type": "boolean",
-     "const": false,
-     "description": "Going back to an earlier version never brings data back."
-    }
-   },
-   "required": [
-    "contract",
-    "integration",
-    "plan_digest",
-    "approval_ref",
-    "base_version",
-    "uploaded_version",
-    "outcome",
-    "receipts",
-    "data_restored"
    ],
    "additionalProperties": false
   },

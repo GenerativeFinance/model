@@ -16,6 +16,5 @@
 | Document | Read by this version | Notes |
 | --- | --- | --- |
 | Tools, results | 1 | A digest per tool is in `contracts/v1/generated/manifest.json` |
-| `gefi.cloudflare.plan` | 1, 2 | Version 2 adds steps. Every later version is refused |
-| `gefi.cloudflare.recovery-evidence` | 1 | Written, never read |
+| `gefi.cloudflare.plan` | 1, 2 | Version 2 adds steps. Every other version is refused |
 | `gefi.cloudflare.canary` | 1 | Off in the template |

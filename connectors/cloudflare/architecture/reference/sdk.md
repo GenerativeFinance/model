@@ -47,10 +47,10 @@ A call never throws for a refusal. It returns `status`: `ok`, `partial` (look at
 
 A canary cannot change anything. It stops for good after an HTTP 401 or a redirect, and gives up an operation after a 403.
 
-## Release steps
+## Changes
 
-A `cf_deploy` handler for a plan with steps gets `scope.release` and calls `run` until `next` is null. See
-[change-contract.md](../change-contract.md).
+They stay off until a host enables single operations, and run only against a mock. A plan with steps allows exactly its
+steps: see [change-contract.md](../change-contract.md).
 
 ## Tools
 

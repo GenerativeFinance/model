@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { API_VERSION, CanaryConfig, ELIGIBLE, OPERATIONS, REASONS, REGISTRY_DIGEST, TOOL_NAMES, TOOLS } from "../index.ts";
-import { ChangePlan, RecoveryEvidence, ReleasePlan } from "../contracts/v1/change.ts";
+import { ChangePlan, StepPlan } from "../contracts/v1/change.ts";
 import { snapshot } from "../registry/registry.ts";
 import { UNREGISTERED } from "../registry/unregistered.ts";
 
@@ -49,7 +49,7 @@ ${table(["Request", "Asked for", "Why not"], UNREGISTERED.map((each) => [each.re
       const { purpose, privileges, paged, mutates, input } = TOOLS[name];
       return { name, description: purpose, privileges, paged, mutates, remote: mutates ? "never" : "canary_only", inputSchema: schema(input) };
     }),
-    documents: Object.fromEntries([["plan.v1", ChangePlan], ["plan.v2", ReleasePlan], ["recovery-evidence.v1", RecoveryEvidence], ["canary.v1", CanaryConfig]].map(([name, type]) => [name, schema(type as z.ZodType)])),
+    documents: Object.fromEntries([["plan.v1", ChangePlan], ["plan.v2", StepPlan], ["canary.v1", CanaryConfig]].map(([name, type]) => [name, schema(type as z.ZodType)])),
     reasons: Object.keys(REASONS),
   }),
   "versions.md": `${note}# Versions that belong together
@@ -62,8 +62,8 @@ ${table(["Part", "Version", "Where it is pinned"], [
 ])}
 
 ${table(["Document", "Read by this version", "Notes"], [
-  ["Tools, results", "1", "A digest per tool is in `contracts/v1/generated/manifest.json`"], ["`gefi.cloudflare.plan`", "1, 2", "Version 2 adds steps. Every later version is refused"],
-  ["`gefi.cloudflare.recovery-evidence`", "1", "Written, never read"], ["`gefi.cloudflare.canary`", "1", "Off in the template"],
+  ["Tools, results", "1", "A digest per tool is in `contracts/v1/generated/manifest.json`"], ["`gefi.cloudflare.plan`", "1, 2", "Version 2 adds steps. Every other version is refused"],
+  ["`gefi.cloudflare.canary`", "1", "Off in the template"],
 ])}
 `,
   "sdk.md": `${note}# TypeScript SDK
@@ -88,10 +88,10 @@ A call never throws for a refusal. It returns \`status\`: \`ok\`, \`partial\` (l
 
 A canary cannot change anything. It stops for good after an HTTP 401 or a redirect, and gives up an operation after a 403.
 
-## Release steps
+## Changes
 
-A \`cf_deploy\` handler for a plan with steps gets \`scope.release\` and calls \`run\` until \`next\` is null. See
-[change-contract.md](../change-contract.md).
+They stay off until a host enables single operations, and run only against a mock. A plan with steps allows exactly its
+steps: see [change-contract.md](../change-contract.md).
 
 ## Tools
 

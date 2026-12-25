@@ -25,9 +25,8 @@ import { Gateway } from "./gateway.ts";
 import { assertSafe } from "./guard.ts";
 import { BUILT_IN } from "./handlers.ts";
 import { RateAccountant } from "./ratelimit.ts";
-import { checkRelease, ReleaseRunner } from "./release.ts";
 import { RemoteReads } from "./remote.ts";
-import { releasePlanOf } from "../contracts/v1/change.ts";
+import { checkCall, stepPlanOf } from "../contracts/v1/change.ts";
 
 export const MAX_REQUEST_BYTES = 64 * 1024;
 /** Time kept for writing the outcome after the caller's deadline. */
@@ -165,7 +164,6 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
     let call: ToolCall | null = null;
     let decision: Allowed | null = null;
     let gateway: Gateway | null = null;
-    let release: ReleaseRunner | null = null;
     let provider: ConnectorError["provider"];
     let auditId: string | null = null;
     let reservation: { readonly id: string } | null = null;
@@ -205,7 +203,7 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       responseDigest: gateway?.responseDigest ?? null,
       costUnits: gateway?.requests ?? 0,
       integration: ports.transport?.integration ?? "mock",
-      ...(phase === "outcome" && release ? { release: release.evidence } : {}),
+      ...(phase === "outcome" && gateway?.changes.length ? { changes: gateway.changes } : {}),
       ...(phase === "outcome" && provider ? { provider } : {}),
     });
     const append = async (entry: AuditRecord, within: Deadline): Promise<string> => {
@@ -302,7 +300,7 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       };
       let plan: Json | null = null;
       if (planDigest !== null && plans) {
-        const stored = await port(plans.get(context, planDigest));
+        const stored = await port(plans.get(context, planDigest, tool));
         const matches = (() => {
           try {
             return stored !== null && digest(plainCopy(stored)) === planDigest;
@@ -313,16 +311,9 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
         if (!matches) throw new ConnectorError("plan_changed");
         plan = freeze(plainCopy(stored));
       }
-      const steps = plan === null ? null : releasePlanOf(plan);
-      let releasing: ResourceBinding | null = null;
-      if (steps) {
-        // No other tool can run a plan with steps, and `cf_validate` only looks at it.
-        if (changes && checked.tool !== "cf_deploy") throw new ConnectorError("unsupported_operation");
-        if (checked.tool === "cf_deploy") {
-          releasing = checkRelease(steps, { context, target: resolve(steps.ref), bundleDigest: checked.input.bundleDigest, now: clock.now(), health: ports.health });
-          targets = [releasing];
-        }
-      }
+      const steps = plan === null ? null : stepPlanOf(plan);
+      // `cf_validate` only looks at a plan. A plan without steps is the policy's business alone.
+      if (steps && changes) checkCall(steps, checked, context, resolve(steps.ref), clock.now());
       const allowed = checkDecision(
         await port(policy.authorize({ context, call: checked, privilege, operations, targets, subject, plan }, limit.signal)),
         { context, now: clock.now(), privilege, operations, subject },
@@ -356,25 +347,15 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       const { page, ...filter } = scoped as typeof scoped & { page?: { limit: number } };
       gateway = new Gateway({
         context, authorization, operations, ports, clock, rates, sealer, enabledOperations, quarantined, deadline: limit,
-        remote: ports.transport === remote ? remote : null, stepsOnly: steps !== null,
+        remote: ports.transport === remote ? remote : null, steps,
         cursorBinding: digest({
           actor: context.principal.alias, project: context.project, policy: context.policyRevision, registry: REGISTRY_DIGEST,
           tool, limit: page?.limit ?? null, filter: filter as unknown as Json,
         }),
       });
       const open = gateway;
-      if (steps && releasing && planDigest !== null) {
-        release = new ReleaseRunner({
-          plan: steps, planDigest, approvalRef: authorization.approval!.ref, target: releasing, context, gateway: open, health: ports.health,
-          integration: ports.transport?.integration ?? "mock", deadline: limit, clock,
-        });
-      }
-      const runner = release;
       const scope: HandlerScope = {
-        context, targets, plan, authorization, clock, resolve, signal: limit.signal,
-        // Only the public methods. The one that a release step uses is not among them.
-        gateway: { read: (id, at) => open.read(id, at), list: (id, at, page, project) => open.list(id, at, page, project), mutate: (id, at) => open.mutate(id, at) },
-        ...(runner ? { release: { plan: runner.plan, run: (id, upload) => runner.run(id, upload), get next() { return runner.next; }, get evidence() { return runner.evidence; } } } : {}),
+        context, targets, plan, authorization, clock, resolve, gateway: open, signal: limit.signal,
         slice: (items, at, revision) => open.slice(items, at, revision),
         find: (kind, nativeId, near) =>
           byIdentity(context).get(`${kind}\n${nativeId}`)?.find(
@@ -398,9 +379,7 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       };
       const about = { tool, privilege };
       const data = valid(await port(redactor.redact(valid(visible(plainCopy(answer.data))), about)));
-      const stated = answer.coverage ?? NO_COVERAGE;
-      // A handler cannot call a release finished that is not.
-      const coverage = runner ? { ...stated, gaps: [...new Set([...stated.gaps, ...runner.gaps])].sort() } : stated;
+      const coverage = answer.coverage ?? NO_COVERAGE;
       const evidence = [...(answer.evidence ?? [])];
       assertSafe([data, evidence, [...coverage.gaps]], context);
       const text = canonical(data);

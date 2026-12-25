@@ -4,6 +4,8 @@
  */
 import { digest, sha256 } from "../contracts/v1/canonical.ts";
 import type { Json } from "../contracts/v1/canonical.ts";
+import { stepOf } from "../contracts/v1/change.ts";
+import type { SentChange, StepPlan } from "../contracts/v1/change.ts";
 import type { HostContext } from "../contracts/v1/context.ts";
 import { ConnectorError } from "../contracts/v1/errors.ts";
 import type { Reason } from "../contracts/v1/errors.ts";
@@ -63,13 +65,8 @@ export interface GatewayOptions {
   readonly quarantined: ReadonlySet<string>;
   /** The one transport that may leave the machine. Null while remote reads are off. */
   readonly remote?: RemoteReads | null;
-  /** The plan has steps, so a change is possible only through `ReleaseRunner`. */
-  readonly stepsOnly?: boolean;
-}
-/** How `ReleaseRunner` ties a change to one step. */
-export interface StepBinding {
-  readonly step: NonNullable<PendingChange["step"]>;
-  readonly bodyDigest: string;
+  /** The approved steps. Every change must be one of them. */
+  readonly steps?: StepPlan | null;
 }
 
 function classify(status: number): Reason | null {
@@ -100,6 +97,9 @@ export class Gateway implements GatewayPort {
   #retries = 0;
   /** The first refusal. Nothing is sent after it, even if a handler carries on. */
   #denied: ConnectorError | null = null;
+  readonly #changes: SentChange[] = [];
+  /** The change that is out now. The call can end while it is. */
+  #open: SentChange | null = null;
   #closed = false;
   #mayHaveChanged = false;
   /** A complete read happened since the last change, so the handler can know the present state. */
@@ -122,6 +122,10 @@ export class Gateway implements GatewayPort {
   /** True once a change was sent, unless the provider clearly refused it. */
   get mayHaveChanged(): boolean {
     return this.#mayHaveChanged;
+  }
+  /** Every change that was sent, in its order. */
+  get changes(): readonly SentChange[] {
+    return this.#open ? [...this.#changes, this.#open] : [...this.#changes];
   }
   /** A handler that keeps running after its call ended can send nothing more. */
   close(): void {
@@ -329,12 +333,6 @@ export class Gateway implements GatewayPort {
   }
 
   async mutate(operationId: string, input: ChangeInput): Promise<OperationAnswer> {
-    if (this.#o.stepsOnly) throw this.#refused(new ConnectorError("unsupported_operation"));
-    return this.change(operationId, input, null);
-  }
-
-  /** `binding` comes from `ReleaseRunner` only. Handlers never see this method. */
-  async change(operationId: string, input: ChangeInput, binding: StepBinding | null): Promise<OperationAnswer> {
     const operation = this.#operation(operationId);
     if (!operation.mutates) throw new ConnectorError("unsupported_operation");
     const { authorization, context, ports } = this.#o;
@@ -343,13 +341,15 @@ export class Gateway implements GatewayPort {
     if (!/^[0-9a-f]{64}$/.test(input.observedDigest)) throw new ConnectorError("request_malformed");
     if (!this.#observed) throw new ConnectorError("state_not_read");
     const built = this.#input(operation, input, null);
-    const step = digest([context.project, operationId, built.path, ...(binding ? [binding.step.id] : [])]);
+    const { steps = null } = this.#o;
+    const place = steps && stepOf(steps, built.target, { operationId, observedDigest: input.observedDigest, body: input.body });
+    const step = digest([context.project, operationId, built.path]);
     if (this.#sentMutations.has(step)) throw new ConnectorError("idempotency_conflict");
     this.#sentMutations.add(step);
     this.#observed = false;
     const change: PendingChange = {
-      ...(binding ? { step: binding.step } : {}), operationId, target: built.target, observedDigest: input.observedDigest,
-      bodyDigest: binding ? binding.bodyDigest : input.body === undefined ? null : sha256(JSON.stringify(input.body)),
+      ...(place === null ? {} : { step: place }), operationId, target: built.target, observedDigest: input.observedDigest,
+      bodyDigest: input.body === undefined ? null : sha256(JSON.stringify(input.body)),
     };
     const before = this.#mayHaveChanged;
     let sent = false;
@@ -359,19 +359,30 @@ export class Gateway implements GatewayPort {
         built,
         () => this.#compareState(change),
         // Set on sending, not on failure: a call that runs out of time ends before the failure arrives here.
-        () => { sent = this.#mayHaveChanged = true; },
+        () => {
+          sent = this.#mayHaveChanged = true;
+          this.#open = { operation: operationId, step: place, stateDigest: change.observedDigest, bodyDigest: change.bodyDigest, outcome: "unknown", provider: null };
+        },
         (received) => { status = received; },
       );
+      this.#settle("accepted", null);
       return { value, revision, gaps };
     } catch (caught) {
       const error = this.#refused(asConnectorError(caught, "internal"));
       if (!sent) throw error;
       if (status !== null && REFUSED.has(status)) {
         this.#mayHaveChanged = before;
+        this.#settle("refused", error);
         throw error;
       }
+      this.#settle("unknown", error);
       throw new ConnectorError("mutation_outcome_unknown", { cause: error });
     }
+  }
+
+  #settle(outcome: SentChange["outcome"], error: ConnectorError | null): void {
+    if (this.#open) this.#changes.push({ ...this.#open, outcome, provider: error?.provider ?? null });
+    this.#open = null;
   }
 
   async list<T>(
