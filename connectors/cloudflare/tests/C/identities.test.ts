@@ -47,6 +47,7 @@ test("a handle finds its resource, and otherwise says why not", async () => {
   const graph = await graphOf();
   assert.equal(locate(graph, BASE[1]!), "matched");
   assert.equal(locate(graph, bind("gone", "worker", "worker-z")), "absent");
+  assert.equal(locate(graph, bind("bucket-z", "r2_bucket", "bucket-z")), "unknown", "the bucket list leaves other jurisdictions out");
   assert.equal(locate(graph, bind("ref-a", "worker", "worker-a", { env: "prod" })), "wrong_environment");
   assert.equal(locate(graph, bind("ref-b", "worker", "worker-a", { accountId: ACCOUNT_B })), "not_in_scope");
   assert.equal(locate(graph, bind("dns", "dns_record", "rec-1", { zoneId: "f".repeat(32) })), "not_in_scope");

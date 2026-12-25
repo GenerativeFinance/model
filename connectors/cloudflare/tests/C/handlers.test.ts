@@ -98,6 +98,16 @@ test("paging returns every handle once", async () => {
   assert.deepEqual(seen, ["bucket-a", "db-a", "kv-a", "queue-a", "ref-a"]);
 });
 
+test("an assigned bucket that the list does not show is not called gone", async () => {
+  const handlers = handlersFor((await scan({ scope })).snapshot, scope);
+  const list = async (resources = HANDLES) => (await handlers.cf_list({ ...common, kind: "r2_bucket", page }, callScope([], resources))).coverage;
+  assert.deepEqual([(await list()).complete, (await list()).gaps], [true, []]);
+  const other = await list([...HANDLES, bind("bucket-eu", "r2_bucket", "bucket-eu")]);
+  assert.deepEqual([other.complete, other.gaps], [false, ["assigned_resource_not_seen", "default_jurisdiction_only"]]);
+  const search = await handlers.cf_search({ ...common, kinds: ["r2_bucket"], prefix: "", page }, callScope([], [...HANDLES, bind("bucket-eu", "r2_bucket", "bucket-eu")]));
+  assert.deepEqual(search.coverage.gaps, ["default_jurisdiction_only"]);
+});
+
 test("a failed read and an old snapshot make the answer partial", async () => {
   const cloud = demoCloud();
   cloud.fault = ({ operation }) => (operation === "queues.list" ? fail("denied") : undefined);
