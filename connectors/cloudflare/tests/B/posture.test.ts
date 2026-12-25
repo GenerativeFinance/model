@@ -109,13 +109,16 @@ test("what was not seen is never a pass", () => {
 
 test("an exception hides nothing and ends", () => {
   const exception = { rule: "tls-policy", subject: "mode", approved_by: "reviewer-one", reason: "Origin moves in January", expires_at: stamp(NOW + 3600) };
-  const edit = (s: S, e: E): void => { s.tls.items[0]!.mode = "full"; e.exceptions = [exception]; };
+  const edit = (s: S, e: E): void => { s.tls.items[0]!.mode = "full"; e.exceptions = [{ ...exception, ref: s.tls.items[0]!.ref }]; };
   const active = run(edit);
   assert.deepEqual([active.findings[0]!.exception.state, judged(active, "tls-policy").state], ["active", "excepted"]);
   const ended = run(edit, NOW + 3600);
   assert.deepEqual([ended.findings[0]!.exception.state, judged(ended, "tls-policy").state], ["expired", "fail"]);
   const other = run((s, e) => { edit(s, e); s.tls.items[0]!.always_https = false; });
   assert.equal(judged(other, "tls-policy").state, "fail", "it covers one subject only");
+  const elsewhere = run((s, e) => { edit(s, e); s.tls.items.push({ ...s.tls.items[0]!, ref: s.dns.items[0]!.ref }); });
+  assert.deepEqual(elsewhere.findings.filter((f) => f.rule === "tls-policy" && f.subject === "mode").map((f) => f.exception.state).sort(), ["active", "none"], "it covers one resource only");
+  assert.equal(judged(elsewhere, "tls-policy").state, "fail");
 });
 
 test("before and after: fixed, back again, or not verified", () => {

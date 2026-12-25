@@ -77,6 +77,19 @@ const SETTINGS: Readonly<Record<string, { readonly kind: string; readonly fields
   "workers.routes.update": { kind: "worker_route", fields: [["pattern", ["pattern"], "string"], ["worker", ["script"], "string"]] },
   "dns.records.edit": { kind: "dns_record", fields: [["type", ["type"], "string"], ["name", ["name"], "string"], ["content", ["content"], "string"], ["ttl", ["ttl"], "number"], ["proxied", ["proxied"], "boolean"]] },
 }; // prettier-ignore
+/** Every place in a body that holds a value, as its path in JSON. */
+function leaves(value: Json, path: readonly string[] = []): string[] {
+  return isRecord(value) && Object.keys(value).length > 0 ? Object.entries(value).flatMap(([key, inner]) => leaves(inner, [...path, key])) : [JSON.stringify(path)];
+}
+/**
+ * The state that a settings body leads to, or null when that cannot be said. Each request sets every covered field and
+ * nothing else. So an approved body cannot overwrite something that the approved state does not show.
+ */
+export function stateFrom(operation: string, body: Json): string | null {
+  const settings = Object.hasOwn(SETTINGS, operation) ? SETTINGS[operation] : undefined;
+  const covered = new Set(settings?.fields.map(([, path]) => JSON.stringify(path)));
+  return settings && leaves(body).every((path) => covered.has(path)) ? resourceDigest(operation, body) : null;
+}
 /** Whether a step is done only when its state was read back. For any other one, the provider's own yes must do. */
 export const readBack = (operation: string): boolean => operation === DEPLOYMENT || Object.hasOwn(SETTINGS, operation);
 export const settingDigest = (kind: string, state: Json): string => digest({ kind, state });
@@ -106,6 +119,56 @@ export function entryOf(result: Json, id: string): Json {
   if (!Array.isArray(items)) return result;
   const mine = items.filter((item: Json) => isRecord(item) && [item["id"], item["name"], item["uid"]].includes(id));
   return mine.length === 1 ? (mine[0] as Json) : null;
+}
+
+/** The only queries that a schema read may send. The endpoint would run any other statement as well. */
+export const SCHEMA_QUERIES: ReadonlySet<string> = new Set(["SELECT name, type FROM sqlite_master ORDER BY name"].map((sql) => JSON.stringify({ sql })));
+
+/** A body as it leaves, with every digest that an approval may name for it. `value` is what it says, without files. */
+export interface Outgoing {
+  readonly digests: readonly string[];
+  readonly value: Json;
+}
+/**
+ * The body of a request, from its bytes. The handler could still change the object that Session A made them from, so
+ * a digest of that object proves nothing. The two form uploads are taken apart, put together again and compared.
+ */
+export function outgoingOf(raw: Uint8Array | null, type: string | undefined): Outgoing | null {
+  if (raw === null) return { digests: [], value: null };
+  try {
+    if (type === "application/json") {
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
+      return { digests: [sha256(text)], value: JSON.parse(text) as Json };
+    }
+    const boundary = /^multipart\/form-data; boundary=(gefi-[0-9a-f]{40})$/.exec(type ?? "")?.[1];
+    if (!boundary) return null;
+    // Latin-1 keeps every byte as one character.
+    const text = Buffer.from(raw).toString("latin1");
+    const [start, end] = [`--${boundary}\r\n`, `\r\n--${boundary}--\r\n`];
+    if (!text.startsWith(start) || !text.endsWith(end) || text.split(boundary).length !== text.split(`\r\n--${boundary}`).length + 1) return null;
+    const [config, ...files] = text.slice(start.length, -end.length).split(`\r\n--${boundary}\r\n`);
+    const head = /^content-disposition: form-data; name="(metadata|settings)"\r\ncontent-type: application\/json\r\n\r\n/.exec(config!);
+    if (!head) return null;
+    const told = Buffer.from(config!.slice(head[0].length), "latin1").toString("utf8");
+    const value = JSON.parse(told) as Json;
+    const modules = files.map((file) => {
+      const [all, name, again, kind] = /^content-disposition: form-data; name="([^"\r\n]+)"; filename="([^"\r\n]+)"\r\ncontent-type: ([^\r\n]+)\r\n\r\n/.exec(file) ?? [];
+      if (all === undefined || name !== again) throw new Denied("step_mismatch");
+      return JSON.stringify({ name, type: kind, base64: Buffer.from(file.slice(all.length), "latin1").toString("base64") });
+    });
+    // An empty list of files leaves no trace in the bytes, so both ways to write it count.
+    const open = `{"${head[1]}":${told}`;
+    return { digests: [`${open},"files":[${modules.join()}]}`, ...(modules.length === 0 ? [`${open}}`] : [])].map(sha256), value };
+  } catch {
+    return null;
+  }
+}
+
+/** Which deployment is the newest. The same traffic can come back with another one. */
+export function newestOf(result: Json): string | null {
+  const all = isRecord(result) ? result["deployments"] : null;
+  const first: Json | undefined = Array.isArray(all) ? all[0] : undefined;
+  return isRecord(first) && typeof first["created_on"] === "string" ? digest([first["created_on"], typeof first["id"] === "string" ? first["id"] : null]) : null;
 }
 
 /** The traffic that a deployment request asks for, or null when it is not exactly such a request. */

@@ -23,7 +23,7 @@ for (const { plan, digest, target, request } of job.turns) {
     }
     attempt = a.attempt;
     const next = ledger.stepsOf(digest).find((s) => s.state !== "done")!;
-    const step = ledger.sendStep(attempt, 1, job.handle, { operation: next.grant.operation, observed: next.grant.before_digest, body: next.grant.body_digest });
+    const step = ledger.sendStep(attempt, 1, job.handle, { operation: next.grant.operation, observed: next.grant.before_digest, bodies: [next.grant.body_digest!], result: null, newest: null });
     out.push(`sent ${digest} ${step.step}`);
     if (job.die) break; // The process ends between the request and its answer.
     ledger.closeStep(digest, step.step, "done", null);

@@ -35,14 +35,14 @@ CREATE TABLE usage (project TEXT NOT NULL, environment TEXT NOT NULL, day INTEGE
 CREATE TABLE claims (key TEXT PRIMARY KEY, request_digest TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('running','done','unknown')), until INTEGER NOT NULL, response TEXT) STRICT;
 CREATE TRIGGER claims_final BEFORE UPDATE ON claims WHEN OLD.state != 'running' OR NEW.request_digest != OLD.request_digest BEGIN SELECT RAISE(ABORT, 'final'); END;
 CREATE TRIGGER claims_kept BEFORE DELETE ON claims WHEN OLD.state != 'running' BEGIN SELECT RAISE(ABORT, 'final'); END;
-CREATE TABLE releases (release TEXT PRIMARY KEY, project TEXT NOT NULL, environment TEXT NOT NULL, digest TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('open','done','stopped','held','recovered','closed')), reason TEXT, cost INTEGER NOT NULL, opened_at INTEGER NOT NULL) STRICT;
+CREATE TABLE releases (release TEXT PRIMARY KEY, project TEXT NOT NULL, environment TEXT NOT NULL, digest TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('open','done','stopped','held','recovered','closed')), reason TEXT, cost INTEGER NOT NULL, opened_at INTEGER NOT NULL, repairs TEXT) STRICT;
 CREATE UNIQUE INDEX one_release ON releases (project, environment) WHERE state IN ('open','held');
-CREATE TRIGGER releases_forward BEFORE UPDATE ON releases WHEN NOT (OLD.state = 'open' AND NEW.state IN ('done','stopped','held') OR OLD.state = 'held' AND NEW.state IN ('recovered','closed')) OR NEW.digest != OLD.digest OR NEW.cost != OLD.cost BEGIN SELECT RAISE(ABORT, 'final'); END;
+CREATE TRIGGER releases_forward BEFORE UPDATE ON releases WHEN NOT (OLD.state = 'open' AND NEW.state IN ('done','stopped','held') OR OLD.state = 'held' AND NEW.state IN ('recovered','closed')) OR NEW.digest != OLD.digest OR NEW.cost != OLD.cost OR NEW.repairs IS NOT OLD.repairs BEGIN SELECT RAISE(ABORT, 'final'); END;
 CREATE TRIGGER releases_kept BEFORE DELETE ON releases BEGIN SELECT RAISE(ABORT, 'final'); END;
 CREATE TABLE sequences (plan_digest TEXT PRIMARY KEY, release TEXT NOT NULL REFERENCES releases, position INTEGER NOT NULL, resource_key TEXT NOT NULL, depends_on TEXT NOT NULL, bound TEXT NOT NULL, UNIQUE (release, position)) STRICT;
 CREATE TRIGGER sequences_fixed BEFORE UPDATE ON sequences BEGIN SELECT RAISE(ABORT, 'final'); END;
 CREATE TRIGGER sequences_kept BEFORE DELETE ON sequences BEGIN SELECT RAISE(ABORT, 'final'); END;
-CREATE TABLE steps (plan_digest TEXT NOT NULL REFERENCES sequences, step INTEGER NOT NULL, grant_body TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('pending','sent','unknown','done','failed')), attempt TEXT, version TEXT, PRIMARY KEY (plan_digest, step)) STRICT;
+CREATE TABLE steps (plan_digest TEXT NOT NULL REFERENCES sequences, step INTEGER NOT NULL, grant_body TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('pending','sent','unknown','done','failed')), attempt TEXT, version TEXT, newest TEXT, PRIMARY KEY (plan_digest, step)) STRICT;
 CREATE TRIGGER steps_forward BEFORE UPDATE ON steps WHEN NEW.grant_body != OLD.grant_body OR NOT (OLD.state = 'pending' AND NEW.state = 'sent' OR OLD.state = 'sent' AND NEW.state IN ('unknown','done','failed') OR OLD.state = 'unknown' AND NEW.state IN ('done','failed')) BEGIN SELECT RAISE(ABORT, 'no way back'); END;
 CREATE TRIGGER steps_kept BEFORE DELETE ON steps BEGIN SELECT RAISE(ABORT, 'no way back'); END;
 CREATE TABLE withdrawals (node TEXT NOT NULL, identity TEXT NOT NULL, PRIMARY KEY (node, identity)) STRICT;
@@ -102,6 +102,17 @@ export interface Grant {
   readonly max_cost_microusd: number;
 }
 export type StepState = "pending" | "sent" | "unknown" | "done" | "failed";
+/** One request on its way out, as the policy read it from its bytes. */
+export interface SentStep {
+  readonly operation: string;
+  readonly observed: string;
+  /** Digests of the body. Two spellings can lead to the same bytes. */
+  readonly bodies: readonly string[];
+  /** The state that the body leads to, or null for an operation of which that cannot be said. */
+  readonly result: string | null;
+  /** Which deployment was the newest just before. */
+  readonly newest: string | null;
+}
 export interface StepRow {
   readonly step: number;
   readonly grant: Grant;
@@ -497,7 +508,7 @@ export class Ledger {
       if (isChangeRequest(request)) {
         const earlier = this.#db.prepare("SELECT attempt, request_digest, state, reason, bound FROM attempts WHERE project = ? AND environment = ? AND principal = ? AND idempotency_key = ?").get(project, environment, caller.principal.id, request.idempotency_key);
         if (earlier) {
-          if (earlier.request_digest !== requestDigest) throw new Denied("idempotency_conflict");
+          if (earlier.request_digest !== requestDigest || (JSON.parse(String(earlier.bound)) as Bound).task !== caller.task) throw new Denied("idempotency_conflict");
           this.#charge(profile, now, 0);
           Object.assign(draft, { event: "repeated", attempt: String(earlier.attempt), plan_digest: request.plan_digest });
           return { attempt: String(earlier.attempt), profile, rule, target, bound: JSON.parse(String(earlier.bound)) as Bound, earlier: { state: String(earlier.state), reason: earlier.reason === null ? null : String(earlier.reason) } };
@@ -532,6 +543,7 @@ export class Ledger {
   #approve(bound: Bound, caller: Caller, request: ChangeRequest, target: Target, profile: Profile, plan: Plan | null, now: number, draft: Draft, resumed: boolean): Bound {
     if (target.type !== "resource" || target.resource.access !== "modify") throw new Denied("resource_read_only");
     if (!plan) throw new Denied("plan_unknown");
+    if (!hasSteps(plan) && profile.environment !== "dev") throw new Denied("steps_invalid");
     const profileDigest = digest(profile);
     if (
       digest(plan) !== request.plan_digest || plan.project !== profile.project || plan.environment !== profile.environment ||
@@ -604,20 +616,23 @@ export class Ledger {
     }
   }
 
-  /** End a release, and give back what its unsent steps would have cost. It keeps the environment if it changed anything. */
+  /** End a release, and give back what its unsent steps would have cost. It keeps the environment if it, or what it was to repair, changed anything. */
   #end(release: string, state: "done" | "stop", reason: Reason | null): void {
-    const row = this.#db.prepare("SELECT project, environment, cost, opened_at FROM releases WHERE release = ? AND state = 'open'").get(release);
+    const row = this.#db.prepare("SELECT project, environment, cost, opened_at, repairs FROM releases WHERE release = ? AND state = 'open'").get(release);
     if (!row) return;
     const steps = this.#members("release", release).flatMap((m) => m.steps);
     const sent = steps.filter((s) => s.state !== "pending");
     const changed = sent.some((s) => s.state !== "failed" && s.grant.before_digest !== s.grant.after_digest);
-    this.#db.prepare("UPDATE releases SET state = ?, reason = ? WHERE release = ?").run(state === "done" ? "done" : changed ? "held" : "stopped", reason, release);
+    this.#db.prepare("UPDATE releases SET state = ?, reason = ? WHERE release = ?").run(state === "done" ? "done" : changed || row.repairs !== null ? "held" : "stopped", reason, release);
     this.#use(String(row.project), row.environment as Env, Number(row.opened_at), 0, sent.reduce((sum, s) => sum + s.grant.max_cost_microusd, 0) - Number(row.cost));
   }
 
-  /** Make room for a new change in this environment, or refuse it. `repairs` names a stopped release and what is repaired. */
-  #release(project: string, environment: Env, now: number, repairs: { digest: string; keys: readonly string[] } | null): void {
-    const find = () => this.#db.prepare("SELECT release, digest, state FROM releases WHERE project = ? AND environment = ? AND state IN ('open','held')").get(project, environment);
+  /**
+   * Make room for a new change in this environment, or refuse it. `repairs` names a stopped release and what is repaired.
+   * Returns the stopped release whose hold on the environment goes over to the new one.
+   */
+  #release(project: string, environment: Env, now: number, repairs: { digest: string; keys: readonly string[] } | null): string | null {
+    const find = () => this.#db.prepare("SELECT release, digest, state, repairs FROM releases WHERE project = ? AND environment = ? AND state IN ('open','held')").get(project, environment);
     let row = find();
     if (row?.state === "open") {
       const why = this.#ended(this.#members("release", String(row.release)), now);
@@ -625,21 +640,23 @@ export class Ledger {
       row = find();
     }
     if (!row) {
-      if (!repairs) return;
+      if (!repairs) return null;
       // A finished release may turn out to be bad, for example when a health check fails afterwards. Only the newest
       // one can be named, and only by a change of one of its resources. This allows nothing beyond the new approval.
       const last = this.#db.prepare("SELECT release, digest, state FROM releases WHERE project = ? AND environment = ? ORDER BY rowid DESC LIMIT 1").get(project, environment);
       const touched = last?.state === "done" && last.digest === repairs.digest && this.#members("release", String(last.release)).some((m) => repairs.keys.includes(m.resource_key));
       if (!touched) throw new Denied("recovery_incomplete");
-      return;
+      return null;
     }
     if (row.state !== "held" || !repairs) throw new Denied("environment_busy");
     const unfinished = this.#members("release", String(row.release)).filter((m) => {
       const moved = m.steps.some((s) => ["sent", "unknown", "done"].includes(s.state) && s.grant.before_digest !== s.grant.after_digest);
-      return moved && !m.steps.every((s) => s.state === "done");
+      // A repair that did not finish still owes everything that it took over.
+      return (moved || row.repairs !== null) && !m.steps.every((s) => s.state === "done");
     });
     if (row.digest !== repairs.digest || !unfinished.every((m) => repairs.keys.includes(m.resource_key))) throw new Denied("recovery_incomplete");
     this.#db.prepare("UPDATE releases SET state = 'recovered' WHERE release = ?").run(String(row.release));
+    return String(row.release);
   }
 
   /** Reserve a whole release: its environment, its resources, its approvals and its cost. All of it or nothing. */
@@ -654,10 +671,10 @@ export class Ledger {
     const id = digest([project, environment, first.release.digest]);
     if (!whole || this.#db.prepare("SELECT 1 FROM releases WHERE release = ?").get(id)) throw new Denied("release_mismatch");
     if (this.#db.prepare("SELECT 1 FROM attempts WHERE project = ? AND environment = ? AND change = 1 AND state IN ('reserved','dispatched','unknown')").get(project, environment)) throw new Denied("environment_busy");
-    this.#release(project, environment, now, first.recovers === null ? null : { digest: first.recovers, keys });
+    const repaired = this.#release(project, environment, now, first.recovers === null ? null : { digest: first.recovers, keys });
     const cost = parts.reduce((sum, { plan }) => sum + plan.max_cost_microusd, 0);
     this.#charge(profile, now, cost);
-    this.#db.prepare("INSERT INTO releases VALUES (?, ?, ?, ?, 'open', NULL, ?, ?)").run(id, project, environment, first.release.digest, cost, now);
+    this.#db.prepare("INSERT INTO releases VALUES (?, ?, ?, ?, 'open', NULL, ?, ?, ?)").run(id, project, environment, first.release.digest, cost, now, repaired);
     for (const { plan, bound } of parts) {
       const plan_digest = bound.plan_digest!;
       this.#db.prepare("UPDATE approvals SET used_by = ? WHERE project = ? AND approval_id = ?").run(plan_digest, project, bound.approval_id);
@@ -667,7 +684,7 @@ export class Ledger {
           principal: bound.principal, project, environment, resource_key: plan.resource_key, operation: step.operation, before_digest: step.state_digest, after_digest: stateAfter(plan, n),
           body_digest: step.body_digest, artifact_digest: plan.artifact_digest, epoch: bound.epoch, expires: Math.min(bound.plan_expires!, bound.approval_expires!), max_cost_microusd: step.max_cost_microusd,
         }; // prettier-ignore
-        this.#db.prepare("INSERT INTO steps VALUES (?, ?, ?, 'pending', NULL, NULL)").run(plan_digest, n, canonical(grant as unknown as Json));
+        this.#db.prepare("INSERT INTO steps VALUES (?, ?, ?, 'pending', NULL, NULL, NULL)").run(plan_digest, n, canonical(grant as unknown as Json));
       });
     }
   }
@@ -680,12 +697,12 @@ export class Ledger {
     const members = this.#members("release", release);
     const why = this.#ended(members, now);
     if (why) throw new Denied(why);
-    if (members.some((m) => m.steps.some((s) => s.state === "unknown" || s.state === "failed"))) throw new Denied("resource_busy");
+    // Also a step that is on its way: its process may have died, and then nobody knows how it ended.
+    if (members.some((m) => m.steps.some((s) => s.state !== "done" && s.state !== "pending"))) throw new Denied("resource_busy");
     const mine = members.find((m) => m.plan_digest === planDigest)!;
     if (!mine.depends_on.every((d) => members[d]!.steps.every((s) => s.state === "done"))) throw new Denied("dependency_incomplete");
     const next = mine.steps.find((s) => s.state !== "done");
     if (!next) throw new Denied("approval_consumed");
-    if (next.state !== "pending") throw new Denied("resource_busy");
     return next;
   }
 
@@ -725,7 +742,7 @@ export class Ledger {
   }
 
   /** The next step of an attempt, before it is sent. A refusal here means that nothing was sent. */
-  sendStep(attempt: string, generation: number, handle: string, asked: { readonly operation: string; readonly observed: string; readonly body: string | null }): StepRow {
+  sendStep(attempt: string, generation: number, handle: string, asked: SentStep): StepRow {
     return this.#decide("step_sent", (draft, now) => {
       const { state, bound } = this.#attempt(attempt);
       this.#describe(draft, attempt, bound);
@@ -738,13 +755,13 @@ export class Ledger {
       const { grant } = step;
       const same =
         grant.principal.id === bound.principal.id && grant.principal.kind === bound.principal.kind && grant.project === bound.project && grant.environment === bound.environment &&
-        grant.operation === asked.operation && grant.body_digest === asked.body;
+        grant.operation === asked.operation && (grant.body_digest === null ? asked.bodies.length === 0 : asked.bodies.includes(grant.body_digest)) && (asked.result === null || asked.result === grant.after_digest);
       if (!same) throw new Denied("step_mismatch");
       if (grant.epoch !== this.status().epoch) throw new Denied("epoch_stale");
       if (now >= grant.expires) throw new Denied("approval_expired");
       if (grant.before_digest !== asked.observed) throw new Denied("state_changed");
       if (state === "reserved") this.#db.prepare("UPDATE attempts SET state = 'dispatched' WHERE attempt = ?").run(attempt);
-      this.#db.prepare("UPDATE steps SET state = 'sent', attempt = ? WHERE plan_digest = ? AND step = ?").run(attempt, bound.plan_digest, step.step);
+      this.#db.prepare("UPDATE steps SET state = 'sent', attempt = ?, newest = ? WHERE plan_digest = ? AND step = ?").run(attempt, asked.newest, bound.plan_digest, step.step);
       Object.assign(draft, { request_digest: digest([bound.plan_digest!, step.step]), response_digest: null, cost_microusd: grant.max_cost_microusd });
       return { ...step, state: "sent", attempt };
     });
@@ -779,7 +796,8 @@ export class Ledger {
    * Settle an unknown step from a state that the policy itself has just read. `stateFor` gives that state with the names
    * that the plan uses. Neither state seen, or an upload, which no state shows: a person must look.
    */
-  settleUnknown(resourceKey: string, stateFor: (planDigest: string) => string | null): "applied" | "not_applied" | null {
+  settleUnknown(resourceKey: string, stateFor: (planDigest: string) => { readonly state: string | null; readonly newest: string | null } | null): "applied" | "not_applied" | null {
+    this.recover(false, resourceKey); // Its process may have died, and then nobody else says that the result is unknown.
     const row = this.#db.prepare("SELECT attempt FROM attempts WHERE resource_key = ? AND change = 1 AND state = 'unknown'").get(resourceKey);
     if (!row) return null;
     const attempt = String(row.attempt);
@@ -787,9 +805,13 @@ export class Ledger {
     if (!bound.stepwise || Math.max(this.#clock(), this.status().last_time) < lease + SETTLE_SECONDS) return null;
     const planDigest = bound.plan_digest!;
     const step = this.#steps(planDigest).find((s) => s.attempt === attempt && s.state === "unknown");
-    const seen = stateFor(planDigest);
+    const look = stateFor(planDigest);
+    const seen = look?.state ?? null;
     if (!step || seen === null || step.grant.before_digest === step.grant.after_digest) return null;
-    const result = seen === step.grant.after_digest ? "applied" : seen === step.grant.before_digest ? "not_applied" : null;
+    // The old state may be back because someone undid the change. Only the same newest deployment shows that nothing happened.
+    const { newest } = this.#db.prepare("SELECT newest FROM steps WHERE plan_digest = ? AND step = ?").get(planDigest, step.step)!;
+    const untouched = seen === step.grant.before_digest && newest !== null && newest === look!.newest;
+    const result = seen === step.grant.after_digest ? "applied" : untouched ? "not_applied" : null;
     if (result === null) return null;
     this.#decide("reconciled", (draft) => {
       if (this.#attempt(attempt).state !== "unknown") throw new Denied("attempt_unknown");
@@ -929,11 +951,12 @@ export class Ledger {
   }
 
   /** After a crash: what never reached the provider is cancelled, and what may have reached it becomes unknown.
-   * `all` also ends attempts whose deadline is not over. Only a restore may ask for it: nobody works on its copy. */
-  recover(all = false): { cancelled: number; unknown: number; failed: number } {
+   * `all` also ends attempts whose deadline is not over. Only a restore may ask for it: nobody works on its copy.
+   * With `resourceKey`, only the attempts on that resource. */
+  recover(all = false, resourceKey: string | null = null): { cancelled: number; unknown: number; failed: number } {
     const out = { cancelled: 0, unknown: 0, failed: 0 };
     const now = Math.max(this.#clock(), this.status().last_time);
-    for (const row of this.#db.prepare("SELECT attempt, state, change FROM attempts WHERE state IN ('reserved','dispatched') AND lease_until < ?").all(all ? Number.MAX_SAFE_INTEGER : now)) {
+    for (const row of this.#db.prepare("SELECT attempt, state, change FROM attempts WHERE state IN ('reserved','dispatched') AND lease_until < ? AND (? IS NULL OR resource_key = ?)").all(all ? Number.MAX_SAFE_INTEGER : now, resourceKey, resourceKey)) {
       try {
         if (row.state === "reserved") {
           this.finish(String(row.attempt), "cancelled", { reason: "internal" });
