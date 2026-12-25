@@ -42,6 +42,16 @@ async function ranked(scope: HandlerScope, target: ResourceBinding, operation: s
   return lines.sort((a, b) => (b.at as number) - (a.at as number)).map(({ item }) => item);
 }
 
+/**
+ * An upload takes its bindings and secrets over from the upload before it. This follows that back through the uploads that
+ * this connector made. Two versions with one origin therefore have the same bindings and secrets. An upload by anybody
+ * else has no origin but itself.
+ */
+export interface Origins {
+  readonly of: (version: string) => string;
+  readonly note: (version: string, from: string) => void;
+}
+
 export class GatewayProvider implements LiveProvider {
   /** Session A refuses every transport that is not a mock, so nothing behind this gateway is real. */
   readonly simulated = true as const;
@@ -52,6 +62,7 @@ export class GatewayProvider implements LiveProvider {
   readonly #change: PlannedChange;
   readonly #inventory: Inventory;
   readonly #upload: Json;
+  readonly #origins: Origins;
   readonly #family: Family | null;
   /** Handles of versions and the provider's names for them, newest upload first. */
   #versions = new Map<string, string>();
@@ -60,12 +71,13 @@ export class GatewayProvider implements LiveProvider {
   #state = "";
 
   /** `uploaded` is the version that an earlier call of this job uploaded, from its receipts. */
-  constructor(parts: { scope: HandlerScope; target: ResourceBinding; change: PlannedChange; inventory: Inventory; upload: Json; uploaded: string | null }) {
+  constructor(parts: { scope: HandlerScope; target: ResourceBinding; change: PlannedChange; inventory: Inventory; upload: Json; uploaded: string | null; origins: Origins }) {
     this.#scope = parts.scope;
     this.#target = parts.target;
     this.#change = parts.change;
     this.#inventory = parts.inventory;
     this.#upload = parts.upload;
+    this.#origins = parts.origins;
     this.#uploaded = parts.uploaded;
     this.#family = ["deploy", "rollback"].includes(parts.change.action) ? null : familyOf(parts.change);
   }
@@ -136,13 +148,15 @@ export class GatewayProvider implements LiveProvider {
     const observedDigest = this.#state;
     let operation: string;
     let body: Json;
+    const newest = [...this.#versions.keys()][0]!;
     if (step.kind === "apply") {
       operation = this.#family!.sends;
       body = this.#family!.body(this.#change.desired as JsonObject);
     } else if (step.kind === "upload") {
       const active = (this.#seen!.state as unknown as { active: readonly Serving[] }).active;
-      // Bindings and secrets are taken over from the newest upload. That is only right while it is the version in use.
-      if (active.length !== 1 || active[0]!.version !== [...this.#versions.keys()][0]) throw new Rejected("a newer upload exists", "source_changed", true);
+      // Bindings and secrets are taken over from the newest upload. That is only right while they are those of the version
+      // in use. After a rollback the newest upload is the version that was given up, which had taken them from there.
+      if (active.length !== 1 || this.#origins.of(active[0]!.version) !== this.#origins.of(newest)) throw new Rejected("a newer upload exists", "source_changed", true);
       operation = "workers.versions.create";
       body = this.#upload;
     } else {
@@ -171,6 +185,7 @@ export class GatewayProvider implements LiveProvider {
     const facts = { operation, observed: observedDigest, body: bodyDigest(body) };
     if (step.kind !== "upload") return { version: null, facts };
     this.#uploaded = versionRef(target, String(field(value, "id", "string")));
+    this.#origins.note(this.#uploaded, newest);
     return { version: this.#uploaded, facts };
   }
 }

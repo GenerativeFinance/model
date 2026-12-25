@@ -79,8 +79,10 @@ Limits of this path:
 
 - It refuses a change of bindings, a first deployment, `placement`, `limits` and `assets`. Migrations, secrets, removals,
   creations and security rules each have their own refusal in `cf_apply`. They keep the checks in `changes/`.
-- After an upload whose deployment did not follow, the newest upload is not the version in use. The next release of that
-  Worker is refused until a person has cleared this up.
+- An upload takes bindings and secrets over from the newest upload. The connector notes for each of its uploads where they
+  came from. If the newest upload and the version in use have one origin, for instance after a rollback, the next release
+  goes on. If somebody else uploaded in between, or the answer to an upload was lost, `cf_validate` reports
+  `newest_upload_from_elsewhere` and `cf_deploy` refuses until a person has cleared this up.
 - When the answer to a changed setting is lost, the engine settles it by reading. Session B's ledger still waits for the
   signed resolution of an operator.
 - Approvals for a release have to last until its last step, soaks included.

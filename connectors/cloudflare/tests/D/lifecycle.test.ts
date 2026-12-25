@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { digest } from "../../plans/core.ts";
 import type { JsonObject } from "../../plans/core.ts";
 import { FAMILIES } from "../../release/families.ts";
-import { FileStore } from "../../release/journal.ts";
+import { FileStore, Journal, MemoryStore } from "../../release/journal.ts";
 import type { Part } from "../../release/connector.ts";
 import { refuses } from "./helpers.ts";
 import { sign } from "../B/world.ts";
@@ -391,4 +391,96 @@ test("a person stops the release while a call is at work: the command that is ou
   assert.equal(s.book.report(parts[0]!.planDigest)!.state, "halted");
   assert.notEqual((await s.deploy(parts[0]!, approvals[0]!, 2)).status, "ok");
   assert.equal(s.effects().length, 1);
+});
+
+/** A release goes wrong at its first step and is taken back. The upload of the bad version stays the newest one. */
+async function tookBack(options: Parameters<typeof stack>[0] = {}): Promise<{ s: Stack; old: string }> {
+  const s = stack(options);
+  const old = s.old("worker-a");
+  s.book.trust(old, { source_sha: "a".repeat(40), manifest_digest: digest("older release") });
+  const parts = s.publish(s.releaseOf([10, 100]));
+  const approvals = parts.map((part) => s.approve(part));
+  assert.equal(why(await s.deploy(parts[0]!, approvals[0]!)), "partial");
+  assert.equal(await s.book.confirm(parts[0]!.planDigest, { ok: false }), "readback_not_ok");
+  const [repair] = s.publish(s.wanted([{ ref: s.refs["worker-a"], kind: "worker", action: "rollback", desired: { worker: "worker-a", version: old } }]), s.book.report(parts[0]!.planDigest)!.job, digest("data plan")) as [Part];
+  assert.equal(why(await s.rollback(repair, old, s.approve(repair))), "partial");
+  assert.equal(await s.book.confirm(repair.planDigest, { ok: true, release: { source_sha: "a".repeat(40), manifest_digest: digest("older release") } }), "match");
+  assert.equal(s.old("worker-a"), old);
+  s.pass(1);
+  return { s, old };
+}
+
+test("after a rollback the Worker can be released again, because the version that was given up had the same bindings", async () => {
+  const { s, old } = await tookBack();
+  s.restart(); // Where an upload took its bindings from is in the store.
+  const parts = s.publish(s.releaseOf([10, 100]));
+  const approvals = parts.map((part) => s.approve(part));
+  assert.equal(data(await s.call("cf_validate", { planDigest: parts[0]!.planDigest })).valid, true);
+  for (const [index, part] of parts.entries()) {
+    for (const step of [1, 2]) {
+      assert.equal(why(await s.deploy(part, approvals[index]!, step)), "partial");
+      assert.equal(await s.healthy(part), "match");
+    }
+  }
+  assert.notEqual(s.old("worker-a"), old);
+  assert.equal(s.book.report(parts[0]!.planDigest)!.state, "verified");
+});
+
+test("an upload that somebody else made is not built upon, and validation says so before anybody approves", async () => {
+  const { s } = await tookBack();
+  const list = s.collections.get("versions")!;
+  const newest = list.findLast((r) => r.account === s.place.accountId && r.parent === "worker-a")!;
+  const [part] = s.publish(s.releaseOf([10, 100])) as [Part];
+  list.push({ ...newest, id: "0f0f0f0f-0000-4000-8000-00000000beef", body: { ...newest.body, id: "0f0f0f0f-0000-4000-8000-00000000beef", number: Number(newest.body["number"]) + 1 } });
+  const { valid, blockers } = data(await s.call("cf_validate", { planDigest: part.planDigest }));
+  assert.deepEqual([valid, blockers], [false, ["newest_upload_from_elsewhere"]]);
+  const all = s.publish(s.releaseOf([10, 100]));
+  const approvals = all.map((item) => s.approve(item));
+  const sent = s.effects().length;
+  assert.equal(why(await s.deploy(all[0]!, approvals[0]!)), "stale/source_changed");
+  assert.equal(s.effects().length, sent);
+});
+
+test("a second process that holds the job keeps a call out, and a call whose lease is over sends nothing more", async () => {
+  const s = stack();
+  const parts = s.publish(s.releaseOf([10, 100]));
+  const approvals = parts.map((part) => s.approve(part, 3600));
+  const now = s.host.clock();
+  const release = new Journal(s.host.store).lease(s.book.document(parts[0]!.planDigest) === null ? "" : s.compile(s.releaseOf([10, 100])).planDigest, now, new Date(Date.parse(now) + 40_000).toISOString().replace(".000", ""));
+  assert.ok(release !== null);
+  assert.equal(why(await s.deploy(parts[0]!, approvals[0]!)), "conflict/in_progress");
+  assert.deepEqual(s.effects(), []);
+  release();
+  // The upload takes longer than the lease.
+  const push = s.uploads.push.bind(s.uploads);
+  s.uploads.push = (...items) => (s.pass(41), push(...items));
+  const late = await s.deploy(parts[0]!, approvals[0]!, 2);
+  assert.notEqual(late.status, "ok");
+  assert.deepEqual(s.effects(), [UPLOAD]);
+  s.uploads.push = push;
+  // The next call goes on with the version that is there.
+  assert.equal(why(await s.deploy(parts[0]!, approvals[0]!, 3)), "partial");
+  assert.deepEqual(s.effects(), [UPLOAD, MOVE]);
+});
+
+test("a stored plan that is not what was written is not used", async () => {
+  for (const spoil of [(entry: any) => { entry.document.max_cost_microusd = 1; }, (entry: any) => { entry.body.metadata.bindings = []; }]) {
+    const store = new MemoryStore();
+    let bad = false;
+    const s = stack({ store: { putOnce: (key, value) => store.putOnce(key, value), list: (folder) => store.list(folder), get: (key) => {
+      const value = store.get(key);
+      if (!bad || value === null || !value.includes('"bundleDigest"')) return value;
+      const entry = JSON.parse(value);
+      spoil(entry);
+      return JSON.stringify(entry);
+    } } });
+    const parts = s.publish(s.releaseOf([10, 100]));
+    const approvals = parts.map((part) => s.approve(part));
+    await s.reserve(parts[0]!);
+    bad = true;
+    s.restart();
+    assert.throws(() => s.book.document(parts[0]!.planDigest), { code: "journal_damaged" });
+    assert.notEqual((await s.call("cf_deploy", { planDigest: parts[0]!.planDigest, bundleDigest: parts[0]!.bundleDigest, approvalRef: approvals[0]!, idempotencyKey: "key-000000000000001" })).status, "ok");
+    assert.deepEqual(s.effects(), []);
+  }
 });

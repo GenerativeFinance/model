@@ -19,7 +19,7 @@ import { familyOf } from "./families.ts";
 import { Journal } from "./journal.ts";
 import type { Receipt, Store } from "./journal.ts";
 import { bodyDigest, deploymentBody, GatewayProvider, handle, servingDigest, settingDigest, UPLOADED, versionRef } from "./live.ts";
-import type { Serving } from "./live.ts";
+import type { Origins, Serving } from "./live.ts";
 import { treeDigest } from "./manifest.ts";
 import type { Built, Identity } from "./manifest.ts";
 import type { Provider, Step } from "./provider.ts";
@@ -231,8 +231,23 @@ export class ReleaseBook {
 
   #validate(entry: Entry) {
     const { inventory, policy, clock } = this.#host;
-    return validatePlan(entry.plan, inventory, policy, clock(), Object.values(this.#host.preflights(this.knownGood())));
+    return validatePlan(entry.plan, inventory, policy, clock(), [...Object.values(this.#host.preflights(this.knownGood())), this.#inherits]);
   }
+  /** The call that uploads checks this again with what the provider says then. */
+  readonly #inherits: Preflight = (change, _plan, inventory) => {
+    const [newest] = inventory.versions(change.ref);
+    if (change.kind !== "worker" || change.action !== "deploy" || newest === undefined) return [];
+    const active = (inventory.observe(change.ref)?.state as { active?: readonly { version: string }[] } | undefined)?.active ?? [];
+    return active.some((item) => this.#origins.of(item.version) !== this.#origins.of(newest.version)) ? ["newest_upload_from_elsewhere"] : [];
+  };
+  readonly #origins: Origins = {
+    of: (version) => {
+      let at = version;
+      for (let next = this.#host.store.get(`origins/${sha256(at)}`); next !== null; next = this.#host.store.get(`origins/${sha256(at)}`)) at = next;
+      return at;
+    },
+    note: (version, from) => { this.#host.store.putOnce(`origins/${sha256(version)}`, from); },
+  };
 
   // The engine -------------------------------------------------------------------------------------------------------
 
@@ -301,7 +316,7 @@ export class ReleaseBook {
     if (change.kind === "worker" && target.nativeId !== (change.expected!.state as JsonObject)["worker"]) throw new ConnectorError("resource_not_assigned");
     this.#ready(entry);
     return this.#leased(entry, async (until) => {
-      const provider = new GatewayProvider({ scope, target, change, inventory: this.#host.inventory, upload: entry.body, uploaded: this.#uploaded(entry) });
+      const provider = new GatewayProvider({ scope, target, change, inventory: this.#host.inventory, upload: entry.body, uploaded: this.#uploaded(entry), origins: this.#origins });
       await provider.refresh(entry.ref);
       const may = (step: Step): string | null => {
         if (step.change !== entry.ref) return "next_change";
@@ -473,7 +488,7 @@ export class ReleaseBook {
       const { valid, blockers, currentDigest, blastRadius } = this.#validate(entry);
       const names = Object.keys(this.#host.preflights(this.knownGood()));
       return {
-        data: { valid, blockers: [...new Set(blockers.map((item) => item.code))], currentDigest, tests: ["identity", "ownership", "drift", "cost", "expiry", ...names], blastRadius: [...blastRadius] },
+        data: { valid, blockers: [...new Set(blockers.map((item) => item.code))], currentDigest, tests: ["identity", "ownership", "drift", "cost", "expiry", "newest_upload", ...names], blastRadius: [...blastRadius] },
         // It compares with the host's last snapshot. The call that carries the plan out reads the resource again.
         coverage: partial("compared_with_snapshot"),
       };
