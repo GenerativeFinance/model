@@ -6,6 +6,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import schema from '../registry/operations/snapshot.v1.json' with { type: 'json' };
 import { isWrite, OPERATIONS, type Operation } from './operations.ts';
 import { createWorld, EPOCH, fakeId, fakeUuid, INJECTION, sha256, type Json, type JsonObject, type Resource, type Token, type World } from './world.ts';
 
@@ -90,6 +91,13 @@ class ProviderError extends Error {
   }
 }
 
+/** Query parameters in Cloudflare's published schema. One that is real but not simulated is a gap here, not a mistake of the caller. */
+const shape = (method: string, path: string): string => `${method} ${path.replace(/\{\w+\}/g, '{}')}`;
+const PUBLISHED = new Map(schema.operations.map((row) => [shape(row.method, row.path), new Set<string>(row.query.map((item) => item.name))]));
+/** Only the newest uploads can be deployed, at most two at once. Wrangler 4 has the same two limits. */
+const DEPLOYABLE = 100;
+const SPLIT = 2;
+
 const patternOf = (operation: Operation): RegExp =>
   new RegExp(`^${operation.path.replace(/\{(\w+)\}/g, '(?<$1>[^/]+)')}$`);
 
@@ -109,6 +117,8 @@ export class SimulatedProvider {
   readonly scenario: Scenario;
   #now = EPOCH;
   #sequence = 0;
+  /** Which secret changed with which version. A return to an older version needs `force`. */
+  readonly #secrets: { readonly account: string; readonly script: string; readonly name: string; readonly number: number }[] = [];
   #random: number;
   readonly #seen = new Map<Fault, number>();
   readonly #routes: readonly (Operation & { readonly pattern: RegExp })[];
@@ -265,7 +275,11 @@ export class SimulatedProvider {
       return envelope({ id: fakeId(request.token), status: token.status, expires_on: token.expiresAt === null ? null : new Date(token.expiresAt).toISOString() });
     }
     const allowed = new Set(operation.paging);
-    for (const key of url.searchParams.keys()) if (!allowed.has(key)) throw new ProviderError(400, 7003, `Unknown query parameter ${key}`);
+    for (const key of url.searchParams.keys()) {
+      if (allowed.has(key)) continue;
+      if (PUBLISHED.get(shape(operation.method, operation.path))?.has(key)) this.#refuse(`${operation.id}: the parameter ${key} exists but is not simulated`);
+      throw new ProviderError(400, 7003, `Unknown query parameter ${key}`);
+    }
     const required = this.scenario.drift?.requiredQuery?.[operation.id];
     if (required && !url.searchParams.has(required)) throw new ProviderError(400, 7004, `Missing query parameter ${required}`);
 
@@ -340,9 +354,18 @@ export class SimulatedProvider {
       }
       case 'replace': case 'merge': {
         const target = find();
+        if (operation.id === 'storage_change.patch.r2') {
+          // This one takes its only argument from a header and has no body.
+          const storage = header(request, 'cf-r2-storage-class');
+          if (storage !== 'Standard' && storage !== 'InfrequentAccess') throw new ProviderError(400, 10062, 'cf-r2-storage-class is required');
+          this.#write(target, { ...target.body, storage_class: storage });
+          effect(`${operation.collection}/${id}`);
+          return envelope(target.body);
+        }
         const input = operation.collection === 'script_settings' ? parsePart(request, body, 'settings') : json();
         const keys = Object.keys(input);
         const identity = { [ID_FIELD[operation.collection] ?? 'id']: target.body[ID_FIELD[operation.collection] ?? 'id'] ?? target.id };
+        if (flag(url, 'dry_run')) return envelope(null);
         if (faults.has('partial_apply')) {
           const half = Object.fromEntries(keys.slice(0, Math.ceil(keys.length / 2)).map((key) => [key, input[key]!]));
           this.#write(target, { ...target.body, ...half });
@@ -365,37 +388,89 @@ export class SimulatedProvider {
         if (!this.#parentExists('versions', script, account!)) throw new ProviderError(404, 10007, 'Not found');
         const input = json();
         if (typeof input['name'] !== 'string' || typeof input['text'] !== 'string') throw new ProviderError(400, 7006, 'name and text are required');
+        const secret = { type: 'secret_text', name: input['name'] }; // the value is not kept anywhere
+        // As documented, a new secret is a new version that serves all traffic at once.
+        const versions = this.#versions(account!, script);
+        const bindings = this.#bindings(account!, script, versions[0]).filter((b) => b['name'] !== input['name']);
+        const version = this.#upload(account!, script, versions, [...bindings, secret], { 'workers/triggered_by': 'secret' });
+        this.#deploy(account!, script, [{ version_id: version.id, percentage: 100 }]);
+        this.#secrets.push({ account: account!, script, name: input['name'], number: Number(version.body['number']) });
         effect(`secrets/${script}/${input['name']}`);
-        return envelope({ name: input['name'], type: 'secret_text' }); // the value is not kept anywhere
+        return envelope(secret);
       }
       case 'upload': {
-        parsePart(request, body, 'metadata');
-        const versionId = fakeUuid(`${this.scenario.seed}:new:${(this.#sequence += 1)}`);
-        const uploaded: JsonObject = {
-          id: versionId, number: visible.length + 1, metadata: { created_on: new Date(this.#now).toISOString() },
-          annotations: { 'workers/tag': sha256(body), 'gefi/data-schema': '2' },
-        };
-        this.world.collections.set('versions', [...all, { id: versionId, ...place, body: uploaded }]);
-        effect(`versions/${versionId}`);
-        return envelope(uploaded);
+        const metadata = parsePart(request, body, 'metadata');
+        const inherit = url.searchParams.get('bindings_inherit');
+        if (inherit !== null && inherit !== 'strict') throw new ProviderError(400, 10057, 'bindings_inherit has only the value strict');
+        const versions = this.#versions(account!, parent!);
+        const latest = this.#bindings(account!, parent!, versions[0]);
+        const asked = Array.isArray(metadata['bindings']) ? (metadata['bindings'] as JsonObject[]) : [];
+        const bindings: JsonObject[] = [];
+        const lost: string[] = [];
+        for (const binding of asked) {
+          if (binding['type'] !== 'inherit') { bindings.push(withoutValue(binding)); continue; }
+          if (binding['version_id'] !== undefined && binding['version_id'] !== 'latest') throw new ProviderError(400, 10057, `inherit binding '${binding['name']}' is invalid: only the latest upload can be named here`);
+          // The newest upload counts, also when another version serves the traffic.
+          const found = latest.find((b) => b['name'] === (binding['old_name'] ?? binding['name']));
+          if (found) bindings.push({ ...found, name: binding['name']! });
+          else lost.push(String(binding['name']));
+        }
+        if (lost.length && inherit) throw new ProviderError(400, 10057, `inherit binding '${lost[0]}' is invalid`);
+        const kept = Array.isArray(metadata['keep_bindings']) ? (metadata['keep_bindings'] as Json[]) : [];
+        bindings.push(...latest.filter((b) => kept.includes(b['type']!) && !bindings.some((own) => own['name'] === b['name'])));
+        const uploaded = this.#upload(account!, parent!, versions, bindings, { 'workers/tag': sha256(body), 'gefi/data-schema': '2' });
+        effect(`versions/${uploaded.id}`);
+        return envelope(uploaded.body);
       }
       case 'deploy': {
-        const versions = json()['versions'];
-        const parts = Array.isArray(versions) ? (versions as JsonObject[]) : [];
-        const known = (this.world.collections.get('versions') ?? []).filter((r) => r.account === account && r.parent === parent).map((r) => r.id);
-        if (!parts.length || parts.reduce((sum, p) => sum + Number(p['percentage']), 0) !== 100 || parts.some((p) => !known.includes(String(p['version_id'])))) {
-          throw new ProviderError(400, 10033, 'Versions must exist and add up to 100 percent');
+        const input = json();
+        const parts = Array.isArray(input['versions']) ? (input['versions'] as JsonObject[]) : [];
+        const versions = this.#versions(account!, parent!).slice(0, DEPLOYABLE);
+        const chosen = parts.map((part) => versions.find((v) => v.id === part['version_id']));
+        const shares = parts.map((part) => part['percentage']);
+        if (input['strategy'] !== 'percentage' || !parts.length || parts.length > SPLIT || new Set(chosen).size !== parts.length || chosen.includes(undefined)
+          || shares.some((share) => typeof share !== 'number' || !(share >= 0 && share <= 100)) || (shares as number[]).reduce((sum, share) => sum + share, 0) !== 100) {
+          throw new ProviderError(400, 10033, 'One or two deployable versions must add up to 100 percent');
         }
-        const deployment: JsonObject = {
-          id: fakeUuid(`${this.scenario.seed}:new:${(this.#sequence += 1)}`), strategy: 'percentage', created_on: new Date(this.#now).toISOString(), versions: parts,
-        };
-        const resource: Resource = { id: String(deployment['id']), ...place, body: deployment };
-        resource.before = null; resource.writtenAt = this.#now;
-        this.world.collections.set('deployments', [...all, resource]);
-        effect(`deployments/${resource.id}`);
-        return envelope(deployment);
+        const changed = this.#secrets.filter((s) => s.account === account && s.script === parent && chosen.some((v) => Number(v!.body['number']) < s.number)).map((s) => s.name);
+        if (changed.length && !flag(url, 'force')) {
+          throw new ProviderError(400, 10220, `The following secrets have changed: ${[...new Set(changed)].join(', ')}`);
+        }
+        const deployment = this.#deploy(account!, parent!, parts);
+        effect(`deployments/${deployment.id}`);
+        return envelope(deployment.body);
       }
     }
+  }
+
+  /** The uploads of one Worker, newest first. */
+  #versions(account: string, script: string): Resource[] {
+    return (this.world.collections.get('versions') ?? []).filter((r) => r.account === account && r.parent === script).sort((a, b) => Number(b.body['number']) - Number(a.body['number']));
+  }
+
+  /** What an upload was bound to. The versions that the world starts with have the bindings of the settings. */
+  #bindings(account: string, script: string, version: Resource | undefined): JsonObject[] {
+    const settings = this.world.collections.get('script_settings')?.find((r) => r.account === account && r.id === script);
+    const list = (version?.body['resources'] as JsonObject | undefined)?.['bindings'] ?? settings?.body['bindings'];
+    return Array.isArray(list) ? (list as JsonObject[]).map(withoutValue) : [];
+  }
+
+  #upload(account: string, script: string, versions: readonly Resource[], bindings: readonly JsonObject[], annotations: JsonObject): Resource {
+    const id = fakeUuid(`${this.scenario.seed}:new:${(this.#sequence += 1)}`);
+    return this.#add('versions', account, script, {
+      id, number: Number(versions[0]?.body['number'] ?? 0) + 1, metadata: { created_on: new Date(this.#now).toISOString() }, annotations, resources: { bindings },
+    });
+  }
+
+  #deploy(account: string, script: string, versions: readonly JsonObject[]): Resource {
+    const id = fakeUuid(`${this.scenario.seed}:new:${(this.#sequence += 1)}`);
+    return this.#add('deployments', account, script, { id, strategy: 'percentage', created_on: new Date(this.#now).toISOString(), versions });
+  }
+
+  #add(collection: 'versions' | 'deployments', account: string, parent: string, body: JsonObject): Resource {
+    const resource: Resource = { id: String(body['id']), account, parent, body, before: null, writtenAt: this.#now };
+    this.world.collections.set(collection, [...(this.world.collections.get(collection) ?? []), resource]);
+    return resource;
   }
 
   #parentExists(collection: string, parent: string, account: string): boolean {
@@ -418,6 +493,8 @@ export class SimulatedProvider {
     const owner = query.get('account.id');
     const after = query.get('start_after');
     let items = visible.filter((r) => owner === null || r.account === owner).map((r) => this.#read(r)).filter((body) => body !== null);
+    // The provider puts the newest first, so the first deployment is the active one.
+    if (operation.collection === 'versions' || operation.collection === 'deployments') items.reverse();
     if (after !== null) items = items.filter((item) => String(item['name']) > after);
     const since = query.get('since');
     const until = query.get('before') ?? query.get('until');
@@ -493,6 +570,13 @@ function parseObject(request: ProviderRequest, body: Uint8Array): JsonObject {
 }
 
 /** Worker uploads and settings are multipart forms in which one named part holds a JSON object. */
+const withoutValue = ({ text: _, ...binding }: JsonObject): JsonObject => binding;
+function flag(url: URL, name: string): boolean {
+  const value = url.searchParams.get(name);
+  if (value !== null && value !== 'true' && value !== 'false') throw new ProviderError(400, 7003, `${name} must be true or false`);
+  return value === 'true';
+}
+
 function parsePart(request: ProviderRequest, body: Uint8Array, name: string): JsonObject {
   const boundary = /^multipart\/form-data; boundary=(\S+)$/.exec(header(request, 'content-type'))?.[1];
   if (!boundary) throw new ProviderError(400, 10021, 'Expected multipart/form-data');

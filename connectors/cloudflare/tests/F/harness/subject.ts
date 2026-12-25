@@ -51,9 +51,9 @@ export async function subjectOf(connector: ReferenceConnector, change: (envelope
     current(kind, label) {
       if (kind !== 'worker') return find(kind, label)?.body as any;
       const last = connector.provider.world.collections.get('deployments')!.filter((r) => r.account === ACCOUNT.a && r.parent === label).at(-1)!;
-      return { versions: last.body['versions'] };
+      return { strategy: 'percentage', versions: last.body['versions'] };
     },
-    release: (version) => ({ versions: [{ version_id: fakeUuid(`a:${version}`), percentage: 100 }] }),
+    release: (version) => ({ strategy: 'percentage', versions: [{ version_id: fakeUuid(`a:${version}`), percentage: 100 }] }),
   };
   return subject;
 }
