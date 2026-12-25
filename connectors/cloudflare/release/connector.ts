@@ -255,8 +255,9 @@ export class ReleaseBook {
   }
   /** The call that uploads checks this again with what the provider says then. */
   readonly #inherits: Preflight = (change, _plan, inventory) => {
+    if (change.kind !== "worker" || change.action !== "deploy") return []; // Only Workers have uploads to ask about.
     const [newest] = inventory.versions(change.ref);
-    if (change.kind !== "worker" || change.action !== "deploy" || newest === undefined) return [];
+    if (newest === undefined) return [];
     const active = (inventory.observe(change.ref)?.state as { active?: readonly { version: string }[] } | undefined)?.active ?? [];
     return active.some((item) => this.#origins.of(item.version) !== this.#origins.of(newest.version)) ? ["newest_upload_from_elsewhere"] : [];
   };

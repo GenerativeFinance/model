@@ -520,3 +520,12 @@ test("with two valid approvals for one plan, the evidence names the one that was
   assert.equal(why(await s.apply(part, used!)), "ok");
   assert.equal((s.book.evidence(part.planDigest) as any).approval.approvalId, used);
 });
+
+test("cf_validate judges a setting of each family, although only a Worker has uploads", async () => {
+  for (const [alias, desired] of SETTINGS) {
+    const s = stack();
+    const [part] = s.publish(s.setting(alias, desired)) as [Part];
+    const checked = await s.call("cf_validate", { planDigest: part.planDigest });
+    assert.deepEqual([data(checked)?.valid, data(checked)?.blockers], [true, []], `${alias} ${why(checked)}`);
+  }
+});

@@ -78,7 +78,7 @@ all `integration: mock`. A command is a request that changes something. An effec
 
 | Check | Result |
 |---|---|
-| Tests of this part, Node 22 and 24 | 134 passed, 0 failed |
+| Tests of this part, Node 22 and 24 | 135 passed, 0 failed |
 | Tests of Sessions A, B, C, E and F on this branch, Node 22 and 24 | 870 passed, 2 failed, 2 skipped. The base branch without this work fails the same two: `b-policy.test.ts` ("every reason has a public code") and `full-stack.test.ts` ("Session B refuses them until its port knows them") in `tests/F/integration` still describe Session B before its newest commit |
 | Together with Sessions A `3699a25`, B `1c46406` and F `738273b` | All 134 pass. Eight of F's integration tests fail, because its test host is still written for an older version of this code |
 | Type check, generated schemas and build of the whole package | No error |
