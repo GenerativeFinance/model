@@ -1,0 +1,31 @@
+{
+  "status": "simulated",
+  "qualifies": false,
+  "window": "2",
+  "dataset": "f19d093947aa74068517a093fb99e8ee1d85612cb01654b1a0e9d9d403a38625",
+  "cases": 66,
+  "faults": 63,
+  "detected": "63/63",
+  "falseCasesInAllWorlds": 0,
+  "quietWorldsWithACase": "0/9",
+  "causeNamedCorrectly": "57/57",
+  "wrongCauseNamed": 0,
+  "abstainedWhenEvidenceMissing": "6/6",
+  "recovery": {
+    "proposedChangeRecovers": "28/28",
+    "unrepairedNeverCalledRecovered": "63/63",
+    "repairedCalledRecovered": "59/59",
+    "unreadableNeverCalledRecovered": "4/4"
+  },
+  "providerReadsPerCase": {
+    "mean": 26,
+    "most": 26
+  },
+  "kilobytesPerCase": 228,
+  "inventedCostPerCaseUsd": "0.000104",
+  "processingMilliseconds": {
+    "median": 6.8,
+    "most": 32.8
+  },
+  "results": "20af0cf2d8554fc28d57f35c81be080e04d827ade3c5e62954fd899e06aaaf28"
+}
