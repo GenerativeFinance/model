@@ -401,3 +401,18 @@ test("a migration is done only when each of its statements was", async (t) => {
     assert.deepEqual([result === "ok", x.w.ledger.stepsOf(digest(plan))[0]!.state], fine ? [true, "done"] : [false, "unknown"], result);
   }
 });
+
+test("a step is not sent with a credential that was withdrawn a moment ago", (t) => {
+  const x = start(t);
+  const m = x.single([100]);
+  const { w } = x;
+  const caller = { principal: { kind: "agent" as const, id: "demo-gefi-agent" }, task: "task-one", session: "s" };
+  const { attempt } = w.ledger.admit(caller, w.change(m.plan as never, m.approval) as never, (p, ref) => w.references.resolve(p, ref), m.plan as never);
+  const { grant } = w.ledger.stepsOf(digest(m.plan))[0]!;
+  const { handle } = w.profile().vault[1]!;
+  const send = (generation: number) => w.ledger.sendStep(attempt, generation, handle, { operation: grant.operation, observed: grant.before_digest, bodies: [grant.body_digest!], result: null, newest: null });
+  w.withdraw("credential", `${handle}#1`);
+  assert.throws(() => send(1), { code: "credential_revoked" });
+  assert.equal(x.states(m)[0], "pending");
+  assert.doesNotThrow(() => send(2), "the next generation works");
+});
