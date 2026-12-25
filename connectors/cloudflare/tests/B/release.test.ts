@@ -449,3 +449,82 @@ test("a finished release can be named as the one that is repaired, but only the 
   assert.equal(why(await x.step(m)), "ok");
   assert.deepEqual(x.serving(), [{ version: old, percent: 100 }]);
 });
+
+test("a reservation needs parts of one new release, each in the state that was approved", async (t) => {
+  const x = start(t);
+  const reserve = (parts: readonly Member[]) => x.authority.reserveRelease(x.context(), parts.map((m) => ({ plan: m.plan, approvalRef: m.approval.approval_id })));
+  const both = (): Member[] => x.release(["worker-a", "worker-b"].map((alias) => x.draft(alias, "demo-gefi", "deploy", [100]))).map((plan) => ({ plan, approval: x.approve(plan) }));
+  const look = async (): Promise<void> => { for (const alias of ["worker-a", "worker-b"]) await x.see(alias); };
+  await look();
+  assert.throws(() => reserve([]), { code: "release_mismatch" });
+  // Parts of two releases that agree on everything else.
+  assert.throws(() => reserve([both()[0]!, both()[1]!]), { code: "release_mismatch" });
+  // Somebody deployed after the approval, and the policy has seen it.
+  const old = both();
+  const { account, resource } = x.worker("worker-b");
+  x.cloud.worker(account, resource.id, [{ version_id: uuid("theirs"), percentage: 100 }]);
+  await look();
+  assert.throws(() => reserve(old), { code: "state_changed" });
+  assert.equal(x.w.ledger.usage("demo-gefi", "dev").cost, 0);
+  // The same release a second time, with new approvals.
+  const good = both();
+  reserve(good);
+  x.w.ledger.stopRelease({ principal: { kind: "agent", id: "demo-gefi-agent" }, task: "task-one", session: "s" }, digest(good[0]!.plan));
+  const again = good.map((m) => ({ plan: x.stored({ ...m.plan, max_cost_microusd: 999 }), approval: m.approval })).map(({ plan }) => ({ plan, approval: x.approve(plan) }));
+  assert.throws(() => reserve(again), { code: "release_mismatch" });
+  assert.equal(x.cloud.effects.length, 0);
+});
+
+test("parts that do not wait for each other still stop when the result of one is unknown", async (t) => {
+  const x = start(t);
+  const id = digest("independent");
+  const drafts = ["worker-a", "worker-b"].map((alias) => x.draft(alias, "demo-gefi", "deploy", [100]));
+  const [a, b] = drafts.map((d, position) => x.stored({ ...d, release: { digest: id, position, resource_keys: drafts.map((o) => o.resource_key), depends_on: [] } })).map((plan) => ({ plan, approval: x.approve(plan) })) as [Member, Member];
+  for (const alias of ["worker-a", "worker-b"]) await x.see(alias);
+  x.authority.reserveRelease(x.context(), [a, b].map((m) => ({ plan: m.plan, approvalRef: m.approval.approval_id })));
+  x.cloud.fault = (r, apply) => { if (r.operationId !== UPLOAD) return undefined; apply(); throw new Error("connection lost"); };
+  await x.step(a);
+  x.cloud.fault = null;
+  assert.notEqual(why(await x.step(b)), "ok");
+  assert.equal(reason(x.w), "resource_busy");
+  assert.equal(x.cloud.effects.length, 1);
+});
+
+test("the ledger itself refuses a step that is not the granted one", (t) => {
+  const x = start(t);
+  const m = x.single([50, 100]);
+  const { w } = x;
+  const caller = { principal: { kind: "agent" as const, id: "demo-gefi-agent" }, task: "task-one", session: "s" };
+  const { attempt } = w.ledger.admit(caller, w.change(m.plan as never, m.approval) as never, (p, ref) => w.references.resolve(p, ref), m.plan as never);
+  const handle = w.profile().vault[1]!.handle;
+  const { grant } = w.ledger.stepsOf(digest(m.plan))[0]!;
+  const send = (edit: object) => () => w.ledger.sendStep(attempt, 1, handle, { operation: grant.operation, observed: grant.before_digest, body: grant.body_digest, ...edit });
+  assert.throws(send({ operation: DEPLOYMENT }), { code: "step_mismatch" });
+  assert.throws(send({ body: digest("x") }), { code: "step_mismatch" });
+  assert.throws(send({ observed: digest("x") }), { code: "state_changed" });
+  send({})();
+  assert.throws(send({}), { code: "resource_busy" }, "it is on its way");
+});
+
+test("a second approval of the same plan does not carry on what the first one began", async (t) => {
+  const x = start(t);
+  const m = x.single([50, 100]);
+  const second = x.approve(m.plan);
+  assert.equal(why(await x.step(m)), "ok");
+  const sent = x.cloud.effects.length;
+  assert.equal(why(await x.step({ plan: m.plan, approval: second })), "approval_mismatch");
+  assert.equal(reason(x.w), "approval_mismatch");
+  assert.equal(x.cloud.effects.length, sent);
+  assert.equal(why(await x.step(m)), "ok");
+});
+
+test("a change without steps and a release exclude each other in one environment", (t) => {
+  const x = start(t);
+  const { w } = x;
+  const caller = { principal: { kind: "agent" as const, id: "demo-gefi-agent" }, task: "task-one", session: "s" };
+  const admit = (plan: unknown, approval: unknown) => w.ledger.admit(caller, w.change(plan as never, approval as never) as never, (p, ref) => w.references.resolve(p, ref), plan as never);
+  const old = w.plan({}, "worker-b");
+  admit(old, w.approve(old));
+  const m = x.single([100]);
+  assert.throws(() => admit(m.plan, m.approval), { code: "environment_busy" });
+});
