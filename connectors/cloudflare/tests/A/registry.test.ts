@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { digest, findDrift, OPERATIONS, quarantined, REGISTRY_DIGEST, tupleOf, TOOL_NAMES } from "../../index.ts";
+import type { ToolCall } from "../../index.ts";
+import { KINDS, VIEWS } from "../../contracts/v1/tools.ts";
+import { REST_ROWS } from "../../registry/operations/reviewed.ts";
+import { snapshot } from "../../registry/registry.ts";
+import type { OperationSnapshot, Snapshot } from "../../registry/spec.ts";
+import { SpecReader } from "../../registry/spec.ts";
+import { APPLY_OPERATIONS, INSPECT, LIST, STATE_READS } from "../../registry/tuples.ts";
+import { common } from "../../testing.ts";
+
+test("all 85 reviewed operations are present, and none can change without a review", () => {
+  assert.equal(REST_ROWS.length, 85);
+  assert.equal(snapshot.operations.length, 85);
+  assert.equal(OPERATIONS.size, 91);
+  // D1 reads and writes share one endpoint, which is why reads may use reviewed templates only.
+  assert.equal(new Set(REST_ROWS.map(([, , , method, path]) => `${method} ${path}`)).size, 84);
+  const states = Object.groupBy([...OPERATIONS.values()], (o) => o.state);
+  assert.deepEqual([states.supported?.length, states.gated?.length, states.unavailable?.length], [48, 37, 6]);
+  // The digest names this exact register. Change it here in the same review that changes the register.
+  assert.equal(REGISTRY_DIGEST, "1526a9317151614b1de1d889ad77473a1c61b4e4ced6fde240a5438027bf2636");
+});
+
+test("every change is off by default, and every operation that is off says why", () => {
+  for (const operation of OPERATIONS.values()) {
+    if (operation.mutates) assert.notEqual(operation.state, "supported", operation.id);
+    assert.equal(operation.state === "supported", operation.stateReason === null, operation.id);
+    if (operation.state !== "unavailable") assert.ok(operation.permission, operation.id);
+  }
+});
+
+test("the tuple table names only known operations of the right kind", () => {
+  const tuples = [...Object.values(LIST), ...Object.values(INSPECT).flatMap((views) => Object.values(views))];
+  for (const { privilege, operations } of tuples) {
+    for (const id of operations) {
+      const operation = OPERATIONS.get(id);
+      assert.ok(operation, id);
+      assert.equal(operation.mutates, false);
+      if (operation.privilege === "S") assert.equal(privilege, "S", id);
+    }
+  }
+  assert.ok(STATE_READS.every((id) => OPERATIONS.get(id)?.privilege === "R" && OPERATIONS.get(id)?.state === "supported"));
+  assert.ok(APPLY_OPERATIONS.every((id) => OPERATIONS.get(id)?.mutates));
+  assert.ok(!APPLY_OPERATIONS.some((id) => id.startsWith("workers.versions") || id.startsWith("workers.deployments")));
+});
+
+test("every kind and view is either mapped or refused", () => {
+  let mapped = 0;
+  for (const kind of KINDS) {
+    for (const view of VIEWS) if (tupleOf({ tool: "cf_inspect", input: { ...common(), ref: "ref-a", view } } as ToolCall, [kind])) mapped += 1;
+  }
+  assert.equal(mapped, 32);
+  assert.equal(TOOL_NAMES.length, 18);
+});
+
+const change = (over: Partial<OperationSnapshot>): Snapshot => ({
+  ...snapshot, operations: snapshot.operations.map((o) => (o.id === "workers.scripts.list" ? { ...o, ...over } : o)),
+});
+
+test("each kind of schema drift is found, and what breaks is blocked", async (t) => {
+  const permissions = snapshot.operations.find((o) => o.id === "workers.scripts.list")!.permissions;
+  const cases: readonly [string, Partial<OperationSnapshot>, string, boolean][] = [
+    ["role removed", { permissions: [] }, "permission_removed", true],
+    ["role added", { permissions: [...permissions, "Extra Read"] }, "permission_added", false],
+    ["required argument", { query: [{ name: "region", required: true, min: null, max: null }] }, "required_argument_added", true],
+    ["JSON swapped for multipart", { responseTypes: ["multipart/form-data"] }, "content_type_changed", true],
+    ["deprecated", { deprecated: true }, "deprecated", true],
+    ["response shape", { responseDigest: "0".repeat(64) }, "response_changed", true],
+    ["paging", { resultInfo: ["cursor", "x"] }, "paging_changed", true],
+  ];
+  for (const [name, over, kind, blocks] of cases) {
+    await t.test(name, () => {
+      const drift = findDrift(snapshot, change(over));
+      assert.ok(drift.some((each) => each.kind === kind), JSON.stringify(drift));
+      assert.equal(quarantined(drift).has("workers.scripts.list"), blocks);
+    });
+  }
+  await t.test("method retired", () => {
+    const after = { ...snapshot, operations: snapshot.operations.slice(1) };
+    assert.deepEqual([...quarantined(findDrift(snapshot, after))], [snapshot.operations[0]!.id]);
+  });
+  assert.deepEqual(findDrift(snapshot, snapshot), []);
+});
+
+test("the schema reader follows references and ignores wording", () => {
+  const document = (over: { description?: string; type?: string } = {}) => ({
+    info: { version: "1" },
+    components: { schemas: { Item: { type: "object", description: over.description ?? "a", properties: { title: { type: over.type ?? "string" } } } } },
+    paths: {
+      "/accounts/{id}": {
+        parameters: [{ in: "path", name: "id" }],
+        get: { "x-api-token-group": ["B", "A"], responses: { 200: { content: { "application/json": { schema: { $ref: "#/components/schemas/Item" } } } } } },
+      },
+    },
+  });
+  const read = (over = {}) => new SpecReader(document(over)).operation("x", "GET", "/accounts/{account_id}")!;
+  assert.deepEqual(read().permissions, ["A", "B"]);
+  assert.equal(read().responseDigest, read({ description: "b" }).responseDigest);
+  assert.notEqual(read().responseDigest, read({ type: "number" }).responseDigest);
+  assert.equal(new SpecReader(document()).operation("x", "POST", "/accounts/{a}"), null);
+  assert.equal(digest(read()), digest(read()));
+});

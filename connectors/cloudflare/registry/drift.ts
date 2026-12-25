@@ -1,0 +1,63 @@
+/** Compare two snapshots. Any change to what a call needs or returns blocks that operation until it is reviewed. */
+import type { OperationSnapshot, Snapshot } from "./spec.ts";
+
+export const DRIFT_KINDS = [
+  "operation_removed", "deprecated", "permission_removed", "permission_added", "required_argument_added", "argument_removed",
+  "argument_changed", "content_type_changed", "request_changed", "response_changed", "paging_changed", "not_reviewed",
+] as const;
+export type DriftKind = (typeof DRIFT_KINDS)[number];
+export interface Drift {
+  readonly id: string;
+  readonly kind: DriftKind;
+  readonly detail: string;
+  /** Blocks the operation. Only an extra accepted permission or a new optional argument does not. */
+  readonly blocks: boolean;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+function compare(before: OperationSnapshot, after: OperationSnapshot): Drift[] {
+  const found: Drift[] = [];
+  const add = (kind: DriftKind, detail: string, blocks = true) => found.push({ id: before.id, kind, detail, blocks });
+  if (after.deprecated && !before.deprecated) add("deprecated", "marked as deprecated");
+  const gone = before.permissions.filter((name) => !after.permissions.includes(name));
+  const extra = after.permissions.filter((name) => !before.permissions.includes(name));
+  if (gone.length) add("permission_removed", gone.join(", "));
+  if (extra.length) add("permission_added", extra.join(", "), false);
+  const old = new Map(before.query.map((parameter) => [parameter.name, parameter]));
+  const now = new Map(after.query.map((parameter) => [parameter.name, parameter]));
+  for (const [name, parameter] of now) {
+    const earlier = old.get(name);
+    if (parameter.required && !earlier?.required) add("required_argument_added", name);
+    else if (earlier && !same(earlier, parameter)) add("argument_changed", name);
+  }
+  for (const name of old.keys()) if (!now.has(name)) add("argument_removed", name);
+  const headers = after.requiredHeaders.filter((name) => !before.requiredHeaders.includes(name));
+  if (headers.length) add("required_argument_added", `header ${headers.join(", ")}`);
+  if (!same(before.requestTypes, after.requestTypes) || !same(before.responseTypes, after.responseTypes)) {
+    add("content_type_changed", [...after.requestTypes, ...after.responseTypes].join(", "));
+  }
+  if (before.requestDigest !== after.requestDigest) add("request_changed", "request schema differs");
+  if (before.responseDigest !== after.responseDigest) add("response_changed", "response schema differs");
+  if (!same(before.resultInfo, after.resultInfo)) add("paging_changed", after.resultInfo.join(", "));
+  return found;
+}
+
+export function findDrift(before: Snapshot, after: Snapshot): Drift[] {
+  const now = new Map(after.operations.map((operation) => [operation.id, operation]));
+  const old = new Set(before.operations.map((operation) => operation.id));
+  return [
+    ...before.operations.flatMap((operation): Drift[] => {
+      const next = now.get(operation.id);
+      return next
+        ? compare(operation, next)
+        : [{ id: operation.id, kind: "operation_removed", detail: `${operation.method} ${operation.path}`, blocks: true }];
+    }),
+    ...after.operations
+      .filter((operation) => !old.has(operation.id))
+      .map(({ id }): Drift => ({ id, kind: "not_reviewed", detail: "not in the reviewed snapshot", blocks: true })),
+  ];
+}
+
+export const quarantined = (drift: readonly Drift[]): ReadonlySet<string> =>
+  new Set(drift.filter((item) => item.blocks).map((item) => item.id));

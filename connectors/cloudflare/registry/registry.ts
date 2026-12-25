@@ -1,0 +1,120 @@
+/** The closed set of provider operations, compiled from the reviewed list and the reviewed schema snapshot. */
+import snapshotFile from "./operations/snapshot.v1.json" with { type: "json" };
+import { digest } from "../contracts/v1/canonical.ts";
+import type { Audience } from "../contracts/v1/ports.ts";
+import type { Privilege } from "../contracts/v1/tools.ts";
+import { HOLDS, REST_ROWS } from "./operations/reviewed.ts";
+import type { Family, Method, RestOperationId } from "./operations/reviewed.ts";
+import type { OperationSnapshot, Snapshot } from "./spec.ts";
+
+export const API_VERSION = "2026-12-24";
+export const API_ORIGIN = "https://api.cloudflare.com";
+export const API_BASE = `${API_ORIGIN}/client/v4`;
+export const snapshot = snapshotFile as Snapshot;
+
+export type State = "supported" | "gated" | "unavailable";
+export type Paging =
+  | { readonly mode: "none" }
+  | { readonly mode: "page" | "cursor" | "token"; readonly sizeKey: string; readonly min: number; readonly max: number };
+
+export interface Operation {
+  readonly id: string;
+  readonly audience: Audience;
+  readonly family: Family;
+  readonly privilege: Privilege;
+  readonly method: Method;
+  /** Path below the API base with `{name}` parts, or a fixed description for other protocols. */
+  readonly path: string;
+  readonly permission: string | null;
+  readonly sdkMethod: string | null;
+  readonly state: State;
+  readonly stateReason: string | null;
+  readonly paging: Paging;
+  /** Where the list sits inside `result`, or null when `result` is the list. */
+  readonly itemsKey: string | null;
+  readonly query: ReadonlySet<string>;
+  readonly requiredQuery: readonly string[];
+  readonly requestTypes: readonly string[];
+  readonly responseTypes: readonly string[];
+  readonly mutates: boolean;
+}
+
+const ITEMS_KEY: Readonly<Record<string, string>> = {
+  "workers.versions.list": "items",
+  "workers.deployments.list": "deployments",
+  "r2.buckets.list": "buckets",
+};
+const PAGING_KEYS = new Set(["page", "per_page", "cursor", "prev_cursor", "page_token", "limit"]);
+/** Largest page this connector asks for. Where the schema gives no limit it asks for few and reads on. */
+const MAX_PAGE = 100;
+const UNSTATED_MAX = 10;
+
+function paging(operation: OperationSnapshot): Paging {
+  const query = new Map(operation.query.map((parameter) => [parameter.name, parameter]));
+  const sizeKey = query.has("per_page") ? "per_page" : "limit";
+  const size = query.get(sizeKey);
+  const mode = query.has("page_token") ? "token" : query.has("cursor") ? "cursor" : query.has("page") ? "page" : null;
+  if (!mode || !size) return { mode: "none" };
+  return { mode, sizeKey, min: size.min ?? 1, max: Math.min(MAX_PAGE, size.max ?? UNSTATED_MAX) };
+}
+
+function restOperation([id, family, privilege, method, path, permission, sdkMethod]: (typeof REST_ROWS)[number]): Operation {
+  const reviewed = snapshot.operations.find((operation) => operation.id === id);
+  if (!reviewed) throw new Error(`no reviewed schema for ${id}`);
+  const mutates = method !== "GET" && privilege !== "S";
+  const self = permission === "self verify";
+  const [state, stateReason] = ((): readonly [State, string | null] => {
+    if (permission === null) return ["unavailable", "The permission is not confirmed."];
+    if (!self && !reviewed.permissions.includes(permission)) return ["unavailable", "The schema does not list the permission."];
+    if (reviewed.deprecated) return ["unavailable", "Deprecated by the provider."];
+    if (mutates) return ["gated", "Changes are off by default."];
+    return (HOLDS as Partial<Record<RestOperationId, readonly [State, string]>>)[id] ?? ["supported", null];
+  })();
+  return {
+    id, audience: "rest", family, privilege, method, path, permission, sdkMethod, state, stateReason, mutates,
+    paging: method === "GET" ? paging(reviewed) : { mode: "none" },
+    itemsKey: ITEMS_KEY[id] ?? null,
+    query: new Set(reviewed.query.map((parameter) => parameter.name).filter((name) => !PAGING_KEYS.has(name))),
+    requiredQuery: reviewed.query.filter((parameter) => parameter.required).map((parameter) => parameter.name),
+    requestTypes: reviewed.requestTypes,
+    responseTypes: reviewed.responseTypes,
+  };
+}
+
+const other = (id: string, audience: Audience, path: string, extra: Partial<Operation>): Operation => ({
+  id, audience, path, family: "signal", privilege: "R", method: "POST", permission: null, sdkMethod: null,
+  state: "supported", stateReason: null, paging: { mode: "none" }, itemsKey: null, query: new Set(), requiredQuery: [],
+  requestTypes: ["application/json"], responseTypes: ["application/json"], mutates: false, ...extra,
+});
+
+/** Protocols that are not in the REST schema (issue #60, "Separate protocols and restrictions"). */
+const PROTOCOLS: readonly Operation[] = [
+  other("graphql.workers.invocations", "graphql", "/graphql", { permission: "Account Analytics Read" }),
+  other("graphql.d1.analytics", "graphql", "/graphql", { permission: "Account Analytics Read" }),
+  other("graphql.zones.firewall_events", "graphql", "/graphql", {
+    permission: "Account Analytics Read", privilege: "S", state: "gated",
+    stateReason: "Security events need an explicit sensitive-view grant and a dataset check.",
+  }),
+  other("r2.objects.list", "r2-s3", "ListObjectsV2", {
+    family: "state", privilege: "S", method: "GET", permission: "Object Read only", requestTypes: [],
+    responseTypes: ["application/xml"], paging: { mode: "token", sizeKey: "max-keys", min: 1, max: MAX_PAGE },
+  }),
+  other("billing.usage.get", "rest", "/accounts/{account_id}/billable/usage", {
+    privilege: "S", method: "GET", permission: "Billing Read", requestTypes: [], state: "unavailable",
+    stateReason: "Restricted alpha. Access and version are not confirmed.",
+  }),
+  other("wrangler.release.evidence", "wrangler", "local evidence", {
+    family: "release", privilege: "R", method: "GET", permission: "local evidence", requestTypes: [],
+  }),
+];
+
+export const OPERATIONS: ReadonlyMap<string, Operation> = new Map(
+  [...REST_ROWS.map(restOperation), ...PROTOCOLS].map((operation) => [operation.id, Object.freeze(operation)]),
+);
+
+/** Changes when any reviewed row, state or schema digest changes. Every result names it. */
+export const REGISTRY_DIGEST: string = digest({
+  api: API_VERSION,
+  rows: [...OPERATIONS.values()].map((o) => [o.id, o.audience, o.privilege, o.method, o.path, o.permission, o.state]),
+  schemas: snapshot.operations.map((o) => [o.id, o.requestDigest, o.responseDigest, [...o.permissions]]),
+});

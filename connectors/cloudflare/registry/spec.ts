@@ -1,0 +1,168 @@
+/**
+ * Take the few facts the connector needs from a Cloudflare OpenAPI document: parameters, content types, accepted
+ * permissions, deprecation, and digests of the request and response schemas.
+ */
+import { sha256 } from "../contracts/v1/canonical.ts";
+import { REST_ROWS } from "./operations/reviewed.ts";
+import type { Method } from "./operations/reviewed.ts";
+
+type Any = Record<string, unknown>;
+
+export interface QueryParameter {
+  readonly name: string;
+  readonly required: boolean;
+  readonly min: number | null;
+  readonly max: number | null;
+}
+export interface OperationSnapshot {
+  readonly id: string;
+  readonly method: Method;
+  readonly path: string;
+  readonly permissions: readonly string[];
+  readonly query: readonly QueryParameter[];
+  readonly requiredHeaders: readonly string[];
+  readonly requestTypes: readonly string[];
+  readonly responseTypes: readonly string[];
+  readonly resultInfo: readonly string[];
+  readonly requestDigest: string | null;
+  readonly responseDigest: string;
+  readonly deprecated: boolean;
+}
+export interface Snapshot {
+  readonly contract: "gefi.cloudflare.operations.v1";
+  readonly source: {
+    readonly repository: string;
+    readonly commit: string;
+    readonly blob: string;
+    readonly documentVersion: string;
+    readonly reviewedOn: string;
+  };
+  readonly operations: readonly OperationSnapshot[];
+}
+
+/** JSON with sorted keys. Unlike the canonical form it allows fractions, which schemas may contain. */
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (typeof value !== "object" || value === null) return JSON.stringify(value) ?? "null";
+  const record = value as Any;
+  const keys = Object.keys(record).sort();
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${stable(record[key])}`).join(",")}}`;
+}
+
+const PROSE = new Set(["description", "summary", "title", "example", "examples", "externalDocs"]);
+const withoutProse = (value: unknown, inProperties = false): unknown => {
+  if (Array.isArray(value)) return value.map((item) => withoutProse(item));
+  if (typeof value !== "object" || value === null) return value;
+  // Under `properties`, "title" and "description" are names of real fields.
+  const kept = Object.entries(value).filter(([key]) => inProperties || (!PROSE.has(key) && !key.startsWith("x-")));
+  return Object.fromEntries(kept.map(([key, item]) => [key, withoutProse(item, !inProperties && key === "properties")]));
+};
+
+export class SpecReader {
+  readonly #document: Any;
+  readonly #paths: ReadonlyMap<string, Any>;
+
+  constructor(document: unknown) {
+    this.#document = document as Any;
+    const shape = (path: string) => path.replace(/\{[^}]*\}/g, "{}");
+    this.#paths = new Map(Object.entries(this.#document["paths"] as Any).map(([path, item]) => [shape(path), item as Any]));
+  }
+
+  #pointer(ref: string): unknown {
+    let at: unknown = this.#document;
+    for (const part of ref.slice(2).split("/")) {
+      at = (at as Any | undefined)?.[part.replaceAll("~1", "/").replaceAll("~0", "~")];
+    }
+    return at;
+  }
+
+  #resolve(value: unknown): Any {
+    let at = value;
+    for (let hops = 0; hops < 20 && typeof (at as Any | undefined)?.["$ref"] === "string"; hops += 1) {
+      at = this.#pointer((at as { $ref: string }).$ref);
+    }
+    return (at ?? {}) as Any;
+  }
+
+  /** Digest of a schema and everything it refers to. Wording changes do not affect it. */
+  #digest(value: unknown): string {
+    const seen = new Map<string, unknown>();
+    const visit = (node: unknown): void => {
+      if (Array.isArray(node)) return node.forEach(visit);
+      if (typeof node !== "object" || node === null) return;
+      const ref = (node as Any)["$ref"];
+      if (typeof ref === "string" && !seen.has(ref)) {
+        const target = withoutProse(this.#pointer(ref));
+        seen.set(ref, target);
+        visit(target);
+      }
+      Object.values(node).forEach(visit);
+    };
+    const root = withoutProse(value);
+    visit(root);
+    return sha256(stable({ root, refs: Object.fromEntries(seen) }));
+  }
+
+  #properties(schema: unknown, depth = 0): Any {
+    const at = this.#resolve(schema);
+    if (depth > 8) return {};
+    const parts = [...((at["allOf"] as unknown[]) ?? []), ...((at["oneOf"] as unknown[]) ?? []).slice(0, 1)];
+    return Object.assign({}, ...parts.map((part) => this.#properties(part, depth + 1)), at["properties"]) as Any;
+  }
+
+  operation(id: string, method: Method, path: string): OperationSnapshot | null {
+    const item = this.#paths.get(path.replace(/\{[^}]*\}/g, "{}"));
+    const operation = item?.[method.toLowerCase()] as Any | undefined;
+    if (!item || !operation) return null;
+    const parameters = [...((item["parameters"] as unknown[]) ?? []), ...((operation["parameters"] as unknown[]) ?? [])].map(
+      (parameter) => this.#resolve(parameter),
+    );
+    const bound = (schema: Any, key: string) => (typeof schema[key] === "number" ? (schema[key] as number) : null);
+    const query = parameters
+      .filter((parameter) => parameter["in"] === "query")
+      .map((parameter) => {
+        const schema = this.#resolve(parameter["schema"]);
+        return {
+          name: String(parameter["name"]),
+          required: parameter["required"] === true,
+          min: bound(schema, "minimum"),
+          max: bound(schema, "maximum"),
+        };
+      })
+      .sort((a, b) => (a.name < b.name ? -1 : 1));
+    const responses = operation["responses"] as Any;
+    const success = Object.keys(responses).filter((status) => status.startsWith("2")).sort()[0];
+    const response = this.#resolve(success ? responses[success] : {});
+    const content = (response["content"] ?? {}) as Any;
+    const json = (content["application/json"] ?? {}) as Any;
+    const requestBody = operation["requestBody"] ? this.#resolve(operation["requestBody"]) : null;
+    return {
+      id,
+      method,
+      path,
+      permissions: [...((operation["x-api-token-group"] as string[] | null) ?? [])].sort(),
+      query,
+      requiredHeaders: parameters
+        .filter((parameter) => parameter["in"] === "header" && parameter["required"] === true)
+        .map((parameter) => String(parameter["name"]).toLowerCase())
+        .sort(),
+      requestTypes: Object.keys((requestBody?.["content"] ?? {}) as Any).sort(),
+      responseTypes: Object.keys(content).sort(),
+      resultInfo: Object.keys(this.#properties(this.#properties(json["schema"])["result_info"])).sort(),
+      requestDigest: requestBody ? this.#digest(requestBody) : null,
+      responseDigest: this.#digest(response),
+      deprecated: operation["deprecated"] === true || Boolean(operation["x-stainless-deprecation-message"] ?? operation["x-sunset"]),
+    };
+  }
+
+  snapshot(source: Omit<Snapshot["source"], "documentVersion">): { snapshot: Snapshot; missing: string[] } {
+    const missing: string[] = [];
+    const operations = REST_ROWS.flatMap(([id, , , method, path]) => {
+      const found = this.operation(id, method, path);
+      if (!found) missing.push(id);
+      return found ? [found] : [];
+    });
+    const documentVersion = String((this.#document["info"] as Any | undefined)?.["version"]);
+    return { snapshot: { contract: "gefi.cloudflare.operations.v1", source: { ...source, documentVersion }, operations }, missing };
+  }
+}

@@ -1,0 +1,211 @@
+{
+ "contract": "gefi.cloudflare.tools.v1",
+ "registry": "1526a9317151614b1de1d889ad77473a1c61b4e4ced6fde240a5438027bf2636",
+ "apiVersion": "2026-12-24",
+ "tools": [
+  {
+   "name": "cf_capabilities",
+   "purpose": "List the accounts and zones assigned to the caller.",
+   "privileges": [
+    "R"
+   ],
+   "paged": true,
+   "mutates": false,
+   "inputDigest": "6aec2f5a2c11bf9b59eac345f10d8d9737779cd71dcfaec7f0b698a3722661ab",
+   "resultDigest": "c484c60515eb19b5608bcc355f963f42f46737fcf1b039b7d819cb383491fe27"
+  },
+  {
+   "name": "cf_verify_identity",
+   "purpose": "Check that the current principal's credential is active.",
+   "privileges": [
+    "S"
+   ],
+   "paged": false,
+   "mutates": false,
+   "inputDigest": "50ec8fdc39afc8edd7b134725f4640cd8d428bf122fb0d4e1a6b0f885fbfa381",
+   "resultDigest": "01cfdc1158e2009514ec7b7779bb7e31d9c250e3414bbc00199a763c489233a4"
+  },
+  {
+   "name": "cf_list",
+   "purpose": "List assigned resources of one kind.",
+   "privileges": [
+    "R"
+   ],
+   "paged": true,
+   "mutates": false,
+   "inputDigest": "e61162d71678d71b30c7337ce9bc0c79a36dbc8531957f1e2e4c822e69aae2d2",
+   "resultDigest": "ced403665fb55332f74718362b5d4a6baca43be266484f70f27a78a28e9653b1"
+  },
+  {
+   "name": "cf_search",
+   "purpose": "Search the permitted local index by literal prefix.",
+   "privileges": [
+    "R"
+   ],
+   "paged": true,
+   "mutates": false,
+   "inputDigest": "ffc020dbb1152004568da42b9371fb1610326a332a9c0f3787d687b8acdb4195",
+   "resultDigest": "4ff8c9546c145a1ffc9a5d89550fc5b84e5b614c9c6502cb420b786bb4bbae34"
+  },
+  {
+   "name": "cf_inspect",
+   "purpose": "Read one resource's details and dependencies.",
+   "privileges": [
+    "R",
+    "S"
+   ],
+   "paged": true,
+   "mutates": false,
+   "inputDigest": "c63d82ead9fb67304bde3ca9d5b1421c8f57f1b0254f9753837f74eca0bcd9fa",
+   "resultDigest": "def491af25f89ce6c98a9bee4bdc7bbc39f881de8cbdb22b7db0cb4c056f3acc"
+  },
+  {
+   "name": "cf_worker_source",
+   "purpose": "Compare deployed Worker source with an approved revision. Never returns the source.",
+   "privileges": [
+    "S"
+   ],
+   "paged": false,
+   "mutates": false,
+   "inputDigest": "c57dc18516aaf524b911b7ccc99dfc6080667d43e8dd35f69e4ea38314f9bb46",
+   "resultDigest": "ea78ce2d2dcef1daefff5b6c99b33b5fa7c432cc97107acdaf1162d0251ca864"
+  },
+  {
+   "name": "cf_metrics",
+   "purpose": "Aggregate one metric over a time window.",
+   "privileges": [
+    "R"
+   ],
+   "paged": true,
+   "mutates": false,
+   "inputDigest": "4251f7ffa84936b42fbdb5373b79149c219ecde15b6295434b27e129ba32d91d",
+   "resultDigest": "8b6214bf32757189e2f5c81e7cb951b540dcd39f2eeccce2cc1ec71d8a0176e8"
+  },
+  {
+   "name": "cf_events",
+   "purpose": "Read sanitized events for one resource.",
+   "privileges": [
+    "S"
+   ],
+   "paged": true,
+   "mutates": false,
+   "inputDigest": "ad036ac9f9709f4692952ad04eb313b7f064b97d7fc77c8a15e2ff415eebcea2",
+   "resultDigest": "142a58dba412e1a7ce345223e3a84edd2403ac49c4112fa8d1089b5ba8edf0ed"
+  },
+  {
+   "name": "cf_cost",
+   "purpose": "Attribute usage and spend for one account.",
+   "privileges": [
+    "S"
+   ],
+   "paged": true,
+   "mutates": false,
+   "inputDigest": "c06caab729734b4bcb33583e3f12f00398ad4145f5c883f6117e7131b66fa1e6",
+   "resultDigest": "539dfbc2d8fff3ccc23dbc003712df13b7541fee19376ca911b7c0af6a6c2986"
+  },
+  {
+   "name": "cf_health",
+   "purpose": "Evaluate one registered health check.",
+   "privileges": [
+    "R"
+   ],
+   "paged": false,
+   "mutates": false,
+   "inputDigest": "4ffb5c6f487fb5b2f97987ec8b12723e98e3f5911c4f0a6965d4524209457ac7",
+   "resultDigest": "d304be8c3d6c704f7af60584de95eed76f47df56e383dc40340b1776bdb33bca"
+  },
+  {
+   "name": "cf_assess",
+   "purpose": "Compare a stored snapshot with a rule set.",
+   "privileges": [
+    "S"
+   ],
+   "paged": true,
+   "mutates": false,
+   "inputDigest": "50f2f4103f6b19a82fc587ce823ac2ff30bd94ec179b0985efb939d6c75c7ac1",
+   "resultDigest": "372518ec8e7574533445256ef5e2f5f617711cdd0b102a9cfe7d5e2594482b67"
+  },
+  {
+   "name": "cf_plan",
+   "purpose": "Propose a change. Nothing is changed.",
+   "privileges": [
+    "P"
+   ],
+   "paged": false,
+   "mutates": false,
+   "inputDigest": "fa84e83fe69b33d239cbd742ca6a314ba5fd3619ec1bc4bd848d00086139e510",
+   "resultDigest": "2e8366f47b1936845597752e1d6270e5de918f443e17c9fd3de49ce91a306956"
+  },
+  {
+   "name": "cf_validate",
+   "purpose": "Check a plan for drift and impact.",
+   "privileges": [
+    "P"
+   ],
+   "paged": false,
+   "mutates": false,
+   "inputDigest": "4020fc6ec0cf801f276536b82942135151e2b24eaa9deb8d05329824e7c36f75",
+   "resultDigest": "093c554ba9e6b71caaaa84849c97c26858b0554f8c5dc952e40f4b1e341d0fb8"
+  },
+  {
+   "name": "cf_apply",
+   "purpose": "Carry out one approved plan. Refuses deploy and rollback plans.",
+   "privileges": [
+    "D",
+    "H",
+    "X"
+   ],
+   "paged": false,
+   "mutates": true,
+   "inputDigest": "75629b4942e91cc9b49db56a195e5a8a7320ce261c882d16809ee838ffdc8bdd",
+   "resultDigest": "b66870ce3d26871d326ca4974c0d89d26cd4617418cca6b383615d3685e78720"
+  },
+  {
+   "name": "cf_deploy",
+   "purpose": "Release one exact Worker bundle.",
+   "privileges": [
+    "D",
+    "H"
+   ],
+   "paged": false,
+   "mutates": true,
+   "inputDigest": "bf9349c0d452b102d1a5edc465ccb3fa5d5e9e8cb7067576e200cb207ffac645",
+   "resultDigest": "5f363550b90d53b0d509ae46c18a9ca2f65ee5c5d3aa9eb61c2fbbc64341f9d1"
+  },
+  {
+   "name": "cf_rollback",
+   "purpose": "Restore a version that is known to be compatible.",
+   "privileges": [
+    "H"
+   ],
+   "paged": false,
+   "mutates": true,
+   "inputDigest": "65f7e18fc23832281de72ed36c3b1714fb7ade20ed27d9d4478f0c69976de5a0",
+   "resultDigest": "f9dc851ff8be84f359d8d517f74daae36c0f199f9f8ee35a2b8cd483292d7f1a"
+  },
+  {
+   "name": "cf_job",
+   "purpose": "Read a job's state, or stop its remaining steps.",
+   "privileges": [
+    "R",
+    "H"
+   ],
+   "paged": false,
+   "mutates": false,
+   "inputDigest": "d615e1adfbf57f60d7bf84254ad0dd79db1173add8c094e83e427cd70f7eddff",
+   "resultDigest": "a48affbd7d7cbff31cd4ae359d7d64a90dcd1fe468cec8c229a02621ae3134a2"
+  },
+  {
+   "name": "cf_incident",
+   "purpose": "Draft an engineering incident, or submit an approved draft.",
+   "privileges": [
+    "P",
+    "H"
+   ],
+   "paged": false,
+   "mutates": false,
+   "inputDigest": "907396cd72e186e28dcbf47c011d2c7ca0371d1552719a79664e14a9b77a7e63",
+   "resultDigest": "e123a97aea9151691ee83e913d20188197b0b21387fa8e853245d98e58868466"
+  }
+ ]
+}
