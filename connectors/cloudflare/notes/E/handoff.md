@@ -10,10 +10,10 @@ Everything that wave 2 needed is on `main` since pull request 97 (`26e2416`). Th
 
 | Branch | Commit | Used for |
 | --- | --- | --- |
-| Session B, `cf/w4-b-step-authorization` | `07bab64` | the policy now admits `cf_metrics`, `cf_health` and `cf_events`, and checks the resource inside a GraphQL body |
-| Session C, `cf/w4-c-resource-provenance` | `8d82da4` | nothing yet |
+| Session B, `cf/w4-b-step-authorization` | `c5cbee5` | the policy now admits `cf_metrics`, `cf_health` and `cf_events`, and checks the resource inside a GraphQL body |
+| Session C, `cf/w4-c-resource-provenance` | `48382e2` | nothing yet |
 | Session D, `cf/w4-d-lifecycle` | `498b273` | receipts with one approval for each Worker. Only stable fields are read here |
-| Session F, `cf/w4-f-system-qualification` | `fcaeece` | Python checks for the connector |
+| Session F, `cf/w4-f-system-qualification` | `81464b1` | Python checks for the connector |
 
 `tests/E/fixtures/model-contracts.json` was made again from `main`. It did not change.
 
@@ -68,6 +68,8 @@ cd connectors/cloudflare && npm ci --ignore-scripts && npx tsc -p tsconfig.json 
 ```
 
 All 161 tests of E pass and none is skipped. The suites of A, B, C, D and F pass as well (784 passed, 2 skipped), and so do the strict type check and the build. The tests of the ledger bridge start the real Python code. They are skipped, and say so, without `.venv`.
+
+In a scratch tree with the four open branches above, the suites of A to E pass (882 passed, 5 skipped). **Three tests of session F fail there, and the type check has one error in `mcp/compose.ts`.** The same three failures and the same error appear without this branch, so they come from the other branches: a plan of contract 2, a lost upload answer, and a half applied setting, all in `tests/F/integration/journeys.test.ts`.
 
 A scratch script broke 193 single conditions in the new files, one at a time. The first run found 56 that the unit tests did not notice. After more tests, 12 were left: exact limits of a time window, conditions that another line repeats, and one that only the scenario sets notice. Tests for two of them were added. The script is not in the repository.
 
