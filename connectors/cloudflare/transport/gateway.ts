@@ -88,6 +88,21 @@ const REFUSED = new Set([400, 401, 403, 404, 405, 409, 410, 412, 413, 415, 422, 
 const asConnectorError = (error: unknown, reason: Reason): ConnectorError =>
   error instanceof ConnectorError ? error : new ConnectorError(reason, { cause: error });
 
+/**
+ * A plain copy of what a handler asks for, taken once. A handler keeps its object, and could otherwise change it between
+ * the check and the request, or answer differently each time it is read. Digest and request both come from this copy.
+ */
+function copyOf(input: OperationInput): OperationInput {
+  const { target, path, query, body } = input;
+  let plain: Json | undefined;
+  try {
+    plain = body === undefined ? undefined : (JSON.parse(JSON.stringify(body)) as Json);
+  } catch (error) {
+    throw new ConnectorError("request_malformed", { cause: error });
+  }
+  return { target, ...(path && { path: { ...path } }), ...(query && { query: { ...query } }), ...(plain !== undefined && { body: plain }) };
+}
+
 export class Gateway implements GatewayPort {
   readonly #o: GatewayOptions;
   readonly #sentMutations = new Set<string>();
@@ -328,18 +343,20 @@ export class Gateway implements GatewayPort {
   async read(operationId: string, input: OperationInput): Promise<OperationAnswer> {
     const operation = this.#operation(operationId);
     if (operation.mutates) throw new ConnectorError("unsupported_operation");
-    const { value, revision, gaps } = await this.#readWithRetries(this.#input(operation, input, null));
+    const { value, revision, gaps } = await this.#readWithRetries(this.#input(operation, copyOf(input), null));
     return { value, revision, gaps };
   }
 
-  async mutate(operationId: string, input: ChangeInput): Promise<OperationAnswer> {
+  async mutate(operationId: string, given: ChangeInput): Promise<OperationAnswer> {
     const operation = this.#operation(operationId);
     if (!operation.mutates) throw new ConnectorError("unsupported_operation");
     const { authorization, context, ports } = this.#o;
     if (!authorization.approval) throw new ConnectorError("approval_required");
     if (!ports.policy?.beforeChange) throw new ConnectorError("dependency_missing");
-    if (!/^[0-9a-f]{64}$/.test(input.observedDigest)) throw new ConnectorError("request_malformed");
+    const { observedDigest } = given;
+    if (typeof observedDigest !== "string" || !/^[0-9a-f]{64}$/.test(observedDigest)) throw new ConnectorError("request_malformed");
     if (!this.#observed) throw new ConnectorError("state_not_read");
+    const input = copyOf(given);
     const built = this.#input(operation, input, null);
     const { steps = null } = this.#o;
     let place: number | null = null;
@@ -348,7 +365,7 @@ export class Gateway implements GatewayPort {
     this.#sentMutations.add(step);
     this.#observed = false;
     const change: PendingChange = {
-      operationId, target: built.target, observedDigest: input.observedDigest,
+      operationId, target: built.target, observedDigest,
       bodyDigest: input.body === undefined ? null : sha256(JSON.stringify(input.body)),
     };
     const before = this.#mayHaveChanged;
@@ -360,7 +377,7 @@ export class Gateway implements GatewayPort {
         async () => {
           await this.#compareState(change);
           // After policy and not in front of it: policy has to hear of every attempt, and neither relies on the other.
-          if (steps) place = stepOf(steps, built.target, { operationId, observedDigest: input.observedDigest, body: input.body });
+          if (steps) place = stepOf(steps, built.target, { operationId, observedDigest, body: input.body });
         },
         // Set on sending, not on failure: a call that runs out of time ends before the failure arrives here.
         () => {
@@ -391,12 +408,13 @@ export class Gateway implements GatewayPort {
 
   async list<T>(
     operationId: string,
-    input: OperationInput,
+    given: OperationInput,
     page: Page,
     project: (item: Json) => { readonly key: string; readonly value: T } | null,
   ): Promise<PagedAnswer<T>> {
     const operation = this.#operation(operationId);
     if (operation.mutates) throw new ConnectorError("unsupported_operation");
+    const input = copyOf(given);
     const { paging } = operation;
     const binding = digest([this.#o.cursorBinding, operationId, input.target.ref, { ...input.query }]);
     if (paging.mode === "none") {

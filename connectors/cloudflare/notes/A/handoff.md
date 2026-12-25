@@ -26,6 +26,8 @@ Behaviour that changed for callers:
 - An upload with `migrations`, `exports` or a binding inherited from a named version is refused.
 - The journal's outcome record can hold the provider's status and error numbers, and every change that was sent.
 - `PlanPort.get` gets the tool's name as a third argument.
+- The gateway copies path, query and body once, when a handler calls it. A body that is not JSON gives `request_malformed`.
+- Session B's policy reads uploads back from their bytes. Tell session B before `transport/providers/multipart.ts` changes its format.
 
 Human decisions:
 

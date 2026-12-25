@@ -164,6 +164,20 @@ test("operations that are off, quarantined or outside the call are refused witho
   assert.throws(() => createConnector({ enabledOperations: ["shell.exec"] }), TypeError);
 });
 
+test("a read sends the body that it was given, also when a retry comes later", async () => {
+  let replies = 0;
+  const handlers: Partial<Ports> = { handlers: { cf_inspect: async (_: unknown, { gateway, targets }: HandlerScope) => {
+    const body = { sql: "SELECT 1" };
+    const running = gateway.read("d1.query.read", { target: targets[0]!, body });
+    body.sql = "SELECT 2";
+    await running;
+    throw new Error("the answer does not matter here");
+  } } };
+  const { run, transport } = setup(() => (replies++ === 0 ? respond(500, "") : ok([])), handlers, { enabledOperations: ["d1.query.read"] });
+  await run(summary({ ref: "db-a", view: "schema" }), demoContext({ capabilities: ["R", "S"] }));
+  assert.deepEqual(transport.requests.map((request) => JSON.parse(Buffer.from(request.body!).toString())), [{ sql: "SELECT 1" }, { sql: "SELECT 1" }]);
+});
+
 // Paging -------------------------------------------------------------------------------------------------------------
 
 const many = 25;
