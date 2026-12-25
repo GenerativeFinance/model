@@ -16,7 +16,7 @@ const refs: Refs = Object.fromEntries(references.all(profile).map((t) => [t.type
 function run(edit: (s: S, e: E, r: Refs) => void = () => {}, now = NOW, taken = NOW): Assessment {
   const [sections, expected] = [good(refs), expectation(refs)];
   edit(sections, expected, refs);
-  return assess(profile, references, { contract: "gefi.cloudflare.posture-snapshot.v1", project: "demo-gefi", environment: "dev", profile_digest: digest(profile), taken_at: stamp(taken), sections }, expected, now);
+  return assess(profile, references, { contract: "gefi.cloudflare.posture-snapshot.v2", project: "demo-gefi", environment: "dev", profile_digest: digest(profile), taken_at: stamp(taken), sections }, expected, now);
 }
 const names = (a: Assessment): string[] => a.findings.map((f) => `${f.rule} ${f.subject}`).sort();
 const judged = (a: Assessment, rule: string) => a.judgments.find((j) => j.rule === rule)!;
@@ -41,12 +41,17 @@ test("labelled configurations: recall and false positives", (t) => {
 
 test("every finding is complete, and the same input gives the same result", () => {
   const a = run((s) => void (s.dns.items[0]!.proxied = false));
-  const [f] = a.findings;
+  const f = a.findings.find((x) => x.rule === "dns-exposure");
   assert.equal(f!.resource, refs["dns-a"]);
   assert.deepEqual(f!.observed, { name: "app.example.com", type: "CNAME", proxied: false });
   assert.deepEqual([f!.severity, f!.confidence, f!.coverage, f!.owner, f!.remediation.requires], ["high", "high", "complete", "demo-owner", "human_approval"]);
   assert.ok(f!.expected && f!.remediation.proposal && f!.verification.length === 2);
   assert.match(f!.remediation.proposal_digest, /^[0-9a-f]{64}$/);
+  assert.ok(a.findings.every((x) => x.remediation.prerequisites.length > 0 && x.evidence.length > 0));
+  // The evidence can be found again in the snapshot, and it is another one when the items differ.
+  const items = good(refs).dns.items.map((r, i) => (i === 0 ? { ...r, proxied: false } : r));
+  assert.deepEqual(f!.evidence.map((e) => [e.section, e.items_digest, e.snapshot_digest]), [["dns", digest(items), a.snapshot_digest]]);
+  assert.deepEqual(a.findings.find((x) => x.rule === "waf-reach")!.evidence.map((e) => e.section), ["dns", "tls"]);
   assert.equal(digest(a), digest(run((s) => void (s.dns.items[0]!.proxied = false))));
   assert.ok(!JSON.stringify(a).includes(profile.account.id));
 });
@@ -63,7 +68,22 @@ test("what was not seen is never a pass", () => {
   assert.equal(judged(partial, "dns-dangling").state, "not_assessed");
   assert.equal(judged(partial, "access-policy").state, "not_assessed");
   assert.ok(!names(partial).some((n) => n.includes("#application")), "an application may be in the unread part");
+  assert.equal(partial.coverage.rules, RULESET.length);
+  assert.equal(partial.coverage.assessed, partial.judgments.filter((j) => j.state !== "not_assessed").length);
+  assert.equal(partial.coverage.sections.dns, "partial");
+  // A rule that compares two sections needs both.
+  const half = run((s) => void (s.storage = { coverage: "denied", items: [] }));
+  assert.deepEqual([judged(half, "binding-residency").state, judged(half, "binding-residency").coverage], ["not_assessed", "denied"]);
   const unknown: [string, (s: S) => void][] = [
+    ["dns-origin-leak", (s) => { s.dns.items[1]!.origin = null; s.dns.items.push({ ...s.dns.items[0]!, name: "mail.example.com", proxied: false, origin: `org_${"0".repeat(40)}` }); }],
+    ["waf-reach", (s) => void (s.dns.items[0]!.proxied = null)],
+    ["tls-policy", (s) => void (s.tls.items[0]!.certificate_days = null)],
+    ["tls-policy", (s) => void (s.tls.items[0]!.dns_only_enforced = null)],
+    ["storage-cors", (s) => void (s.storage.items[0]!.cors = null)],
+    ["token-privilege", (s) => void (s.tokens.items[0]!.outside = null)],
+    ["token-privilege", (s) => void (s.tokens.items[0]!.environments = null)],
+    ["worker-bindings", (s) => void s.workers.items[0]!.bindings.push({ name: "DB", type: "d1", ref: null, owned: true })],
+    ["binding-residency", (s) => { s.storage.items.pop(); s.workers.items[0]!.bindings.push({ name: "DB", type: "d1", ref: refs["d1-a"]!, owned: true }); }],
     ["dns-exposure", (s) => void (s.dns.items[0]!.proxied = null)],
     ["dns-dangling", (s) => void (s.dns.items[0]!.target = "unknown")],
     ["tls-policy", (s) => void (s.tls.items[0]!.min_version = null)],
@@ -101,7 +121,7 @@ test("an exception hides nothing and ends", () => {
 test("before and after: fixed, back again, or not verified", () => {
   const bad = (s: S): void => void (s.dns.items[0]!.proxied = false);
   const before = run(bad);
-  const id = before.findings[0]!.id;
+  const id = before.findings.find((f) => f.rule === "dns-exposure")!.id;
   const later = (edit?: (s: S, e: E) => void) => run(edit, NOW + 600, NOW + 600);
   assert.equal(compare(before, later()).get(id), "fixed");
   assert.equal(compare(before, later(bad)).get(id), "persisting");

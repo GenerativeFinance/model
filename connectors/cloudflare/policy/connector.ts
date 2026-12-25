@@ -26,6 +26,7 @@ import { type Admission, type Caller, type Ledger, type ReleaseStatus, SETTLE_SE
 import { isChange, type Kind, type Operation, riskIn, type Rule, RULES } from "./operations.ts";
 import { codeOf, Denied, type Reason } from "./reasons.ts";
 import { type Env, NAME, seconds } from "./shape.ts";
+import { assess } from "../posture/assess.ts";
 import { bodyDigest, CHANGES, DEPLOYMENT, deploymentBody, resourceDigest, SERVING, servingDigest, servingOf, stateReadOf, trafficOf, UPLOAD, versionRef } from "./state.ts";
 
 /** Session A's kinds that this policy knows. Any other kind is refused. */
@@ -118,6 +119,11 @@ export interface AuthorityParts {
   readonly approvalSubjectDigest: typeof approvalSubjectDigest;
   /** Session A's register. It decides which permission an operation needs; this policy must agree. */
   readonly operations: ReadonlyMap<string, Registered>;
+  /**
+   * Stored observations and expectations by digest, for `cf_assess`. Without it the tool has no handler. Answers are
+   * checked against their digest, their project and their environment, so the store need not be trusted.
+   */
+  readonly posture?: { readonly get: (contract: "snapshot" | "policy", digest: string) => Promise<unknown> };
 }
 
 export class ConnectorAuthority {
@@ -148,7 +154,10 @@ export class ConnectorAuthority {
   readonly tools: ReadonlySet<ToolName> = new Set(TOOLS_ADMITTED);
 
   /** Jobs are the ledger's own record, so this session answers for them. Session D may wrap this handler. */
-  readonly handlers = {
+  get handlers(): ToolHandlers {
+    return this.#p.posture ? { ...this.#handlers, cf_assess: (input, scope) => this.#assess(input, scope) } : this.#handlers;
+  }
+  readonly #handlers = {
     cf_job: async (input, scope) => {
       const s = this.#session(scope.context);
       const plan = this.#p.ledger.planOfJob(s.project, s.environment, input.jobRef);
@@ -156,6 +165,28 @@ export class ConnectorAuthority {
       return { data: jobOf(status, plan) };
     },
   } satisfies ToolHandlers;
+
+  /** Judge a stored snapshot. A partial snapshot gives a partial answer: silence about a section is not good news. */
+  async #assess(input: ToolInput<"cf_assess">, scope: HandlerScope): Promise<HandlerAnswer<"cf_assess">> {
+    const s = this.#session(scope.context);
+    const store = this.#p.posture!;
+    const [snapshot, expected] = await Promise.all([store.get("snapshot", input.snapshotDigest), store.get("policy", input.ruleSetDigest)]);
+    if (snapshot === null || snapshot === undefined || digest(snapshot as Json) !== input.snapshotDigest) throw new Denied("resource_unknown");
+    if (expected === null || expected === undefined || digest(expected as Json) !== input.ruleSetDigest) throw new Denied("resource_unknown");
+    const a = assess(this.#p.ledger.permitted(s.caller, s.project, s.environment).profile, this.#p.references, snapshot, expected, this.#p.clock());
+    const account = scope.context.resources.find((r) => r.kind === "account")?.ref;
+    const order = ["critical", "high", "medium", "low"];
+    const findings = [...a.findings].sort((x, y) => order.indexOf(x.severity) - order.indexOf(y.severity) || (x.id < y.id ? -1 : 1)).map((f) => ({
+      id: `ref_${f.id.slice(0, 40)}`, ref: f.resource ?? account ?? "", severity: f.severity, confidence: f.confidence,
+      evidence: f.evidence.map((e) => `ref_${e.items_digest.slice(0, 40)}`),
+      fix: [`${f.rule} ${f.subject}.`, f.remediation.proposal, "Needs approval by a person.", ...f.remediation.prerequisites.map((p) => `First: ${p}`), ...(f.exception.state === "none" ? [] : [`Exception: ${f.exception.state}.`])].join(" "),
+      verify: f.verification.join(" "),
+    })); // prettier-ignore
+    const page = scope.slice(findings, input.page, digest([a.snapshot_digest, a.policy_digest]));
+    const gaps = a.judgments.filter((j) => j.state === "not_assessed").map((j) => `not_assessed_${j.rule.replaceAll("-", "_")}`);
+    const coverage = { ...page.coverage, complete: page.coverage.complete && gaps.length === 0, gaps: [...new Set([...page.coverage.gaps, ...gaps])].sort() };
+    return { data: { findings: [...page.items] }, coverage, revision: a.snapshot_digest };
+  }
 
   /**
    * For the host: `cf_inspect` with the view `deployments`, which Session A has no handler for. The host uses it as
@@ -745,11 +776,13 @@ export function asksOnlyFor(request: ProviderRequest, account: string, zone: str
   } catch {
     return false;
   }
+  if (typeof body !== "object" || body === null) return false;
   const { query, variables } = body as { query?: unknown; variables?: Record<string, unknown> };
   if (typeof query !== "string" || typeof variables !== "object" || variables === null || Object.keys(body as object).length !== 2) return false;
   // One query on one account or zone, with every value in a variable: a quote in the text would be a value of its own.
   const scopes = query.match(/\b(?:accounts|zones)\b/g) ?? [];
-  if (/["#&]|\bmutation\b/.test(query) || scopes.length !== 1 || (query.match(/\bviewer\b/g) ?? []).length !== 1) return false;
+  // Three argument lists are those of the query, of its scope and of one dataset. A second dataset could be unfiltered.
+  if (/["#&@]|\.\.\.|\b(?:mutation|subscription)\b/.test(query) || (query.match(/\(/g) ?? []).length !== 3 || scopes.length !== 1 || (query.match(/\bviewer\b/g) ?? []).length !== 1) return false;
   const zoned = scopes[0] === "zones";
   if (!query.includes(zoned ? "zones(filter: { zoneTag: $tag })" : "accounts(filter: { accountTag: $tag })") || variables["tag"] !== (zoned ? zone : account)) return false;
   if (zoned) return zone !== null && id === null;

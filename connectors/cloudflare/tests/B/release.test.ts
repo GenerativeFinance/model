@@ -371,3 +371,21 @@ test("a change of one resource with one step works the same way", async (t) => {
   assert.equal(why(await x.step(m)), "ok");
   assert.equal(x.cloud.effects.length, 1);
 });
+
+test("a finished release can be named as the one that is repaired, but only the newest, and for its own resource", async (t) => {
+  const x = start(t);
+  const old = OLD(x);
+  const [first, second] = [x.single([100], "worker-b"), x.single([100])];
+  for (const m of [first, second]) assert.equal(why(await x.step(m)), "ok");
+  const back = (recovers: string, alias = "worker-a", to = old) => { const [plan] = x.release([x.draft(alias, "demo-gefi", "rollback", [100], to)], { recovers }) as [StepPlan]; return { plan, approval: x.approve(plan) }; };
+  const [elsewhere] = x.release([x.draft("worker-c", "demo-gefi", "deploy", [100])], { recovers: second.plan.release.digest }) as [StepPlan];
+  const other = { plan: elsewhere, approval: x.approve(elsewhere) };
+  for (const [name, m] of [["an older one", back(first.plan.release.digest)], ["an invented one", back(digest("none"))], ["for another Worker", other]] as const) {
+    assert.equal(why(await x.step(m)), "policy_denied", name);
+    assert.equal(reason(x.w), "recovery_incomplete", name);
+  }
+  const m = back(second.plan.release.digest);
+  assert.equal(why(await x.step({ plan: m.plan, approval: second.approval })), "approval_mismatch", "naming it is no approval");
+  assert.equal(why(await x.step(m)), "ok");
+  assert.deepEqual(x.serving(), [{ version: old, percent: 100 }]);
+});
