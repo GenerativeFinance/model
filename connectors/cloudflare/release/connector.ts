@@ -4,7 +4,7 @@
 // B's policy and an approval of its own. A call works on one resource and does as much as its approval, the gateway and
 // the health check allow. The receipts of the engine say where the next call goes on, also in a new process.
 import { ConnectorError, REASONS } from "../index.ts";
-import type { Coverage, HandlerAnswer, HandlerScope, HostContext, Json, PlanPort, Reason, ToolHandlers, ToolName } from "../index.ts";
+import type { Coverage, HandlerAnswer, HandlerScope, Json, PlanPort, Reason, ToolHandlers, ToolName } from "../index.ts";
 import { canonical, digest, later, Refusal, same, sha256 } from "../plans/core.ts";
 import type { JsonObject } from "../plans/core.ts";
 import { compilePlan, intact } from "../plans/plan.ts";
@@ -43,8 +43,8 @@ export interface Site {
   readonly resourceKey: (ref: string) => string;
   /** The `--env` of the build, or null for the top level of the configuration. */
   readonly target: string | null;
-  /** The plan contract that Session B's policy understands. Version 1 has one state for all steps of a plan. */
-  readonly contract: 1 | 2;
+  /** Digest of a resource as the provider returned it for the newest snapshot, by the rule of Session B's `state.ts`. */
+  readonly resourceDigest: (ref: string) => string;
 }
 export interface Host {
   readonly store: Store;
@@ -57,6 +57,8 @@ export interface Host {
   readonly site: Site;
   /** The checks to run, given the versions that were found healthy. The names are what `cf_validate` reports. */
   readonly preflights: (knownGood: ReadonlyMap<string, Identity>) => Readonly<Record<string, Preflight>>;
+  /** A release is over before its last step. Once the call is back, the host ends it in Session B's ledger as well. */
+  readonly ended: (planDigest: string) => void;
 }
 /** What belongs to a plan and is not in it. */
 export interface Extras {
@@ -110,20 +112,13 @@ export class ReleaseBook {
     const release = { digest: plan.planDigest, resource_keys: plan.changes.map((change) => site.resourceKey(change.ref)) };
     const made = plan.changes.map((change, position): Omit<Entry, "release"> => {
       const { operation, kind, artifact, version, steps, desired, body } = this.#shape(plan, change, extras);
-      if (site.contract === 1 && (version !== null || recovers !== null || new Set(steps.map((step) => step["state_digest"])).size > 1)) {
-        throw new Refusal(version === null && recovers === null ? "gradual_rollout_unsupported" : "rollback_unsupported", "version 1 of the policy plan has one state and names no version");
-      }
-      const common: JsonObject = {
-        project: plan.project, environment: plan.environment, profile_digest: site.profileDigest,
+      const document: JsonObject = {
+        contract: "gefi.cloudflare.plan.v2", project: plan.project, environment: plan.environment, profile_digest: site.profileDigest,
         operation, kind, ref: change.ref, resource_key: site.resourceKey(change.ref), base_state_digest: steps[0]!["state_digest"]!,
         artifact_digest: artifact, max_cost_microusd: change.estimate?.microusd ?? 0, created_at: plan.createdAt, expires_at: plan.expiresAt,
+        desired_state_digest: desired, version_ref: version, recovers, steps,
+        release: { ...release, position, depends_on: plan.changes.slice(0, position).map((_, index) => index) },
       };
-      const document: JsonObject = site.contract === 1
-        ? { ...common, contract: "gefi.cloudflare.plan.v1", desired_state_digest: digest({ release: plan.planDigest, ref: change.ref, desired: change.desiredDigest, steps }) }
-        : {
-            ...common, contract: "gefi.cloudflare.plan.v2", desired_state_digest: desired, version_ref: version, recovers, steps,
-            release: { ...release, position, depends_on: plan.changes.slice(0, position).map((_, index) => index) },
-          };
       const planDigest = digest(document);
       return { planDigest, ref: change.ref, bundleDigest: artifact, jobRef: handle("job", planDigest), document, body, plan, position, identity, recovers };
     });
@@ -173,11 +168,10 @@ export class ReleaseBook {
     }
     const family = familyOf(change);
     const desired = change.desired as JsonObject;
-    const covered = Object.fromEntries(Object.keys(desired).map((key) => [key, (before!.state as JsonObject)[key] ?? null]));
     const body = family.body(desired);
     return {
       operation: family.operation, kind: family.kind, artifact: null, version: null, body: null, desired: settingDigest(change.kind, desired),
-      steps: [step(family.sends, settingDigest(change.kind, covered), body, null, true)],
+      steps: [step(family.sends, this.#host.site.resourceDigest(change.ref), body, null, true)],
     };
   }
 
@@ -206,33 +200,34 @@ export class ReleaseBook {
     return entry;
   }
 
-  /** What a reviewer signs. The host reads it here, because the port below refuses it until all approvals are there. */
+  /** What a reviewer signs. */
   document(planDigest: string): JsonObject | null {
     return this.#find(planDigest)?.document ?? null;
   }
 
-  /**
-   * Session A asks here before the policy does. So a call that comes too early is refused while its approval is still
-   * unused: before all approvals of the release are there, before the changes ahead of it are confirmed, or when the plan
-   * no longer fits the world. `cf_validate` only looks, so it always gets the document.
-   */
-  readonly plans = {
-    get: async (context: HostContext, planDigest: string, tool?: ToolName): Promise<Json | null> => {
-      const entry = this.#find(planDigest);
-      if (entry === null || entry.document["project"] !== context.project) return null;
-      if (tool === "cf_validate" || this.#receipts(entry).some((item) => item.to === "dispatched" && item.change === entry.ref)) return entry.document;
-      const report = readJob(entry.plan, this.#ports(entry, NOBODY));
-      if (report !== null && ["failed", "halted", "recovering"].includes(report.state)) throw new ConnectorError("source_changed");
-      const holder = this.#journal.holder(scopeOf(entry.plan));
-      if (holder !== null && holder !== entry.plan.planDigest && holder !== entry.recovers) throw new ConnectorError("in_progress");
-      const authority = this.#authority(entry);
-      const now = this.#host.clock();
-      if (entry.release.some((item) => typeof checkApproval({ part: item }, entry.plan, authority, now) === "string" && !this.#confirmed(entry, item))) throw new ConnectorError("approval_required");
-      if (!entry.release.slice(0, entry.position).every((item) => this.#confirmed(entry, item))) throw new ConnectorError("in_progress");
-      if (entry.position === 0 && !this.#validate(entry).valid) throw new ConnectorError("source_changed");
-      return entry.document;
+  /** For Session A, which hands the document to the policy. */
+  readonly plans: PlanPort = {
+    get: async (context, planDigest) => {
+      const document = this.document(planDigest);
+      return document?.["project"] === context.project ? document : null;
     },
-  } satisfies PlanPort;
+  };
+
+  /**
+   * Whether a call for this part may begin. A call that comes too early or too late is refused before the provider is
+   * asked anything, and its approval stays good for the next one.
+   */
+  #ready(entry: Entry): void {
+    if (this.#receipts(entry).some((item) => item.to === "dispatched" && item.change === entry.ref)) return;
+    const report = readJob(entry.plan, this.#ports(entry, NOBODY));
+    if (report !== null && ["failed", "halted", "recovering"].includes(report.state)) throw new ConnectorError("source_changed");
+    const holder = this.#journal.holder(scopeOf(entry.plan));
+    if (holder !== null && holder !== entry.plan.planDigest && holder !== entry.recovers) throw new ConnectorError("in_progress");
+    const authority = this.#authority(entry);
+    const now = this.#host.clock();
+    if (entry.release.some((item) => typeof checkApproval({ part: item }, entry.plan, authority, now) === "string" && !this.#confirmed(entry, item))) throw new ConnectorError("approval_required");
+    if (!entry.release.slice(0, entry.position).every((item) => this.#confirmed(entry, item))) throw new ConnectorError("in_progress");
+  }
 
   #validate(entry: Entry) {
     const { inventory, policy, clock } = this.#host;
@@ -304,6 +299,7 @@ export class ReleaseBook {
     const kind = change.kind === "worker" ? "worker" : familyOf(change).target;
     if (target === undefined || target.kind !== kind || target.env !== entry.plan.environment) throw new ConnectorError("resource_not_assigned");
     if (change.kind === "worker" && target.nativeId !== (change.expected!.state as JsonObject)["worker"]) throw new ConnectorError("resource_not_assigned");
+    this.#ready(entry);
     return this.#leased(entry, async (until) => {
       const provider = new GatewayProvider({ scope, target, change, inventory: this.#host.inventory, upload: entry.body, uploaded: this.#uploaded(entry) });
       await provider.refresh(entry.ref);
@@ -313,7 +309,7 @@ export class ReleaseBook {
         return step.kind === "traffic" && provider.sent.has("workers.deployments.create") ? "next_call" : null;
       };
       const report = await runLive(entry.plan, entry.release.map((part) => ({ part })), this.#ports(entry, provider), may);
-      this.#remember(entry, report);
+      this.#finished(entry, report);
       return { entry, report, sent: provider.sent.size };
     });
   }
@@ -328,6 +324,10 @@ export class ReleaseBook {
     if (sent === 0 && !this.#confirmed(entry, entry.planDigest)) throw new ConnectorError(report.state === "awaiting_approval" ? "approval_required" : "in_progress");
   }
 
+  #finished(entry: Entry, report: Report): void {
+    if (["failed", "halted"].includes(report.state)) this.#host.ended(entry.planDigest);
+    this.#remember(entry, report);
+  }
   /** A version is good for a rollback once the whole job that brought it was verified. */
   #remember(entry: Entry, report: Report): void {
     if (report.state !== "verified" || entry.identity === null) return;
@@ -359,7 +359,7 @@ export class ReleaseBook {
     if (last?.facts["awaitsHealth"] !== true || last.change !== entry.ref) return this.#confirmed(entry, planDigest) ? "match" : "not_deployed";
     return this.#leased(entry, () => {
       const report = runJob(entry.plan, [], this.#ports(entry, { ...NOBODY, health: () => body }), () => "next_call");
-      this.#remember(entry, report);
+      this.#finished(entry, report);
       return ["failed", "halted"].includes(report.state) ? report.reason : "match";
     });
   }
@@ -376,6 +376,7 @@ export class ReleaseBook {
     return this.#leased(entry, () => {
       const { inventory } = this.#host;
       const report = runJob(entry.plan, [], this.#ports(entry, { ...NOBODY, observe: (ref) => inventory.observe(ref) }), () => "next_call");
+      this.#finished(entry, report);
       return report.waiting ?? (report.state === "failed" ? report.reason : "match");
     });
   }
@@ -499,6 +500,7 @@ export class ReleaseBook {
             lease();
           }
         }
+        this.#host.ended(entry.planDigest);
       }
       return { data: this.#status(entry) };
     },

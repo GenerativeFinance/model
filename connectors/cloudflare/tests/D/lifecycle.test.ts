@@ -1,7 +1,4 @@
 // The tools that plan, change settings, move traffic step by step, go back, and stop. integration: mock
-//
-// Settings run under Session B's policy as it is in this tree. Everything that needs its plan contract version 2 runs
-// under the stand-in of `steps.ts`, and its tests say so in their names.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -97,11 +94,11 @@ test("changes that need their own safeguard are refused before there is anything
 });
 
 test("cf_apply does not take a release, and cf_deploy no setting", async () => {
-  const s = stack({ steps: true });
+  const s = stack();
   const [release, second] = s.publish() as [Part, Part];
   s.approve(second);
   assert.equal(why(await s.apply(release, s.approve(release))), "invalid/unsupported_operation");
-  const t = stack({ steps: true });
+  const t = stack();
   const [part] = t.publish(t.setting("kv-a", { name: "cache-b" })) as [Part];
   const approval = t.approve(part);
   assert.equal(why(await t.call("cf_deploy", { planDigest: part.planDigest, bundleDigest: digest("x"), approvalRef: approval, idempotencyKey: "key-000000000000001" })), "stale/plan_changed");
@@ -138,7 +135,7 @@ test("a setting that the provider applied by half is not called done, and the en
   assert.equal(s.effects().length, 1);
 });
 
-// Under the stand-in for Session B's plan contract, version 2 ----------------------------------------------------------
+// Releases in steps ----------------------------------------------------------------------------------------------------
 
 async function plans(s: Stack, traffic: readonly number[]): Promise<Part[]> {
   const parts: Part[] = [];
@@ -151,10 +148,10 @@ async function plans(s: Stack, traffic: readonly number[]): Promise<Part[]> {
   return parts;
 }
 
-test("stand-in policy: from cf_plan to a verified release of two Workers in steps, across a new process for every call", async () => {
+test("from cf_plan to a verified release of two Workers in steps, across a new process for every call", async () => {
   const folder = mkdtempSync(join(tmpdir(), "gefi-d-"));
   try {
-    const s = stack({ steps: true, store: new FileStore(folder) });
+    const s = stack({ store: new FileStore(folder) });
     const parts = await plans(s, [10, 100]);
     const checked = await s.call("cf_validate", { planDigest: parts[0]!.planDigest });
     assert.equal(why(checked), "partial");
@@ -181,7 +178,6 @@ test("stand-in policy: from cf_plan to a verified release of two Workers in step
       assert.equal(await s.healthy(part), "match");
     }
     assert.deepEqual(s.effects(), [UPLOAD, MOVE, MOVE, UPLOAD, MOVE, MOVE]);
-    assert.equal(s.policy.refused, 0);
     const job = data(await s.job(jobRef));
     assert.equal(job.state, "succeeded");
     assert.deepEqual(job.steps.map((item: any) => `${item.name} ${item.state}`), [0, 1].flatMap((n) => ["upload", "traffic_10", "traffic_100"].map((step) => `change_${n}_${step} succeeded`)));
@@ -205,7 +201,7 @@ test("stand-in policy: from cf_plan to a verified release of two Workers in step
 
 /** A release of one step for each Worker that is fully verified, and a version to go back to. */
 async function released(): Promise<{ s: Stack; old: string }> {
-  const s = stack({ steps: true });
+  const s = stack();
   const old = s.old("worker-a");
   for (const worker of ["worker-a", "worker-b"] as const) s.book.trust(s.old(worker), { source_sha: "a".repeat(40), manifest_digest: digest("older release") });
   const parts = s.publish() as [Part, Part];
@@ -220,7 +216,7 @@ async function released(): Promise<{ s: Stack; old: string }> {
 const DATA_PLAN = digest("data plan");
 const back = (s: Stack, version: string) => s.wanted([{ ref: s.refs["worker-a"], kind: "worker", action: "rollback", desired: { worker: "worker-a", version } }]);
 
-test("stand-in policy: cf_rollback restores the earlier version with an approval of its own, and claims nothing about data", async () => {
+test("cf_rollback restores the earlier version with an approval of its own, and claims nothing about data", async () => {
   const { s, old } = await released();
   const [part] = s.publish(back(s, old), null, DATA_PLAN) as [Part];
   assert.equal(s.book.document(part.planDigest)!["version_ref"], old);
@@ -237,8 +233,8 @@ test("stand-in policy: cf_rollback restores the earlier version with an approval
   assert.equal(await s.healthy(part), "version_mismatch");
 });
 
-test("stand-in policy: a release that failed its health check is repaired by a rollback that names it", async () => {
-  const s = stack({ steps: true });
+test("a release that failed its health check is repaired by a rollback that names it", async () => {
+  const s = stack();
   const old = s.old("worker-a");
   const release = { source_sha: "a".repeat(40), manifest_digest: digest("older release") };
   s.book.trust(old, release);
@@ -259,8 +255,8 @@ test("stand-in policy: a release that failed its health check is repaired by a r
   assert.deepEqual(s.effects(), [UPLOAD, MOVE, MOVE]);
 });
 
-test("stand-in policy: a rollback that does not fit is refused with its blockers, and nothing is sent", async () => {
-  const s = stack({ steps: true });
+test("a rollback that does not fit is refused with its blockers, and nothing is sent", async () => {
+  const s = stack();
   const versions = s.inventory.versions(s.refs["worker-a"]);
   assert.deepEqual(data(await s.call("cf_validate", { planDigest: (s.publish(back(s, versions[1]!.version)) as [Part])[0].planDigest })).blockers.includes("data_recovery_plan_missing"), true);
   const target = versions[1]!.version; // Never found healthy by anybody.
@@ -272,8 +268,8 @@ test("stand-in policy: a rollback that does not fit is refused with its blockers
   assert.deepEqual(s.effects(), []);
 });
 
-test("stand-in policy: cf_job stops a release between two steps, for good", async () => {
-  const s = stack({ steps: true });
+test("cf_job stops a release between two steps, for good", async () => {
+  const s = stack();
   const [a, b] = s.publish(s.releaseOf([10, 100])) as [Part, Part];
   const first = s.approve(a);
   s.approve(b);
@@ -285,7 +281,7 @@ test("stand-in policy: cf_job stops a release between two steps, for good", asyn
   assert.equal((await s.deploy(a, first, 2)).status, "error");
   assert.deepEqual(s.effects(), [UPLOAD, MOVE]);
   // A job that was stopped before it began cannot begin.
-  const t = stack({ steps: true });
+  const t = stack();
   const [c, d] = t.publish() as [Part, Part];
   t.approve(d);
   assert.equal(data(await t.job(c.jobRef)).state, "queued");
@@ -295,8 +291,8 @@ test("stand-in policy: cf_job stops a release between two steps, for good", asyn
   assert.equal(why(await t.job("ref-unknown")), "denied/resource_not_assigned");
 });
 
-test("stand-in policy: cf_plan gives a plan only for a state that the host put there", async () => {
-  const s = stack({ steps: true });
+test("cf_plan gives a plan only for a state that the host put there", async () => {
+  const s = stack();
   const [line] = s.book.draft(s.request(s.setting("kv-a", { name: "cache-b" })), 300) as [any];
   for (const over of [{ desiredDigest: digest("x") }, { baseDigest: digest("x") }, { action: "configure" }, { ref: s.refs["queue-a"] }]) {
     assert.equal(why(await s.call("cf_plan", { ...line, ...over })), "stale/plan_changed", JSON.stringify(over));
@@ -313,9 +309,9 @@ test("stand-in policy: cf_plan gives a plan only for a state that the host put t
   assert.deepEqual(s.effects(), []);
 });
 
-test("stand-in policy: every step needs the exact state, the exact body and a living approval", async () => {
+test("every step needs the exact state, the exact body and a living approval", async () => {
   // Somebody moves the traffic during the soak.
-  const s = stack({ steps: true });
+  const s = stack();
   const [a, b] = s.publish(s.releaseOf([10, 100])) as [Part, Part];
   const first = s.approve(a);
   s.approve(b);
@@ -328,7 +324,7 @@ test("stand-in policy: every step needs the exact state, the exact body and a li
   assert.deepEqual(s.effects(), [UPLOAD, MOVE]);
 
   for (const end of ["expire", "withdraw", "halt"] as const) {
-    const t = stack({ steps: true });
+    const t = stack();
     const [c, d] = t.publish(t.releaseOf([10, 100])) as [Part, Part];
     const right = t.approve(c);
     t.approve(d);
@@ -336,14 +332,14 @@ test("stand-in policy: every step needs the exact state, the exact body and a li
     await t.healthy(c);
     if (end === "expire") t.pass(901);
     else if (end === "withdraw") t.withdraw(d); // The approval of the other Worker counts as well.
-    else t.policy.halted = true;
+    else t.ledger.engageHalt();
     assert.equal((await t.deploy(c, right, 2)).status, "error", end);
     assert.deepEqual(t.effects(), [UPLOAD, MOVE], end);
   }
 });
 
-test("stand-in policy: two calls at the same moment do the work of one", async () => {
-  const s = stack({ steps: true });
+test("two calls at the same moment do the work of one", async () => {
+  const s = stack();
   const [a, b] = s.publish(s.releaseOf([10, 100])) as [Part, Part];
   const first = s.approve(a);
   s.approve(b);

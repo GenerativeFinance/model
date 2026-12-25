@@ -161,7 +161,6 @@ test("the upload holds exactly the bytes of the plan and takes over bindings and
 test("a plan is published only when this path can carry it out in full", () => {
   const s = stack();
   const plan = s.compile(s.releaseOf());
-  refuses("gradual_rollout_unsupported", () => s.publish(s.releaseOf([10, 100])));
   const other = s.world.built.map((item) => ({ ...item, bundle: item.bundle.slice(0, 1).map((file) => ({ ...file, bytes: new Uint8Array([1]) })) }));
   refuses("artifact_differs", () => s.book.publish(plan, { ...s.extras, built: other }));
   refuses("artifact_differs", () => s.book.publish(plan, { ...s.extras, built: [] }));
@@ -169,9 +168,6 @@ test("a plan is published only when this path can carry it out in full", () => {
   refuses("artifact_differs", () => s.book.publish(plan, { built: s.world.built, identity: { ...s.world.release, manifest_digest: digest("x") } }));
   const rebound = new ReleaseBook({ ...s.host, inventory: { ...s.inventory, versions: (ref) => s.inventory.versions(ref).map((item) => ({ ...item, bindings: [] })) } });
   refuses("binding_change_unsupported", () => rebound.publish(plan, s.extras));
-  const back = s.wanted([{ ref: s.refs["worker-a"], kind: "worker", action: "rollback", desired: { worker: "worker-a", version: s.old("worker-a") } }]);
-  refuses("rollback_unsupported", () => s.publish(back));
-  refuses("rollback_unsupported", () => s.publish(s.releaseOf(), digest("job")));
 });
 
 test("a build that the version endpoint cannot take in full is refused", () => {

@@ -77,8 +77,10 @@ export class GatewayProvider implements LiveProvider {
     const known = this.#inventory.observe(ref);
     let state: JsonObject;
     if (this.#family !== null) {
-      state = await this.#family.read(this.#scope, this.#target);
-      this.#state = settingDigest(this.#change.kind, state);
+      const raw = await this.#family.read(this.#scope, this.#target);
+      state = this.#family.state(raw);
+      // Session B's rule: any other edit of the resource makes the plan stale too.
+      this.#state = digest(raw);
     } else {
       const versions = await ranked(this.#scope, this.#target, "workers.versions.list", (item) => item["number"]);
       this.#versions = new Map(versions.map((item) => [versionRef(this.#target, item["id"] as string), item["id"] as string]));

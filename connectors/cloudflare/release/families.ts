@@ -10,8 +10,10 @@ export interface Family {
   readonly kind: string;
   readonly target: ResourceBinding["kind"];
   readonly sends: string;
+  /** The whole resource as the provider returns it. */
+  read(scope: HandlerScope, target: ResourceBinding): Promise<Json>;
   /** Only the fields that this change covers, in the terms of the plan. A missing one is an error, never a default. */
-  read(scope: HandlerScope, target: ResourceBinding): Promise<JsonObject>;
+  state(raw: Json): JsonObject;
   body(desired: JsonObject): Json;
 }
 
@@ -22,8 +24,9 @@ export function field(value: Json | undefined, name: string, type: Type): string
   return found as string | number | boolean;
 }
 
+const one = (operation: string) => async (scope: HandlerScope, target: ResourceBinding): Promise<Json> => (await scope.gateway.read(operation, { target })).value;
 /** There is no request for a single one of these, so it is looked up in the list. */
-async function inList(scope: HandlerScope, target: ResourceBinding, operation: string): Promise<JsonObject> {
+const inList = (operation: string) => async (scope: HandlerScope, target: ResourceBinding): Promise<Json> => {
   let cursor: string | undefined;
   for (let page = 0; page < 5; page++) {
     const { items, coverage } = await scope.gateway.list(operation, { target }, { limit: 100, ...(cursor === undefined ? {} : { cursor }) },
@@ -35,16 +38,16 @@ async function inList(scope: HandlerScope, target: ResourceBinding, operation: s
     cursor = coverage.nextCursor;
   }
   throw new ConnectorError("coverage_incomplete");
-}
+};
 
 export const FAMILIES: Readonly<Record<string, Family>> = {
   "queue.update": {
     operation: "update", kind: "queue", target: "queue", sends: "queues.edit",
-    read: async (scope, target) => {
-      const { value } = await scope.gateway.read("queues.get", { target });
-      const settings = (value as JsonObject | null)?.["settings"];
+    read: one("queues.get"),
+    state: (raw) => {
+      const settings = (raw as JsonObject | null)?.["settings"];
       return {
-        name: field(value, "queue_name", "string"),
+        name: field(raw, "queue_name", "string"),
         retentionSeconds: field(settings, "message_retention_period", "number"), deliveryDelaySeconds: field(settings, "delivery_delay", "number"),
       };
     },
@@ -52,34 +55,29 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
   },
   "kv_namespace.update": {
     operation: "update", kind: "kv", target: "kv_namespace", sends: "kv.namespaces.update",
-    read: async (scope, target) => ({ name: field(await inList(scope, target, "kv.namespaces.list"), "title", "string") }),
+    read: inList("kv.namespaces.list"),
+    state: (raw) => ({ name: field(raw, "title", "string") }),
     body: (d) => ({ title: d["name"]! }),
   },
   "dns_record.update": {
     operation: "update", kind: "dns_record", target: "dns_record", sends: "dns.records.edit",
-    read: async (scope, target) => {
-      const { value } = await scope.gateway.read("dns.records.get", { target });
-      return {
-        type: field(value, "type", "string"), name: field(value, "name", "string"), content: field(value, "content", "string"),
-        ttl: field(value, "ttl", "number"), proxied: field(value, "proxied", "boolean"),
-      };
-    },
+    read: one("dns.records.get"),
+    state: (raw) => ({
+      type: field(raw, "type", "string"), name: field(raw, "name", "string"), content: field(raw, "content", "string"),
+      ttl: field(raw, "ttl", "number"), proxied: field(raw, "proxied", "boolean"),
+    }),
     body: (d) => ({ type: d["type"]!, name: d["name"]!, content: d["content"]!, ttl: d["ttl"]!, proxied: d["proxied"]! }),
   },
   "worker_route.update": {
     operation: "update", kind: "worker_route", target: "worker_route", sends: "workers.routes.update",
-    read: async (scope, target) => {
-      const route = await inList(scope, target, "workers.routes.list");
-      return { pattern: field(route, "pattern", "string"), worker: field(route, "script", "string") };
-    },
+    read: inList("workers.routes.list"),
+    state: (raw) => ({ pattern: field(raw, "pattern", "string"), worker: field(raw, "script", "string") }),
     body: (d) => ({ pattern: d["pattern"]!, script: d["worker"]! }),
   },
   "worker.configure": {
     operation: "update", kind: "worker", target: "worker", sends: "workers.settings.edit",
-    read: async (scope, target) => {
-      const { value } = await scope.gateway.read("workers.settings.get", { target });
-      return { observability: field((value as JsonObject | null)?.["observability"], "enabled", "boolean"), logpush: field(value, "logpush", "boolean") };
-    },
+    read: one("workers.settings.get"),
+    state: (raw) => ({ observability: field((raw as JsonObject | null)?.["observability"], "enabled", "boolean"), logpush: field(raw, "logpush", "boolean") }),
     body: (d) => ({ settings: { observability: { enabled: d["observability"]! }, logpush: d["logpush"]! } }),
   },
 };
