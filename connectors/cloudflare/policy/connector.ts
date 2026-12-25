@@ -339,7 +339,7 @@ export class ConnectorAuthority {
     const mine = this.#claims.get(key);
     const open = [...this.#open.values()].find((o) => o.requestDigest !== null && o.requestDigest === mine);
     // A handler may say that all is well before anyone has seen that. The caller then learns that it is not known.
-    if (to.state === "done" && open?.admission && isChange(open.admission.rule) && !this.#achieved(open.admission)) throw new Denied("attempt_unknown");
+    if (to.state === "done" && open?.admission && isChange(open.admission.rule) && !this.#achieved(open.admission) && !(sentNothing(to.response) && this.#idle(open.admission))) throw new Denied("attempt_unknown");
     ledger.settleClaim(key, to.state === "released" ? null : (to as { state: "done"; response: Json } | { state: "unknown" }));
     this.#claims.delete(key);
   }
@@ -350,6 +350,12 @@ export class ConnectorAuthority {
     if (earlier) return ledger.stateOf(attempt) === "succeeded";
     const mine = bound.stepwise ? ledger.stepsOf(bound.plan_digest!).filter((s) => s.attempt === attempt) : [];
     return bound.stepwise ? mine.length > 0 && mine.every((s) => s.state === "done") : ledger.stateOf(attempt) === "dispatched";
+  }
+
+  /** Whether a call has sent nothing at all. */
+  #idle({ attempt, bound, earlier }: Admission): boolean {
+    const { ledger } = this.#p;
+    return ledger.stateOf(attempt) === (earlier ? "cancelled" : "reserved") && !(bound.stepwise && ledger.stepsOf(bound.plan_digest!).some((s) => s.attempt === attempt));
   }
 
   /**
@@ -702,6 +708,11 @@ export class ConnectorAuthority {
 
 /** A list of statements answers for each of them, and the envelope says yes although one has failed. */
 const failedInside = (result: Json): boolean => Array.isArray(result) && result.some((r: Json) => typeof r === "object" && r !== null && (r as { success?: Json }).success === false);
+/** The one honest answer of a change that sent nothing: a rollback that names its blockers. */
+function sentNothing(response: Json): boolean {
+  const { restoredVersion, blockers } = ((response as { data?: Json } | null)?.data ?? {}) as { restoredVersion?: Json; blockers?: Json };
+  return restoredVersion === null && Array.isArray(blockers) && blockers.length > 0;
+}
 const nativeOf = (t: Target): string | null => (t.type === "resource" ? t.resource.id : null);
 
 type JobState = "queued" | "running" | "succeeded" | "failed" | "stopped" | "unknown";

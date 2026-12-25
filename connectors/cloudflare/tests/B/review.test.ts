@@ -202,6 +202,31 @@ test("a handler cannot report what it did not do, at once or when it is asked ag
   for (let i = 0; i < 3; i++) assert.notEqual(why(await x.call("cf_deploy", refused)), "ok", "the provider refused it");
 });
 
+test("a rollback may say that it restored nothing, and only if it sent nothing", async (t) => {
+  for (const sends of [false, true]) {
+    const x = start(t);
+    const old = x.serving()[0]!.version;
+    assert.equal(why(await x.step(x.single([100]))), "ok");
+    const [plan] = x.release([x.draft("worker-a", "demo-gefi", "rollback", [100], old)]);
+    const m = { plan: plan!, approval: x.approve(plan!) };
+    const refuses = (blockers: string[]) => async (input: any, scope: HandlerScope) => {
+      if (sends) {
+        x.cloud.fault = (r) => (r.operationId === DEPLOYMENT ? { status: 422, headers: { "content-type": "application/json" }, body: (async function* () {})() } : undefined);
+        await x.run(scope, m.plan, scope.context.resources.find((r) => r.ref === m.plan.ref)!, 1).catch(() => undefined);
+      }
+      return { data: { jobRef: jobRef(input.planDigest), restoredVersion: null, blockers } };
+    };
+    const before = x.cloud.effects.length;
+    const ask = (blockers: string[], key: object) => x.call("cf_rollback", key as never, x.context(), { ...x.ports, handlers: { ...x.ports.handlers, cf_rollback: refuses(blockers) } as never });
+    assert.notEqual(why(await ask([], x.input(m))), "ok", "without a reason it is no answer");
+    const key = x.input(m);
+    for (let i = 0; i < 2; i++) assert.equal(why(await ask(["not_verified"], key)) === "ok", !sends, `sends ${sends}, call ${i}`);
+    assert.equal(x.cloud.effects.length, before);
+    assert.deepEqual(x.states(m), [sends ? "failed" : "pending"]);
+    assert.ok(!x.w.events().some((e) => e.event === "finished" && e.outcome === "succeeded" && e.operation === "rollback"));
+  }
+});
+
 test("a look is used at once or not at all, and the exact reason is on record", async (t) => {
   const x = start(t);
   const m = x.single([100]);
