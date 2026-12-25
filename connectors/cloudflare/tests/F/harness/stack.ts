@@ -218,11 +218,12 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
 
   const sent: any[] = [];
   const log: LogEntry[] = [];
-  const server = new McpServer(connectorCatalogue(), new ConnectorHost({
+  const mcpHost = new ConnectorHost({
     invoke: connector.invoke, context: () => context, offered: () => offered, clock, log: (entry) => { log.push(entry); },
     // Read again for each call, so that a restart takes effect.
     get ports() { return ports; },
-  }), (m) => sent.push(m), CONNECTOR_LIMITS);
+  });
+  const server = new McpServer(connectorCatalogue(), mcpHost, (m) => sent.push(m), CONNECTOR_LIMITS);
   let own_ = 0;
   const ask = async (method: string, params: JsonRecord): Promise<any> => {
     const mine = (own_ += 1);
@@ -273,7 +274,7 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
   const once = (part: Part, attempt: number) => ({ planDigest: part.planDigest, approvalRef: refOf(part), idempotencyKey: `key-${attempt}-${part.planDigest.slice(0, 32)}` });
 
   return {
-    provider, ledger, vault, tokens, profile, refs, foreign, world, host, sent, log, server, inventory, reviewed, scanned, clock, seconds, serves, versionsOf, own, ask, call, wanted, releaseOf, setting, rollbackOf, request, extras, publish, approve, release,
+    provider, ledger, vault, tokens, profile, refs, foreign, world, host, sent, log, server, mcpHost, inventory, reviewed, scanned, clock, seconds, serves, versionsOf, own, ask, call, wanted, releaseOf, setting, rollbackOf, request, extras, publish, approve, release,
     get authority() { return authority; }, get book() { return book; }, get settingsBook() { return settingsBook; }, get ports() { return ports; }, get offered() { return offered; },
     invoke: connector.invoke,
     context: (): HostContext => context!,

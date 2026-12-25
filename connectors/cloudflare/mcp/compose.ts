@@ -20,15 +20,17 @@ export interface Sources {
 export type Composed = HostPorts & { readonly handlers: ToolHandlers };
 
 export function composePorts({ authority, book, transport, reads }: Sources): Composed {
-  const { cf_job: stopInLedger } = authority.handlers;
+  const { cf_job: stopInLedger, cf_assess } = authority.handlers;
   const { cf_job: jobOf, ...changes } = book.handlers;
   return {
     ...authority.ports, transport: authority.watch(transport), plans: book.plans,
     handlers: {
       ...BUILT_IN, ...reads, ...changes,
+      // Present only when the host gave the policy a store of configuration snapshots.
+      ...(cf_assess ? { cf_assess } : {}),
       // Both keep a record. The ledger comes first, because it is what refuses the next step.
       cf_job: async (input, scope) => {
-        if (input.action === 'stop') await stopInLedger(input, scope);
+        if (input.action === 'stop') await stopInLedger!(input, scope);
         return jobOf!(input, scope);
       },
     },

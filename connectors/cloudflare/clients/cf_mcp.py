@@ -16,7 +16,7 @@ import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, NoReturn
 
 PROTOCOL_VERSION = "2025-11-25"
 MAX_LINE_BYTES = 1024 * 1024
@@ -39,6 +39,7 @@ class McpClient:
     ) -> None:
         self._timeout, self._next = timeout, 0
         self._lines: queue.Queue[bytes | None] = queue.Queue()
+        self._writing, self._waiting, self._cancelled = threading.Lock(), 0, 0
         self._process = subprocess.Popen(
             list(command), env=dict(env), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
         )
@@ -88,24 +89,42 @@ class McpClient:
         self._out.close()
 
     def _write(self, message: Json) -> None:
+        line = json.dumps(message, allow_nan=False).encode() + b"\n"
         try:
-            self._in.write(json.dumps(message, allow_nan=False).encode() + b"\n")
-            self._in.flush()
+            with self._writing:
+                self._in.write(line)
+                self._in.flush()
         except (OSError, ValueError):
             raise ConnectorError("server_closed", retryable=True) from None
+
+    def cancel(self) -> None:
+        """Give up the call that is running, from another thread. What it already changed stays changed."""
+        if waiting := self._waiting:
+            self._cancelled = waiting
+            self._lines.put(b"")  # wakes the waiting thread, which tells the server
 
     def request(self, method: str, params: Json) -> Json:
         self._next += 1
         wanted, until = self._next, time.monotonic() + self._timeout
-        self._write({"jsonrpc": "2.0", "id": wanted, "method": method, "params": params})
+        self._waiting = wanted
+        try:
+            self._write({"jsonrpc": "2.0", "id": wanted, "method": method, "params": params})
+            return self._answer(wanted, until)
+        finally:
+            self._waiting = 0
+
+    def _answer(self, wanted: int, until: float) -> Json:
         while True:
             try:
                 line = self._lines.get(timeout=max(0, until - time.monotonic()))
             except queue.Empty:
-                self._write({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": wanted}})
-                raise ConnectorError("client_timeout") from None
+                self._give_up(wanted, "client_timeout")
             if line is None:
                 raise ConnectorError("server_closed", retryable=True)
+            if self._cancelled == wanted:
+                self._give_up(wanted, "cancelled")
+            if not line:
+                continue  # the wake-up of a call that had already ended
             try:
                 message = json.loads(line)
             except ValueError:
@@ -115,6 +134,10 @@ class McpClient:
             if "error" in message:
                 raise ConnectorError("protocol_error", str(message["error"].get("code")))
             return dict(message["result"])
+
+    def _give_up(self, wanted: int, code: str) -> NoReturn:
+        self._write({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": wanted}})
+        raise ConnectorError(code) from None
 
     def tools(self) -> list[Json]:
         found: list[Json] = []
@@ -342,7 +365,9 @@ class ControllerBridge:
             envelope = self.client.call(tool, arguments)
         except ConnectorError as error:
             # The client lost sight of a call that may have run, so this is not safe to repeat.
-            status = {"client_timeout": "timed_out", "server_closed": "unavailable"}.get(error.code, "refused")
+            status = {"client_timeout": "timed_out", "server_closed": "unavailable", "cancelled": "cancelled"}.get(
+                error.code, "refused"
+            )
             return self._result(request, started, clock, status, {}, (error.code, error.message, False))
         failure = envelope.get("error")
         if not failure:
