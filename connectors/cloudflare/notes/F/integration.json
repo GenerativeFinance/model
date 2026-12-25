@@ -1,0 +1,153 @@
+{
+ "contract": "cf.integration.report.v1",
+ "integration": "mock",
+ "base": "3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89",
+ "sessions": {
+  "A": {
+   "sha": "74956efdab58c91691a3f620285c0c5113815579",
+   "review": "Session F, an agent, read the code and the test changes since the earlier pin fee030e before running it. Not an independent acceptance.",
+   "files": 95,
+   "outside_owned_paths": [],
+   "conflicts": [],
+   "status": "combined",
+   "tests": {
+    "status": "passed",
+    "pass": 294,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   }
+  },
+  "B": {
+   "sha": "8de698ca22b3e637765f366adbaca37d7b829b72",
+   "review": "Session F, an agent, read it before running it. The earlier revision fce6e10 was run once before it had been read completely; it was read afterwards. Not an independent acceptance.",
+   "files": 37,
+   "outside_owned_paths": [],
+   "conflicts": [],
+   "status": "combined",
+   "tests": {
+    "status": "passed",
+    "pass": 68,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 1
+   }
+  },
+  "C": {
+   "sha": "7396210f3c389be4004e654826904e35e4323c28",
+   "review": "Session F, an agent, read the scan, ports, adapters, types, handlers and every change since d9503d8, and searched the rest for input and output. Not an independent acceptance.",
+   "files": 62,
+   "outside_owned_paths": [],
+   "conflicts": [],
+   "status": "combined",
+   "tests": {
+    "status": "passed",
+    "pass": 147,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 1
+   }
+  },
+  "D": {
+   "sha": "dc2adbb5632a9031f15e35cb9f1d6a8cf9c5295b",
+   "review": "Session F, an agent, read it before running it. Not an independent acceptance.",
+   "files": 38,
+   "outside_owned_paths": [],
+   "conflicts": [],
+   "status": "combined",
+   "tests": {
+    "status": "passed",
+    "pass": 87,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   }
+  },
+  "E": {
+   "sha": "db6d11d36b3a013bb2aa137fa04ae47175e236f8",
+   "review": "Session F, an agent, read the connector handlers, the automation engine, autonomy, the issue draft and the health types, and searched every other file for input, output and processes before running it. Not an independent acceptance.",
+   "files": 46,
+   "outside_owned_paths": [],
+   "conflicts": [],
+   "status": "combined",
+   "tests": {
+    "status": "passed",
+    "pass": 117,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   }
+  },
+  "F": {
+   "sha": null,
+   "review": "working tree of the commit that adds this file",
+   "status": "combined",
+   "tests": {
+    "status": "passed",
+    "pass": 38,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   }
+  }
+ },
+ "problems": [],
+ "typecheck": {
+  "status": "passed"
+ },
+ "generated_contracts": {
+  "status": "passed"
+ },
+ "cross_session": {
+  "a-core": {
+   "status": "passed",
+   "pass": 114,
+   "fail": 0,
+   "cancelled": 0,
+   "skipped": 0
+  },
+  "b-policy": {
+   "status": "passed",
+   "pass": 5,
+   "fail": 0,
+   "cancelled": 0,
+   "skipped": 0
+  },
+  "c-discovery": {
+   "status": "passed",
+   "pass": 10,
+   "fail": 0,
+   "cancelled": 0,
+   "skipped": 0
+  },
+  "core-suite": {
+   "status": "passed",
+   "pass": 3,
+   "fail": 0,
+   "cancelled": 0,
+   "skipped": 0
+  },
+  "d-operations": {
+   "status": "passed",
+   "pass": 2,
+   "fail": 0,
+   "cancelled": 0,
+   "skipped": 0
+  },
+  "e-monitoring": {
+   "status": "passed",
+   "pass": 5,
+   "fail": 0,
+   "cancelled": 0,
+   "skipped": 0
+  },
+  "full-stack": {
+   "status": "passed",
+   "pass": 11,
+   "fail": 0,
+   "cancelled": 0,
+   "skipped": 0
+  }
+ },
+ "missing_sessions": []
+}

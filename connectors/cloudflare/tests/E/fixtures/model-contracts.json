@@ -1,0 +1,679 @@
+{
+ "health_halted": {
+  "at": "2027-01-15T08:00:00Z",
+  "checks": [
+   {
+    "code": null,
+    "name": "authority_audit",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "event_ledger",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "trust_register",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "withdrawals",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "stores_checked",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "policy_epoch",
+    "status": "ok"
+   },
+   {
+    "code": "halted",
+    "name": "halt",
+    "status": "failed"
+   },
+   {
+    "code": null,
+    "name": "limits",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "stale_workers",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "state_size",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "runtime",
+    "status": "ok"
+   }
+  ],
+  "contract": "gefi.model.health-report.v1",
+  "mode": "read_only"
+ },
+ "health_ready": {
+  "at": "2027-01-15T08:00:00Z",
+  "checks": [
+   {
+    "code": null,
+    "name": "authority_audit",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "event_ledger",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "trust_register",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "withdrawals",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "stores_checked",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "policy_epoch",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "halt",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "limits",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "stale_workers",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "state_size",
+    "status": "ok"
+   },
+   {
+    "code": null,
+    "name": "runtime",
+    "status": "ok"
+   }
+  ],
+  "contract": "gefi.model.health-report.v1",
+  "mode": "ready"
+ },
+ "limits_hosted": {
+  "contract": "gefi.model.ops-limits.v1",
+  "expires_at": "2026-02-01T00:00:00Z",
+  "hosted_approval": "approval-1",
+  "hosted_microusd_per_day": 2000000,
+  "issued_at": "2026-01-01T00:00:00Z",
+  "limits_id": "synthetic-1",
+  "machine_ms_per_day": 1000,
+  "max_attempts": 2,
+  "max_state_bytes": 1000,
+  "retention_days": 30,
+  "stale_after_seconds": 60
+ },
+ "limits_local": {
+  "contract": "gefi.model.ops-limits.v1",
+  "expires_at": "2026-02-01T00:00:00Z",
+  "hosted_approval": null,
+  "hosted_microusd_per_day": 0,
+  "issued_at": "2026-01-01T00:00:00Z",
+  "limits_id": "synthetic-2",
+  "machine_ms_per_day": 1000,
+  "max_attempts": 2,
+  "max_state_bytes": 1000,
+  "retention_days": 30,
+  "stale_after_seconds": 60
+ },
+ "release_review": {
+  "contract": "gefi.model.release-review.v1",
+  "deployment": "defined_only",
+  "evidence_digest": "bec80b4c255bf399575af7603edad3940dd13fde80ea00d6d9679009f0469307",
+  "evidence_id": "clean-release",
+  "findings": [],
+  "integration": "mock",
+  "missing": [],
+  "not_established": [
+   "That a live system matches these records. Nothing was contacted",
+   "That the records are genuine. Signatures are not checked here"
+  ],
+  "proposals": [],
+  "qualifies": false,
+  "statement": "complete_for_review",
+  "supported_claims": [
+   "built_from_candidate",
+   "recovery_measured"
+  ]
+ },
+ "scorecard": {
+  "contract": "gefi.model.ops-scorecard.v1",
+  "cost_per_accepted_task": 1011100,
+  "events": 8,
+  "first_seq": 1,
+  "head": "2904ce267b02e8f855cf852e34e9cf4f808d3c1a5af4e2c6741e36b7e659ae89",
+  "integration": "mock",
+  "rates_digest": "ca2127492a80fa80c7497d82e284bed92bb4c512a7fee22ef28fe445c09f8122",
+  "rows": [
+   {
+    "accepted_tasks": 1,
+    "attempts": 3,
+    "cost": {
+     "microusd": 1011100,
+     "missing": []
+    },
+    "dimension": "all",
+    "energy_mj": {
+     "known": 5400000,
+     "missing": 0
+    },
+    "hosted_microusd": {
+     "known": 0,
+     "missing": 0
+    },
+    "inference_ms": {
+     "known": 0,
+     "missing": 0
+    },
+    "key": "all",
+    "machine_ms": {
+     "known": 108000,
+     "missing": 0
+    },
+    "open_attempts": 0,
+    "queue_ms": {
+     "known": 30,
+     "missing": 0
+    },
+    "review_ms": {
+     "known": 100000,
+     "missing": 0
+    },
+    "tasks": 1,
+    "test_ms": {
+     "known": 15,
+     "missing": 0
+    },
+    "unsuccessful_attempts": 2
+   },
+   {
+    "accepted_tasks": 1,
+    "attempts": 3,
+    "cost": {
+     "microusd": 1011100,
+     "missing": []
+    },
+    "dimension": "task",
+    "energy_mj": {
+     "known": 5400000,
+     "missing": 0
+    },
+    "hosted_microusd": {
+     "known": 0,
+     "missing": 0
+    },
+    "inference_ms": {
+     "known": 0,
+     "missing": 0
+    },
+    "key": "task-1",
+    "machine_ms": {
+     "known": 108000,
+     "missing": 0
+    },
+    "open_attempts": 0,
+    "queue_ms": {
+     "known": 30,
+     "missing": 0
+    },
+    "review_ms": {
+     "known": 100000,
+     "missing": 0
+    },
+    "tasks": 1,
+    "test_ms": {
+     "known": 15,
+     "missing": 0
+    },
+    "unsuccessful_attempts": 2
+   },
+   {
+    "accepted_tasks": 1,
+    "attempts": 3,
+    "cost": {
+     "microusd": 1011100,
+     "missing": []
+    },
+    "dimension": "model",
+    "energy_mj": {
+     "known": 5400000,
+     "missing": 0
+    },
+    "hosted_microusd": {
+     "known": 0,
+     "missing": 0
+    },
+    "inference_ms": {
+     "known": 0,
+     "missing": 0
+    },
+    "key": "none",
+    "machine_ms": {
+     "known": 108000,
+     "missing": 0
+    },
+    "open_attempts": 0,
+    "queue_ms": {
+     "known": 30,
+     "missing": 0
+    },
+    "review_ms": {
+     "known": 100000,
+     "missing": 0
+    },
+    "tasks": 1,
+    "test_ms": {
+     "known": 15,
+     "missing": 0
+    },
+    "unsuccessful_attempts": 2
+   },
+   {
+    "accepted_tasks": 1,
+    "attempts": 3,
+    "cost": {
+     "microusd": 1011100,
+     "missing": []
+    },
+    "dimension": "role",
+    "energy_mj": {
+     "known": 5400000,
+     "missing": 0
+    },
+    "hosted_microusd": {
+     "known": 0,
+     "missing": 0
+    },
+    "inference_ms": {
+     "known": 0,
+     "missing": 0
+    },
+    "key": "writer",
+    "machine_ms": {
+     "known": 108000,
+     "missing": 0
+    },
+    "open_attempts": 0,
+    "queue_ms": {
+     "known": 30,
+     "missing": 0
+    },
+    "review_ms": {
+     "known": 100000,
+     "missing": 0
+    },
+    "tasks": 1,
+    "test_ms": {
+     "known": 15,
+     "missing": 0
+    },
+    "unsuccessful_attempts": 2
+   },
+   {
+    "accepted_tasks": 1,
+    "attempts": 3,
+    "cost": {
+     "microusd": 1011100,
+     "missing": []
+    },
+    "dimension": "build",
+    "energy_mj": {
+     "known": 5400000,
+     "missing": 0
+    },
+    "hosted_microusd": {
+     "known": 0,
+     "missing": 0
+    },
+    "inference_ms": {
+     "known": 0,
+     "missing": 0
+    },
+    "key": "0000000000000000000000000000000000000000",
+    "machine_ms": {
+     "known": 108000,
+     "missing": 0
+    },
+    "open_attempts": 0,
+    "queue_ms": {
+     "known": 30,
+     "missing": 0
+    },
+    "review_ms": {
+     "known": 100000,
+     "missing": 0
+    },
+    "tasks": 1,
+    "test_ms": {
+     "known": 15,
+     "missing": 0
+    },
+    "unsuccessful_attempts": 2
+   }
+  ],
+  "unit_cost_unavailable": null
+ },
+ "scorecard_none": {
+  "contract": "gefi.model.ops-scorecard.v1",
+  "cost_per_accepted_task": null,
+  "events": 0,
+  "first_seq": 1,
+  "head": null,
+  "integration": "mock",
+  "rates_digest": "ca2127492a80fa80c7497d82e284bed92bb4c512a7fee22ef28fe445c09f8122",
+  "rows": [
+   {
+    "accepted_tasks": 0,
+    "attempts": 0,
+    "cost": {
+     "microusd": 0,
+     "missing": []
+    },
+    "dimension": "all",
+    "energy_mj": {
+     "known": 0,
+     "missing": 0
+    },
+    "hosted_microusd": {
+     "known": 0,
+     "missing": 0
+    },
+    "inference_ms": {
+     "known": 0,
+     "missing": 0
+    },
+    "key": "all",
+    "machine_ms": {
+     "known": 0,
+     "missing": 0
+    },
+    "open_attempts": 0,
+    "queue_ms": {
+     "known": 0,
+     "missing": 0
+    },
+    "review_ms": {
+     "known": 0,
+     "missing": 0
+    },
+    "tasks": 0,
+    "test_ms": {
+     "known": 0,
+     "missing": 0
+    },
+    "unsuccessful_attempts": 0
+   }
+  ],
+  "unit_cost_unavailable": "no_accepted_task"
+ },
+ "scorecard_unpriced": {
+  "contract": "gefi.model.ops-scorecard.v1",
+  "cost_per_accepted_task": null,
+  "events": 8,
+  "first_seq": 1,
+  "head": "2904ce267b02e8f855cf852e34e9cf4f808d3c1a5af4e2c6741e36b7e659ae89",
+  "integration": "mock",
+  "rates_digest": null,
+  "rows": [
+   {
+    "accepted_tasks": 1,
+    "attempts": 3,
+    "cost": {
+     "microusd": null,
+     "missing": [
+      "energy",
+      "machine",
+      "reviewer"
+     ]
+    },
+    "dimension": "all",
+    "energy_mj": {
+     "known": 5400000,
+     "missing": 0
+    },
+    "hosted_microusd": {
+     "known": 0,
+     "missing": 0
+    },
+    "inference_ms": {
+     "known": 0,
+     "missing": 0
+    },
+    "key": "all",
+    "machine_ms": {
+     "known": 108000,
+     "missing": 0
+    },
+    "open_attempts": 0,
+    "queue_ms": {
+     "known": 30,
+     "missing": 0
+    },
+    "review_ms": {
+     "known": 100000,
+     "missing": 0
+    },
+    "tasks": 1,
+    "test_ms": {
+     "known": 15,
+     "missing": 0
+    },
+    "unsuccessful_attempts": 2
+   },
+   {
+    "accepted_tasks": 1,
+    "attempts": 3,
+    "cost": {
+     "microusd": null,
+     "missing": [
+      "energy",
+      "machine",
+      "reviewer"
+     ]
+    },
+    "dimension": "task",
+    "energy_mj": {
+     "known": 5400000,
+     "missing": 0
+    },
+    "hosted_microusd": {
+     "known": 0,
+     "missing": 0
+    },
+    "inference_ms": {
+     "known": 0,
+     "missing": 0
+    },
+    "key": "task-1",
+    "machine_ms": {
+     "known": 108000,
+     "missing": 0
+    },
+    "open_attempts": 0,
+    "queue_ms": {
+     "known": 30,
+     "missing": 0
+    },
+    "review_ms": {
+     "known": 100000,
+     "missing": 0
+    },
+    "tasks": 1,
+    "test_ms": {
+     "known": 15,
+     "missing": 0
+    },
+    "unsuccessful_attempts": 2
+   },
+   {
+    "accepted_tasks": 1,
+    "attempts": 3,
+    "cost": {
+     "microusd": null,
+     "missing": [
+      "energy",
+      "machine",
+      "reviewer"
+     ]
+    },
+    "dimension": "model",
+    "energy_mj": {
+     "known": 5400000,
+     "missing": 0
+    },
+    "hosted_microusd": {
+     "known": 0,
+     "missing": 0
+    },
+    "inference_ms": {
+     "known": 0,
+     "missing": 0
+    },
+    "key": "none",
+    "machine_ms": {
+     "known": 108000,
+     "missing": 0
+    },
+    "open_attempts": 0,
+    "queue_ms": {
+     "known": 30,
+     "missing": 0
+    },
+    "review_ms": {
+     "known": 100000,
+     "missing": 0
+    },
+    "tasks": 1,
+    "test_ms": {
+     "known": 15,
+     "missing": 0
+    },
+    "unsuccessful_attempts": 2
+   },
+   {
+    "accepted_tasks": 1,
+    "attempts": 3,
+    "cost": {
+     "microusd": null,
+     "missing": [
+      "energy",
+      "machine",
+      "reviewer"
+     ]
+    },
+    "dimension": "role",
+    "energy_mj": {
+     "known": 5400000,
+     "missing": 0
+    },
+    "hosted_microusd": {
+     "known": 0,
+     "missing": 0
+    },
+    "inference_ms": {
+     "known": 0,
+     "missing": 0
+    },
+    "key": "writer",
+    "machine_ms": {
+     "known": 108000,
+     "missing": 0
+    },
+    "open_attempts": 0,
+    "queue_ms": {
+     "known": 30,
+     "missing": 0
+    },
+    "review_ms": {
+     "known": 100000,
+     "missing": 0
+    },
+    "tasks": 1,
+    "test_ms": {
+     "known": 15,
+     "missing": 0
+    },
+    "unsuccessful_attempts": 2
+   },
+   {
+    "accepted_tasks": 1,
+    "attempts": 3,
+    "cost": {
+     "microusd": null,
+     "missing": [
+      "energy",
+      "machine",
+      "reviewer"
+     ]
+    },
+    "dimension": "build",
+    "energy_mj": {
+     "known": 5400000,
+     "missing": 0
+    },
+    "hosted_microusd": {
+     "known": 0,
+     "missing": 0
+    },
+    "inference_ms": {
+     "known": 0,
+     "missing": 0
+    },
+    "key": "0000000000000000000000000000000000000000",
+    "machine_ms": {
+     "known": 108000,
+     "missing": 0
+    },
+    "open_attempts": 0,
+    "queue_ms": {
+     "known": 30,
+     "missing": 0
+    },
+    "review_ms": {
+     "known": 100000,
+     "missing": 0
+    },
+    "tasks": 1,
+    "test_ms": {
+     "known": 15,
+     "missing": 0
+    },
+    "unsuccessful_attempts": 2
+   }
+  ],
+  "unit_cost_unavailable": "cost_incomplete"
+ }
+}
