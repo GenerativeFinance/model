@@ -24,7 +24,7 @@ export const STYLES: Readonly<Record<string, Style>> = {
 
 const CAUSE: Readonly<Record<Fault["kind"], string>> = {
   release: "release", config: "configuration_mismatch", permission: "permission_failure", dependency: "dependency_outage",
-  queue: "queue_congestion", usage: "usage_growth", delay: "telemetry_delay",
+  queue: "queue_congestion", usage: "usage_growth", delay: "telemetry_delay", database: "database_errors",
 };
 const WORKERS = ["worker-a", "worker-b", "worker-c"];
 
