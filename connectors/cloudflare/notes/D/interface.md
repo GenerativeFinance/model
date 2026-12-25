@@ -83,8 +83,10 @@ Limits of this path:
   came from. If the newest upload and the version in use have one origin, for instance after a rollback, the next release
   goes on. If somebody else uploaded in between, or the answer to an upload was lost, `cf_validate` reports
   `newest_upload_from_elsewhere` and `cf_deploy` refuses until a person has cleared this up.
-- When the answer to a changed setting is lost, the engine settles it by reading. Session B's ledger still waits for the
-  signed resolution of an operator.
+- When the answer to a changed setting is lost, both the engine and Session B's ledger settle it by reading in the same
+  call. When the process ends before that, or an upload loses its answer, an operator has to sign a resolution.
+- An agent can ask `cf_job` only about a release that Session B's ledger knows, so from its reservation on.
+- The covered fields of each kind in `release/families.ts` and in `SETTINGS` of `policy/state.ts` have to be the same.
 - Approvals for a release have to last until its last step, soaks included.
 - The gradual rollout is simulated. No production rollout is supported.
 

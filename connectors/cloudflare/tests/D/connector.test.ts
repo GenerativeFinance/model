@@ -224,7 +224,7 @@ test("answers that leave a question open stop the handler before it sends anythi
     const s = stack();
     const [a, b] = s.publish() as [Part, Part];
     const sent: string[] = [];
-    s.approve(a);
+    const approvalRef = s.approve(a);
     s.approve(b);
     const scope = {
       context: { project: "demo-gefi" },
@@ -242,7 +242,7 @@ test("answers that leave a question open stop the handler before it sends anythi
         },
       },
     } as unknown as HandlerScope;
-    const reason = await s.book.handlers.cf_deploy!({ planDigest: a.planDigest, bundleDigest: a.bundleDigest, ...over.input } as never, scope).then(() => "done", (error: ConnectorError) => error.reason);
+    const reason = await s.book.handlers.cf_deploy!({ planDigest: a.planDigest, bundleDigest: a.bundleDigest, approvalRef, ...over.input } as never, scope).then(() => "done", (error: ConnectorError) => error.reason);
     assert.equal(await s.healthy(a), reason === "done" ? "match" : "not_deployed");
     return { reason, sent };
   };

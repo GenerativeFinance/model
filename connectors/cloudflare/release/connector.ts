@@ -32,7 +32,8 @@ export interface Recorded extends Pick<Approval, "approvalId" | "nonce" | "epoch
   readonly reviewer: string;
 }
 export interface Approvals {
-  find(planDigest: string): Recorded | null;
+  /** The newest approval of a plan, or the one with this name. Only an approval of this very plan may come back. */
+  find(planDigest: string, approvalId?: string): Recorded | null;
   revoked(approvalId: string): boolean;
   epoch(): number;
   halted(): string | null;
@@ -43,8 +44,6 @@ export interface Site {
   readonly resourceKey: (ref: string) => string;
   /** The `--env` of the build, or null for the top level of the configuration. */
   readonly target: string | null;
-  /** Digest of a resource as the provider returned it for the newest snapshot, by the rule of Session B's `state.ts`. */
-  readonly resourceDigest: (ref: string) => string;
 }
 export interface Host {
   readonly store: Store;
@@ -169,9 +168,11 @@ export class ReleaseBook {
     const family = familyOf(change);
     const desired = change.desired as JsonObject;
     const body = family.body(desired);
+    const now = before!.state as JsonObject;
+    const covered = Object.fromEntries(Object.keys(desired).map((name) => [name, now[name]!]));
     return {
       operation: family.operation, kind: family.kind, artifact: null, version: null, body: null, desired: settingDigest(change.kind, desired),
-      steps: [step(family.sends, this.#host.site.resourceDigest(change.ref), body, null, true)],
+      steps: [step(family.sends, settingDigest(change.kind, covered), body, null, true)],
     };
   }
 
@@ -193,11 +194,30 @@ export class ReleaseBook {
     if (text === null) return null;
     const entry = JSON.parse(text) as Entry;
     intact(entry.plan);
-    const steps = entry.document["steps"] as readonly JsonObject[] | undefined;
-    // What is sent has to be what was approved, also after it was read from a disk.
-    if (digest(entry.document) !== planDigest || (steps !== undefined && entry.body !== null && steps[0]!["body_digest"] !== bodyDigest(entry.body))) throw new Refusal("journal_damaged", "a stored plan is not the one its digest names");
+    if (!this.#whole(entry, planDigest)) throw new Refusal("journal_damaged", "a stored plan is not the one its digest names");
     this.#entries.set(planDigest, entry);
     return entry;
+  }
+
+  /**
+   * What is used has to be what was approved, also after it was read from a disk. The digest names the document, and
+   * everything else in the entry has to follow from the document or from the plan that it commits to.
+   */
+  #whole({ document, body, plan, position, identity, recovers, release, ref, bundleDigest, jobRef }: Entry, planDigest: string): boolean {
+    if (digest(document) !== planDigest) return false;
+    const [first] = document["steps"] as readonly JsonObject[];
+    const part = document["release"] as JsonObject;
+    const change = plan.changes[position];
+    const deploys = change?.action === "deploy" && change.kind === "worker";
+    return part["digest"] === plan.planDigest && part["position"] === position && change?.ref === ref && document["ref"] === ref
+      && document["recovers"] === recovers && document["artifact_digest"] === bundleDigest && jobRef === handle("job", planDigest)
+      && (deploys ? body !== null && first!["body_digest"] === bodyDigest(body) && identity?.manifest_digest === plan.artifactDigest : body === null)
+      && release.length === plan.changes.length && release[position] === planDigest && release.every((item, index) => {
+        const other = item === planDigest ? null : this.#host.store.get(`book/${item}`);
+        if (item === planDigest) return index === position;
+        const theirs = other === null ? null : (JSON.parse(other) as Entry).document;
+        return theirs !== null && digest(theirs) === item && same(theirs["release"], { ...part, position: index, depends_on: Array.from({ length: index }, (_, before) => before) });
+      });
   }
 
   /** What a reviewer signs. */
@@ -217,13 +237,13 @@ export class ReleaseBook {
    * Whether a call for this part may begin. A call that comes too early or too late is refused before the provider is
    * asked anything, and its approval stays good for the next one.
    */
-  #ready(entry: Entry): void {
+  #ready(entry: Entry, approvalRef: string): void {
     if (this.#receipts(entry).some((item) => item.to === "dispatched" && item.change === entry.ref)) return;
     const report = readJob(entry.plan, this.#ports(entry, NOBODY));
     if (report !== null && ["failed", "halted", "recovering"].includes(report.state)) throw new ConnectorError("source_changed");
     const holder = this.#journal.holder(scopeOf(entry.plan));
     if (holder !== null && holder !== entry.plan.planDigest && holder !== entry.recovers) throw new ConnectorError("in_progress");
-    const authority = this.#authority(entry);
+    const authority = this.#authority(entry, approvalRef);
     const now = this.#host.clock();
     if (entry.release.some((item) => typeof checkApproval({ part: item }, entry.plan, authority, now) === "string" && !this.#confirmed(entry, item))) throw new ConnectorError("approval_required");
     if (!entry.release.slice(0, entry.position).every((item) => this.#confirmed(entry, item))) throw new ConnectorError("in_progress");
@@ -252,13 +272,13 @@ export class ReleaseBook {
   // The engine -------------------------------------------------------------------------------------------------------
 
   /** The host's records in the shape that the engine checks. The engine asks again before every single command. */
-  #authority(entry: Entry): Authority {
+  #authority(entry: Entry, approvalRef?: string): Authority {
     const { approvals, store } = this.#host;
     return {
       verify: (envelope) => {
         const { part } = envelope as { part: string };
         const change = entry.plan.changes[entry.release.indexOf(part)];
-        const found = change === undefined ? null : approvals.find(part);
+        const found = change === undefined ? null : approvals.find(part, part === entry.planDigest ? approvalRef : undefined);
         if (change === undefined || found === null) return null;
         // The document names all of this, and the approval names the document. Only a signed approval gets into the host's records.
         const { plan, recovers } = entry;
@@ -274,10 +294,10 @@ export class ReleaseBook {
       halted: () => approvals.halted() ?? (store.get(`stops/${entry.plan.planDigest}`) === null ? null : "stopped_by_person"),
     };
   }
-  #ports<P>(entry: Entry, provider: P): Omit<Ports, "provider"> & { readonly provider: P } {
+  #ports<P>(entry: Entry, provider: P, approvalRef?: string): Omit<Ports, "provider"> & { readonly provider: P } {
     const { policy, budget, clock } = this.#host;
     const knownGood = this.knownGood();
-    return { provider, journal: this.#journal, authority: this.#authority(entry), budget, clock, policy, preflights: Object.values(this.#host.preflights(knownGood)), release: entry.identity, knownGood };
+    return { provider, journal: this.#journal, authority: this.#authority(entry, approvalRef), budget, clock, policy, preflights: Object.values(this.#host.preflights(knownGood)), release: entry.identity, knownGood };
   }
   #receipts(entry: Entry): readonly Receipt[] {
     return this.#journal.read(entry.plan.planDigest);
@@ -305,7 +325,7 @@ export class ReleaseBook {
   }
 
   /** Runs the job as far as this call may take it. */
-  async #run(planDigest: string, scope: HandlerScope, fits: (change: PlannedChange) => boolean): Promise<{ entry: Entry; report: Report; sent: number }> {
+  async #run({ planDigest, approvalRef }: { readonly planDigest: string; readonly approvalRef: string }, scope: HandlerScope, fits: (change: PlannedChange) => boolean): Promise<{ entry: Entry; report: Report; sent: number }> {
     const entry = this.#find(planDigest);
     if (entry === null || entry.document["project"] !== scope.context.project) throw new ConnectorError("plan_changed");
     const change = entry.plan.changes[entry.position]!;
@@ -314,7 +334,9 @@ export class ReleaseBook {
     const kind = change.kind === "worker" ? "worker" : familyOf(change).target;
     if (target === undefined || target.kind !== kind || target.env !== entry.plan.environment) throw new ConnectorError("resource_not_assigned");
     if (change.kind === "worker" && target.nativeId !== (change.expected!.state as JsonObject)["worker"]) throw new ConnectorError("resource_not_assigned");
-    this.#ready(entry);
+    // The receipts have to name the approval that the policy has just used. There can be several valid ones for one plan.
+    if (this.#host.approvals.find(planDigest, approvalRef)?.approvalId !== approvalRef) throw new ConnectorError("approval_mismatch");
+    this.#ready(entry, approvalRef);
     return this.#leased(entry, async (until) => {
       const provider = new GatewayProvider({ scope, target, change, inventory: this.#host.inventory, upload: entry.body, uploaded: this.#uploaded(entry), origins: this.#origins });
       await provider.refresh(entry.ref);
@@ -323,7 +345,7 @@ export class ReleaseBook {
         if (this.#host.clock() >= until) return "lease_expired";
         return step.kind === "traffic" && provider.sent.has("workers.deployments.create") ? "next_call" : null;
       };
-      const report = await runLive(entry.plan, entry.release.map((part) => ({ part })), this.#ports(entry, provider), may);
+      const report = await runLive(entry.plan, entry.release.map((part) => ({ part })), this.#ports(entry, provider, approvalRef), may);
       this.#finished(entry, report);
       return { entry, report, sent: provider.sent.size };
     });
@@ -494,7 +516,7 @@ export class ReleaseBook {
       };
     },
     cf_apply: async (input, scope) => {
-      const { entry, report, sent } = await this.#run(input.planDigest, scope, (change) => !(change.kind === "worker" && ["deploy", "rollback"].includes(change.action)));
+      const { entry, report, sent } = await this.#run(input, scope, (change) => !(change.kind === "worker" && ["deploy", "rollback"].includes(change.action)));
       this.#refuse(entry, report, sent);
       const state = this.#confirmed(entry, entry.planDigest) ? "succeeded" as const : "verifying" as const;
       return answer({ jobRef: entry.jobRef, state, beforeDigest: String(entry.document["base_state_digest"]) }, state === "verifying" ? [report.waiting ?? "not_confirmed"] : []);
@@ -502,7 +524,7 @@ export class ReleaseBook {
     cf_deploy: async (input, scope) => {
       const bundle = this.#find(input.planDigest)?.bundleDigest;
       if (bundle !== input.bundleDigest) throw new ConnectorError("plan_changed");
-      const { entry, report, sent } = await this.#run(input.planDigest, scope, (change) => change.action === "deploy");
+      const { entry, report, sent } = await this.#run(input, scope, (change) => change.action === "deploy");
       this.#refuse(entry, report, sent);
       const version = this.#uploaded(entry);
       if (version === null) throw new ConnectorError("in_progress");
@@ -511,7 +533,7 @@ export class ReleaseBook {
     cf_rollback: async (input, scope) => {
       const found = this.#find(input.planDigest);
       if (found === null || (found.plan.changes[found.position]!.desired as JsonObject | null)?.["version"] !== input.versionRef) throw new ConnectorError("plan_changed");
-      const { entry, report, sent } = await this.#run(input.planDigest, scope, (change) => change.kind === "worker" && change.action === "rollback");
+      const { entry, report, sent } = await this.#run(input, scope, (change) => change.kind === "worker" && change.action === "rollback");
       if (report.state === "failed" && report.landed.length === 0 && report.unresolved.length === 0) {
         const listed = (this.#receipts(entry).at(-1)!.facts["blockers"] ?? []) as readonly (string | { readonly code: string })[];
         const blockers = [...new Set(listed.map((item) => (typeof item === "string" ? item : item.code)))];

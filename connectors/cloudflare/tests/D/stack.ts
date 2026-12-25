@@ -140,8 +140,7 @@ export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0
       case "worker_route": return { pattern: body.pattern, worker: body.script };
     }
   };
-  let frozen: Map<string, { seen: Observed; raw: string }> | null = null;
-  const rawOf = (alias: Alias): string => digest(own(PLACES[alias].in, PLACES[alias].id).body as JsonObject);
+  let frozen: Map<string, { seen: Observed }> | null = null;
   const theirs = (seen: Observed | null): Observed | null => {
     const alias = ALIASES.find((item) => seen !== null && PLACES[item].local === seen.ref);
     if (alias === undefined || seen === null) return seen;
@@ -164,6 +163,8 @@ export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0
   // The host: it records signed approvals, so it knows which plans have one.
   const refusals: string[] = [];
   const recorded = new Map<string, Recorded & { readonly id: string }>();
+  /** Every approval that was recorded, by its name. `recorded` has the newest one of each plan. */
+  const all = new Map<string, Recorded & { readonly id: string; readonly planDigest: string }>();
   let busy = 0;
   const over = new Set<string>();
   const end = (): void => {
@@ -179,14 +180,14 @@ export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0
   const host: Host = {
     store, clock: () => iso(seconds()), inventory, policy: world.policy, budget: world.budget,
     approvals: {
-      find: (planDigest) => {
-        const found = recorded.get(planDigest);
-        if (found === undefined) return null;
-        const { id: _, ...rest } = found;
+      find: (planDigest, approvalId = recorded.get(planDigest)?.approvalId ?? "") => {
+        const found = all.get(approvalId);
+        if (found === undefined || found.planDigest !== planDigest) return null;
+        const { id: _, planDigest: __, ...rest } = found;
         return rest;
       },
       revoked: (approvalId) => {
-        const found = [...recorded.values()].find((item) => item.approvalId === approvalId);
+        const found = all.get(approvalId);
         return found === undefined || ledger.withdrawn("approval", found.id);
       },
       epoch: () => ledger.status().epoch,
@@ -195,7 +196,7 @@ export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0
     site: { profileDigest: digest(profile), target: null, resourceKey: (ref) => {
       const found = profile.resources.find((r) => refs[r.alias as Alias] === ref);
       return found === undefined ? digest(["not in the profile", ref]) : resourceKey(profile, found);
-    }, resourceDigest: (ref) => frozen?.get(ref)?.raw ?? rawOf(ALIASES.find((alias) => refs[alias] === ref)!) },
+    } },
     ended: (planDigest) => {
       over.add(planDigest);
       if (busy === 0) end();
@@ -262,7 +263,9 @@ export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0
       max_cost_microusd: 1000, policy_epoch: ledger.status().epoch, issued_at: terms.issuedAt, expires_at: terms.expiresAt, ...edit,
     };
     try {
-      recorded.set(part.planDigest, { ...terms, id: ledger.recordApproval(sign(signer, body as never)) });
+      const made = { ...terms, id: ledger.recordApproval(sign(signer, body as never)) };
+      recorded.set(part.planDigest, made);
+      all.set(name, { ...made, planDigest: part.planDigest });
     } catch (error) {
       refusals.push(codeOf(error));
     }
@@ -341,7 +344,7 @@ export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0
     swap: (planDigest: string, document: JsonObject): void => { swapped.set(planDigest, document); },
     pass: (more: number): void => { ahead += more; world.now = iso(seconds()); },
     /** From now on the inventory shows the world as it is at this moment. */
-    freeze: (): void => { frozen = null; frozen = new Map(ALIASES.map((alias) => [refs[alias], { seen: inventory.observe(refs[alias])!, raw: rawOf(alias) }])); },
+    freeze: (): void => { frozen = null; frozen = new Map(ALIASES.map((alias) => [refs[alias], { seen: inventory.observe(refs[alias])! }])); },
     /** The session that is open now stays in use, for instance when a halt comes. */
     keep: (): void => { kept = context(); },
     effects: (): string[] => provider.effects.map((item) => item.operation),

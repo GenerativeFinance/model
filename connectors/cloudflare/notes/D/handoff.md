@@ -12,7 +12,7 @@ credential was used. Nothing is qualified.**
 | `main` in both branches | `26e2416` |
 | First pull request, `cf/d-operations` | `f4434cadccf5f8f6d972e3e4cc8fb7a42571281a`, model PR 99 |
 | Second pull request, `cf/w4-d-lifecycle` | Depends on the first one and on the two branches below |
-| Session B, `cf/w4-b-step-authorization` | `07bab641948b5e2153aa1e95fd30d8ad1102056a` |
+| Session B, `cf/w4-b-step-authorization` | `05b56a38a490ad683881580873eeea21c672e59c` |
 | Session F, `cf/w4-f-system-qualification` | `fcaeeced610e28880881ccfd8f373f10a12be5b2` |
 | GeFi, read only | `a81d26931d59006789e1157a0260df00c39da205` |
 
@@ -78,11 +78,11 @@ all `integration: mock`. A command is a request that changes something. An effec
 
 | Check | Result |
 |---|---|
-| Tests of this part, Node 22 and 24 | 133 passed, 0 failed |
-| Tests of Sessions A, B, C, E and F on this branch, Node 22 and 24 | 843 passed, 2 failed, 2 skipped. The base branch without this work fails the same two: `b-policy.test.ts` ("every reason has a public code") and `full-stack.test.ts` ("Session B refuses them until its port knows them") in `tests/F/integration` still describe Session B before its newest commit |
+| Tests of this part, Node 22 and 24 | 134 passed, 0 failed |
+| Tests of Sessions A, B, C, E and F on this branch, Node 22 and 24 | 859 passed, 2 failed, 2 skipped. The base branch without this work fails the same two: `b-policy.test.ts` ("every reason has a public code") and `full-stack.test.ts` ("Session B refuses them until its port knows them") in `tests/F/integration` still describe Session B before its newest commit |
 | Type check, generated schemas and build of the whole package | No error |
 | Rehearsals of the engine | 230 of 230 as expected, 0 duplicate effects, evidence `5bcf9cc099f2c2e25ed8327039f2560b55efbbc317f271805a9f483b7d19a9ec` on both Node versions |
-| 34 safeguards of the connector path, each switched off once | 29 noticed by a test. The other five are a second line: the engine asks twice, or Session B's ledger, its policy or the health question refuses the same case |
+| 34 safeguards of the connector path, each switched off once | 29 noticed by a test. The other five are a second line: the engine asks twice, or Session B's ledger, its policy or the health question refuses the same case. Counted at `4652a93`, before the last merge with Session B, and not repeated |
 
 The root Python checks pass here, except nine cases in `tests/isolation/test_containment.py`. They fail in this container
 without this work as well, and this work changes nothing outside `connectors/`. CI has the last word.
@@ -101,6 +101,13 @@ without this work as well, and this work changes nothing outside `connectors/`. 
 | Joining with Session C's inventory | `not_run` | An adapter from its snapshots to `Inventory` |
 | Session A's third argument of `PlanPort.get` | `not_run` | Its pull request. This code does not need it |
 | Independent review | `not_run` | Somebody who did not write this |
+
+## Reviewed so far
+
+Session B read `release/connector.ts`, `live.ts`, `families.ts` and `approval.ts` at `498b273` and called it a review, not
+an acceptance. It found no way to send a request that its policy did not grant. Its two points are fixed: a stored plan is
+now checked in every field against its document, and the receipts name the approval that the call used. Anybody who can
+write to the store could still add versions to `good/` and `origins/`, so the store has to belong to the host alone.
 
 ## Review needed
 

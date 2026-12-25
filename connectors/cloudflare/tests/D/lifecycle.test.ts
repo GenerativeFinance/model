@@ -10,7 +10,6 @@ import { FAMILIES } from "../../release/families.ts";
 import { FileStore, Journal, MemoryStore } from "../../release/journal.ts";
 import type { Part } from "../../release/connector.ts";
 import { refuses } from "./helpers.ts";
-import { sign } from "../B/world.ts";
 import { stack, why } from "./stack.ts";
 import type { Alias, Stack } from "./stack.ts";
 
@@ -120,18 +119,15 @@ test("a DNS record that changed again while resolvers held the old one is not ca
   assert.equal(s.effects().length, 1);
 });
 
-test("a lost answer to a setting stays unknown for the caller until an operator has looked", async () => {
+test("a lost answer to a setting is settled by reading, and the next change can follow", async () => {
   const s = stack({ faults: [{ kind: "lost_acknowledgement", operation: "storage_change.patch.queues" }] });
   const [part] = s.publish(s.setting("queue-a", SETTINGS[0]![1])) as [Part];
-  assert.equal(why(await s.apply(part, s.approve(part))), "unknown_effect/mutation_outcome_unknown");
-  // The setting reads as planned. The policy still waits for a person, because it cannot foresee the whole resource.
+  assert.equal(why(await s.apply(part, s.approve(part))), "ok");
   assert.equal(s.book.report(part.planDigest)!.state, "verified");
-  assert.deepEqual(s.ledger.stepsOf(part.planDigest).map((item) => item.state), ["unknown"]);
+  assert.deepEqual(s.ledger.stepsOf(part.planDigest).map((item) => item.state), ["done"]);
   const [next] = s.publish(s.setting("queue-a", { name: "queue-a", retentionSeconds: 60, deliveryDelaySeconds: 1 })) as [Part];
   const right = s.approve(next);
-  assert.equal(why(await s.apply(next, right)), "denied/policy_denied");
-  s.ledger.resolve(sign("operator", { contract: "gefi.cloudflare.resolution.v1", attempt: s.ledger.stepsOf(part.planDigest)[0]!.attempt, finding: "applied" }));
-  assert.equal(why(await s.apply(next, right, 2)), "ok");
+  assert.equal(why(await s.apply(next, right)), "ok");
   assert.equal(s.effects().length, 2);
 });
 
@@ -296,13 +292,12 @@ test("cf_job stops a release between two steps, for good", async () => {
   const [c, d] = t.publish() as [Part, Part];
   t.approve(d);
   const right = t.approve(c);
-  assert.equal(data(await t.job(c.jobRef)).state, "queued");
-  assert.equal((await t.job(d.jobRef, "stop")).status, "error"); // The ledger knows a job from its reservation on.
+  // The ledger knows a job from its reservation on. Before that it is as unknown as one that never was.
+  for (const jobRef of [c.jobRef, d.jobRef, "ref-unknown"]) assert.equal(why(await t.job(jobRef, "stop")), "denied/policy_denied");
   await t.reserve(c);
   assert.equal(data(await t.job(d.jobRef, "stop")).state, "stopped");
   assert.equal(why(await t.deploy(c, right)), "denied/policy_denied");
   assert.deepEqual(t.effects(), []);
-  assert.equal(why(await t.job("ref-unknown")), "denied/resource_not_assigned");
 });
 
 test("cf_plan gives a plan only for a state that the host put there", async () => {
@@ -464,7 +459,22 @@ test("a second process that holds the job keeps a call out, and a call whose lea
 });
 
 test("a stored plan that is not what was written is not used", async () => {
-  for (const spoil of [(entry: any) => { entry.document.max_cost_microusd = 1; }, (entry: any) => { entry.body.metadata.bindings = []; }]) {
+  const spoils: readonly ((entry: any) => void)[] = [
+    (entry) => { entry.document.max_cost_microusd = 1; },
+    (entry) => { entry.body.metadata.bindings = []; },
+    (entry) => { entry.body = null; },
+    (entry) => { entry.identity.manifest_digest = digest("other"); },
+    (entry) => { entry.identity = null; },
+    (entry) => { entry.recovers = digest("other"); },
+    (entry) => { entry.position = 1 - entry.position; },
+    (entry) => { entry.release.reverse(); },
+    (entry) => { entry.release = [entry.planDigest]; },
+    (entry) => { entry.release = entry.release.map(() => entry.planDigest); },
+    (entry) => { entry.release[1 - entry.position] = digest("other"); },
+    (entry) => { entry.bundleDigest = digest("other"); },
+    (entry) => { entry.jobRef = "ref_other"; },
+  ];
+  for (const spoil of spoils) {
     const store = new MemoryStore();
     let bad = false;
     const s = stack({ store: { putOnce: (key, value) => store.putOnce(key, value), list: (folder) => store.list(folder), get: (key) => {
@@ -503,4 +513,12 @@ test("a resource that is only listed is found by its identifier, on any page, an
   } } }) as never;
   assert.deepEqual(await family.read(lists(["a", "b"], ["c", "d"]), { nativeId: "d" } as never), { id: "d", title: "name-d" });
   await assert.rejects(family.read(lists(["a", "b"]), { nativeId: "d" } as never), { reason: "provider_not_found" });
+});
+
+test("with two valid approvals for one plan, the evidence names the one that was used", async () => {
+  const s = stack();
+  const [part] = s.publish(s.setting("kv-a", { name: "cache-b" })) as [Part];
+  const [used] = [s.approve(part), s.approve(part)];
+  assert.equal(why(await s.apply(part, used!)), "ok");
+  assert.equal((s.book.evidence(part.planDigest) as any).approval.approvalId, used);
 });

@@ -91,8 +91,8 @@ export class GatewayProvider implements LiveProvider {
     if (this.#family !== null) {
       const raw = await this.#family.read(this.#scope, this.#target);
       state = this.#family.state(raw);
-      // Session B's rule: any other edit of the resource makes the plan stale too.
-      this.#state = digest(raw);
+      // Session B's policy computes the same digest from the same answer.
+      this.#state = settingDigest(this.#change.kind, state);
     } else {
       const versions = await ranked(this.#scope, this.#target, "workers.versions.list", (item) => item["number"]);
       this.#versions = new Map(versions.map((item) => [versionRef(this.#target, item["id"] as string), item["id"] as string]));
