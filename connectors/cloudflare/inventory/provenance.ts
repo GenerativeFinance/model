@@ -216,7 +216,8 @@ export class ProvenanceRegister {
   /** The revision in use at a cutoff: published and retrieved by then. A later one is never offered in its place. */
   revisionAt(datasetId: string, cutoff: string): DatasetRevision | null {
     const limit = time(cutoff);
-    return (this.#revisions.get(datasetId) ?? []).findLast((item) => item.vintage !== null && time(item.vintage) <= limit && time(item.retrievedAt) <= limit) ?? null;
+    // `add` refuses a vintage after its retrieval, so what was retrieved by the cutoff was also published by then.
+    return (this.#revisions.get(datasetId) ?? []).findLast((item) => item.vintage !== null && time(item.retrievedAt) <= limit) ?? null;
   }
 
   /** Datasets that rest on a revision, directly or not. These fall with it. */
