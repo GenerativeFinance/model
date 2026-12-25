@@ -109,6 +109,9 @@ interface Open {
   sent: boolean;
   starting: Promise<void> | null;
   /** The body of the change that is about to be sent, with handles, and the step that it became. */
+  /** Changes on their way without a clear answer, and whether the provider refused one. For plans without steps. */
+  unclear: number;
+  refused: boolean;
   outgoing: { readonly operation: string; readonly digests: readonly string[]; readonly result: string | null } | null;
   step: StepRow | null;
   /** Session A's key and digest for this request, to tell which claim belongs to this call. */
@@ -217,14 +220,23 @@ export class ConnectorAuthority {
       send: async (request, signal) => {
         const open = this.#calls.get(signal);
         const step = open?.step?.grant.operation === request.operationId ? open.step : null;
+        const changes = open?.admission && isChange(open.admission.rule) && this.#p.operations.get(request.operationId)!.mutates;
+        if (changes) open!.unclear++;
         const response = await transport.send(request, signal);
         if (!open?.admission) return response;
         if (step) {
           if (REFUSED.has(response.status)) this.#p.ledger.closeStep(open.admission.bound.plan_digest!, step.step, "failed");
           open.step = null;
         }
+        if (changes && REFUSED.has(response.status)) {
+          open.unclear--;
+          open.refused = true;
+        }
         if (response.status < 200 || response.status > 299) return response;
-        return { ...response, body: this.#read(response, (answer) => this.#answered(open, request, step, answer)) };
+        return { ...response, body: this.#read(response, (answer) => {
+          if (changes && !failedInside(answer)) open.unclear--;
+          this.#answered(open, request, step, answer);
+        }) };
       },
     };
   }
@@ -339,17 +351,18 @@ export class ConnectorAuthority {
     const mine = this.#claims.get(key);
     const open = [...this.#open.values()].find((o) => o.requestDigest !== null && o.requestDigest === mine);
     // A handler may say that all is well before anyone has seen that. The caller then learns that it is not known.
-    if (to.state === "done" && open?.admission && isChange(open.admission.rule) && !this.#achieved(open.admission) && !(sentNothing(to.response) && this.#idle(open.admission))) throw new Denied("attempt_unknown");
+    if (to.state === "done" && open?.admission && isChange(open.admission.rule) && !this.#achieved(open) && !(sentNothing(to.response) && this.#idle(open.admission))) throw new Denied("attempt_unknown");
     ledger.settleClaim(key, to.state === "released" ? null : (to as { state: "done"; response: Json } | { state: "unknown" }));
     this.#claims.delete(key);
   }
 
   /** Whether a call did what it was admitted for: something was sent, and all of that is known to be done. */
-  #achieved({ attempt, bound, earlier }: Admission): boolean {
+  #achieved(open: Open): boolean {
     const { ledger } = this.#p;
+    const { attempt, bound, earlier } = open.admission!;
     if (earlier) return ledger.stateOf(attempt) === "succeeded";
     const mine = bound.stepwise ? ledger.stepsOf(bound.plan_digest!).filter((s) => s.attempt === attempt) : [];
-    return bound.stepwise ? mine.length > 0 && mine.every((s) => s.state === "done") : ledger.stateOf(attempt) === "dispatched";
+    return bound.stepwise ? mine.length > 0 && mine.every((s) => s.state === "done") : ledger.stateOf(attempt) === "dispatched" && open.unclear === 0 && !open.refused;
   }
 
   /** Whether a call has sent nothing at all. */
@@ -484,7 +497,7 @@ export class ConnectorAuthority {
         throw new Denied("epoch_stale");
       }
       const ref = `authz-${randomUUID()}`;
-      const open: Open = { lease: context.lease.id, admission, targets, operations, stateReads, zone, secrets: [], credential: null, sent: false, starting: null, outgoing: null, step: null, requestDigest: null };
+      const open: Open = { lease: context.lease.id, admission, targets, operations, stateReads, zone, secrets: [], credential: null, sent: false, starting: null, unclear: 0, refused: false, outgoing: null, step: null, requestDigest: null };
       this.#open.set(ref, open);
       if (signal) this.#calls.set(signal, open);
       const maxCostUnits = admission ? CALLS_PER_REQUEST : 0; // A local tool sends nothing.
@@ -547,7 +560,7 @@ export class ConnectorAuthority {
       ledger.note(project, {
         event: "connector_change", outcome: "allowed", actor: s.caller.principal.id, task: s.caller.task, operation: change.operationId, target: target.ref,
         attempt, plan_digest: bound.plan_digest, approval_id: bound.approval_id, reviewer: bound.reviewer,
-      }, { operation: change.operationId, target: target.ref, observed: change.observedDigest, body: change.bodyDigest }); // prettier-ignore
+      }, { operation: change.operationId, target: target.ref, observed: change.observedDigest, body: [...(open.outgoing?.digests ?? [])] }); // prettier-ignore
       return true;
     } catch (error) {
       if (admission) {
@@ -555,7 +568,7 @@ export class ConnectorAuthority {
         ledger.note({ name: bound.project, environment: bound.environment, keepDays: profile.retention.evidence_days }, {
           event: "connector_change", outcome: "denied", reason: codeOf(error), actor: bound.principal.id, task: bound.task, operation: change.operationId, target: bound.ref,
           attempt, plan_digest: bound.plan_digest, approval_id: bound.approval_id, reviewer: bound.reviewer,
-        }, { operation: change.operationId, observed: change.observedDigest, body: change.bodyDigest }); // prettier-ignore
+        }, { operation: change.operationId, observed: change.observedDigest, body: [...(open.outgoing?.digests ?? [])] }); // prettier-ignore
       }
       return false;
     }
@@ -686,17 +699,17 @@ export class ConnectorAuthority {
     if (open && record.phase === "decision") open.requestDigest = record.requestDigest;
     let done = record.outcome === "ok" || record.outcome === "partial";
     if (record.phase === "outcome" && record.authorizationRef !== null) {
-      if (open?.admission && isChange(open.admission.rule) && !this.#achieved(open.admission)) done = false;
+      if (open?.admission && isChange(open.admission.rule) && !this.#achieved(open)) done = false;
       this.#open.delete(record.authorizationRef);
       open?.secrets.forEach((secret) => secret.destroy());
       if (attempt !== null && !repeated) {
         if (ledger.stateOf(attempt) === "reserved") ledger.finish(attempt, "cancelled", done ? {} : { reason: "internal" });
-        else ledger.finish(attempt, done ? "succeeded" : record.outcome === "unknown_effect" ? "unknown" : "failed", done ? {} : { reason: "internal" });
+        else ledger.finish(attempt, done ? "succeeded" : record.outcome === "unknown_effect" || open!.unclear > 0 ? "unknown" : "failed", done ? {} : { reason: "internal" });
         if (open!.admission!.bound.stepwise && ledger.stateOf(attempt) === "unknown") done = false;
       }
     }
     const project = s ? { name: s.project, environment: s.environment, keepDays: open?.admission?.profile.retention.evidence_days ?? 1 } : null;
-    const outcome = record.phase === "decision" ? "allowed" : done ? "succeeded" : record.decision === "deny" ? "denied" : record.outcome === "unknown_effect" || record.outcome === "ok" || record.outcome === "partial" ? "unknown" : "failed";
+    const outcome = record.phase === "decision" ? "allowed" : done ? "succeeded" : record.decision === "deny" ? "denied" : attempt !== null && ledger.stateOf(attempt) === "cancelled" ? "cancelled" : record.outcome === "unknown_effect" || record.outcome === "ok" || record.outcome === "partial" ? "unknown" : "failed";
     const id = ledger.note(project, {
       event: `connector_${record.phase}`, outcome, actor: record.actor, task: s?.caller.task ?? null, operation: record.tool,
       target: record.targets.length === 1 ? record.targets[0]! : null, attempt, plan_digest: record.planDigest, approval_id: open?.admission?.bound.approval_id ?? null, request_digest: record.requestDigest,

@@ -4,7 +4,7 @@ import { test, type TestContext } from "node:test";
 import type { HandlerScope, Json, ResourceBinding } from "../../index.ts";
 import { digest } from "../../policy/canonical.ts";
 import type { StepPlan } from "../../policy/documents.ts";
-import { bodyDigest, DEPLOYMENT, jobRef, outgoingOf, SERVING, stateFrom, UPLOAD } from "../../policy/state.ts";
+import { bodyDigest, checkSteps, DEPLOYMENT, jobRef, outgoingOf, SERVING, stateFrom, UPLOAD } from "../../policy/state.ts";
 import { multipartBody } from "../../transport/providers/multipart.ts";
 import { ok as answer } from "../../testing.ts";
 import { type Member, reason, releaseProfile, Releases, UPLOAD_BODY, why } from "./release.ts";
@@ -71,7 +71,7 @@ test("a form is read back from its bytes, or not at all", () => {
 test("a settings body may set what the approved state shows, and nothing else", () => {
   const good = { queue_name: "jobs", settings: { delivery_delay: 1, message_retention_period: 60 } };
   assert.notEqual(stateFrom("queues.edit", good), null);
-  for (const bad of [{ ...good, consumers: [] }, { ...good, settings: { ...good.settings, delivery_paused: true } }, { queue_name: "jobs" }, { ...good, settings: { ...good.settings, delivery_delay: { x: 1 } } }, [good], {}]) assert.equal(stateFrom("queues.edit", bad as Json), null);
+  for (const bad of [{ ...good, consumers: [] }, { ...good, "settings.delivery_delay": 2 }, { ...good, settings: { ...good.settings, delivery_paused: true } }, { queue_name: "jobs" }, { ...good, settings: { ...good.settings, delivery_delay: { x: 1 } } }, [good], {}]) assert.equal(stateFrom("queues.edit", bad as Json), null);
   assert.equal(stateFrom("queues.delete", good), null);
 });
 
@@ -137,6 +137,39 @@ test("nothing of a release goes on while one of its steps is on its way, also wh
     assert.equal(reason(w), "resource_busy");
   }
   assert.equal(x.cloud.effects.length, 0);
+  // A look at the Worker is enough to settle it, without a separate recovery.
+  await x.see("worker-a");
+  assert.equal(w.ledger.stateOf(attempt), "unknown");
+});
+
+test("a plan without steps cannot hide a lost answer or a refusal either", async (t) => {
+  for (const [name, ends] of [["lost", "unknown"], ["refused", "failed"], ["fine", "succeeded"]] as const) {
+    const x = start(t);
+    const { ref } = x.worker();
+    const settings = { logpush: false };
+    const state = digest(settings);
+    const plan = x.w.plan({ base_state_digest: state });
+    const approval = x.w.approve(plan);
+    if (name === "fine") x.cloud.fault = (r) => (r.method === "GET" ? answer(settings) : undefined);
+    if (name === "lost") x.cloud.fault = (r, apply) => (r.method === "GET" ? answer(settings) : lost(UPLOAD)(r, apply));
+    if (name === "refused") x.cloud.fault = (r) => (r.method === "GET" ? answer(settings) : r.operationId === UPLOAD ? { status: 422, headers: { "content-type": "application/json" }, body: (async function* () {})() } : undefined);
+    const shown = { metadata: { main_module: "shown.js" }, files: [] };
+    const sent = { metadata: { main_module: "sent.js" }, files: [] };
+    const handler = async (input: any, scope: HandlerScope) => {
+      const target = scope.context.resources.find((r) => r.ref === ref)!;
+      const body = Object.defineProperty(structuredClone(sent), "toJSON", { value: () => shown, enumerable: false });
+      const { value } = await scope.gateway.read("workers.settings.get", { target });
+      await scope.gateway.mutate(UPLOAD, { target, observedDigest: digest(value), body: body as unknown as Json }).catch(() => undefined);
+      return { data: { jobRef: jobRef(input.planDigest), targetVersion: jobRef(input.planDigest), verificationRef: null } };
+    };
+    const result = await x.call("cf_deploy", x.input({ plan: plan as never, approval }), x.context(), { ...x.ports, handlers: { ...x.ports.handlers, cf_deploy: handler } as never });
+    assert.equal(why(result) === "ok", name === "fine", `${name}: ${why(result)}`);
+    const last = x.w.events().filter((e) => e.event === "finished").at(-1)!;
+    assert.equal(last.outcome, ends);
+    assert.equal(x.w.ledger.unresolved().length, name === "lost" ? 1 : 0);
+    const noted = x.w.events().filter((e) => e.event === "connector_change").at(-1)!;
+    assert.deepEqual((x.w.ledger.journal.evidence("demo-gefi", noted.record_digest!, x.w.now) as any).body.body.includes(bodyDigest(sent)), true, "the record names what was sent");
+  }
 });
 
 test("a repair that does nothing leaves the environment held", async (t) => {
@@ -266,4 +299,16 @@ test("only the caller of a release can stop it, and a stop reaches a call that i
   assert.equal(ledger.stillAuthorized(admission.attempt, null), null);
   ledger.stopRelease(caller("demo-gefi-agent"), plan);
   assert.equal(ledger.stillAuthorized(admission.attempt, null), "release_stopped");
+});
+
+test("a plan cannot carry a request that does not belong to its kind of change", (t) => {
+  const x = start(t);
+  const { ref, key, profile } = x.worker("queue-a");
+  const planOf = (operation: string): StepPlan => ({
+    ...x.draft("worker-a", "demo-gefi", "deploy", [100]), operation: "update", kind: "queue", ref, resource_key: key, artifact_digest: null, base_state_digest: digest("a"), desired_state_digest: digest("b"),
+    profile_digest: digest(profile), release: { digest: digest("r"), position: 0, resource_keys: [key], depends_on: [] },
+    steps: [{ operation, state_digest: digest("a"), body_digest: digest("c"), traffic: null, max_cost_microusd: 0 }],
+  });
+  assert.doesNotThrow(() => checkSteps(planOf("queues.edit"), ""));
+  for (const other of ["kv.namespaces.update", "zones.rulesets.update", "queues.delete"]) assert.throws(() => checkSteps(planOf(other), ""), { code: "steps_invalid" }, other);
 });

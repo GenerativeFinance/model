@@ -77,9 +77,9 @@ const SETTINGS: Readonly<Record<string, { readonly kind: string; readonly fields
   "workers.routes.update": { kind: "worker_route", fields: [["pattern", ["pattern"], "string"], ["worker", ["script"], "string"]] },
   "dns.records.edit": { kind: "dns_record", fields: [["type", ["type"], "string"], ["name", ["name"], "string"], ["content", ["content"], "string"], ["ttl", ["ttl"], "number"], ["proxied", ["proxied"], "boolean"]] },
 }; // prettier-ignore
-/** Every place in a body that holds a value, such as `settings.delivery_delay`. */
+/** Every place in a body that holds a value, as its path in JSON. */
 function leaves(value: Json, path: readonly string[] = []): string[] {
-  return isRecord(value) && Object.keys(value).length > 0 ? Object.entries(value).flatMap(([key, inner]) => leaves(inner, [...path, key])) : [path.join(".")];
+  return isRecord(value) && Object.keys(value).length > 0 ? Object.entries(value).flatMap(([key, inner]) => leaves(inner, [...path, key])) : [JSON.stringify(path)];
 }
 /**
  * The state that a settings body leads to, or null when that cannot be said. Each request sets every covered field and
@@ -87,7 +87,7 @@ function leaves(value: Json, path: readonly string[] = []): string[] {
  */
 export function stateFrom(operation: string, body: Json): string | null {
   const settings = Object.hasOwn(SETTINGS, operation) ? SETTINGS[operation] : undefined;
-  const covered = new Set(settings?.fields.map(([, path]) => path.join(".")));
+  const covered = new Set(settings?.fields.map(([, path]) => JSON.stringify(path)));
   return settings && leaves(body).every((path) => covered.has(path)) ? resourceDigest(operation, body) : null;
 }
 /** Whether a step is done only when its state was read back. For any other one, the provider's own yes must do. */

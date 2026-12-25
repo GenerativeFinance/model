@@ -797,6 +797,7 @@ export class Ledger {
    * that the plan uses. Neither state seen, or an upload, which no state shows: a person must look.
    */
   settleUnknown(resourceKey: string, stateFor: (planDigest: string) => { readonly state: string | null; readonly newest: string | null } | null): "applied" | "not_applied" | null {
+    this.recover(false, resourceKey); // Its process may have died, and then nobody else says that the result is unknown.
     const row = this.#db.prepare("SELECT attempt FROM attempts WHERE resource_key = ? AND change = 1 AND state = 'unknown'").get(resourceKey);
     if (!row) return null;
     const attempt = String(row.attempt);
@@ -950,11 +951,12 @@ export class Ledger {
   }
 
   /** After a crash: what never reached the provider is cancelled, and what may have reached it becomes unknown.
-   * `all` also ends attempts whose deadline is not over. Only a restore may ask for it: nobody works on its copy. */
-  recover(all = false): { cancelled: number; unknown: number; failed: number } {
+   * `all` also ends attempts whose deadline is not over. Only a restore may ask for it: nobody works on its copy.
+   * With `resourceKey`, only the attempts on that resource. */
+  recover(all = false, resourceKey: string | null = null): { cancelled: number; unknown: number; failed: number } {
     const out = { cancelled: 0, unknown: 0, failed: 0 };
     const now = Math.max(this.#clock(), this.status().last_time);
-    for (const row of this.#db.prepare("SELECT attempt, state, change FROM attempts WHERE state IN ('reserved','dispatched') AND lease_until < ?").all(all ? Number.MAX_SAFE_INTEGER : now)) {
+    for (const row of this.#db.prepare("SELECT attempt, state, change FROM attempts WHERE state IN ('reserved','dispatched') AND lease_until < ? AND (? IS NULL OR resource_key = ?)").all(all ? Number.MAX_SAFE_INTEGER : now, resourceKey, resourceKey)) {
       try {
         if (row.state === "reserved") {
           this.finish(String(row.attempt), "cancelled", { reason: "internal" });

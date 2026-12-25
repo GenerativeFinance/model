@@ -34,6 +34,10 @@ const STEP = closed({
   /** The state right before this step. The state after it is that of the next step, or the plan's desired state. */
   state_digest: DIGEST,
   /** Digest of the body with handles in place of provider identifiers. Null when the operation has no body. */
+  /**
+   * SHA-256 of the exact JSON text that the handler hands over. An upload is `{metadata, files: [{name, type, base64}]}`
+   * with the keys in this order. Another order is another text, and its step is refused.
+   */
   body_digest: nullable(DIGEST),
   /** For a deployment of a Worker: which versions serve afterwards, and how much. */
   traffic: nullable(list(closed({ version: VERSION, percent: int(0, 100) }), 2, 1)),
