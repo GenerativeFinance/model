@@ -89,7 +89,8 @@ export class ConnectorHost implements Host {
     const integration = ports.transport?.integration ?? 'mock';
     let error = new ConnectorError(reasonOf(code, detail), code === 'rate_limited' ? { retryAfterMs: 1000 } : {});
     const record: AuditRecord = {
-      phase: 'decision', at: timestamp(clock.now()), requestId, tool: name, actor: context?.principal.alias ?? null, project: context?.project ?? null, env: null,
+      // Session A closes a refused call with an outcome record too. A `decision` record would be read as an admission.
+      phase: 'outcome', at: timestamp(clock.now()), requestId, tool: name, actor: context?.principal.alias ?? null, project: context?.project ?? null, env: null,
       decision: 'deny', outcome: error.code, reason: error.reason, operations: [], targets: [], policyRevision: context?.policyRevision ?? null,
       authorizationRef: null, approvalRef: null, planDigest: null, requestDigest: null, responseDigest: null, costUnits: 0, integration,
     };

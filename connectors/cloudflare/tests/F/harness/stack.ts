@@ -301,6 +301,8 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
     effects: (): string[] => provider.effects.map((item) => item.operation),
     steps: (part: Part): string[] => ledger.stepsOf(part.planDigest).map((step) => step.state),
     events: () => ledger.journal.events('demo-gefi') as any[],
+    /** The record that closes a call, in every chain. A call that names no project is in the chain of the host. */
+    outcomes: () => ledger.journal.chains().flatMap((chain) => ledger.journal.events(chain)).filter((e) => e.event === 'connector_outcome') as any[],
     /** The policy's own reason for the last refusal. */
     denied: (): string | null => (ledger.journal.events('demo-gefi') as any[]).filter((e) => e.outcome === 'denied').at(-1)?.reason ?? null,
     close: (): void => { try { ledger.close(); } catch { /* A test closed it. */ } },
