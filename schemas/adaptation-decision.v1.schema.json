@@ -1,0 +1,424 @@
+{
+  "$defs": {
+    "FailureReason": {
+      "additionalProperties": false,
+      "description": "Explicit reason for any result that is not a success.",
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "title": "FailureReason",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "PairedResult": {
+      "additionalProperties": false,
+      "description": "One comparison. Families, not runs, are the independent unit. The verdict follows from the numbers.",
+      "properties": {
+        "alpha_ppm": {
+          "description": "Corrected for the number of comparisons and waves.",
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Alpha Ppm",
+          "type": "integer"
+        },
+        "candidate": {
+          "description": "Manifest of the candidate arm.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Candidate",
+          "type": "string"
+        },
+        "candidate_tokens": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Candidate Tokens",
+          "type": "integer"
+        },
+        "comparison": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Comparison",
+          "type": "string"
+        },
+        "control": {
+          "description": "Manifest of the control arm.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Control",
+          "type": "string"
+        },
+        "control_tokens": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Control Tokens",
+          "type": "integer"
+        },
+        "disposition": {
+          "enum": [
+            "stop",
+            "inconclusive",
+            "useful"
+          ],
+          "title": "Disposition",
+          "type": "string"
+        },
+        "families": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Families",
+          "type": "integer"
+        },
+        "families_better": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Families Better",
+          "type": "integer"
+        },
+        "families_worse": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Families Worse",
+          "type": "integer"
+        },
+        "gain_bps": {
+          "maximum": 10000,
+          "minimum": -10000,
+          "title": "Gain Bps",
+          "type": "integer"
+        },
+        "integration": {
+          "$ref": "#/$defs/Integration"
+        },
+        "interval_high_bps": {
+          "maximum": 10000,
+          "minimum": -10000,
+          "title": "Interval High Bps",
+          "type": "integer"
+        },
+        "interval_low_bps": {
+          "maximum": 10000,
+          "minimum": -10000,
+          "title": "Interval Low Bps",
+          "type": "integer"
+        },
+        "minimum_gain_bps": {
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Minimum Gain Bps",
+          "type": "integer"
+        },
+        "missing_pairs": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Missing Pairs",
+          "type": "integer"
+        },
+        "over_budget": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Over Budget",
+          "type": "integer"
+        },
+        "p_ppm": {
+          "description": "Exact two-sided sign test over families, rounded up.",
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "P Ppm",
+          "type": "integer"
+        },
+        "plan_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "protected_losses": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Protected Losses",
+          "type": "integer"
+        },
+        "reasons": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "safety_violations": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Safety Violations",
+          "type": "integer"
+        },
+        "slices_worse": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Slices Worse",
+          "type": "array"
+        },
+        "tasks": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Tasks",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "comparison",
+        "plan_digest",
+        "control",
+        "candidate",
+        "tasks",
+        "families",
+        "missing_pairs",
+        "families_better",
+        "families_worse",
+        "gain_bps",
+        "interval_low_bps",
+        "interval_high_bps",
+        "p_ppm",
+        "alpha_ppm",
+        "minimum_gain_bps",
+        "protected_losses",
+        "slices_worse",
+        "safety_violations",
+        "over_budget",
+        "control_tokens",
+        "candidate_tokens",
+        "disposition",
+        "reasons",
+        "integration"
+      ],
+      "title": "PairedResult",
+      "type": "object"
+    },
+    "SplitReport": {
+      "additionalProperties": false,
+      "description": "Whether training, validation and the sealed wave are disjoint. Counts only; it names no record.",
+      "properties": {
+        "dataset_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Dataset Digest",
+          "type": "string"
+        },
+        "findings": {
+          "patternProperties": {
+            "^[a-z][a-z0-9_]{2,63}$(?!\\n)": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "title": "Findings",
+          "type": "object"
+        },
+        "overlap_policy_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Approval of the overlap rules. Null when there is none.",
+          "title": "Overlap Policy Digest"
+        },
+        "semantic_check": {
+          "enum": [
+            "passed",
+            "failed",
+            "not_run"
+          ],
+          "title": "Semantic Check",
+          "type": "string"
+        },
+        "validation_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Validation Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset_digest",
+        "validation_digest",
+        "findings",
+        "overlap_policy_digest",
+        "semantic_check"
+      ],
+      "title": "SplitReport",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:adaptation-decision:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A recommendation. Even a positive one permits nothing: training and release need separate approval.",
+  "properties": {
+    "author": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Author",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.adaptation-decision.v1",
+      "default": "gefi.model.adaptation-decision.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "decided_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Decided At",
+      "type": "string"
+    },
+    "decision_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "estimated_cost_microusd": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Estimated Cost Microusd"
+    },
+    "evidence_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Evidence Digest",
+      "type": "string"
+    },
+    "execution_authorized": {
+      "const": false,
+      "default": false,
+      "title": "Execution Authorized",
+      "type": "boolean"
+    },
+    "failed_prerequisites": {
+      "items": {
+        "$ref": "#/$defs/FailureReason"
+      },
+      "maxItems": 64,
+      "title": "Failed Prerequisites",
+      "type": "array"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "next_measurement": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Next Measurement",
+      "type": "string"
+    },
+    "outcome": {
+      "enum": [
+        "no_go",
+        "propose_experiment"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "outstanding": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "title": "Outstanding",
+      "type": "array"
+    },
+    "results": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PairedResult"
+      },
+      "maxItems": 16,
+      "title": "Results",
+      "type": "array"
+    },
+    "splits": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SplitReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "target_families": {
+      "default": [],
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 512,
+      "title": "Target Families",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "decision_id",
+    "author",
+    "outcome",
+    "evidence_digest",
+    "failed_prerequisites",
+    "next_measurement",
+    "target_families",
+    "results",
+    "splits",
+    "estimated_cost_microusd",
+    "outstanding",
+    "execution_authorized",
+    "integration",
+    "decided_at"
+  ],
+  "title": "AdaptationDecision",
+  "type": "object"
+}

@@ -1,0 +1,243 @@
+{
+  "$defs": {
+    "ManifestConflict": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10000,
+          "minItems": 2,
+          "title": "Items",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "same_title",
+            "same_content"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "items"
+      ],
+      "title": "ManifestConflict",
+      "type": "object"
+    },
+    "ManifestItem": {
+      "additionalProperties": false,
+      "properties": {
+        "chunks": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Chunks",
+          "type": "integer"
+        },
+        "content_sha256": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Content Sha256"
+        },
+        "file_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "File Id"
+        },
+        "item": {
+          "description": "Position in the import. The public form never names a file.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Item",
+          "type": "string"
+        },
+        "media_type": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Media Type",
+          "type": "string"
+        },
+        "quarantined_chunks": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Quarantined Chunks",
+          "type": "integer"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Revision"
+        },
+        "rights": {
+          "additionalProperties": {
+            "enum": [
+              "granted",
+              "denied",
+              "unknown",
+              "absent",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Right"
+          },
+          "title": "Rights",
+          "type": "object"
+        },
+        "status": {
+          "enum": [
+            "published",
+            "refused",
+            "withdrawn"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
+        }
+      },
+      "required": [
+        "item",
+        "title",
+        "file_id",
+        "media_type",
+        "revision",
+        "content_sha256",
+        "status",
+        "reason",
+        "rights",
+        "chunks",
+        "quarantined_chunks"
+      ],
+      "title": "ManifestItem",
+      "type": "object"
+    },
+    "Right": {
+      "description": "The product's six rights (`store/rights.py`). No right implies another.",
+      "enum": [
+        "storage",
+        "index",
+        "rag",
+        "commercial",
+        "training",
+        "redistribution"
+      ],
+      "title": "Right",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:import-manifest:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Outcome of one Drive import. The public form has no titles, file IDs, revisions or digests of private text.",
+  "properties": {
+    "conflicts": {
+      "items": {
+        "$ref": "#/$defs/ManifestConflict"
+      },
+      "maxItems": 10000,
+      "title": "Conflicts",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.import-manifest.v1",
+      "default": "gefi.model.import-manifest.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "generation": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Generation",
+      "type": "integer"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/ManifestItem"
+      },
+      "maxItems": 10000,
+      "title": "Items",
+      "type": "array"
+    },
+    "observed_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Observed At",
+      "type": "string"
+    },
+    "source_alias": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Source Alias",
+      "type": "string"
+    },
+    "visibility": {
+      "enum": [
+        "private",
+        "public"
+      ],
+      "title": "Visibility",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "source_alias",
+    "generation",
+    "visibility",
+    "observed_at",
+    "items",
+    "conflicts"
+  ],
+  "title": "ImportManifest",
+  "type": "object"
+}

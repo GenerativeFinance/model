@@ -1,0 +1,64 @@
+{
+  "$id": "urn:gefi:model:approval:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One reviewer's release of one exact run. The ledger spends it once.",
+  "properties": {
+    "approval_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Approval Id",
+      "type": "string"
+    },
+    "capability": {
+      "const": "test_execute",
+      "title": "Capability",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.approval.v1",
+      "default": "gefi.model.approval.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "grant_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Grant Digest",
+      "type": "string"
+    },
+    "issued_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Issued At",
+      "type": "string"
+    },
+    "policy_epoch": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Policy Epoch",
+      "type": "integer"
+    },
+    "subject_digest": {
+      "description": "`run_subject` of the approved run.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Subject Digest",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "approval_id",
+    "grant_digest",
+    "capability",
+    "subject_digest",
+    "policy_epoch",
+    "issued_at",
+    "expires_at"
+  ],
+  "title": "Approval",
+  "type": "object"
+}
