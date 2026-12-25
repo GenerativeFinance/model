@@ -151,7 +151,7 @@ export interface PlanPort {
    * it is for: a port may refuse a change that comes too early before policy uses up its approval, and still show the plan
    * to `cf_validate`.
    */
-  get(context: HostContext, planDigest: string, tool: ToolName): Promise<Json | null>;
+  get(context: HostContext, planDigest: string, tool?: ToolName): Promise<Json | null>;
 }
 export interface ArtifactPort {
   /** Store data that is too large to return, readable by this project only. */

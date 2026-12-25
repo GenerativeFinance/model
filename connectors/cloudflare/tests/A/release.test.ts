@@ -152,7 +152,7 @@ test("the journal says what became of each change, whatever the handler says", a
 
 test("a plan port hears for which tool it is asked", async () => {
   const seen: string[] = [];
-  const { run } = setup(upload, { over: { plans: { get: async (_, __, tool) => { seen.push(tool); return plan as unknown as Json; } } } });
+  const { run } = setup(upload, { over: { plans: { get: async (_, __, tool) => { seen.push(tool ?? "none"); return plan as unknown as Json; } } } });
   await run();
   assert.deepEqual(seen, ["cf_deploy"]);
 });
