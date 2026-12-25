@@ -1,0 +1,341 @@
+"""Turn one untrusted document into plain text blocks, in a separate process with hard limits.
+
+Nothing in a document is run or followed: no macros, formulas, links or external relationships. Only the standard
+library is used, except for PDF, which needs the optional `pypdf`.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import csv
+import importlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import zipfile
+from collections.abc import Iterator
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+from xml.etree import ElementTree
+
+from gefi_model.knowledge.cells import formula_risk
+
+MAX_EXPANDED = 64 * 1024 * 1024
+MAX_ENTRIES = 5_000
+MAX_BLOCKS = 100_000
+MAX_TEXT = 8 * 1024 * 1024
+CPU_SECONDS = 20
+MEMORY = 1024 * 1024 * 1024
+WALL_SECONDS = 40
+_DENIED = ("socket.", "subprocess.", "os.", "shutil.", "ctypes.", "pty.")
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_S = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+_R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+_TRUE = ("1", "true")
+_FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
+
+
+class ParseError(ValueError):
+    """The document cannot be read. The message is a stable code."""
+
+
+@dataclass(frozen=True)
+class Block:
+    """One paragraph, page or row. `value` says exactly where it is."""
+
+    kind: str
+    value: str
+    text: str
+    heading: str = ""
+    flags: tuple[str, ...] = ()
+
+
+def slug(title: str, seen: dict[str, int]) -> str:
+    """GitHub-style anchor. A repeated heading gets -1, -2 and so on."""
+    base = re.sub(r"[^\w\- ]", "", title.strip().casefold()).replace(" ", "-")[:200] or "section"
+    count = seen.get(base, 0)
+    seen[base] = count + 1
+    return f"{base}-{count}" if count else base
+
+
+def _text(raw: bytes) -> str:
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise ParseError("malformed_text") from None
+    if "\0" in text:
+        raise ParseError("malformed_text")
+    return text
+
+
+def markdown(raw: bytes) -> Iterator[Block]:
+    seen: dict[str, int] = {}
+    heading, start, fence = "", 0, ""
+    pending: list[str] = []
+    comment = hidden = False
+
+    def flush(end: int) -> Iterator[Block]:
+        text = "\n".join(pending).strip()
+        if text:
+            flags = ("hidden_text",) if hidden else ()
+            yield Block("lines", f"{start}-{end}", text, heading, flags)
+        pending.clear()
+
+    # Not `splitlines`, which also cuts at form feeds and U+2028, so that line numbers would not match an editor.
+    lines = re.split(r"\r\n|\r|\n", _text(raw))
+    for number, line in enumerate(lines, 1):
+        within = comment
+        if not fence:
+            comment = line.rfind("<!--") > line.rfind("-->") or (comment and "-->" not in line)
+        unseen = within or "<!--" in line
+        marker = None if within else re.match(r" {0,3}(`{3,}|~{3,})", line)
+        if marker and (not fence or line.strip().startswith(fence)):
+            fence = "" if fence else marker[1]
+        title = None if fence else re.match(r" {0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)
+        if title or (not line.strip() and not fence):
+            yield from flush(number - 1)
+        if title:
+            heading = slug("" if unseen else title[1], seen)
+        if line.strip() or fence:
+            if not pending:
+                start, hidden = number, False
+            hidden |= unseen
+            pending.append(line)
+    yield from flush(len(lines))
+
+
+def rows(raw: bytes) -> Iterator[Block]:
+    try:
+        for number, cells in enumerate(csv.reader(io.StringIO(_text(raw)), strict=True), 1):
+            yield from _row("", number, dict(enumerate(cells)), ())
+    except csv.Error:
+        raise ParseError("malformed_csv") from None
+
+
+def _column(index: int) -> str:
+    name = ""
+    index += 1
+    while index:
+        index, rest = divmod(index - 1, 26)
+        name = chr(65 + rest) + name
+    return name
+
+
+def _row(sheet: str, number: int, cells: dict[int, str], flags: tuple[str, ...]) -> Iterator[Block]:
+    filled = {index: text for index, text in sorted(cells.items()) if text.strip()}
+    if not filled:
+        return
+    prefix = "" if not sheet else sheet + "!" if re.fullmatch(r"\w+", sheet) else "'" + sheet.replace("'", "''") + "'!"
+    value = f"{prefix}{_column(min(filled))}{number}:{_column(max(filled))}{number}"
+    if any(formula_risk(text) for text in filled.values()):
+        flags = (*flags, "formula_text")
+    yield Block("range", value, " | ".join(filled.values()), sheet, flags)
+
+
+def _archive(raw: bytes) -> zipfile.ZipFile:
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(raw))
+    except (zipfile.BadZipFile, ValueError, NotImplementedError):
+        raise ParseError("malformed_archive") from None
+    entries = archive.infolist()
+    names = [entry.filename for entry in entries]
+    if len(entries) > MAX_ENTRIES or sum(entry.file_size for entry in entries) > MAX_EXPANDED:
+        raise ParseError("archive_too_large")
+    if len(set(names)) != len(names) or any(entry.flag_bits & 1 for entry in entries):
+        raise ParseError("malformed_archive")
+    if any("vbaproject" in name.casefold() for name in names):
+        raise ParseError("macro_document")
+    return archive
+
+
+def _xml(archive: zipfile.ZipFile, name: str) -> Any:
+    try:
+        with archive.open(name) as handle:
+            raw = handle.read(MAX_EXPANDED + 1)
+        # Reading as UTF-8 first means that a DTD cannot hide in another encoding.
+        text = _text(raw)
+        if len(raw) > MAX_EXPANDED or "<!DOCTYPE" in text or "<!ENTITY" in text:
+            raise ParseError("unsafe_xml")
+        return ElementTree.fromstring(text)  # noqa: S314 - no DTD can reach this line
+    except (KeyError, zipfile.BadZipFile, ElementTree.ParseError, OSError, EOFError, RuntimeError, ValueError) as error:
+        raise error if isinstance(error, ParseError) else ParseError("malformed_document") from None
+
+
+def docx(raw: bytes) -> Iterator[Block]:
+    root = _xml(_archive(raw), "word/document.xml")
+    # A fallback repeats the text of the drawing beside it.
+    for parent in list(root.iter()):
+        for child in [c for c in parent if c.tag == _FALLBACK]:
+            parent.remove(child)
+    seen: dict[str, int] = {}
+    heading = ""
+    for number, paragraph in enumerate(root.iter(f"{_W}p"), 1):
+        # Tracked changes are read as if accepted: inserted text is kept, deleted and moved-away text is not.
+        moved = {run for item in paragraph.iter(f"{_W}moveFrom") for run in item.iter(f"{_W}r")}
+        changed = moved or any(paragraph.find(f".//{_W}{name}") is not None for name in ("ins", "del", "moveTo"))
+        runs = [run for run in paragraph.iter(f"{_W}r") if run not in moved]
+        text = "".join(
+            node.text or "" if node.tag == f"{_W}t" else "\t" if node.tag == f"{_W}tab" else "\n"
+            for run in runs
+            for node in run
+            if node.tag in (f"{_W}t", f"{_W}tab", f"{_W}br")
+        ).strip()
+        if not text:
+            continue
+        hidden = any(run.find(f"{_W}rPr/{_W}vanish") is not None for run in runs)
+        style = paragraph.find(f"{_W}pPr/{_W}pStyle")
+        if style is not None and re.match(r"(heading|title)", style.get(f"{_W}val", ""), re.IGNORECASE):
+            heading = slug("" if hidden else text, seen)
+        flags = ("hidden_text",) * hidden + ("tracked_change",) * bool(changed)
+        yield Block("paragraph", str(number), text, heading, flags)
+
+
+def _cell(cell: Any, shared: list[str]) -> str:
+    value = cell.findtext(f"{_S}v") or ""
+    if cell.get("t") == "s":
+        try:
+            return shared[int(value)]
+        except (ValueError, IndexError):
+            raise ParseError("malformed_document") from None
+    if cell.get("t") == "inlineStr":
+        return "".join(node.text or "" for node in cell.iter(f"{_S}t"))
+    return value
+
+
+def _hidden_columns(item: Any) -> range:
+    try:
+        return range(int(item.get("min", "")), int(item.get("max", "")) + 1)
+    except ValueError:
+        raise ParseError("malformed_document") from None
+
+
+def xlsx(raw: bytes) -> Iterator[Block]:
+    """Rows with the values that were saved. Formulas are never evaluated or copied; dates are serial numbers."""
+    archive = _archive(raw)
+    shared: list[str] = []
+    if "xl/sharedStrings.xml" in archive.namelist():
+        items = _xml(archive, "xl/sharedStrings.xml").iter(f"{_S}si")
+        shared = ["".join(node.text or "" for node in item.iter(f"{_S}t")) for item in items]
+    targets = {rel.get("Id"): rel for rel in _xml(archive, "xl/_rels/workbook.xml.rels")}
+    for sheet in _xml(archive, "xl/workbook.xml").iter(f"{_S}sheet"):
+        rel = targets.get(sheet.get(f"{_R}id"))
+        if rel is None or rel.get("TargetMode") == "External":
+            raise ParseError("malformed_document")
+        name = sheet.get("name", "")
+        whole = sheet.get("state", "visible") != "visible"
+        page = _xml(archive, "xl/" + rel.get("Target", "").removeprefix("/xl/"))
+        columns = [_hidden_columns(item) for item in page.iter(f"{_S}col") if item.get("hidden") in _TRUE]
+        for row in page.iter(f"{_S}row"):
+            cells, computed = {}, False
+            for cell in row.iter(f"{_S}c"):
+                where = re.fullmatch(r"([A-Z]{1,3})(\d+)", cell.get("r", ""))
+                if where is None or where[2] != row.get("r"):
+                    raise ParseError("malformed_document")
+                index = 0
+                for letter in where[1]:
+                    index = index * 26 + ord(letter) - 64
+                cells[index - 1] = _cell(cell, shared)
+                computed |= cell.find(f"{_S}f") is not None
+            covered = any(index + 1 in span for index, text in cells.items() if text.strip() for span in columns)
+            unseen = whole or covered or row.get("hidden") in _TRUE
+            flags = ("hidden_text",) * unseen + ("saved_formula_result",) * computed
+            yield from _row(name, int(row.get("r", "0")), cells, flags)
+
+
+def pdf(raw: bytes) -> Iterator[Block]:
+    try:
+        library = importlib.import_module("pypdf")
+    except ImportError:
+        raise ParseError("pdf_support_unavailable") from None
+    try:
+        reader = library.PdfReader(io.BytesIO(raw), strict=False)
+        if reader.is_encrypted:
+            raise ParseError("encrypted_document")
+        for number, page in enumerate(reader.pages, 1):
+            text = page.extract_text().strip()
+            if text:
+                yield Block("page", str(number), text)
+    except ParseError:
+        raise
+    except Exception:  # noqa: BLE001 - a damaged file can fail anywhere inside the library
+        raise ParseError("malformed_document") from None
+
+
+PARSERS = {
+    "text/markdown": markdown,
+    "text/csv": rows,
+    "application/pdf": pdf,
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": docx,
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": xlsx,
+}
+
+
+def parse(raw: bytes, media_type: str) -> list[Block]:
+    """Parse in this process. Importers call `parse_isolated` instead."""
+    if media_type not in PARSERS:
+        raise ParseError("media_type_unsupported")
+    blocks: list[Block] = []
+    size = 0
+    for block in PARSERS[media_type](raw):
+        size += len(block.text) + len(block.heading) + len(block.value)
+        if len(blocks) >= MAX_BLOCKS or size > MAX_TEXT:
+            raise ParseError("document_too_large")
+        blocks.append(block)
+    if not blocks:
+        raise ParseError("document_empty")
+    return blocks
+
+
+def _worker() -> None:
+    import resource
+
+    raw = sys.stdin.buffer.read()
+    resource.setrlimit(resource.RLIMIT_CPU, (CPU_SECONDS, CPU_SECONDS))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
+    with contextlib.suppress(ValueError, OSError):  # macOS does not support this limit
+        resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
+
+    def hook(event: str, args: tuple[Any, ...]) -> None:
+        # Reading stays possible, because imports need it. Every other `os` event changes something.
+        writes = event == "open" and isinstance(args[2], int) and args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT)
+        if writes or (event.startswith(_DENIED) and event not in ("os.listdir", "os.scandir")):
+            raise PermissionError(event)
+
+    sys.addaudithook(hook)
+    try:
+        result: dict[str, Any] = {"blocks": [asdict(block) for block in parse(raw, sys.argv[1])]}
+    except ParseError as error:
+        result = {"error": str(error)}
+    except (MemoryError, RecursionError):
+        result = {"error": "document_too_large"}
+    sys.stdout.write(json.dumps(result))
+
+
+def parse_isolated(raw: bytes, media_type: str) -> list[Block]:
+    """Parse in a child with no environment, bounded memory and time, and no network, processes or file writes.
+
+    The child is a guard against hostile files, not a sandbox: it runs as the same user. See docs/drive-import.md.
+    """
+    root = str(Path(__file__).resolve().parents[3])
+    code = f"import sys; sys.path.insert(0, {root!r}); from {__name__} import _worker; _worker()"
+    try:
+        done = subprocess.run(  # noqa: S603 - fixed interpreter and code, and the media type is only compared
+            [sys.executable, "-I", "-B", "-c", code, media_type],
+            input=raw,
+            capture_output=True,
+            timeout=WALL_SECONDS,
+            env={},
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise ParseError("parser_timed_out") from None
+    if done.returncode != 0:
+        raise ParseError("parser_failed")
+    result = json.loads(done.stdout)
+    if "error" in result:
+        raise ParseError(result["error"])
+    return [Block(**{**block, "flags": tuple(block["flags"])}) for block in result["blocks"]]

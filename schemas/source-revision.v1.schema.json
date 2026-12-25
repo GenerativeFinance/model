@@ -1,0 +1,83 @@
+{
+  "$id": "urn:gefi:model:source-revision:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One exact revision of one source. A link or a successful read never implies a right.",
+  "properties": {
+    "alias": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Alias",
+      "type": "string"
+    },
+    "content_sha256": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null until storage is granted and the bytes are read.",
+      "title": "Content Sha256"
+    },
+    "contract": {
+      "const": "gefi.model.source-revision.v1",
+      "default": "gefi.model.source-revision.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "fresh_until": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Fresh Until",
+      "type": "string"
+    },
+    "observed_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Observed At",
+      "type": "string"
+    },
+    "registered_by": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Registered By",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Revision",
+      "type": "string"
+    },
+    "source_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Source Id",
+      "type": "string"
+    },
+    "system": {
+      "enum": [
+        "drive",
+        "git",
+        "web",
+        "register",
+        "fixture"
+      ],
+      "title": "System",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "source_id",
+    "system",
+    "alias",
+    "revision",
+    "content_sha256",
+    "observed_at",
+    "fresh_until",
+    "registered_by"
+  ],
+  "title": "SourceRevision",
+  "type": "object"
+}

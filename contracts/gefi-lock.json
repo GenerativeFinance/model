@@ -1,0 +1,6755 @@
+{
+ "authorities": [
+  {
+   "blob": "a33f4b5ed1ad9b84d4ee7a665ed19f46524ab7e9",
+   "governs": "canonical product ownership",
+   "id": "ADR-0001",
+   "path": "platform/docs/architecture/ADR-0001-canonical-platform.md",
+   "status": "accepted"
+  },
+  {
+   "blob": "7a64aec37521ee664193803e86da5df91317c620",
+   "governs": "deployment and identity",
+   "id": "ADR-0002",
+   "path": "platform/docs/architecture/ADR-0002-deployment-and-identity.md",
+   "status": "accepted_in_part"
+  },
+  {
+   "blob": "a2a742de773f65eb4d6dda8eacd25ed58b8ae3a9",
+   "governs": "bias control layer",
+   "id": "ADR-0003",
+   "path": "platform/docs/architecture/ADR-0003-bias-control-layer.md",
+   "status": "proposed"
+  },
+  {
+   "blob": "77b91b73b0b738111cb36b55ee6931771c762c49",
+   "governs": "path to owner disposition",
+   "id": "service-ownership",
+   "path": "platform/docs/architecture/service-ownership.csv",
+   "status": "in_force"
+  },
+  {
+   "blob": "51cadeaed22a7ac2fd089bbb3b27a905bced1ae8",
+   "governs": "migration work",
+   "id": "migration-tasks",
+   "path": "platform/docs/architecture/migration-tasks.md",
+   "status": "in_force"
+  },
+  {
+   "blob": "fea0e8e1085fac898bd8a6498c1c172c482c0c7e",
+   "governs": "which jobs gate a merge (read only)",
+   "id": "merge-contract",
+   "path": "platform/ci/merge-contract.json",
+   "status": "in_force"
+  }
+ ],
+ "base": {
+  "commit": "a81d26931d59006789e1157a0260df00c39da205",
+  "ref": "main",
+  "tree": "8dd2034b7da8cf7fe4a8f95b65a67436b4872ee5"
+ },
+ "components": [
+  {
+   "consumers": [
+    5
+   ],
+   "epic": 1593,
+   "files": [
+    {
+     "base_blob": "a3ee3d56fda725495815a69314c96b38c553bb24",
+     "path": "infrastructure/cloudflare/intelligence/intel_infra.py",
+     "proposed": {
+      "1994": "824d5f85a05020e0086e8b5a412a7951b611a209"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "5b686039ff8fa5de4992ba60992873dcafedfeee",
+     "path": "infrastructure/cloudflare/intelligence/isolation.v1.json",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-01",
+   "interfaces": [
+    {
+     "1994": {
+      "command": true,
+      "public": [
+       "finding",
+       "sha256",
+       "InputError",
+       "loads_strict",
+       "strip_jsonc",
+       "parse_wrangler",
+       "wrangler_configs",
+       "Inventory",
+       "production_inventory",
+       "check_host",
+       "validate_isolation",
+       "revision_paths",
+       "file_attribution_reasons",
+       "attribution",
+       "subject",
+       "build_evidence",
+       "load_isolation",
+       "evidence",
+       "main"
+      ],
+      "schemas": [
+       "gefi.intel-infra.evidence.v1",
+       "gefi.intel-infra.isolation.v1"
+      ]
+     },
+     "base": {
+      "command": true,
+      "public": [
+       "finding",
+       "sha256",
+       "InputError",
+       "loads_strict",
+       "strip_jsonc",
+       "parse_wrangler",
+       "wrangler_configs",
+       "Inventory",
+       "production_inventory",
+       "check_host",
+       "validate_isolation",
+       "revision_paths",
+       "file_attribution_reasons",
+       "attribution",
+       "subject",
+       "build_evidence",
+       "load_isolation",
+       "evidence",
+       "main"
+      ],
+      "schemas": [
+       "gefi.intel-infra.evidence.v1",
+       "gefi.intel-infra.isolation.v1"
+      ]
+     },
+     "path": "infrastructure/cloudflare/intelligence/intel_infra.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [],
+      "schemas": [
+       "gefi.intel-infra.isolation.v1"
+      ]
+     },
+     "path": "infrastructure/cloudflare/intelligence/isolation.v1.json"
+    }
+   ],
+   "issue": 1605,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Owner: separate account and zone. The live egress hosts are unobserved"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1994
+   ],
+   "reuse": "reference",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "3714f7e14bcc5a41dd1b3bbcbb68bae39c512519",
+     "path": "platform/ci/tests/test_intelligence_infra_isolation.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Isolation and binding allowlist"
+  },
+  {
+   "consumers": [
+    5
+   ],
+   "epic": 1593,
+   "files": [
+    {
+     "base_blob": "2a85d8edf155d50743dc54092c4d8f8ce89b4441",
+     "path": "infrastructure/cloudflare/intelligence/intel_identities.py",
+     "proposed": {
+      "1994": "f6c1f8d8667e5a8d0aad560e898b917b932d5e5f"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "4bf0441549460e897fc2db74572b14f807e8b96a",
+     "path": "infrastructure/cloudflare/intelligence/identities.v1.json",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-01",
+   "interfaces": [
+    {
+     "1994": {
+      "command": true,
+      "public": [
+       "f",
+       "validate_identities",
+       "evidence",
+       "main"
+      ],
+      "schemas": [
+       "gefi.intel-infra.identities.v1"
+      ]
+     },
+     "base": {
+      "command": true,
+      "public": [
+       "f",
+       "validate_identities",
+       "evidence",
+       "main"
+      ],
+      "schemas": [
+       "gefi.intel-infra.identities.v1"
+      ]
+     },
+     "path": "infrastructure/cloudflare/intelligence/intel_identities.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [],
+      "schemas": [
+       "gefi.intel-infra.identities.v1"
+      ]
+     },
+     "path": "infrastructure/cloudflare/intelligence/identities.v1.json"
+    }
+   ],
+   "issue": 1606,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Owner: identity provider, holders, live permission-group names"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1994
+   ],
+   "reuse": "reference",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "da0ff036a01fa62ab963c6850f2b368df089c2ca",
+     "path": "platform/ci/tests/test_intelligence_infra_identities.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Least-privilege identities"
+  },
+  {
+   "consumers": [
+    20
+   ],
+   "epic": 1593,
+   "files": [
+    {
+     "base_blob": "2c36c45775b28c7fc9b1ca401a4285ffd10458b4",
+     "path": "infrastructure/cloudflare/intelligence/intel_plan.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_to_base",
+   "independently_accepted": false,
+   "int": "INT-01",
+   "interfaces": [
+    {
+     "base": {
+      "command": true,
+      "public": [
+       "render_worker",
+       "operator_steps",
+       "approvals",
+       "deploy_pipeline_safeguards",
+       "rendered_safeguards",
+       "build_plan",
+       "canonical",
+       "check_out_dir",
+       "main"
+      ],
+      "schemas": [
+       "gefi.intel-infra.plan.v1"
+      ]
+     },
+     "path": "infrastructure/cloudflare/intelligence/intel_plan.py"
+    }
+   ],
+   "issue": 1607,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1994
+   ],
+   "reuse": "reference",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "592a4d3b65865d2c73ba452eafa785227e235d03",
+     "path": "platform/ci/tests/test_intelligence_infra_plan.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Dry-run infrastructure plan"
+  },
+  {
+   "consumers": [
+    20
+   ],
+   "epic": 1593,
+   "files": [
+    {
+     "base_blob": "528cf49817b0f74f07d13adcb46542d5e9f74100",
+     "path": "infrastructure/cloudflare/intelligence/intel_limits.py",
+     "proposed": {
+      "1994": "ef07037475ed6b4e916979928d04aa4c16a2eabf"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "e76e8cb7d282ba2e3352d231e674ac6b93a918a2",
+     "path": "infrastructure/cloudflare/intelligence/limits.v1.json",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-01",
+   "interfaces": [
+    {
+     "1994": {
+      "command": true,
+      "public": [
+       "f",
+       "validate_limits",
+       "policy_findings",
+       "decide",
+       "check_fixtures",
+       "evidence",
+       "checked_snapshot",
+       "main"
+      ],
+      "schemas": [
+       "gefi.intel-infra.limits.v1",
+       "gefi.intel-infra.runtime-state.v1",
+       "gefi.intel-infra.shutdown-fixtures.v1"
+      ]
+     },
+     "base": {
+      "command": true,
+      "public": [
+       "f",
+       "validate_limits",
+       "policy_findings",
+       "decide",
+       "check_fixtures",
+       "evidence",
+       "checked_snapshot",
+       "main"
+      ],
+      "schemas": [
+       "gefi.intel-infra.limits.v1",
+       "gefi.intel-infra.runtime-state.v1",
+       "gefi.intel-infra.shutdown-fixtures.v1"
+      ]
+     },
+     "path": "infrastructure/cloudflare/intelligence/intel_limits.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [],
+      "schemas": [
+       "gefi.intel-infra.limits.v1"
+      ]
+     },
+     "path": "infrastructure/cloudflare/intelligence/limits.v1.json"
+    }
+   ],
+   "issue": 1608,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Owner: budget, caps, retention, source of usage evidence"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1994
+   ],
+   "reuse": "reference",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "8ba6f4b996a2c81f001e4c684f11a319bda0e25a",
+     "path": "platform/ci/tests/test_intelligence_infra_limits.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Limits, retention, shutdown"
+  },
+  {
+   "consumers": [
+    3,
+    15
+   ],
+   "epic": 1594,
+   "files": [
+    {
+     "base_blob": "cf6c27c2be0d5db6b354749029bb64ab366eddf5",
+     "path": "platform/ci/intelligence/manifest.py",
+     "proposed": {
+      "1994": "4330d6138f3c0abab3c99171ea3fdaa43ce34f3c"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "72d328560f09e7530f67a7b1438ce45c426f1ec4",
+     "path": "platform/ci/intelligence/bundle.py",
+     "proposed": {
+      "1994": "7d36814dee21f51df64dfc5d77c95a6b030c9cbd"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "ddc4429f24ff256742d6ce66825f17e81b95b296",
+     "path": "platform/ci/intelligence/canonical.py",
+     "proposed": {
+      "1994": "b1423b6a69b1f22af9e3bb7731aef3b2f200e0b5"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "926acd6381fd83d5495e03e51c21eff90cd28ee7",
+     "path": "platform/ci/intelligence/publish.py",
+     "proposed": {
+      "1978": "e9135c80bf5b58c0bc7391f50d8811fa44d34837"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "b2da713b18cd9a079214e47d56f597994756c519",
+     "path": "platform/ci/intelligence/schemas/artifact-manifest.v1.schema.json",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/intelligence/schemas/artifact-manifest.v2.schema.json",
+     "proposed": {
+      "1994": "8c300cb099bf003359357c2bffaf48ab8bfd533d"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-02",
+   "interfaces": [
+    {
+     "1994": {
+      "command": true,
+      "public": [
+       "AttributionError",
+       "attribution_error",
+       "attribution_from_env",
+       "safe_path",
+       "role_of",
+       "build",
+       "manifest_error",
+       "verdict_of",
+       "verify",
+       "main"
+      ],
+      "schemas": [
+       "gefi-ci-artifact-manifest/v1",
+       "gefi-ci-artifact-manifest/v2"
+      ]
+     },
+     "base": {
+      "command": true,
+      "public": [
+       "AttributionError",
+       "attribution_error",
+       "attribution_from_env",
+       "safe_path",
+       "role_of",
+       "build",
+       "manifest_error",
+       "verdict_of",
+       "verify",
+       "main"
+      ],
+      "schemas": [
+       "gefi-ci-artifact-manifest/v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/manifest.py"
+    },
+    {
+     "1994": {
+      "command": false,
+      "public": [
+       "bind"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "bind"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/bundle.py"
+    },
+    {
+     "1994": {
+      "command": false,
+      "public": [
+       "CanonicalError",
+       "dumps",
+       "digest",
+       "strict_loads"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "CanonicalError",
+       "dumps",
+       "digest",
+       "strict_loads"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/canonical.py"
+    },
+    {
+     "1978": {
+      "command": true,
+      "public": [
+       "publish",
+       "main"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": true,
+      "public": [
+       "publish",
+       "main"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/publish.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [],
+      "schemas": [
+       "gefi-ci-artifact-manifest/v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/schemas/artifact-manifest.v1.schema.json"
+    },
+    {
+     "1994": {
+      "command": false,
+      "public": [],
+      "schemas": [
+       "gefi-ci-artifact-manifest/v2"
+      ]
+     },
+     "path": "platform/ci/intelligence/schemas/artifact-manifest.v2.schema.json"
+    }
+   ],
+   "issue": 1609,
+   "issue_state": "closed_without_recorded_review",
+   "limitations": [],
+   "missing_prerequisites": [
+    "file_not_on_base:platform/ci/intelligence/schemas/artifact-manifest.v2.schema.json"
+   ],
+   "pull_requests": [],
+   "reuse": "reuse",
+   "review_state": null,
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "469681fabcea4065eff1cce8f560256717e802b3",
+     "path": "platform/ci/tests/test_intelligence_manifest.py",
+     "proposed": {
+      "1994": "03a07b50a773ef5fe67c864335351754bad851cc"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "title": "Closed artifact manifest"
+  },
+  {
+   "consumers": [
+    15
+   ],
+   "epic": 1594,
+   "files": [
+    {
+     "base_blob": "5c90d30091453941fe5427875d29154cc7920644",
+     "path": "platform/ci/intelligence/assertions.py",
+     "proposed": {
+      "1978": "14172e31276132cb9c9ac4542154ca1d47589a5b",
+      "1979": "3c837fd08c62a9570ee236e09b45ee37a1b7d014",
+      "1994": "3ef69495cb095464f019e9d3eaf86a3054716a67"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/intelligence/lane_assertions.py",
+     "proposed": {
+      "1978": "4fe37934abc566505d9f3e95089df6c3e6767596"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-02",
+   "interfaces": [
+    {
+     "1978": {
+      "command": true,
+      "public": [
+       "AssertionInputError",
+       "normalise_title",
+       "identity",
+       "declared_id",
+       "from_vitest",
+       "from_node_tap",
+       "from_node_events",
+       "from_cargo",
+       "from_unittest",
+       "extract",
+       "compare",
+       "main"
+      ],
+      "schemas": [
+       "gefi-ci-assertions/v1"
+      ]
+     },
+     "1979": {
+      "command": true,
+      "public": [
+       "AssertionInputError",
+       "normalise_title",
+       "identity",
+       "declared_id",
+       "from_vitest",
+       "from_node_tap",
+       "from_unittest",
+       "extract",
+       "compare",
+       "main"
+      ],
+      "schemas": [
+       "gefi-ci-assertions/v1"
+      ]
+     },
+     "1994": {
+      "command": true,
+      "public": [
+       "AssertionInputError",
+       "normalise_title",
+       "identity",
+       "declared_id",
+       "from_vitest",
+       "from_node_tap",
+       "from_unittest",
+       "extract",
+       "compare",
+       "main"
+      ],
+      "schemas": [
+       "gefi-ci-assertions/v1"
+      ]
+     },
+     "base": {
+      "command": true,
+      "public": [
+       "AssertionInputError",
+       "normalise_title",
+       "identity",
+       "declared_id",
+       "from_vitest",
+       "from_node_tap",
+       "from_unittest",
+       "extract",
+       "compare",
+       "main"
+      ],
+      "schemas": [
+       "gefi-ci-assertions/v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/assertions.py"
+    },
+    {
+     "1978": {
+      "command": false,
+      "public": [
+       "SourceRefused",
+       "collect"
+      ],
+      "schemas": [
+       "gefi-ci-lane-assertions/v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/lane_assertions.py"
+    }
+   ],
+   "issue": 1610,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "A hosted run of #1978"
+   ],
+   "missing_prerequisites": [
+    "file_not_on_base:platform/ci/intelligence/lane_assertions.py"
+   ],
+   "pull_requests": [
+    1978,
+    1994
+   ],
+   "reuse": "reuse",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_assertion_streams.py",
+     "proposed": {
+      "1978": "fc6fa3a2da66ca567d19442d7735527c386b6b3b"
+     },
+     "state": "proposed_only"
+    },
+    {
+     "base_blob": "02a45ca7170331cdc7f23c4cfa9ea8e4151d77fc",
+     "path": "platform/ci/tests/test_intelligence_assertions.py",
+     "proposed": {
+      "1979": "7def7001dae5ba352fe92ca48da2ed6950e7a901"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_lane_assertions.py",
+     "proposed": {
+      "1978": "c0c0e5c09df97a8ed80927c0acc8700f59f6da77"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "title": "Assertion ids"
+  },
+  {
+   "consumers": [
+    15
+   ],
+   "epic": 1594,
+   "files": [
+    {
+     "base_blob": "6a69355a89dac805a75318ed86779c4da1aa984e",
+     "path": "platform/ci/intelligence/adapters/browser.py",
+     "proposed": {
+      "1994": "4b0b446cecf0f204b7433530393b6ba04513a383"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "dd043bfb51750581ef9bdc540127494ae0772dce",
+     "path": "platform/ci/intelligence/adapters/common.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "c7fd7d2522ebbd5927b6b2b3af373b510d959e0c",
+     "path": "platform/ci/intelligence/adapters/financial.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/intelligence/lane_assertions.py",
+     "proposed": {
+      "1978": "4fe37934abc566505d9f3e95089df6c3e6767596"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-02",
+   "interfaces": [
+    {
+     "1994": {
+      "command": true,
+      "public": [
+       "script",
+       "adapt",
+       "main"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": true,
+      "public": [
+       "script",
+       "adapt",
+       "main"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/adapters/browser.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "read_json",
+       "state_of",
+       "document"
+      ],
+      "schemas": [
+       "gefi-ci-evidence/v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/adapters/common.py"
+    },
+    {
+     "base": {
+      "command": true,
+      "public": [
+       "adapt",
+       "main"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/adapters/financial.py"
+    },
+    {
+     "1978": {
+      "command": false,
+      "public": [
+       "SourceRefused",
+       "collect"
+      ],
+      "schemas": [
+       "gefi-ci-lane-assertions/v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/lane_assertions.py"
+    }
+   ],
+   "issue": 1611,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "A hosted run of #1978. No CI job writes browser journey evidence"
+   ],
+   "missing_prerequisites": [
+    "file_not_on_base:platform/ci/intelligence/lane_assertions.py"
+   ],
+   "pull_requests": [
+    1978
+   ],
+   "reuse": "integrate",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "e02d4cfb13dc245b0221f7f0b843e54e7b316126",
+     "path": "platform/ci/tests/test_intelligence_adapters.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "d846dd408452cd3e4437284d79d96acc21697032",
+     "path": "platform/ci/tests/test_intelligence_integration.py",
+     "proposed": {
+      "1994": "7da31292160307960f0d1bbeffd309325e4c3cb0"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_lane_assertions.py",
+     "proposed": {
+      "1978": "c0c0e5c09df97a8ed80927c0acc8700f59f6da77"
+     },
+     "state": "proposed_only"
+    },
+    {
+     "base_blob": "2b9af1bb8e3eca4c56b11b99dbf07527480338aa",
+     "path": "platform/ci/tests/test_intelligence_publish.py",
+     "proposed": {
+      "1978": "df7083fc8fc0f18fddfaed5d630bb15e88d169a1",
+      "1979": "9e76ad6924f91b7319faf07b9c5b4995507b3b5b",
+      "1994": "db776fe62315679e1a294dbfd3b0d538904f5e1e"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "title": "Evidence adapters"
+  },
+  {
+   "consumers": [
+    15,
+    23
+   ],
+   "epic": 1594,
+   "files": [
+    {
+     "base_blob": "ae4794582ee6928997a0a205e514aafa576a4da7",
+     "path": "platform/ci/intelligence/fingerprints.py",
+     "proposed": {
+      "1994": "928efae375be6b29928f81c837b4356230316b50"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-02",
+   "interfaces": [
+    {
+     "1994": {
+      "command": false,
+      "public": [
+       "ReportInvalid",
+       "normalize_message",
+       "failure_kind",
+       "parse_report",
+       "fingerprints",
+       "coverage"
+      ],
+      "schemas": [
+       "gefi.ci-intel.coverage.v2",
+       "gefi.ci-intel.failure-fingerprint.v1",
+       "gefi.ci-intel.failure-fingerprint.v2",
+       "gefi.ci-intel.message-normalization.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "ReportInvalid",
+       "normalize_message",
+       "failure_kind",
+       "parse_report",
+       "fingerprints",
+       "coverage"
+      ],
+      "schemas": [
+       "gefi.ci-intel.coverage.v2",
+       "gefi.ci-intel.failure-fingerprint.v1",
+       "gefi.ci-intel.failure-fingerprint.v2",
+       "gefi.ci-intel.message-normalization.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/fingerprints.py"
+    }
+   ],
+   "issue": 1612,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Contract decision on number and path normalization"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1994
+   ],
+   "reuse": "reuse",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "1f3557a84085b6825b9b8b3d7e78a3db1b9358ba",
+     "path": "platform/ci/tests/test_intelligence_fingerprints.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Coverage and failure fingerprints"
+  },
+  {
+   "consumers": [
+    15
+   ],
+   "epic": 1594,
+   "files": [
+    {
+     "base_blob": "7b5a1780707520c064c4a3f975105e57f083208f",
+     "path": "platform/ci/intelligence/backfill.py",
+     "proposed": {
+      "1994": "f90d94616141f7199257bc8beffaff221d3d41b5"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/intelligence/built_commit.py",
+     "proposed": {
+      "1994": "fe530cc2f700165a9ec1121f3b642369f1897903"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-02",
+   "interfaces": [
+    {
+     "1994": {
+      "command": false,
+      "public": [
+       "CheckpointRefused",
+       "Binding",
+       "validate_descriptor",
+       "item_key",
+       "order_key",
+       "new_checkpoint",
+       "seal",
+       "save",
+       "load",
+       "run"
+      ],
+      "schemas": [
+       "gefi.ci-intel.backfill-checkpoint.v2"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "CheckpointRefused",
+       "Binding",
+       "validate_descriptor",
+       "item_key",
+       "order_key",
+       "new_checkpoint",
+       "seal",
+       "save",
+       "load",
+       "run"
+      ],
+      "schemas": [
+       "gefi.ci-intel.backfill-checkpoint.v2"
+      ]
+     },
+     "path": "platform/ci/intelligence/backfill.py"
+    },
+    {
+     "1994": {
+      "command": false,
+      "public": [
+       "CommitRefused",
+       "expected_sha"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/built_commit.py"
+    }
+   ],
+   "issue": 1613,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Owner: is the read-only run over 85 real records enough, or is a full one needed?"
+   ],
+   "missing_prerequisites": [
+    "file_not_on_base:platform/ci/intelligence/built_commit.py"
+   ],
+   "pull_requests": [
+    1994
+   ],
+   "reuse": "reference",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "e597c518edca0a674b60c8b87f4d6611c5dd4f4b",
+     "path": "platform/ci/tests/test_intelligence_backfill.py",
+     "proposed": {
+      "1994": "82b3049acf1fcab93e44da52c3eae7caa13dab0f"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_built_commit.py",
+     "proposed": {
+      "1994": "23f4179fe0a815549ac75ca08ac79c785420d888"
+     },
+     "state": "proposed_only"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_intake_hardening.py",
+     "proposed": {
+      "1994": "f2e1e6fbbc8face62fc72018efd13e028eff8381"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "title": "Historical backfill"
+  },
+  {
+   "consumers": [
+    15
+   ],
+   "epic": 1595,
+   "files": [
+    {
+     "base_blob": "4b8209fa5372f653e6519f9b6e59b5cf9f385456",
+     "path": "platform/ci/intelligence/collector.py",
+     "proposed": {
+      "1994": "4334342fb568286f37379dabdf7d82fade065a8a"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/intelligence/built_commit.py",
+     "proposed": {
+      "1994": "fe530cc2f700165a9ec1121f3b642369f1897903"
+     },
+     "state": "proposed_only"
+    },
+    {
+     "base_blob": "9ff5110b5794f775875304f5ebf3c9ca433cde04",
+     "path": "platform/ci/intelligence/github-download-hosts.v1.json",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-03",
+   "interfaces": [
+    {
+     "1994": {
+      "command": false,
+      "public": [
+       "Refused",
+       "exact_host",
+       "load_download_hosts",
+       "Policy",
+       "Expected",
+       "Response",
+       "Ledger",
+       "check_metadata",
+       "api_url",
+       "check_url",
+       "fetch",
+       "inspect_archive",
+       "collect"
+      ],
+      "schemas": [
+       "gefi.ci-intel.collected-artifact.v2",
+       "gefi.ci-intel.download-hosts.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Refused",
+       "exact_host",
+       "load_download_hosts",
+       "Policy",
+       "Expected",
+       "Response",
+       "Ledger",
+       "check_metadata",
+       "api_url",
+       "check_url",
+       "fetch",
+       "inspect_archive",
+       "collect"
+      ],
+      "schemas": [
+       "gefi.ci-intel.collected-artifact.v2",
+       "gefi.ci-intel.download-hosts.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/collector.py"
+    },
+    {
+     "1994": {
+      "command": false,
+      "public": [
+       "CommitRefused",
+       "expected_sha"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/built_commit.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [],
+      "schemas": [
+       "gefi.ci-intel.download-hosts.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/github-download-hosts.v1.json"
+    }
+   ],
+   "issue": 1614,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream"
+   ],
+   "missing_prerequisites": [
+    "file_not_on_base:platform/ci/intelligence/built_commit.py"
+   ],
+   "pull_requests": [
+    1994
+   ],
+   "reuse": "reference",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_built_commit.py",
+     "proposed": {
+      "1994": "23f4179fe0a815549ac75ca08ac79c785420d888"
+     },
+     "state": "proposed_only"
+    },
+    {
+     "base_blob": "d4c28dc73b43e4961c80452d60132aea63dbf8ac",
+     "path": "platform/ci/tests/test_intelligence_collector.py",
+     "proposed": {
+      "1979": "e9baad6a42ac213bc1fe496e3b51ba1e2ffa6dfa"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "dcf44716845fdc146150ea1b50b7c6738fb875ba",
+     "path": "platform/ci/tests/test_intelligence_pipeline.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Trusted collector"
+  },
+  {
+   "consumers": [
+    15
+   ],
+   "epic": 1595,
+   "files": [
+    {
+     "base_blob": "d598f30bfc13551442cf83b21d5e6b33f6ddd99d",
+     "path": "platform/ci/intelligence/bounded_archive.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "4ad39c12b215965a569fa3bf1f3bdaf6c002d851",
+     "path": "platform/ci/intelligence/strict_jsonl.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_to_base",
+   "independently_accepted": false,
+   "int": "INT-03",
+   "interfaces": [
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "ArchiveRefused",
+       "Limits",
+       "extract_to_quarantine",
+       "remove_quarantine"
+      ],
+      "schemas": [
+       "gefi.ci-intel.quarantine-extraction.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/bounded_archive.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "JsonlRefused",
+       "Field",
+       "Limits",
+       "check_registry",
+       "parse_line",
+       "parse_json",
+       "parse_jsonl",
+       "read_extraction",
+       "ExtractionChanged"
+      ],
+      "schemas": [
+       "gefi.ci-intel.strict-jsonl.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/strict_jsonl.py"
+    }
+   ],
+   "issue": 1616,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1994
+   ],
+   "reuse": "reuse",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "febedd854383ea12b4d9bd99809acb69026b5f19",
+     "path": "platform/ci/tests/test_intelligence_bounded_archive.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "dcf44716845fdc146150ea1b50b7c6738fb875ba",
+     "path": "platform/ci/tests/test_intelligence_pipeline.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Archive and JSONL bounds"
+  },
+  {
+   "consumers": [
+    15
+   ],
+   "epic": 1595,
+   "files": [
+    {
+     "base_blob": "46f9a85562e7abfaf4bcaef99cec3d00f6508343",
+     "path": "platform/ci/intelligence/redaction.py",
+     "proposed": {
+      "1994": "0ae28791c3ce98e4b7d35e954276f79b17f477bd"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-03",
+   "interfaces": [
+    {
+     "1994": {
+      "command": false,
+      "public": [
+       "RedactionRefused",
+       "Rule",
+       "Redactor",
+       "check_policy",
+       "redact_record"
+      ],
+      "schemas": [
+       "gefi.ci-intel.redaction.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "RedactionRefused",
+       "Rule",
+       "Redactor",
+       "check_policy",
+       "redact_record"
+      ],
+      "schemas": [
+       "gefi.ci-intel.redaction.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/redaction.py"
+    }
+   ],
+   "issue": 1617,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "A bare password under 8 characters is not detected (documented)"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1994
+   ],
+   "reuse": "reuse",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_intake_hardening.py",
+     "proposed": {
+      "1994": "f2e1e6fbbc8face62fc72018efd13e028eff8381"
+     },
+     "state": "proposed_only"
+    },
+    {
+     "base_blob": "6ab13933fac1329999d86a303fc90fe811d8c4c3",
+     "path": "platform/ci/tests/test_intelligence_redaction.py",
+     "proposed": {
+      "1994": "c0ae03275510d1237dd75c49eb41bf9adacdfbcc"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "title": "Redaction"
+  },
+  {
+   "consumers": [],
+   "epic": 1595,
+   "files": [
+    {
+     "base_blob": "241d91b87367d21cc8e484acacfa441ad5a76b58",
+     "path": "platform/ci/intelligence/ingest_auth.py",
+     "proposed": {
+      "1994": "7efa7df090f73b24a9c6d88a602e2421cfde30c3"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "5022fe352052bbab3481f1ac2ca13396e7050ce0",
+     "path": "platform/ci/intelligence/intake.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/intelligence/sqlite_store.py",
+     "proposed": {
+      "1994": "5fb603097512a5eea4e12240bab6419991774570"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-03",
+   "interfaces": [
+    {
+     "1994": {
+      "command": false,
+      "public": [
+       "IngestRefused",
+       "Key",
+       "keyring",
+       "canonical_bytes",
+       "sign",
+       "payload_digest",
+       "parse_envelope",
+       "insert_nonce",
+       "NonceStore",
+       "Verifier"
+      ],
+      "schemas": [
+       "gefi.ci-intel.ingest-envelope.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "IngestRefused",
+       "Key",
+       "keyring",
+       "canonical_bytes",
+       "sign",
+       "payload_digest",
+       "parse_envelope",
+       "insert_nonce",
+       "NonceStore",
+       "Verifier"
+      ],
+      "schemas": [
+       "gefi.ci-intel.ingest-envelope.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/ingest_auth.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "IntakeRefused",
+       "Intake"
+      ],
+      "schemas": [
+       "gefi.ci-intel.intake.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/intake.py"
+    },
+    {
+     "1994": {
+      "command": false,
+      "public": [
+       "connect"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/sqlite_store.py"
+    }
+   ],
+   "issue": 1618,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Owner: custody of the ingestion key"
+   ],
+   "missing_prerequisites": [
+    "file_not_on_base:platform/ci/intelligence/sqlite_store.py"
+   ],
+   "pull_requests": [
+    1994
+   ],
+   "reuse": "none",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "79120541d6c0c27effb0aa9522fa1fb74acce980",
+     "path": "platform/ci/tests/test_intelligence_ingest_auth.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "2b58d10b8bf92dce6e9cab21b8c93a04e28fea60",
+     "path": "platform/ci/tests/test_intelligence_intake.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_intake_hardening.py",
+     "proposed": {
+      "1994": "f2e1e6fbbc8face62fc72018efd13e028eff8381"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "title": "Authentication and replay"
+  },
+  {
+   "consumers": [],
+   "epic": 1595,
+   "files": [
+    {
+     "base_blob": "89bcb62a00fd8613b608b86a8cf056e00c5ec724",
+     "path": "platform/ci/intelligence/ingest_queue.py",
+     "proposed": {
+      "1994": "37a9d2d8294fe5fa0f617877d441ae1b3f534faf"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "5022fe352052bbab3481f1ac2ca13396e7050ce0",
+     "path": "platform/ci/intelligence/intake.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/intelligence/sqlite_store.py",
+     "proposed": {
+      "1994": "5fb603097512a5eea4e12240bab6419991774570"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-03",
+   "interfaces": [
+    {
+     "1994": {
+      "command": false,
+      "public": [
+       "QueueRefused",
+       "Retryable",
+       "Poison",
+       "Record",
+       "Config",
+       "Queue"
+      ],
+      "schemas": [
+       "gefi.ci-intel.ingest-queue.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "QueueRefused",
+       "Retryable",
+       "Poison",
+       "Record",
+       "Config",
+       "Queue"
+      ],
+      "schemas": [
+       "gefi.ci-intel.ingest-queue.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/ingest_queue.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "IntakeRefused",
+       "Intake"
+      ],
+      "schemas": [
+       "gefi.ci-intel.intake.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/intake.py"
+    },
+    {
+     "1994": {
+      "command": false,
+      "public": [
+       "connect"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/sqlite_store.py"
+    }
+   ],
+   "issue": 1619,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream"
+   ],
+   "missing_prerequisites": [
+    "file_not_on_base:platform/ci/intelligence/sqlite_store.py"
+   ],
+   "pull_requests": [
+    1994
+   ],
+   "reuse": "none",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "c6841adc2027824aa69b645a1eea113992b5a0c2",
+     "path": "platform/ci/tests/test_intelligence_ingest_queue.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "2b58d10b8bf92dce6e9cab21b8c93a04e28fea60",
+     "path": "platform/ci/tests/test_intelligence_intake.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_intake_hardening.py",
+     "proposed": {
+      "1994": "f2e1e6fbbc8face62fc72018efd13e028eff8381"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "title": "Queue and dead letters"
+  },
+  {
+   "consumers": [
+    4
+   ],
+   "epic": 1596,
+   "files": [
+    {
+     "base_blob": "969200a069cd7a92c2307bb47510a71979a660a4",
+     "path": "platform/ci/intelligence/store/metadata.py",
+     "proposed": {
+      "1979": "57555d8ee1accf6da963722bb2bd3147b6eb86b1"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "b7e3695b39b0c942af21b8ba771148dc28f08810",
+     "path": "platform/ci/intelligence/store/migrate.py",
+     "proposed": {
+      "1979": "5a2001adb89e8fc7ea1e7d6db22fc24c98eea22d"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "eabd06ccaf66566484498c0516527fd282bed0d9",
+     "path": "platform/ci/intelligence/store/migrations/0001_intelligence_metadata.sql",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/intelligence/store/local_engine.py",
+     "proposed": {
+      "1979": "489ff6c63c205ee3981bbfb9e04e0832ab55a419"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-04",
+   "interfaces": [
+    {
+     "1979": {
+      "command": false,
+      "public": [
+       "canonical",
+       "sha256",
+       "StoreError",
+       "Writer",
+       "ProjectStore"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "canonical",
+       "sha256",
+       "StoreError",
+       "Writer",
+       "ProjectStore"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/store/metadata.py"
+    },
+    {
+     "1979": {
+      "command": false,
+      "public": [
+       "MigrationError",
+       "Migration",
+       "load",
+       "statements",
+       "connect",
+       "migrate",
+       "schema_digest"
+      ],
+      "schemas": [
+       "gefi.intel-store.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "MigrationError",
+       "Migration",
+       "load",
+       "statements",
+       "connect",
+       "migrate",
+       "schema_digest"
+      ],
+      "schemas": [
+       "gefi.intel-store.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/store/migrate.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/store/migrations/0001_intelligence_metadata.sql"
+    },
+    {
+     "1979": {
+      "command": true,
+      "public": [
+       "inputs_sha256",
+       "Engine",
+       "EngineError",
+       "LocalBucket",
+       "sqlite_run",
+       "d1_run",
+       "rows_digest",
+       "compare_databases",
+       "check_blobs",
+       "run",
+       "main"
+      ],
+      "schemas": [
+       "gefi.intel-store-local-engine.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/store/local_engine.py"
+    }
+   ],
+   "issue": 1620,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Owner: allow a D1 test database, or accept the local D1 engine as evidence"
+   ],
+   "missing_prerequisites": [
+    "file_not_on_base:platform/ci/intelligence/store/local_engine.py"
+   ],
+   "pull_requests": [
+    1979
+   ],
+   "reuse": "reference",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_store_local_engine.py",
+     "proposed": {
+      "1979": "47a27ef0a08b11510e87096db7728e8138166d1e"
+     },
+     "state": "proposed_only"
+    },
+    {
+     "base_blob": "c0916dd34c723f875e8ad6a973ed7169ed329c52",
+     "path": "platform/ci/tests/test_intelligence_store_schema.py",
+     "proposed": {
+      "1979": "e56618ad0c8d0820ca1276a81bc9e8b3b8d98245"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "title": "Metadata schema"
+  },
+  {
+   "consumers": [
+    4
+   ],
+   "epic": 1596,
+   "files": [
+    {
+     "base_blob": "aea525076bc5129a48be7b1ca5283514779323a5",
+     "path": "platform/ci/intelligence/store/blobstore.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/intelligence/store/local_engine.py",
+     "proposed": {
+      "1979": "489ff6c63c205ee3981bbfb9e04e0832ab55a419"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-04",
+   "interfaces": [
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "BlobError",
+       "Bucket",
+       "MemoryBucket",
+       "ManifestEntry",
+       "Stored",
+       "blob_key",
+       "BlobStore",
+       "check_private",
+       "record_artifact"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/store/blobstore.py"
+    },
+    {
+     "1979": {
+      "command": true,
+      "public": [
+       "inputs_sha256",
+       "Engine",
+       "EngineError",
+       "LocalBucket",
+       "sqlite_run",
+       "d1_run",
+       "rows_digest",
+       "compare_databases",
+       "check_blobs",
+       "run",
+       "main"
+      ],
+      "schemas": [
+       "gefi.intel-store-local-engine.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/store/local_engine.py"
+    }
+   ],
+   "issue": 1621,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Owner: as #1620, for R2"
+   ],
+   "missing_prerequisites": [
+    "file_not_on_base:platform/ci/intelligence/store/local_engine.py"
+   ],
+   "pull_requests": [
+    1979
+   ],
+   "reuse": "reference",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "ef5d3b8e751d7345689e80815ee191bc6713d6bb",
+     "path": "platform/ci/tests/test_intelligence_store_blobs.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_store_local_engine.py",
+     "proposed": {
+      "1979": "47a27ef0a08b11510e87096db7728e8138166d1e"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "title": "Content-addressed storage"
+  },
+  {
+   "consumers": [
+    8
+   ],
+   "epic": 1596,
+   "files": [
+    {
+     "base_blob": "7663ad9c3fba7293b13b91c5891320c160e2919a",
+     "path": "platform/ci/intelligence/store/register.py",
+     "proposed": {
+      "1979": "e1b7931f2676f7a476a8d05bab753c6cf76231c2"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "db4a9e2208fc26afa673e15b40497f1748c05936",
+     "path": "platform/ci/intelligence/store/migrations/0003_master_register.sql",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-04",
+   "interfaces": [
+    {
+     "1979": {
+      "command": false,
+      "public": [
+       "load_contract",
+       "read_csv",
+       "formula_risk",
+       "Staged",
+       "Record",
+       "Report",
+       "import_register",
+       "resolve",
+       "ReconciliationReport",
+       "import_reconciliation",
+       "decide_merge",
+       "pending_merges"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "load_contract",
+       "read_csv",
+       "formula_risk",
+       "Staged",
+       "Record",
+       "Report",
+       "import_register",
+       "resolve"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/store/register.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/store/migrations/0003_master_register.sql"
+    }
+   ],
+   "issue": 1622,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Owner: confirm the live headers; decide the six merge proposals"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1979
+   ],
+   "reuse": "reference",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "7ce0a0cac35694d5380fa6e6a127dae1c0f34044",
+     "path": "platform/ci/tests/test_intelligence_store_register.py",
+     "proposed": {
+      "1979": "efe26c36d11fccb7bb61bd65b20f78652acd7ba1"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "title": "Register import"
+  },
+  {
+   "consumers": [
+    4,
+    8
+   ],
+   "epic": 1596,
+   "files": [
+    {
+     "base_blob": "d8560bf3a3de9bb40f3bc2c1eea4176d25ccc313",
+     "path": "platform/ci/intelligence/store/rights.py",
+     "proposed": {
+      "1979": "6a69cca380288b5725cf00107924fdd5a762ccd9"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "792f1d04bc900304f0e672ef565d79870b2d3a57",
+     "path": "platform/ci/intelligence/store/dedup.py",
+     "proposed": {
+      "1979": "1a8b49290deef68277bbddee379fd97b74a91956"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-04",
+   "interfaces": [
+    {
+     "1979": {
+      "command": false,
+      "public": [
+       "Admission",
+       "decide",
+       "admission",
+       "history"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Admission",
+       "decide",
+       "admission",
+       "history"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/store/rights.py"
+    },
+    {
+     "1979": {
+      "command": false,
+      "public": [
+       "canonical_url",
+       "shingles",
+       "similarity",
+       "record_source",
+       "propose_similar",
+       "resolve",
+       "pending",
+       "contradictions"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "canonical_url",
+       "shingles",
+       "similarity",
+       "record_source",
+       "propose_similar",
+       "resolve",
+       "pending",
+       "contradictions"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/store/dedup.py"
+    }
+   ],
+   "issue": 1623,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1979
+   ],
+   "reuse": "reuse",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "53695aca8b5bef37ec1d5a7df5c5e88c67963685",
+     "path": "platform/ci/tests/test_intelligence_store_rights.py",
+     "proposed": {
+      "1979": "87ecd30e0d1d8b9ee9ccd30dbf6f549f7e78f8fe"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "title": "Rights and deduplication"
+  },
+  {
+   "consumers": [
+    24
+   ],
+   "epic": 1596,
+   "files": [
+    {
+     "base_blob": "40464cc6091fbe3a8e537939e2fd886d303614d8",
+     "path": "platform/ci/intelligence/store/backup.py",
+     "proposed": {
+      "1979": "fad6b6c39794569dccf6d4ad29f48cf05243d465"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-04",
+   "interfaces": [
+    {
+     "1979": {
+      "command": false,
+      "public": [
+       "BackupError",
+       "Cipher",
+       "AesGcmCipher",
+       "Snapshot",
+       "snapshot",
+       "verify",
+       "restore"
+      ],
+      "schemas": [
+       "gefi.intel-store.snapshot.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "BackupError",
+       "Cipher",
+       "AesGcmCipher",
+       "Snapshot",
+       "snapshot",
+       "verify",
+       "restore"
+      ],
+      "schemas": [
+       "gefi.intel-store.snapshot.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/store/backup.py"
+    }
+   ],
+   "issue": 1624,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Owner: recovery targets and key custody"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1979
+   ],
+   "reuse": "reference",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "cb65dd13a2ec7d6bde0b052a1a60bb170ae4c944",
+     "path": "platform/ci/tests/test_intelligence_store_backup.py",
+     "proposed": {
+      "1979": "7ab996436d78e072783095ec3c2d902acedd32ae"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "title": "Backup and restore"
+  },
+  {
+   "consumers": [
+    4,
+    21
+   ],
+   "epic": 1597,
+   "files": [
+    {
+     "base_blob": "ef255ba4d4c0d564e8c3631ac966267a9b7bc7f7",
+     "path": "platform/ci/intelligence/knowledge/admission.py",
+     "proposed": {
+      "1979": "d320fcc8bd9e1692f15ccbcf1158181252aae285"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-05",
+   "interfaces": [
+    {
+     "1979": {
+      "command": false,
+      "public": [
+       "same_actor",
+       "Refused",
+       "matches",
+       "Policy",
+       "EvidenceRef",
+       "Evidence",
+       "Candidate",
+       "Ledger"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Refused",
+       "matches",
+       "Policy",
+       "EvidenceRef",
+       "Evidence",
+       "Candidate",
+       "Ledger"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/knowledge/admission.py"
+    }
+   ],
+   "issue": 1625,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Owner: does renewing a review withdraw admission?"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1979
+   ],
+   "reuse": "reuse",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "2feb510703ee0e037d02e65d7173e3f098cf8853",
+     "path": "platform/ci/tests/test_intelligence_knowledge_admission.py",
+     "proposed": {
+      "1979": "f67a4cbe5684737fa68b26e7e58204d6ce391a98"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "f48d6a8a1f1531334af87ba33acc1c7d3b3e2cab",
+     "path": "platform/ci/tests/test_intelligence_knowledge_transitions.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Admission"
+  },
+  {
+   "consumers": [
+    21
+   ],
+   "epic": 1597,
+   "files": [
+    {
+     "base_blob": "ef255ba4d4c0d564e8c3631ac966267a9b7bc7f7",
+     "path": "platform/ci/intelligence/knowledge/admission.py",
+     "proposed": {
+      "1979": "d320fcc8bd9e1692f15ccbcf1158181252aae285"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-05",
+   "interfaces": [
+    {
+     "1979": {
+      "command": false,
+      "public": [
+       "same_actor",
+       "Refused",
+       "matches",
+       "Policy",
+       "EvidenceRef",
+       "Evidence",
+       "Candidate",
+       "Ledger"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Refused",
+       "matches",
+       "Policy",
+       "EvidenceRef",
+       "Evidence",
+       "Candidate",
+       "Ledger"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/knowledge/admission.py"
+    }
+   ],
+   "issue": 1626,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Owner: authenticated reviewer and signer roles"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1979
+   ],
+   "reuse": "reuse",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "2feb510703ee0e037d02e65d7173e3f098cf8853",
+     "path": "platform/ci/tests/test_intelligence_knowledge_admission.py",
+     "proposed": {
+      "1979": "f67a4cbe5684737fa68b26e7e58204d6ce391a98"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "f48d6a8a1f1531334af87ba33acc1c7d3b3e2cab",
+     "path": "platform/ci/tests/test_intelligence_knowledge_transitions.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Separation of duties"
+  },
+  {
+   "consumers": [
+    21
+   ],
+   "epic": 1597,
+   "files": [
+    {
+     "base_blob": null,
+     "path": "platform/ci/intelligence/knowledge/release.py",
+     "proposed": {
+      "1979": "90b86658dfd7a506de2f3069fa604f882b6759a6"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "implementation": "proposed_only",
+   "independently_accepted": false,
+   "int": "INT-05",
+   "interfaces": [
+    {
+     "1979": {
+      "command": false,
+      "public": [
+       "counter",
+       "Signed",
+       "PublicKey",
+       "Trust",
+       "create_generation",
+       "verify_generation",
+       "verify_revocations"
+      ],
+      "schemas": [
+       "gefi.intel-knowledge.generation.v1",
+       "gefi.intel-knowledge.revocations.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/knowledge/release.py"
+    }
+   ],
+   "issue": 1627,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Owner: custody of the signing key"
+   ],
+   "missing_prerequisites": [
+    "file_not_on_base:platform/ci/intelligence/knowledge/release.py"
+   ],
+   "pull_requests": [
+    1979
+   ],
+   "reuse": "reuse",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_knowledge_release.py",
+     "proposed": {
+      "1979": "25e154034a0a2ae254db3e2391191cd2d42a3c35"
+     },
+     "state": "proposed_only"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_knowledge_rotation.py",
+     "proposed": {
+      "1979": "d8a83ed444454329fccb0bac9bca927eded22d31"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "title": "Signed generations"
+  },
+  {
+   "consumers": [
+    8,
+    21
+   ],
+   "epic": 1597,
+   "files": [
+    {
+     "base_blob": null,
+     "path": "platform/ci/intelligence/knowledge/sync.py",
+     "proposed": {
+      "1979": "99d00a3f5bc98c4f97699c2917c0e4e429449616"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "implementation": "proposed_only",
+   "independently_accepted": false,
+   "int": "INT-05",
+   "interfaces": [
+    {
+     "1979": {
+      "command": false,
+      "public": [
+       "LocalStore"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/knowledge/sync.py"
+    }
+   ],
+   "issue": 1628,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream"
+   ],
+   "missing_prerequisites": [
+    "file_not_on_base:platform/ci/intelligence/knowledge/sync.py"
+   ],
+   "pull_requests": [
+    1979
+   ],
+   "reuse": "reuse",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_knowledge_release.py",
+     "proposed": {
+      "1979": "25e154034a0a2ae254db3e2391191cd2d42a3c35"
+     },
+     "state": "proposed_only"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_knowledge_rotation.py",
+     "proposed": {
+      "1979": "d8a83ed444454329fccb0bac9bca927eded22d31"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "title": "Local sync and revocation"
+  },
+  {
+   "consumers": [
+    21
+   ],
+   "epic": 1597,
+   "files": [
+    {
+     "base_blob": null,
+     "path": "platform/ci/intelligence/knowledge/ci24.py",
+     "proposed": {
+      "1979": "a7cc9a8006a0e0da4e4058c3042ba5f7447b8548"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "implementation": "proposed_only",
+   "independently_accepted": false,
+   "int": "INT-05",
+   "interfaces": [
+    {
+     "1979": {
+      "command": true,
+      "public": [
+       "verify_patch",
+       "run_case",
+       "git",
+       "verify_source",
+       "qualify",
+       "main"
+      ],
+      "schemas": [
+       "gefi.intel-ci24.local-evidence.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/knowledge/ci24.py"
+    }
+   ],
+   "issue": 1629,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "One independent receipt per control (12)"
+   ],
+   "missing_prerequisites": [
+    "file_not_on_base:platform/ci/intelligence/knowledge/ci24.py"
+   ],
+   "pull_requests": [
+    1979
+   ],
+   "reuse": "reference",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_knowledge_ci24.py",
+     "proposed": {
+      "1979": "7fd0b222855dbf699b4a1b7bf3db2a0e4e78d7d2"
+     },
+     "state": "proposed_only"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_knowledge_ci24_removal.py",
+     "proposed": {
+      "1979": "5015303dfdf17119264a716af2ff93626354dd5e"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "title": "CI24"
+  },
+  {
+   "consumers": [
+    9
+   ],
+   "epic": 1598,
+   "files": [
+    {
+     "base_blob": "0367487f7076a015eaf0f5ddfaee7d5fd4e5d096",
+     "path": "platform/ci/intelligence/repo_index/source.py",
+     "proposed": {
+      "1997": "e36f94490618d95e6b3f7eed0ccdbb262fff8b3f"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "1b55f861fe80d234664ece38793d11955489e0b7",
+     "path": "platform/ci/intelligence/repo_index/symbols.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "a05ca0c788d6a1faf63eed074ec136aa6f26a320",
+     "path": "platform/ci/intelligence/repo_index/index.py",
+     "proposed": {
+      "1997": "242ab9422006aabe9b1ac42796607529ce9a4b84"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-06",
+   "interfaces": [
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "SourceError",
+       "Entry",
+       "git_blob_id",
+       "GitTree"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "SourceError",
+       "Entry",
+       "git_blob_id",
+       "GitTree"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/repo_index/source.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "Lines",
+       "span_digest",
+       "mask_typescript",
+       "mask_rust",
+       "depths",
+       "block_end",
+       "statement_end",
+       "typescript_symbols",
+       "python_symbols",
+       "rust_symbols",
+       "sql_name",
+       "sql_statements",
+       "sql_symbols"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/repo_index/symbols.py"
+    },
+    {
+     "1997": {
+      "command": true,
+      "public": [
+       "canonical_bytes",
+       "sha256",
+       "language_of",
+       "line_count",
+       "symbol_id",
+       "file_record",
+       "config_of",
+       "seal",
+       "assemble",
+       "record_cache_key",
+       "build_index",
+       "iter_symbols",
+       "locator",
+       "find",
+       "verify_locator",
+       "verify_at_tree",
+       "verify_index",
+       "main"
+      ],
+      "schemas": [
+       "gefi.repo-index/v1"
+      ]
+     },
+     "base": {
+      "command": true,
+      "public": [
+       "canonical_bytes",
+       "sha256",
+       "language_of",
+       "line_count",
+       "symbol_id",
+       "file_record",
+       "config_of",
+       "seal",
+       "assemble",
+       "record_cache_key",
+       "build_index",
+       "iter_symbols",
+       "locator",
+       "find",
+       "verify_locator",
+       "verify_at_tree",
+       "verify_index",
+       "main"
+      ],
+      "schemas": [
+       "gefi.repo-index/v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/repo_index/index.py"
+    }
+   ],
+   "issue": 1630,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reuse",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "994d2a467c4af756368ca914a3017b47ec207d56",
+     "path": "platform/ci/tests/test_intelligence_repo_index_symbols.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Symbol index"
+  },
+  {
+   "consumers": [
+    9,
+    23
+   ],
+   "epic": 1598,
+   "files": [
+    {
+     "base_blob": "33219d3ee74980d4e4707e8add80758bd26f90e5",
+     "path": "platform/ci/intelligence/repo_index/graph.py",
+     "proposed": {
+      "1997": "7a173816bac31c5cc6c547711c136cf4a739a5ca"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "59ab99bb66523629f791a19513e2b37be6ff5099",
+     "path": "platform/ci/intelligence/repo_index/routes.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-06",
+   "interfaces": [
+    {
+     "1997": {
+      "command": true,
+      "public": [
+       "Workspace",
+       "ts_bindings",
+       "ts_export_aliases",
+       "ts_edges",
+       "py_edges",
+       "rust_edges",
+       "sql_edges",
+       "codeowners",
+       "owner_match",
+       "enclosing",
+       "build_graph",
+       "verify_graph_identity",
+       "exported_symbol",
+       "call_edges",
+       "TsScopes",
+       "python_call_sites",
+       "main"
+      ],
+      "schemas": [
+       "gefi.repo-graph/v1"
+      ]
+     },
+     "base": {
+      "command": true,
+      "public": [
+       "Workspace",
+       "ts_bindings",
+       "ts_export_aliases",
+       "ts_edges",
+       "py_edges",
+       "rust_edges",
+       "sql_edges",
+       "codeowners",
+       "owner_match",
+       "enclosing",
+       "build_graph",
+       "verify_graph_identity",
+       "exported_symbol",
+       "call_edges",
+       "python_call_sites",
+       "main"
+      ],
+      "schemas": [
+       "gefi.repo-graph/v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/repo_index/graph.py"
+    },
+    {
+     "base": {
+      "command": true,
+      "public": [
+       "file_routes",
+       "build_routes",
+       "main"
+      ],
+      "schemas": [
+       "gefi.repo-routes/v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/repo_index/routes.py"
+    }
+   ],
+   "issue": 1631,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "No CODEOWNERS file, so no ownership edges"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reuse",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "72e504b67ca3d86cc5ba3c1a8646ff503d418540",
+     "path": "platform/ci/tests/test_intelligence_repo_index_graph.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Dependency and API graph"
+  },
+  {
+   "consumers": [
+    9
+   ],
+   "epic": 1598,
+   "files": [
+    {
+     "base_blob": "1019ea7566027997b397eeed682f1720b63c9176",
+     "path": "platform/ci/intelligence/repo_index/migrations.py",
+     "proposed": {
+      "1997": "d20036bc69ad65aa7ac4252d7cf5807e8da81939"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-06",
+   "interfaces": [
+    {
+     "1997": {
+      "command": true,
+      "public": [
+       "split_top",
+       "names_in",
+       "norm_type",
+       "discover",
+       "dialect_of",
+       "order",
+       "Schema",
+       "Replay",
+       "statement_line",
+       "build_migrations",
+       "main"
+      ],
+      "schemas": [
+       "gefi.repo-migrations/v1"
+      ]
+     },
+     "base": {
+      "command": true,
+      "public": [
+       "split_top",
+       "names_in",
+       "norm_type",
+       "discover",
+       "dialect_of",
+       "order",
+       "Schema",
+       "Replay",
+       "statement_line",
+       "build_migrations",
+       "main"
+      ],
+      "schemas": [
+       "gefi.repo-migrations/v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/repo_index/migrations.py"
+    }
+   ],
+   "issue": 1632,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "`DO` blocks are listed, not interpreted"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reuse",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "c2ece920bfe20dc1dfd1aea87b6965ad8f6e379a",
+     "path": "platform/ci/tests/test_intelligence_repo_index_migrations.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Migration mapping"
+  },
+  {
+   "consumers": [
+    11,
+    22
+   ],
+   "epic": 1598,
+   "files": [
+    {
+     "base_blob": "8e824cc30b52635635c539bda82e79bdb28d724d",
+     "path": "platform/ci/intelligence/repo_index/retrieval.py",
+     "proposed": {
+      "1997": "621e4eba2d3ef94c822f3e71eb0cddf53d5b1225"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "1c3ee19a2df91d39b9d990640d66303859a5b887",
+     "path": "platform/ci/intelligence/repo_index/semantic_benchmark.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-06",
+   "interfaces": [
+    {
+     "1997": {
+      "command": true,
+      "public": [
+       "parameters_digest",
+       "tokens",
+       "Corpus",
+       "metrics",
+       "evaluate",
+       "context_costs",
+       "recompute",
+       "assemble_context",
+       "main"
+      ],
+      "schemas": [
+       "gefi.repo-retrieval-benchmark/v1"
+      ]
+     },
+     "base": {
+      "command": true,
+      "public": [
+       "parameters_digest",
+       "tokens",
+       "Corpus",
+       "metrics",
+       "evaluate",
+       "recompute",
+       "assemble_context",
+       "main"
+      ],
+      "schemas": [
+       "gefi.repo-retrieval-benchmark/v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/repo_index/retrieval.py"
+    },
+    {
+     "base": {
+      "command": true,
+      "public": [
+       "ConceptCorpus",
+       "benchmark",
+       "readback",
+       "main"
+      ],
+      "schemas": [
+       "gefi.repo-context-tasks/v2",
+       "gefi.repo-retrieval-benchmark/v2"
+      ]
+     },
+     "path": "platform/ci/intelligence/repo_index/semantic_benchmark.py"
+    }
+   ],
+   "issue": 1633,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Labels from an independent judge. The two benchmarks disagree"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "integrate",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "9b1f7d0f22f2635e739326b3cdc5f85ff154f3fa",
+     "path": "platform/ci/tests/test_intelligence_repo_index_retrieval.py",
+     "proposed": {
+      "1997": "99cabc84a6c07a047917c00cbdfc5a51a24a702a"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "0901113a69e67a0f8163c6a9024a8abda529ff80",
+     "path": "platform/ci/tests/test_intelligence_repo_index_semantic.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Retrieval benchmark"
+  },
+  {
+   "consumers": [
+    9
+   ],
+   "epic": 1598,
+   "files": [
+    {
+     "base_blob": "d35869b9710da503eb28e2f1861e8ec6b9e145fb",
+     "path": "platform/ci/intelligence/repo_index/incremental.py",
+     "proposed": {
+      "1997": "1e398becd457973a48864ae601832f74c2d92e04"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "78994a9b5d14f2e6d0359083dc8208ee10ca7eaa",
+     "path": "platform/ci/intelligence/repo_index/store.py",
+     "proposed": {
+      "1997": "ecb8354d3e447cb8abb3b3759e3aec704a3622c1"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-06",
+   "interfaces": [
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "changes",
+       "record_cache",
+       "build_generation",
+       "dependency_closure",
+       "invalidate_claims"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "changes",
+       "record_cache",
+       "build_generation",
+       "dependency_closure",
+       "invalidate_claims"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/repo_index/incremental.py"
+    },
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "StoreError",
+       "SimulatedCrash",
+       "Store"
+      ],
+      "schemas": [
+       "gefi.repo-index-store/v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "StoreError",
+       "SimulatedCrash",
+       "Store"
+      ],
+      "schemas": [
+       "gefi.repo-index-store/v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/repo_index/store.py"
+    }
+   ],
+   "issue": 1634,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "One writer per store"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "integrate",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "afdb621f669a14a0c9fcf28e3a7a06c167c02cdc",
+     "path": "platform/ci/tests/test_intelligence_repo_index_incremental.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Incremental invalidation"
+  },
+  {
+   "consumers": [
+    23
+   ],
+   "epic": 1599,
+   "files": [
+    {
+     "base_blob": "7e080ac0e2398470b708196d0cc03717bef9bdcd",
+     "path": "platform/ci/intelligence/repair/history.py",
+     "proposed": {
+      "1997": "e3b499276e2a9f6bb1befc93cc521e405d8c3fca"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-07",
+   "interfaces": [
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "Target",
+       "observe",
+       "replay",
+       "repair",
+       "verify_repair",
+       "verify_observation"
+      ],
+      "schemas": [
+       "gefi.ci-intel.history-observation.v1",
+       "gefi.ci-intel.history-symptom.v1",
+       "gefi.ci-intel.regression-replay.v1",
+       "gefi.ci-intel.repair-receipt.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Target",
+       "observe",
+       "replay",
+       "repair",
+       "verify_repair",
+       "verify_observation"
+      ],
+      "schemas": [
+       "gefi.ci-intel.history-observation.v1",
+       "gefi.ci-intel.history-symptom.v1",
+       "gefi.ci-intel.regression-replay.v1",
+       "gefi.ci-intel.repair-receipt.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/repair/history.py"
+    }
+   ],
+   "issue": 1635,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Real records covered two distinct failures only"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reuse",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "f775b103c84cc27a00211991a99c95178f98c8af",
+     "path": "platform/ci/tests/test_intelligence_repair_history.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Failure fingerprints"
+  },
+  {
+   "consumers": [
+    21,
+    23
+   ],
+   "epic": 1599,
+   "files": [
+    {
+     "base_blob": "7e080ac0e2398470b708196d0cc03717bef9bdcd",
+     "path": "platform/ci/intelligence/repair/history.py",
+     "proposed": {
+      "1997": "e3b499276e2a9f6bb1befc93cc521e405d8c3fca"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-07",
+   "interfaces": [
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "Target",
+       "observe",
+       "replay",
+       "repair",
+       "verify_repair",
+       "verify_observation"
+      ],
+      "schemas": [
+       "gefi.ci-intel.history-observation.v1",
+       "gefi.ci-intel.history-symptom.v1",
+       "gefi.ci-intel.regression-replay.v1",
+       "gefi.ci-intel.repair-receipt.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Target",
+       "observe",
+       "replay",
+       "repair",
+       "verify_repair",
+       "verify_observation"
+      ],
+      "schemas": [
+       "gefi.ci-intel.history-observation.v1",
+       "gefi.ci-intel.history-symptom.v1",
+       "gefi.ci-intel.regression-replay.v1",
+       "gefi.ci-intel.repair-receipt.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/repair/history.py"
+    }
+   ],
+   "issue": 1636,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reuse",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "f775b103c84cc27a00211991a99c95178f98c8af",
+     "path": "platform/ci/tests/test_intelligence_repair_history.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Repair receipts"
+  },
+  {
+   "consumers": [
+    23
+   ],
+   "epic": 1599,
+   "files": [
+    {
+     "base_blob": "7e080ac0e2398470b708196d0cc03717bef9bdcd",
+     "path": "platform/ci/intelligence/repair/history.py",
+     "proposed": {
+      "1997": "e3b499276e2a9f6bb1befc93cc521e405d8c3fca"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "12171829bf803aeadb9b4fa820bb0100b900e450",
+     "path": "platform/ci/intelligence/repair/oracle_replay.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-07",
+   "interfaces": [
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "Target",
+       "observe",
+       "replay",
+       "repair",
+       "verify_repair",
+       "verify_observation"
+      ],
+      "schemas": [
+       "gefi.ci-intel.history-observation.v1",
+       "gefi.ci-intel.history-symptom.v1",
+       "gefi.ci-intel.regression-replay.v1",
+       "gefi.ci-intel.repair-receipt.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Target",
+       "observe",
+       "replay",
+       "repair",
+       "verify_repair",
+       "verify_observation"
+      ],
+      "schemas": [
+       "gefi.ci-intel.history-observation.v1",
+       "gefi.ci-intel.history-symptom.v1",
+       "gefi.ci-intel.regression-replay.v1",
+       "gefi.ci-intel.repair-receipt.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/repair/history.py"
+    },
+    {
+     "base": {
+      "command": true,
+      "public": [
+       "run",
+       "main"
+      ],
+      "schemas": [
+       "gefi.ci-intel.oracle-collision-replay.v1",
+       "gefi.ci-intel.oracle-collision-result.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/repair/oracle_replay.py"
+    }
+   ],
+   "issue": 1637,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reuse",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "f775b103c84cc27a00211991a99c95178f98c8af",
+     "path": "platform/ci/tests/test_intelligence_repair_history.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "396cf3a313b5a8192c1ce522eafd0a7d8214e2b7",
+     "path": "platform/ci/tests/test_intelligence_repair_retrieval.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Replay and negative knowledge"
+  },
+  {
+   "consumers": [
+    11,
+    21,
+    23
+   ],
+   "epic": 1599,
+   "files": [
+    {
+     "base_blob": "f1d9a3e8f33d717cd5a894c5066d383eebe55f64",
+     "path": "platform/ci/intelligence/repair/retrieval.py",
+     "proposed": {
+      "1997": "1b36eed41c6216eaea8e7a7cd5ed03cee6f43492"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "3c8bbc253300e498b2ce5670eb4f8feeb66ebb3e",
+     "path": "platform/ci/intelligence/repair/benchmark.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-07",
+   "interfaces": [
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "git_locator",
+       "retrieve"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "git_locator",
+       "retrieve"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/repair/retrieval.py"
+    },
+    {
+     "base": {
+      "command": true,
+      "public": [
+       "evaluate",
+       "main"
+      ],
+      "schemas": [
+       "gefi.ci-intel.repair-benchmark-plan.v1",
+       "gefi.ci-intel.repair-benchmark-result.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/repair/benchmark.py"
+    }
+   ],
+   "issue": 1638,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "No live measurement of repair outcomes"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reuse",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "2083be12fca70ed5114a7a37c02f5f4e46420a64",
+     "path": "platform/ci/tests/test_intelligence_continual_adaptation_repair_lessons.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "396cf3a313b5a8192c1ce522eafd0a7d8214e2b7",
+     "path": "platform/ci/tests/test_intelligence_repair_retrieval.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Lesson retrieval"
+  },
+  {
+   "consumers": [
+    17
+   ],
+   "epic": 1600,
+   "files": [
+    {
+     "base_blob": "46dd7cad9867b27a536d5d9c9cb47d866375f5ca",
+     "path": "platform/ci/intelligence/financial_oracle/money.py",
+     "proposed": {
+      "2000": "01b5201119e0e9a06b63dc840d90758ec47df6a9"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-08",
+   "interfaces": [
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "OracleError",
+       "in_range",
+       "check_mode",
+       "round_rational",
+       "round_decimal",
+       "Money",
+       "total",
+       "totals_by_currency",
+       "allocate",
+       "rate",
+       "convert"
+      ],
+      "schemas": [
+       "gefi.financial-oracle.money.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "OracleError",
+       "in_range",
+       "check_mode",
+       "round_rational",
+       "round_decimal",
+       "Money",
+       "total",
+       "totals_by_currency",
+       "allocate",
+       "rate",
+       "convert"
+      ],
+      "schemas": [
+       "gefi.financial-oracle.money.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/financial_oracle/money.py"
+    }
+   ],
+   "issue": 1639,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    2000
+   ],
+   "reuse": "reference",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "955049373ccbd1671b3a8cd0f03cdd0a08e358e2",
+     "path": "platform/ci/tests/test_financial_oracle_money.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Exact money"
+  },
+  {
+   "consumers": [
+    17
+   ],
+   "epic": 1600,
+   "files": [
+    {
+     "base_blob": "dfb9fed6a6fae162850052280acb860313888582",
+     "path": "platform/ci/intelligence/financial_oracle/valuation.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_to_base",
+   "independently_accepted": false,
+   "int": "INT-08",
+   "interfaces": [
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "npv",
+       "discount_factor",
+       "irr",
+       "wacc",
+       "gordon_terminal_value",
+       "dcf",
+       "static_runway",
+       "zero_cash_month",
+       "days_ratio",
+       "working_capital_period"
+      ],
+      "schemas": [
+       "gefi.financial-oracle.valuation.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/financial_oracle/valuation.py"
+    }
+   ],
+   "issue": 1640,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [],
+   "reuse": "reference",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "7e115ccedfb20beee3d074e33999f2a92a6ca4d9",
+     "path": "platform/ci/tests/test_financial_oracle_valuation.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Valuation"
+  },
+  {
+   "consumers": [
+    17
+   ],
+   "epic": 1600,
+   "files": [
+    {
+     "base_blob": "b744bb99882cf5e651b5fbf46d6662f4caff4d0f",
+     "path": "platform/ci/intelligence/financial_oracle/debt.py",
+     "proposed": {
+      "2000": "77e0ca39e91f5998b9ad119de9fd2ad25b60b41d"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "ab0538acb5adca94878a628928f752fd57dc4626",
+     "path": "platform/ci/intelligence/financial_oracle/ledger.py",
+     "proposed": {
+      "2000": "7c7bee1d714f4c61b07bd2726f5c50fa77bcaf33"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-08",
+   "interfaces": [
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "schedule"
+      ],
+      "schemas": [
+       "gefi.financial-oracle.debt.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "schedule"
+      ],
+      "schemas": [
+       "gefi.financial-oracle.debt.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/financial_oracle/debt.py"
+    },
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "Ledger"
+      ],
+      "schemas": [
+       "gefi.financial-oracle.ledger.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Ledger"
+      ],
+      "schemas": [
+       "gefi.financial-oracle.ledger.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/financial_oracle/ledger.py"
+    }
+   ],
+   "issue": 1641,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Arrears, grace and default have hand cases only"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    2000
+   ],
+   "reuse": "reference",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "deed6bd75f372ee7a283a665350660cdc5ef638e",
+     "path": "platform/ci/tests/test_financial_oracle_debt.py",
+     "proposed": {
+      "2000": "583f9d5a056cfa5ed1fc0c8113e29753296cf633"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_oracle_specialist_hardening.py",
+     "proposed": {
+      "2000": "90c78a7deb81a1a36b2331f808d41f658b74a1c6"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "title": "Debt and ledger"
+  },
+  {
+   "consumers": [
+    18
+   ],
+   "epic": 1600,
+   "files": [
+    {
+     "base_blob": "f56e09668c767801e348ecfb79d47cccbc47dcb3",
+     "path": "platform/evaluation/int08_derivatives_oracle.py",
+     "proposed": {
+      "2000": "61783c2d17f235e390c8153db001057c8cb56288"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "0a92aa87ad4425ede014598f9231221061061f19",
+     "path": "platform/evaluation/int08_quote_band_oracle.py",
+     "proposed": {
+      "2000": "afbc435819fd3e7e91e5946828c754716711bca8"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-08",
+   "interfaces": [
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "OracleDomainError",
+       "norm_cdf",
+       "norm_pdf",
+       "intrinsic",
+       "upper_bound",
+       "black76_price",
+       "black76_greeks",
+       "norm_cdf_decimal",
+       "black76_price_decimal",
+       "crr_price",
+       "implied_vol",
+       "compare"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "OracleDomainError",
+       "norm_cdf",
+       "norm_pdf",
+       "intrinsic",
+       "upper_bound",
+       "black76_price",
+       "black76_greeks",
+       "norm_cdf_decimal",
+       "black76_price_decimal",
+       "crr_price",
+       "implied_vol",
+       "compare"
+      ],
+      "schemas": []
+     },
+     "path": "platform/evaluation/int08_derivatives_oracle.py"
+    },
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "QuoteScope",
+       "OptionQuote",
+       "CallBand",
+       "QuoteBandResult",
+       "check_quote_bands"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "QuoteScope",
+       "OptionQuote",
+       "CallBand",
+       "QuoteBandResult",
+       "check_quote_bands"
+      ],
+      "schemas": []
+     },
+     "path": "platform/evaluation/int08_quote_band_oracle.py"
+    }
+   ],
+   "issue": 1642,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    2000
+   ],
+   "reuse": "reference",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "f9dd1d16f2ad4af3d4a783f669ce9949f89fd827",
+     "path": "platform/evaluation/tests/test_int08_derivatives_oracle.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/evaluation/tests/test_int08_oracle_domains.py",
+     "proposed": {
+      "2000": "c0dbbfd7264b48755f2a3259fff9228685aa4edc"
+     },
+     "state": "proposed_only"
+    },
+    {
+     "base_blob": "e426f8a5a8fd1a962eae430773f18ca210138ece",
+     "path": "platform/evaluation/tests/test_int08_quote_band_oracle.py",
+     "proposed": {
+      "2000": "c97dec7428acc7ac62776a023163df54075d7b57"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "title": "Derivatives"
+  },
+  {
+   "consumers": [
+    18
+   ],
+   "epic": 1600,
+   "files": [
+    {
+     "base_blob": "a2ce032251be75e40e0617a0ba7660a424c353d7",
+     "path": "platform/evaluation/int08_portfolio_risk_oracle.py",
+     "proposed": {
+      "2000": "9d80bcd4456b6e4e40ce77a45c2016537e0c53fb"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "330b4565751fc58e08d06c1e4bebef8f59a333b4",
+     "path": "platform/evaluation/int08_weighted_tail_oracle.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-08",
+   "interfaces": [
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "OracleRefusal",
+       "q",
+       "qmatrix",
+       "from_ratio",
+       "rref",
+       "rank",
+       "determinant",
+       "solve_unique",
+       "matvec",
+       "quad",
+       "check_covariance",
+       "is_psd",
+       "condition_number",
+       "covariance_report",
+       "box_feasibility",
+       "fourier_motzkin_feasible",
+       "equality_kkt",
+       "objective",
+       "kkt_certificate",
+       "bounded_optimum",
+       "float_solve_loss",
+       "var_es",
+       "es_acerbi_tasche",
+       "expected_loss",
+       "discount_factor",
+       "lifetime_expected_loss",
+       "round_half_even",
+       "compare_portfolio",
+       "compare_tail",
+       "compare_expected_loss"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "OracleRefusal",
+       "q",
+       "qmatrix",
+       "from_ratio",
+       "rref",
+       "rank",
+       "determinant",
+       "solve_unique",
+       "matvec",
+       "quad",
+       "check_covariance",
+       "is_psd",
+       "condition_number",
+       "covariance_report",
+       "box_feasibility",
+       "fourier_motzkin_feasible",
+       "equality_kkt",
+       "objective",
+       "kkt_certificate",
+       "bounded_optimum",
+       "float_solve_loss",
+       "var_es",
+       "es_acerbi_tasche",
+       "expected_loss",
+       "discount_factor",
+       "lifetime_expected_loss",
+       "round_half_even",
+       "compare_portfolio",
+       "compare_tail",
+       "compare_expected_loss"
+      ],
+      "schemas": []
+     },
+     "path": "platform/evaluation/int08_portfolio_risk_oracle.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "WeightedLossTail",
+       "weighted_loss_tail"
+      ],
+      "schemas": []
+     },
+     "path": "platform/evaluation/int08_weighted_tail_oracle.py"
+    }
+   ],
+   "issue": 1643,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    2000
+   ],
+   "reuse": "reference",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": null,
+     "path": "platform/evaluation/tests/test_int08_oracle_domains.py",
+     "proposed": {
+      "2000": "c0dbbfd7264b48755f2a3259fff9228685aa4edc"
+     },
+     "state": "proposed_only"
+    },
+    {
+     "base_blob": "5b0336c2031b4febac89ceef3f779ae8c589e933",
+     "path": "platform/evaluation/tests/test_int08_portfolio_risk_oracle.py",
+     "proposed": {
+      "2000": "529ee9bdeda5c1a89ddc33b6e644317ecf2940d1"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "58c5fc9041b80cd762b5a24d5205c54589406d1f",
+     "path": "platform/evaluation/tests/test_int08_weighted_tail_oracle.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Portfolio and risk"
+  },
+  {
+   "consumers": [
+    18
+   ],
+   "epic": 1600,
+   "files": [
+    {
+     "base_blob": "4d204fdb70cd881505f121f11c7e6a7df3520706",
+     "path": "platform/evaluation/int08_pit_backtest_oracle.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "dd32c0934b95b9fc092add20e46fb6aa93151ae5",
+     "path": "platform/evaluation/int08_vintage_regression_oracle.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_to_base",
+   "independently_accepted": false,
+   "int": "INT-08",
+   "interfaces": [
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "parse_day",
+       "parse_instant",
+       "iso",
+       "walk_forward_schedule",
+       "schedule_violation",
+       "split_diagnostics",
+       "spearman_exact",
+       "spearman_value",
+       "bucket_sizes",
+       "evaluate_period",
+       "evaluate_series",
+       "evaluate_period_frozen",
+       "compare_series",
+       "compare_row",
+       "select_as_of",
+       "latest_observation",
+       "split_adjusted_momentum",
+       "rank_percentiles",
+       "momentum_reference",
+       "momentum_fixture",
+       "momentum_config",
+       "multifactor_fixture",
+       "walk_forward_fixture",
+       "momentum_future_mutations",
+       "multifactor_future_mutations",
+       "visible_rows",
+       "strip",
+       "decision_bytes",
+       "changed_paths",
+       "run_view",
+       "classify"
+      ],
+      "schemas": []
+     },
+     "path": "platform/evaluation/int08_pit_backtest_oracle.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "Vintage",
+       "Regression",
+       "fit_as_of"
+      ],
+      "schemas": []
+     },
+     "path": "platform/evaluation/int08_vintage_regression_oracle.py"
+    }
+   ],
+   "issue": 1644,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "One factor, synthetic data"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    2000
+   ],
+   "reuse": "reference",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "fc99c7226dea39167ae6b1a14f598fdbca0534a1",
+     "path": "platform/evaluation/tests/test_int08_pit_backtest_mutants.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "f7df6b40a49b00d20919a4206719c350f5df0db4",
+     "path": "platform/evaluation/tests/test_int08_pit_backtest_oracle.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/evaluation/tests/test_int08_vintage_regression_independent.py",
+     "proposed": {
+      "2000": "37f3f3154a32476ed0825c4dcfe5a54564ddd657"
+     },
+     "state": "proposed_only"
+    },
+    {
+     "base_blob": "13f62eb8efdd117a7894f962ae9ef63124a1ad45",
+     "path": "platform/evaluation/tests/test_int08_vintage_regression_oracle.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Point-in-time tests"
+  },
+  {
+   "consumers": [
+    19
+   ],
+   "epic": 1600,
+   "files": [
+    {
+     "base_blob": "a635a7f722b1a1c492c698895fdddae978e7f2b7",
+     "path": "platform/ci/financial-oracle/federation/secagg_oracle.py",
+     "proposed": {
+      "2000": "5c4bca992ac26d5b8769297e8110f7742b087f01"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "59b65c5e303b1d1156bc066c9b67277660a7a695",
+     "path": "platform/ci/financial-oracle/federation/rust_boundary.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "330fc9a3e2af9f6b888ed657c07820e1eabdba9a",
+     "path": "platform/evaluation/int08_gaussian_budget_oracle.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-08",
+   "interfaces": [
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "Refusal",
+       "canonical",
+       "digest",
+       "encode",
+       "decode",
+       "pedersen",
+       "statement_digest",
+       "mac",
+       "make_submission",
+       "rdp_epsilon",
+       "reserve_release",
+       "verify_share",
+       "recipient_view",
+       "release_share",
+       "evaluate_round",
+       "coordinator_view"
+      ],
+      "schemas": [
+       "gefi.oracle.federation-fixture.v1",
+       "gefi.oracle.federation-result.v1",
+       "gefi.oracle.pedersen.h.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Refusal",
+       "canonical",
+       "digest",
+       "encode",
+       "decode",
+       "pedersen",
+       "statement_digest",
+       "mac",
+       "make_submission",
+       "rdp_epsilon",
+       "reserve_release",
+       "verify_share",
+       "recipient_view",
+       "release_share",
+       "evaluate_round",
+       "coordinator_view"
+      ],
+      "schemas": [
+       "gefi.oracle.federation-fixture.v1",
+       "gefi.oracle.federation-result.v1",
+       "gefi.oracle.pedersen.h.v1"
+      ]
+     },
+     "path": "platform/ci/financial-oracle/federation/secagg_oracle.py"
+    },
+    {
+     "base": {
+      "command": true,
+      "public": [
+       "body",
+       "free_port",
+       "post",
+       "sha256",
+       "main"
+      ],
+      "schemas": [
+       "gefi.oracle.secagg-boundary-observation.v1",
+       "gefi.oracle.synthetic-model.v1"
+      ]
+     },
+     "path": "platform/ci/financial-oracle/federation/rust_boundary.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "GaussianRelease",
+       "OrderBound",
+       "GaussianBudget",
+       "gaussian_budget"
+      ],
+      "schemas": []
+     },
+     "path": "platform/evaluation/int08_gaussian_budget_oracle.py"
+    }
+   ],
+   "issue": 1645,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Security review; confirm the minimum cohort of 3; #78 is open"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    2000
+   ],
+   "reuse": "reference",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "14a58329d47535c0bdcd7a7d100f2ca2b6cdd3d8",
+     "path": "platform/ci/tests/test_oracle_federation.py",
+     "proposed": {
+      "2000": "c011f58b5aa43c1484fcae66f459b3bca672226d"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "50b7dfe22ea88414f2502669b3e91c2e2c5481c6",
+     "path": "platform/evaluation/tests/test_int08_gaussian_budget_oracle.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Federation"
+  },
+  {
+   "consumers": [
+    17
+   ],
+   "epic": 1600,
+   "files": [
+    {
+     "base_blob": "01d9357bd95850a4f8b4674349346134c097df89",
+     "path": "platform/ci/financial-oracle/reports/report_oracle.py",
+     "proposed": {
+      "2000": "750412397897361bb04973a510ab075f182cc683"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-08",
+   "interfaces": [
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "Refusal",
+       "canonical",
+       "digest",
+       "render",
+       "round_half_even",
+       "report_core",
+       "basis_digest",
+       "input_set_digest",
+       "net_burn_month1",
+       "static_runway",
+       "pv_net_flows",
+       "stressed_coverage",
+       "declaration",
+       "verify_report"
+      ],
+      "schemas": [
+       "gefi.oracle.report-binding.v2",
+       "gefi.oracle.report-result.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Refusal",
+       "canonical",
+       "digest",
+       "render",
+       "round_half_even",
+       "report_core",
+       "input_set_digest",
+       "net_burn_month1",
+       "static_runway",
+       "pv_net_flows",
+       "stressed_coverage",
+       "declaration",
+       "verify_report"
+      ],
+      "schemas": [
+       "gefi.oracle.report-binding.v1",
+       "gefi.oracle.report-result.v1"
+      ]
+     },
+     "path": "platform/ci/financial-oracle/reports/report_oracle.py"
+    }
+   ],
+   "issue": 1646,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Product export binding (#1289) is open"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    2000
+   ],
+   "reuse": "reference",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "e0601bec640391c9f47b235abe016afebcbed2bb",
+     "path": "platform/ci/tests/test_oracle_report_reproducibility.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Institutional reports"
+  },
+  {
+   "consumers": [
+    7,
+    10
+   ],
+   "epic": 1601,
+   "files": [
+    {
+     "base_blob": "7dabde28c1b068c44d324b94850197652d20c051",
+     "path": "platform/ci/intelligence/local_runtime/runtime.py",
+     "proposed": {
+      "1997": "0f5dfd4833c94fa8dc60d431b6ebed25893255b5"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "16919ef69a53aa0e5cba7d98ffc75ead1769c1e6",
+     "path": "platform/ci/intelligence/local_runtime/hardware.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "25bf6d09b39ec5c0a0932a512e23fb6318387707",
+     "path": "platform/ci/intelligence/local_runtime/preflight.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-09",
+   "interfaces": [
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "validate_spec",
+       "check_compatibility",
+       "capability_receipt",
+       "verify_capability_receipt",
+       "InferenceAdapter",
+       "MockAdapter"
+      ],
+      "schemas": [
+       "gefi.intel-local.capability-receipt.v1",
+       "gefi.intel-local.runtime.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "validate_spec",
+       "check_compatibility",
+       "capability_receipt",
+       "verify_capability_receipt",
+       "InferenceAdapter",
+       "MockAdapter"
+      ],
+      "schemas": [
+       "gefi.intel-local.capability-receipt.v1",
+       "gefi.intel-local.runtime.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/local_runtime/runtime.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "validate_snapshot",
+       "snapshot_digest",
+       "probe_local"
+      ],
+      "schemas": [
+       "gefi.intel-local.hardware.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/local_runtime/hardware.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "assess"
+      ],
+      "schemas": [
+       "gefi.intel-local.backend-profile.v1",
+       "gefi.intel-local.preflight.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/local_runtime/preflight.py"
+    }
+   ],
+   "issue": 1647,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "A check on a real installation"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reuse",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "5b0b37130b1507c9c668dee9b3ad592b0f43637a",
+     "path": "platform/ci/tests/test_intelligence_local_runtime_preflight.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "953e3457af132440f5a81a17a31a4f63a080e8d3",
+     "path": "platform/ci/tests/test_intelligence_local_runtime_runtime.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Runtime and hardware"
+  },
+  {
+   "consumers": [
+    10
+   ],
+   "epic": 1601,
+   "files": [
+    {
+     "base_blob": "f9dfd6bdf230c89af844c4e3eaf795a5bab41fd7",
+     "path": "platform/ci/intelligence/local_runtime/registry.py",
+     "proposed": {
+      "1997": "4d554349ab5f221944d753fdc6552c22fc5fdb5b"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-09",
+   "interfaces": [
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "validate_entry",
+       "weight_digest",
+       "entry_digest",
+       "acquisition_decision",
+       "validate_revocations",
+       "Registry"
+      ],
+      "schemas": [
+       "gefi.intel-local.model-entry.v1",
+       "gefi.intel-local.revocations.v1",
+       "gefi.intel-local.weights.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "validate_entry",
+       "weight_digest",
+       "entry_digest",
+       "acquisition_decision",
+       "validate_revocations",
+       "Registry"
+      ],
+      "schemas": [
+       "gefi.intel-local.model-entry.v1",
+       "gefi.intel-local.revocations.v1",
+       "gefi.intel-local.weights.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/local_runtime/registry.py"
+    }
+   ],
+   "issue": 1648,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Rights and revocation feeds; no approved weights"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reuse",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "fccaaaae81818d9972d4c86b5e9482433be40e1d",
+     "path": "platform/ci/tests/test_intelligence_local_runtime_registry.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Model registry"
+  },
+  {
+   "consumers": [
+    7
+   ],
+   "epic": 1601,
+   "files": [
+    {
+     "base_blob": "921dd1251f15419852f47e735e5c39ce33129fcb",
+     "path": "platform/ci/intelligence/local_runtime/budget.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "72e7f13bb19d1b29784bf06afa4b5268dc0ec43b",
+     "path": "platform/ci/intelligence/local_runtime/comparison.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_to_base",
+   "independently_accepted": false,
+   "int": "INT-09",
+   "interfaces": [
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "validate_profile",
+       "estimate",
+       "InferenceBudget"
+      ],
+      "schemas": [
+       "gefi.intel-local.budget-profile.v1",
+       "gefi.intel-local.inference-budget.v1",
+       "gefi.intel-local.memory-estimate.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/local_runtime/budget.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "validate_plan",
+       "compare"
+      ],
+      "schemas": [
+       "gefi.intel-local.matched-plan.v1",
+       "gefi.intel-local.matched-receipt.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/local_runtime/comparison.py"
+    }
+   ],
+   "issue": 1649,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Comparison with a real runtime"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reuse",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "6d250a04935f26884e0098ad961ca6549f7d2b5c",
+     "path": "platform/ci/tests/test_intelligence_local_runtime_budget.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "1424d0c3bc1f8f386fbd317a2b68b8723a482943",
+     "path": "platform/ci/tests/test_intelligence_local_runtime_comparison.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Memory and budget"
+  },
+  {
+   "consumers": [
+    10,
+    22
+   ],
+   "epic": 1601,
+   "files": [
+    {
+     "base_blob": "0f6931be91ec9ae300f84c72aa3ea9318e5afcb1",
+     "path": "platform/ci/intelligence/local_runtime/qualification.py",
+     "proposed": {
+      "1997": "d2b40773c0961f7a2c548e2b4c10af14a16da4dc"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-09",
+   "interfaces": [
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "validate_suite",
+       "suite_digest",
+       "task_digest",
+       "content_digest",
+       "qualify",
+       "verify_receipt",
+       "registry_qualification"
+      ],
+      "schemas": [
+       "gefi.intel-local.benchmark-receipt.v1",
+       "gefi.intel-local.exposure-attestation.v1",
+       "gefi.intel-local.qualification-suite.v1",
+       "gefi.intel-local.qualification-task-content.v1",
+       "gefi.intel-local.qualification-task.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "validate_suite",
+       "suite_digest",
+       "task_digest",
+       "qualify",
+       "verify_receipt",
+       "registry_qualification"
+      ],
+      "schemas": [
+       "gefi.intel-local.benchmark-receipt.v1",
+       "gefi.intel-local.exposure-attestation.v1",
+       "gefi.intel-local.qualification-suite.v1",
+       "gefi.intel-local.qualification-task.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/local_runtime/qualification.py"
+    }
+   ],
+   "issue": 1650,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "An approved model, a real adapter, an independent suite, a maximum receipt age"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reuse",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "6f5c98cabb3e4e0704c4cef2a45fe1040b7d28e3",
+     "path": "platform/ci/tests/test_intelligence_local_runtime_qualification.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Model qualification"
+  },
+  {
+   "consumers": [
+    17
+   ],
+   "epic": 1602,
+   "files": [
+    {
+     "base_blob": "0ab7f1e7affc6beda4a153f6ee2596f5c7e9978f",
+     "path": "platform/ci/intelligence/specialists/dispatch.py",
+     "proposed": {
+      "2000": "dcd91c0cc6fe0015172cfc6bf24053535d627993"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "02a4a78512e4df8d05702287f474bbf652c66668",
+     "path": "platform/ci/intelligence/specialists/tools.py",
+     "proposed": {
+      "2000": "3340ecf445a4d100c8cde30c67cee8099d3dfb2b"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "18c6aeaee371f05e948f23de0141a52eaa73aba7",
+     "path": "platform/ci/intelligence/specialist_methods/corporate.py",
+     "proposed": {
+      "2000": "cb126ff7797029ecbb3d99b967481fd01544d1c7"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-10",
+   "interfaces": [
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "Tool",
+       "Policy",
+       "Grant",
+       "Reference",
+       "Library",
+       "dispatch"
+      ],
+      "schemas": [
+       "gefi.intel.specialist-policy.v1",
+       "gefi.intel.specialist-policy.v2",
+       "gefi.intel.specialist-receipt.v1",
+       "gefi.intel.specialist-request.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Tool",
+       "Grant",
+       "Reference",
+       "Library",
+       "dispatch"
+      ],
+      "schemas": [
+       "gefi.intel.specialist-policy.v1",
+       "gefi.intel.specialist-receipt.v1",
+       "gefi.intel.specialist-request.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/specialists/dispatch.py"
+    },
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "fields",
+       "exact",
+       "items",
+       "ratio",
+       "money",
+       "date_utc",
+       "dcf",
+       "working_capital",
+       "calibration_bounds",
+       "as_of_vintage",
+       "allocation_feasibility",
+       "loss_tail",
+       "ledger_balance",
+       "report_lineage",
+       "read_verification",
+       "read_privacy",
+       "review_config",
+       "read_secure_review"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "fields",
+       "exact",
+       "items",
+       "ratio",
+       "money",
+       "date_utc",
+       "dcf",
+       "working_capital",
+       "calibration_bounds",
+       "as_of_vintage",
+       "allocation_feasibility",
+       "loss_tail",
+       "ledger_balance",
+       "report_lineage",
+       "read_verification",
+       "read_privacy",
+       "review_config",
+       "read_secure_review"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/specialists/tools.py"
+    },
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "capital_cost",
+       "enterprise_value",
+       "cash_conversion",
+       "load_curriculum",
+       "route"
+      ],
+      "schemas": [
+       "gefi.intel.specialist-curriculum.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "capital_cost",
+       "enterprise_value",
+       "cash_conversion",
+       "load_curriculum",
+       "route"
+      ],
+      "schemas": [
+       "gefi.intel.specialist-curriculum.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/specialist_methods/corporate.py"
+    }
+   ],
+   "issue": 1651,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Review of its rules; no model is qualified"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    2000
+   ],
+   "reuse": "integrate",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "23697048e4027ad9e16de5377515a4ac790774ae",
+     "path": "platform/ci/tests/test_intelligence_specialists.py",
+     "proposed": {
+      "2000": "c8a816bbf1fbbe494fd359ab4c82d82ac46ee92f"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "e44fb06bac29d76555a1d734d048885e6a3bdb0a",
+     "path": "platform/ci/tests/test_specialist_methods_corporate.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Corporate finance specialist"
+  },
+  {
+   "consumers": [
+    18
+   ],
+   "epic": 1602,
+   "files": [
+    {
+     "base_blob": "0ab7f1e7affc6beda4a153f6ee2596f5c7e9978f",
+     "path": "platform/ci/intelligence/specialists/dispatch.py",
+     "proposed": {
+      "2000": "dcd91c0cc6fe0015172cfc6bf24053535d627993"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "8a660a2230b6d7dc3c73899f211542de9c6ec7d8",
+     "path": "platform/ci/intelligence/specialist_methods/quant.py",
+     "proposed": {
+      "2000": "4e54ebb1e18c3f06685b0a23eee00d9a32b520e9"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-10",
+   "interfaces": [
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "Tool",
+       "Policy",
+       "Grant",
+       "Reference",
+       "Library",
+       "dispatch"
+      ],
+      "schemas": [
+       "gefi.intel.specialist-policy.v1",
+       "gefi.intel.specialist-policy.v2",
+       "gefi.intel.specialist-receipt.v1",
+       "gefi.intel.specialist-request.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Tool",
+       "Grant",
+       "Reference",
+       "Library",
+       "dispatch"
+      ],
+      "schemas": [
+       "gefi.intel.specialist-policy.v1",
+       "gefi.intel.specialist-receipt.v1",
+       "gefi.intel.specialist-request.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/specialists/dispatch.py"
+    },
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "option_price",
+       "calibrate_volatility",
+       "vintage_panel",
+       "split_leakage"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "option_price",
+       "calibrate_volatility",
+       "vintage_panel",
+       "split_leakage"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/specialist_methods/quant.py"
+    }
+   ],
+   "issue": 1652,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "As #1651"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    2000
+   ],
+   "reuse": "integrate",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "23697048e4027ad9e16de5377515a4ac790774ae",
+     "path": "platform/ci/tests/test_intelligence_specialists.py",
+     "proposed": {
+      "2000": "c8a816bbf1fbbe494fd359ab4c82d82ac46ee92f"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "c63f4c8b151c48a4a6edc5f76e935f61dadd9d25",
+     "path": "platform/ci/tests/test_specialist_methods_quant.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Quant specialist"
+  },
+  {
+   "consumers": [
+    18
+   ],
+   "epic": 1602,
+   "files": [
+    {
+     "base_blob": "0ab7f1e7affc6beda4a153f6ee2596f5c7e9978f",
+     "path": "platform/ci/intelligence/specialists/dispatch.py",
+     "proposed": {
+      "2000": "dcd91c0cc6fe0015172cfc6bf24053535d627993"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "2df4c260e19060c0ce0cb1506bfb5f482ddff2b9",
+     "path": "platform/ci/intelligence/specialist_methods/risk.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-10",
+   "interfaces": [
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "Tool",
+       "Policy",
+       "Grant",
+       "Reference",
+       "Library",
+       "dispatch"
+      ],
+      "schemas": [
+       "gefi.intel.specialist-policy.v1",
+       "gefi.intel.specialist-policy.v2",
+       "gefi.intel.specialist-receipt.v1",
+       "gefi.intel.specialist-request.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Tool",
+       "Grant",
+       "Reference",
+       "Library",
+       "dispatch"
+      ],
+      "schemas": [
+       "gefi.intel.specialist-policy.v1",
+       "gefi.intel.specialist-receipt.v1",
+       "gefi.intel.specialist-request.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/specialists/dispatch.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "minimum_variance",
+       "stress_loss",
+       "scenario_tail"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/specialist_methods/risk.py"
+    }
+   ],
+   "issue": 1653,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "As #1651"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    2000
+   ],
+   "reuse": "integrate",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "23697048e4027ad9e16de5377515a4ac790774ae",
+     "path": "platform/ci/tests/test_intelligence_specialists.py",
+     "proposed": {
+      "2000": "c8a816bbf1fbbe494fd359ab4c82d82ac46ee92f"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "faf07182b044b5e1cd61e18dda558f72c6fe7962",
+     "path": "platform/ci/tests/test_specialist_methods_risk.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Portfolio and risk specialist"
+  },
+  {
+   "consumers": [
+    11
+   ],
+   "epic": 1602,
+   "files": [
+    {
+     "base_blob": "0ab7f1e7affc6beda4a153f6ee2596f5c7e9978f",
+     "path": "platform/ci/intelligence/specialists/dispatch.py",
+     "proposed": {
+      "2000": "dcd91c0cc6fe0015172cfc6bf24053535d627993"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "a316696661c13764dfa53f2e95431a67677f6d0a",
+     "path": "platform/ci/intelligence/specialist_methods/reporting.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-10",
+   "interfaces": [
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "Tool",
+       "Policy",
+       "Grant",
+       "Reference",
+       "Library",
+       "dispatch"
+      ],
+      "schemas": [
+       "gefi.intel.specialist-policy.v1",
+       "gefi.intel.specialist-policy.v2",
+       "gefi.intel.specialist-receipt.v1",
+       "gefi.intel.specialist-request.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Tool",
+       "Grant",
+       "Reference",
+       "Library",
+       "dispatch"
+      ],
+      "schemas": [
+       "gefi.intel.specialist-policy.v1",
+       "gefi.intel.specialist-receipt.v1",
+       "gefi.intel.specialist-request.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/specialists/dispatch.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "schema_check",
+       "vintage_match",
+       "journal_check",
+       "input_digest",
+       "report_provenance"
+      ],
+      "schemas": [
+       "gefi.intel.specialist-report-input.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/specialist_methods/reporting.py"
+    }
+   ],
+   "issue": 1654,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "As #1651"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    2000
+   ],
+   "reuse": "reference",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "23697048e4027ad9e16de5377515a4ac790774ae",
+     "path": "platform/ci/tests/test_intelligence_specialists.py",
+     "proposed": {
+      "2000": "c8a816bbf1fbbe494fd359ab4c82d82ac46ee92f"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "8f516f1f19b8f1fb474319244913d3defc274103",
+     "path": "platform/ci/tests/test_specialist_methods_reporting.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Data and reporting specialist"
+  },
+  {
+   "consumers": [
+    19
+   ],
+   "epic": 1602,
+   "files": [
+    {
+     "base_blob": "0ab7f1e7affc6beda4a153f6ee2596f5c7e9978f",
+     "path": "platform/ci/intelligence/specialists/dispatch.py",
+     "proposed": {
+      "2000": "dcd91c0cc6fe0015172cfc6bf24053535d627993"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "7f319cefd542a0f7ed889f114dbf0c7c059dd469",
+     "path": "platform/ci/intelligence/specialists/evaluation.py",
+     "proposed": {
+      "2000": "630786fc1f667fff97f9728e55fcc6987025f1de"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-10",
+   "interfaces": [
+    {
+     "2000": {
+      "command": false,
+      "public": [
+       "Tool",
+       "Policy",
+       "Grant",
+       "Reference",
+       "Library",
+       "dispatch"
+      ],
+      "schemas": [
+       "gefi.intel.specialist-policy.v1",
+       "gefi.intel.specialist-policy.v2",
+       "gefi.intel.specialist-receipt.v1",
+       "gefi.intel.specialist-request.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Tool",
+       "Grant",
+       "Reference",
+       "Library",
+       "dispatch"
+      ],
+      "schemas": [
+       "gefi.intel.specialist-policy.v1",
+       "gefi.intel.specialist-receipt.v1",
+       "gefi.intel.specialist-request.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/specialists/dispatch.py"
+    },
+    {
+     "2000": {
+      "command": true,
+      "public": [
+       "run_study",
+       "main"
+      ],
+      "schemas": [
+       "gefi.intel.specialist-retrieval-report.v1",
+       "gefi.intel.specialist-retrieval-study.v1",
+       "gefi.intel.specialist-retrieval-study.v2"
+      ]
+     },
+     "base": {
+      "command": true,
+      "public": [
+       "run_study",
+       "main"
+      ],
+      "schemas": [
+       "gefi.intel.specialist-retrieval-report.v1",
+       "gefi.intel.specialist-retrieval-study.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/specialists/evaluation.py"
+    }
+   ],
+   "issue": 1655,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "As #1651"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    2000
+   ],
+   "reuse": "integrate",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "23697048e4027ad9e16de5377515a4ac790774ae",
+     "path": "platform/ci/tests/test_intelligence_specialists.py",
+     "proposed": {
+      "2000": "c8a816bbf1fbbe494fd359ab4c82d82ac46ee92f"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "0585ea38ab45b9d4f3e6d1565cf51cc15a9fbb64",
+     "path": "platform/ci/tests/test_intelligence_specialists_evaluation.py",
+     "proposed": {
+      "2000": "efbe98d48c1d61a8102c1beef8c85042e451f0b4"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_specialists_evidence_shape.py",
+     "proposed": {
+      "2000": "c26de46d71a17c788fe9c9f76d2d44ac89da8064"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "title": "Federation and platform specialist"
+  },
+  {
+   "consumers": [
+    5,
+    13
+   ],
+   "epic": 1603,
+   "files": [
+    {
+     "base_blob": "694c33ce6b0f2351718d4e610bd0dde13375e407",
+     "path": "platform/ci/intelligence/engineering_evaluation/broker.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "9bcdd78626829e39ad4f499f51270f95728edd21",
+     "path": "platform/ci/intelligence/engineering_evaluation/probe.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/intelligence/engineering_evaluation/isolated.py",
+     "proposed": {
+      "1997": "e574d39fa80b23b010035dc8b3ba7f3a45991cb4"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-11",
+   "interfaces": [
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "Grant",
+       "Broker"
+      ],
+      "schemas": [
+       "gefi.int11.inert-proposal.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/engineering_evaluation/broker.py"
+    },
+    {
+     "base": {
+      "command": true,
+      "public": [
+       "namespace_probe",
+       "main"
+      ],
+      "schemas": [
+       "gefi.int11.namespace-probe.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/engineering_evaluation/probe.py"
+    },
+    {
+     "1997": {
+      "command": true,
+      "public": [
+       "run",
+       "escape_check",
+       "main"
+      ],
+      "schemas": [
+       "gefi.int11.escape-check.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/engineering_evaluation/isolated.py"
+    }
+   ],
+   "issue": 1656,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Owner: a production executor. The kernel is shared and there is no system-call filter"
+   ],
+   "missing_prerequisites": [
+    "file_not_on_base:platform/ci/intelligence/engineering_evaluation/isolated.py"
+   ],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "integrate",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "14dfaa4404c08e5b16a80e09a6fd6d3062f2bb16",
+     "path": "platform/ci/tests/test_intelligence_engineering_evaluation_approvals.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "2d24a859b112d68c6c13be2d48ef582ddfdd57f6",
+     "path": "platform/ci/tests/test_intelligence_engineering_evaluation_boundary.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_engineering_evaluation_isolated.py",
+     "proposed": {
+      "1997": "6f521ee7db719b9bff352fc4f16bfb46f2aa85bc"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "title": "Isolation and broker"
+  },
+  {
+   "consumers": [
+    6
+   ],
+   "epic": 1603,
+   "files": [
+    {
+     "base_blob": "1054ba3b57f0ec2c7425d9ac944b058d2d939597",
+     "path": "platform/ci/intelligence/engineering_evaluation/custody.py",
+     "proposed": {
+      "1997": "de5560b8dae62cec6d7ede04940157d511da790a"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/intelligence/engineering_evaluation/evidence_links.py",
+     "proposed": {
+      "1997": "f219574bd4deb7c5b2dc1850caed9e5545ac65c4"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-11",
+   "interfaces": [
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "Custody"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Custody"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/engineering_evaluation/custody.py"
+    },
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "EvidenceLinks",
+       "void_scores"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/engineering_evaluation/evidence_links.py"
+    }
+   ],
+   "issue": 1657,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "A separately operated store"
+   ],
+   "missing_prerequisites": [
+    "file_not_on_base:platform/ci/intelligence/engineering_evaluation/evidence_links.py"
+   ],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reuse",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "e66ca688a40a8b7603ff48e94c19ac61aa6758f3",
+     "path": "platform/ci/tests/test_intelligence_engineering_evaluation_contamination.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": null,
+     "path": "platform/ci/tests/test_intelligence_engineering_evaluation_links.py",
+     "proposed": {
+      "1997": "9a54ca8372353fad3b9884bd1dbe4944feb4c70b"
+     },
+     "state": "proposed_only"
+    }
+   ],
+   "title": "Held-out custody"
+  },
+  {
+   "consumers": [
+    2,
+    14
+   ],
+   "epic": 1603,
+   "files": [
+    {
+     "base_blob": "deb47d9da34144f7cf51a9bbfad0d1111ec85536",
+     "path": "platform/ci/intelligence/engineering_evaluation/patch_review.py",
+     "proposed": {
+      "1997": "c83db69b386636bd2ecdd1d74baa137207fdc852"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-11",
+   "interfaces": [
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "Candidate",
+       "TestPlan",
+       "ReviewLedger"
+      ],
+      "schemas": [
+       "gefi.int11.human-approval.v1",
+       "gefi.int11.independent-patch-receipt.v1",
+       "gefi.int11.required-tests.v1",
+       "gefi.int11.test-observation.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Candidate",
+       "TestPlan",
+       "ReviewLedger"
+      ],
+      "schemas": [
+       "gefi.int11.human-approval.v1",
+       "gefi.int11.independent-patch-receipt.v1",
+       "gefi.int11.required-tests.v1",
+       "gefi.int11.test-observation.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/engineering_evaluation/patch_review.py"
+    }
+   ],
+   "issue": 1658,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Authenticated approvals; publication stays disabled"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reuse",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "ca4a0927544446e216d330fc0a1c7bb08e82cfb7",
+     "path": "platform/ci/tests/test_intelligence_engineering_evaluation_review.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "97e6c1d616f7f86f305c560b36c468d98a70aeed",
+     "path": "platform/ci/tests/test_intelligence_engineering_evaluation_self_approval.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Patch receipts"
+  },
+  {
+   "consumers": [
+    6
+   ],
+   "epic": 1603,
+   "files": [
+    {
+     "base_blob": "f7e41c45e00b9dcfa7da4faa9181bb498cdb0de9",
+     "path": "platform/ci/intelligence/engineering_evaluation/levels.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "2c431407fc07a6a4df498ee4bce7114b0b04d206",
+     "path": "platform/ci/intelligence/engineering_evaluation/level_ledger.py",
+     "proposed": {
+      "1997": "4e93846d341c67c63ed8bd2028bb879bf2ec026c"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "ba4fcf339465ee70071779f1345df54e41df2493",
+     "path": "platform/ci/intelligence/engineering_evaluation/study.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-11",
+   "interfaces": [
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "Gate",
+       "Case",
+       "Plan",
+       "assess"
+      ],
+      "schemas": [
+       "gefi.int11.level-assessment.v1",
+       "gefi.int11.level-plan.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/engineering_evaluation/levels.py"
+    },
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "LevelLedger"
+      ],
+      "schemas": [
+       "gefi.int11.level-event.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "LevelLedger"
+      ],
+      "schemas": [
+       "gefi.int11.level-event.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/engineering_evaluation/level_ledger.py"
+    },
+    {
+     "base": {
+      "command": true,
+      "public": [
+       "run_study",
+       "main"
+      ],
+      "schemas": [
+       "gefi.int11.qualification-drill-report.v1",
+       "gefi.int11.qualification-drill.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/engineering_evaluation/study.py"
+    }
+   ],
+   "issue": 1659,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Owner approval of the thresholds"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reference",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "5725eda698e4082185ffd05514d3743e440d670f",
+     "path": "platform/ci/tests/test_intelligence_engineering_evaluation_level_ledger.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "22c6a7116021772c8cdbe75049b42e497eacf890",
+     "path": "platform/ci/tests/test_intelligence_engineering_evaluation_study.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "L0–L5 levels"
+  },
+  {
+   "consumers": [
+    6,
+    26
+   ],
+   "epic": 1604,
+   "files": [
+    {
+     "base_blob": "97f3e461e6c52f4d9190e2a030fe0ff03cedc8f4",
+     "path": "platform/ci/intelligence/continual_adaptation/paired.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "847d3f887635166e9070460b69ae8ee29a1d85ff",
+     "path": "platform/ci/intelligence/continual_adaptation/study.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_to_base",
+   "independently_accepted": false,
+   "int": "INT-12",
+   "interfaces": [
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "Case",
+       "Plan",
+       "Observation",
+       "assess"
+      ],
+      "schemas": [
+       "gefi.int12.fixed-series.v1",
+       "gefi.int12.paired-assessment.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/continual_adaptation/paired.py"
+    },
+    {
+     "base": {
+      "command": true,
+      "public": [
+       "run_study",
+       "main"
+      ],
+      "schemas": [
+       "gefi.int12.synthetic-retrieval-study-report.v1",
+       "gefi.int12.synthetic-retrieval-study.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/continual_adaptation/study.py"
+    }
+   ],
+   "issue": 1660,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [],
+   "reuse": "reuse",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "7203812c0ae92cb6fcaf681506b14ff85bba4fb3",
+     "path": "platform/ci/tests/test_intelligence_continual_adaptation_paired.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "6a8a8d3aad0c90fa5a5daa20215bff51df74f1c4",
+     "path": "platform/ci/tests/test_intelligence_continual_adaptation_study.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Paired evaluation"
+  },
+  {
+   "consumers": [
+    21,
+    26
+   ],
+   "epic": 1604,
+   "files": [
+    {
+     "base_blob": "26d190f9bac02cddb5298d8c584b694a175627bc",
+     "path": "platform/ci/intelligence/continual_adaptation/curriculum.py",
+     "proposed": {
+      "1997": "33a622f1c209e7f2effe588d04ddfd1aa3f0828a"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "a63152fd8055846ddd41760ff1626ab464474d6f",
+     "path": "platform/ci/intelligence/continual_adaptation/consolidation.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "0d98cc119513c9a7165d055ac4ebc6da26909ed4",
+     "path": "platform/ci/intelligence/continual_adaptation/repair_lessons.py",
+     "proposed": {
+      "1997": "710528d647936c7405044f66ba9603f935a9ef8f"
+     },
+     "state": "merged_with_proposed_change"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-12",
+   "interfaces": [
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "Lesson",
+       "build_curriculum"
+      ],
+      "schemas": [
+       "gefi.int12.curriculum.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Lesson",
+       "build_curriculum"
+      ],
+      "schemas": [
+       "gefi.int12.curriculum.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/continual_adaptation/curriculum.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "consolidate",
+       "select",
+       "recheck"
+      ],
+      "schemas": [
+       "gefi.int12.curriculum.v1",
+       "gefi.int12.experience.v1",
+       "gefi.int12.practice-selection.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/continual_adaptation/consolidation.py"
+    },
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "Admission",
+       "practice_lessons",
+       "withdrawals"
+      ],
+      "schemas": []
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Admission",
+       "practice_lessons",
+       "withdrawals"
+      ],
+      "schemas": []
+     },
+     "path": "platform/ci/intelligence/continual_adaptation/repair_lessons.py"
+    }
+   ],
+   "issue": 1661,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reuse",
+   "review_state": "A",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "4dd9a920d546cad63e19fe280ad70698507c3c2a",
+     "path": "platform/ci/tests/test_intelligence_continual_adaptation_consolidation.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "2083be12fca70ed5114a7a37c02f5f4e46420a64",
+     "path": "platform/ci/tests/test_intelligence_continual_adaptation_repair_lessons.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Curriculum"
+  },
+  {
+   "consumers": [
+    26
+   ],
+   "epic": 1604,
+   "files": [
+    {
+     "base_blob": "f23c2d858d6e110bb44670c4cfe98c2ccf601b92",
+     "path": "platform/ci/intelligence/continual_adaptation/experiment_design.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_to_base",
+   "independently_accepted": false,
+   "int": "INT-12",
+   "interfaces": [
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "Fingerprint",
+       "fingerprint",
+       "records_digest",
+       "Rights",
+       "Dataset",
+       "AdapterSpec",
+       "design"
+      ],
+      "schemas": [
+       "gefi.int12.adapter-experiment-design.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/continual_adaptation/experiment_design.py"
+    }
+   ],
+   "issue": 1662,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Owner decision on the 50% text-overlap limit"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [],
+   "reuse": "reference",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "c71d37cbd626f928a15902f61a906c270ed9e0fe",
+     "path": "platform/ci/tests/test_intelligence_continual_adaptation_design.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Adaptation design"
+  },
+  {
+   "consumers": [
+    26
+   ],
+   "epic": 1604,
+   "files": [
+    {
+     "base_blob": "697c2ab91a97f680868d977c1acdba5f58061b1a",
+     "path": "platform/ci/intelligence/continual_adaptation/lifecycle.py",
+     "proposed": {
+      "1997": "de8546f95967e11fc4407adb9c332b931b35039b"
+     },
+     "state": "merged_with_proposed_change"
+    },
+    {
+     "base_blob": "468028d113c9bc2cacc24d6cdd300079caa0cc83",
+     "path": "platform/ci/intelligence/continual_adaptation/wave_register.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "implementation": "merged_with_proposed_change",
+   "independently_accepted": false,
+   "int": "INT-12",
+   "interfaces": [
+    {
+     "1997": {
+      "command": false,
+      "public": [
+       "Lifecycle"
+      ],
+      "schemas": [
+       "gefi.int12.generation-event.v1",
+       "gefi.int12.generation.v1"
+      ]
+     },
+     "base": {
+      "command": false,
+      "public": [
+       "Lifecycle"
+      ],
+      "schemas": [
+       "gefi.int12.generation-event.v1",
+       "gefi.int12.generation.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/continual_adaptation/lifecycle.py"
+    },
+    {
+     "base": {
+      "command": false,
+      "public": [
+       "WaveRegister"
+      ],
+      "schemas": [
+       "gefi.int12.longitudinal-summary.v1"
+      ]
+     },
+     "path": "platform/ci/intelligence/continual_adaptation/wave_register.py"
+    }
+   ],
+   "issue": 1663,
+   "issue_state": "open_in_matrix",
+   "limitations": [
+    "no independent human review is recorded upstream",
+    "Authenticated identities"
+   ],
+   "missing_prerequisites": [],
+   "pull_requests": [
+    1997
+   ],
+   "reuse": "reference",
+   "review_state": "B",
+   "rights": "proprietary",
+   "tests": [
+    {
+     "base_blob": "8bdfce227b10f3e5cc278897402e6a80c8b3563a",
+     "path": "platform/ci/tests/test_intelligence_continual_adaptation_lifecycle.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "36983cb9c0417f4e3a997e57e2b1bd2dedaa6f8e",
+     "path": "platform/ci/tests/test_intelligence_continual_adaptation_promotion.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    },
+    {
+     "base_blob": "ab317da13ff6910c3469331556b85fb7491355eb",
+     "path": "platform/ci/tests/test_intelligence_continual_adaptation_register.py",
+     "proposed": {},
+     "state": "merged_to_base"
+    }
+   ],
+   "title": "Promotion and rollback"
+  }
+ ],
+ "digest": "be676c2f58f7d16d4056b023ed8a2fae74f2848faf892f86bfd78577de61eda3",
+ "examined_pull_requests": {
+  "1342": "91f425a95eb5e9f4a7b0db13a02322f0afb61ded",
+  "1671": "72ffc763da0185c361af1865b2625e5c2912324a",
+  "1673": "df1aec4e1a37033ad8b842ad133ef4de09039f6d",
+  "1700": "3828fc9a38cd157968d74d940aca5686c34439dc",
+  "1705": "3e0a5013c44d6908093d080c0bd6fc543b31f1f1",
+  "1713": "8e5a90eca4d8877c3598ebc6a3808d118fcc1358",
+  "1740": "c175f9cf53f7c87b946e4a5f26dae3a041be78f6",
+  "1756": "8072e6233d9c64af8750cf51bbc4c11cd9f93985",
+  "1757": "6e2e0cf497cbc599ce571f88bfee91184b38d4a5",
+  "1803": "775ee3d14ab23673821c8398528f8e798ec1064f",
+  "1824": "d06d43ca5cc1b92ed8a0168333cb34e0967c2b32",
+  "1825": "99342aa2d9624120ba2181b77689e34a9790f0b2",
+  "1851": "fbc878d2201502e083b99df491c0d2ca72b969c8",
+  "1852": "5a5604ed5d22d00a5d6579b369106cff97f6ad43",
+  "1853": "26eb9f0fd35d33ef2524cf94f4b156aa3c8da4b4",
+  "1857": "65e73ce1daf9408fe95dc19f2e483be6fb3f4a7c",
+  "1866": "8344c1f05a6673ae7b7e885fe92e5014a9b8f059",
+  "1873": "51e683118aa7340fd3ab2ecab1fbc1e050a6554f",
+  "1874": "ca6af1229569c21d64e08c5a0804674b2f7d7d6a",
+  "1878": "d37bced90b11de05e95de1d4c7f79ac1b50bc088",
+  "1880": "8db1b1e9f5b70ba342c7e3ba4d55f58fa9532588",
+  "1885": "daf47ff369512f6147d50b863734f6333fa6c450",
+  "1887": "d5258a81bde50be831a12ab75305d835bcc3a79e",
+  "1893": "41dd84ae0b5b1cf36c22778043b949455c338808",
+  "1894": "c05ceac351662e9ea48a3ed0be31bf4fc607efdb",
+  "1906": "7cba76c636fa854139cea71da3560af4fa2f8b0f",
+  "1911": "eab7860db54cb6ef94e3c1e0981a0ec4d19dbeff",
+  "1953": "856346702664902e61c540e82fbda35feb8c918d",
+  "2005": "61cb79c3b09f6849a66537c3e167448e48db0732",
+  "2006": "9d0cdf880498e8a66cd50763d5df4b9fff3c144f",
+  "2007": "5a30f06ebdc848a1a381dc481376d9762598f161",
+  "2008": "669799f6078b06de077726408e12187d463643b7",
+  "2009": "26913366804665378d42add8c5b86649d6b3f48a",
+  "2010": "6dbd02c7a0780152da196234b11ebe0188b92150",
+  "2011": "8bf43307adfdc7b164b1cbecdf91683a1b972e6c",
+  "2012": "4500b3ee85f208fbe6b5748dd0c6b24fcf604e41",
+  "2013": "f0f6eb67725f7531193449267891d0a54348d561",
+  "2014": "561f6f1fc43ca7ea32ccd7891cb4367837bfc064",
+  "2015": "b779e373aac9c03ed214d4323044348500152f08",
+  "2016": "9ad2a38a95c777d161813a18de99ceb83b34b2f5",
+  "2017": "02d00bc208b24045f7f8f1b5b6c64ac1a0521f4b",
+  "2018": "5335fce01e01e9becf2858d27f14adee7ad6e9a7",
+  "2019": "729578e472f9b59d30394dde1ad0e45f22ed9ddd",
+  "2020": "562644e9a1ccd6afd82196c2200e30914f2a512c",
+  "2021": "cc49ae4f1579b3c6a2f69afad1e76363da64c3b4",
+  "2022": "3a6a20de9b27b083349f903ed467a973da281903",
+  "2023": "7becac5da32d120a9411bc71e1f02f31fd014f26",
+  "2024": "7046a7279900443a2eb0a2417c2d9e76eb2fddba",
+  "2025": "a09a59bcf6f33987a9a9350c699f895476f193c1",
+  "2026": "2e16c6a07587a4fb9d0bb793bb0c4a8a30323634",
+  "2027": "5ff30670e980c6829cb6699f45186de79ecafca4",
+  "2028": "8d21cc7e12bd1a9bb418b507a8b34d74bc1865ee",
+  "2029": "c6d169a3bad86028a0297efb94a0cae0cba936ee",
+  "2030": "e36cd8a772b66a9712690542a10a9cf858be9ec8",
+  "2031": "f8d315c960ad41cec530ab6796aa9b9ff3f3a0b6",
+  "2032": "5fde1e431a6112bfa792d4bb542da0710012d1a3",
+  "2033": "7ed543a72e6ade5e6b9e01dd627278e15650ab7a",
+  "2034": "8f7bea328e2781e22a96584bdff6f1cad3eb1906",
+  "2035": "db8ab31b7f92b967d52a78e65bafe29a9715b0ca",
+  "2036": "3e5e2567a66c920fdd5cc406191c39652dbd6374",
+  "2037": "b67b04d911d702fb07418dd9370c12eff07b0eda",
+  "2038": "2d46bc9a78d8adfb4eed1d2d1a10ce41ce705dcb",
+  "2039": "009c209ad8c50148a8563055822cc6cfa35a9c2d",
+  "2040": "cb3c11abcce91b983b06edaeec704d89e8817ade",
+  "2041": "03a615e4ffad36580c822d4b62d0a2cff7a8719c",
+  "2042": "09dd66cb722cd75ce2ba36262ad3b54f3ca4862b",
+  "2043": "1f1d7cedb1868851fa4cbab657a79ffdc67424b5",
+  "2044": "5792255ce4855b28dabc4fd9b3b88d1b62b3a7a6",
+  "2045": "b6276102ce854083cea71459a555d886c4102bcb",
+  "2046": "30d9f9d1044a28adeeea4d4deeb7074689cc9bb7",
+  "2047": "421e80bd3ed4145d6a0d2bca9be670e27bb1e6ca",
+  "2048": "de3a5e14ecd68c95990304a6833a23648c3f8357",
+  "2049": "7d663b3769b80070b2bde68bf4dfeee217d3d479",
+  "2050": "5631f460b5a01a5deecbbf8f4454edbf3ee6b43d",
+  "2051": "61031938cde02bb777caf48dfb8daadefb34a728",
+  "2052": "d41d5ced6bfc088c3d6d193c57ffe74709d094dd",
+  "2053": "f8a95dbaf88fb69a864cf665b089660aa715402b",
+  "2054": "d946d8cc47699add7d3e92f2d197f89434106793",
+  "2055": "b52153287ff81853b3fd98409a84e47a27883661",
+  "2056": "8c5c72167005c3c8306db2b031e5152dd4a16ed2",
+  "2057": "43376380a4fbd6df4b8162065fbed2a33d0c757e",
+  "2058": "c6277890eeb3fef9665f8769d13a49c91fcd0809",
+  "2059": "8bbdcf80228db887c0728369309e01ccadc560c6",
+  "2060": "1c6bf5663edc545d567f35f7743a0cc79eb22ea0",
+  "2061": "d4c19de27a3701b6feff121d9b0ef8e946547d0f",
+  "2062": "f0f40753323ad537673aef7011922c6df229c4df",
+  "2063": "914ea2567ec08e5733e18962a07692387b725b73",
+  "2064": "c2f91312c1513b8448cb028b83c9c9d34fa01ba7",
+  "2065": "62383e5148cc15c5626886e0fcc4ff8907cd02f9",
+  "2066": "3c084669058817a238d6c4329d807584d0ed70ba",
+  "2067": "bc360687a7b4dbcc255d73addc6e7cc2ba429a06",
+  "2068": "1128f1506bbf6120ec9e7c1426140480390e1b60",
+  "2069": "fba2c6a1556d642fef1d24aea92cfce6213189a0",
+  "2070": "0ba779882fc7ed9356c16bb7797999eb71293462",
+  "2071": "aa395ac175faf595d825c3b6aba542d167a23e63",
+  "2072": "7bbae52c4359e95e176a3a8240ceb12310e02492",
+  "2073": "e618e4bf0dba84319fefcef6134f24ebf9885030",
+  "2074": "89bd0b39e765e90dd6d88beed00c8466f5c993f0",
+  "2075": "b8443a2945927afd6a454e7825f2ee29b886ac8e",
+  "2076": "dcfa5b29ce4ee8b0a7a30764c6ed23c3f49bace0"
+ },
+ "inventory_digest": "5bd6c412ecf5e9e0db9171c978ff7dd0304bd6d6af9d3b444ecd55de99db4ab5",
+ "matrix": {
+  "blob": "ab26affb2d23955cd971f48ffa39cf41456137ee",
+  "children": 57,
+  "epics": 12,
+  "live_issue_state": "not_observed",
+  "path": "platform/docs/session-handoffs/2026-12-24-s05-int01-int12.md",
+  "pull_request": 2004
+ },
+ "other_pull_requests": [
+  {
+   "changed": 0,
+   "component_files": [],
+   "contained_in": [
+    1978,
+    1979,
+    1994,
+    1997,
+    2000,
+    2004
+   ],
+   "disposition": "in_base",
+   "head": "91f425a95eb5e9f4a7b0db13a02322f0afb61ded",
+   "landed": 0,
+   "number": 1342
+  },
+  {
+   "changed": 19,
+   "component_files": [
+    "platform/ci/intelligence/assertions.py"
+   ],
+   "contained_in": [],
+   "disposition": "partly_in_base",
+   "head": "72ffc763da0185c361af1865b2625e5c2912324a",
+   "landed": 16,
+   "number": 1671
+  },
+  {
+   "changed": 80,
+   "component_files": [
+    "platform/ci/intelligence/adapters/browser.py",
+    "platform/ci/intelligence/adapters/common.py",
+    "platform/ci/intelligence/adapters/financial.py",
+    "platform/ci/intelligence/assertions.py"
+   ],
+   "contained_in": [],
+   "disposition": "partly_in_base",
+   "head": "df1aec4e1a37033ad8b842ad133ef4de09039f6d",
+   "landed": 76,
+   "number": 1673
+  },
+  {
+   "changed": 90,
+   "component_files": [
+    "platform/ci/intelligence/adapters/browser.py",
+    "platform/ci/intelligence/adapters/common.py",
+    "platform/ci/intelligence/adapters/financial.py",
+    "platform/ci/intelligence/assertions.py",
+    "platform/ci/intelligence/bundle.py",
+    "platform/ci/intelligence/manifest.py"
+   ],
+   "contained_in": [],
+   "disposition": "partly_in_base",
+   "head": "3828fc9a38cd157968d74d940aca5686c34439dc",
+   "landed": 89,
+   "number": 1700
+  },
+  {
+   "changed": 0,
+   "component_files": [],
+   "contained_in": [
+    1978,
+    1979,
+    1994,
+    1997,
+    2000,
+    2004
+   ],
+   "disposition": "in_base",
+   "head": "3e0a5013c44d6908093d080c0bd6fc543b31f1f1",
+   "landed": 0,
+   "number": 1705
+  },
+  {
+   "changed": 15,
+   "component_files": [
+    "platform/ci/intelligence/repair/benchmark.py",
+    "platform/ci/intelligence/repair/history.py",
+    "platform/ci/intelligence/repair/oracle_replay.py",
+    "platform/ci/intelligence/repair/retrieval.py"
+   ],
+   "contained_in": [],
+   "disposition": "partly_in_base",
+   "head": "8e5a90eca4d8877c3598ebc6a3808d118fcc1358",
+   "landed": 11,
+   "number": 1713
+  },
+  {
+   "changed": 0,
+   "component_files": [],
+   "contained_in": [
+    1978,
+    1979,
+    1994,
+    1997,
+    2000
+   ],
+   "disposition": "in_base",
+   "head": "c175f9cf53f7c87b946e4a5f26dae3a041be78f6",
+   "landed": 0,
+   "number": 1740
+  },
+  {
+   "changed": 26,
+   "component_files": [
+    "platform/ci/intelligence/assertions.py",
+    "platform/ci/intelligence/knowledge/ci24.py",
+    "platform/ci/intelligence/knowledge/release.py",
+    "platform/ci/intelligence/knowledge/sync.py"
+   ],
+   "contained_in": [
+    1979
+   ],
+   "disposition": "partly_in_base",
+   "head": "8072e6233d9c64af8750cf51bbc4c11cd9f93985",
+   "landed": 12,
+   "number": 1756
+  },
+  {
+   "changed": 14,
+   "component_files": [
+    "platform/ci/intelligence/assertions.py",
+    "platform/ci/intelligence/knowledge/ci24.py",
+    "platform/ci/intelligence/knowledge/release.py",
+    "platform/ci/intelligence/knowledge/sync.py"
+   ],
+   "contained_in": [
+    1979
+   ],
+   "disposition": "partly_in_base",
+   "head": "6e2e0cf497cbc599ce571f88bfee91184b38d4a5",
+   "landed": 1,
+   "number": 1757
+  },
+  {
+   "changed": 3,
+   "component_files": [
+    "platform/ci/intelligence/specialists/tools.py"
+   ],
+   "contained_in": [],
+   "disposition": "not_in_base",
+   "head": "775ee3d14ab23673821c8398528f8e798ec1064f",
+   "landed": 0,
+   "number": 1803
+  },
+  {
+   "changed": 27,
+   "component_files": [
+    "platform/ci/intelligence/assertions.py",
+    "platform/ci/intelligence/knowledge/ci24.py",
+    "platform/ci/intelligence/knowledge/release.py",
+    "platform/ci/intelligence/knowledge/sync.py"
+   ],
+   "contained_in": [
+    1979
+   ],
+   "disposition": "partly_in_base",
+   "head": "d06d43ca5cc1b92ed8a0168333cb34e0967c2b32",
+   "landed": 12,
+   "number": 1824
+  },
+  {
+   "changed": 27,
+   "component_files": [
+    "platform/ci/intelligence/assertions.py",
+    "platform/ci/intelligence/knowledge/ci24.py",
+    "platform/ci/intelligence/knowledge/release.py",
+    "platform/ci/intelligence/knowledge/sync.py"
+   ],
+   "contained_in": [
+    1979
+   ],
+   "disposition": "partly_in_base",
+   "head": "99342aa2d9624120ba2181b77689e34a9790f0b2",
+   "landed": 12,
+   "number": 1825
+  },
+  {
+   "changed": 14,
+   "component_files": [
+    "platform/ci/intelligence/assertions.py",
+    "platform/ci/intelligence/knowledge/ci24.py",
+    "platform/ci/intelligence/knowledge/release.py",
+    "platform/ci/intelligence/knowledge/sync.py"
+   ],
+   "contained_in": [
+    1979
+   ],
+   "disposition": "not_in_base",
+   "head": "fbc878d2201502e083b99df491c0d2ca72b969c8",
+   "landed": 0,
+   "number": 1851
+  },
+  {
+   "changed": 0,
+   "component_files": [],
+   "contained_in": [
+    1978,
+    1979,
+    1994,
+    1997,
+    2000
+   ],
+   "disposition": "in_base",
+   "head": "5a5604ed5d22d00a5d6579b369106cff97f6ad43",
+   "landed": 0,
+   "number": 1852
+  },
+  {
+   "changed": 0,
+   "component_files": [],
+   "contained_in": [
+    1978,
+    1979,
+    1994,
+    1997,
+    2000
+   ],
+   "disposition": "in_base",
+   "head": "26eb9f0fd35d33ef2524cf94f4b156aa3c8da4b4",
+   "landed": 0,
+   "number": 1853
+  },
+  {
+   "changed": 0,
+   "component_files": [],
+   "contained_in": [
+    1978,
+    1979,
+    1994,
+    1997,
+    2000
+   ],
+   "disposition": "in_base",
+   "head": "65e73ce1daf9408fe95dc19f2e483be6fb3f4a7c",
+   "landed": 0,
+   "number": 1857
+  },
+  {
+   "changed": 7,
+   "component_files": [
+    "platform/ci/intelligence/bundle.py",
+    "platform/ci/intelligence/manifest.py",
+    "platform/ci/intelligence/schemas/artifact-manifest.v2.schema.json"
+   ],
+   "contained_in": [
+    1994
+   ],
+   "disposition": "not_in_base",
+   "head": "8344c1f05a6673ae7b7e885fe92e5014a9b8f059",
+   "landed": 0,
+   "number": 1866
+  },
+  {
+   "changed": 13,
+   "component_files": [
+    "platform/ci/intelligence/repair/benchmark.py",
+    "platform/ci/intelligence/repair/history.py",
+    "platform/ci/intelligence/repair/oracle_replay.py",
+    "platform/ci/intelligence/repair/retrieval.py"
+   ],
+   "contained_in": [
+    1997
+   ],
+   "disposition": "content_in_base",
+   "head": "51e683118aa7340fd3ab2ecab1fbc1e050a6554f",
+   "landed": 13,
+   "number": 1873
+  },
+  {
+   "changed": 3,
+   "component_files": [
+    "platform/ci/intelligence/specialists/tools.py"
+   ],
+   "contained_in": [
+    2000
+   ],
+   "disposition": "not_in_base",
+   "head": "ca6af1229569c21d64e08c5a0804674b2f7d7d6a",
+   "landed": 0,
+   "number": 1874
+  },
+  {
+   "changed": 15,
+   "component_files": [
+    "platform/ci/intelligence/specialist_methods/corporate.py",
+    "platform/ci/intelligence/specialists/dispatch.py",
+    "platform/ci/intelligence/specialists/evaluation.py",
+    "platform/ci/intelligence/specialists/tools.py"
+   ],
+   "contained_in": [
+    2000
+   ],
+   "disposition": "not_in_base",
+   "head": "8db1b1e9f5b70ba342c7e3ba4d55f58fa9532588",
+   "landed": 0,
+   "number": 1880
+  },
+  {
+   "changed": 8,
+   "component_files": [
+    "platform/ci/intelligence/financial_oracle/debt.py",
+    "platform/evaluation/int08_portfolio_risk_oracle.py"
+   ],
+   "contained_in": [
+    2000
+   ],
+   "disposition": "not_in_base",
+   "head": "daf47ff369512f6147d50b863734f6333fa6c450",
+   "landed": 0,
+   "number": 1885
+  },
+  {
+   "changed": 0,
+   "component_files": [],
+   "contained_in": [
+    1978,
+    1979,
+    1994,
+    1997,
+    2000
+   ],
+   "disposition": "in_base",
+   "head": "d5258a81bde50be831a12ab75305d835bcc3a79e",
+   "landed": 0,
+   "number": 1887
+  },
+  {
+   "changed": 3,
+   "component_files": [
+    "platform/ci/intelligence/repo_index/retrieval.py"
+   ],
+   "contained_in": [
+    1997
+   ],
+   "disposition": "not_in_base",
+   "head": "41dd84ae0b5b1cf36c22778043b949455c338808",
+   "landed": 0,
+   "number": 1893
+  },
+  {
+   "changed": 0,
+   "component_files": [],
+   "contained_in": [
+    1978,
+    1979,
+    1994,
+    1997,
+    2000
+   ],
+   "disposition": "in_base",
+   "head": "c05ceac351662e9ea48a3ed0be31bf4fc607efdb",
+   "landed": 0,
+   "number": 1894
+  },
+  {
+   "changed": 3,
+   "component_files": [
+    "platform/ci/intelligence/engineering_evaluation/evidence_links.py"
+   ],
+   "contained_in": [
+    1997
+   ],
+   "disposition": "not_in_base",
+   "head": "7cba76c636fa854139cea71da3560af4fa2f8b0f",
+   "landed": 0,
+   "number": 1906
+  },
+  {
+   "changed": 9,
+   "component_files": [
+    "platform/ci/intelligence/store/backup.py",
+    "platform/ci/intelligence/store/metadata.py",
+    "platform/ci/intelligence/store/register.py"
+   ],
+   "contained_in": [
+    1979
+   ],
+   "disposition": "not_in_base",
+   "head": "856346702664902e61c540e82fbda35feb8c918d",
+   "landed": 0,
+   "number": 1953
+  }
+ ],
+ "pull_requests": [
+  {
+   "changed": 12,
+   "comparison_only": false,
+   "contained_in": [],
+   "disposition": "not_in_base",
+   "head": "ae11492017276495e3c3466e136da2e81322a05e",
+   "landed": 0,
+   "merge_base": "a81d26931d59006789e1157a0260df00c39da205",
+   "number": 1978,
+   "unrelated_history": false
+  },
+  {
+   "changed": 36,
+   "comparison_only": false,
+   "contained_in": [],
+   "disposition": "not_in_base",
+   "head": "da1db58e60b19f1931af679a9993fad4e557fe87",
+   "landed": 0,
+   "merge_base": "a81d26931d59006789e1157a0260df00c39da205",
+   "number": 1979,
+   "unrelated_history": false
+  },
+  {
+   "changed": 31,
+   "comparison_only": false,
+   "contained_in": [],
+   "disposition": "not_in_base",
+   "head": "635de0de114bac477e058fe46acc2951bad7b6e6",
+   "landed": 0,
+   "merge_base": "a81d26931d59006789e1157a0260df00c39da205",
+   "number": 1994,
+   "unrelated_history": false
+  },
+  {
+   "changed": 28,
+   "comparison_only": false,
+   "contained_in": [],
+   "disposition": "not_in_base",
+   "head": "febe4429d732435a0947e9a6a73a0f5075d68393",
+   "landed": 0,
+   "merge_base": "a81d26931d59006789e1157a0260df00c39da205",
+   "number": 1997,
+   "unrelated_history": false
+  },
+  {
+   "changed": 45,
+   "comparison_only": false,
+   "contained_in": [],
+   "disposition": "not_in_base",
+   "head": "98b2f4e706884abe28dc47c91791194e8195ce1f",
+   "landed": 0,
+   "merge_base": "a81d26931d59006789e1157a0260df00c39da205",
+   "number": 2000,
+   "unrelated_history": false
+  },
+  {
+   "changed": 2,
+   "comparison_only": true,
+   "contained_in": [],
+   "disposition": "not_in_base",
+   "head": "45b0937c5b83a8087d0b73f0f6daf362b9d03a1c",
+   "landed": 0,
+   "merge_base": "f6d2c1396e9969a7a8aab752fad4e84ceb0ea415",
+   "number": 2004,
+   "unrelated_history": false
+  }
+ ],
+ "repository": "GenerativeFinance/gefi",
+ "rights": {
+  "proprietary": {
+   "blob": "17deeb304ce682c6ded295ba0ee92a47c901e230",
+   "condition": "Run from a local pinned checkout only. Copying source into another repository needs the copyright holder's explicit written permission.",
+   "copy_allowed": false,
+   "source": "LICENSE",
+   "spdx": "LicenseRef-GeFi-Proprietary"
+  }
+ },
+ "schema": "gefi-model.upstream-lock/v1"
+}
