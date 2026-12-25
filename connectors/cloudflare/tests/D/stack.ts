@@ -24,6 +24,7 @@ import { migrationPreflight } from "../../changes/state/migrations.ts";
 import { removalPreflight, storagePreflight } from "../../changes/state/resources.ts";
 import { edgePreflight } from "../../changes/protected/edge.ts";
 import { CONNECTOR_LIMITS, ConnectorHost, connectorCatalogue } from "../../mcp/connector.ts";
+import { BUILT_IN } from "../../transport/handlers.ts";
 import { McpServer } from "../../mcp/server.ts";
 import { releasePreflight } from "../../release/preflight.ts";
 import { SimulatedProvider } from "../../simulator/provider.ts";
@@ -244,7 +245,7 @@ export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0
   const swapped = new Map<string, JsonObject>();
   const ports = (): Ports => ({
     ...Object.fromEntries(Object.entries(authority.ports).map(([name, port]) => [name, living(port)])) as unknown as typeof authority.ports,
-    transport: authority.watch(wire), handlers: { ...book.handlers, cf_inspect: authority.look },
+    transport: authority.watch(wire), handlers: { ...book.handlers, cf_inspect: (input, scope) => (input.view === "deployments" ? authority.look : BUILT_IN.cf_inspect!)(input, scope) },
     plans: { get: async (at, planDigest) => swapped.get(planDigest) ?? book.plans.get(at, planDigest) },
   });
 
@@ -302,7 +303,10 @@ export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0
     const mine = release(part.planDigest);
     const parts = [...recorded.keys()].filter((item) => release(item).digest === mine.digest).sort((x, y) => release(x).position - release(y).position);
     if (mine.resource_keys.length === 1 || parts.length < mine.resource_keys.length || reserved.has(mine.digest)) return;
-    for (const item of parts) await call("cf_inspect", { ref: book.document(item)!["ref"], view: "deployments", page: { limit: 20 } });
+    for (const item of parts) {
+      const { ref, artifact_digest: artifact, version_ref: version } = book.document(item)! as Record<string, unknown>;
+      await call("cf_inspect", { ref, ...(artifact !== null || version ? { view: "deployments", page: { limit: 20 } } : { view: "summary" }) });
+    }
     try {
       authority.reserveRelease(context(), parts.map((item) => ({ plan: book.document(item), approvalRef: recorded.get(item)!.approvalId })));
       reserved.set(mine.digest, "reserved");

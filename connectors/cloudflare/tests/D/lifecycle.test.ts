@@ -364,3 +364,31 @@ test("two calls at the same moment do the work of one", async () => {
   assert.deepEqual(both.map(why).sort(), ["denied/policy_denied", "partial"]);
   assert.deepEqual(s.effects(), [UPLOAD, MOVE]);
 });
+
+test("one call changes one resource, also when the approvals for the whole release are there", async () => {
+  const s = stack();
+  const parts = s.publish([...s.setting("queue-a", { name: "queue-a", retentionSeconds: 86_400, deliveryDelaySeconds: 5 }), ...s.setting("kv-a", { name: "cache-b" })]);
+  const approvals = parts.map((part) => s.approve(part, 3600));
+  await s.reserve(parts[0]!);
+  assert.equal(why(await s.apply(parts[1]!, approvals[1]!)), "denied/policy_denied"); // Out of order. The ledger says so first.
+  assert.deepEqual(s.effects(), []);
+  assert.equal(why(await s.apply(parts[0]!, approvals[0]!)), "ok");
+  assert.equal(s.effects().length, 1);
+  assert.equal(why(await s.apply(parts[1]!, approvals[1]!, 2)), "ok");
+  assert.equal(s.effects().length, 2);
+});
+
+test("a person stops the release while a call is at work: the command that is out stays, and nothing follows it", async () => {
+  const s = stack();
+  const parts = s.publish(s.releaseOf([10, 100]));
+  const approvals = parts.map((part) => s.approve(part, 3600));
+  const before = s.old("worker-a");
+  const push = s.uploads.push.bind(s.uploads);
+  s.uploads.push = (...items) => (s.book.stop(parts[0]!.planDigest), push(...items));
+  const done = await s.deploy(parts[0]!, approvals[0]!);
+  assert.notEqual(done.status, "ok");
+  assert.deepEqual([s.effects(), s.old("worker-a")], [["release.post.versions"], before]);
+  assert.equal(s.book.report(parts[0]!.planDigest)!.state, "halted");
+  assert.notEqual((await s.deploy(parts[0]!, approvals[0]!, 2)).status, "ok");
+  assert.equal(s.effects().length, 1);
+});

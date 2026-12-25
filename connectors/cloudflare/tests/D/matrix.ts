@@ -168,8 +168,8 @@ async function broken(s: Stack, traffic: readonly number[], bad: number): Promis
 function recoveries(): Case[] {
   const cases: Case[] = [];
   for (const traffic of TRAFFIC.slice(0, 4)) {
-    // The very last step is left out: Session B's ledger closes a release that is complete, and then takes no repair.
-    for (let bad = 0; bad < traffic.length * 2 - 1; bad++) {
+    // The last step too: the ledger has closed that release, and it still can be named as the one to repair.
+    for (let bad = 0; bad < traffic.length * 2; bad++) {
       for (const how of ["at once", "in a new process", "with a lost answer"] as const) {
         cases.push({ id: `rollback ${traffic.join("-")} after step ${bad} ${how}`, run: async () => {
           const s = stack(how === "with a lost answer" ? { faults: [{ kind: "lost_acknowledgement", operation: MOVE, from: bad + 2 }] } : {});
