@@ -1,0 +1,8 @@
+{
+  "id": "api-key-rotation",
+  "defect_class": "missing_server_authorization",
+  "layer": "server_authorization",
+  "path": "api-keys.ts",
+  "anchor": "rotate(actor: Principal, id: string) {",
+  "summary": "The rotate handler replaces a credential for any member of the organization without a role check."
+}

@@ -1,0 +1,735 @@
+{
+  "contract": "gefi.model.protocol-capabilities.v1",
+  "repo": "GenerativeFinance/gefi",
+  "commit": "a81d26931d59006789e1157a0260df00c39da205",
+  "operations": {
+    "fl-client.run": {
+      "role": "participant",
+      "owner": "fl-client",
+      "contract": "command line, JSON output",
+      "modes": [
+        "simulation"
+      ],
+      "refusals": [
+        {
+          "code": "participant_local_adapter_unavailable",
+          "status": 2,
+          "when": "Only the public simulation exists.",
+          "marker": "participant-local protected adapter unavailable"
+        },
+        {
+          "code": "invalid_participant_id",
+          "status": 2,
+          "when": "The identifier has another character or length.",
+          "marker": "invalid_participant_id"
+        },
+        {
+          "code": "invalid_model_version_hash",
+          "status": 2,
+          "when": "Not 64 lower-case hex digits.",
+          "marker": "invalid_model_version_hash"
+        },
+        {
+          "code": "invalid_simulation_seed",
+          "status": 2,
+          "when": "The seed is outside 32 bits.",
+          "marker": "invalid_simulation_seed"
+        }
+      ],
+      "labels": {
+        "simulation": true,
+        "proof_verified": false,
+        "dp_applied": false,
+        "differential_privacy": "unavailable"
+      },
+      "not_established": [
+        "Participants kept apart: separate processes, hosts and keys",
+        "Differential privacy: noise was simulated from a public seed",
+        "Any proof. The commitment is a fixture fingerprint"
+      ],
+      "cites": [
+        "fl-client-mode",
+        "fl-client-input",
+        "fl-client-label"
+      ]
+    },
+    "fl-coordinator.run-round": {
+      "role": "coordinator",
+      "owner": "fl-coordinator",
+      "contract": "Python call, JSON output",
+      "modes": [
+        "simulation"
+      ],
+      "refusals": [
+        {
+          "code": "participant_local_federation_unavailable",
+          "status": 1,
+          "when": "Only the public simulation exists.",
+          "marker": "participant_local_federation_unavailable"
+        },
+        {
+          "code": "invalid_cohort_bounds",
+          "status": 1,
+          "when": "The cohort is not 1 to 64 whole participants.",
+          "marker": "invalid_cohort_bounds"
+        },
+        {
+          "code": "invalid_simulation_seed",
+          "status": 1,
+          "when": "The seed is outside 32 bits.",
+          "marker": "invalid_simulation_seed"
+        }
+      ],
+      "labels": {
+        "simulation": true,
+        "proof_verified": false,
+        "private_aggregation": false,
+        "differential_privacy": "unavailable"
+      },
+      "not_established": [
+        "Participants kept apart: separate processes, hosts and keys",
+        "Private aggregation: the masks and raw updates share one process",
+        "Differential privacy: no accountant ran",
+        "A real cohort: the participants are loop iterations"
+      ],
+      "cites": [
+        "fl-round-mode",
+        "fl-round-bounds",
+        "fl-round-isolation",
+        "fl-round-label",
+        "fl-round-test"
+      ]
+    },
+    "privacy-accountant.account": {
+      "role": "accountant",
+      "owner": "privacy-accountant",
+      "contract": "Python call",
+      "modes": [
+        "conditional accounting"
+      ],
+      "refusals": [
+        {
+          "code": "unsupported_mechanism_profile",
+          "status": 1,
+          "when": "Only the zero-out central Gaussian profile exists.",
+          "marker": "unsupported mechanism profile"
+        },
+        {
+          "code": "unsupported_adjacency",
+          "status": 1,
+          "when": "Arbitrary replacement would understate the loss.",
+          "marker": "unsupported adjacency"
+        },
+        {
+          "code": "unsupported_sampling_rate",
+          "status": 1,
+          "when": "The rate must be exactly 1. No amplification is claimed.",
+          "marker": "sampling_rate:"
+        },
+        {
+          "code": "mixed_protected_scopes",
+          "status": 1,
+          "when": "Records of another protected scope are refused, not filtered.",
+          "marker": "mixed protected scopes"
+        },
+        {
+          "code": "exposure_identity_reused",
+          "status": 1,
+          "when": "One exposure identifier has two contents.",
+          "marker": "exposure identity reused"
+        }
+      ],
+      "labels": {
+        "assurance": "conditional_accounting_only",
+        "accountant": "dp-accounting/0.6.0:RdpAccountant"
+      },
+      "not_established": [
+        "That noise was sampled and applied",
+        "That the history is complete: the caller supplies it",
+        "Permission to release",
+        "Privacy against the trusted central noiser"
+      ],
+      "cites": [
+        "accountant-scope",
+        "accountant-profile",
+        "accountant-scopes"
+      ]
+    },
+    "privacy-accountant.require-production-release": {
+      "role": "accountant",
+      "owner": "privacy-accountant",
+      "contract": "Python call",
+      "modes": [],
+      "refusals": [
+        {
+          "code": "production_release_unavailable",
+          "status": 1,
+          "when": "There is no production sampler or protected participant boundary.",
+          "marker": "conditional accounting cannot authorize release"
+        }
+      ],
+      "labels": {},
+      "not_established": [
+        "Permission to release anything"
+      ],
+      "cites": [
+        "accountant-release"
+      ]
+    },
+    "secure-aggregation.mask": {
+      "role": "participant",
+      "owner": "secure-aggregation",
+      "contract": "HTTP, unversioned",
+      "modes": [],
+      "refusals": [
+        {
+          "code": "participant_local_masking_required",
+          "status": 410,
+          "when": "Masking belongs to the participant. No central endpoint does it.",
+          "marker": ""
+        }
+      ],
+      "labels": {},
+      "not_established": [
+        "Participants kept apart: separate processes, hosts and keys",
+        "Masking of any update"
+      ],
+      "cites": [
+        "secagg-mask",
+        "secagg-readme"
+      ]
+    },
+    "secure-aggregation.aggregate": {
+      "role": "coordinator",
+      "owner": "secure-aggregation",
+      "contract": "HTTP, unversioned",
+      "modes": [],
+      "refusals": [
+        {
+          "code": "payload_too_large",
+          "status": 413,
+          "when": "The body is over 64 KiB.",
+          "marker": ""
+        },
+        {
+          "code": "invalid_payload",
+          "status": 422,
+          "when": "The body is not exactly the four fields.",
+          "marker": ""
+        },
+        {
+          "code": "invalid_round_id",
+          "status": 422,
+          "when": "The round identifier is empty, long or has another character.",
+          "marker": ""
+        },
+        {
+          "code": "invalid_model_version_hash",
+          "status": 422,
+          "when": "Not 64 lower-case hex digits.",
+          "marker": ""
+        },
+        {
+          "code": "invalid_cohort_bounds",
+          "status": 422,
+          "when": "The minimum or the number of updates is outside 1 to 64.",
+          "marker": ""
+        },
+        {
+          "code": "invalid_update_size",
+          "status": 422,
+          "when": "An update is empty, odd or over 4096 bytes.",
+          "marker": ""
+        },
+        {
+          "code": "invalid_update_encoding",
+          "status": 422,
+          "when": "An update is not hex.",
+          "marker": ""
+        },
+        {
+          "code": "dimension_mismatch",
+          "status": 422,
+          "when": "Updates have different lengths.",
+          "marker": ""
+        },
+        {
+          "code": "cohort_too_small",
+          "status": 422,
+          "when": "Fewer updates than the stated minimum.",
+          "marker": ""
+        },
+        {
+          "code": "authorized_numerical_aggregation_unavailable",
+          "status": 503,
+          "when": "Valid bytes carry no numeric encoding, credential or proof, and no backend is configured.",
+          "marker": ""
+        }
+      ],
+      "labels": {},
+      "not_established": [
+        "Participants kept apart: separate processes, hosts and keys",
+        "Any aggregate",
+        "That a contribution was authorized"
+      ],
+      "cites": [
+        "secagg-aggregate",
+        "secagg-round",
+        "secagg-cohort",
+        "secagg-readme"
+      ]
+    },
+    "zk-prover.manifest": {
+      "role": "operator",
+      "owner": "zk-prover",
+      "contract": "gefi.contracts.v1 ProofManifest",
+      "modes": [
+        "simulation"
+      ],
+      "refusals": [
+        {
+          "code": "genuine_proof_unavailable",
+          "status": 2,
+          "when": "No client or aggregation proof exists.",
+          "marker": "genuine_client_or_aggregation_proof_unavailable"
+        },
+        {
+          "code": "expected_64_lowercase_hex",
+          "status": 2,
+          "when": "A hash is malformed.",
+          "marker": "expected_64_lowercase_hex"
+        },
+        {
+          "code": "invalid_simulation_cohort",
+          "status": 2,
+          "when": "The cohort is outside 1 to 64.",
+          "marker": "invalid_simulation_cohort"
+        },
+        {
+          "code": "invalid_simulation_round_id",
+          "status": 2,
+          "when": "The round identifier is malformed.",
+          "marker": "invalid_simulation_round_id"
+        }
+      ],
+      "labels": {
+        "schemaVersion": "gefi.contracts.v1",
+        "prover": "deterministic_stub"
+      },
+      "not_established": [
+        "Any proof. The file is a labelled stub",
+        "That proofUri points to anything"
+      ],
+      "cites": [
+        "prover-mode",
+        "prover-stub",
+        "prover-round"
+      ]
+    },
+    "zk-prover.fzknum-fixture": {
+      "role": "operator",
+      "owner": "zk-prover",
+      "contract": "command line",
+      "modes": [
+        "research"
+      ],
+      "refusals": [
+        {
+          "code": "unsupported_relation",
+          "status": 2,
+          "when": "Only one shape, scale and optimizer is supported.",
+          "marker": "unsupported relation, shape, encoding or optimizer"
+        },
+        {
+          "code": "native_backend_unavailable",
+          "status": 2,
+          "when": "The pinned native library is not installed.",
+          "marker": "genuine_research_fixture_unavailable: Command"
+        }
+      ],
+      "labels": {},
+      "not_established": [
+        "Anything about a real round: inputs are public and fixed",
+        "This review does not read the proof files that a successful run writes"
+      ],
+      "cites": [
+        "prover-fixture"
+      ]
+    },
+    "zk-verifier.v1.client-update": {
+      "role": "coordinator",
+      "owner": "zk-verifier",
+      "contract": "gefi.contracts.v1 ClientVerifyRequest",
+      "modes": [],
+      "refusals": [
+        {
+          "code": "unsupported_version",
+          "status": 422,
+          "when": "schemaVersion is not gefi.contracts.v1.",
+          "marker": ""
+        },
+        {
+          "code": "invalid_payload",
+          "status": 422,
+          "when": "The body is not JSON, is over 16 KiB or breaks the version 1 schema.",
+          "marker": ""
+        },
+        {
+          "code": "internal_error",
+          "status": 503,
+          "when": "No genuine backend, expected statement or key policy is approved for version 1.",
+          "marker": ""
+        }
+      ],
+      "labels": {},
+      "not_established": [
+        "That a proof exists or was checked",
+        "That the participants, round or roster are real",
+        "Privacy of any input"
+      ],
+      "cites": [
+        "verifier-v1",
+        "verifier-v1-version",
+        "verifier-v1-schema"
+      ]
+    },
+    "zk-verifier.v1.aggregation": {
+      "role": "coordinator",
+      "owner": "zk-verifier",
+      "contract": "gefi.contracts.v1 AggregationVerifyRequest",
+      "modes": [],
+      "refusals": [
+        {
+          "code": "unsupported_version",
+          "status": 422,
+          "when": "schemaVersion is not gefi.contracts.v1.",
+          "marker": ""
+        },
+        {
+          "code": "invalid_payload",
+          "status": 422,
+          "when": "The body is not JSON, is over 16 KiB or breaks the version 1 schema.",
+          "marker": ""
+        },
+        {
+          "code": "internal_error",
+          "status": 503,
+          "when": "No genuine backend, expected statement or key policy is approved for version 1.",
+          "marker": ""
+        }
+      ],
+      "labels": {},
+      "not_established": [
+        "That a proof exists or was checked",
+        "That the participants, round or roster are real",
+        "Privacy of any input",
+        "That cohortSize reaches minCohortSize: the schema does not compare them"
+      ],
+      "cites": [
+        "verifier-v1",
+        "verifier-v1-version",
+        "verifier-v1-schema"
+      ]
+    },
+    "zk-verifier.v2.numeric-statement": {
+      "role": "coordinator",
+      "owner": "zk-verifier",
+      "contract": "gefi.verifier.v2 Request",
+      "modes": [
+        "research"
+      ],
+      "refusals": [
+        {
+          "code": "validation_failed",
+          "status": 422,
+          "when": "The body breaks the version 2 schema.",
+          "marker": ""
+        },
+        {
+          "code": "unsupported_relation",
+          "status": 503,
+          "when": "The relation is not fzknum-1.0.0.",
+          "marker": ""
+        },
+        {
+          "code": "backend_unavailable",
+          "status": 503,
+          "when": "The service was not started in a research mode.",
+          "marker": ""
+        },
+        {
+          "code": "unauthorized",
+          "status": 401,
+          "when": "No admission record exists, or the caller has no credential.",
+          "marker": ""
+        },
+        {
+          "code": "context_mismatch",
+          "status": 422,
+          "when": "The body differs from the independent admission record.",
+          "marker": ""
+        },
+        {
+          "code": "key_context_unavailable",
+          "status": 503,
+          "when": "The verifier no longer holds that key.",
+          "marker": ""
+        },
+        {
+          "code": "key_mismatch",
+          "status": 422,
+          "when": "The admission names another key.",
+          "marker": ""
+        },
+        {
+          "code": "artifact_mismatch",
+          "status": 422,
+          "when": "The proof bytes do not match their digest.",
+          "marker": ""
+        },
+        {
+          "code": "statement_mismatch",
+          "status": 422,
+          "when": "The statement does not match its digest.",
+          "marker": ""
+        },
+        {
+          "code": "deadline_exceeded",
+          "status": 503,
+          "when": "The deadline or the admission has passed.",
+          "marker": ""
+        },
+        {
+          "code": "internal_error",
+          "status": 503,
+          "when": "The service failed.",
+          "marker": ""
+        }
+      ],
+      "labels": {
+        "schemaVersion": "gefi.verifier.v2",
+        "backend": "fzkml_groth16",
+        "status": "passed",
+        "verified": true,
+        "verificationScope": "numeric_statement_only",
+        "applicationBinding": "not_proven"
+      },
+      "not_established": [
+        "That the statement belongs to the named round, tenant or roster",
+        "Privacy: every number in the statement is public",
+        "A trusted setup: the key is made fresh by one operator",
+        "Differential privacy"
+      ],
+      "cites": [
+        "verifier-v2-scope",
+        "verifier-v2-context",
+        "verifier-v2-readme",
+        "verifier-v2-schema"
+      ]
+    }
+  },
+  "observations": [
+    {
+      "id": "round-identifier-grammar",
+      "detail": "Secure aggregation and the prover accept a dot or colon in a round identifier. Both verifier contracts refuse it. A round named round.1 can be aggregated but not verified.",
+      "cites": [
+        "secagg-round",
+        "prover-round",
+        "verifier-v1-schema"
+      ]
+    },
+    {
+      "id": "stub-hides-in-valid-schema",
+      "detail": "A version 1 VerifyResult may say verified true with the prover deterministic_stub. The schema does not refuse it. The service never sends it.",
+      "cites": [
+        "verifier-v1-schema",
+        "verifier-v1"
+      ]
+    },
+    {
+      "id": "unversioned-aggregation",
+      "detail": "The secure aggregation body has no version field, so a mismatched client is found only by its field names.",
+      "cites": [
+        "secagg-aggregate"
+      ]
+    },
+    {
+      "id": "cohort-not-compared",
+      "detail": "The version 1 aggregation request may state a cohort below its own minimum. Only the missing backend refuses it.",
+      "cites": [
+        "verifier-v1-schema",
+        "verifier-v1"
+      ]
+    }
+  ],
+  "sources": {
+    "fl-client-mode": {
+      "path": "platform/services/fl-client/client.py",
+      "blob": "b3492389e879a05f459111664f32383e05413cef",
+      "line": 33,
+      "quote": "participant-local protected adapter unavailable; use --simulation for public fixtures"
+    },
+    "fl-client-input": {
+      "path": "platform/services/fl-client/client.py",
+      "blob": "b3492389e879a05f459111664f32383e05413cef",
+      "line": 36,
+      "quote": "parser.error(\"invalid_participant_id\")"
+    },
+    "fl-client-label": {
+      "path": "platform/services/fl-client/client.py",
+      "blob": "b3492389e879a05f459111664f32383e05413cef",
+      "line": 67,
+      "quote": "\"differential_privacy\": \"unavailable\","
+    },
+    "fl-round-mode": {
+      "path": "platform/services/fl-coordinator/coordinator.py",
+      "blob": "b52a5093007bc73345b411f9fb0c96e65ade2762",
+      "line": 153,
+      "quote": "participant_local_federation_unavailable; explicit public simulation required"
+    },
+    "fl-round-bounds": {
+      "path": "platform/services/fl-coordinator/coordinator.py",
+      "blob": "b52a5093007bc73345b411f9fb0c96e65ade2762",
+      "line": 154,
+      "quote": "not 1 <= min_cohort <= num_clients <= 64"
+    },
+    "fl-round-isolation": {
+      "path": "platform/services/fl-coordinator/coordinator.py",
+      "blob": "b52a5093007bc73345b411f9fb0c96e65ade2762",
+      "line": 224,
+      "quote": "All clients, raw synthetic updates and seeds share one process"
+    },
+    "fl-round-label": {
+      "path": "platform/services/fl-coordinator/coordinator.py",
+      "blob": "b52a5093007bc73345b411f9fb0c96e65ade2762",
+      "line": 222,
+      "quote": "\"private_aggregation\": False,"
+    },
+    "fl-round-test": {
+      "path": "platform/services/fl-coordinator/test_simulation_boundary.py",
+      "blob": "476f9dbd91e7484a15b8c9263f4248bfb58750bd",
+      "line": 28,
+      "quote": "def test_explicit_public_fixture_has_no_privacy_or_proof_success"
+    },
+    "accountant-scope": {
+      "path": "platform/services/privacy-accountant/gefi_privacy_accountant/__init__.py",
+      "blob": "a76b8585727c8f4af3f64ca2e43ea2d111911a1e",
+      "line": 122,
+      "quote": "assurance: str = \"conditional_accounting_only\""
+    },
+    "accountant-profile": {
+      "path": "platform/services/privacy-accountant/gefi_privacy_accountant/__init__.py",
+      "blob": "a76b8585727c8f4af3f64ca2e43ea2d111911a1e",
+      "line": 12,
+      "quote": "PROFILE = \"gefi.central-gaussian.zero-out.v1\""
+    },
+    "accountant-scopes": {
+      "path": "platform/services/privacy-accountant/gefi_privacy_accountant/__init__.py",
+      "blob": "a76b8585727c8f4af3f64ca2e43ea2d111911a1e",
+      "line": 153,
+      "quote": "unvalidated exposure or mixed protected scopes"
+    },
+    "accountant-release": {
+      "path": "platform/services/privacy-accountant/gefi_privacy_accountant/__init__.py",
+      "blob": "a76b8585727c8f4af3f64ca2e43ea2d111911a1e",
+      "line": 172,
+      "quote": "conditional accounting cannot authorize release"
+    },
+    "secagg-mask": {
+      "path": "platform/services/secure-aggregation/src/main.rs",
+      "blob": "77b0c844018098acab6c99d2d3ebc03ca452d07e",
+      "line": 94,
+      "quote": "failure(StatusCode::GONE, \"participant_local_masking_required\")"
+    },
+    "secagg-aggregate": {
+      "path": "platform/services/secure-aggregation/src/main.rs",
+      "blob": "77b0c844018098acab6c99d2d3ebc03ca452d07e",
+      "line": 108,
+      "quote": "\"authorized_numerical_aggregation_unavailable\","
+    },
+    "secagg-round": {
+      "path": "platform/services/secure-aggregation/src/main.rs",
+      "blob": "77b0c844018098acab6c99d2d3ebc03ca452d07e",
+      "line": 53,
+      "quote": "b\"-_.:\".contains(&b)"
+    },
+    "secagg-cohort": {
+      "path": "platform/services/secure-aggregation/src/main.rs",
+      "blob": "77b0c844018098acab6c99d2d3ebc03ca452d07e",
+      "line": 12,
+      "quote": "const MAX_COHORT: usize = 64;"
+    },
+    "secagg-readme": {
+      "path": "platform/services/secure-aggregation/README.md",
+      "blob": "ef413969b9b3315b7283e5e18ddf74149400cbc4",
+      "line": 40,
+      "quote": "credential checking, verified numerical aggregation or atomic acceptance"
+    },
+    "prover-mode": {
+      "path": "platform/services/zk-prover/prove.py",
+      "blob": "4c420b731906f9eafae9d2dab1fee2c99c26aef3",
+      "line": 161,
+      "quote": "genuine_client_or_aggregation_proof_unavailable"
+    },
+    "prover-stub": {
+      "path": "platform/services/zk-prover/prove.py",
+      "blob": "4c420b731906f9eafae9d2dab1fee2c99c26aef3",
+      "line": 63,
+      "quote": "\"prover\": \"deterministic_stub\","
+    },
+    "prover-round": {
+      "path": "platform/services/zk-prover/prove.py",
+      "blob": "4c420b731906f9eafae9d2dab1fee2c99c26aef3",
+      "line": 89,
+      "quote": "[A-Za-z0-9_.:-]{1,128}"
+    },
+    "prover-fixture": {
+      "path": "platform/services/zk-prover/fzkml/adapter.py",
+      "blob": "7e46bc781f2f631e675f0fd7b71246dc1a39d900",
+      "line": 31,
+      "quote": "unsupported relation, shape, encoding or optimizer"
+    },
+    "verifier-v1": {
+      "path": "platform/services/zk-verifier/src/main.rs",
+      "blob": "31c43dae74f78fb4195efca4f16f167d535f8b49",
+      "line": 40,
+      "quote": "genuine verifier backend and trusted expected context are unavailable"
+    },
+    "verifier-v1-version": {
+      "path": "platform/services/zk-verifier/src/main.rs",
+      "blob": "31c43dae74f78fb4195efca4f16f167d535f8b49",
+      "line": 29,
+      "quote": "return Err((\"unsupported_version\", \"unsupported schemaVersion\"));"
+    },
+    "verifier-v1-schema": {
+      "path": "platform/contracts/v1/service.schema.json",
+      "blob": "e36ae00659b110a1f1d4001df596e8187074f5d8",
+      "line": 44,
+      "quote": "\"AggregationVerifyRequest\""
+    },
+    "verifier-v2-scope": {
+      "path": "platform/services/zk-verifier/src/genuine.rs",
+      "blob": "93a36b263119cfc5d8d7ce643fe69508fb9034d9",
+      "line": 584,
+      "quote": "\"verificationScope\":\"numeric_statement_only\",\"applicationBinding\":\"not_proven\""
+    },
+    "verifier-v2-context": {
+      "path": "platform/services/zk-verifier/src/genuine.rs",
+      "blob": "93a36b263119cfc5d8d7ce643fe69508fb9034d9",
+      "line": 507,
+      "quote": "return Err(Fault::Context);"
+    },
+    "verifier-v2-readme": {
+      "path": "platform/contracts/v2/README.md",
+      "blob": "0c4bdd7db54da47ef3f019f1482d8c2bab3837b3",
+      "line": 31,
+      "quote": "**Body metadata is never authority.**"
+    },
+    "verifier-v2-schema": {
+      "path": "platform/contracts/v2/verifier.schema.json",
+      "blob": "c36f9137802f3884ad972af1baeefdd22f592e41",
+      "line": 309,
+      "quote": "\"numeric_statement_only\""
+    }
+  }
+}

@@ -1,0 +1,2 @@
+{"id": "commission-split", "defect_class": "binary_float_money", "layer": "calculation", "path": "calc.ts",
+ "anchor": "Number(priceMinor) / 100", "summary": "Money passes through binary floating point, so the parts can miss the total"}

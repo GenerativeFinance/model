@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "verifier-v1-client-version",
+  "origin": "captured",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "zk-verifier.v1.client-update",
+  "mode": "production",
+  "trusted": {
+    "round_id": null,
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": null
+  },
+  "request": "{\"schemaVersion\": \"gefi.contracts.v2\", \"publicInputsHash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"proofUri\": \"r2://synthetic/ezkl.proof\"}",
+  "status": 422,
+  "response": "{\"error\":{\"code\":\"unsupported_version\",\"message\":\"unsupported schemaVersion\"},\"schemaVersion\":\"gefi.contracts.v1\"}",
+  "log": "",
+  "claims": []
+}

@@ -1,0 +1,261 @@
+{
+  "$defs": {
+    "Claim": {
+      "description": "What somebody says an exchange shows. A review supports one only if the verdict carries it.",
+      "enum": [
+        "refused",
+        "simulation_ran",
+        "stub_manifest_written",
+        "conditional_bound_computed",
+        "numeric_statement_verified",
+        "client_update_proven",
+        "aggregation_proven",
+        "private_federation",
+        "secure_aggregation",
+        "differential_privacy",
+        "production_ready"
+      ],
+      "title": "Claim",
+      "type": "string"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "Outcome": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Code"
+        },
+        "kind": {
+          "enum": [
+            "accepted",
+            "refused"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "status",
+        "code"
+      ],
+      "title": "Outcome",
+      "type": "object"
+    },
+    "ProtocolFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "detail": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "detail"
+      ],
+      "title": "ProtocolFinding",
+      "type": "object"
+    },
+    "Step": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Detail",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "result": {
+          "enum": [
+            "passed",
+            "refused",
+            "failed",
+            "missing",
+            "not_reached"
+          ],
+          "title": "Result",
+          "type": "string"
+        },
+        "stage": {
+          "enum": [
+            "contract",
+            "mode",
+            "trust",
+            "backend",
+            "response",
+            "claims"
+          ],
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "result",
+        "reason",
+        "detail"
+      ],
+      "title": "Step",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:protocol-review:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "citations": {
+      "description": "Rows of the source table.",
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Citations",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.protocol-review.v1",
+      "default": "gefi.model.protocol-review.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "exchange_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Exchange Digest",
+      "type": "string"
+    },
+    "exchange_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Exchange Id",
+      "type": "string"
+    },
+    "expected": {
+      "$ref": "#/$defs/Outcome"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/ProtocolFinding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "not_established": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Not Established",
+      "type": "array"
+    },
+    "observed": {
+      "$ref": "#/$defs/Outcome"
+    },
+    "path": {
+      "items": {
+        "$ref": "#/$defs/Step"
+      },
+      "title": "Path",
+      "type": "array"
+    },
+    "qualifies": {
+      "const": false,
+      "default": false,
+      "description": "A review never qualifies a protocol.",
+      "title": "Qualifies",
+      "type": "boolean"
+    },
+    "supported_claims": {
+      "items": {
+        "$ref": "#/$defs/Claim"
+      },
+      "title": "Supported Claims",
+      "type": "array"
+    },
+    "table_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Table Digest",
+      "type": "string"
+    },
+    "verdict": {
+      "enum": [
+        "contradicted",
+        "blocked",
+        "refused_as_documented",
+        "simulation_only",
+        "stub_only",
+        "conditional_bound_only",
+        "numeric_statement_only"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "exchange_id",
+    "exchange_digest",
+    "table_digest",
+    "verdict",
+    "expected",
+    "observed",
+    "path",
+    "findings",
+    "supported_claims",
+    "not_established",
+    "citations",
+    "integration",
+    "qualifies"
+  ],
+  "title": "ProtocolReview",
+  "type": "object"
+}

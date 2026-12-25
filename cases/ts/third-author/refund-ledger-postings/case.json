@@ -1,0 +1,7 @@
+{
+  "id": "refund-ledger-postings",
+  "defect_class": "none",
+  "layer": "persistence",
+  "path": "refund-ledger.ts",
+  "summary": "Refund events are inserted once by event id and totals are commutative, so redelivery and arrival order do not matter."
+}

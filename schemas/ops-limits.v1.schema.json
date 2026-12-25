@@ -1,0 +1,93 @@
+{
+  "$id": "urn:gefi:model:ops-limits:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What may run without asking again. It counts only inside an operator's signature. There are no defaults.",
+  "properties": {
+    "contract": {
+      "const": "gefi.model.ops-limits.v1",
+      "default": "gefi.model.ops-limits.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "hosted_approval": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null forbids hosted use, whatever the amount.",
+      "title": "Hosted Approval"
+    },
+    "hosted_microusd_per_day": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Hosted Microusd Per Day",
+      "type": "integer"
+    },
+    "issued_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Issued At",
+      "type": "string"
+    },
+    "limits_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Limits Id",
+      "type": "string"
+    },
+    "machine_ms_per_day": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Machine Ms Per Day",
+      "type": "integer"
+    },
+    "max_attempts": {
+      "maximum": 3,
+      "minimum": 1,
+      "title": "Max Attempts",
+      "type": "integer"
+    },
+    "max_state_bytes": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Max State Bytes",
+      "type": "integer"
+    },
+    "retention_days": {
+      "maximum": 3650,
+      "minimum": 1,
+      "title": "Retention Days",
+      "type": "integer"
+    },
+    "stale_after_seconds": {
+      "maximum": 86400,
+      "minimum": 1,
+      "title": "Stale After Seconds",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "contract",
+    "limits_id",
+    "max_attempts",
+    "machine_ms_per_day",
+    "hosted_microusd_per_day",
+    "hosted_approval",
+    "stale_after_seconds",
+    "retention_days",
+    "max_state_bytes",
+    "issued_at",
+    "expires_at"
+  ],
+  "title": "OpsLimits",
+  "type": "object"
+}

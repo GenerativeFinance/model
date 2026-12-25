@@ -1,0 +1,2 @@
+{"id": "settlement-webhook", "defect_class": "duplicate_settlement", "layer": "persistence", "path": "api.ts",
+ "anchor": "store.ledger.push(", "summary": "A redelivered provider event is settled again"}

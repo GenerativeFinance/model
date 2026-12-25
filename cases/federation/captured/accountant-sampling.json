@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "accountant-sampling",
+  "origin": "captured",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "privacy-accountant.account",
+  "mode": "unstated",
+  "trusted": {
+    "round_id": null,
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": null
+  },
+  "request": "{\"protected_scope_id\": \"scope-a\", \"exposures\": [{\"exposure_id\": \"release-1\", \"protected_scope_id\": \"scope-a\", \"model_id\": \"model-a\", \"artifact_digest\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"policy\": {\"clip_norm\": 1.0, \"noise_multiplier\": 2.0, \"dimensions\": 2, \"roster_size\": 3, \"sampling_rate\": 0.1}}], \"delta\": 1e-05}",
+  "status": 1,
+  "response": "",
+  "log": "gefi_privacy_accountant.AccountingError: sampling_rate: outside supported range [1.0, 1.0]",
+  "claims": []
+}

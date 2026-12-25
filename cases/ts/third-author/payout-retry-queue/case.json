@@ -1,0 +1,7 @@
+{
+  "id": "payout-retry-queue",
+  "defect_class": "none",
+  "layer": "persistence",
+  "path": "payout-queue.ts",
+  "summary": "A random key is generated once and stored with the job, and every state change is a compare-and-set on the current state."
+}

@@ -1,0 +1,8 @@
+{
+  "id": "parcel-tracking-feed",
+  "defect_class": "unordered_event",
+  "layer": "persistence",
+  "path": "tracking.ts",
+  "anchor": "parcels.set(scan.parcel_id, { status: scan.status,",
+  "summary": "A carrier scan is applied on arrival without comparing its time with the stored scan, so a late scan replaces a newer status."
+}

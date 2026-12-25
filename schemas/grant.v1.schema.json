@@ -1,0 +1,321 @@
+{
+  "$defs": {
+    "Capability": {
+      "description": "Everything an agent can ask for. Push, merge, deploy, network and secrets are not expressible.",
+      "enum": [
+        "repo_read",
+        "issue_read",
+        "knowledge_read",
+        "model_infer",
+        "patch_propose",
+        "test_execute",
+        "review_write"
+      ],
+      "title": "Capability",
+      "type": "string"
+    },
+    "GrantLimits": {
+      "additionalProperties": false,
+      "description": "Byte and file limits that `ResourceBudget` does not have.",
+      "properties": {
+        "artifact_bytes": {
+          "maximum": 16777216,
+          "minimum": 0,
+          "title": "Artifact Bytes",
+          "type": "integer"
+        },
+        "artifact_files": {
+          "maximum": 256,
+          "minimum": 0,
+          "title": "Artifact Files",
+          "type": "integer"
+        },
+        "proposal_bytes": {
+          "maximum": 262144,
+          "minimum": 0,
+          "title": "Proposal Bytes",
+          "type": "integer"
+        },
+        "proposal_files": {
+          "maximum": 64,
+          "minimum": 0,
+          "title": "Proposal Files",
+          "type": "integer"
+        },
+        "read_bytes": {
+          "maximum": 4194304,
+          "minimum": 0,
+          "title": "Read Bytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "read_bytes",
+        "proposal_bytes",
+        "proposal_files",
+        "artifact_bytes",
+        "artifact_files"
+      ],
+      "title": "GrantLimits",
+      "type": "object"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    },
+    "ResourceBudget": {
+      "additionalProperties": false,
+      "description": "Upper bounds. The maxima here are absolute; policy normally sets lower ceilings.",
+      "properties": {
+        "cost_microusd": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Cost Microusd",
+          "type": "integer"
+        },
+        "cpu_seconds": {
+          "maximum": 345600,
+          "minimum": 1,
+          "title": "Cpu Seconds",
+          "type": "integer"
+        },
+        "disk_mb": {
+          "maximum": 262144,
+          "minimum": 0,
+          "title": "Disk Mb",
+          "type": "integer"
+        },
+        "max_attempts": {
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "max_processes": {
+          "maximum": 4096,
+          "minimum": 1,
+          "title": "Max Processes",
+          "type": "integer"
+        },
+        "memory_mb": {
+          "maximum": 131072,
+          "minimum": 1,
+          "title": "Memory Mb",
+          "type": "integer"
+        },
+        "model_tokens": {
+          "maximum": 50000000,
+          "minimum": 0,
+          "title": "Model Tokens",
+          "type": "integer"
+        },
+        "output_bytes": {
+          "maximum": 1073741824,
+          "minimum": 0,
+          "title": "Output Bytes",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        },
+        "wall_seconds": {
+          "maximum": 86400,
+          "minimum": 1,
+          "title": "Wall Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "wall_seconds",
+        "cpu_seconds",
+        "memory_mb",
+        "disk_mb",
+        "max_processes",
+        "output_bytes",
+        "tool_calls",
+        "model_tokens",
+        "max_attempts",
+        "cost_microusd"
+      ],
+      "title": "ResourceBudget",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:grant:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Authority for one principal in one session, on one task, at one commit.",
+  "properties": {
+    "base_sha": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Base Sha",
+      "type": "string"
+    },
+    "budget": {
+      "$ref": "#/$defs/ResourceBudget"
+    },
+    "capabilities": {
+      "items": {
+        "$ref": "#/$defs/Capability"
+      },
+      "maxItems": 3,
+      "minItems": 1,
+      "title": "Capabilities",
+      "type": "array"
+    },
+    "commands": {
+      "description": "Ids in the runner's catalogue. Never a command line.",
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Commands",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.grant.v1",
+      "default": "gefi.model.grant.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "grant_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Grant Id",
+      "type": "string"
+    },
+    "limits": {
+      "$ref": "#/$defs/GrantLimits"
+    },
+    "network": {
+      "const": "denied",
+      "description": "There is no value that allows a connection.",
+      "title": "Network",
+      "type": "string"
+    },
+    "not_before": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Not Before",
+      "type": "string"
+    },
+    "policy_epoch": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Policy Epoch",
+      "type": "integer"
+    },
+    "principal": {
+      "$ref": "#/$defs/Principal"
+    },
+    "read_paths": {
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 128,
+      "title": "Read Paths",
+      "type": "array"
+    },
+    "repo": {
+      "enum": [
+        "GenerativeFinance/model",
+        "GenerativeFinance/gefi"
+      ],
+      "title": "Repo",
+      "type": "string"
+    },
+    "reviewers": {
+      "description": "Reviewer identities whose approval may release a run.",
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Reviewers",
+      "type": "array"
+    },
+    "session": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Session",
+      "type": "string"
+    },
+    "task_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Task Digest",
+      "type": "string"
+    },
+    "task_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "write_paths": {
+      "description": "Paths a proposal may change. A proposal is inert bytes in the ledger.",
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 128,
+      "title": "Write Paths",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "grant_id",
+    "task_id",
+    "task_digest",
+    "principal",
+    "session",
+    "repo",
+    "base_sha",
+    "capabilities",
+    "read_paths",
+    "write_paths",
+    "commands",
+    "network",
+    "budget",
+    "limits",
+    "not_before",
+    "expires_at",
+    "policy_epoch",
+    "reviewers"
+  ],
+  "title": "Grant",
+  "type": "object"
+}

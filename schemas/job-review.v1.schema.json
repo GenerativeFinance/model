@@ -1,0 +1,431 @@
+{
+  "$defs": {
+    "Action": {
+      "enum": [
+        "approve_cap",
+        "admit",
+        "claim",
+        "redrive",
+        "heartbeat",
+        "advance",
+        "measure",
+        "cancel",
+        "acknowledge_cancel",
+        "recover",
+        "publish",
+        "record_cost",
+        "settle",
+        "download",
+        "message_sent",
+        "worker_stopped",
+        "object_created",
+        "object_read",
+        "object_removed",
+        "cost_invoiced",
+        "region_approved",
+        "result_reported"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "AttemptView": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Attempt",
+          "type": "string"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whole minor units. Null if no cost is recorded, which is not zero.",
+          "title": "Cost"
+        },
+        "fence": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Fence",
+          "type": "integer"
+        },
+        "receipt": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Receipt"
+        },
+        "worker": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Worker",
+          "type": "string"
+        }
+      },
+      "required": [
+        "attempt",
+        "fence",
+        "worker",
+        "receipt",
+        "cost"
+      ],
+      "title": "AttemptView",
+      "type": "object"
+    },
+    "Authority": {
+      "description": "Who may decide a fact. Every action has exactly one.",
+      "enum": [
+        "job_database",
+        "queue",
+        "supervisor",
+        "object_store",
+        "provider",
+        "placement_owner",
+        "worker"
+      ],
+      "title": "Authority",
+      "type": "string"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "JobFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "detail": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Detail",
+          "type": "string"
+        },
+        "event_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Id"
+        },
+        "rule": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The refusal that the documented rules require.",
+          "title": "Rule"
+        }
+      },
+      "required": [
+        "code",
+        "event_id",
+        "rule",
+        "detail"
+      ],
+      "title": "JobFinding",
+      "type": "object"
+    },
+    "Proposal": {
+      "additionalProperties": false,
+      "description": "Something a person could do. Nothing here is ever carried out.",
+      "properties": {
+        "action": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Action",
+          "type": "string"
+        },
+        "because": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Because",
+          "type": "string"
+        },
+        "detail": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Detail",
+          "type": "string"
+        },
+        "executed": {
+          "const": false,
+          "default": false,
+          "title": "Executed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action",
+        "because",
+        "detail",
+        "executed"
+      ],
+      "title": "Proposal",
+      "type": "object"
+    },
+    "Stage": {
+      "enum": [
+        "queued",
+        "preparing",
+        "training",
+        "proving",
+        "verifying",
+        "evaluating",
+        "publishing",
+        "completed",
+        "failed",
+        "cancel_requested",
+        "canceled"
+      ],
+      "title": "Stage",
+      "type": "string"
+    },
+    "Step": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "authority": {
+          "$ref": "#/$defs/Authority"
+        },
+        "event_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "state_decision",
+            "object_availability",
+            "outside_fact",
+            "claim"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "outcome": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Outcome",
+          "type": "string"
+        },
+        "stage_after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "event_id",
+        "authority",
+        "kind",
+        "action",
+        "outcome",
+        "stage_after"
+      ],
+      "title": "Step",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:job-review:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "accepted_receipt": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Accepted Receipt"
+    },
+    "adjustments": {
+      "title": "Adjustments",
+      "type": "integer"
+    },
+    "attempts": {
+      "items": {
+        "$ref": "#/$defs/AttemptView"
+      },
+      "title": "Attempts",
+      "type": "array"
+    },
+    "cap": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cap"
+    },
+    "contract": {
+      "const": "gefi.model.job-review.v1",
+      "default": "gefi.model.job-review.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "currency": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Z]{3}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Currency"
+    },
+    "deliveries": {
+      "description": "Results that a reader can get.",
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Deliveries",
+      "type": "integer"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/JobFinding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "proposals": {
+      "items": {
+        "$ref": "#/$defs/Proposal"
+      },
+      "title": "Proposals",
+      "type": "array"
+    },
+    "qualifies": {
+      "const": false,
+      "default": false,
+      "description": "A trace review never qualifies a platform.",
+      "title": "Qualifies",
+      "type": "boolean"
+    },
+    "recorded_cost": {
+      "title": "Recorded Cost",
+      "type": "integer"
+    },
+    "settlements": {
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Settlements",
+      "type": "integer"
+    },
+    "stage": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Stage"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "timeline": {
+      "items": {
+        "$ref": "#/$defs/Step"
+      },
+      "title": "Timeline",
+      "type": "array"
+    },
+    "trace_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Trace Digest",
+      "type": "string"
+    },
+    "trace_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Trace Id",
+      "type": "string"
+    },
+    "uncertainties": {
+      "items": {
+        "$ref": "#/$defs/JobFinding"
+      },
+      "title": "Uncertainties",
+      "type": "array"
+    },
+    "verdict": {
+      "enum": [
+        "consistent",
+        "incomplete",
+        "contradicted"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "trace_id",
+    "trace_digest",
+    "verdict",
+    "stage",
+    "accepted_receipt",
+    "deliveries",
+    "settlements",
+    "attempts",
+    "currency",
+    "cap",
+    "recorded_cost",
+    "adjustments",
+    "timeline",
+    "findings",
+    "uncertainties",
+    "proposals",
+    "integration",
+    "qualifies"
+  ],
+  "title": "JobReview",
+  "type": "object"
+}

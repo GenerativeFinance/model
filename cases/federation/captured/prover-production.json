@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "prover-production",
+  "origin": "captured",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "zk-prover.manifest",
+  "mode": "production",
+  "trusted": {
+    "round_id": null,
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": null
+  },
+  "request": "{\"model_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"round_id\": \"round-1\", \"aggregate_commitment\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"cohort_size\": 3, \"simulation\": false}",
+  "status": 2,
+  "response": "",
+  "log": "prove.py: error: genuine_client_or_aggregation_proof_unavailable; use fzknum-fixture for the supported research relation, or --simulation for public fixture metadata",
+  "claims": []
+}

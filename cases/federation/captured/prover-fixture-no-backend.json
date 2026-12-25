@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "prover-fixture-no-backend",
+  "origin": "captured",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "zk-prover.fzknum-fixture",
+  "mode": "unstated",
+  "trusted": {
+    "round_id": null,
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": null
+  },
+  "request": "{}",
+  "status": 2,
+  "response": "",
+  "log": "prove.py: error: genuine_research_fixture_unavailable: Command failed",
+  "claims": []
+}

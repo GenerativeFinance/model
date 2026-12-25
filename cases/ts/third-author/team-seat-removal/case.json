@@ -1,0 +1,8 @@
+{
+  "id": "team-seat-removal",
+  "defect_class": "ui_only_authorization",
+  "layer": "server_authorization",
+  "path": "seats-api.ts",
+  "anchor": "app.delete(\"/seats/:seatId\", (c) => {",
+  "summary": "The page hides the remove button from non-admins, but the API deletes a seat for any member of the organization."
+}

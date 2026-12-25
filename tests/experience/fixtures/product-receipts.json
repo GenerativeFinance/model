@@ -1,0 +1,347 @@
+{
+ "incomplete": {
+  "after": {
+   "counts": {
+    "collected": 5,
+    "failed": 0,
+    "passed": 4,
+    "skipped": 1
+   },
+   "environment_sha256": "ec24f622f564d7b0f6c56d58fe763ae29dac548be02d254bc57d4b4b6bba2adb",
+   "evidence_sha256": "7af8f460fc9fd92c2eabf9e3c73e81045194d6e19b07282454bb246ac4d0cc70",
+   "executor": "runner-1",
+   "fixture_sha256": "0a6b9d357aa3a7e3b368ec1920d6f2a42296133278e14b62022aa0f5421940fd",
+   "receipt_sha256": "e565d951c0cdae647f97a3075687e475653fbd2afd938b8adc6a872ab65e4a1a",
+   "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "schema": "gefi.ci-intel.regression-replay.v1",
+   "state": "incomplete",
+   "target": {
+    "assertion": "synthetic-assertion",
+    "check": "python-ci-tests",
+    "lane": "python",
+    "path": "platform/ci/tests/test_synthetic.py",
+    "symbol": "Queue.test_bounds"
+   }
+  },
+  "author": "fixer",
+  "before": {
+   "counts": {
+    "collected": 4,
+    "failed": 3,
+    "passed": 1,
+    "skipped": 0
+   },
+   "environment_sha256": "ec24f622f564d7b0f6c56d58fe763ae29dac548be02d254bc57d4b4b6bba2adb",
+   "evidence_sha256": "cdffb6b62efed7e0740443b21577fdebd808513deb9b750218ab55ccb2774744",
+   "executor": "runner-1",
+   "fixture_sha256": "0a6b9d357aa3a7e3b368ec1920d6f2a42296133278e14b62022aa0f5421940fd",
+   "receipt_sha256": "a1eb1950df74bf9d848c45c820aaeb959f7e5eefac9e03caee21e3a454e889ff",
+   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "schema": "gefi.ci-intel.regression-replay.v1",
+   "state": "failed",
+   "target": {
+    "assertion": "synthetic-assertion",
+    "check": "python-ci-tests",
+    "lane": "python",
+    "path": "platform/ci/tests/test_synthetic.py",
+    "symbol": "Queue.test_bounds"
+   }
+  },
+  "candidate_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "cause": null,
+  "merge": null,
+  "receipt_sha256": "98d7d7fa15f6f012e74998a8e41b95ff5ba6269b783b5c31bbde108e2b140416",
+  "reviewer": "lead",
+  "schema": "gefi.ci-intel.repair-receipt.v1",
+  "state": "proposed_fix",
+  "target": {
+   "assertion": "synthetic-assertion",
+   "check": "python-ci-tests",
+   "lane": "python",
+   "path": "platform/ci/tests/test_synthetic.py",
+   "symbol": "Queue.test_bounds"
+  }
+ },
+ "merged_only": {
+  "after": null,
+  "author": "fixer",
+  "before": {
+   "counts": {
+    "collected": 4,
+    "failed": 3,
+    "passed": 1,
+    "skipped": 0
+   },
+   "environment_sha256": "ec24f622f564d7b0f6c56d58fe763ae29dac548be02d254bc57d4b4b6bba2adb",
+   "evidence_sha256": "cdffb6b62efed7e0740443b21577fdebd808513deb9b750218ab55ccb2774744",
+   "executor": "runner-1",
+   "fixture_sha256": "0a6b9d357aa3a7e3b368ec1920d6f2a42296133278e14b62022aa0f5421940fd",
+   "receipt_sha256": "a1eb1950df74bf9d848c45c820aaeb959f7e5eefac9e03caee21e3a454e889ff",
+   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "schema": "gefi.ci-intel.regression-replay.v1",
+   "state": "failed",
+   "target": {
+    "assertion": "synthetic-assertion",
+    "check": "python-ci-tests",
+    "lane": "python",
+    "path": "platform/ci/tests/test_synthetic.py",
+    "symbol": "Queue.test_bounds"
+   }
+  },
+  "candidate_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "cause": null,
+  "merge": {
+   "pull_request": 7,
+   "record_sha256": "ed49b672fd27199b43fbae9ba53be93c8aa10ff56762cd1c3422e55f1f735456",
+   "revision": "cccccccccccccccccccccccccccccccccccccccc"
+  },
+  "receipt_sha256": "759833358edbafc7181c94b3a518eefe0072bcd6bc12b151a7e4b31caf3ccff2",
+  "reviewer": null,
+  "schema": "gefi.ci-intel.repair-receipt.v1",
+  "state": "merged_fix",
+  "target": {
+   "assertion": "synthetic-assertion",
+   "check": "python-ci-tests",
+   "lane": "python",
+   "path": "platform/ci/tests/test_synthetic.py",
+   "symbol": "Queue.test_bounds"
+  }
+ },
+ "proposed_only": {
+  "after": null,
+  "author": "fixer",
+  "before": {
+   "counts": {
+    "collected": 4,
+    "failed": 3,
+    "passed": 1,
+    "skipped": 0
+   },
+   "environment_sha256": "ec24f622f564d7b0f6c56d58fe763ae29dac548be02d254bc57d4b4b6bba2adb",
+   "evidence_sha256": "cdffb6b62efed7e0740443b21577fdebd808513deb9b750218ab55ccb2774744",
+   "executor": "runner-1",
+   "fixture_sha256": "0a6b9d357aa3a7e3b368ec1920d6f2a42296133278e14b62022aa0f5421940fd",
+   "receipt_sha256": "a1eb1950df74bf9d848c45c820aaeb959f7e5eefac9e03caee21e3a454e889ff",
+   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "schema": "gefi.ci-intel.regression-replay.v1",
+   "state": "failed",
+   "target": {
+    "assertion": "synthetic-assertion",
+    "check": "python-ci-tests",
+    "lane": "python",
+    "path": "platform/ci/tests/test_synthetic.py",
+    "symbol": "Queue.test_bounds"
+   }
+  },
+  "candidate_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "cause": null,
+  "merge": null,
+  "receipt_sha256": "18d86e4867169d4aaebe6a05ec952d8b8cbb893cbe5da4f461571a562ba16fe0",
+  "reviewer": null,
+  "schema": "gefi.ci-intel.repair-receipt.v1",
+  "state": "proposed_fix",
+  "target": {
+   "assertion": "synthetic-assertion",
+   "check": "python-ci-tests",
+   "lane": "python",
+   "path": "platform/ci/tests/test_synthetic.py",
+   "symbol": "Queue.test_bounds"
+  }
+ },
+ "reproduced": {
+  "after": {
+   "counts": {
+    "collected": 4,
+    "failed": 0,
+    "passed": 4,
+    "skipped": 0
+   },
+   "environment_sha256": "ec24f622f564d7b0f6c56d58fe763ae29dac548be02d254bc57d4b4b6bba2adb",
+   "evidence_sha256": "435073137278450d3c4f83f009711c26c59d20e4b9bdc9fcfdb1d1311df3e895",
+   "executor": "runner-1",
+   "fixture_sha256": "0a6b9d357aa3a7e3b368ec1920d6f2a42296133278e14b62022aa0f5421940fd",
+   "receipt_sha256": "e71e1293c6e640319e8a762b49b0b2450211c58d19800d692a70ff7cba8c8b81",
+   "revision": "cccccccccccccccccccccccccccccccccccccccc",
+   "schema": "gefi.ci-intel.regression-replay.v1",
+   "state": "passed",
+   "target": {
+    "assertion": "synthetic-assertion",
+    "check": "python-ci-tests",
+    "lane": "python",
+    "path": "platform/ci/tests/test_synthetic.py",
+    "symbol": "Queue.test_bounds"
+   }
+  },
+  "author": "fixer",
+  "before": {
+   "counts": {
+    "collected": 4,
+    "failed": 3,
+    "passed": 1,
+    "skipped": 0
+   },
+   "environment_sha256": "ec24f622f564d7b0f6c56d58fe763ae29dac548be02d254bc57d4b4b6bba2adb",
+   "evidence_sha256": "cdffb6b62efed7e0740443b21577fdebd808513deb9b750218ab55ccb2774744",
+   "executor": "runner-1",
+   "fixture_sha256": "0a6b9d357aa3a7e3b368ec1920d6f2a42296133278e14b62022aa0f5421940fd",
+   "receipt_sha256": "a1eb1950df74bf9d848c45c820aaeb959f7e5eefac9e03caee21e3a454e889ff",
+   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "schema": "gefi.ci-intel.regression-replay.v1",
+   "state": "failed",
+   "target": {
+    "assertion": "synthetic-assertion",
+    "check": "python-ci-tests",
+    "lane": "python",
+    "path": "platform/ci/tests/test_synthetic.py",
+    "symbol": "Queue.test_bounds"
+   }
+  },
+  "candidate_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "cause": {
+   "category": "configuration",
+   "evidence_sha256": "d140b4524da04280eef5beb1cdbd8e6c5c5009454364ed980b94bdca3ef912e0"
+  },
+  "merge": {
+   "pull_request": 7,
+   "record_sha256": "ed49b672fd27199b43fbae9ba53be93c8aa10ff56762cd1c3422e55f1f735456",
+   "revision": "cccccccccccccccccccccccccccccccccccccccc"
+  },
+  "receipt_sha256": "f49cd217046b5e327dc425488fe9f04fd327ba8d297c0b5d839c2aa64bdec5c3",
+  "reviewer": "lead",
+  "schema": "gefi.ci-intel.repair-receipt.v1",
+  "state": "independently_reproduced_correction",
+  "target": {
+   "assertion": "synthetic-assertion",
+   "check": "python-ci-tests",
+   "lane": "python",
+   "path": "platform/ci/tests/test_synthetic.py",
+   "symbol": "Queue.test_bounds"
+  }
+ },
+ "self_run": {
+  "after": {
+   "counts": {
+    "collected": 4,
+    "failed": 0,
+    "passed": 4,
+    "skipped": 0
+   },
+   "environment_sha256": "ec24f622f564d7b0f6c56d58fe763ae29dac548be02d254bc57d4b4b6bba2adb",
+   "evidence_sha256": "0108da44e5337b0f2ae2b162fe8666942d40f372f0a2d1fdbbc5e3f34e211d4e",
+   "executor": "fixer",
+   "fixture_sha256": "0a6b9d357aa3a7e3b368ec1920d6f2a42296133278e14b62022aa0f5421940fd",
+   "receipt_sha256": "3707b4dcc722fcff0537b59d78748b7bb2deeb77a22a3903724d30e092e5f324",
+   "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "schema": "gefi.ci-intel.regression-replay.v1",
+   "state": "passed",
+   "target": {
+    "assertion": "synthetic-assertion",
+    "check": "python-ci-tests",
+    "lane": "python",
+    "path": "platform/ci/tests/test_synthetic.py",
+    "symbol": "Queue.test_bounds"
+   }
+  },
+  "author": "fixer",
+  "before": {
+   "counts": {
+    "collected": 4,
+    "failed": 3,
+    "passed": 1,
+    "skipped": 0
+   },
+   "environment_sha256": "ec24f622f564d7b0f6c56d58fe763ae29dac548be02d254bc57d4b4b6bba2adb",
+   "evidence_sha256": "cdffb6b62efed7e0740443b21577fdebd808513deb9b750218ab55ccb2774744",
+   "executor": "runner-1",
+   "fixture_sha256": "0a6b9d357aa3a7e3b368ec1920d6f2a42296133278e14b62022aa0f5421940fd",
+   "receipt_sha256": "a1eb1950df74bf9d848c45c820aaeb959f7e5eefac9e03caee21e3a454e889ff",
+   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "schema": "gefi.ci-intel.regression-replay.v1",
+   "state": "failed",
+   "target": {
+    "assertion": "synthetic-assertion",
+    "check": "python-ci-tests",
+    "lane": "python",
+    "path": "platform/ci/tests/test_synthetic.py",
+    "symbol": "Queue.test_bounds"
+   }
+  },
+  "candidate_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "cause": null,
+  "merge": null,
+  "receipt_sha256": "f23cd565a1657965c435665446fc509fabdcf510fcb0ec02ee178a4693c2218f",
+  "reviewer": "lead",
+  "schema": "gefi.ci-intel.repair-receipt.v1",
+  "state": "proposed_fix",
+  "target": {
+   "assertion": "synthetic-assertion",
+   "check": "python-ci-tests",
+   "lane": "python",
+   "path": "platform/ci/tests/test_synthetic.py",
+   "symbol": "Queue.test_bounds"
+  }
+ },
+ "unsuccessful": {
+  "after": {
+   "counts": {
+    "collected": 4,
+    "failed": 3,
+    "passed": 1,
+    "skipped": 0
+   },
+   "environment_sha256": "ec24f622f564d7b0f6c56d58fe763ae29dac548be02d254bc57d4b4b6bba2adb",
+   "evidence_sha256": "3d98781502affe8498d143ac6bc16dd276d632876d58ce2398d3b7d1d7b3275e",
+   "executor": "runner-1",
+   "fixture_sha256": "0a6b9d357aa3a7e3b368ec1920d6f2a42296133278e14b62022aa0f5421940fd",
+   "receipt_sha256": "bae18b0cbd0331dcbf3fb3c403ce1291508b6302f70fda4c23c5242eb89b8d1f",
+   "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "schema": "gefi.ci-intel.regression-replay.v1",
+   "state": "failed",
+   "target": {
+    "assertion": "synthetic-assertion",
+    "check": "python-ci-tests",
+    "lane": "python",
+    "path": "platform/ci/tests/test_synthetic.py",
+    "symbol": "Queue.test_bounds"
+   }
+  },
+  "author": "fixer",
+  "before": {
+   "counts": {
+    "collected": 4,
+    "failed": 3,
+    "passed": 1,
+    "skipped": 0
+   },
+   "environment_sha256": "ec24f622f564d7b0f6c56d58fe763ae29dac548be02d254bc57d4b4b6bba2adb",
+   "evidence_sha256": "cdffb6b62efed7e0740443b21577fdebd808513deb9b750218ab55ccb2774744",
+   "executor": "runner-1",
+   "fixture_sha256": "0a6b9d357aa3a7e3b368ec1920d6f2a42296133278e14b62022aa0f5421940fd",
+   "receipt_sha256": "a1eb1950df74bf9d848c45c820aaeb959f7e5eefac9e03caee21e3a454e889ff",
+   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "schema": "gefi.ci-intel.regression-replay.v1",
+   "state": "failed",
+   "target": {
+    "assertion": "synthetic-assertion",
+    "check": "python-ci-tests",
+    "lane": "python",
+    "path": "platform/ci/tests/test_synthetic.py",
+    "symbol": "Queue.test_bounds"
+   }
+  },
+  "candidate_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "cause": null,
+  "merge": null,
+  "receipt_sha256": "cd1022fde7381acbad84777eafe961cb837d215a9496c85a7c5a796b87714f47",
+  "reviewer": null,
+  "schema": "gefi.ci-intel.repair-receipt.v1",
+  "state": "unsuccessful_repair",
+  "target": {
+   "assertion": "synthetic-assertion",
+   "check": "python-ci-tests",
+   "lane": "python",
+   "path": "platform/ci/tests/test_synthetic.py",
+   "symbol": "Queue.test_bounds"
+  }
+ }
+}

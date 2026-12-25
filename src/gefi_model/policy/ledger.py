@@ -1,0 +1,413 @@
+"""Authority-owned SQLite state: grants, budgets, approvals, tickets, halt, epoch and the audit chain.
+
+Budgets and single-use records live here rather than in memory, so neither a restart nor a second process resets them.
+Every decision and its audit row commit in one transaction: if the audit row cannot be written, nothing is allowed.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import secrets
+import sqlite3
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from gefi_model.canonical import canonical_bytes, digest
+from gefi_model.contracts import parse_timestamp
+from gefi_model.policy.common import SHA256, Denied, exact_keys, matching
+from gefi_model.policy.grants import Approval, Grant, parse_as, parse_grant
+from gefi_model.policy.signing import Keyring
+
+AUDIT = "gefi.model.audit-event.v1"
+HALT_RELEASE = "gefi.model.halt-release.v1"
+GRANT_REVOCATION = "gefi.model.grant-revocation.v1"
+MAX_UNBUDGETED_ROWS = 1024
+MAX_TICKET_SECONDS = 600
+CommandDigest = Callable[[str], str | None]
+_SCHEMA = """
+CREATE TABLE control (one INTEGER PRIMARY KEY CHECK (one = 1), epoch INTEGER NOT NULL, halted INTEGER NOT NULL,
+  halt_seq INTEGER NOT NULL, last_time INTEGER NOT NULL, unbudgeted INTEGER NOT NULL);
+INSERT INTO control VALUES (1, 1, 1, 1, 0, 0);
+CREATE TABLE grants (digest TEXT PRIMARY KEY, grant_id TEXT NOT NULL UNIQUE, issuer TEXT NOT NULL, body BLOB NOT NULL,
+  revoked INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0, read_bytes INTEGER NOT NULL DEFAULT 0,
+  proposal_bytes INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE proposals (grant_digest TEXT NOT NULL REFERENCES grants(digest), path TEXT NOT NULL,
+  content BLOB NOT NULL, before_sha256 TEXT, PRIMARY KEY (grant_digest, path));
+CREATE TABLE approvals (approval_id TEXT PRIMARY KEY, grant_digest TEXT NOT NULL REFERENCES grants(digest),
+  subject_digest TEXT NOT NULL, reviewer TEXT NOT NULL, body BLOB NOT NULL, expires_at INTEGER NOT NULL,
+  consumed INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE tickets (ticket_id TEXT PRIMARY KEY, grant_digest TEXT NOT NULL REFERENCES grants(digest),
+  body BLOB NOT NULL, expires_at INTEGER NOT NULL, redeemed INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE audit (seq INTEGER PRIMARY KEY, digest TEXT NOT NULL UNIQUE, body BLOB NOT NULL);
+CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'append only'); END;
+CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'append only'); END;
+CREATE TRIGGER approvals_single_use BEFORE UPDATE ON approvals WHEN OLD.consumed = 1
+  BEGIN SELECT RAISE(ABORT, 'single use'); END;
+CREATE TRIGGER tickets_single_use BEFORE UPDATE ON tickets WHEN OLD.redeemed = 1
+  BEGIN SELECT RAISE(ABORT, 'single use'); END;
+"""
+
+
+def seconds(timestamp: str) -> int:
+    return int(parse_timestamp(timestamp).timestamp())
+
+
+@dataclass(frozen=True)
+class RedeemedRun:
+    """Everything a supervisor needs for one run. `files` are the exact approved bytes."""
+
+    ticket: dict[str, Any]
+    grant: Grant
+    grant_digest: str
+    manifest: dict[str, Any]
+    files: dict[str, bytes]
+
+
+class Ledger:
+    def __init__(self, path: Path, keyring: Keyring, *, clock: Callable[[], int]) -> None:
+        """`clock` returns Unix seconds."""
+        self.path, self._keyring, self._clock = path, keyring, clock
+        if not path.exists():
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if not conn.execute("SELECT count(*) FROM sqlite_master").fetchone()[0]:
+                for statement in _statements(_SCHEMA):
+                    conn.execute(statement)
+            conn.execute("COMMIT")
+            if _objects(conn) != _expected_objects():  # A missing trigger or a half-made migration.
+                raise Denied("ledger_integrity_failed")
+        self.verify_audit()
+
+    @contextmanager
+    def connect(self) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(self.path, isolation_level=None, timeout=10)
+        try:
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.execute("PRAGMA synchronous=FULL")
+            yield conn
+        finally:
+            conn.close()
+
+    @contextmanager
+    def decision(
+        self, operation: str, *, actor: str | None = None, require_running: bool = True
+    ) -> Iterator[Transaction]:
+        """One audited decision. On Denied, state changes roll back and only the denial row (and charge) remain."""
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            tx = Transaction(conn, operation, actor)
+            try:
+                conn.execute("SAVEPOINT work")
+                try:
+                    tx.now = self._tick(conn)
+                    if require_running and conn.execute("SELECT halted FROM control").fetchone()[0]:
+                        raise Denied("emergency_halt")
+                    yield tx
+                except Denied as error:
+                    conn.execute("ROLLBACK TO work")
+                    tx.record_denial(error.code)
+                    conn.execute("COMMIT")
+                    raise
+                tx.append("allowed", None)
+                conn.execute("COMMIT")
+            except BaseException:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+
+    def _tick(self, conn: sqlite3.Connection) -> int:
+        now = int(self._clock())
+        if now < conn.execute("SELECT last_time FROM control").fetchone()[0]:
+            raise Denied("clock_moved_backwards")
+        conn.execute("UPDATE control SET last_time = ?", (now,))
+        return now
+
+    # Authority operations. Each takes a signed document.
+
+    def register_grant(self, envelope: object) -> str:
+        with self.decision("register_grant") as tx:
+            issuer, body = self._keyring.verify(envelope, "issuer")
+            tx.actor = issuer
+            grant = parse_grant(body, issuer)
+            identity = grant.digest()
+            tx.grant_digest, tx.task = identity, grant.task_id
+            if grant.policy_epoch != tx.epoch():
+                raise Denied("grant_stale_epoch")
+            if tx.now >= seconds(grant.expires_at):
+                raise Denied("grant_expired")
+            known = tx.conn.execute("SELECT digest FROM grants WHERE grant_id = ?", (grant.grant_id,)).fetchone()
+            if known and known[0] != identity:
+                raise Denied("grant_identity_conflict")
+            if not known:  # A repeated registration changes nothing: budgets and revocation are kept.
+                tx.conn.execute(
+                    "INSERT INTO grants (digest, grant_id, issuer, body) VALUES (?, ?, ?, ?)",
+                    (identity, grant.grant_id, issuer, grant.canonical()),
+                )
+        return identity
+
+    def record_approval(self, envelope: object) -> str:
+        with self.decision("record_approval") as tx:
+            reviewer, body = self._keyring.verify(envelope, "reviewer")
+            tx.actor = reviewer
+            approval = parse_as(Approval, body, "approval_malformed")
+            grant = tx.live_grant(approval.grant_digest)
+            if reviewer not in grant.reviewers:
+                raise Denied("reviewer_not_authorized")
+            if approval.policy_epoch != tx.epoch():
+                raise Denied("grant_stale_epoch")
+            if not seconds(approval.issued_at) <= tx.now < seconds(approval.expires_at):
+                raise Denied("approval_expired")
+            if tx.conn.execute("SELECT 1 FROM approvals WHERE approval_id = ?", (approval.approval_id,)).fetchone():
+                raise Denied("approval_identity_conflict")
+            tx.conn.execute(
+                "INSERT INTO approvals (approval_id, grant_digest, subject_digest, reviewer, body, expires_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    approval.approval_id,
+                    approval.grant_digest,
+                    approval.subject_digest,
+                    reviewer,
+                    approval.canonical(),
+                    min(seconds(approval.expires_at), seconds(grant.expires_at)),
+                ),
+            )
+        return approval.approval_id
+
+    def revoke_grant(self, envelope: object) -> None:
+        """Works during a halt. Revocation is never undone; a new grant is needed."""
+        with self.decision("revoke_grant", require_running=False) as tx:
+            tx.actor, body = self._keyring.verify(envelope, "operator")
+            exact_keys(body, ("contract", "grant_digest"), "request_malformed")
+            if body["contract"] != GRANT_REVOCATION:
+                raise Denied("request_malformed")
+            tx.grant_digest = matching(body["grant_digest"], SHA256)
+            if tx.conn.execute("UPDATE grants SET revoked = 1 WHERE digest = ?", (tx.grant_digest,)).rowcount != 1:
+                raise Denied("grant_unknown")
+
+    def block_grants(self, identities: Iterable[str]) -> int:
+        """Revoke known grants again after a restore. Unsigned, like the halt: it can only take permission away."""
+        with self.decision("block_grants", require_running=False) as tx:
+            known = [(matching(identity, SHA256),) for identity in identities]
+            return tx.conn.executemany("UPDATE grants SET revoked = 1 WHERE digest = ? AND revoked = 0", known).rowcount
+
+    def engage_halt(self, *, minimum_epoch: int = 1) -> int:
+        """Stop every new decision. It needs no signature: stopping must work when keys are unavailable.
+
+        A restore passes `minimum_epoch` from outside the backup. The next release then moves past every epoch that
+        was ever in use, so grants revoked after the backup was taken cannot be registered again.
+        """
+        with self.decision("engage_halt", require_running=False) as tx:
+            tx.conn.execute(
+                "UPDATE control SET halt_seq = halt_seq + (halted = 0), halted = 1, epoch = max(epoch, ?)",
+                (minimum_epoch,),
+            )
+            return int(tx.conn.execute("SELECT halt_seq FROM control").fetchone()[0])
+
+    def release_halt(self, envelope: object) -> int:
+        """Release one named halt. The epoch moves on, so no grant, approval or ticket from before it resumes."""
+        with self.decision("release_halt", require_running=False) as tx:
+            tx.actor, body = self._keyring.verify(envelope, "operator")
+            exact_keys(body, ("contract", "halt_seq"), "halt_release_invalid")
+            halted, sequence = tx.conn.execute("SELECT halted, halt_seq FROM control").fetchone()
+            named = body["halt_seq"]
+            if body["contract"] != HALT_RELEASE or not halted or type(named) is not int or named != sequence:
+                raise Denied("halt_release_invalid")
+            tx.conn.execute("UPDATE control SET halted = 0, epoch = epoch + 1")
+            return tx.epoch()
+
+    def redeem_ticket(self, ticket_id: str, *, command_digest: CommandDigest) -> RedeemedRun:
+        """Consume a ticket once and return it with its exact candidate bytes. Everything is checked again here."""
+        with self.decision("redeem_ticket", actor="supervisor") as tx:
+            matching(ticket_id, SHA256)
+            row = tx.conn.execute(
+                "SELECT grant_digest, body, expires_at, redeemed FROM tickets WHERE ticket_id = ?", (ticket_id,)
+            ).fetchone()
+            if row is None:
+                raise Denied("ticket_unknown")
+            if row[3]:
+                raise Denied("ticket_consumed")
+            grant = tx.live_grant(row[0])
+            if tx.now >= row[2]:
+                raise Denied("ticket_expired")
+            ticket = json.loads(row[1])
+            if command_digest(ticket["command"]) != ticket["command_digest"]:
+                raise Denied("command_policy_changed")
+            manifest = tx.candidate(row[0], grant)
+            if digest(manifest) != ticket["candidate_digest"]:
+                raise Denied("candidate_changed")
+            tx.conn.execute("UPDATE tickets SET redeemed = 1 WHERE ticket_id = ?", (ticket_id,))
+            tx.resource = ticket["command"]
+            proposed = tx.conn.execute("SELECT path, content FROM proposals WHERE grant_digest = ?", (row[0],))
+            return RedeemedRun(ticket, grant, row[0], manifest, {path: bytes(content) for path, content in proposed})
+
+    def still_authorized(self, grant_digest: str) -> str | None:
+        """For a supervisor polling during a run. Returns None, or the reason the run must stop."""
+        with self.connect() as conn:
+            tx = Transaction(conn, "poll", None)
+            tx.now = int(self._clock())
+            try:
+                if conn.execute("SELECT halted FROM control").fetchone()[0]:
+                    raise Denied("emergency_halt")
+                tx.live_grant(grant_digest)
+            except Denied as error:
+                return error.code
+        return None
+
+    # Read-only views for operators.
+
+    def status(self) -> dict[str, Any]:
+        with self.connect() as conn:
+            epoch, halted, sequence, last, unbudgeted = conn.execute(
+                "SELECT epoch, halted, halt_seq, last_time, unbudgeted FROM control"
+            ).fetchone()
+        return {
+            "epoch": epoch,
+            "halted": bool(halted),
+            "halt_seq": sequence,
+            "last_time": last,
+            "unbudgeted_denials": unbudgeted,
+        }
+
+    def grant_states(self) -> dict[str, bool]:
+        """Every registered grant, and whether it is revoked."""
+        with self.connect() as conn:
+            return {row[0]: bool(row[1]) for row in conn.execute("SELECT digest, revoked FROM grants")}
+
+    def audit_records(self) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute("SELECT digest, body FROM audit ORDER BY seq").fetchall()
+        return [{**json.loads(body), "digest": identity} for identity, body in rows]
+
+    def verify_audit(self, expected_head: str | None = None) -> str | None:
+        """Recompute the chain and return its head.
+
+        A chain alone cannot show a cut tail, so pass a head recorded elsewhere when you have one.
+        """
+        previous: str | None = None
+        heads: set[str] = set()
+        try:
+            for number, row in enumerate(self.audit_records(), 1):
+                body = {key: value for key, value in row.items() if key != "digest"}
+                if body["seq"] != number or body["previous"] != previous or digest(body) != row["digest"]:
+                    raise Denied("ledger_integrity_failed")
+                previous = str(row["digest"])
+                heads.add(previous)
+        except (sqlite3.DatabaseError, ValueError, KeyError, TypeError):
+            raise Denied("ledger_integrity_failed") from None
+        if expected_head is not None and expected_head not in heads:
+            raise Denied("ledger_integrity_failed")
+        return previous
+
+
+class Transaction:
+    def __init__(self, conn: sqlite3.Connection, operation: str, actor: str | None) -> None:
+        self.conn, self.operation, self.actor = conn, operation, actor
+        self.now = 0
+        self.resource: str | None = None
+        self.task: str | None = None
+        self.grant_digest: str | None = None
+        self.charge: str | None = None  # grant whose call budget a denial also spends
+
+    def epoch(self) -> int:
+        return int(self.conn.execute("SELECT epoch FROM control").fetchone()[0])
+
+    def live_grant(self, identity: str) -> Grant:
+        row = self.conn.execute("SELECT body, revoked FROM grants WHERE digest = ?", (identity,)).fetchone()
+        if row is None:
+            raise Denied("grant_unknown")
+        if hashlib.sha256(row[0]).hexdigest() != identity:
+            raise Denied("ledger_integrity_failed")
+        grant = Grant.model_validate_json(row[0])
+        self.grant_digest, self.task = identity, grant.task_id
+        if row[1]:
+            raise Denied("grant_revoked")
+        if grant.policy_epoch != self.epoch():
+            raise Denied("grant_stale_epoch")
+        if self.now < seconds(grant.not_before):
+            raise Denied("grant_not_yet_valid")
+        if self.now >= seconds(grant.expires_at):
+            raise Denied("grant_expired")
+        return grant
+
+    def candidate(self, identity: str, grant: Grant) -> dict[str, Any]:
+        """The exact proposed change: base, paths, and before and after digests."""
+        rows = self.conn.execute(
+            "SELECT path, content, before_sha256 FROM proposals WHERE grant_digest = ? ORDER BY path", (identity,)
+        )
+        files = [
+            {
+                "path": path,
+                "before_sha256": before,
+                "after_sha256": hashlib.sha256(content).hexdigest(),
+                "bytes": len(content),
+            }
+            for path, content, before in rows
+        ]
+        return {
+            "contract": "gefi.model.candidate.v1",
+            "task_digest": grant.task_digest,
+            "repo": grant.repo,
+            "base_sha": grant.base_sha,
+            "files": files,
+        }
+
+    def new_ticket(self, body: dict[str, Any], expires_at: int) -> str:
+        ticket_id = secrets.token_hex(32)
+        self.conn.execute(
+            "INSERT INTO tickets (ticket_id, grant_digest, body, expires_at) VALUES (?, ?, ?, ?)",
+            (ticket_id, body["grant_digest"], canonical_bytes({**body, "ticket_id": ticket_id}), expires_at),
+        )
+        return ticket_id
+
+    def record_denial(self, code: str) -> None:
+        if self.charge is not None:
+            self.conn.execute("UPDATE grants SET calls = calls + 1 WHERE digest = ?", (self.charge,))
+        else:  # Refusals nobody pays for could fill the disk, so rows stop at a cap while the count goes on.
+            self.conn.execute("UPDATE control SET unbudgeted = unbudgeted + 1")
+            if self.conn.execute("SELECT unbudgeted FROM control").fetchone()[0] > MAX_UNBUDGETED_ROWS:
+                return
+        self.append("denied", code)
+
+    def append(self, outcome: str, reason: str | None) -> None:
+        last = self.conn.execute("SELECT seq, digest FROM audit ORDER BY seq DESC LIMIT 1").fetchone() or (0, None)
+        body = {
+            "contract": AUDIT,
+            "seq": last[0] + 1,
+            "previous": last[1],
+            "at": self.now,
+            "operation": self.operation,
+            "actor": self.actor,
+            "task_id": self.task,
+            "grant_digest": self.grant_digest,
+            "resource": self.resource,
+            "outcome": outcome,
+            "reason": reason,
+        }
+        self.conn.execute("INSERT INTO audit VALUES (?, ?, ?)", (body["seq"], digest(body), canonical_bytes(body)))
+
+
+def _objects(conn: sqlite3.Connection) -> list[tuple[str, str]]:
+    return conn.execute("SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name").fetchall()
+
+
+def _expected_objects() -> list[tuple[str, str]]:
+    with closing(sqlite3.connect(":memory:")) as conn:
+        for statement in _statements(_SCHEMA):
+            conn.execute(statement)
+        return _objects(conn)
+
+
+def _statements(script: str) -> Iterator[str]:
+    """Split the fixed schema into statements, keeping trigger bodies whole."""
+    pending = ""
+    for line in script.splitlines(keepends=True):
+        pending += line
+        if sqlite3.complete_statement(pending):
+            yield pending
+            pending = ""

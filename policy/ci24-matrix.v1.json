@@ -1,0 +1,131 @@
+{
+  "contract": "gefi.model.ci24-matrix.v1",
+  "upstream": {
+    "source": "GenerativeFinance/gefi platform/ci/intelligence/knowledge/ci24.py",
+    "status": "candidate, not merged at the pinned base a81d26931d59006789e1157a0260df00c39da205",
+    "reproduced_at": {
+      "6e2e0cf497cbc599ce571f88bfee91184b38d4a5": {
+        "ref": "codex/eng23/ci24-controls",
+        "cases_executed": 24,
+        "cases_passed": 24
+      },
+      "da1db58e60b19f1931af679a9993fad4e557fe87": {
+        "ref": "pull/1979",
+        "cases_executed": 24,
+        "cases_passed": 24
+      }
+    },
+    "command": "PYTHONPATH=platform/ci python3.12 -m intelligence.knowledge.ci24 --source-sha <revision>",
+    "independent_review": "pending"
+  },
+  "controls": [
+    {
+      "control": "redirect_credentials",
+      "local_meaning": "No credential or network path exists on the agent side.",
+      "local_positive": "ok-read",
+      "local_negative": "grant-network",
+      "expected_reason": "network_permission_unsupported",
+      "upstream_positive": "intelligence_collector.CredentialIsolation.test_token_only_on_first_request_to_api",
+      "upstream_negative": "intelligence_collector.CredentialIsolation.test_redirect_back_to_api_host_does_not_get_token"
+    },
+    {
+      "control": "digest",
+      "local_meaning": "A run is bound to the digest of the exact candidate.",
+      "local_positive": "ok-redeem",
+      "local_negative": "run-changed-candidate",
+      "expected_reason": "candidate_changed",
+      "upstream_positive": "intelligence_collector.Positive.test_collects_bound_artifact_and_summarises_members",
+      "upstream_negative": "intelligence_collector.Digest.test_mismatch_is_quarantined_and_not_opened"
+    },
+    {
+      "control": "streaming",
+      "local_meaning": "A read stops at the granted bytes: the limit passes, one more does not.",
+      "local_positive": "ok-read-at-limit",
+      "local_negative": "read-over-budget",
+      "expected_reason": "read_budget_exhausted",
+      "upstream_positive": "intelligence_collector.Digest.test_stream_collects_a_body_at_the_byte_limit",
+      "upstream_negative": "intelligence_collector.Digest.test_body_over_limit_while_streaming"
+    },
+    {
+      "control": "decompression",
+      "local_meaning": "No local component opens an archive. Guest output arrives as files under byte and count limits, so a compressed file stays bytes and an oversized one refuses the whole output. Needs a host with the shared-kernel prototype.",
+      "local_positive": "tests/isolation/test_containment.py::test_artifacts_at_the_limit_arrive_whole",
+      "local_negative": "tests/isolation/test_containment.py::test_other_artifacts_refuse_the_whole_output[bytes]",
+      "expected_reason": "artifact_limit_exceeded",
+      "upstream_positive": "intelligence_bounded_archive.Extraction.test_valid_archive_extracts_inside_a_fresh_private_directory",
+      "upstream_negative": "intelligence_bounded_archive.Extraction.test_zip_bomb_surrogate_is_stopped_by_ratio_while_decompressing"
+    },
+    {
+      "control": "redaction",
+      "local_meaning": "Credential-shaped bytes are refused, and audit rows never hold request or file content.",
+      "local_positive": "ok-injected-text-is-data",
+      "local_negative": "read-secret",
+      "expected_reason": "secret_material_detected",
+      "upstream_positive": "intelligence_redaction.Leakage.test_zero_canary_leakage_in_every_sink",
+      "upstream_negative": "intelligence_redaction.FailClosed.test_residual_secret_is_refused_not_returned"
+    },
+    {
+      "control": "checkpoints",
+      "local_meaning": "State survives a restart, and altered state is refused on open.",
+      "local_positive": "tests/isolation/test_broker.py::test_restart_keeps_budgets_approvals_and_tickets",
+      "local_negative": "tests/isolation/test_broker.py::test_an_altered_or_cut_audit_is_refused",
+      "expected_reason": "ledger_integrity_failed",
+      "upstream_positive": "intelligence_backfill.Resume.test_crash_mid_run_resumes_without_reprocessing",
+      "upstream_negative": "intelligence_backfill.Integrity.test_tampered_checkpoint_is_refused_before_processing"
+    },
+    {
+      "control": "jsonl",
+      "local_meaning": "Model requests are strict JSON; a duplicate key cannot replace a checked value.",
+      "local_positive": "ok-strict-request",
+      "local_negative": "injection-duplicate-key",
+      "expected_reason": "request_malformed",
+      "upstream_positive": "intelligence_bounded_archive.StrictJsonl.test_valid_document",
+      "upstream_negative": "intelligence_bounded_archive.StrictJsonl.test_duplicate_keys_top_level_and_nested"
+    },
+    {
+      "control": "attribution",
+      "local_meaning": "A grant works only for its own authenticated actor and session.",
+      "local_positive": "ok-attributed",
+      "local_negative": "other-actor",
+      "expected_reason": "principal_mismatch",
+      "upstream_positive": "intelligence_integration.OneJob.test_everything_binds_and_keeps_its_own_outcome",
+      "upstream_negative": "intelligence_integration.OneJob.test_a_document_from_another_attempt_is_rejected"
+    },
+    {
+      "control": "sidecar_isolation",
+      "local_meaning": "A proposal cannot touch the controls or the tests that grade it.",
+      "local_positive": "ok-propose",
+      "local_negative": "propose-protected",
+      "expected_reason": "path_protected",
+      "upstream_positive": "intelligence_publish.WorkflowSidecar.test_required_download_excludes_every_intelligence_sidecar",
+      "upstream_negative": "intelligence_publish.WorkflowSidecar.test_wildcard_required_download_is_refused_by_the_isolation_check"
+    },
+    {
+      "control": "assertion_conflicts",
+      "local_meaning": "One identity never gets two contents.",
+      "local_positive": "ok-reregister-identical",
+      "local_negative": "grant-id-reused",
+      "expected_reason": "grant_identity_conflict",
+      "upstream_positive": "intelligence_assertions.Compare.test_verdicts",
+      "upstream_negative": "intelligence_assertions.Compare.test_conflicting_outcomes_never_overwrite_the_same_assertion"
+    },
+    {
+      "control": "fixture_semantics",
+      "local_meaning": "A run uses the approved test manifest and the unchanged protected test files, or it does not start.",
+      "local_positive": "tests/isolation/test_runner.py::test_a_run_passes_exactly_the_granted_files_and_the_candidate",
+      "local_negative": "tests/isolation/test_runner.py::test_a_protected_test_file_must_be_the_one_at_the_base_commit",
+      "expected_reason": "test_manifest_mismatch",
+      "upstream_positive": "intelligence_integration.FinancialCoverage.test_the_unchanged_fixture_still_passes",
+      "upstream_negative": "intelligence_integration.FinancialCoverage.test_a_replay_of_an_experiment_not_admitted_is_rejected"
+    },
+    {
+      "control": "patch_binding",
+      "local_meaning": "An approval names a base revision and exact bytes. New bytes need a new approval.",
+      "local_positive": "ok-run",
+      "local_negative": "run-approved-digest-new-bytes",
+      "expected_reason": "candidate_changed",
+      "upstream_positive": "intelligence_knowledge_ci24.PatchBinding.test_exact_git_patch_matches_independent_receipt",
+      "upstream_negative": "intelligence_knowledge_ci24.PatchBinding.test_wrong_revision_and_changed_patch_refuse"
+    }
+  ]
+}

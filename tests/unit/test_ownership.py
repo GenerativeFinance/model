@@ -24,5 +24,6 @@ def test_each_child_issue_is_listed_once() -> None:
 def test_every_tracked_file_has_an_owner() -> None:
     listing = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True, text=True)
     files = [f for f in listing.stdout.split("\0") if f]
-    claimed = [*OWNERS, *DATA["unassigned"]["paths"]]
+    connectors = [path for entry in DATA["connectors"].values() for path in entry["paths"]]
+    claimed = [*OWNERS, *connectors, *DATA["unassigned"]["paths"]]
     assert [f for f in files if not any(covers(p, f) for p in claimed)] == []

@@ -1,0 +1,2 @@
+{"id": "checkout-contract", "defect_class": "contract_mismatch", "layer": "schema", "path": "web.ts",
+ "anchor": "price: listing.priceMinor", "summary": "The page sends a field name that the API refuses"}

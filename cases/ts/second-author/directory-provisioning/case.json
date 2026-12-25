@@ -1,0 +1,8 @@
+{
+  "id": "directory-provisioning",
+  "defect_class": "unordered_event",
+  "layer": "persistence",
+  "path": "provisioning.ts",
+  "anchor": "stored.last_received_at >= change.receivedAt",
+  "summary": "Staleness is judged by when a change was received rather than when it occurred, so a delayed older change always looks newest and overrides the later one."
+}

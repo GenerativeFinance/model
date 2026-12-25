@@ -1,0 +1,547 @@
+{
+  "$defs": {
+    "Action": {
+      "enum": [
+        "approve_cap",
+        "admit",
+        "claim",
+        "redrive",
+        "heartbeat",
+        "advance",
+        "measure",
+        "cancel",
+        "acknowledge_cancel",
+        "recover",
+        "publish",
+        "record_cost",
+        "settle",
+        "download",
+        "message_sent",
+        "worker_stopped",
+        "object_created",
+        "object_read",
+        "object_removed",
+        "cost_invoiced",
+        "region_approved",
+        "result_reported"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "Authority": {
+      "description": "Who may decide a fact. Every action has exactly one.",
+      "enum": [
+        "job_database",
+        "queue",
+        "supervisor",
+        "object_store",
+        "provider",
+        "placement_owner",
+        "worker"
+      ],
+      "title": "Authority",
+      "type": "string"
+    },
+    "Event": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "amends": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Amends"
+        },
+        "amount": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whole minor units.",
+          "title": "Amount"
+        },
+        "at": {
+          "description": "Milliseconds by the source's clock. Clocks of two sources are not compared.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "At",
+          "type": "integer"
+        },
+        "attempt": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attempt"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Currency"
+        },
+        "digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Digest"
+        },
+        "event_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        },
+        "fence": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fence"
+        },
+        "issued": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New dispatch reference, if the job is queued after this.",
+          "title": "Issued"
+        },
+        "lease_until": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lease Until"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Dispatch reference used, or issued by a requeue.",
+          "title": "Message"
+        },
+        "outcome": {
+          "default": "accepted",
+          "description": "accepted, or the code of the recorded refusal.",
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Outcome",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent"
+        },
+        "receipt": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Receipt"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9-]{0,31}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Region"
+        },
+        "relies_on": {
+          "default": [],
+          "description": "Outside facts read by this decision.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Relies On",
+          "type": "array"
+        },
+        "sequence": {
+          "description": "Position in the source's own record, from 0 without a gap.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "source": {
+          "$ref": "#/$defs/Authority"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "worker": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Worker"
+        }
+      },
+      "required": [
+        "event_id",
+        "source",
+        "sequence",
+        "at",
+        "action",
+        "outcome",
+        "relies_on",
+        "attempt",
+        "parent",
+        "fence",
+        "worker",
+        "lease_until",
+        "message",
+        "issued",
+        "stage",
+        "receipt",
+        "digest",
+        "region",
+        "reference",
+        "amends",
+        "amount",
+        "currency",
+        "expires_at",
+        "usage"
+      ],
+      "title": "Event",
+      "type": "object"
+    },
+    "Job": {
+      "additionalProperties": false,
+      "properties": {
+        "ceilings": {
+          "$ref": "#/$defs/Usage"
+        },
+        "dispatch_deadline_ms": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Dispatch Deadline Ms",
+          "type": "integer"
+        },
+        "job_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "lease_ms": {
+          "maximum": 300000,
+          "minimum": 1,
+          "title": "Lease Ms",
+          "type": "integer"
+        },
+        "max_attempts": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "spec_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Spec Digest",
+          "type": "string"
+        },
+        "wall_ms": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Wall Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "job_id",
+        "spec_digest",
+        "max_attempts",
+        "wall_ms",
+        "lease_ms",
+        "dispatch_deadline_ms",
+        "ceilings"
+      ],
+      "title": "Job",
+      "type": "object"
+    },
+    "Stage": {
+      "enum": [
+        "queued",
+        "preparing",
+        "training",
+        "proving",
+        "verifying",
+        "evaluating",
+        "publishing",
+        "completed",
+        "failed",
+        "cancel_requested",
+        "canceled"
+      ],
+      "title": "Stage",
+      "type": "string"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "description": "Totals for the whole job so far. An unknown one is null, never zero.",
+      "properties": {
+        "artifact_bytes": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Artifact Bytes"
+        },
+        "cost_micros": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Micros"
+        },
+        "cpu_millis": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cpu Millis"
+        },
+        "memory_bytes": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Memory Bytes"
+        }
+      },
+      "required": [
+        "cpu_millis",
+        "memory_bytes",
+        "artifact_bytes",
+        "cost_micros"
+      ],
+      "title": "Usage",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:job-trace:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "contract": {
+      "const": "gefi.model.job-trace.v1",
+      "default": "gefi.model.job-trace.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "events": {
+      "description": "In any order. The review sorts them by source and sequence.",
+      "items": {
+        "$ref": "#/$defs/Event"
+      },
+      "maxItems": 2000,
+      "minItems": 1,
+      "title": "Events",
+      "type": "array"
+    },
+    "job": {
+      "$ref": "#/$defs/Job"
+    },
+    "origin": {
+      "description": "Recorded from the real coordinator with synthetic jobs, or written by hand.",
+      "enum": [
+        "captured",
+        "synthetic"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "source_revisions": {
+      "items": {
+        "description": "Full Git object ID.",
+        "pattern": "^[0-9a-f]{40}$(?!\\n)",
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Source Revisions",
+      "type": "array"
+    },
+    "trace_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Trace Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "trace_id",
+    "origin",
+    "source_revisions",
+    "job",
+    "events"
+  ],
+  "title": "JobTrace",
+  "type": "object"
+}

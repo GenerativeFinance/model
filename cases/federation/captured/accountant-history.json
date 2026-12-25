@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "accountant-history",
+  "origin": "captured",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "privacy-accountant.account",
+  "mode": "unstated",
+  "trusted": {
+    "round_id": null,
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": null
+  },
+  "request": "{\"protected_scope_id\": \"scope-a\", \"exposures\": [{\"exposure_id\": \"release-1\", \"protected_scope_id\": \"scope-a\", \"model_id\": \"model-a\", \"artifact_digest\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"policy\": {\"clip_norm\": 1.0, \"noise_multiplier\": 2.0, \"dimensions\": 2, \"roster_size\": 3}}, {\"exposure_id\": \"release-2\", \"protected_scope_id\": \"scope-a\", \"model_id\": \"model-a\", \"artifact_digest\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"policy\": {\"clip_norm\": 1.0, \"noise_multiplier\": 3.0, \"dimensions\": 2, \"roster_size\": 3}}, {\"exposure_id\": \"release-1\", \"protected_scope_id\": \"scope-a\", \"model_id\": \"model-a\", \"artifact_digest\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"policy\": {\"clip_norm\": 1.0, \"noise_multiplier\": 2.0, \"dimensions\": 2, \"roster_size\": 3}}], \"delta\": 1e-05}",
+  "status": 0,
+  "response": "{\"protected_scope_id\": \"scope-a\", \"epsilon\": 2.658553612289978, \"delta\": 1e-05, \"orders\": [1.25, 1.5, 1.75, 2.0, 3.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0, 256.0, 512.0], \"rdp\": [0.22569444444444445, 0.2708333333333333, 0.3159722222222222, 0.3611111111111111, 0.5416666666666666, 0.7222222222222222, 1.4444444444444444, 2.888888888888889, 5.777777777777778, 11.555555555555555, 23.11111111111111, 46.22222222222222, 92.44444444444444], \"optimal_order\": 8.0, \"exposure_count\": 2, \"duplicate_deliveries\": 1, \"accountant\": \"dp-accounting/0.6.0:RdpAccountant\", \"assurance\": \"conditional_accounting_only\"}\n",
+  "log": "",
+  "claims": []
+}

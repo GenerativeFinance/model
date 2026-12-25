@@ -1,0 +1,72 @@
+{
+  "author": "knowledge-session",
+  "contract": "gefi.model.adaptation-decision.v1",
+  "decided_at": "2026-12-24T00:00:00Z",
+  "decision_id": "adaptation-2026-12-24",
+  "estimated_cost_microusd": null,
+  "evidence_digest": "400a0cfa5c34893e1e6540c412ed319acfed37b32d559552af05ccea315419cc",
+  "execution_authorized": false,
+  "failed_prerequisites": [
+    {
+      "code": "no_real_evidence",
+      "message": "There are no results from real runs.",
+      "retryable": false
+    },
+    {
+      "code": "untrained_arms_not_measured",
+      "message": "Not every untrained arm was measured.",
+      "retryable": false
+    },
+    {
+      "code": "evaluation_not_independent",
+      "message": "No receipt from an independent evaluator.",
+      "retryable": false
+    },
+    {
+      "code": "plan_not_registered",
+      "message": "No experiment plan was fixed in advance.",
+      "retryable": false
+    },
+    {
+      "code": "untrained_results_missing",
+      "message": "No paired results compare the untrained arms.",
+      "retryable": false
+    },
+    {
+      "code": "residuals_not_measured",
+      "message": "The remaining errors have not been explained.",
+      "retryable": false
+    },
+    {
+      "code": "dataset_not_admitted",
+      "message": "There is no dataset in which every record is verified and cleared for training.",
+      "retryable": false
+    },
+    {
+      "code": "splits_not_disjoint",
+      "message": "The splits are not shown to be separate.",
+      "retryable": false
+    },
+    {
+      "code": "licence_not_cleared",
+      "message": "The model licence is not cleared for derivative weights.",
+      "retryable": false
+    },
+    {
+      "code": "cost_unknown",
+      "message": "There is no cost estimate.",
+      "retryable": false
+    }
+  ],
+  "integration": "mock",
+  "next_measurement": "Run the untrained arms on real tasks with a pinned local model and an independent evaluator.",
+  "outcome": "no_go",
+  "outstanding": [
+    "Separate approval to train, with a budget",
+    "Independent evaluation on a fresh sealed wave after training",
+    "Separate approval to release"
+  ],
+  "results": [],
+  "splits": null,
+  "target_families": []
+}

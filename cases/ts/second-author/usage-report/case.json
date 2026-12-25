@@ -1,0 +1,8 @@
+{
+  "id": "usage-report",
+  "defect_class": "client_controlled_tenant",
+  "layer": "server_authorization",
+  "path": "usage.ts",
+  "anchor": "c.req.query(\"workspace\")",
+  "summary": "The reporting scope takes its tenant from the workspace query parameter instead of the verified principal, so any signed-in user can read another tenant's usage."
+}
