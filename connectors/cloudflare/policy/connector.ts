@@ -27,7 +27,7 @@ import { isChange, type Kind, type Operation, riskIn, type Rule, RULES } from ".
 import { codeOf, Denied, type Reason } from "./reasons.ts";
 import { type Env, NAME, seconds } from "./shape.ts";
 import { assess } from "../posture/assess.ts";
-import { bodyDigest, CHANGES, DEPLOYMENT, deploymentBody, entryOf, readBack, resourceDigest, SERVING, servingDigest, servingOf, stateReadOf, trafficOf, UPLOAD, versionRef } from "./state.ts";
+import { bodyDigest, CHANGES, DEPLOYMENT, deploymentBody, entryOf, newestOf, outgoingOf, readBack, resourceDigest, SCHEMA_QUERIES, SERVING, servingDigest, servingOf, stateFrom, stateReadOf, trafficOf, UPLOAD, versionRef } from "./state.ts";
 
 /** Session A's kinds that this policy knows. Any other kind is refused. */
 export const KIND_OF: Readonly<Partial<Record<ToolKind, Kind>>> = {
@@ -44,6 +44,8 @@ const CALLS_PER_REQUEST = 32;
 const API = "https://api.cloudflare.com";
 /** How long the policy's own look at a resource counts when a release is reserved. */
 const SEEN_SECONDS = 120;
+/** How old a look may be when a change is sent in the same call. */
+const FRESH_SECONDS = 15;
 const MAX_ANSWER_BYTES = 8 * 1024 * 1024;
 /** Status codes with which the provider refuses a change before it does anything. The same as in Session A's gateway. */
 const REFUSED = new Set([400, 401, 403, 404, 405, 409, 410, 412, 413, 415, 422, 429]);
@@ -87,6 +89,8 @@ interface Seen {
   readonly serving: Traffic | null;
   /** Anything but a serving state, as the provider described it. */
   readonly entry: Json;
+  /** Which deployment was the newest. */
+  readonly newest: string | null;
 }
 /** One authorized call, from `authorize` to its outcome record. */
 interface Open {
@@ -105,7 +109,7 @@ interface Open {
   sent: boolean;
   starting: Promise<void> | null;
   /** The body of the change that is about to be sent, with handles, and the step that it became. */
-  outgoing: { readonly operation: string; readonly body: string | null } | null;
+  outgoing: { readonly operation: string; readonly digests: readonly string[]; readonly result: string | null } | null;
   step: StepRow | null;
   /** Session A's key and digest for this request, to tell which claim belongs to this call. */
   requestDigest: string | null;
@@ -253,22 +257,32 @@ export class ConnectorAuthority {
     if (step) {
       // An upload is done when it has a version. A deployment and a setting are done when their state was read back.
       const version = step.grant.operation === UPLOAD && typeof (result as { id?: unknown } | null)?.id === "string" ? versionRef(profile.account.id, id, (result as { id: string }).id) : null;
-      if (step.grant.operation === UPLOAD ? version !== null : !readBack(step.grant.operation)) ledger.closeStep(bound.plan_digest!, step.step, "done", version);
+      if (step.grant.operation === UPLOAD ? version !== null : !readBack(step.grant.operation) && !failedInside(result)) ledger.closeStep(bound.plan_digest!, step.step, "done", version);
       return;
     }
     const serving = request.operationId === SERVING;
     if (!serving && request.operationId !== stateReadOf("update", target.kind)) return;
     const page = new URL(request.url).searchParams;
     if (serving && (![null, "1"].includes(page.get("page")) || page.has("cursor"))) return; // Only the beginning shows what is newest.
-    const nothing = { at: clock(), by: open, serving: null, entry: null };
-    const seen: Seen = serving ? { ...nothing, serving: servingOf(result, (v) => versionRef(profile.account.id, id, v)) } : { ...nothing, entry: entryOf(result, id) };
+    const nothing = { at: clock(), by: open, serving: null, entry: null, newest: null };
+    const seen: Seen = serving ? { ...nothing, serving: servingOf(result, (v) => versionRef(profile.account.id, id, v)), newest: newestOf(result) } : { ...nothing, entry: entryOf(result, id) };
     // The serving state and the settings of one Worker are two things, so each has its own place.
     this.#seen.set(`${serving ? "serving" : "resource"}:${target.key}`, seen);
-    ledger.settleUnknown(target.key, (plan) => (ledger.stepsOf(plan).some((s) => s.grant.operation === DEPLOYMENT) === serving ? this.#stateIn(plan, target, seen) : null));
+    ledger.settleUnknown(target.key, (plan) => (ledger.stepsOf(plan).some((s) => s.grant.operation === DEPLOYMENT) === serving ? { state: this.#stateIn(plan, target, seen), newest: seen.newest } : null));
     if (!bound.stepwise || ledger.stateOf(open.admission!.attempt) !== "dispatched") return;
     // A step that leaves the state as it was, such as an upload, cannot be confirmed by looking at the state.
     const last = ledger.stepsOf(bound.plan_digest!).find((s) => s.state === "sent" && s.attempt === open.admission!.attempt && s.grant.before_digest !== s.grant.after_digest);
     if (last && this.#stateIn(bound.plan_digest!, target, seen) === last.grant.after_digest) ledger.closeStep(bound.plan_digest!, last.step, "done");
+  }
+
+  /** Record a refusal that comes before the ledger is asked. */
+  #noted<T>(s: Session, work: () => T): T {
+    try {
+      return work();
+    } catch (error) {
+      this.#p.ledger.note({ name: s.project, environment: s.environment, keepDays: 1 }, { event: "release_reserved", outcome: "denied", reason: codeOf(error), actor: s.caller.principal.id, task: s.caller.task }, null);
+      throw error;
+    }
   }
 
   /** The name of a version in one plan: `$step:n` when that step uploaded it. */
@@ -293,7 +307,7 @@ export class ConnectorAuthority {
   reserveRelease(context: HostContext, parts: readonly { readonly plan: unknown; readonly approvalRef: string }[]): string {
     const { ledger, references, clock } = this.#p;
     const s = this.#session(context);
-    const checked = parts.map(({ plan: raw, approvalRef }) => {
+    const checked = this.#noted(s, () => parts.map(({ plan: raw, approvalRef }) => {
       const plan = parsePlan(raw);
       if (!hasSteps(plan)) throw new Denied("release_mismatch");
       const request: ChangeRequest = {
@@ -301,7 +315,7 @@ export class ConnectorAuthority {
         deadline_ms: 30_000, plan_digest: digest(plan), approval_id: approvalRef, idempotency_key: digest(plan).slice(0, 32),
       }; // prettier-ignore
       return { plan, request };
-    });
+    }));
     const stateOf = (key: string): string | null => {
       const plan = checked.find((c) => c.plan.resource_key === key)!.plan;
       const place = stateReadOf(plan.operation, plan.kind) === SERVING ? "serving" : "resource";
@@ -325,9 +339,17 @@ export class ConnectorAuthority {
     const mine = this.#claims.get(key);
     const open = [...this.#open.values()].find((o) => o.requestDigest !== null && o.requestDigest === mine);
     // A handler may say that all is well before anyone has seen that. The caller then learns that it is not known.
-    if (to.state === "done" && open?.admission?.bound.stepwise && ledger.stepsOf(open.admission.bound.plan_digest!).some((s) => s.state === "sent" && s.attempt === open.admission!.attempt)) throw new Denied("attempt_unknown");
+    if (to.state === "done" && open?.admission && isChange(open.admission.rule) && !this.#achieved(open.admission)) throw new Denied("attempt_unknown");
     ledger.settleClaim(key, to.state === "released" ? null : (to as { state: "done"; response: Json } | { state: "unknown" }));
     this.#claims.delete(key);
+  }
+
+  /** Whether a call did what it was admitted for: something was sent, and all of that is known to be done. */
+  #achieved({ attempt, bound, earlier }: Admission): boolean {
+    const { ledger } = this.#p;
+    if (earlier) return ledger.stateOf(attempt) === "succeeded";
+    const mine = bound.stepwise ? ledger.stepsOf(bound.plan_digest!).filter((s) => s.attempt === attempt) : [];
+    return bound.stepwise ? mine.length > 0 && mine.every((s) => s.state === "done") : ledger.stateOf(attempt) === "dispatched";
   }
 
   /**
@@ -451,7 +473,10 @@ export class ConnectorAuthority {
         }
       }
       const revision = this.#revision(profile);
-      if (revision !== context.policyRevision) throw new Denied("epoch_stale");
+      if (revision !== context.policyRevision) {
+        recorded = false;
+        throw new Denied("epoch_stale");
+      }
       const ref = `authz-${randomUUID()}`;
       const open: Open = { lease: context.lease.id, admission, targets, operations, stateReads, zone, secrets: [], credential: null, sent: false, starting: null, outgoing: null, step: null, requestDigest: null };
       this.#open.set(ref, open);
@@ -496,10 +521,10 @@ export class ConnectorAuthority {
   /** The last question before a change is sent. The first yes is recorded as sent, before the provider is called. */
   #beforeChange(context: HostContext, decision: Allowed, change: PendingChange): boolean {
     const { ledger } = this.#p;
+    const open = this.#open.get(decision.authorizationRef);
+    const admission = open?.admission;
     try {
       const s = this.#session(context);
-      const open = this.#open.get(decision.authorizationRef);
-      const admission = open?.admission;
       // A repetition never has a credential, so it ends here as well.
       if (!open || !admission || open.lease !== context.lease.id || !open.credential) return false;
       const { attempt, bound, target } = admission;
@@ -518,7 +543,14 @@ export class ConnectorAuthority {
         attempt, plan_digest: bound.plan_digest, approval_id: bound.approval_id, reviewer: bound.reviewer,
       }, { operation: change.operationId, target: target.ref, observed: change.observedDigest, body: change.bodyDigest }); // prettier-ignore
       return true;
-    } catch {
+    } catch (error) {
+      if (admission) {
+        const { bound, attempt, profile } = admission;
+        ledger.note({ name: bound.project, environment: bound.environment, keepDays: profile.retention.evidence_days }, {
+          event: "connector_change", outcome: "denied", reason: codeOf(error), actor: bound.principal.id, task: bound.task, operation: change.operationId, target: bound.ref,
+          attempt, plan_digest: bound.plan_digest, approval_id: bound.approval_id, reviewer: bound.reviewer,
+        }, { operation: change.operationId, observed: change.observedDigest, body: change.bodyDigest }); // prettier-ignore
+      }
       return false;
     }
   }
@@ -529,7 +561,7 @@ export class ConnectorAuthority {
     const { attempt, bound, target, rule } = open.admission!;
     const place = `${stateReadOf(rule.operation, target.kind) === SERVING ? "serving" : "resource"}:${target.key}`;
     const seen = this.#seen.get(place);
-    if (!seen || seen.by !== open) throw new Denied("observation_missing");
+    if (!seen || seen.by !== open || seen.at + FRESH_SECONDS <= this.#p.clock()) throw new Denied("observation_missing");
     const observed = this.#stateIn(bound.plan_digest!, target, seen);
     // A handler may name an uploaded version by its handle or by its step. Anything else is another state.
     const plain = seen.serving === null ? observed : servingDigest(nativeOf(target)!, seen.serving);
@@ -537,8 +569,7 @@ export class ConnectorAuthority {
     const { outgoing } = open;
     open.outgoing = null;
     if (outgoing?.operation !== change.operationId) throw new Denied("step_mismatch");
-    const body = change.operationId === DEPLOYMENT ? outgoing.body : change.bodyDigest;
-    open.step = ledger.sendStep(attempt, open.credential!.generation, open.credential!.handle, { operation: change.operationId, observed, body });
+    open.step = ledger.sendStep(attempt, open.credential!.generation, open.credential!.handle, { operation: change.operationId, observed, bodies: outgoing.digests, result: outgoing.result, newest: seen.newest });
     open.sent = true;
     this.#seen.delete(place); // What was seen is over from here on.
   }
@@ -568,7 +599,9 @@ export class ConnectorAuthority {
     if (request.method !== operation.method || request.audience !== operation.audience || !target) throw new Denied("resource_unknown");
     // A query is no part of the approved body. The only one that a change may have makes a missing binding an error.
     if (change && !stateRead && !["", ...(request.operationId === UPLOAD ? ["?bindings_inherit=strict"] : [])].includes(new URL(request.url).search)) throw new Denied("step_mismatch");
-    if (change && !stateRead) open.outgoing = { operation: request.operationId, body: this.#bodyOf(request, bound.stepwise ? bound.plan_digest : null, profile.account.id, target) };
+    if (change && !stateRead) open.outgoing = { operation: request.operationId, ...this.#bodyOf(request, bound.plan_digest!, profile.account.id, target) };
+    // A read has no body, apart from the queries above and those of a schema.
+    else if (request.body !== null && request.audience !== "graphql" && !SCHEMA_QUERIES.has(Buffer.from(request.body).toString("utf8"))) throw new Denied("operation_denied");
     const lease = await credentials.lease(profile, rule, open.zone, stateRead ? undefined : open.credential?.generation);
     try {
       // The first credential stands for the attempt. A read with two permissions uses the same one for both.
@@ -591,12 +624,16 @@ export class ConnectorAuthority {
     }
   }
 
-  /** What a deployment on its way out asks for, with the names of the plan. */
-  #bodyOf(request: ProviderRequest, plan: string | null, account: string, target: Target): string | null {
-    if (plan === null || request.operationId !== DEPLOYMENT || request.body === null) return null;
+  /** What is on its way out, from its bytes. A deployment is put in the names of the plan. */
+  #bodyOf(request: ProviderRequest, plan: string, account: string, target: Target): { digests: readonly string[]; result: string | null } {
     const name = this.#nameIn(plan);
-    const traffic = trafficOf(request.body, (v) => name(versionRef(account, nativeOf(target)!, v)));
-    return traffic === null ? null : bodyDigest(deploymentBody(traffic));
+    if (request.operationId === DEPLOYMENT) {
+      const traffic = request.body && trafficOf(request.body, (v) => name(versionRef(account, nativeOf(target)!, v)));
+      return traffic ? { digests: [bodyDigest(deploymentBody(traffic))], result: servingDigest(nativeOf(target)!, traffic) } : { digests: [], result: null };
+    }
+    const out = outgoingOf(request.body, request.headers["content-type"]);
+    if (out === null) throw new Denied("step_mismatch");
+    return { digests: out.digests, result: readBack(request.operationId) ? (stateFrom(request.operationId, out.value) ?? "unclear") : null };
   }
 
   #reserve(context: HostContext, calls: number): { id: string } | null {
@@ -643,6 +680,7 @@ export class ConnectorAuthority {
     if (open && record.phase === "decision") open.requestDigest = record.requestDigest;
     let done = record.outcome === "ok" || record.outcome === "partial";
     if (record.phase === "outcome" && record.authorizationRef !== null) {
+      if (open?.admission && isChange(open.admission.rule) && !this.#achieved(open.admission)) done = false;
       this.#open.delete(record.authorizationRef);
       open?.secrets.forEach((secret) => secret.destroy());
       if (attempt !== null && !repeated) {
@@ -662,6 +700,8 @@ export class ConnectorAuthority {
   }
 }
 
+/** A list of statements answers for each of them, and the envelope says yes although one has failed. */
+const failedInside = (result: Json): boolean => Array.isArray(result) && result.some((r: Json) => typeof r === "object" && r !== null && (r as { success?: Json }).success === false);
 const nativeOf = (t: Target): string | null => (t.type === "resource" ? t.resource.id : null);
 
 type JobState = "queued" | "running" | "succeeded" | "failed" | "stopped" | "unknown";

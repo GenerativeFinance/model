@@ -95,6 +95,7 @@ export const EXPECTED = closed({
   residency: nullable(REGION),
   token_days: int(1, 366),
   advisories: list(closed({ id: text(/^[A-Z]{2,8}-[A-Za-z0-9-]{4,40}$/), package: WORD, introduced: VERSION, fixed: nullable(VERSION), severity: oneOf("critical", "high", "medium", "low") }), 5000),
-  exceptions: list(closed({ rule: NAME, subject: text(/^[A-Za-z0-9_@./:*# -]{1,128}$/), approved_by: NAME, reason: text(/^[\p{L}\p{N}][\p{L}\p{N} ,.()-]{0,199}$/u), expires_at: time }), 500),
+  /** `ref` is the one resource that is excepted, or null for a finding about none. */
+  exceptions: list(closed({ rule: NAME, ref: nullable(text(/^(?:ref|tok)_[0-9a-f]{40}$/)), subject: text(/^[A-Za-z0-9_@./:*# -]{1,128}$/), approved_by: NAME, reason: text(/^[\p{L}\p{N}][\p{L}\p{N} ,.()-]{0,199}$/u), expires_at: time }), 500),
 });
 export type Expected = Of<typeof EXPECTED>;

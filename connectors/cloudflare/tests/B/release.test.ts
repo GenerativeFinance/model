@@ -8,7 +8,7 @@ import { Ledger } from "../../policy/ledger.ts";
 import type { Json } from "../../index.ts";
 import type { Kind } from "../../policy/operations.ts";
 import { bodyDigest, DEPLOYMENT, jobRef, SERVING, settingDigest, UPLOAD } from "../../policy/state.ts";
-import { type Member, reason, releaseProfile, Releases, SETTING_BODY, UPLOAD_BODY, why } from "./release.ts";
+import { type Member, reason, releaseProfile, Releases, UPLOAD_BODY, why } from "./release.ts";
 import { sign, uuid } from "./world.ts";
 
 function start(t: TestContext, ...args: ConstructorParameters<typeof Releases>): Releases {
@@ -369,16 +369,16 @@ test("a call that dies between its steps leaves the rest to the next one", async
 });
 
 /** What the provider answers for each kind, the settings that Session D's plans cover, and one that they do not. */
-const SETTINGS: readonly [alias: string, kind: Kind, operation: string, name: string, answer: Record<string, Json>, state: Record<string, Json>, goal: Record<string, Json>, change: (a: any) => void][] = [
-  ["worker-a", "worker", "workers.settings.edit", "worker", { observability: { enabled: true, head_sampling_rate: 0.1 }, logpush: false }, { observability: true, logpush: false }, { observability: false, logpush: false }, (a) => void (a.observability.enabled = false)],
-  ["queue-a", "queue", "queues.edit", "queue", { queue_name: "jobs", settings: { delivery_delay: 5, message_retention_period: 3600 } }, { name: "jobs", retentionSeconds: 3600, deliveryDelaySeconds: 5 }, { name: "jobs", retentionSeconds: 3600, deliveryDelaySeconds: 6 }, (a) => void (a.settings.delivery_delay = 6)],
-  ["kv-a", "kv", "kv.namespaces.update", "kv_namespace", { title: "cache" }, { name: "cache" }, { name: "other" }, (a) => void (a.title = "other")],
-  ["route-a", "worker_route", "workers.routes.update", "worker_route", { pattern: "example.com/*", script: "shop" }, { pattern: "example.com/*", worker: "shop" }, { pattern: "example.com/*", worker: "other" }, (a) => void (a.script = "other")],
-  ["dns-a", "dns_record", "dns.records.edit", "dns_record", { type: "CNAME", name: "www.example.com", content: "example.com", ttl: 300, proxied: true }, { type: "CNAME", name: "www.example.com", content: "example.com", ttl: 300, proxied: true }, { type: "CNAME", name: "www.example.com", content: "example.com", ttl: 300, proxied: false }, (a) => void (a.proxied = false)],
+const SETTINGS: readonly [alias: string, kind: Kind, operation: string, name: string, answer: Record<string, Json>, state: Record<string, Json>, goal: Record<string, Json>, body: Json, change: (a: any) => void][] = [
+  ["worker-a", "worker", "workers.settings.edit", "worker", { observability: { enabled: true, head_sampling_rate: 0.1 }, logpush: false }, { observability: true, logpush: false }, { observability: false, logpush: false }, { settings: { observability: { enabled: false }, logpush: false } }, (a) => void (a.observability.enabled = false)],
+  ["queue-a", "queue", "queues.edit", "queue", { queue_name: "jobs", settings: { delivery_delay: 5, message_retention_period: 3600 } }, { name: "jobs", retentionSeconds: 3600, deliveryDelaySeconds: 5 }, { name: "jobs", retentionSeconds: 3600, deliveryDelaySeconds: 6 }, { queue_name: "jobs", settings: { message_retention_period: 3600, delivery_delay: 6 } }, (a) => void (a.settings.delivery_delay = 6)],
+  ["kv-a", "kv", "kv.namespaces.update", "kv_namespace", { title: "cache" }, { name: "cache" }, { name: "other" }, { title: "other" }, (a) => void (a.title = "other")],
+  ["route-a", "worker_route", "workers.routes.update", "worker_route", { pattern: "example.com/*", script: "shop" }, { pattern: "example.com/*", worker: "shop" }, { pattern: "example.com/*", worker: "other" }, { pattern: "example.com/*", script: "other" }, (a) => void (a.script = "other")],
+  ["dns-a", "dns_record", "dns.records.edit", "dns_record", { type: "CNAME", name: "www.example.com", content: "example.com", ttl: 300, proxied: true }, { type: "CNAME", name: "www.example.com", content: "example.com", ttl: 300, proxied: true }, { type: "CNAME", name: "www.example.com", content: "example.com", ttl: 300, proxied: false }, { type: "CNAME", name: "www.example.com", content: "example.com", ttl: 300, proxied: false }, (a) => void (a.proxied = false)],
 ]; // prettier-ignore
 
 test("a change of settings compares what it covers, read by the policy itself, for each kind", async (t) => {
-  for (const [alias, kind, operation, name, given, state, goal, change] of SETTINGS) {
+  for (const [alias, kind, operation, name, given, state, goal, body, change] of SETTINGS) {
     const x = start(t);
     const { ref, key, resource, profile } = x.worker(alias);
     let shown: Record<string, Json> = { id: resource.id, ...given };
@@ -387,13 +387,14 @@ test("a change of settings compares what it covers, read by the policy itself, f
       if (r.method !== "GET") { if (applies) change(shown); return answer(apply() as Json); }
       return answer(r.operationId.endsWith(".list") ? [{ ...shown, id: "another" }, shown] : shown);
     };
+    x.setting = body;
     const before = settingDigest(name, state);
     const after = settingDigest(name, goal);
     const make = (base: string, name = ""): Member => {
       const plan = x.stored({
         ...x.draft("worker-a", "demo-gefi", "deploy", [100]), operation: "update", kind, ref, resource_key: key, artifact_digest: null, base_state_digest: base, desired_state_digest: after,
         profile_digest: digest(profile), release: { digest: digest([alias, base, name]), position: 0, resource_keys: [key], depends_on: [] },
-        steps: [{ operation, state_digest: base, body_digest: bodyDigest(SETTING_BODY), traffic: null, max_cost_microusd: 0 }],
+        steps: [{ operation, state_digest: base, body_digest: bodyDigest(x.setting), traffic: null, max_cost_microusd: 0 }],
       });
       return { plan, approval: x.approve(plan) };
     };
@@ -413,8 +414,9 @@ test("a change of settings compares what it covers, read by the policy itself, f
     shown = Object.fromEntries(Object.entries(original).filter(([k]) => k !== Object.keys(given)[0]));
     await refusedAs(m, "state_changed");
     shown = { ...structuredClone(original), modified_on: "2026-01-01T00:00:00Z" };
-    x.handler = (s, p, r) => x.run(s, p, r, 1, () => ({ settings: { wanted: false } }));
-    await refusedAs(m, "step_mismatch");
+    x.handler = (s, p, r) => x.run(s, p, r, 1, () => ({ ...(body as object), more: 1 }));
+    assert.notEqual(why(await x.step(m)), "ok", alias); // Session A refuses some of these itself.
+    assert.equal(x.cloud.effects.length, 0, alias);
     x.handler = (...args) => x.run(...args);
     assert.equal(why(await x.step(m)), "ok", alias);
     assert.deepEqual(x.cloud.effects.map((e) => e.operation), [operation]);
@@ -498,9 +500,9 @@ test("the ledger itself refuses a step that is not the granted one", (t) => {
   const { attempt } = w.ledger.admit(caller, w.change(m.plan as never, m.approval) as never, (p, ref) => w.references.resolve(p, ref), m.plan as never);
   const handle = w.profile().vault[1]!.handle;
   const { grant } = w.ledger.stepsOf(digest(m.plan))[0]!;
-  const send = (edit: object) => () => w.ledger.sendStep(attempt, 1, handle, { operation: grant.operation, observed: grant.before_digest, body: grant.body_digest, ...edit });
+  const send = (edit: object) => () => w.ledger.sendStep(attempt, 1, handle, { operation: grant.operation, observed: grant.before_digest, bodies: [grant.body_digest!], result: null, newest: null, ...edit });
   assert.throws(send({ operation: DEPLOYMENT }), { code: "step_mismatch" });
-  assert.throws(send({ body: digest("x") }), { code: "step_mismatch" });
+  assert.throws(send({ bodies: [digest("x")] }), { code: "step_mismatch" });
   assert.throws(send({ observed: digest("x") }), { code: "state_changed" });
   send({})();
   assert.throws(send({}), { code: "resource_busy" }, "it is on its way");
