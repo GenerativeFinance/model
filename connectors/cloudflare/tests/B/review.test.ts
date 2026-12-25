@@ -44,11 +44,11 @@ test("what counts is the bytes that leave, not the object that a handler showed"
         await scope.gateway.read(SERVING, { target });
         await trick(scope, target, plan.steps[0]!.state_digest);
       };
-      assert.notEqual(why(await x.step(m)), "ok", name);
-      // Either nothing was sent, or exactly what was approved.
-      for (const e of x.cloud.effects) assert.ok(!e.body.includes("evil") && !e.body.includes("steal"), `${environment}: ${name}`);
-      assert.equal(x.cloud.effects.length, 0, `${environment}: ${name}`);
-      assert.ok(x.w.events().some((e) => e.event === "connector_change" && e.outcome === "denied"), "and it is on record");
+      const result = why(await x.step(m));
+      // Either nothing was sent, or exactly what was approved. A gateway that copies the body at once sends the latter.
+      const approved = Buffer.from(multipartBody(UPLOAD, UPLOAD_BODY).bytes).toString();
+      assert.deepEqual(x.cloud.effects.map((e) => e.body), result === "ok" ? [approved] : [], `${environment}: ${name}`);
+      if (result !== "ok") assert.ok(x.w.events().some((e) => e.event === "connector_change" && e.outcome === "denied"), "and it is on record");
     }
 });
 
@@ -168,7 +168,9 @@ test("a plan without steps cannot hide a lost answer or a refusal either", async
     assert.equal(last.outcome, ends);
     assert.equal(x.w.ledger.unresolved().length, name === "lost" ? 1 : 0);
     const noted = x.w.events().filter((e) => e.event === "connector_change").at(-1)!;
-    assert.deepEqual((x.w.ledger.journal.evidence("demo-gefi", noted.record_digest!, x.w.now) as any).body.body.includes(bodyDigest(sent)), true, "the record names what was sent");
+    const named = (x.w.ledger.journal.evidence("demo-gefi", noted.record_digest!, x.w.now) as any).body.body;
+    const left = x.cloud.requests.filter((r) => r.operationId === UPLOAD).at(-1)!;
+    assert.deepEqual(named, outgoingOf(left.body, left.headers["content-type"])!.digests, "the record names what was sent");
   }
 });
 
