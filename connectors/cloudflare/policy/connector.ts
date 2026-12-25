@@ -410,7 +410,11 @@ export class ConnectorAuthority {
           recorded = false;
           throw new Denied("operation_denied");
         }
-        if (wanted.stops) approval = this.#ownApproval(request, ledger.releaseStatus(ledger.planOfJob(s.project, s.environment, wanted.stops)), s);
+        if (wanted.job) {
+          recorded = false;
+          const plan = ledger.planOfJob(s.project, s.environment, wanted.job); // A foreign job looks like an invented one.
+          if (wanted.stops) approval = this.#ownApproval(request, ledger.releaseStatus(plan), s);
+        }
       } else {
         const { plan, tool, ...rest } = wanted;
         const common = { contract: "gefi.cloudflare.request.v1", profile: s.project, environment: s.environment, request_id: request.call.input.requestId, deadline_ms: request.call.input.deadlineMs };
@@ -681,7 +685,7 @@ type Wanted =
       | { readonly plan: Plan; readonly plan_digest: string; readonly approval_id: string; readonly idempotency_key: string }
     ))
   /** A call that reaches no provider, and who may make it. `stops` names the job that it ends. */
-  | { readonly local: (profile: Profile, rules: readonly Rule[], s: Session) => boolean; readonly stops?: string };
+  | { readonly local: (profile: Profile, rules: readonly Rule[], s: Session) => boolean; readonly job?: string; readonly stops?: true };
 
 const PLANNED: Readonly<Record<string, readonly Operation[]>> = {
   create: ["create"], update: ["update"], configure: ["update"], deploy: ["deploy"], rollback: ["rollback"], migrate: ["migrate"], rotateSecret: ["rotate_secret"], retire: ["retire"],
@@ -703,8 +707,7 @@ function translate({ call, targets, subject, privilege, plan: stored }: Authoriz
   }
   const mayChange = (_p: Profile, rules: readonly Rule[]): boolean => rules.some(isChange);
   if (call.tool === "cf_job") {
-    if (call.input.action === "status") return { local: () => true };
-    return { local: mayChange, stops: call.input.jobRef };
+    return call.input.action === "status" ? { local: () => true, job: call.input.jobRef } : { local: mayChange, job: call.input.jobRef, stops: true };
   }
   if (subject === null && privilege === "P") {
     switch (call.tool) {

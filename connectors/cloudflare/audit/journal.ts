@@ -72,8 +72,9 @@ export class Journal {
     return this.#db.prepare("SELECT DISTINCT chain FROM audit ORDER BY chain").all().map((r) => String(r.chain));
   }
 
-  events(chain: string): StoredEvent[] {
-    return this.#db.prepare("SELECT body FROM audit WHERE chain = ? ORDER BY seq").all(chain).map((r) => JSON.parse(String(r.body)) as StoredEvent);
+  /** The events of one chain, or only those behind the number `after`. */
+  events(chain: string, after = 0): StoredEvent[] {
+    return this.#db.prepare("SELECT body FROM audit WHERE chain = ? AND seq > ? ORDER BY seq").all(chain, after).map((r) => JSON.parse(String(r.body)) as StoredEvent);
   }
 
   /** Recompute one chain. With `noted`, a head that was recorded elsewhere, a cut tail is found as well. */
