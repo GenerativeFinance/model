@@ -14,7 +14,7 @@ export const KINDS = [
 export type Kind = (typeof KINDS)[number];
 
 export const OPERATIONS = [
-  "list", "inspect", "inspect_schema", "inspect_keys", "read_source", "read_events",
+  "list", "inspect", "inspect_schema", "inspect_keys", "read_source", "read_events", "metrics", "health", "read_cost", "verify_identity",
   "create", "update", "deploy", "rollback", "migrate", "rotate_secret", "retire",
 ] as const; // prettier-ignore
 export type Operation = (typeof OPERATIONS)[number];
@@ -30,6 +30,8 @@ export interface Rule {
   readonly operation: Operation;
   readonly kind: Kind;
   readonly permission: string;
+  /** For a read that the provider spreads over two permissions. A change never has one. */
+  readonly also?: string;
   readonly scope: "account" | "zone";
   /** Risk in dev. A change anywhere else is at least H. */
   readonly risk: Risk;
@@ -70,11 +72,11 @@ const WRITE: Partial<Record<Kind, string>> = {
 };
 
 const rules = new Map<string, Rule>();
-function add(operation: Operation, kind: Kind, permission: string | undefined, risk: Risk, phase: Rule["phase"]): void {
+function add(operation: Operation, kind: Kind, permission: string | undefined, risk: Risk, phase: Rule["phase"], also?: string): void {
   if (permission === undefined) return;
   // Zones are listed for an account. Everything else about them belongs to the zone.
   const scope = isZoneKind(kind) && !(operation === "list" && kind === "zone") ? "zone" : "account";
-  rules.set(`${operation}:${kind}`, Object.freeze({ operation, kind, permission, scope, risk, phase }));
+  rules.set(`${operation}:${kind}`, Object.freeze({ operation, kind, permission, ...(also === undefined ? {} : { also }), scope, risk, phase }));
 }
 
 for (const kind of KINDS) {
@@ -84,6 +86,20 @@ for (const kind of KINDS) {
 add("inspect_schema", "d1", "D1 Read", "S", 1);
 add("inspect_keys", "kv", "Workers KV Storage Read", "S", 1);
 add("read_source", "worker", "Individual Workers Content Read-Only", "S", 1);
+// Monitoring. A profile names each of these for a kind of resource; nothing here is granted by default.
+add("metrics", "worker", "Account Analytics Read", "R", 1);
+add("metrics", "d1", "Account Analytics Read", "R", 1);
+add("metrics", "queue", READ.queue, "R", 1);
+add("health", "worker", "Account Analytics Read", "R", 1, READ.worker);
+add("health", "d1", "Account Analytics Read", "R", 1);
+add("health", "queue", READ.queue, "R", 1);
+add("read_events", "worker", READ.worker, "S", 1); // Deployments. Logs need a permission to write, so they stay out.
+add("read_events", "pages_project", READ.pages_project, "S", 1);
+add("read_events", "zone", "Account Analytics Read", "S", 1);
+// These three concern the whole account, which several projects may share.
+add("read_events", "account", "Audit Logs Read", "S", 1);
+add("read_cost", "account", "Billing Read", "S", 1);
+add("verify_identity", "account", "self verify", "S", 1);
 add("create", "r2", WRITE.r2, "D", 2);
 add("create", "worker", WRITE.worker, "D", 2);
 add("deploy", "worker", WRITE.worker, "D", 2);
@@ -99,6 +115,10 @@ for (const kind of ["dns_record", "worker_route", "worker", "d1", "r2", "kv", "q
   add("retire", kind, WRITE[kind], "X", 4);
 
 export const RULES: ReadonlyMap<string, Rule> = rules;
+
+/** Reads about a whole account or zone. Every other operation except `list` names one owned resource. */
+export const isScopeRead = (rule: Rule): boolean =>
+  (rule.kind === "account" || rule.kind === "zone") && ["read_events", "read_cost", "verify_identity"].includes(rule.operation);
 
 export function riskIn(rule: Rule, env: Env): Risk {
   return rule.risk === "D" && env !== "dev" ? "H" : rule.risk;
@@ -117,5 +137,5 @@ export function roleFor(rule: Rule, env: Env): CredentialRole {
 
 /** Everything a role may ever hold. A credential with more is refused, not trimmed. */
 export function ceiling(role: CredentialRole, env: Env): ReadonlySet<string> {
-  return new Set([...rules.values()].filter((r) => roleFor(r, env) === role).map((r) => r.permission));
+  return new Set([...rules.values()].filter((r) => roleFor(r, env) === role).flatMap((r) => (r.also === undefined ? [r.permission] : [r.permission, r.also])));
 }

@@ -17,6 +17,8 @@ const skip = existsSync(new URL("index.ts", root)) ? false : "unavailable: Sessi
 const load = async (): Promise<typeof import("../../index.ts") & typeof import("../../testing.ts")> =>
   ({ ...(await import(new URL("index.ts", root).href)), ...(await import(new URL("testing.ts", root).href)) });
 
+/** These calls do not come from Session A, so no signal says which call they belong to. */
+const never = undefined as unknown as AbortSignal;
 let n = 0;
 const common = (project: string) => ({ requestId: `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`, profile: project, env: "dev", version: 1, deadlineMs: 5_000 });
 
@@ -236,13 +238,13 @@ test("the ports hold on their own, whatever the connector asks first", { skip },
   const a = x.w.approve(p);
   const input = { ...common("demo-gefi"), ...x.request(p, a.approval_id) } as never;
   const subject = { tool: "cf_deploy" as const, actor: "demo-gefi-agent", project: "demo-gefi", profile: "demo-gefi", env: "dev", change: {} };
-  const ask = (context = c) => policy.authorize({ context, call: { tool: "cf_deploy", input }, privilege: "D", operations: DEPLOY, targets: [], subject, plan: p as unknown as Json });
+  const ask = (context = c) => policy.authorize({ context, call: { tool: "cf_deploy", input }, privilege: "D", operations: DEPLOY, targets: [], subject, plan: p as unknown as Json }, never);
   const allowed = await ask();
   assert.ok(allowed.decision === "allow");
   const change = { operationId: DEPLOY[0]!, target: target!, observedDigest: digest(SETTINGS), bodyDigest: null };
   const url = `https://api.cloudflare.com/client/v4/accounts/${target!.accountId}/workers/scripts/${target!.nativeId}/versions`;
   const headers = (permission = "Workers Scripts Write", context = c) =>
-    credentials.headersFor(context, { permission, request: { operationId: DEPLOY[0]!, audience: "rest", method: "POST", url, headers: {}, body: null } });
+    credentials.headersFor(context, { permission, request: { operationId: DEPLOY[0]!, audience: "rest", method: "POST", url, headers: {}, body: null } }, never);
   assert.equal(await policy.beforeChange(c, allowed, change), false, "before its credential was chosen");
   // The same change from a second session, while the first is still being prepared.
   const second = x.context();
@@ -347,7 +349,7 @@ test("an operation is refused when the registers differ on its permission or its
   const target = c.resources.find((r) => r.ref === w.ref("worker-a"))!;
   const input = { ...common("demo-gefi"), ref: target.ref, view: "summary" } as never;
   const ask = (privilege: "R" | "S", operations: string[], subject: object | null = null) =>
-    authority.ports.policy.authorize({ context: c, call: { tool: "cf_inspect", input }, privilege, operations, targets: [target], subject: subject as never, plan: null });
+    authority.ports.policy.authorize({ context: c, call: { tool: "cf_inspect", input }, privilege, operations, targets: [target], subject: subject as never, plan: null }, never);
   assert.equal((await ask("S", ["workers.settings.get"])).decision, "deny");
   assert.equal((await ask("R", ["workers.settings.get"], {})).decision, "deny", "anything that needs an approval");
   const allowed = await ask("R", ["workers.settings.get", "workers.routes.list", "workers.settings.edit", "invented"]);
@@ -358,7 +360,7 @@ test("an operation is refused when the registers differ on its permission or its
   // A credential that was given out once is not given out again after a withdrawal.
   const url = `https://api.cloudflare.com/client/v4/accounts/${target.accountId}/workers/scripts/${target.nativeId}/settings`;
   const need = { request: { operationId: "workers.settings.get", audience: "rest" as const, method: "GET", url, headers: {}, body: null }, permission: "Workers Metadata Read-Only" };
-  const headers = (more: object = {}) => authority.ports.credentials.headersFor(c, { ...need, request: { ...need.request, ...more } });
+  const headers = (more: object = {}) => authority.ports.credentials.headersFor(c, { ...need, request: { ...need.request, ...more } }, never);
   await assert.rejects(headers({ method: "PATCH" }), { code: "resource_unknown" });
   assert.ok((await headers()).authorization);
   // A hold is settled once.
