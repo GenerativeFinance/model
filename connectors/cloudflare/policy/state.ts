@@ -64,12 +64,48 @@ export function servingOf(result: Json, nameOf: Named): Traffic | null {
   return out.every((v) => v !== null) && new Set(out.map((v) => v!.version)).size === out.length ? (out as Traffic) : null;
 }
 
-/** The digest of one resource in an answer. In a list, it is the entry with the resource's own identifier. */
-export function resourceDigest(result: Json, id: string): string | null {
+type Field = readonly [name: string, path: readonly string[], type: "string" | "number" | "boolean"];
+/**
+ * The settings that each registered update covers, with Session D's names and digest (`release/families.ts`). The policy reads them
+ * from the provider's own answer. A change of anything else in the same resource does not show here, and the update does
+ * not touch it. For every other operation the resource is compared as a whole.
+ */
+const SETTINGS: Readonly<Record<string, { readonly kind: string; readonly fields: readonly Field[] }>> = {
+  "workers.settings.edit": { kind: "worker", fields: [["observability", ["observability", "enabled"], "boolean"], ["logpush", ["logpush"], "boolean"]] },
+  "queues.edit": { kind: "queue", fields: [["name", ["queue_name"], "string"], ["retentionSeconds", ["settings", "message_retention_period"], "number"], ["deliveryDelaySeconds", ["settings", "delivery_delay"], "number"]] },
+  "kv.namespaces.update": { kind: "kv_namespace", fields: [["name", ["title"], "string"]] },
+  "workers.routes.update": { kind: "worker_route", fields: [["pattern", ["pattern"], "string"], ["worker", ["script"], "string"]] },
+  "dns.records.edit": { kind: "dns_record", fields: [["type", ["type"], "string"], ["name", ["name"], "string"], ["content", ["content"], "string"], ["ttl", ["ttl"], "number"], ["proxied", ["proxied"], "boolean"]] },
+}; // prettier-ignore
+/** Whether a step is done only when its state was read back. For any other one, the provider's own yes must do. */
+export const readBack = (operation: string): boolean => operation === DEPLOYMENT || Object.hasOwn(SETTINGS, operation);
+export const settingDigest = (kind: string, state: Json): string => digest({ kind, state });
+
+/** The state of one resource as the registered operation that will change it sees it. */
+export function resourceDigest(operation: string, mine: Json): string | null {
+  const settings = Object.hasOwn(SETTINGS, operation) ? SETTINGS[operation] : undefined;
+  if (mine === null) return null;
+  if (!settings) {
+    try {
+      return digest(mine);
+    } catch {
+      return null; // Something that has no canonical form, such as a fraction. It counts as not seen.
+    }
+  }
+  const state: Record<string, Json> = {};
+  for (const [name, path, type] of settings.fields) {
+    const found = path.reduce<Json | undefined>((at, key) => (isRecord(at) && Object.hasOwn(at, key) ? at[key] : undefined), mine);
+    if (typeof found !== type || found === "" || (type === "number" && !Number.isSafeInteger(found))) return null; // A missing setting is never taken for its default.
+    state[name] = found as Json;
+  }
+  return settingDigest(settings.kind, state);
+}
+/** One resource in an answer. In a list, it is the entry with the resource's own identifier. */
+export function entryOf(result: Json, id: string): Json {
   const items = Array.isArray(result) ? result : isRecord(result) ? Object.values(result).find((v) => Array.isArray(v) && ["buckets", "items"].some((k) => result[k] === v)) : undefined;
-  if (!Array.isArray(items)) return digest(result);
+  if (!Array.isArray(items)) return result;
   const mine = items.filter((item: Json) => isRecord(item) && [item["id"], item["name"], item["uid"]].includes(id));
-  return mine.length === 1 ? digest(mine[0]) : null;
+  return mine.length === 1 ? (mine[0] as Json) : null;
 }
 
 /** The traffic that a deployment request asks for, or null when it is not exactly such a request. */

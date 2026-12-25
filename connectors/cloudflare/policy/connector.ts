@@ -27,7 +27,7 @@ import { isChange, type Kind, type Operation, riskIn, type Rule, RULES } from ".
 import { codeOf, Denied, type Reason } from "./reasons.ts";
 import { type Env, NAME, seconds } from "./shape.ts";
 import { assess } from "../posture/assess.ts";
-import { bodyDigest, CHANGES, DEPLOYMENT, deploymentBody, resourceDigest, SERVING, servingDigest, servingOf, stateReadOf, trafficOf, UPLOAD, versionRef } from "./state.ts";
+import { bodyDigest, CHANGES, DEPLOYMENT, deploymentBody, entryOf, readBack, resourceDigest, SERVING, servingDigest, servingOf, stateReadOf, trafficOf, UPLOAD, versionRef } from "./state.ts";
 
 /** Session A's kinds that this policy knows. Any other kind is refused. */
 export const KIND_OF: Readonly<Partial<Record<ToolKind, Kind>>> = {
@@ -85,7 +85,8 @@ interface Seen {
   /** The call that read it. */
   readonly by: Open;
   readonly serving: Traffic | null;
-  readonly digest: string | null;
+  /** Anything but a serving state, as the provider described it. */
+  readonly entry: Json;
 }
 /** One authorized call, from `authorize` to its outcome record. */
 interface Open {
@@ -250,26 +251,23 @@ export class ConnectorAuthority {
     if (target?.type !== "resource") return;
     const { id } = target.resource;
     if (step) {
-      // An upload is done when it has a version. A deployment is done when its state was read back.
+      // An upload is done when it has a version. A deployment and a setting are done when their state was read back.
       const version = step.grant.operation === UPLOAD && typeof (result as { id?: unknown } | null)?.id === "string" ? versionRef(profile.account.id, id, (result as { id: string }).id) : null;
-      if (step.grant.operation === UPLOAD ? version !== null : step.grant.operation !== DEPLOYMENT) ledger.closeStep(bound.plan_digest!, step.step, "done", version);
+      if (step.grant.operation === UPLOAD ? version !== null : !readBack(step.grant.operation)) ledger.closeStep(bound.plan_digest!, step.step, "done", version);
       return;
     }
     const serving = request.operationId === SERVING;
     if (!serving && request.operationId !== stateReadOf("update", target.kind)) return;
     const page = new URL(request.url).searchParams;
-    if (![null, "1"].includes(page.get("page")) || page.has("cursor")) return; // Only the beginning shows what is newest.
-    let seen: Seen = { at: clock(), by: open, serving: null, digest: null };
-    try {
-      seen = serving ? { ...seen, serving: servingOf(result, (v) => versionRef(profile.account.id, id, v)) } : { ...seen, digest: resourceDigest(result, id) };
-    } catch {
-      // Something that has no canonical form, such as a fraction. It counts as not seen.
-    }
+    if (serving && (![null, "1"].includes(page.get("page")) || page.has("cursor"))) return; // Only the beginning shows what is newest.
+    const nothing = { at: clock(), by: open, serving: null, entry: null };
+    const seen: Seen = serving ? { ...nothing, serving: servingOf(result, (v) => versionRef(profile.account.id, id, v)) } : { ...nothing, entry: entryOf(result, id) };
     // The serving state and the settings of one Worker are two things, so each has its own place.
     this.#seen.set(`${serving ? "serving" : "resource"}:${target.key}`, seen);
     ledger.settleUnknown(target.key, (plan) => (ledger.stepsOf(plan).some((s) => s.grant.operation === DEPLOYMENT) === serving ? this.#stateIn(plan, target, seen) : null));
     if (!bound.stepwise || ledger.stateOf(open.admission!.attempt) !== "dispatched") return;
-    const last = ledger.stepsOf(bound.plan_digest!).find((s) => s.state === "sent" && s.attempt === open.admission!.attempt);
+    // A step that leaves the state as it was, such as an upload, cannot be confirmed by looking at the state.
+    const last = ledger.stepsOf(bound.plan_digest!).find((s) => s.state === "sent" && s.attempt === open.admission!.attempt && s.grant.before_digest !== s.grant.after_digest);
     if (last && this.#stateIn(bound.plan_digest!, target, seen) === last.grant.after_digest) ledger.closeStep(bound.plan_digest!, last.step, "done");
   }
 
@@ -281,8 +279,9 @@ export class ConnectorAuthority {
       return step ? `$step:${step.step}` : version;
     };
   }
-  #stateIn(plan: string, target: Target, seen: Seen): string | null {
-    if (seen.serving === null) return seen.digest;
+  /** `operation` is the registered operation of a step, for a plan that is not reserved yet. */
+  #stateIn(plan: string, target: Target, seen: Seen, operation?: string): string | null {
+    if (seen.serving === null) return resourceDigest(operation ?? this.#p.ledger.stepsOf(plan)[0]?.grant.operation ?? "", seen.entry);
     const name = this.#nameIn(plan);
     return servingDigest(nativeOf(target)!, seen.serving.map((t) => ({ version: name(t.version), percent: t.percent })));
   }
@@ -309,7 +308,7 @@ export class ConnectorAuthority {
       const seen = this.#seen.get(`${place}:${key}`);
       if (!seen || seen.at + SEEN_SECONDS <= clock()) return null;
       const target = references.resolve(ledger.permitted(s.caller, s.project, s.environment).profile, plan.ref);
-      return this.#stateIn("", target, seen);
+      return this.#stateIn("", target, seen, plan.steps[0]!.operation);
     };
     // Looked up first: the reservation is one transaction, and nothing else may be decided inside it.
     const states = new Map(checked.map((c) => [c.plan.resource_key, stateOf(c.plan.resource_key)]));
@@ -410,7 +409,11 @@ export class ConnectorAuthority {
           recorded = false;
           throw new Denied("operation_denied");
         }
-        if (wanted.stops) approval = this.#ownApproval(request, ledger.releaseStatus(ledger.planOfJob(s.project, s.environment, wanted.stops)), s);
+        if (wanted.job) {
+          recorded = false;
+          const plan = ledger.planOfJob(s.project, s.environment, wanted.job); // A foreign job looks like an invented one.
+          if (wanted.stops) approval = this.#ownApproval(request, ledger.releaseStatus(plan), s);
+        }
       } else {
         const { plan, tool, ...rest } = wanted;
         const common = { contract: "gefi.cloudflare.request.v1", profile: s.project, environment: s.environment, request_id: request.call.input.requestId, deadline_ms: request.call.input.deadlineMs };
@@ -529,7 +532,7 @@ export class ConnectorAuthority {
     if (!seen || seen.by !== open) throw new Denied("observation_missing");
     const observed = this.#stateIn(bound.plan_digest!, target, seen);
     // A handler may name an uploaded version by its handle or by its step. Anything else is another state.
-    const plain = seen.serving === null ? seen.digest : servingDigest(nativeOf(target)!, seen.serving);
+    const plain = seen.serving === null ? observed : servingDigest(nativeOf(target)!, seen.serving);
     if (observed === null || ![observed, plain].includes(change.observedDigest)) throw new Denied("state_changed");
     const { outgoing } = open;
     open.outgoing = null;
@@ -681,7 +684,7 @@ type Wanted =
       | { readonly plan: Plan; readonly plan_digest: string; readonly approval_id: string; readonly idempotency_key: string }
     ))
   /** A call that reaches no provider, and who may make it. `stops` names the job that it ends. */
-  | { readonly local: (profile: Profile, rules: readonly Rule[], s: Session) => boolean; readonly stops?: string };
+  | { readonly local: (profile: Profile, rules: readonly Rule[], s: Session) => boolean; readonly job?: string; readonly stops?: true };
 
 const PLANNED: Readonly<Record<string, readonly Operation[]>> = {
   create: ["create"], update: ["update"], configure: ["update"], deploy: ["deploy"], rollback: ["rollback"], migrate: ["migrate"], rotateSecret: ["rotate_secret"], retire: ["retire"],
@@ -703,8 +706,7 @@ function translate({ call, targets, subject, privilege, plan: stored }: Authoriz
   }
   const mayChange = (_p: Profile, rules: readonly Rule[]): boolean => rules.some(isChange);
   if (call.tool === "cf_job") {
-    if (call.input.action === "status") return { local: () => true };
-    return { local: mayChange, stops: call.input.jobRef };
+    return call.input.action === "status" ? { local: () => true, job: call.input.jobRef } : { local: mayChange, job: call.input.jobRef, stops: true };
   }
   if (subject === null && privilege === "P") {
     switch (call.tool) {
