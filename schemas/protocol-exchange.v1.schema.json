@@ -1,0 +1,240 @@
+{
+  "$defs": {
+    "Claim": {
+      "description": "What somebody says an exchange shows. A review supports one only if the verdict carries it.",
+      "enum": [
+        "refused",
+        "simulation_ran",
+        "stub_manifest_written",
+        "conditional_bound_computed",
+        "numeric_statement_verified",
+        "client_update_proven",
+        "aggregation_proven",
+        "private_federation",
+        "secure_aggregation",
+        "differential_privacy",
+        "production_ready"
+      ],
+      "title": "Claim",
+      "type": "string"
+    },
+    "CohortPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "minimum": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Minimum",
+          "type": "integer"
+        },
+        "policy_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Policy Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "policy_id",
+        "minimum"
+      ],
+      "title": "CohortPolicy",
+      "type": "object"
+    },
+    "Operation": {
+      "enum": [
+        "fl-client.run",
+        "fl-coordinator.run-round",
+        "privacy-accountant.account",
+        "privacy-accountant.require-production-release",
+        "secure-aggregation.mask",
+        "secure-aggregation.aggregate",
+        "zk-prover.manifest",
+        "zk-prover.fzknum-fixture",
+        "zk-verifier.v1.client-update",
+        "zk-verifier.v1.aggregation",
+        "zk-verifier.v2.numeric-statement"
+      ],
+      "title": "Operation",
+      "type": "string"
+    },
+    "Trusted": {
+      "additionalProperties": false,
+      "description": "What the authority says about the round. It never comes from the request, which is only a statement.",
+      "properties": {
+        "admission": {
+          "anyOf": [
+            {
+              "maxLength": 100000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Expected context of an approved request, as JSON.",
+          "title": "Admission"
+        },
+        "cohort_policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CohortPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "model_version_hash": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Version Hash"
+        },
+        "participants": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Participants",
+          "type": "array"
+        },
+        "round_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Round Id"
+        }
+      },
+      "required": [
+        "round_id",
+        "participants",
+        "model_version_hash",
+        "cohort_policy",
+        "admission"
+      ],
+      "title": "Trusted",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:protocol-exchange:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "claims": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Claim"
+      },
+      "title": "Claims",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.protocol-exchange.v1",
+      "default": "gefi.model.protocol-exchange.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "exchange_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Exchange Id",
+      "type": "string"
+    },
+    "log": {
+      "default": "",
+      "maxLength": 100000,
+      "title": "Log",
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "simulation",
+        "research",
+        "production",
+        "unstated"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "operation": {
+      "$ref": "#/$defs/Operation"
+    },
+    "origin": {
+      "description": "Recorded from the real component, or written by hand.",
+      "enum": [
+        "captured",
+        "synthetic"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "request": {
+      "description": "Body or arguments, as text, so that a malformed one can be recorded.",
+      "maxLength": 100000,
+      "title": "Request",
+      "type": "string"
+    },
+    "response": {
+      "description": "Body or standard output, as text.",
+      "maxLength": 100000,
+      "title": "Response",
+      "type": "string"
+    },
+    "source_revision": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Source Revision",
+      "type": "string"
+    },
+    "status": {
+      "description": "HTTP status, or a command's exit code.",
+      "maximum": 599,
+      "minimum": 0,
+      "title": "Status",
+      "type": "integer"
+    },
+    "trusted": {
+      "$ref": "#/$defs/Trusted",
+      "default": {
+        "admission": null,
+        "cohort_policy": null,
+        "model_version_hash": null,
+        "participants": [],
+        "round_id": null
+      }
+    }
+  },
+  "required": [
+    "contract",
+    "exchange_id",
+    "origin",
+    "source_revision",
+    "operation",
+    "mode",
+    "trusted",
+    "request",
+    "status",
+    "response",
+    "log",
+    "claims"
+  ],
+  "title": "ProtocolExchange",
+  "type": "object"
+}

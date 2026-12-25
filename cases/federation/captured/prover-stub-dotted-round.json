@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "prover-stub-dotted-round",
+  "origin": "captured",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "zk-prover.manifest",
+  "mode": "simulation",
+  "trusted": {
+    "round_id": null,
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": null
+  },
+  "request": "{\"model_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"round_id\": \"round.1\", \"aggregate_commitment\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"cohort_size\": 3, \"simulation\": true}",
+  "status": 0,
+  "response": "{\n  \"schemaVersion\": \"gefi.contracts.v1\",\n  \"prover\": \"deterministic_stub\",\n  \"kind\": \"aggregation\",\n  \"proofUri\": \"r2://gefi-proofs/agg/3d5c40fd/agg-3d5c40fd2d0ee2fb.proof.json\",\n  \"publicInputsHash\": \"3d5c40fd2d0ee2fb5de69c94666c0f9d6e6e82d1a2229d7d25ae006040ecbd10\",\n  \"modelVersionHash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"commitment\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"sequence\": \"0\"\n}\n",
+  "log": "",
+  "claims": []
+}
