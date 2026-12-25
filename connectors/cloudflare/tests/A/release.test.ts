@@ -33,7 +33,7 @@ function setup(work: (scope: HandlerScope) => Promise<unknown>, { document = pla
   const transport = new MockTransport((request) => (request.method === "GET" ? ok({ deployments: [] }) : (reply?.(request.operationId) ?? ok({ id: NEW }))));
   const plans = new MemoryPlans();
   plans.plans.set(digest(document), document);
-  const policy = new DemoPolicy({ approve: tool === "cf_apply" ? "H" : "D" });
+  const policy = new DemoPolicy({ approve: tool === "cf_apply" ? "X" : "D" });
   const handler = async (_: unknown, scope: HandlerScope) => { await work(scope); return DONE; };
   const ports = demoPorts(transport, { policy, plans, handlers: { [tool]: handler } as ToolHandlers, ...over });
   const connector = createConnector({ clock: new ManualClock(20_000), enabledOperations: ["workers.versions.create", "workers.deployments.create"] });
