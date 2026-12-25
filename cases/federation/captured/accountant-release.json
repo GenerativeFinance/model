@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "accountant-release",
+  "origin": "captured",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "privacy-accountant.require-production-release",
+  "mode": "production",
+  "trusted": {
+    "round_id": null,
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": null
+  },
+  "request": "{}",
+  "status": 1,
+  "response": "",
+  "log": "gefi_privacy_accountant.CapabilityUnavailable: production sampler and protected participant boundary are unavailable; conditional accounting cannot authorize release",
+  "claims": []
+}

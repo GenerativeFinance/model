@@ -1,0 +1,8 @@
+{
+  "id": "subscription-sync",
+  "defect_class": "unordered_event",
+  "layer": "persistence",
+  "path": "subscription-sync.ts",
+  "anchor": "mirror.set(event.subscriptionId, {",
+  "summary": "The local subscription is overwritten by whichever event arrives last, although events carry a sequence and may arrive late, so an old event can undo a cancellation."
+}

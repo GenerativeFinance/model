@@ -1,0 +1,118 @@
+// Checks for deploying a Worker and for returning to an earlier version.
+import type { Inventory, PlannedChange, Version } from "../plans/plan.ts";
+import type { Preflight } from "../plans/validate.ts";
+import { appliedNames, schemaFit } from "../changes/state/migrations.ts";
+import type { MigrationJournal } from "../changes/state/migrations.ts";
+import type { Manifest } from "./manifest.ts";
+
+export interface ReleaseContext {
+  /** The manifest whose bytes `verifyManifest` accepted, or null when nothing was verified. */
+  readonly verified: Manifest | null;
+  readonly journals: Readonly<Record<string, MigrationJournal>>;
+  /** Versions that a job of ours read back in full. Any other version is not a known good one. */
+  readonly knownGood: ReadonlySet<string>;
+}
+
+interface Deploy {
+  readonly worker: string;
+  readonly bundleDigest: string;
+  readonly configDigest: string;
+  readonly bindings: Version["bindings"];
+  readonly lifecycleDigest: string | null;
+  readonly databases: Version["databases"];
+  readonly traffic: readonly number[];
+}
+interface WorkerState {
+  readonly worker: string;
+  readonly active: readonly { readonly version: string; readonly percent: number }[];
+  readonly lifecycleDigest: string | null;
+}
+
+export function releasePreflight(context: ReleaseContext): Preflight {
+  return (change, plan, inventory) => {
+    if (change.kind !== "worker" || (change.action !== "deploy" && change.action !== "rollback") || change.expected === null) return [];
+    const state = change.expected.state as unknown as WorkerState;
+    if (change.action === "rollback") return rollbackProblems(change, state, inventory, context, plan.recovery.dataRecoveryPlan);
+    const wanted = change.desired as unknown as Deploy;
+    const found: string[] = [];
+    if (context.verified === null || plan.artifactDigest === null) found.push("artifact_not_verified");
+    else if (context.verified.manifest_digest !== plan.artifactDigest) found.push("artifact_differs");
+    else if (context.verified.environment !== plan.environment) found.push("artifact_other_environment");
+    else {
+      // One manifest is one release: all of its components, in its order.
+      const planned = plan.changes.filter((item) => item.kind === "worker" && item.action === "deploy").map((item) => (item.desired as unknown as Deploy).worker);
+      if (planned.join("\n") !== context.verified.components.map((item) => item.worker).join("\n")) found.push("release_incomplete_or_reordered");
+      const part = context.verified.components.find((item) => item.worker === wanted.worker);
+      if (part?.bundle_sha256 !== wanted.bundleDigest || part.config_sha256 !== wanted.configDigest) found.push("artifact_differs");
+    }
+    if (wanted.worker !== state.worker) found.push("artifact_other_worker");
+    if (wanted.traffic.at(-1) !== 100 || wanted.traffic.some((share, index) => index > 0 && share <= wanted.traffic[index - 1]!)) found.push("traffic_invalid");
+    if (plan.environment === "prod" && wanted.traffic.length < 2) found.push("traffic_not_gradual");
+    if (state.active.length !== 1 || state.active[0]!.percent !== 100) found.push("split_in_progress");
+    // Only `wrangler deploy` applies a lifecycle change, and the provider register has no such row.
+    if (wanted.lifecycleDigest !== state.lifecycleDigest) found.push("lifecycle_deploy_not_registered");
+    found.push(...bindingProblems(wanted.bindings, change, plan.project, plan.environment, plan.changes, inventory));
+    for (const binding of wanted.bindings.filter((item) => item.type === "d1_database")) {
+      const target = inventory.named("d1_database", binding.target);
+      if (target !== null && !wanted.databases.some((item) => item.ref === target.ref)) found.push("database_undeclared");
+    }
+    found.push(...schemaProblems(wanted.databases, inventory, context.journals));
+    return found;
+  };
+}
+
+function bindingProblems(
+  bindings: Version["bindings"], change: PlannedChange, project: string, environment: string,
+  planned: readonly PlannedChange[], inventory: Inventory,
+): string[] {
+  return bindings.flatMap((binding) => {
+    if (binding.type === "durable_object") return []; // A class in the Worker itself. The lifecycle check covers it.
+    const kind = binding.type === "service" ? "worker" : binding.type;
+    const seen = inventory.named(kind, binding.target);
+    if (seen === null) return ["binding_missing"];
+    if (seen.project !== project) return ["binding_foreign"];
+    if (seen.environment !== environment) return ["binding_other_environment"];
+    const placed = change.region === "eu" || change.region === "us";
+    if (placed && ["d1_database", "r2_bucket"].includes(kind) && seen.region !== change.region) return ["binding_other_region"];
+    const alsoPlanned = planned.some((item) => item.ref === seen.ref && item.ref !== change.ref);
+    return alsoPlanned && !change.dependsOn.includes(seen.ref) ? ["dependency_not_listed"] : [];
+  });
+}
+
+function schemaProblems(databases: Version["databases"], inventory: Inventory, journals: ReleaseContext["journals"]): string[] {
+  return databases.flatMap((need) => {
+    const seen = inventory.observe(need.ref);
+    const journal = journals[need.ref];
+    if (seen === null || seen.kind !== "d1_database") return ["binding_missing"];
+    if (journal === undefined) return ["migration_files_missing"];
+    if ((need.position === 0 ? null : need.journalDigest) !== (journal.prefixes[need.position] ?? null)) return ["migration_digest_mismatch"];
+    const applied = appliedNames(seen.state);
+    if (applied.some((item, index) => item !== journal.migrations[index]?.name)) return ["migration_history_diverged"];
+    const fit = schemaFit(journal, need.position, applied.length);
+    return fit === "fits" ? [] : [fit];
+  });
+}
+
+/** Moving traffic back is safe only when everything the old code needs is still there. It restores no data either way. */
+function rollbackProblems(change: PlannedChange, state: WorkerState, inventory: Inventory, context: ReleaseContext, dataPlan: string | null): string[] {
+  const wanted = change.desired as { worker: string; version: string };
+  const versions = inventory.versions(change.ref);
+  const at = versions.findIndex((item) => item.version === wanted.version);
+  if (wanted.worker !== state.worker) return ["artifact_other_worker"];
+  if (at === -1) return ["rollback_version_missing"];
+  const target = versions[at]!;
+  const newest = Math.min(...state.active.map((item) => versions.findIndex((version) => version.version === item.version)).filter((index) => index >= 0));
+  const found: string[] = [];
+  if (at >= 100) found.push("rollback_version_too_old");
+  if (state.active.length === 1 && state.active[0]!.version === wanted.version) found.push("rollback_already_active");
+  if (!context.knownGood.has(wanted.version)) found.push("rollback_version_never_verified");
+  const between = versions.slice(Math.min(newest, at), Math.max(newest, at) + 1);
+  if (state.lifecycleDigest !== target.lifecycleDigest || between.some((item) => item.lifecycleDigest !== target.lifecycleDigest)) found.push("lifecycle_incompatible");
+  // The provider asks for a force flag here. This connector has none.
+  if (between.some((item) => item.secretRevision !== target.secretRevision)) found.push("secret_changed_since");
+  if (target.bindings.some((item) => item.type !== "durable_object" && inventory.named(item.type === "service" ? "worker" : item.type, item.target) === null)) found.push("binding_missing");
+  found.push(...schemaProblems(target.databases, inventory, context.journals));
+  const moved = target.databases.some((need) => appliedNames(inventory.observe(need.ref)?.state ?? null).length !== need.position);
+  if (moved && dataPlan === null) found.push("data_recovery_plan_missing");
+  return found;
+}

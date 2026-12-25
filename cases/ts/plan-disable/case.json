@@ -1,0 +1,2 @@
+{"id": "plan-disable", "defect_class": "missing_server_authorization", "layer": "server_authorization", "path": "api.ts",
+ "anchor": "app.post(\"/v1/billing/plans/:planId/disable\"", "summary": "Any member can disable a plan; only the tenant is checked"}

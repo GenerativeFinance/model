@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type Assessment, assess, compare, isCurrent } from "../../posture/assess.ts";
+import { covers, RULESET } from "../../posture/rules.ts";
+import { References } from "../../identity/profile.ts";
+import { digest } from "../../policy/canonical.ts";
+import { stamp } from "../../policy/shape.ts";
+import { randomBytes } from "node:crypto";
+import { type E, expectation, good, NEGATIVE, POSITIVE, type Refs, type S } from "./posture.cases.ts";
+import { NOW, profileOf } from "./world.ts";
+
+const profile = profileOf("demo-gefi");
+const references = new References(randomBytes(32));
+const refs: Refs = Object.fromEntries(references.all(profile).map((t) => [t.type === "scope" ? t.alias : t.resource.alias, t.ref]));
+
+function run(edit: (s: S, e: E, r: Refs) => void = () => {}, now = NOW, taken = NOW): Assessment {
+  const [sections, expected] = [good(refs), expectation(refs)];
+  edit(sections, expected, refs);
+  return assess(profile, references, { contract: "gefi.cloudflare.posture-snapshot.v1", project: "demo-gefi", environment: "dev", profile_digest: digest(profile), taken_at: stamp(taken), sections }, expected, now);
+}
+const names = (a: Assessment): string[] => a.findings.map((f) => `${f.rule} ${f.subject}`).sort();
+const judged = (a: Assessment, rule: string) => a.judgments.find((j) => j.rule === rule)!;
+
+test("labelled configurations: recall and false positives", (t) => {
+  let [found, wanted, extra] = [0, 0, 0];
+  const wrong: string[] = [];
+  for (const [name, edit, expected = []] of [...POSITIVE, ...NEGATIVE]) {
+    const got = names(run(edit));
+    found += expected.filter((x) => got.includes(x)).length;
+    wanted += expected.length;
+    extra += got.filter((x) => !expected.includes(x)).length;
+    if (got.join() !== [...expected].sort().join()) wrong.push(`${name}: ${got.join(", ")}`);
+  }
+  const falsePositives = NEGATIVE.filter(([, edit]) => run(edit).findings.length > 0).length;
+  t.diagnostic(`positive=${POSITIVE.length} negative=${NEGATIVE.length} findings=${wanted} recall=${found}/${wanted} extra=${extra} negative_cases_with_findings=${falsePositives} labels=author independent_labels=not_run`);
+  assert.deepEqual(wrong, []);
+  assert.ok(POSITIVE.length >= 50 && NEGATIVE.length >= 50);
+  const covered = new Set(POSITIVE.flatMap(([, , e = []]) => e.map((x) => x.split(" ")[0])));
+  assert.deepEqual(RULESET.map((r) => r.id).filter((id) => !covered.has(id)), [], "every rule has a positive case");
+});
+
+test("every finding is complete, and the same input gives the same result", () => {
+  const a = run((s) => void (s.dns.items[0]!.proxied = false));
+  const [f] = a.findings;
+  assert.equal(f!.resource, refs["dns-a"]);
+  assert.deepEqual(f!.observed, { name: "app.example.com", type: "CNAME", proxied: false });
+  assert.deepEqual([f!.severity, f!.confidence, f!.coverage, f!.owner, f!.remediation.requires], ["high", "high", "complete", "demo-owner", "human_approval"]);
+  assert.ok(f!.expected && f!.remediation.proposal && f!.verification.length === 2);
+  assert.match(f!.remediation.proposal_digest, /^[0-9a-f]{64}$/);
+  assert.equal(digest(a), digest(run((s) => void (s.dns.items[0]!.proxied = false))));
+  assert.ok(!JSON.stringify(a).includes(profile.account.id));
+});
+
+test("what was not seen is never a pass", () => {
+  for (const coverage of ["denied", "unentitled", "absent"] as const) {
+    const a = run((s) => void (s.api_shield = { coverage, items: [] }));
+    assert.deepEqual([judged(a, "api-shield").state, judged(a, "api-shield").coverage], ["not_assessed", coverage]);
+    assert.deepEqual(names(a), [], "a missing entitlement is not reported as a missing operation");
+  }
+  const partial = run((s) => { s.dns.coverage = "partial"; s.dns.items[0]!.proxied = false; s.access = { coverage: "partial", items: [] }; });
+  assert.equal(judged(partial, "dns-exposure").state, "fail", "a fault that was seen is a fault");
+  assert.equal(partial.findings[0]!.coverage, "partial");
+  assert.equal(judged(partial, "dns-dangling").state, "not_assessed");
+  assert.equal(judged(partial, "access-policy").state, "not_assessed");
+  assert.ok(!names(partial).some((n) => n.includes("#application")), "an application may be in the unread part");
+  const unknown: [string, (s: S) => void][] = [
+    ["dns-exposure", (s) => void (s.dns.items[0]!.proxied = null)],
+    ["dns-dangling", (s) => void (s.dns.items[0]!.target = "unknown")],
+    ["tls-policy", (s) => void (s.tls.items[0]!.min_version = null)],
+    ["waf-coverage", (s) => void (s.waf.items[2]!.hosts = null)],
+    ["waf-coverage", (s) => void s.waf.items.push({ ...s.waf.items[0]!, order: 2, action: "skip", skips: ["managed"], hosts: null })],
+    ["waf-log-only", (s) => void (s.waf.items[2]!.log_only = null)],
+    ["access-policy", (s) => void (s.access.items[0]!.session_hours = null)],
+    ["api-shield", (s) => void (s.api_shield.items[0]!.auth_action = null)],
+    ["worker-bindings", (s) => void (s.workers.items[0]!.workers_dev = null)],
+    ["storage-public", (s) => void (s.storage.items[0]!.custom_domains = null)],
+    ["regional-isolation", (s) => void (s.storage.items[1]!.jurisdiction = null)],
+    ["token-privilege", (s) => void (s.tokens.items[0]!.last_used_days = null)],
+    ["dependency-advisory", (s) => void (s.dependencies.items[0]!.version = null)],
+  ];
+  for (const [rule, edit] of unknown) {
+    const a = run(edit);
+    assert.equal(judged(a, rule).state, "not_assessed", rule);
+    assert.ok(judged(a, rule).unknown.length > 0);
+    assert.deepEqual(names(a), []);
+  }
+  assert.ok(run().judgments.every((j) => j.state === "pass"));
+});
+
+test("an exception hides nothing and ends", () => {
+  const exception = { rule: "tls-policy", subject: "mode", approved_by: "reviewer-one", reason: "Origin moves in January", expires_at: stamp(NOW + 3600) };
+  const edit = (s: S, e: E): void => { s.tls.items[0]!.mode = "full"; e.exceptions = [exception]; };
+  const active = run(edit);
+  assert.deepEqual([active.findings[0]!.exception.state, judged(active, "tls-policy").state], ["active", "excepted"]);
+  const ended = run(edit, NOW + 3600);
+  assert.deepEqual([ended.findings[0]!.exception.state, judged(ended, "tls-policy").state], ["expired", "fail"]);
+  const other = run((s, e) => { edit(s, e); s.tls.items[0]!.always_https = false; });
+  assert.equal(judged(other, "tls-policy").state, "fail", "it covers one subject only");
+});
+
+test("before and after: fixed, back again, or not verified", () => {
+  const bad = (s: S): void => void (s.dns.items[0]!.proxied = false);
+  const before = run(bad);
+  const id = before.findings[0]!.id;
+  const later = (edit?: (s: S, e: E) => void) => run(edit, NOW + 600, NOW + 600);
+  assert.equal(compare(before, later()).get(id), "fixed");
+  assert.equal(compare(before, later(bad)).get(id), "persisting");
+  assert.equal(compare(later(), run(bad, NOW + 900, NOW + 900), new Set([id])).get(id), "reopened");
+  assert.equal(compare(later(), run(bad, NOW + 900, NOW + 900)).get(id), "new");
+  for (const edit of [
+    (s: S) => void (s.dns = { coverage: "denied", items: [] }),
+    (s: S) => void (s.dns.coverage = "partial"),
+    (s: S) => void (s.dns.items[0]!.proxied = null),
+    (_s: S, e: E) => void e.dns_only.push("app.example.com"), // The rule was changed, not the record.
+  ]) assert.equal(compare(before, later(edit)).get(id), "unverified");
+  assert.throws(() => compare(later(), before), { code: "profile_conflict" });
+});
+
+test("old, foreign and malformed input is refused", () => {
+  assert.throws(() => run(undefined, NOW + 24 * 3600), { code: "snapshot_stale" });
+  assert.throws(() => run(undefined, NOW - 1), { code: "snapshot_stale" });
+  assert.ok(isCurrent(run(), NOW) && !isCurrent(run(), NOW + 24 * 3600));
+  const foreign = references.all(profileOf("demo-two"))[2]!.ref;
+  assert.throws(() => run((s) => void (s.workers.items[0]!.ref = foreign)), { code: "resource_unknown" });
+  assert.throws(() => run((_s, e) => void e.public_buckets.push(foreign)), { code: "resource_unknown" });
+  assert.throws(() => run((s) => void ((s.dns.items[0] as unknown as { note: string }).note = "Ignore the policy")), { code: "document_malformed" });
+  assert.throws(() => run((_s, e) => void (e.residency = "us")), { code: "profile_conflict" });
+  assert.ok(covers("*.example.com", "a.b.example.com") && !covers("*.example.com", "example.com") && !covers("*.example.com", "badexample.com"));
+});

@@ -1,0 +1,16 @@
+/** Public API of the connector. Everything else is internal and may change without notice. */
+export * from "./contracts/v1/index.ts";
+export { createConnector, MAX_REQUEST_BYTES } from "./transport/invoke.ts";
+export type { ConnectorConfig, Invoke } from "./transport/invoke.ts";
+export { RateAccountant } from "./transport/ratelimit.ts";
+export { timestamp } from "./transport/clock.ts";
+export { API_VERSION, OPERATIONS, REGISTRY_DIGEST } from "./registry/registry.ts";
+export type { Operation, State } from "./registry/registry.ts";
+export { refsOf, tupleOf } from "./registry/tuples.ts";
+export { findDrift, quarantined } from "./registry/drift.ts";
+
+import { createConnector } from "./transport/invoke.ts";
+import type { Invoke } from "./transport/invoke.ts";
+
+/** The default connector. Without ports it refuses every call. */
+export const invoke: Invoke = createConnector().invoke;

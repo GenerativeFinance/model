@@ -1,0 +1,152 @@
+{
+  "$defs": {
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Code"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "failed",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "status",
+        "code"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:restore-receipt:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "backup_age_seconds": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Backup Age Seconds",
+      "type": "integer"
+    },
+    "backup_created_by": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Backup Created By",
+      "type": "string"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/Check"
+      },
+      "minItems": 1,
+      "title": "Checks",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.restore-receipt.v1",
+      "default": "gefi.model.restore-receipt.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "manifest_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Manifest Digest",
+      "type": "string"
+    },
+    "minimum_epoch": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Minimum Epoch",
+      "type": "integer"
+    },
+    "omitted": {
+      "description": "Knowledge stores that the operator left out.",
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "title": "Omitted",
+      "type": "array"
+    },
+    "recovery_ms": {
+      "description": "Measured once, here. It is not a promise.",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Recovery Ms",
+      "type": "integer"
+    },
+    "restored_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Restored At",
+      "type": "string"
+    },
+    "restored_by": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Restored By",
+      "type": "string"
+    },
+    "trust_entries_after_backup": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Trust Entries After Backup",
+      "type": "integer"
+    },
+    "withdrawals_replayed": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Withdrawals Replayed",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "contract",
+    "manifest_digest",
+    "restored_by",
+    "backup_created_by",
+    "restored_at",
+    "backup_age_seconds",
+    "recovery_ms",
+    "trust_entries_after_backup",
+    "withdrawals_replayed",
+    "minimum_epoch",
+    "integration",
+    "checks",
+    "omitted"
+  ],
+  "title": "RestoreReceipt",
+  "type": "object"
+}

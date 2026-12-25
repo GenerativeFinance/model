@@ -1,0 +1,219 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "oneOf": [
+  {
+   "type": "object",
+   "properties": {
+    "requestId": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "profile": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "Assigned profile alias."
+    },
+    "env": {
+     "type": "string",
+     "enum": [
+      "dev",
+      "staging",
+      "prod"
+     ]
+    },
+    "version": {
+     "type": "number",
+     "const": 1
+    },
+    "deadlineMs": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 30000
+    },
+    "action": {
+     "type": "string",
+     "const": "create"
+    },
+    "parentRef": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "Opaque handle of a resource assigned to the caller's project."
+    },
+    "desiredDigest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "baseDigest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    }
+   },
+   "required": [
+    "requestId",
+    "profile",
+    "env",
+    "version",
+    "deadlineMs",
+    "action",
+    "parentRef",
+    "desiredDigest",
+    "baseDigest"
+   ],
+   "additionalProperties": false
+  },
+  {
+   "type": "object",
+   "properties": {
+    "requestId": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "profile": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "Assigned profile alias."
+    },
+    "env": {
+     "type": "string",
+     "enum": [
+      "dev",
+      "staging",
+      "prod"
+     ]
+    },
+    "version": {
+     "type": "number",
+     "const": 1
+    },
+    "deadlineMs": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 30000
+    },
+    "action": {
+     "type": "string",
+     "enum": [
+      "update",
+      "configure",
+      "deploy",
+      "rollback",
+      "migrate",
+      "rotateSecret",
+      "retire"
+     ]
+    },
+    "ref": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "Opaque handle of a resource assigned to the caller's project."
+    },
+    "desiredDigest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "baseDigest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    }
+   },
+   "required": [
+    "requestId",
+    "profile",
+    "env",
+    "version",
+    "deadlineMs",
+    "action",
+    "ref",
+    "desiredDigest",
+    "baseDigest"
+   ],
+   "additionalProperties": false
+  },
+  {
+   "type": "object",
+   "properties": {
+    "requestId": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "profile": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "Assigned profile alias."
+    },
+    "env": {
+     "type": "string",
+     "enum": [
+      "dev",
+      "staging",
+      "prod"
+     ]
+    },
+    "version": {
+     "type": "number",
+     "const": 1
+    },
+    "deadlineMs": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 30000
+    },
+    "action": {
+     "type": "string",
+     "const": "remediate"
+    },
+    "ref": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "Opaque handle of a resource assigned to the caller's project."
+    },
+    "findingId": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 96,
+     "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+     "description": "Opaque handle of a finding."
+    },
+    "desiredDigest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "baseDigest": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    }
+   },
+   "required": [
+    "requestId",
+    "profile",
+    "env",
+    "version",
+    "deadlineMs",
+    "action",
+    "ref",
+    "findingId",
+    "desiredDigest",
+    "baseDigest"
+   ],
+   "additionalProperties": false
+  }
+ ]
+}

@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "fl-client-production",
+  "origin": "captured",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "fl-client.run",
+  "mode": "production",
+  "trusted": {
+    "round_id": null,
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": null
+  },
+  "request": "{\"participant_id\": \"synthetic-a\", \"simulation\": false}",
+  "status": 2,
+  "response": "",
+  "log": "client.py: error: participant-local protected adapter unavailable; use --simulation for public fixtures",
+  "claims": []
+}

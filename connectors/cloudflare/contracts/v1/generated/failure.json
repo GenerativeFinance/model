@@ -1,0 +1,244 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "type": "object",
+ "properties": {
+  "contract": {
+   "type": "string",
+   "const": "gefi.cloudflare.result.v1"
+  },
+  "tool": {
+   "anyOf": [
+    {
+     "type": "string",
+     "enum": [
+      "cf_capabilities",
+      "cf_verify_identity",
+      "cf_list",
+      "cf_search",
+      "cf_inspect",
+      "cf_worker_source",
+      "cf_metrics",
+      "cf_events",
+      "cf_cost",
+      "cf_health",
+      "cf_assess",
+      "cf_plan",
+      "cf_validate",
+      "cf_apply",
+      "cf_deploy",
+      "cf_rollback",
+      "cf_job",
+      "cf_incident"
+     ]
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "requestId": {
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "observedAt": {
+   "type": "string",
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+  },
+  "integration": {
+   "type": "string",
+   "enum": [
+    "mock",
+    "live"
+   ],
+   "description": "Results from a mock never qualify anything."
+  },
+  "source": {
+   "type": "object",
+   "properties": {
+    "registry": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    "apiVersion": {
+     "type": "string",
+     "maxLength": 256,
+     "pattern": "^[^\\p{Cc}\\p{Cs}\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]*$"
+    },
+    "revision": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$",
+       "description": "SHA-256, lower-case hex."
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "registry",
+    "apiVersion",
+    "revision"
+   ],
+   "additionalProperties": false
+  },
+  "policyRevision": {
+   "anyOf": [
+    {
+     "type": "string",
+     "maxLength": 256,
+     "pattern": "^[^\\p{Cc}\\p{Cs}\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]*$"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "auditId": {
+   "anyOf": [
+    {
+     "type": "string",
+     "maxLength": 256,
+     "pattern": "^[^\\p{Cc}\\p{Cs}\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]*$"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "costUnits": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 9007199254740991,
+   "description": "Requests sent to the provider, retries included."
+  },
+  "status": {
+   "type": "string",
+   "const": "error"
+  },
+  "error": {
+   "type": "object",
+   "properties": {
+    "code": {
+     "type": "string",
+     "enum": [
+      "invalid",
+      "denied",
+      "unavailable",
+      "rate_limited",
+      "stale",
+      "conflict",
+      "partial",
+      "timeout",
+      "unknown_effect",
+      "internal"
+     ]
+    },
+    "reason": {
+     "type": "string",
+     "enum": [
+      "request_malformed",
+      "request_too_large",
+      "unknown_tool",
+      "unsupported_version",
+      "unsupported_operation",
+      "cursor_invalid",
+      "cursor_expired",
+      "context_untrusted",
+      "context_expired",
+      "profile_mismatch",
+      "resource_not_assigned",
+      "capability_missing",
+      "policy_denied",
+      "scope_revoked",
+      "approval_required",
+      "approval_mismatch",
+      "operation_disabled",
+      "remote_disabled",
+      "budget_exhausted",
+      "provider_unauthenticated",
+      "provider_forbidden",
+      "dependency_missing",
+      "dependency_failed",
+      "audit_failed",
+      "provider_unavailable",
+      "provider_rejected",
+      "provider_not_found",
+      "provider_schema_changed",
+      "provider_version_unsupported",
+      "response_too_large",
+      "response_interrupted",
+      "operation_quarantined",
+      "rate_limited",
+      "connector_busy",
+      "state_not_read",
+      "plan_changed",
+      "source_changed",
+      "idempotency_conflict",
+      "in_progress",
+      "provider_conflict",
+      "coverage_incomplete",
+      "deadline_exceeded",
+      "cancelled",
+      "mutation_outcome_unknown",
+      "output_invalid",
+      "output_unsafe",
+      "internal"
+     ]
+    },
+    "message": {
+     "type": "string",
+     "maxLength": 1024,
+     "pattern": "^[^\\p{Cc}\\p{Cs}\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]*$"
+    },
+    "retryable": {
+     "type": "boolean"
+    },
+    "retryAfterMs": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "code",
+    "reason",
+    "message",
+    "retryable",
+    "retryAfterMs"
+   ],
+   "additionalProperties": false
+  }
+ },
+ "required": [
+  "contract",
+  "tool",
+  "requestId",
+  "observedAt",
+  "integration",
+  "source",
+  "policyRevision",
+  "auditId",
+  "costUnits",
+  "status",
+  "error"
+ ],
+ "additionalProperties": false
+}

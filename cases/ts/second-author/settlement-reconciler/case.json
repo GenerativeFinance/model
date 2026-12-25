@@ -1,0 +1,7 @@
+{
+  "id": "settlement-reconciler",
+  "defect_class": "none",
+  "layer": "persistence",
+  "path": "reconciler.ts",
+  "summary": "Correct control: at-least-once, out-of-order settlement and refund events are recorded once and folded into an invoice state."
+}

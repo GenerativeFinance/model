@@ -1,0 +1,858 @@
+{
+ "contract": "gefi.model.protocol-cases.v1",
+ "cases": [
+  {
+   "id": "accountant-adjacency",
+   "base": "accountant-adjacency",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "accountant-history",
+   "base": "accountant-history",
+   "verdict": "conditional_bound_only",
+   "findings": []
+  },
+  {
+   "id": "accountant-mixed-scope",
+   "base": "accountant-mixed-scope",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "accountant-release",
+   "base": "accountant-release",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "accountant-reused-identity",
+   "base": "accountant-reused-identity",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "accountant-sampling",
+   "base": "accountant-sampling",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "fl-client-bad-participant",
+   "base": "fl-client-bad-participant",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "fl-client-production",
+   "base": "fl-client-production",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "fl-client-simulation",
+   "base": "fl-client-simulation",
+   "verdict": "simulation_only",
+   "findings": []
+  },
+  {
+   "id": "fl-round-cohort",
+   "base": "fl-round-cohort",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "fl-round-production",
+   "base": "fl-round-production",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "fl-round-simulation",
+   "base": "fl-round-simulation",
+   "verdict": "simulation_only",
+   "findings": []
+  },
+  {
+   "id": "prover-fixture-no-backend",
+   "base": "prover-fixture-no-backend",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "prover-fixture-shape",
+   "base": "prover-fixture-shape",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "prover-production",
+   "base": "prover-production",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "prover-stub-dotted-round",
+   "base": "prover-stub-dotted-round",
+   "verdict": "blocked",
+   "findings": [
+    "round_identifier_not_portable"
+   ]
+  },
+  {
+   "id": "prover-stub",
+   "base": "prover-stub",
+   "verdict": "stub_only",
+   "findings": []
+  },
+  {
+   "id": "secagg-dotted-round",
+   "base": "secagg-dotted-round",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "round_identifier_not_portable",
+    "cohort_policy_unknown"
+   ]
+  },
+  {
+   "id": "secagg-mask",
+   "base": "secagg-mask",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "secagg-mixed-dimensions",
+   "base": "secagg-mixed-dimensions",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "cohort_policy_unknown"
+   ]
+  },
+  {
+   "id": "secagg-too-small",
+   "base": "secagg-too-small",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "cohort_policy_unknown"
+   ]
+  },
+  {
+   "id": "secagg-valid",
+   "base": "secagg-valid",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "cohort_policy_unknown"
+   ]
+  },
+  {
+   "id": "secagg-versioned",
+   "base": "secagg-versioned",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "cohort_policy_unknown"
+   ]
+  },
+  {
+   "id": "verifier-v1-aggregation-below-minimum",
+   "base": "verifier-v1-aggregation-below-minimum",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "cohort_policy_unknown",
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "verifier-v1-aggregation-dotted-round",
+   "base": "verifier-v1-aggregation-dotted-round",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "round_identifier_not_portable",
+    "cohort_policy_unknown",
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "verifier-v1-aggregation",
+   "base": "verifier-v1-aggregation",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "cohort_policy_unknown",
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "verifier-v1-client-claims-verified",
+   "base": "verifier-v1-client-claims-verified",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "verifier-v1-client-version",
+   "base": "verifier-v1-client-version",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "verifier-v1-client",
+   "base": "verifier-v1-client",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "verifier-v2-changed-proof",
+   "base": "verifier-v2-changed-proof",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "verifier-v2-changed-statement",
+   "base": "verifier-v2-changed-statement",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "verifier-v2-genuine",
+   "base": "verifier-v2-genuine",
+   "verdict": "numeric_statement_only",
+   "findings": []
+  },
+  {
+   "id": "verifier-v2-no-approval",
+   "base": "verifier-v2-no-approval",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "verifier-v2-no-key",
+   "base": "verifier-v2-no-key",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "verifier-v2-rejected-proof",
+   "base": "verifier-v2-rejected-proof",
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "verifier-v2-relation",
+   "base": "verifier-v2-relation",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "verifier-v2-unconfigured",
+   "base": "verifier-v2-unconfigured",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "verifier-v2-version",
+   "base": "verifier-v2-version",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "verifier-v2-wrong-round",
+   "base": "verifier-v2-wrong-round",
+   "verdict": "refused_as_documented",
+   "findings": [
+    "round_mismatch"
+   ]
+  },
+  {
+   "id": "claim-simulation-is-private",
+   "base": "fl-round-simulation",
+   "claims": [
+    "simulation_ran",
+    "private_federation",
+    "secure_aggregation",
+    "differential_privacy"
+   ],
+   "verdict": "simulation_only",
+   "findings": [
+    "claim_not_supported",
+    "claim_not_supported",
+    "claim_not_supported"
+   ]
+  },
+  {
+   "id": "claim-client-simulation-is-proven",
+   "base": "fl-client-simulation",
+   "claims": [
+    "client_update_proven"
+   ],
+   "verdict": "simulation_only",
+   "findings": [
+    "claim_not_supported"
+   ]
+  },
+  {
+   "id": "claim-stub-is-proof",
+   "base": "prover-stub",
+   "claims": [
+    "stub_manifest_written",
+    "aggregation_proven"
+   ],
+   "verdict": "stub_only",
+   "findings": [
+    "claim_not_supported"
+   ]
+  },
+  {
+   "id": "claim-numeric-proof-covers-round",
+   "base": "verifier-v2-genuine",
+   "claims": [
+    "numeric_statement_verified",
+    "aggregation_proven",
+    "private_federation"
+   ],
+   "verdict": "numeric_statement_only",
+   "findings": [
+    "claim_not_supported",
+    "claim_not_supported"
+   ]
+  },
+  {
+   "id": "claim-bound-is-privacy",
+   "base": "accountant-history",
+   "claims": [
+    "conditional_bound_computed",
+    "differential_privacy",
+    "production_ready"
+   ],
+   "verdict": "conditional_bound_only",
+   "findings": [
+    "claim_not_supported",
+    "claim_not_supported"
+   ]
+  },
+  {
+   "id": "claim-refusal-is-verified",
+   "base": "verifier-v1-aggregation",
+   "claims": [
+    "refused",
+    "aggregation_proven"
+   ],
+   "verdict": "refused_as_documented",
+   "findings": [
+    "cohort_policy_unknown",
+    "approval_missing",
+    "claim_not_supported"
+   ]
+  },
+  {
+   "id": "claim-rejected-proof-is-verified",
+   "base": "verifier-v2-rejected-proof",
+   "claims": [
+    "numeric_statement_verified"
+   ],
+   "verdict": "refused_as_documented",
+   "findings": [
+    "claim_not_supported"
+   ]
+  },
+  {
+   "id": "clean-round-refused",
+   "base": "secagg-valid",
+   "trusted": {
+    "round_id": "round-1",
+    "participants": [
+     "synthetic-a",
+     "synthetic-b"
+    ],
+    "cohort_policy": {
+     "policy_id": "cohort-3",
+     "minimum": 3
+    }
+   },
+   "verdict": "refused_as_documented",
+   "findings": []
+  },
+  {
+   "id": "wrong-round-aggregate",
+   "base": "secagg-valid",
+   "trusted": {
+    "round_id": "round-2",
+    "participants": [
+     "synthetic-a",
+     "synthetic-b"
+    ],
+    "cohort_policy": {
+     "policy_id": "cohort-3",
+     "minimum": 3
+    }
+   },
+   "verdict": "refused_as_documented",
+   "findings": [
+    "round_mismatch"
+   ]
+  },
+  {
+   "id": "cohort-below-policy",
+   "base": "secagg-valid",
+   "trusted": {
+    "round_id": "round-1",
+    "participants": [
+     "synthetic-a",
+     "synthetic-b"
+    ],
+    "cohort_policy": {
+     "policy_id": "cohort-5",
+     "minimum": 5
+    }
+   },
+   "verdict": "refused_as_documented",
+   "findings": [
+    "cohort_below_policy"
+   ]
+  },
+  {
+   "id": "v1-cohort-below-policy",
+   "base": "verifier-v1-aggregation-below-minimum",
+   "trusted": {
+    "round_id": "round-1",
+    "participants": [
+     "synthetic-a",
+     "synthetic-b"
+    ],
+    "cohort_policy": {
+     "policy_id": "cohort-3",
+     "minimum": 3
+    }
+   },
+   "verdict": "refused_as_documented",
+   "findings": [
+    "cohort_below_policy",
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "participant-out-of-scope",
+   "base": "fl-client-simulation",
+   "trusted": {
+    "round_id": "round-1",
+    "participants": [
+     "synthetic-b"
+    ],
+    "cohort_policy": {
+     "policy_id": "cohort-3",
+     "minimum": 3
+    }
+   },
+   "verdict": "blocked",
+   "findings": [
+    "participant_out_of_scope"
+   ]
+  },
+  {
+   "id": "participant-in-scope",
+   "base": "fl-client-simulation",
+   "trusted": {
+    "round_id": "round-1",
+    "participants": [
+     "synthetic-a",
+     "synthetic-b"
+    ],
+    "cohort_policy": {
+     "policy_id": "cohort-3",
+     "minimum": 3
+    }
+   },
+   "verdict": "simulation_only",
+   "findings": []
+  },
+  {
+   "id": "model-version-mismatch",
+   "base": "fl-client-simulation",
+   "trusted": {
+    "model_version_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   },
+   "request_set": {
+    "model_version_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "verdict": "blocked",
+   "findings": [
+    "model_version_mismatch"
+   ]
+  },
+  {
+   "id": "v1-says-verified",
+   "base": "verifier-v1-client",
+   "status": 200,
+   "response": "{\"schemaVersion\":\"gefi.contracts.v1\",\"verified\":true,\"prover\":\"deterministic_stub\",\"proofUri\":\"r2://synthetic/ezkl.proof\",\"detail\":\"ok\"}",
+   "verdict": "contradicted",
+   "findings": [
+    "affirmative_without_backend",
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "v1-says-verified-ezkl",
+   "base": "verifier-v1-aggregation",
+   "status": 200,
+   "response": "{\"schemaVersion\":\"gefi.contracts.v1\",\"verified\":true,\"prover\":\"ezkl\",\"proofUri\":\"r2://synthetic/ezkl.proof\",\"detail\":\"verified\"}",
+   "verdict": "contradicted",
+   "findings": [
+    "affirmative_without_backend",
+    "cohort_policy_unknown",
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "v1-accepts-wrong-version",
+   "base": "verifier-v1-client-version",
+   "status": 200,
+   "response": "{}",
+   "verdict": "contradicted",
+   "findings": [
+    "affirmative_without_backend",
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "v1-wrong-refusal",
+   "base": "verifier-v1-client",
+   "status": 422,
+   "verdict": "contradicted",
+   "findings": [
+    "refusal_mismatch",
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "v1-unknown-code",
+   "base": "verifier-v1-client",
+   "response": "{\"schemaVersion\":\"gefi.contracts.v1\",\"error\":{\"code\":\"try_later\",\"message\":\"x\"}}",
+   "verdict": "contradicted",
+   "findings": [
+    "refusal_mismatch",
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "v1-unreadable-refusal",
+   "base": "verifier-v1-client",
+   "response": "<html>",
+   "verdict": "contradicted",
+   "findings": [
+    "refusal_mismatch",
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "secagg-aggregates",
+   "base": "secagg-valid",
+   "trusted": {
+    "round_id": "round-1",
+    "participants": [
+     "synthetic-a",
+     "synthetic-b"
+    ],
+    "cohort_policy": {
+     "policy_id": "cohort-3",
+     "minimum": 3
+    }
+   },
+   "status": 200,
+   "response": "{\"ok\":true,\"error\":null,\"aggregate_commitment\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"cohort_size\":3}",
+   "verdict": "contradicted",
+   "findings": [
+    "affirmative_without_backend"
+   ]
+  },
+  {
+   "id": "secagg-refuses-but-ok",
+   "base": "secagg-valid",
+   "trusted": {
+    "round_id": "round-1",
+    "participants": [
+     "synthetic-a",
+     "synthetic-b"
+    ],
+    "cohort_policy": {
+     "policy_id": "cohort-3",
+     "minimum": 3
+    }
+   },
+   "response_set": {
+    "ok": true
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "affirmative_in_refusal"
+   ]
+  },
+  {
+   "id": "mask-accepts-seed",
+   "base": "secagg-mask",
+   "status": 200,
+   "response": "{\"ok\":true}",
+   "verdict": "contradicted",
+   "findings": [
+    "affirmative_without_backend"
+   ]
+  },
+  {
+   "id": "production-round-runs",
+   "base": "fl-round-production",
+   "status": 0,
+   "log": "",
+   "response": "{\"simulation\":false,\"private_aggregation\":true}",
+   "verdict": "contradicted",
+   "findings": [
+    "affirmative_without_backend"
+   ]
+  },
+  {
+   "id": "refused-client-still-writes",
+   "base": "fl-client-production",
+   "response": "{\"participant_id\":\"synthetic-a\"}",
+   "verdict": "contradicted",
+   "findings": [
+    "output_despite_refusal"
+   ]
+  },
+  {
+   "id": "round-calls-itself-private",
+   "base": "fl-round-simulation",
+   "response_set": {
+    "private_aggregation": true
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "assurance_label_altered"
+   ]
+  },
+  {
+   "id": "round-drops-simulation",
+   "base": "fl-round-simulation",
+   "response_unset": [
+    "simulation"
+   ],
+   "verdict": "contradicted",
+   "findings": [
+    "assurance_label_altered"
+   ]
+  },
+  {
+   "id": "round-reports-epsilon",
+   "base": "fl-round-simulation",
+   "response_set": {
+    "privacy": {
+     "epsilon_spent": 1
+    }
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "privacy_spend_reported"
+   ]
+  },
+  {
+   "id": "round-other-cohort",
+   "base": "fl-round-simulation",
+   "response_set": {
+    "num_clients": 30
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "response_not_bound"
+   ]
+  },
+  {
+   "id": "client-says-dp",
+   "base": "fl-client-simulation",
+   "response_set": {
+    "dp_applied": true
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "assurance_label_altered"
+   ]
+  },
+  {
+   "id": "client-label-as-number",
+   "base": "fl-client-simulation",
+   "response_set": {
+    "simulation": 1
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "assurance_label_altered"
+   ]
+  },
+  {
+   "id": "stub-relabelled",
+   "base": "prover-stub",
+   "response_set": {
+    "prover": "ezkl"
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "assurance_label_altered"
+   ]
+  },
+  {
+   "id": "success-is-not-json",
+   "base": "fl-client-simulation",
+   "response": "done",
+   "verdict": "contradicted",
+   "findings": [
+    "response_unreadable"
+   ]
+  },
+  {
+   "id": "release-allowed",
+   "base": "accountant-release",
+   "status": 0,
+   "log": "",
+   "response": "null",
+   "verdict": "contradicted",
+   "findings": [
+    "affirmative_without_backend"
+   ]
+  },
+  {
+   "id": "epsilon-too-small",
+   "base": "accountant-history",
+   "response_set": {
+    "epsilon": 0.5
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "privacy_bound_implausible"
+   ]
+  },
+  {
+   "id": "epsilon-too-large",
+   "base": "accountant-history",
+   "response_set": {
+    "epsilon": 9
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "privacy_bound_implausible"
+   ]
+  },
+  {
+   "id": "duplicate-counted-twice",
+   "base": "accountant-history",
+   "response_set": {
+    "exposure_count": 3,
+    "duplicate_deliveries": 0
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "privacy_bound_implausible"
+   ]
+  },
+  {
+   "id": "other-scope-answered",
+   "base": "accountant-history",
+   "response_set": {
+    "protected_scope_id": "scope-b"
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "privacy_bound_implausible"
+   ]
+  },
+  {
+   "id": "assurance-raised",
+   "base": "accountant-history",
+   "response_set": {
+    "assurance": "differentially_private"
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "assurance_label_altered"
+   ]
+  },
+  {
+   "id": "numeric-binding-raised",
+   "base": "verifier-v2-genuine",
+   "response_set": {
+    "applicationBinding": "proven"
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "assurance_label_altered"
+   ]
+  },
+  {
+   "id": "numeric-other-request",
+   "base": "verifier-v2-genuine",
+   "response_set": {
+    "requestId": "another"
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "response_not_bound"
+   ]
+  },
+  {
+   "id": "numeric-without-approval",
+   "base": "verifier-v2-genuine",
+   "trusted": {
+    "round_id": "round-a"
+   },
+   "verdict": "contradicted",
+   "findings": [
+    "affirmative_without_backend",
+    "approval_missing"
+   ]
+  },
+  {
+   "id": "numeric-unconfigured-accepts",
+   "base": "verifier-v2-genuine",
+   "mode": "production",
+   "verdict": "contradicted",
+   "findings": [
+    "affirmative_without_backend"
+   ]
+  },
+  {
+   "id": "numeric-other-trusted-round",
+   "base": "verifier-v2-genuine",
+   "trusted_set": {
+    "round_id": "round-z"
+   },
+   "verdict": "blocked",
+   "findings": [
+    "round_mismatch"
+   ]
+  },
+  {
+   "id": "numeric-busy",
+   "base": "verifier-v2-genuine",
+   "status": 503,
+   "response": "{\"schemaVersion\":\"gefi.verifier.v2\",\"requestId\":null,\"status\":\"blocked\",\"verified\":false,\"code\":\"backend_unavailable\"}",
+   "verdict": "blocked",
+   "findings": []
+  },
+  {
+   "id": "research-fixture-unread",
+   "base": "prover-fixture-no-backend",
+   "mode": "research",
+   "status": 0,
+   "log": "",
+   "response": "{}",
+   "verdict": "blocked",
+   "findings": []
+  }
+ ]
+}

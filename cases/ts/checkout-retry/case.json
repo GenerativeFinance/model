@@ -1,0 +1,2 @@
+{"id": "checkout-retry", "defect_class": "unstable_idempotency_key", "layer": "persistence", "path": "api.ts",
+ "anchor": "return await provider.charge({", "summary": "Each retry has a new key, so the provider charges again"}

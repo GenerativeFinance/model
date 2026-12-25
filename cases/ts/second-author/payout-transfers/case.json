@@ -1,0 +1,8 @@
+{
+  "id": "payout-transfers",
+  "defect_class": "unstable_idempotency_key",
+  "layer": "persistence",
+  "path": "payouts.ts",
+  "anchor": "payout.transferKey = newKey();",
+  "summary": "The transfer key stored on the payout is replaced every time the payout is sent, so a retry after a lost response reaches the bank with a new key."
+}

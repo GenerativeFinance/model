@@ -1,0 +1,170 @@
+{
+ "source": "GenerativeFinance/model issue 60, write rows, read on 2026-12-24",
+ "rows": [
+  {
+   "family": "state",
+   "operation": "POST A/d1/database/{database_id}/query",
+   "permission": "D1 Read"
+  },
+  {
+   "family": "signal",
+   "operation": "POST A/workers/observability/telemetry/query",
+   "permission": "Workers Observability Write"
+  },
+  {
+   "family": "release",
+   "operation": "POST A/workers/scripts/{script_name}/versions",
+   "permission": "Workers Scripts Write"
+  },
+  {
+   "family": "release",
+   "operation": "POST A/workers/scripts/{script_name}/deployments",
+   "permission": "Workers Scripts Write"
+  },
+  {
+   "family": "release",
+   "operation": "PATCH A/workers/scripts/{script_name}/settings",
+   "permission": "Workers Scripts Write"
+  },
+  {
+   "family": "release",
+   "operation": "PUT A/workers/scripts/{script_name}/secrets",
+   "permission": "Workers Scripts Write"
+  },
+  {
+   "family": "release",
+   "operation": "POST Z/workers/routes",
+   "permission": "Workers Routes Write"
+  },
+  {
+   "family": "release",
+   "operation": "PUT Z/workers/routes/{route_id}",
+   "permission": "Workers Routes Write"
+  },
+  {
+   "family": "release",
+   "operation": "PUT A/workers/domains",
+   "permission": "Workers Scripts Write"
+  },
+  {
+   "family": "storage change",
+   "operation": "POST A/d1/database",
+   "permission": "D1 Write"
+  },
+  {
+   "family": "storage change",
+   "operation": "PATCH A/d1/database/{database_id}",
+   "permission": "D1 Write"
+  },
+  {
+   "family": "storage change",
+   "operation": "POST A/d1/database/{database_id}/query",
+   "permission": "D1 Write"
+  },
+  {
+   "family": "storage change",
+   "operation": "POST A/r2/buckets",
+   "permission": "Workers R2 Storage Write"
+  },
+  {
+   "family": "storage change",
+   "operation": "PATCH A/r2/buckets/{bucket_name}",
+   "permission": "unconfirmed"
+  },
+  {
+   "family": "storage change",
+   "operation": "POST A/storage/kv/namespaces",
+   "permission": "Workers KV Storage Write"
+  },
+  {
+   "family": "storage change",
+   "operation": "PUT A/storage/kv/namespaces/{namespace_id}",
+   "permission": "Workers KV Storage Write"
+  },
+  {
+   "family": "storage change",
+   "operation": "POST A/queues",
+   "permission": "Queues Write"
+  },
+  {
+   "family": "storage change",
+   "operation": "PATCH A/queues/{queue_id}",
+   "permission": "Queues Write"
+  },
+  {
+   "family": "storage change",
+   "operation": "POST A/queues/{queue_id}/consumers",
+   "permission": "Queues Write"
+  },
+  {
+   "family": "edge change",
+   "operation": "POST Z/dns_records",
+   "permission": "DNS Write"
+  },
+  {
+   "family": "edge change",
+   "operation": "PATCH Z/dns_records/{dns_record_id}",
+   "permission": "DNS Write"
+  },
+  {
+   "family": "edge change",
+   "operation": "PATCH Z/settings/{setting_id}",
+   "permission": "Zone Settings Write"
+  },
+  {
+   "family": "edge change",
+   "operation": "PUT Z/rulesets/{ruleset_id}",
+   "permission": "Zone WAF Write"
+  },
+  {
+   "family": "edge change",
+   "operation": "PUT A/rulesets/{ruleset_id}",
+   "permission": "Account WAF Write"
+  },
+  {
+   "family": "edge change",
+   "operation": "PUT A/access/apps/{app_id}",
+   "permission": "Access: Apps Write"
+  },
+  {
+   "family": "edge change",
+   "operation": "PUT A/access/policies/{policy_id}",
+   "permission": "Access: Policies Write"
+  },
+  {
+   "family": "retire",
+   "operation": "DELETE Z/dns_records/{dns_record_id}",
+   "permission": "DNS Write"
+  },
+  {
+   "family": "retire",
+   "operation": "DELETE Z/workers/routes/{route_id}",
+   "permission": "Workers Routes Write"
+  },
+  {
+   "family": "retire",
+   "operation": "DELETE A/workers/scripts/{script_name}",
+   "permission": "Workers Scripts Write"
+  },
+  {
+   "family": "retire",
+   "operation": "DELETE A/d1/database/{database_id}",
+   "permission": "D1 Write"
+  },
+  {
+   "family": "retire",
+   "operation": "DELETE A/r2/buckets/{bucket_name}",
+   "permission": "Workers R2 Storage Write"
+  },
+  {
+   "family": "retire",
+   "operation": "DELETE A/storage/kv/namespaces/{namespace_id}",
+   "permission": "Workers KV Storage Write"
+  },
+  {
+   "family": "retire",
+   "operation": "DELETE A/queues/{queue_id}",
+   "permission": "Queues Write"
+  }
+ ]
+}

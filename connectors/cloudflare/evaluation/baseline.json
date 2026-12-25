@@ -1,0 +1,4 @@
+{
+  "note": "Provider calls for the first 20 pages of a 10,001 Worker inventory. The number does not depend on the machine.",
+  "exact": { "key": "inventory-10000", "environment": "any", "values": { "provider_calls": 20 } }
+}

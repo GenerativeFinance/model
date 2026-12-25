@@ -1,0 +1,8 @@
+{
+  "id": "refund-toolbar",
+  "defect_class": "ui_only_authorization",
+  "layer": "server_authorization",
+  "path": "api.ts",
+  "anchor": "const refundOrder =",
+  "summary": "The refund action is hidden from non-finance roles in the toolbar, while the refund handler accepts any signed-in member of the selling organization."
+}

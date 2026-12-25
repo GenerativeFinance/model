@@ -1,0 +1,11 @@
+{
+  "contract": "cf.client.transcript.v1",
+  "description": "The same four calls through every client, against Session A's connector: discovery, inventory, a denial and a read.",
+  "profile": "demo-dev",
+  "steps": [
+    {"tool": "cf_capabilities", "arguments": {"page": {"limit": 10}}, "expect": {"status": "ok", "code": null}},
+    {"tool": "cf_list", "arguments": {"kind": "worker", "page": {"limit": 10}}, "expect": {"status": "ok", "code": null}},
+    {"tool": "cf_inspect", "arguments": {"ref": "not-in-this-project", "view": "summary"}, "expect": {"status": "error", "code": "denied"}},
+    {"tool": "cf_inspect", "arguments": {"ref": "queue-a", "view": "summary"}, "expect": {"status": "ok", "code": null}}
+  ]
+}

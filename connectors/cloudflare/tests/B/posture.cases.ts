@@ -1,0 +1,183 @@
+/**
+ * Labelled configurations. Each case changes one good configuration and lists every finding that must appear, as
+ * `rule subject`. An empty list means that nothing may be reported.
+ *
+ * The labels were written by the author of the rules. Independent labelling and held-out cases are not_run.
+ */
+import { stamp } from "../../policy/shape.ts";
+import type { Expected, Items, Snapshot } from "../../posture/model.ts";
+import { ceiling } from "../../policy/operations.ts";
+import { hex, NOW } from "./world.ts";
+
+type M<T> = T extends readonly (infer U)[] ? M<U>[] : T extends object ? { -readonly [K in keyof T]: M<T[K]> } : T;
+export type S = M<Snapshot>["sections"];
+export type E = M<Expected>;
+export type Refs = Readonly<Record<string, string>>;
+export type Case = readonly [name: string, edit: (s: S, e: E, r: Refs) => void, expected?: readonly string[]];
+
+const rule = (r: Refs, phase: "custom" | "ratelimit" | "managed", order: number, edit: Partial<M<Items["waf"]>> = {}): M<Items["waf"]> => ({
+  ref: r["zone-a"]!, level: "zone", phase, order, action: phase === "managed" ? "execute" : "block", enabled: true, log_only: false, skips: [], hosts: [], ...edit,
+});
+export const TOKEN = `tok_${hex("reader token", 40)}`;
+
+export function good(r: Refs): S {
+  const read = <T>(items: T[]) => ({ coverage: "complete" as const, items });
+  return {
+    dns: read([
+      { ref: r["dns-a"]!, name: "app.example.com", type: "CNAME", proxied: true, target: "owned" },
+      { ref: r["dns-a"]!, name: "api.example.com", type: "A", proxied: true, target: "owned" },
+      { ref: r["dns-a"]!, name: "example.com", type: "TXT", proxied: false, target: "unknown" },
+    ]),
+    tls: read([{ ref: r["zone-a"]!, mode: "strict", min_version: "1.2", always_https: true }]),
+    waf: read([rule(r, "custom", 1), rule(r, "ratelimit", 1), rule(r, "managed", 1)]),
+    access: read([{ ref: r["app-a"]!, host: "admin.example.com", session_hours: 8, policies: [{ order: 1, decision: "allow", include: ["group"], require_mfa: true }] }]),
+    api_shield: read([{ ref: r["zone-a"]!, operation: "GET /v1/items", schema_action: "block", auth_action: "block" }]),
+    workers: read([{ ref: r["worker-a"]!, workers_dev: false, preview_urls: false, bindings: [{ name: "JOBS", type: "queue", ref: r["queue-a"]!, owned: true }, { name: "MODE", type: "plain_text", ref: null, owned: true }] }]),
+    storage: read([
+      { ref: r["r2-a"]!, kind: "r2", dev_url: false, custom_domains: [], jurisdiction: "eu", location_hint: null },
+      { ref: r["d1-a"]!, kind: "d1", dev_url: null, custom_domains: null, jurisdiction: "eu", location_hint: null },
+    ]),
+    tokens: read([{ ref: TOKEN, role: "reader", type: "account_token", permissions: [...ceiling("reader", "dev")], scope: "listed", expires_at: stamp(NOW + 30 * 86_400), last_used_days: 1 }]),
+    environments: read([{ ref: r["worker-a"]!, environment: "staging", inherited: [], missing: [], foreign: [] }]),
+    dependencies: read([{ ref: r["worker-a"]!, name: "demo-router", version: "2.4.1" }]),
+  };
+}
+export function expectation(r: Refs): E {
+  return {
+    contract: "gefi.cloudflare.posture-policy.v1", version: 1, owner: "demo-owner", max_age_hours: 24, dns_only: ["mail.example.com"], hosts: ["app.example.com", "api.example.com", "mail.example.com", "*.preview.example.com"],
+    tls_min: "1.2", waf_phases: ["custom", "ratelimit", "managed"], waf_hosts: ["app.example.com"], access_hosts: ["admin.example.com"], public_paths: ["health.example.com"], session_hours: 24, api_operations: ["GET /v1/items"],
+    bindings: [{ worker: r["worker-a"]!, names: ["JOBS", "MODE", "API_KEY", "TOKEN_COUNT", "DB"] }], public_buckets: [], residency: "eu", token_days: 90,
+    advisories: [{ id: "DEMO-2026-0001", package: "demo-router", introduced: "2.0.0", fixed: "2.4.1", severity: "high" }, { id: "DEMO-2026-0002", package: "demo-parser", introduced: "1.0.0", fixed: null, severity: "critical" }],
+    exceptions: [],
+  }; // prettier-ignore
+}
+
+const dns = (s: S): S["dns"]["items"][number] => s.dns.items[0]!;
+const app = (s: S): S["access"]["items"][number] => s.access.items[0]!;
+const worker = (s: S): S["workers"]["items"][number] => s.workers.items[0]!;
+const bucket = (s: S): S["storage"]["items"][number] => s.storage.items[0]!;
+const token = (s: S): S["tokens"]["items"][number] => s.tokens.items[0]!;
+const env = (s: S): S["environments"]["items"][number] => s.environments.items[0]!;
+const allow = (order: number, include: M<Items["access"]>["policies"][number]["include"], decision: "allow" | "deny" | "bypass" | "service_auth" = "allow") => ({ order, decision, include, require_mfa: true });
+
+export const POSITIVE: readonly Case[] = [
+  ["CNAME past the proxy", (s) => void (dns(s).proxied = false), ["dns-exposure app.example.com#CNAME"]],
+  ["A record past the proxy", (s) => void (s.dns.items[1]!.proxied = false), ["dns-exposure api.example.com#A"]],
+  ["AAAA record past the proxy next to a proxied A record", (s) => void s.dns.items.push({ ...s.dns.items[1]!, type: "AAAA", proxied: false }), ["dns-exposure api.example.com#AAAA"]],
+  ["wildcard that is not the listed name", (s) => void s.dns.items.push({ ...dns(s), name: "*.example.com" }), ["dns-unexpected *.example.com#CNAME"]],
+  ["unlisted host", (s) => void s.dns.items.push({ ...dns(s), name: "old.example.com" }), ["dns-unexpected old.example.com#CNAME"]],
+  ["unlisted host past the proxy", (s) => void s.dns.items.push({ ...dns(s), name: "old.example.com", proxied: false }), ["dns-exposure old.example.com#CNAME", "dns-unexpected old.example.com#CNAME"]],
+  ["dangling CNAME", (s) => void (dns(s).target = "missing"), ["dns-dangling app.example.com#CNAME"]],
+  ["dangling DNS-only CNAME that is allowed past the proxy", (s) => void s.dns.items.push({ ...dns(s), name: "mail.example.com", proxied: false, target: "missing" }), ["dns-dangling mail.example.com#CNAME"]],
+  ["TLS off", (s) => void (s.tls.items[0]!.mode = "off"), ["tls-policy mode"]],
+  ["flexible TLS", (s) => void (s.tls.items[0]!.mode = "flexible"), ["tls-policy mode"]],
+  ["full TLS without certificate check", (s) => void (s.tls.items[0]!.mode = "full"), ["tls-policy mode"]],
+  ["TLS 1.0", (s) => void (s.tls.items[0]!.min_version = "1.0"), ["tls-policy min-version"]],
+  ["TLS 1.1", (s) => void (s.tls.items[0]!.min_version = "1.1"), ["tls-policy min-version"]],
+  ["TLS 1.2 where 1.3 is needed", (_s, e) => void (e.tls_min = "1.3"), ["tls-policy min-version"]],
+  ["no HTTPS redirect", (s) => void (s.tls.items[0]!.always_https = false), ["tls-policy always-https"]],
+  ["no managed rules", (s) => void s.waf.items.pop(), ["waf-coverage app.example.com#managed"]],
+  ["managed rules turned off", (s) => void (s.waf.items[2]!.enabled = false), ["waf-coverage app.example.com#managed"]],
+  ["managed rules only log", (s) => void (s.waf.items[2]!.log_only = true), ["waf-coverage app.example.com#managed", "waf-log-only zone-managed-1"]],
+  ["managed rules for another host", (s) => void (s.waf.items[2]!.hosts = ["api.example.com"]), ["waf-coverage app.example.com#managed"]],
+  ["managed rules for subdomains of the host only", (s) => void (s.waf.items[2]!.hosts = ["*.app.example.com"]), ["waf-coverage app.example.com#managed"]],
+  ["custom rule skips the managed phase", (s, _e, r) => void s.waf.items.push(rule(r, "custom", 2, { action: "skip", skips: ["managed"] })), ["waf-coverage app.example.com#managed"]],
+  ["custom rule skips rate limits for this host", (s, _e, r) => void s.waf.items.push(rule(r, "custom", 9, { action: "skip", skips: ["ratelimit"], hosts: ["app.example.com"] })), ["waf-coverage app.example.com#ratelimit"]],
+  ["account rule skips both later phases", (s, _e, r) => void s.waf.items.push(rule(r, "custom", 1, { level: "account", action: "skip", skips: ["ratelimit", "managed"] })), ["waf-coverage app.example.com#managed", "waf-coverage app.example.com#ratelimit"]],
+  ["exception before the managed ruleset", (s, _e, r) => { s.waf.items[2]!.order = 2; s.waf.items.push(rule(r, "managed", 1, { action: "skip", skips: ["remaining"] })); }, ["waf-coverage app.example.com#managed"]],
+  ["custom rule only logs", (s) => void (s.waf.items[0]!.action = "log"), ["waf-coverage app.example.com#custom"]],
+  ["no rate limit", (s) => void s.waf.items.splice(1, 1), ["waf-coverage app.example.com#ratelimit"]],
+  ["bypass for everyone behind an allow policy", (s) => void app(s).policies.push(allow(9, ["everyone"], "bypass")), ["access-policy admin.example.com#bypass"]],
+  ["bypass for an address range", (s) => void app(s).policies.push(allow(2, ["ip"], "bypass")), ["access-policy admin.example.com#bypass"]],
+  ["allow everyone", (s) => void (app(s).policies[0]!.include = ["everyone"]), ["access-policy admin.example.com#everyone"]],
+  ["allow any mail address", (s) => void (app(s).policies[0]!.include = ["group", "any_email"]), ["access-policy admin.example.com#everyone"]],
+  ["any service token", (s) => void app(s).policies.push(allow(2, ["any_token"], "service_auth")), ["access-policy admin.example.com#any-token-2"]],
+  ["no second factor", (s) => void (app(s).policies[0]!.require_mfa = false), ["access-policy admin.example.com#mfa-1"]],
+  ["long session", (s) => void (app(s).session_hours = 720), ["access-policy admin.example.com#session"]],
+  ["no Access application", (s) => void (s.access.items = []), ["access-policy admin.example.com#application"]],
+  ["Access application on another host", (s) => void (app(s).host = "adm.example.com"), ["access-policy admin.example.com#application"]],
+  ["unregistered API operation", (s) => void (s.api_shield.items = []), ["api-shield GET /v1/items#registered"]],
+  ["schema validation only logs", (s) => void (s.api_shield.items[0]!.schema_action = "log"), ["api-shield GET /v1/items#schema"]],
+  ["no token validation", (s) => void (s.api_shield.items[0]!.auth_action = "none"), ["api-shield GET /v1/items#auth"]],
+  ["unexpected binding", (s, _e, r) => void worker(s).bindings.push({ name: "EXTRA", type: "kv", ref: r["kv-a"]!, owned: true }), ["worker-bindings EXTRA#unexpected"]],
+  ["binding to a foreign database", (s) => void worker(s).bindings.push({ name: "DB", type: "d1", ref: null, owned: false }), ["worker-bindings DB#foreign"]],
+  ["secret in a plain variable", (s) => void worker(s).bindings.push({ name: "API_KEY", type: "plain_text", ref: null, owned: true }), ["worker-bindings API_KEY#plaintext"]],
+  ["workers.dev address is on", (s) => void (worker(s).workers_dev = true), ["worker-bindings workers_dev#public"]],
+  ["preview addresses are on", (s) => void (worker(s).preview_urls = true), ["worker-bindings preview_urls#public"]],
+  ["public bucket by its development address", (s) => void (bucket(s).dev_url = true), ["storage-public public"]],
+  ["public bucket by its own domain", (s) => void (bucket(s).custom_domains = ["files.example.com"]), ["storage-public public"]],
+  ["listed public bucket with the development address", (s, e, r) => { e.public_buckets = [r["r2-a"]!]; bucket(s).dev_url = true; }, ["storage-public public"]],
+  ["bucket with a location hint only", (s) => { bucket(s).jurisdiction = "none"; bucket(s).location_hint = "weur"; }, ["regional-isolation jurisdiction"]],
+  ["database in another jurisdiction", (s) => void (s.storage.items[1]!.jurisdiction = "us"), ["regional-isolation jurisdiction"]],
+  ["KV where residency is needed", (s, _e, r) => void s.storage.items.push({ ref: r["kv-a"]!, kind: "kv", dev_url: null, custom_domains: null, jurisdiction: null, location_hint: null }), ["regional-isolation jurisdiction"]],
+  ["read token that can write DNS", (s) => void token(s).permissions.push("DNS Write"), [`token-privilege ${TOKEN}#permissions`]],
+  ["read token with an unknown permission", (s) => void token(s).permissions.push("Account Settings Read"), [`token-privilege ${TOKEN}#permissions`]],
+  ["token for all zones", (s) => void (token(s).scope = "all_zones"), [`token-privilege ${TOKEN}#scope`]],
+  ["token without expiry", (s) => void (token(s).expires_at = null), [`token-privilege ${TOKEN}#expiry`]],
+  ["token that lasts a year", (s) => void (token(s).expires_at = stamp(NOW + 365 * 86_400)), [`token-privilege ${TOKEN}#expiry`]],
+  ["unused token", (s) => void (token(s).last_used_days = 91), [`token-privilege ${TOKEN}#unused`]],
+  ["staging uses a dev database", (s) => void (env(s).foreign = ["DB"]), ["environment-inheritance staging#foreign"]],
+  ["staging lacks a binding", (s) => void (env(s).missing = ["JOBS"]), ["environment-inheritance staging#missing"]],
+  ["staging inherits the public address", (s) => void (env(s).inherited = ["workers_dev"]), ["environment-inheritance staging#inherited"]],
+  ["staging inherits routes and triggers", (s) => void (env(s).inherited = ["routes", "triggers"]), ["environment-inheritance staging#inherited"]],
+  ["affected dependency", (s) => void (s.dependencies.items[0]!.version = "2.4.0"), ["dependency-advisory DEMO-2026-0001#demo-router"]],
+  ["first affected version", (s) => void (s.dependencies.items[0]!.version = "2.0.0"), ["dependency-advisory DEMO-2026-0001#demo-router"]],
+  ["affected dependency, compared as numbers", (s, e) => { e.advisories[0]!.fixed = "2.10.0"; s.dependencies.items[0]!.version = "2.9.9"; }, ["dependency-advisory DEMO-2026-0001#demo-router"]],
+  ["dependency without a fixed version", (s) => void (s.dependencies.items[0] = { ...s.dependencies.items[0]!, name: "demo-parser", version: "9.0.0" }), ["dependency-advisory DEMO-2026-0002#demo-parser"]],
+];
+
+export const NEGATIVE: readonly Case[] = [
+  ["the good configuration", () => {}],
+  ["listed DNS-only host", (s) => void s.dns.items.push({ ...dns(s), name: "mail.example.com", proxied: false })],
+  ["MX record is never proxied", (s) => void s.dns.items.push({ ...dns(s), name: "example.com", type: "MX", proxied: false })],
+  ["CAA record", (s) => void s.dns.items.push({ ...dns(s), name: "example.com", type: "CAA", proxied: false })],
+  ["external CNAME target", (s) => void (dns(s).target = "external")],
+  ["listed wildcard", (s) => void s.dns.items.push({ ...dns(s), name: "*.preview.example.com" })],
+  ["missing target of a TXT record", (s) => void (s.dns.items[2]!.target = "missing")],
+  ["no DNS records at all", (s) => void (s.dns.items = [])],
+  ["TLS 1.3", (s) => void (s.tls.items[0]!.min_version = "1.3")],
+  ["TLS 1.3 where 1.3 is needed", (s, e) => { s.tls.items[0]!.min_version = "1.3"; e.tls_min = "1.3"; }],
+  ["two zones", (s) => void s.tls.items.push({ ...s.tls.items[0]! })],
+  ["managed rules for the host by name", (s) => void (s.waf.items[2]!.hosts = ["app.example.com"])],
+  ["managed rules for the host by wildcard", (s) => void (s.waf.items[2]!.hosts = ["*.example.com"])],
+  ["managed rules at the account", (s) => void (s.waf.items[2]!.level = "account")],
+  ["exception after the managed ruleset", (s, _e, r) => void s.waf.items.push(rule(r, "managed", 2, { action: "skip", skips: ["remaining"] }))],
+  ["exception for another host", (s, _e, r) => { s.waf.items[2]!.order = 2; s.waf.items.push(rule(r, "managed", 1, { action: "skip", skips: ["remaining"], hosts: ["api.example.com"] })); }],
+  ["skip rule that is turned off", (s, _e, r) => void s.waf.items.push(rule(r, "custom", 2, { action: "skip", skips: ["managed"], enabled: false }))],
+  ["skip of rate limits for another host", (s, _e, r) => void s.waf.items.push(rule(r, "custom", 2, { action: "skip", skips: ["ratelimit"], hosts: ["api.example.com"] }))],
+  ["skip of the remaining custom rules, after the custom rule", (s, _e, r) => void s.waf.items.push(rule(r, "custom", 2, { action: "skip", skips: ["remaining"] }))],
+  ["zone exception does not reach the account ruleset", (s, _e, r) => { s.waf.items[2]!.level = "account"; s.waf.items.push(rule(r, "managed", 1, { action: "skip", skips: ["remaining"] })); }],
+  ["account exception does not reach the zone ruleset", (s, _e, r) => void s.waf.items.push(rule(r, "managed", 1, { level: "account", action: "skip", skips: ["remaining"] }))],
+  ["extra rule that only logs", (s, _e, r) => void s.waf.items.push(rule(r, "custom", 2, { action: "log" }))],
+  ["logging ruleset that is turned off", (s, _e, r) => void s.waf.items.push(rule(r, "managed", 2, { log_only: true, enabled: false }))],
+  ["challenge instead of block", (s) => void (s.waf.items[0]!.action = "challenge")],
+  ["phase that the owner does not need", (s, e) => { s.waf.items.splice(1, 1); e.waf_phases = ["custom", "managed"]; }],
+  ["two groups", (s) => void app(s).policies.push(allow(2, ["group", "email"]))],
+  ["deny for everyone", (s) => void app(s).policies.push(allow(2, ["everyone"], "deny"))],
+  ["named service token", (s) => void app(s).policies.push({ ...allow(2, ["token"], "service_auth"), require_mfa: false })],
+  ["public path that the owner lists", (s) => void s.access.items.push({ ...app(s), host: "health.example.com", policies: [allow(1, ["everyone"], "bypass")] })],
+  ["wildcard application", (s) => void (app(s).host = "*.example.com")],
+  ["application by domain of the mail address", (s) => void (app(s).policies[0]!.include = ["domain"])],
+  ["session at the limit", (s) => void (app(s).session_hours = 24)],
+  ["extra API operation that blocks", (s) => void s.api_shield.items.push({ ...s.api_shield.items[0]!, operation: "POST /v1/items" })],
+  ["no Worker", (s) => void (s.workers.items = [])],
+  ["name with TOKEN that is a counter setting", (s) => void worker(s).bindings.push({ name: "TOKEN_COUNT", type: "other", ref: null, owned: true })],
+  ["secret stored as a secret", (s) => void worker(s).bindings.push({ name: "API_KEY", type: "secret_text", ref: null, owned: true })],
+  ["listed database binding", (s, _e, r) => void worker(s).bindings.push({ name: "DB", type: "d1", ref: r["d1-a"]!, owned: true })],
+  ["missing optional binding", (s) => void worker(s).bindings.pop()],
+  ["listed public bucket with its own domain", (s, e, r) => { e.public_buckets = [r["r2-a"]!]; bucket(s).custom_domains = ["files.example.com"]; }],
+  ["private bucket next to it", (s) => void s.storage.items.push({ ...bucket(s) })],
+  ["no residency need", (s, e) => { e.residency = null; bucket(s).jurisdiction = "none"; }],
+  ["KV without residency need", (s, e, r) => { e.residency = null; s.storage.items.push({ ref: r["kv-a"]!, kind: "kv", dev_url: null, custom_domains: null, jurisdiction: null, location_hint: null }); }],
+  ["location hint next to the jurisdiction", (s) => void (bucket(s).location_hint = "weur")],
+  ["token with fewer permissions", (s) => void (token(s).permissions = ["DNS Read"])],
+  ["user token", (s) => void (token(s).type = "user_token")],
+  ["token at the longest life", (s) => void (token(s).expires_at = stamp(NOW + 90 * 86_400))],
+  ["token used 90 days ago", (s) => void (token(s).last_used_days = 90)],
+  ["write token with write permissions", (s) => { token(s).role = "dev_writer"; token(s).permissions = ["Workers Scripts Write"]; }],
+  ["environment that inherits only its triggers", (s) => void (env(s).inherited = ["triggers"])],
+  ["no other environment", (s) => void (s.environments.items = [])],
+  ["later version than the fix", (s) => void (s.dependencies.items[0]!.version = "2.10.0")],
+  ["earlier version than the fault", (s) => void (s.dependencies.items[0]!.version = "1.99.99")],
+  ["other package with a similar name", (s) => void (s.dependencies.items[0] = { ...s.dependencies.items[0]!, name: "demo-router-core", version: "2.1.0" })],
+];

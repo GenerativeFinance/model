@@ -1,0 +1,190 @@
+{
+ "source": "platform/ci/cloudflare_release.py at a81d26931d59006789e1157a0260df00c39da205, run on synthetic inputs with a demo component list",
+ "profile": {
+  "schema": "demo.release-manifest/v1",
+  "components": {
+   "staging": [
+    "login",
+    "core"
+   ],
+   "prod": [
+    "login",
+    "core-one",
+    "core-two",
+    "core"
+   ]
+  },
+  "databases": {
+   "core": "core",
+   "core-one": "core",
+   "core-two": "core"
+  }
+ },
+ "sql": {
+  "0001_init.sql": "CREATE TABLE a (id INTEGER);",
+  "0002_more.sql": "CREATE TABLE b (id INTEGER);",
+  "notes.txt": "not sql"
+ },
+ "cases": [
+  {
+   "environment": "staging",
+   "built": [
+    {
+     "component": "login",
+     "worker": "demo-login",
+     "bundle": {
+      "index.js": "export default 1;",
+      "a.js": "1",
+      "a/b.js": "2",
+      "a-b.js": "3",
+      "a/B.js": "4",
+      "z/é.js": "5",
+      "own.js": "login"
+     },
+     "config": "{\"name\": \"demo-login\"}"
+    },
+    {
+     "component": "core",
+     "worker": "demo-core",
+     "bundle": {
+      "index.js": "export default 1;",
+      "a.js": "1",
+      "a/b.js": "2",
+      "a-b.js": "3",
+      "a/B.js": "4",
+      "z/é.js": "5",
+      "own.js": "core"
+     },
+     "config": "{\"name\": \"demo-core\"}"
+    }
+   ],
+   "manifest": {
+    "schema": "demo.release-manifest/v1",
+    "source_sha": "cccccccccccccccccccccccccccccccccccccccc",
+    "run_id": "77",
+    "run_attempt": 2,
+    "environment": "staging",
+    "wrangler": "0.0.0-synthetic",
+    "components": [
+     {
+      "component": "login",
+      "worker": "demo-login",
+      "bundle_sha256": "c7ee919986edc060bb070e6b02c25d1761d6749148519c8077026022bd838495",
+      "config_sha256": "d3d2a45fb1fe8254971a814939421e4176278953bf502b116a1bb039581b092f"
+     },
+     {
+      "component": "core",
+      "worker": "demo-core",
+      "bundle_sha256": "c00943cdbdf9d65b5b834083822291b6c5c957082c28bad2568221517747c5dd",
+      "config_sha256": "20346ca5adf347698a500f86cb171b74577f91a29bccb715199d879f5af0f864"
+     }
+    ],
+    "d1_migrations": {
+     "demo-core/DB": "93a113a2193c26fb90a0e55e3e30133a71b35670404295d1a45461f7340b901f"
+    },
+    "manifest_digest": "1106c6db6ceeed41303ece567540c3bc7bce3703dfa8bb09901b5da1dcb1719d"
+   }
+  },
+  {
+   "environment": "prod",
+   "built": [
+    {
+     "component": "login",
+     "worker": "demo-login",
+     "bundle": {
+      "index.js": "export default 1;",
+      "a.js": "1",
+      "a/b.js": "2",
+      "a-b.js": "3",
+      "a/B.js": "4",
+      "z/é.js": "5",
+      "own.js": "login"
+     },
+     "config": "{\"name\": \"demo-login\"}"
+    },
+    {
+     "component": "core-one",
+     "worker": "demo-core-one",
+     "bundle": {
+      "index.js": "export default 1;",
+      "a.js": "1",
+      "a/b.js": "2",
+      "a-b.js": "3",
+      "a/B.js": "4",
+      "z/é.js": "5",
+      "own.js": "core-one"
+     },
+     "config": "{\"name\": \"demo-core-one\"}"
+    },
+    {
+     "component": "core-two",
+     "worker": "demo-core-two",
+     "bundle": {
+      "index.js": "export default 1;",
+      "a.js": "1",
+      "a/b.js": "2",
+      "a-b.js": "3",
+      "a/B.js": "4",
+      "z/é.js": "5",
+      "own.js": "core-two"
+     },
+     "config": "{\"name\": \"demo-core-two\"}"
+    },
+    {
+     "component": "core",
+     "worker": "demo-core",
+     "bundle": {
+      "index.js": "export default 1;",
+      "a.js": "1",
+      "a/b.js": "2",
+      "a-b.js": "3",
+      "a/B.js": "4",
+      "z/é.js": "5",
+      "own.js": "core"
+     },
+     "config": "{\"name\": \"demo-core\"}"
+    }
+   ],
+   "manifest": {
+    "schema": "demo.release-manifest/v1",
+    "source_sha": "cccccccccccccccccccccccccccccccccccccccc",
+    "run_id": "77",
+    "run_attempt": 2,
+    "environment": "prod",
+    "wrangler": "0.0.0-synthetic",
+    "components": [
+     {
+      "component": "login",
+      "worker": "demo-login",
+      "bundle_sha256": "c7ee919986edc060bb070e6b02c25d1761d6749148519c8077026022bd838495",
+      "config_sha256": "d3d2a45fb1fe8254971a814939421e4176278953bf502b116a1bb039581b092f"
+     },
+     {
+      "component": "core-one",
+      "worker": "demo-core-one",
+      "bundle_sha256": "79ff24f67e739f0d6f558d51e4f4f73121f398cd409fbe435599fbe27a3b19c9",
+      "config_sha256": "f020ef1fc20dc052e3a133268adc9ddb64cae9246c8807b2f7c4c2f797ad34a2"
+     },
+     {
+      "component": "core-two",
+      "worker": "demo-core-two",
+      "bundle_sha256": "8b582fb841dbaace6d54248d69b8f7dd28be40455255b5403b04a8b72bb70970",
+      "config_sha256": "bd2bc17f6cf5aeea64e71b712b6a17996ecf2f08de1838c5c405b2f4515b290c"
+     },
+     {
+      "component": "core",
+      "worker": "demo-core",
+      "bundle_sha256": "c00943cdbdf9d65b5b834083822291b6c5c957082c28bad2568221517747c5dd",
+      "config_sha256": "20346ca5adf347698a500f86cb171b74577f91a29bccb715199d879f5af0f864"
+     }
+    ],
+    "d1_migrations": {
+     "demo-core-one/DB": "93a113a2193c26fb90a0e55e3e30133a71b35670404295d1a45461f7340b901f",
+     "demo-core-two/DB": "93a113a2193c26fb90a0e55e3e30133a71b35670404295d1a45461f7340b901f",
+     "demo-core/DB": "93a113a2193c26fb90a0e55e3e30133a71b35670404295d1a45461f7340b901f"
+    },
+    "manifest_digest": "80a3a1ae103a0b00021ef33447ec64c8ce63fa04e684a4c1bdeeb79f257f9bba"
+   }
+  }
+ ]
+}

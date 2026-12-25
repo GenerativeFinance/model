@@ -64,7 +64,7 @@ to a network, a credential, a host socket, the ledger file or a Git remote.
 | Model output | Edits the tests or the policy that grade it | Protected paths, and the approval binds the test manifest | `propose-protected`, `run-other-test-manifest` |
 | Model output | Exhausts budget by retrying or overwriting | Budgets are cumulative, stored in the ledger, and refused calls are charged | `call-budget`, `propose-rewrites-spend-budget` |
 | Approval | Replay, or reuse after the change was edited | Approval names one digest of grant, candidate, tests, command and image, and is spent once | `run-*`, `ticket-*` |
-| Artifact parsers | Archive bomb, link, device file | The host opens no archive. Files are taken one at a time under limits | #13 |
+| Artifact parsers | Archive bomb, link, device file | The host opens no archive. Files are taken one at a time under limits | `test_containment.py`, `test_other_artifacts_*` |
 | Local inference | A model server becomes a network or file path | It receives a prompt and returns text. It holds no grant | Session 6 |
 | Evaluator | A writer grades its own work | Actor, issuer and reviewer must differ. Session 5 replays under another identity | `grant-*-reviews*` |
 | Export | A credential or restricted text leaves with a result | Bytes that look like a credential are refused both ways. Audit rows hold no content | `read-secret`, `test_audit_never_holds_*` |
@@ -96,7 +96,8 @@ audit row commit together, and if the row cannot be written the action does not 
 
 An operator can revoke a grant at any time, including during a halt. Registering the same grant again does not restore
 it. After restoring an old ledger, call `engage_halt(minimum_epoch=...)` with the highest epoch known outside the backup.
-Otherwise a grant that was revoked after the backup could be registered again.
+Otherwise a grant that was revoked after the backup could be registered again. `gefi-model ops restore` does this. See the
+[runbook](runbook.md).
 
 ## Audit minimization
 
@@ -119,7 +120,8 @@ off. For that, record the head somewhere else and pass it to `verify_audit(expec
 - **Injected text still reaches the model.** It cannot widen authority, but it can make a proposal wrong. Review is the
   control for that.
 - **Proposals replace or add whole files.** Deletion, rename and mode change are not supported.
-- **A worktree is not a sandbox.** Nothing in `gefi_model.policy` contains a running process. See #13.
+- **A worktree is not a sandbox.** Nothing in `gefi_model.policy` contains a running process. The runner does, within the
+  limits in [policy/runner.md](../policy/runner.md).
 - A local administrator can change the code, the database and the clock.
 
 ## Qualification
@@ -132,8 +134,9 @@ the upstream tests.
 |---|---|---|
 | Upstream cases, rerun by Session 4 at `6e2e0cf4` and `da1db58e` | Reproduced, upstream synthetic fixtures | 24 of 24 passed at each |
 | Local denial table | Policy validation, synthetic | See the receipt from the command below |
-| Local mapping of the 12 controls | Policy validation, synthetic | `decompression` and `fixture_semantics` are blocked on #13 |
-| Containment of a running process | Not covered by #5 | Not run |
+| Local mapping of the 12 controls | Policy validation, synthetic | All 12 have a local pair. `decompression` is `unavailable` on a host that cannot run the prototype |
+| Containment of a running process | Shared-kernel prototype, synthetic fixtures | Proven on one Linux container. See `policy/runner.md` |
+| Containment in the intended VM | | Not run |
 | Independent review | | Pending |
 
 ```bash

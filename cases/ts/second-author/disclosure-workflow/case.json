@@ -1,0 +1,8 @@
+{
+  "id": "disclosure-workflow",
+  "defect_class": "unchecked_transition",
+  "layer": "persistence",
+  "path": "disclosures.ts",
+  "anchor": "if (!Object.hasOwn(flow, target))",
+  "summary": "The status change only checks that the requested status is a known one, not that it can follow the disclosure's current status, so a draft can skip review."
+}
