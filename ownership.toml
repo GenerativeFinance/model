@@ -64,6 +64,11 @@ paths = [
   "eval/routes", "tests/inference",
 ]
 
+# The Cloudflare connector is built by six sessions of its own. Epic 48 divides the paths among them.
+[connectors.cloudflare]
+epic = 48
+paths = ["connectors/cloudflare"]
+
 # Later milestones. Claim them by editing this file in a pull request before starting work.
 [unassigned]
 issues = [20, 24, 25, 26]
