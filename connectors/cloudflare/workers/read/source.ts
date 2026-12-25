@@ -1,5 +1,5 @@
 /** Compares deployed Worker bytes with a repository digest. Source never enters a snapshot, a result or a log. */
-import { sha256 } from "../../inventory/canonical.ts";
+import { digestOf, sha256 } from "../../inventory/canonical.ts";
 import { InventoryError } from "../../inventory/errors.ts";
 import type { Place, Scan } from "../../inventory/scan.ts";
 import { str } from "../../inventory/text.ts";
@@ -9,6 +9,14 @@ import type { Ref } from "../../inventory/types.ts";
 export interface SourceExpectation {
   /** Module name to SHA-256 of the exact bytes the reviewed build produced. */
   readonly modules: Readonly<Record<string, string>>;
+}
+
+/**
+ * One digest for a set of modules, whatever their order. A digest of the whole answer would not do: its multipart
+ * boundary is chosen anew for every download, so an unchanged Worker would look changed each time.
+ */
+export function moduleSetDigest(modules: Readonly<Record<string, string>>): string {
+  return digestOf({ contract: "gefi.cloudflare.module-set.v1", modules });
 }
 
 export const MAX_BUNDLE_BYTES = 32 * 1024 * 1024;
@@ -40,12 +48,9 @@ export async function compareWorkerSource(
     scan.gap("malformed", "worker", place, "workers.source", worker.ref);
     return;
   }
-  const digest = sha256(bytes);
-  await artifacts.put(digest, bytes);
-  const deployed = new Map(parts.map((part) => [part.name, sha256(part.bytes)]));
-  const names = Object.keys(expected.modules);
-  const same = names.length === deployed.size && names.every((name) => deployed.get(name) === expected.modules[name]);
-  scan.builder.extend(worker.ref, { attrs: { source_digest: digest, source_match: same ? "match" : "differs" } });
+  await artifacts.put(sha256(bytes), bytes);
+  const digest = moduleSetDigest(Object.fromEntries(parts.map((part) => [part.name, sha256(part.bytes)])));
+  scan.builder.extend(worker.ref, { attrs: { source_digest: digest, source_match: digest === moduleSetDigest(expected.modules) ? "match" : "differs" } });
 }
 
 /** Offline multipart reader for downloaded bundles. Strict and bounded: anything unusual is refused. */

@@ -7,22 +7,13 @@
 import { compareText } from "./canonical.ts";
 import { shortfalls } from "./coverage.ts";
 import { ResourceGraph } from "./graph.ts";
-import { refFor } from "./identity.ts";
-import { zoneEnv, type Scope } from "./scope.ts";
+import { HANDLED, KIND_MAP, Locator, OPERATION_OF, ZONED, type HandleBinding, type LocateStatus, type ToolKind } from "./identities.ts";
+import type { Scope } from "./scope.ts";
 import type { Snapshot } from "./snapshot.ts";
-import type { AttrValue, EdgeKind, Ref, ResourceEdge, ResourceKind, ResourceNode } from "./types.ts";
+import type { Attrs, AttrValue, EdgeKind, Ref, ResourceEdge, ResourceKind, ResourceNode } from "./types.ts";
 
-export interface HandleBinding {
-  readonly ref: string;
-  readonly kind: string;
-  readonly label: string;
-  readonly profile: string;
-  readonly env: string;
-  readonly accountId: string;
-  readonly zoneId: string | null;
-  readonly nativeId: string;
-  readonly otherIds?: Readonly<Record<string, string>>;
-}
+export type { HandleBinding, ToolKind } from "./identities.ts";
+
 interface Page {
   readonly limit: number;
   readonly cursor?: string | undefined;
@@ -39,7 +30,7 @@ export interface CallScope {
   slice<T>(items: readonly T[], page: Page, revision: string): { readonly items: readonly T[]; readonly coverage: CallCoverage };
 }
 
-export type FailureReason = "dependency_missing" | "resource_not_assigned" | "unsupported_operation" | "request_malformed";
+export type FailureReason = "dependency_missing" | "dependency_failed" | "provider_schema_changed" | "resource_not_assigned" | "unsupported_operation" | "request_malformed";
 
 export interface HandlerOptions {
   /** The newest snapshot for this project and environment, with the grants it was scanned under. Null when there is none. */
@@ -48,27 +39,6 @@ export interface HandlerOptions {
   readonly failure: (reason: FailureReason) => Error;
   readonly maxAgeMs: number;
 }
-
-/** Session A's kinds, and how this inventory names the same resource. */
-const KIND_MAP = {
-  account: ["account"], zone: ["zone"], registration: ["domain", "registrar/"], worker: ["worker"], worker_domain: ["domain"], worker_route: ["route"],
-  pages_project: ["pages_project"], d1_database: ["d1_database"], r2_bucket: ["r2_bucket"], kv_namespace: ["kv_namespace"], queue: ["queue"],
-  do_namespace: ["durable_object_namespace"], vectorize_index: ["ai_service"], ai_model: ["ai_service", "model/"], ai_gateway: ["ai_service", "gateway/"],
-  workflow: ["workflow"], container: ["container"], dns_record: ["dns_record"], zone_ruleset: ["security_policy"], account_ruleset: ["security_policy"],
-  access_app: ["security_policy"], access_policy: ["security_policy"], gateway_rule: ["security_policy"], api_operation: ["security_policy"],
-} as const satisfies Record<string, readonly [ResourceKind, string?]>;
-export type ToolKind = keyof typeof KIND_MAP;
-/** Every inventory kind that a caller can hold a handle for. Bindings, versions, builds and deployments belong to one that does. */
-const HANDLED: readonly ResourceKind[] = Object.values(KIND_MAP).map(([kind]) => kind);
-/** The provider names these by name in some lists and by id in others. A unique label then decides. */
-const BY_LABEL: ReadonlySet<string> = new Set(["workflow", "ai_model"]);
-/** Operation behind each kind that shares an inventory kind with others, so that coverage is not mixed up. */
-const OPERATION: Partial<Record<ToolKind, string>> = {
-  registration: "registrar.list", worker_domain: "workers.domains", vectorize_index: "vectorize.list", ai_model: "ai.models", ai_gateway: "ai_gateway.list",
-  zone_ruleset: "rulesets.zone_list", account_ruleset: "rulesets.account_list", access_app: "access.apps", access_policy: "access.policies",
-  gateway_rule: "gateway.rules", api_operation: "api_shield.operations",
-};
-const ZONED: ReadonlySet<string> = new Set(["worker_route", "dns_record", "zone_ruleset", "api_operation"]);
 
 type FieldValue = string | number | boolean | null;
 interface Field {
@@ -106,8 +76,31 @@ const FACT_VIEWS: Partial<Record<InspectView, readonly string[]>> = {
   schema: ["schema_digest", "schema_objects"],
   migrations: ["migration_status", "migrations_applied", "migrations_pending"],
   keys: ["keys_seen", "keys_complete", "key_groups"],
-  objects: ["objects_seen", "bytes_seen", "prefixes_read", "objects_complete"],
+  objects: ["objects_seen", "bytes_seen", "prefixes_read", "objects_complete", "objects_oldest", "objects_newest", "objects_undated", "storage_classes"],
 };
+
+/** Checking and indexing a large snapshot takes far longer than a lookup, and a sealed snapshot never changes. */
+const indexes = new WeakMap<Snapshot, { readonly graph: ResourceGraph; readonly oldest: string }>();
+export function indexed(snapshot: Snapshot): { readonly graph: ResourceGraph; readonly oldest: string } {
+  let index = indexes.get(snapshot);
+  if (index === undefined) {
+    const oldest = snapshot.cells.reduce((time, cell) => (cell.observedAt < time ? cell.observedAt : time), snapshot.createdAt);
+    index = { graph: new ResourceGraph(snapshot), oldest };
+    indexes.set(snapshot, index);
+  }
+  return index;
+}
+
+/** An unreadable or future time counts as stale. */
+export function isStale(observedAt: string, now: number, maxAgeMs: number): boolean {
+  const age = now - Date.parse(observedAt);
+  return !(age >= 0 && age <= maxAgeMs);
+}
+
+/** Handle under which the host keeps the snapshot that an answer came from. */
+export function evidenceOf(snapshot: Snapshot): string {
+  return `snapshot_${snapshot.digest.slice(0, 40)}`;
+}
 
 /** One snapshot seen through the handles of one caller. */
 class View {
@@ -117,17 +110,19 @@ class View {
   readonly evidence: string;
   readonly #nodeOf = new Map<string, ResourceNode>();
   readonly #handleOf = new Map<Ref, HandleBinding>();
+  readonly #statusOf = new Map<string, LocateStatus>();
 
   constructor(snapshot: Snapshot, scope: Scope, bindings: readonly HandleBinding[], now: number, maxAgeMs: number) {
     this.snapshot = snapshot;
-    this.graph = new ResourceGraph(snapshot);
-    const oldest = snapshot.cells.reduce((time, cell) => (cell.observedAt < time ? cell.observedAt : time), snapshot.createdAt);
-    const age = now - Date.parse(oldest);
-    this.stale = !(age >= 0 && age <= maxAgeMs);
-    this.evidence = `snapshot_${snapshot.digest.slice(0, 40)}`;
+    const { graph, oldest } = indexed(snapshot);
+    this.graph = graph;
+    this.stale = isStale(oldest, now, maxAgeMs);
+    this.evidence = evidenceOf(snapshot);
+    const locator = new Locator(this.graph, scope);
     for (const binding of bindings) {
-      const node = this.#locate(scope, binding);
-      if (node === undefined) continue;
+      const { status, node } = locator.locate(binding);
+      this.#statusOf.set(binding.ref, status);
+      if (node === null) continue;
       this.#nodeOf.set(binding.ref, node);
       this.#handleOf.set(node.ref, binding);
     }
@@ -137,31 +132,18 @@ class View {
     return this.#nodeOf.get(ref);
   }
 
-  handle(node: ResourceNode): HandleBinding | undefined {
-    return this.#handleOf.get(node.ref);
+  status(ref: string): LocateStatus | undefined {
+    return this.#statusOf.get(ref);
   }
 
-  /** Repeats the derivation of our own refs, so no provider id has to be stored in the snapshot. */
-  #locate(scope: Scope, binding: HandleBinding): ResourceNode | undefined {
-    const [kind, prefix = ""] = Object.hasOwn(KIND_MAP, binding.kind) ? (KIND_MAP[binding.kind as ToolKind] as readonly [ResourceKind, string?]) : [];
-    const account = scope.accounts.find((item) => item.id === binding.accountId);
-    if (kind === undefined || account === undefined) return undefined;
-    const zones = account.zones.filter((zone) => binding.zoneId === null || zone.id === binding.zoneId);
-    const places = [{ env: account.env, zone: null as string | null }, ...zones.map((zone) => ({ env: zoneEnv(account, zone), zone: zone.alias }))];
-    for (const { env, zone } of places) {
-      const node = this.graph.node(refFor({ project: scope.project, env, account: account.alias, zone, kind, identity: "provider", id: `${prefix}${binding.nativeId}` }));
-      if (node !== undefined) return node;
-    }
-    if (!BY_LABEL.has(binding.kind)) return undefined;
-    const name = binding.otherIds?.["name"] ?? binding.nativeId;
-    const named = this.snapshot.nodes.filter((node) => node.kind === kind && node.account === account.alias && node.label === name);
-    return named.length === 1 ? named[0] : undefined;
+  handle(node: ResourceNode): HandleBinding | undefined {
+    return this.#handleOf.get(node.ref);
   }
 
   /** Codes that say what an enumeration of this kind missed. Empty only when every one of them was complete. */
   gapsOf(tool: ToolKind, accounts: ReadonlySet<string>, zone: string | null = null): string[] {
     const [kind] = KIND_MAP[tool];
-    const operation = OPERATION[tool];
+    const operation = OPERATION_OF[tool];
     const codes = new Set<string>();
     for (const account of accounts) {
       for (const { state } of shortfalls(this.snapshot, kind, account, { zone, ...(operation === undefined ? {} : { operation }) })) codes.add(state === "not_attempted" ? "not_scanned" : `scan_${state}`);
@@ -257,11 +239,11 @@ export function inventoryHandlers(options: HandlerOptions) {
         for (const edge of graph.edges(node.ref, direction).filter((item) => item.kind === kind)) {
           const other = graph.node(direction === "out" ? edge.to : edge.from) as ResourceNode;
           // Kinds with handles are assigned one by one. Without a handle the caller learns only that something is withheld.
-          if (HANDLED.includes(other.kind) && view.handle(other) === undefined) {
+          if (HANDLED.has(other.kind) && view.handle(other) === undefined) {
             gaps.add("target_not_assigned");
             continue;
           }
-          items.push(describe(view, other, edge, gaps));
+          items.push(describe(view, other, edge, gaps, kind === "has_version" ? release(graph, node, other) : {}));
           const handle = view.handle(other);
           if (handle !== undefined) edges.push(direction === "out" ? { from: target.ref, to: handle.ref, relation: kind } : { from: handle.ref, to: target.ref, relation: kind });
           // A binding has no handle of its own, so the edge goes from the Worker to what it uses.
@@ -303,9 +285,21 @@ function childrenRead(snapshot: Snapshot, node: ResourceNode, relation: EdgeKind
   return wanted.every((kind) => !shortfalls(snapshot, kind, node.account).some((item) => item.kind === kind && (item.subject === null || item.subject === node.ref)));
 }
 
-function describe(view: View, node: ResourceNode, edge: ResourceEdge, gaps: Set<string>): ToolItem {
+/** How a version is used and where it came from. Only links that the scan proved are stated; the others stay out. */
+function release(graph: ResourceGraph, worker: ResourceNode, version: ResourceNode): Attrs {
+  const [deployment] = graph.neighbours(worker.ref, "out", "serves_via");
+  const active = deployment === undefined ? undefined : graph.edges(deployment.ref, "out", "activates").find((edge) => edge.to === version.ref);
+  const [build] = graph.neighbours(version.ref, "out", "built_from");
+  return {
+    active_percentage: deployment === undefined ? null : (active?.attrs["percentage"] ?? 0),
+    build_linked: build !== undefined,
+    build_branch: build?.attrs["branch"] ?? null,
+  };
+}
+
+function describe(view: View, node: ResourceNode, edge: ResourceEdge, gaps: Set<string>, extra: Attrs): ToolItem {
   const handle = view.handle(node);
-  return { ref: handle?.ref ?? null, label: handle?.label ?? node.label, fields: fieldsOf({ kind: node.kind, ...node.attrs, ...node.facts, ...edge.attrs }, gaps).slice(0, 64) };
+  return { ref: handle?.ref ?? null, label: handle?.label ?? node.label, fields: fieldsOf({ kind: node.kind, ...node.attrs, ...node.facts, ...edge.attrs, ...extra }, gaps).slice(0, 64) };
 }
 
 function fieldsOf(values: Readonly<Record<string, AttrValue>>, gaps: Set<string>): Field[] {

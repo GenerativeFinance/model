@@ -70,9 +70,12 @@ test("a prefix grants its own subtree and nothing beside it", () => {
 });
 
 test("object listings follow pages, stay inside the prefix and return counts only", async () => {
-  const cloud = demoCloud().list("r2.objects", ACCOUNT_A, Array.from({ length: 250 }, (_, index) => ({ key: `reports/${CANARY}-${index}`, size: 2 })), "bucket-a");
+  const cloud = demoCloud().list("r2.objects", ACCOUNT_A, Array.from({ length: 250 }, (_, index) => ({ key: `reports/${CANARY}-${index}`, size: 2, ...(index < 3 ? { last_modified: `2025-12-0${index + 1}T00:00:00Z`, storage_class: "Standard" } : {}) })), "bucket-a");
   const { snapshot } = await scan({ cloud, scope });
-  assert.deepEqual(find(snapshot, "r2_bucket").facts, { bytes_seen: 500, objects_complete: true, objects_seen: 250, prefixes_read: 1 });
+  assert.deepEqual(find(snapshot, "r2_bucket").facts, {
+    bytes_seen: 500, objects_complete: true, objects_seen: 250, prefixes_read: 1, objects_oldest: "2025-12-01T00:00:00.000Z", objects_newest: "2025-12-03T00:00:00.000Z",
+    objects_undated: 247, storage_classes: ["Standard=3", "unknown=247"],
+  });
   assert.ok(cloud.calls.filter((call) => call.operation === "r2.objects").every((call) => call.query["prefix"] === "reports/"));
   assert.ok(!JSON.stringify(snapshot).includes(CANARY));
 
