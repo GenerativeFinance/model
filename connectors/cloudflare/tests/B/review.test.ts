@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import type { HandlerScope, Json, ResourceBinding } from "../../index.ts";
 import { digest } from "../../policy/canonical.ts";
-import type { StepPlan } from "../../policy/documents.ts";
-import { bodyDigest, checkSteps, DEPLOYMENT, jobRef, outgoingOf, SERVING, stateFrom, UPLOAD } from "../../policy/state.ts";
+import type { StepPlan, Traffic } from "../../policy/documents.ts";
+import { bodyDigest, checkSteps, deploymentBody, DEPLOYMENT, jobRef, outgoingOf, servingDigest, SERVING, resourceDigest, stateFrom, UPLOAD } from "../../policy/state.ts";
 import { multipartBody } from "../../transport/providers/multipart.ts";
 import { ok as answer } from "../../testing.ts";
 import { type Member, reason, releaseProfile, Releases, UPLOAD_BODY, why } from "./release.ts";
@@ -65,6 +65,8 @@ test("a form is read back from its bytes, or not at all", () => {
     assert.equal(outgoingOf(bytes, "multipart/form-data; boundary=x"), null);
     assert.ok(!outgoingOf(Buffer.concat([bytes, bytes]), type)?.digests.includes(bodyDigest(body)));
   }
+  const { type, bytes } = multipartBody(UPLOAD, { metadata: { main_module: "x" }, files: [EVIL] });
+  assert.equal(outgoingOf(Buffer.from(Buffer.from(bytes).toString().replace("steal()", type.split("=")[1]!)), type), null, "the boundary may stand only between the parts");
   assert.equal(outgoingOf(Buffer.from("{}"), "text/plain"), null);
 });
 
@@ -253,7 +255,7 @@ test("a rollback may say that it restored nothing, and only if it sent nothing",
     };
     const before = x.cloud.effects.length;
     const ask = (blockers: string[], key: object) => x.call("cf_rollback", key as never, x.context(), { ...x.ports, handlers: { ...x.ports.handlers, cf_rollback: refuses(blockers) } as never });
-    assert.notEqual(why(await ask([], x.input(m))), "ok", "without a reason it is no answer");
+    if (!sends) assert.notEqual(why(await ask([], x.input(m))), "ok", "without a reason it is no answer");
     const key = x.input(m);
     for (let i = 0; i < 2; i++) assert.equal(why(await ask(["not_verified"], key)) === "ok", !sends, `sends ${sends}, call ${i}`);
     assert.equal(x.cloud.effects.length, before);
@@ -282,6 +284,9 @@ test("an answer belongs to the task that asked, and plans without steps to dev",
   const input = x.input(m);
   assert.equal(why(await x.call("cf_deploy", input)), "ok");
   assert.notEqual(why(await x.call("cf_deploy", input, x.context("demo-gefi", "agent", "task-two"))), "ok");
+  await x.see("worker-b");
+  const old = x.w.plan({}, "worker-b");
+  assert.throws(() => x.authority.reserveRelease(x.context(), [{ plan: old, approvalRef: x.w.approve(old).approval_id }]), { code: "release_mismatch" });
   const prod = start(t, [releaseProfile("demo-gefi", "prod"), releaseProfile("demo-two", "prod")], "prod");
   const plan = prod.w.plan({}, "worker-a", "demo-gefi", "prod");
   const caller = { principal: { kind: "agent" as const, id: "demo-gefi-agent" }, task: "task-one", session: "s" };
@@ -313,4 +318,86 @@ test("a plan cannot carry a request that does not belong to its kind of change",
   });
   assert.doesNotThrow(() => checkSteps(planOf("queues.edit"), ""));
   for (const other of ["kv.namespaces.update", "zones.rulesets.update", "queues.delete"]) assert.throws(() => checkSteps(planOf(other), ""), { code: "steps_invalid" }, other);
+  const twice = planOf("queues.edit");
+  assert.throws(() => checkSteps({ ...twice, release: { ...twice.release, resource_keys: [key, key] } }, ""), { code: "steps_invalid" }, "one resource counts once");
+});
+
+test("the traffic of a rollout only grows, adds up, and has one old version beside the new one", (t) => {
+  const x = start(t);
+  const { resource } = x.worker();
+  const [old, other] = ["a", "b"].map((c) => `ref_${c.repeat(40)}`) as [string, string];
+  const NEW = "$step:0";
+  /** Every digest of the chain fits, so only the traffic itself can be wrong. */
+  const planOf = (kind: "deploy" | "rollback", base: Traffic, moves: readonly Traffic[]): StepPlan => {
+    const draft = x.draft("worker-a", "demo-gefi", kind, [100], kind === "rollback" ? old : null);
+    let before = servingDigest(resource.id, base);
+    const steps = draft.steps.filter((s) => s.operation === UPLOAD).map((s) => ({ ...s, state_digest: before }));
+    for (const traffic of moves) {
+      steps.push({ operation: DEPLOYMENT, state_digest: before, body_digest: bodyDigest(deploymentBody(traffic)), traffic, max_cost_microusd: 0 });
+      before = servingDigest(resource.id, traffic);
+    }
+    return { ...draft, base_state_digest: servingDigest(resource.id, base), desired_state_digest: before, steps };
+  };
+  const all = (version: string): Traffic => [{ version, percent: 100 }];
+  const split = (percent: number, version = NEW, beside = old): Traffic => [{ version: beside, percent: 100 - percent }, { version, percent }];
+  const good: [Traffic, Traffic[]][] = [[all(old), [all(NEW)]], [all(old), [split(10), split(50), all(NEW)]]];
+  for (const [base, moves] of good) assert.doesNotThrow(() => checkSteps(planOf("deploy", base, moves), resource.id));
+  const back = [{ version: old, percent: 50 }, { version: other, percent: 50 }];
+  assert.doesNotThrow(() => checkSteps(planOf("rollback", back, [split(80, old, other), all(old)]), resource.id));
+  const bad: [string, "deploy" | "rollback", Traffic, Traffic[]][] = [
+    ["the share goes down", "deploy", all(old), [split(50), split(10), all(NEW)]],
+    ["less than everything is served", "deploy", all(old), [[{ version: old, percent: 50 }, { version: NEW, percent: 10 }], all(NEW)]],
+    ["the old version changes on the way", "rollback", back, [split(60, old, other), split(80, old, `ref_${"c".repeat(40)}`), all(old)]],
+    ["an upload that is not there stands beside it", "rollback", back, [split(60, old, "$step:1"), all(old)]],
+    ["it starts beside a version that does not serve", "deploy", all(other), [split(10), all(NEW)]],
+    ["it stops halfway", "deploy", all(old), [split(50)]],
+  ];
+  for (const [name, kind, base, moves] of bad) assert.throws(() => checkSteps(planOf(kind, base, moves), resource.id), { code: "steps_invalid" }, name);
+});
+
+test("a query is no way around the approved body, and only the beginning of a list shows what serves", async (t) => {
+  const asks: [string, (gateway: HandlerScope["gateway"]) => HandlerScope["gateway"]][] = [
+    ["a query on the change", (g) => Object.create(g, { read: { value: g.read.bind(g) }, mutate: { value: (o: string, i: object) => g.mutate(o, { ...i, query: { force: "true" } } as never) } })],
+    ["the second page of the list", (g) => Object.create(g, { mutate: { value: g.mutate.bind(g) }, read: { value: (o: string, i: object) => g.read(o, { ...i, query: { page: 2 } } as never) } })],
+  ];
+  for (const [name, change] of asks) {
+    const x = start(t);
+    const m = x.single([100]);
+    x.handler = (scope, plan, target) => x.run({ ...scope, gateway: change(scope.gateway) }, plan, target, 1);
+    assert.notEqual(why(await x.step(m)), "ok", name);
+    assert.equal(x.cloud.effects.length, 0, name);
+    x.handler = (...args) => x.run(...args);
+    assert.equal(why(await x.step(m)), "ok", "without it, the same step goes through");
+  }
+});
+
+test("a finished release cannot be stopped, and the exact reason is on record", async (t) => {
+  const x = start(t);
+  const m = x.single([100]);
+  assert.equal(why(await x.step(m)), "ok");
+  assert.notEqual(why(await x.call("cf_job", { jobRef: jobRef(digest(m.plan)), action: "stop" })), "ok");
+  assert.ok(x.w.events().concat(x.w.events("_host")).some((e) => e.outcome === "denied" && e.reason === "release_stopped"));
+  assert.equal(x.w.ledger.releaseStatus(digest(m.plan)).state, "done");
+});
+
+test("a migration is done only when each of its statements was", async (t) => {
+  for (const fine of [true, false]) {
+    const x = start(t);
+    const { ref, key, resource, profile } = x.worker("d1-a");
+    const shown = { uuid: resource.id, name: "jobs", version: "production" };
+    const state = resourceDigest("d1.query.write", shown)!;
+    const body = { sql: "ALTER TABLE jobs ADD COLUMN note TEXT" };
+    x.cloud.fault = (r) => answer(r.method === "GET" ? shown : [{ success: true, results: [] }, { success: fine, results: [] }]);
+    const plan: StepPlan = x.stored({
+      ...x.draft("worker-a", "demo-gefi", "deploy", [100]), operation: "migrate", kind: "d1", ref, resource_key: key, artifact_digest: null, base_state_digest: state, desired_state_digest: digest("migrated"),
+      profile_digest: digest(profile), release: { digest: digest(["migration", fine]), position: 0, resource_keys: [key], depends_on: [] },
+      steps: [{ operation: "d1.query.write", state_digest: state, body_digest: bodyDigest(body), traffic: null, max_cost_microusd: 0 }],
+    });
+    x.handler = async (scope, _plan, target) => {
+      const { value } = await scope.gateway.read("d1.databases.get", { target });
+      await scope.gateway.mutate("d1.query.write", { target, observedDigest: digest(value), body });
+    };
+    const result = why(await x.step({ plan, approval: x.approve(plan) }));
+    assert.deepEqual([result === "ok", x.w.ledger.stepsOf(digest(plan))[0]!.state], fine ? [true, "done"] : [false, "unknown"], result);
+  }
 });

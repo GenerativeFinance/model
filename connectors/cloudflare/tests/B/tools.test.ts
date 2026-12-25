@@ -269,6 +269,9 @@ test("a stored snapshot is judged for its own project only, and gaps stay visibl
   assert.equal((await ask(snapshot, rules, "demo-two")).status, "error", "a snapshot of another project");
   assert.equal((await ask(D, rules)).status, "error");
   assert.equal((await ask(snapshot, D)).status, "error");
+  store.set(rules, { ...mine.expected, exceptions: [{ rule: "dns-exposure", ref: null, subject: "x", approved_by: "someone", reason: "Added later", expires_at: stamp(NOW + 60) }] });
+  assert.equal((await ask(snapshot, rules)).status, "error", "the store gave other rules than the ones asked for");
+  store.set(rules, mine.expected);
   store.set(snapshot, { ...mine.snapshot, sections: documents("demo-gefi").sections });
   assert.equal((await ask(snapshot, rules)).status, "error", "the store gave something else than what was asked for");
   assert.equal(x.cloud.requests.length, 0);
