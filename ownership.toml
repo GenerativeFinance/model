@@ -29,15 +29,23 @@ paths = [
   "contracts/gefi-lock.json", "docs/upstream.md",
   "src/gefi_model/adapters/repo", "src/gefi_model/adapters/ci", "src/gefi_model/retrieval",
   "src/gefi_model/planner", "src/gefi_model/diagnosis", "src/gefi_model/plugins/repository.py", "tests/repo",
+  "schemas/answer.v1.schema.json", "schemas/ci-explanation.v1.schema.json",
+  "schemas/ci-receipt.v1.schema.json", "schemas/investigation.v1.schema.json",
 ]
 
 [sessions.knowledge]
 number = 3
-issues = [4, 8, 21]
+issues = [4, 8, 21, 26]
 paths = [
-  "docs/data-policy.md", "docs/lesson-review.md", "schemas/claim.v1.json",
+  "docs/data-policy.md", "docs/drive-import.md", "docs/lesson-review.md", "docs/adaptation.md", "docs/model-card.md",
+  "experiments/adaptation",
+  "schemas/source-revision.v1.schema.json", "schemas/rights-decision.v1.schema.json", "schemas/claim.v1.schema.json",
+  "schemas/admission-decision.v1.schema.json", "schemas/import-manifest.v1.schema.json",
+  "schemas/lesson.v1.schema.json", "schemas/model-manifest.v1.schema.json",
+  "schemas/experiment-plan.v1.schema.json", "schemas/adaptation-decision.v1.schema.json",
   "src/gefi_model/adapters/drive", "src/gefi_model/knowledge", "src/gefi_model/experience",
-  "src/gefi_model/plugins/knowledge.py", "tests/drive",
+  "src/gefi_model/adaptation", "src/gefi_model/plugins/knowledge.py",
+  "tests/knowledge_support.py", "tests/drive_support.py", "tests/knowledge", "tests/drive", "tests/experience", "tests/adaptation",
 ]
 
 [sessions.isolation]
@@ -66,8 +74,8 @@ paths = [
 
 # Later milestones. Claim them by editing this file in a pull request before starting work.
 [unassigned]
-issues = [20, 24, 25, 26]
+issues = [20, 24, 25]
 paths = [
-  "docs/runbook.md", "docs/model-card.md", "experiments", "src/gefi_model/ops", "src/gefi_model/profiles/operations",
+  "docs/runbook.md", "experiments", "src/gefi_model/ops", "src/gefi_model/profiles/operations",
   "cases/jobs",
 ]

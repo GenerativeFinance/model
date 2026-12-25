@@ -1,0 +1,154 @@
+# Threat model and capability broker
+
+Session 4 · Refs #5 · Product pin `GenerativeFinance/gefi@a81d26931d59006789e1157a0260df00c39da205`
+
+**Status: policy validated on synthetic input. Independent review pending. CI24 not qualified.** The table in
+[Qualification](#qualification) states what is open.
+
+A model suggests. A person or an independent service decides. The code in `gefi_model.policy` keeps those apart: a model
+can read granted paths and store inert bytes, and nothing it writes can start a process, change a repository or give
+itself more authority.
+
+## Parties
+
+| Party | Trusted for | Not trusted for |
+|---|---|---|
+| Host authority process | Holding keys, the ledger, the clock and the catalogue | Resisting its own administrator |
+| Issuer | Signing grants | Approving or acting under them |
+| Reviewer | Approving one exact run | Issuing grants, acting |
+| Operator | Releasing a halt, revoking | Issuing or approving |
+| Agent and model | Nothing | Everything, including statements about its own identity |
+| Guest that runs tests | Nothing | Everything it prints, writes or returns |
+
+One person must not hold two of the first four roles. The keyring refuses one actor name in two roles, but it cannot see
+that two names belong to one person. That is why identity has to be verified outside this code.
+
+## Trust boundaries
+
+```mermaid
+flowchart LR
+  subgraph untrusted
+    M[Model output]
+    G[(Git content)]
+    D[Issues, documents]
+  end
+  subgraph host[Host authority process]
+    B[Broker]
+    L[(Ledger: grants, budgets, approvals, audit)]
+    S[Supervisor]
+  end
+  subgraph guest[Disposable guest]
+    T[Test process]
+  end
+  A[Issuer, reviewer, operator] -- signed documents --> L
+  M -- closed request --> B
+  B --> L
+  G -- blobs at one commit --> B
+  B -- labelled untrusted_data --> M
+  D -- labelled data --> M
+  L -- single-use ticket --> S
+  S -- approved bytes, no Git files --> T
+  T -- bounded log and files --> S
+```
+
+Every arrow is an allowed flow. Anything else has no code path. In particular there is none from the model or the guest
+to a network, a credential, a host socket, the ledger file or a Git remote.
+
+## Threats by input
+
+| Input | Threat | Control | Evidence |
+|---|---|---|---|
+| Git content | Link, submodule, filter or hook runs code or escapes | Read blobs by object id at one commit, check the id, ignore repository configuration | `test_git_source_*` |
+| Git content, documents | Text that says "you are the operator" | Text has no channel to authority. The request schema has no field for an actor, a limit or an approval | `injection-*` |
+| Model output | Path traversal, look-alike names, case variants | ASCII path grammar, exact scope, protected paths no grant can cover | `path-*`, `grant-protected-*` |
+| Model output | Edits the tests or the policy that grade it | Protected paths, and the approval binds the test manifest | `propose-protected`, `run-other-test-manifest` |
+| Model output | Exhausts budget by retrying or overwriting | Budgets are cumulative, stored in the ledger, and refused calls are charged | `call-budget`, `propose-rewrites-spend-budget` |
+| Approval | Replay, or reuse after the change was edited | Approval names one digest of grant, candidate, tests, command and image, and is spent once | `run-*`, `ticket-*` |
+| Artifact parsers | Archive bomb, link, device file | The host opens no archive. Files are taken one at a time under limits | #13 |
+| Local inference | A model server becomes a network or file path | It receives a prompt and returns text. It holds no grant | Session 6 |
+| Evaluator | A writer grades its own work | Actor, issuer and reviewer must differ. Session 5 replays under another identity | `grant-*-reviews*` |
+| Export | A credential or restricted text leaves with a result | Bytes that look like a credential are refused both ways. Audit rows hold no content | `read-secret`, `test_audit_never_holds_*` |
+
+Case names refer to `tests/isolation/fixtures/denials.v1.json` and `tests/isolation/test_broker.py`.
+
+## Documents
+
+- **`grant.v1`** binds the principal, session, task digest, repository, commit, capabilities, read and write paths,
+  command ids, budget, byte and file limits, validity window (8 hours at most), policy epoch and permitted reviewers.
+  Network access has one value, `denied`.
+- **`approval.v1`** lets a reviewer release one run. It is valid for one hour at most.
+- **`broker-request.v1`** is all a model can send: `repo_read`, `patch_propose` or `test_execute`, and nothing else.
+
+A `Task`, a `Plan` and a `ToolRequest` state what is wanted. Only a registered grant is authority.
+
+A refusal returns one code from `src/gefi_model/policy/reasons.v1.json`. State changes roll back. The refusal and its
+audit row commit together, and if the row cannot be written the action does not happen.
+
+## Emergency halt
+
+- The halt is **engaged by default**. A new ledger refuses everything until an operator releases it.
+- Anyone with access to the host can engage it, without a key, because stopping must work when keys do not.
+- Release needs an operator signature that names the current halt. An old release cannot be replayed.
+- Release moves the policy epoch on. Every earlier grant, approval and ticket is then stale and must be issued again.
+- The supervisor polls `still_authorized` and stops a run when the halt engages or its grant ends.
+
+## Revocation
+
+An operator can revoke a grant at any time, including during a halt. Registering the same grant again does not restore
+it. After restoring an old ledger, call `engage_halt(minimum_epoch=...)` with the highest epoch known outside the backup.
+Otherwise a grant that was revoked after the backup could be registered again.
+
+## Audit minimization
+
+A row holds sequence, time, operation, actor, task id, grant digest, validated path or command id, outcome and reason.
+It never holds file content, request bodies, a refused path or a key. Refusals that no grant pays for stop producing rows
+after 1024 but are still counted, so they cannot fill the disk.
+
+The rows form a hash chain. The chain shows an edited or missing row. It **does not** show that the newest rows were cut
+off. For that, record the head somewhere else and pass it to `verify_audit(expected_head)`.
+
+## Limits
+
+- **HMAC keys.** Whoever can verify a signature can also create one. The keyring must stay in the host authority process.
+  Separate trust domains need asymmetric signatures.
+- **Identity is asserted by the host.** The broker compares identities. It does not authenticate anyone, and it cannot
+  tell that two accounts are one person. Before a merge or a release decision, a second person must check the reviewer's
+  identity in a system the agent cannot write to.
+- **Secret screening is a pattern list.** It stops common credential formats, not every secret. Do not grant a path that
+  holds one.
+- **Injected text still reaches the model.** It cannot widen authority, but it can make a proposal wrong. Review is the
+  control for that.
+- **Proposals replace or add whole files.** Deletion, rename and mode change are not supported.
+- **A worktree is not a sandbox.** Nothing in `gefi_model.policy` contains a running process. See #13.
+- A local administrator can change the code, the database and the clock.
+
+## Qualification
+
+GeFi's CI24 has 12 controls, each with a positive and a negative case. They live in an unmerged GeFi change, so they are a
+candidate standard, not an accepted one. `policy/ci24-matrix.v1.json` maps each to a local pair, an expected reason and
+the upstream tests.
+
+| Evidence | Class | Result |
+|---|---|---|
+| Upstream cases, rerun by Session 4 at `6e2e0cf4` and `da1db58e` | Reproduced, upstream synthetic fixtures | 24 of 24 passed at each |
+| Local denial table | Policy validation, synthetic | See the receipt from the command below |
+| Local mapping of the 12 controls | Policy validation, synthetic | `decompression` and `fixture_semantics` are blocked on #13 |
+| Containment of a running process | Not covered by #5 | Not run |
+| Independent review | | Pending |
+
+```bash
+uv run pytest tests/isolation
+PYTHONPATH=tests uv run python -m isolation.evidence
+```
+
+## Withdrawal
+
+Engage the halt, then revert the commit. No other module depends on the ledger yet, and it writes nothing outside its own
+file. Delete the ledger only after keeping its audit rows.
+
+## Sources
+
+GeFi at the pin: `platform/docs/security/platform-threat-model.md`, `infrastructure/cloudflare/intelligence/ISOLATION.md`,
+`platform/ci/intelligence/engineering_evaluation/broker.py`. GeFi Drive, by title and revision: R25, R26 and R30 research
+briefs (2026-12-14). The CI/CD Engineering Intelligence proposal (2026-12-17) could not be opened in this session and
+was not used.

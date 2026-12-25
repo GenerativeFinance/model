@@ -13,7 +13,7 @@ from typing import Annotated, Any
 
 from pydantic import Field, ValidationError
 
-from gefi_model.contracts.common import Model, RepoName, ResourceBudget
+from gefi_model.contracts.common import Identifier, Model, RepoName, ResourceBudget
 from gefi_model.errors import ConfigError, ReasonCode
 
 ENV_PREFIX = "GEFI_MODEL_"
@@ -38,6 +38,9 @@ class Settings(Model):
     product_repo: Path | None = Field(default=None, description="Read-only clone of GenerativeFinance/gefi.")
     allowed_repos: tuple[RepoName, ...] = ("GenerativeFinance/gefi",)
     budget_ceiling: ResourceBudget = DEFAULT_CEILING
+    operators: tuple[Identifier, ...] = Field(
+        default=(), description="People who may authorize and decide. Names are claims, not authentication."
+    )
     lease_seconds: Annotated[int, Field(ge=10, le=86_400)] = 900
 
 

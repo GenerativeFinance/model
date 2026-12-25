@@ -1,0 +1,209 @@
+{
+  "$defs": {
+    "ArtifactIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "expires_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "id": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "GitHub's own digest of the archive. The bytes must match it.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "sha256",
+        "expires_at"
+      ],
+      "title": "ArtifactIdentity",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:ci-receipt:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Facts from the GitHub API, held apart from the artifact so that the artifact cannot vouch for itself.",
+  "properties": {
+    "artifact": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ArtifactIdentity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "artifact_state": {
+      "enum": [
+        "available",
+        "expired",
+        "absent"
+      ],
+      "title": "Artifact State",
+      "type": "string"
+    },
+    "conclusion": {
+      "enum": [
+        "success",
+        "failure",
+        "cancelled",
+        "skipped",
+        "timed_out",
+        "startup_failure",
+        "neutral",
+        "action_required"
+      ],
+      "title": "Conclusion",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.ci-receipt.v1",
+      "default": "gefi.model.ci-receipt.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "event": {
+      "pattern": "^[a-z_]{2,40}$(?!\\n)",
+      "title": "Event",
+      "type": "string"
+    },
+    "failed_phase": {
+      "anyOf": [
+        {
+          "enum": [
+            "setup",
+            "lane",
+            "after"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Where the first failed step sits relative to the step that runs the lane.",
+      "title": "Failed Phase"
+    },
+    "head_sha": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Head Sha",
+      "type": "string"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration",
+      "description": "mock for a synthetic fixture."
+    },
+    "job_id": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Job Id"
+    },
+    "lane": {
+      "description": "Job key in the workflow, which is also the lane name.",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$(?!\\n)",
+      "title": "Lane",
+      "type": "string"
+    },
+    "observed_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Observed At",
+      "type": "string"
+    },
+    "repo": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+      "title": "Repo",
+      "type": "string"
+    },
+    "run_attempt": {
+      "maximum": 9999,
+      "minimum": 1,
+      "title": "Run Attempt",
+      "type": "integer"
+    },
+    "run_id": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Run Id",
+      "type": "integer"
+    },
+    "tested_sha": {
+      "description": "Commit that was checked out. For a pull request it is the merge commit.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Tested Sha",
+      "type": "string"
+    },
+    "workflow_path": {
+      "maxLength": 512,
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+      "title": "Workflow Path",
+      "type": "string"
+    },
+    "workflow_sha": {
+      "description": "Commit whose copy of the workflow ran.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Workflow Sha",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "repo",
+    "workflow_path",
+    "workflow_sha",
+    "event",
+    "head_sha",
+    "tested_sha",
+    "run_id",
+    "run_attempt",
+    "lane",
+    "job_id",
+    "conclusion",
+    "failed_phase",
+    "artifact_state",
+    "artifact",
+    "observed_at",
+    "integration"
+  ],
+  "title": "CiReceipt",
+  "type": "object"
+}

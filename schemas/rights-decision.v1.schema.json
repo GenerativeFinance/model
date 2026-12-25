@@ -1,0 +1,96 @@
+{
+  "$defs": {
+    "Right": {
+      "description": "The product's six rights (`store/rights.py`). No right implies another.",
+      "enum": [
+        "storage",
+        "index",
+        "rag",
+        "commercial",
+        "training",
+        "redistribution"
+      ],
+      "title": "Right",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:rights-decision:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One decision on one right for one source revision.",
+  "properties": {
+    "basis": {
+      "description": "Being able to open a source is not a basis.",
+      "enum": [
+        "owner_statement",
+        "licence_review",
+        "contract"
+      ],
+      "title": "Basis",
+      "type": "string"
+    },
+    "basis_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Basis Digest",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.rights-decision.v1",
+      "default": "gefi.model.rights-decision.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "decided_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Decided At",
+      "type": "string"
+    },
+    "decided_by": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Decided By",
+      "type": "string"
+    },
+    "decision": {
+      "enum": [
+        "granted",
+        "denied",
+        "unknown"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Revision",
+      "type": "string"
+    },
+    "right": {
+      "$ref": "#/$defs/Right"
+    },
+    "source_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Source Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "source_id",
+    "revision",
+    "right",
+    "decision",
+    "basis",
+    "basis_digest",
+    "decided_by",
+    "decided_at",
+    "expires_at"
+  ],
+  "title": "RightsDecision",
+  "type": "object"
+}

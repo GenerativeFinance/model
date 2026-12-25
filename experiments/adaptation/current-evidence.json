@@ -1,0 +1,12 @@
+{
+  "dataset": null,
+  "estimated_cost_microusd": null,
+  "evaluation_receipt_digest": null,
+  "integration": "mock",
+  "licence": null,
+  "measured_arms": [],
+  "plan": null,
+  "residuals": null,
+  "results": [],
+  "splits": null
+}

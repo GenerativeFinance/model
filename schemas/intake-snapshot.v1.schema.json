@@ -1,0 +1,168 @@
+{
+  "$defs": {
+    "PullSnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "base_ref": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Base Ref",
+          "type": "string"
+        },
+        "base_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Base Sha",
+          "type": "string"
+        },
+        "draft": {
+          "title": "Draft",
+          "type": "boolean"
+        },
+        "head_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Head Sha",
+          "type": "string"
+        },
+        "merged": {
+          "title": "Merged",
+          "type": "boolean"
+        },
+        "number": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Number",
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "closed"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "updated_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "state",
+        "draft",
+        "merged",
+        "head_sha",
+        "base_ref",
+        "base_sha",
+        "updated_at"
+      ],
+      "title": "PullSnapshot",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:intake-snapshot:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What GitHub said at one moment. Its digest changes if the issue, a comment, a linked PR or the base changes.",
+  "properties": {
+    "base_branch": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Base Branch",
+      "type": "string"
+    },
+    "base_sha": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Base Sha",
+      "type": "string"
+    },
+    "body": {
+      "description": "Untrusted text, possibly shortened.",
+      "maxLength": 19000,
+      "title": "Body",
+      "type": "string"
+    },
+    "body_digest": {
+      "description": "Digest of the complete body.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Body Digest",
+      "type": "string"
+    },
+    "comment_count": {
+      "minimum": 0,
+      "title": "Comment Count",
+      "type": "integer"
+    },
+    "comments_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Comments Digest",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.intake-snapshot.v1",
+      "default": "gefi.model.intake-snapshot.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "issue": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Issue",
+      "type": "integer"
+    },
+    "pulls": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PullSnapshot"
+      },
+      "title": "Pulls",
+      "type": "array"
+    },
+    "repo": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+      "title": "Repo",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "open",
+        "closed"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "updated_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Updated At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "repo",
+    "issue",
+    "state",
+    "title",
+    "body",
+    "body_digest",
+    "comments_digest",
+    "comment_count",
+    "updated_at",
+    "base_branch",
+    "base_sha",
+    "pulls"
+  ],
+  "title": "IntakeSnapshot",
+  "type": "object"
+}
