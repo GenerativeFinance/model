@@ -43,3 +43,32 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/clean/bin/python" "$RUNNER_TEMP"/dist/*.whl
           cd "$RUNNER_TEMP" && clean/bin/gefi-model doctor
           clean/bin/gefi-model validate "$GITHUB_WORKSPACE"/tests/fixtures/contracts/valid/*.json
+
+  connector:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      UV_LOCKED: "1"
+      # Without these the tests that compare the connector with the Python contracts are skipped.
+      GEFI_MODEL_TREES: ${{ github.workspace }}
+      GEFI_MODEL_SRC: ${{ github.workspace }}/src
+    defaults:
+      run:
+        working-directory: connectors/cloudflare
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: "0.11.32"
+          enable-cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22.24.0"
+          package-manager-cache: false
+      - run: uv sync
+        working-directory: .
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: ../../.venv/bin/python tests/F/clients_test.py

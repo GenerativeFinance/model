@@ -42,3 +42,10 @@ uv run mypy
 uv run gefi-model schema check
 uv run pytest
 ```
+
+For a change under `connectors/cloudflare`, run these there as well:
+
+```bash
+npm ci --ignore-scripts
+npm run check
+```
