@@ -65,14 +65,14 @@ export interface Options {
   readonly who?: 'agent' | 'auditor';
   readonly enabled?: readonly string[];
   readonly profile?: (profile: Shared) => void;
-  /** Contract of the plans for settings. Session B's port takes version 1 in dev only. */
+  /** Contract of the plans for settings. Version 1 works in dev only. */
   readonly settings?: 1 | 2;
   /** Session E's registered health checks. */
   readonly checks?: ReadonlyMap<string, object>;
 }
 export type Stack = Awaited<ReturnType<typeof realStack>>;
 
-export async function realStack({ scenario = SCENARIOS['healthy']!, faults, environment = 'dev', who = 'agent', enabled = CHANGE_OPERATIONS, profile: edit, settings = 1, checks }: Options = {}) {
+export async function realStack({ scenario = SCENARIOS['healthy']!, faults, environment = 'dev', who = 'agent', enabled = CHANGE_OPERATIONS, profile: edit, settings = 2, checks }: Options = {}) {
   const provider = new SimulatedProvider({ ...scenario, ...(faults ? { faults } : {}) });
   const { collections } = provider.world;
   const rows = (name: string): Resource[] => collections.get(name)!;

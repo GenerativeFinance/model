@@ -144,14 +144,17 @@ test('one setting of each family is changed once, and a repeated call sends noth
   clean(s);
 });
 
-test('known limit: a settings plan of contract 2 is refused, because two sessions digest the state in two ways', async (t) => {
-  // Session B compares with the digest of the whole answer, Session D plans with the digest of the fields it covers.
-  // Contract 1 works in `dev` only, so a setting outside `dev` cannot be changed yet. This test fails once that is fixed.
-  const s = await stack(t, { settings: 2 });
-  const [part] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 86_400, deliveryDelaySeconds: 5 })) as [Part];
-  s.approve(part);
-  assert.equal(why(await s.apply(part)), 'stale/source_changed');
-  assert.deepEqual(s.effects(), []);
+test('a setting outside dev runs under contract 2, and a plan of contract 1 is refused there', async (t) => {
+  for (const [environment, settings, wanted, sent] of [['staging', 2, 'ok', 1], ['staging', 1, null, 0], ['dev', 1, 'ok', 1]] as const) {
+    const s = await stack(t, { environment, settings });
+    const [part] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 86_400, deliveryDelaySeconds: 5 })) as [Part];
+    s.approve(part);
+    const done = await s.apply(part);
+    if (wanted === null) refused(done);
+    else assert.equal(why(done), wanted, `${environment} ${settings} ${s.denied()}`);
+    assert.equal(s.effects().length, sent, `${environment} ${settings}`);
+    clean(s);
+  }
 });
 
 test('somebody else was faster: another deployment, a newer upload, or another setting', async (t) => {
@@ -200,9 +203,8 @@ test('an upload without an answer is never sent again, and nothing more of the r
   assert.deepEqual(s.effects(), [UPLOAD]);
   const job = (await s.job(a)).data;
   assert.deepEqual([job.steps[0].state, job.unresolved], ['unknown', ['change_0_upload']]);
-  // Known defect in the ledger: an upload does not change what is served, so the next look at the unchanged traffic
-  // passes for its result. The job says `unknown`, the ledger `done`, and no person is asked. This fails once it is fixed.
-  assert.deepEqual([s.steps(a)[0], s.ledger.releaseStatus(a.planDigest).state, s.ledger.unresolved().length], ['done', 'open', 0]);
+  // An upload does not change what is served. So a look at the unchanged traffic must not pass for its result.
+  assert.deepEqual([s.steps(a)[0], s.ledger.releaseStatus(a.planDigest).state, s.ledger.unresolved().length], ['unknown', 'open', 1]);
   clean(s);
 });
 

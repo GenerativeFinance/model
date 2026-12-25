@@ -154,3 +154,17 @@ test('provider faults reach the client as faults and close the attempt', async (
     assert.deepEqual(s.ledger.attempts().map((a) => a.state), ['failed'], scenario);
   }
 });
+
+test('a call that the server itself refuses leaves one record of a refusal, and never one of an admission', async (t) => {
+  const s = await stack(t);
+  assert.equal(why(await s.call('cf_list', { kind: 'no_such_kind', page })), 'invalid/request_malformed');
+  assert.equal(why(await s.call('cf_inspect', { ref: s.foreign, view: 'summary' })), 'denied/resource_not_assigned');
+  s.revoke();
+  assert.match(why(await s.call('cf_list', workers)), /^denied/);
+  const records = s.outcomes();
+  assert.equal(records.length, 3);
+  assert.deepEqual(records.map((e: any) => e.outcome), ['denied', 'denied', 'denied'], JSON.stringify(records));
+  const admitted = s.ledger.journal.chains().flatMap((chain) => s.ledger.journal.events(chain)).filter((e: any) => e.event === 'connector_decision' && e.outcome === 'allowed');
+  assert.deepEqual(admitted, []);
+  assert.equal(s.provider.calls.length, 0);
+});
