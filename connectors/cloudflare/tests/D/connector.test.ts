@@ -30,11 +30,11 @@ test("two Workers, two approvals: nothing is sent until both are there, and the 
   assert.equal(done.integration, "mock");
   assert.deepEqual(done.status === "partial" && done.coverage.gaps, ["health_not_checked"]);
   assert.deepEqual(s.effects(), RELEASED);
-  assert.equal(why(await s.deploy(b, second)), "denied/policy_denied");
+  assert.equal(why(await s.deploy(b, second)), "conflict/in_progress");
   assert.equal(await s.healthy(b), "not_deployed");
   assert.equal(await s.healthy(a), "match");
   assert.equal(await s.healthy(a), "match");
-  assert.equal(why(await s.deploy(b, second)), "partial");
+  assert.equal(why(await s.deploy(b, second, 2)), "partial"); // The refused call has used up its idempotency key.
   assert.deepEqual(s.effects(), [...RELEASED, ...RELEASED]);
   assert.deepEqual(s.serves("worker-b").map((item) => item.percentage), [100]);
   assert.equal(await s.healthy(b), "match");

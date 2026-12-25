@@ -381,6 +381,28 @@ export class ReleaseBook {
     });
   }
 
+  /** For a person at the host. It also stops a release that has not begun, which Session B's ledger does not know yet. */
+  stop(planDigest: string): void {
+    const entry = this.#find(planDigest);
+    if (entry === null) throw new Refusal("plan_unknown", "there is no such plan");
+    this.#stop(entry);
+  }
+  #stop(entry: Entry): void {
+    const { store, clock, ended } = this.#host;
+    const now = clock();
+    store.putOnce(`stops/${entry.plan.planDigest}`, now);
+    // A call that is still at work sees the mark before its next command. Otherwise the job ends here.
+    const release = this.#journal.lease(entry.plan.planDigest, now, later(now, LEASE_SECONDS));
+    if (release !== null) {
+      try {
+        haltJob(entry.plan, this.#ports(entry, NOBODY), "stopped_by_person");
+      } finally {
+        release();
+      }
+    }
+    ended(entry.planDigest);
+  }
+
   /** The state of the whole release, for the host. */
   report(planDigest: string): Report | null {
     const entry = this.#find(planDigest);
@@ -490,17 +512,7 @@ export class ReleaseBook {
       // Another project's job is as unknown as one that never was.
       if (entry === null || entry.jobRef !== input.jobRef || entry.document["project"] !== scope.context.project || entry.plan.environment !== input.env) throw new ConnectorError("resource_not_assigned");
       if (input.action === "stop") {
-        this.#host.store.putOnce(`stops/${entry.plan.planDigest}`, this.#host.clock());
-        // A call that is still at work sees the mark before its next command. Otherwise the job ends here.
-        const lease = this.#journal.lease(entry.plan.planDigest, this.#host.clock(), later(this.#host.clock(), LEASE_SECONDS));
-        if (lease !== null) {
-          try {
-            haltJob(entry.plan, this.#ports(entry, NOBODY), "stopped_by_person");
-          } finally {
-            lease();
-          }
-        }
-        this.#host.ended(entry.planDigest);
+        this.#stop(entry);
       }
       return { data: this.#status(entry) };
     },

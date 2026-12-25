@@ -23,12 +23,15 @@ import type { Store } from "../../release/journal.ts";
 import { migrationPreflight } from "../../changes/state/migrations.ts";
 import { removalPreflight, storagePreflight } from "../../changes/state/resources.ts";
 import { edgePreflight } from "../../changes/protected/edge.ts";
+import { CONNECTOR_LIMITS, ConnectorHost, connectorCatalogue } from "../../mcp/connector.ts";
+import { McpServer } from "../../mcp/server.ts";
 import { releasePreflight } from "../../release/preflight.ts";
 import { SimulatedProvider } from "../../simulator/provider.ts";
 import type { Scenario } from "../../simulator/provider.ts";
 import { SimulatedTransport, sessionClock } from "../../simulator/transport.ts";
 import { ACCOUNT, fakeId, fakeUuid, ZONE } from "../../simulator/world.ts";
 import { KEYS, profileOf, sign } from "../B/world.ts";
+import type { Signer } from "../B/world.ts";
 import { copy } from "./helpers.ts";
 
 export const iso = (seconds: number): string => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
@@ -51,10 +54,12 @@ const ENABLED = ["workers.versions.create", "workers.deployments.create", "worke
 export interface Options {
   readonly faults?: Scenario["faults"];
   readonly store?: Store;
+  /** The process ends right before this write to its store, or around this contact with the provider. Counted from 1. */
+  readonly diesAt?: number;
 }
 export type Stack = ReturnType<typeof stack>;
 
-export function stack({ faults = [], store = new MemoryStore() }: Options = {}) {
+export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0 }: Options = {}) {
   const provider = new SimulatedProvider({ name: "release", seed: 1, faults });
   const { collections } = provider.world;
   const own = (collection: string, name: string) => collections.get(collection)!.find((r) => r.account === ACCOUNT.a && r.id === name)!;
@@ -73,6 +78,19 @@ export function stack({ faults = [], store = new MemoryStore() }: Options = {}) 
     collections.get(name)!.push(...collections.get(name)!.filter((r) => r.account === ACCOUNT.a).map((r) => JSON.parse(
       JSON.stringify({ ...r, parent: "worker-b" }).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, (text) => fakeUuid(`b of ${text}`)))));
   }
+  let moments = 0;
+  let dead = false;
+  /** After its end, a process neither writes nor sends nor hears anything. */
+  const moment = (): void => {
+    if (++moments === diesAt) dead = true;
+    if (dead) throw new Error("this process has ended");
+  };
+  const alive = (): void => { if (dead) throw new Error("this process has ended"); };
+  const store: Store = {
+    putOnce: (key, value) => (moment(), disk.putOnce(key, value)),
+    get: (key) => (alive(), disk.get(key)),
+    list: (folder) => (alive(), disk.list(folder)),
+  };
   const started = sessionClock();
   let ahead = 0;
   const clock = { ...started, now: () => started.now() + ahead * 1000 };
@@ -96,7 +114,8 @@ export function stack({ faults = [], store = new MemoryStore() }: Options = {}) 
   }
   const references = new References(randomBytes(32));
   const credentials = new Credentials(vault, { verify: async () => ({ status: "active", expires_at: null }) } as never, { lowestUsable: (handle: string) => ledger.lowestUsable(handle) }, seconds);
-  const authority = new ConnectorAuthority({ ledger, references, credentials, clock: seconds, operations: OPERATIONS, approvalSubjectDigest });
+  const authorityNow = () => new ConnectorAuthority({ ledger, references, credentials, clock: seconds, operations: OPERATIONS, approvalSubjectDigest });
+  let authority = authorityNow();
   const refs = Object.fromEntries(references.all(profile).flatMap((r) => (r.type === "resource" ? [[r.resource.alias, r.ref]] : []))) as Record<Alias, string>;
 
   // The inventory: the rehearsal world with this stack's references and the state that the simulator has now.
@@ -142,6 +161,7 @@ export function stack({ faults = [], store = new MemoryStore() }: Options = {}) 
   world.now = iso(seconds());
 
   // The host: it records signed approvals, so it knows which plans have one.
+  const refusals: string[] = [];
   const recorded = new Map<string, Recorded & { readonly id: string }>();
   let busy = 0;
   const over = new Set<string>();
@@ -206,30 +226,45 @@ export function stack({ faults = [], store = new MemoryStore() }: Options = {}) 
   const uploads: ProviderRequest[] = [];
   const calls: string[] = [];
   const through = new SimulatedTransport(provider);
-  const transport: TransportPort = authority.watch({ integration: "mock", send: (sent, signal) => {
+  const wire: TransportPort = { integration: "mock", send: async (sent, signal) => {
+    moment();
     calls.push(sent.operationId);
     if (sent.operationId === "workers.versions.create") uploads.push(sent);
-    return through.send(sent, signal);
-  } });
-  const agent = { kind: "agent", id: "demo-gefi-agent" };
+    const response = await through.send(sent, signal);
+    moment();
+    return response;
+  } };
+  let agent = { kind: "agent", id: "demo-gefi-agent" };
+  let task = "task-one";
   // A session of the policy lasts 15 minutes, so each call brings a new one, unless a test keeps one.
   let kept: HostContext | null = null;
-  const context = (): HostContext => kept ?? createHostContext(authority.contextFor(agent as never, "task-one", "session-one", "demo-gefi", "dev"));
-  const ports = (): Ports => ({ ...authority.ports, transport, handlers: { ...book.handlers, cf_inspect: authority.look }, plans: book.plans });
+  const context = (): HostContext => kept ?? createHostContext(authority.contextFor(agent as never, task, "session-one", "demo-gefi", "dev"));
+  /** The ports of one process. They are silent once it has ended. */
+  const living = <T extends object>(port: T): T => Object.fromEntries(Object.entries(port).map(([name, f]) => [name, (...args: unknown[]) => (alive(), f(...args))])) as T;
+  const swapped = new Map<string, JsonObject>();
+  const ports = (): Ports => ({
+    ...Object.fromEntries(Object.entries(authority.ports).map(([name, port]) => [name, living(port)])) as unknown as typeof authority.ports,
+    transport: authority.watch(wire), handlers: { ...book.handlers, cf_inspect: authority.look },
+    plans: { get: async (at, planDigest) => swapped.get(planDigest) ?? book.plans.get(at, planDigest) },
+  });
 
   const connector = createConnector({ clock, enabledOperations: ENABLED });
   let number = 0;
-  const approve = (part: Part, seconds_ = 900): string => {
+  const approve = (part: Part, seconds_ = 900, edit: object = {}, signer: Signer = "reviewer"): string => {
     const name = `approval-${++number}`;
     const plan = book.document(part.planDigest)!;
     const nonce = digest(name).slice(0, 32);
     const terms = { approvalId: name, reviewer: "reviewer-one", nonce, epoch: ledger.status().epoch, maxCostMicrousd: 1000, issuedAt: iso(seconds()), expiresAt: iso(seconds() + seconds_) };
-    const signed = ledger.recordApproval(sign("reviewer", {
-        contract: "gefi.cloudflare.approval.v1", approval_id: name, nonce, principal: { kind: "agent", id: "demo-gefi-agent" }, task: "task-one", project: "demo-gefi", environment: "dev",
-        profile_digest: plan["profile_digest"], operation: plan["operation"], resource_key: plan["resource_key"], expected_state_digest: plan["base_state_digest"], plan_digest: part.planDigest, artifact_digest: plan["artifact_digest"],
-        max_cost_microusd: 1000, policy_epoch: ledger.status().epoch, issued_at: terms.issuedAt, expires_at: terms.expiresAt,
-    } as never));
-    recorded.set(part.planDigest, { ...terms, id: signed });
+    const body = {
+      contract: "gefi.cloudflare.approval.v1", approval_id: name, nonce, principal: { kind: "agent", id: "demo-gefi-agent" }, task: "task-one", project: "demo-gefi", environment: "dev",
+      profile_digest: plan["profile_digest"], operation: plan["operation"], resource_key: plan["resource_key"], expected_state_digest: plan["base_state_digest"], plan_digest: part.planDigest, artifact_digest: plan["artifact_digest"],
+      max_cost_microusd: 1000, policy_epoch: ledger.status().epoch, issued_at: terms.issuedAt, expires_at: terms.expiresAt, ...edit,
+    };
+    try {
+      recorded.set(part.planDigest, { ...terms, id: ledger.recordApproval(sign(signer, body as never)) });
+    } catch (error) {
+      refusals.push(codeOf(error));
+    }
     return name;
   };
   const withdraw = (part: Part): void => {
@@ -242,6 +277,23 @@ export function stack({ faults = [], store = new MemoryStore() }: Options = {}) 
     } finally {
       if (--busy === 0) end();
     }
+  };
+  /** The same connector behind Session A's and F's MCP server, as an agent sees it: JSON-RPC in, JSON-RPC out. */
+  const client = async (): Promise<(method: string, params?: object) => Promise<any>> => {
+    const answers = new Map<unknown, unknown>();
+    const live = new Proxy({} as Ports, { get: (_, key) => ports()[key as keyof Ports], ownKeys: () => Reflect.ownKeys(ports()), getOwnPropertyDescriptor: (_, key) => ({ configurable: true, enumerable: true, value: ports()[key as keyof Ports] }) });
+    const server = new McpServer(connectorCatalogue(), new ConnectorHost({ invoke: connector.invoke, context, ports: live, clock }), (message) => { answers.set(message["id"], message); }, CONNECTOR_LIMITS);
+    let id = 0;
+    const ask = async (method: string, params: object = {}): Promise<any> => {
+      const mine = ++id;
+      busy++;
+      await server.receive({ jsonrpc: "2.0", id: mine, method, params });
+      if (--busy === 0) end();
+      return answers.get(mine);
+    };
+    await ask("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+    await server.receive({ jsonrpc: "2.0", method: "notifications/initialized" });
+    return ask;
   };
   const reserved = new Map<string, string>();
   /** The host reserves a release of several Workers in the ledger, once every part has its approval. */
@@ -258,7 +310,6 @@ export function stack({ faults = [], store = new MemoryStore() }: Options = {}) 
       refusals.push(codeOf(error));
     }
   };
-  const refusals: string[] = [];
   const once = (part: Part, attempt: number) => ({ planDigest: part.planDigest, idempotencyKey: `key-${attempt}-${part.planDigest.slice(0, 32)}` });
   const deploy = (part: Part, approvalRef: string, attempt = 1, more: object = {}): Promise<Result> => reserve(part).then(() => call("cf_deploy", { ...once(part, attempt), bundleDigest: part.bundleDigest, approvalRef, ...more }));
   const apply = (part: Part, approvalRef: string, attempt = 1, more: object = {}): Promise<Result> => call("cf_apply", { ...once(part, attempt), approvalRef, ...more });
@@ -267,10 +318,23 @@ export function stack({ faults = [], store = new MemoryStore() }: Options = {}) 
 
   return {
     provider, collections, ledger, world, inventory, refs, host, context, uploads, calls, serves, own, stateOf, releaseOf, wanted, request, compile, extras, publish, setting,
-    approve, withdraw, reserve, refusals, call, deploy, apply, rollback, job, recorded, place, profile,
+    approve, withdraw, reserve, refusals, call, client, deploy, apply, rollback, job, recorded, place, profile,
     get book() { return book; },
     /** A new process: everything in memory is gone, the stored receipts and plans are not. */
-    restart: (): void => { book = new ReleaseBook(host); },
+    restart: (): void => {
+      if (dead) reserved.clear();
+      dead = false;
+      over.clear();
+      authority = authorityNow();
+      book = new ReleaseBook(host);
+    },
+    /** Whether the process has ended, and how many moments there were to end it. */
+    died: (): boolean => dead,
+    moments: (): number => moments,
+    /** Calls come from somebody else from now on. */
+    become: (id: string, work = "task-one"): void => { agent = { kind: "agent", id }; task = work; },
+    /** The host hands out another document under the digest of a plan. */
+    swap: (planDigest: string, document: JsonObject): void => { swapped.set(planDigest, document); },
     pass: (more: number): void => { ahead += more; world.now = iso(seconds()); },
     /** From now on the inventory shows the world as it is at this moment. */
     freeze: (): void => { frozen = null; frozen = new Map(ALIASES.map((alias) => [refs[alias], { seen: inventory.observe(refs[alias])!, raw: rawOf(alias) }])); },
