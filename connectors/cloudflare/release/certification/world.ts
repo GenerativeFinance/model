@@ -33,6 +33,12 @@ export const PROFILE: ReleaseProfile = {
 const bytes = (value: string): Uint8Array => new TextEncoder().encode(value);
 const file = (path: string, value: string): File => ({ path, bytes: bytes(value) });
 
+/** What the bindings of the two Workers below look like in a Wrangler configuration. */
+const CONFIG = {
+  a: '{"name":"worker-a","main":"src/index.ts","compatibility_date":"2025-12-01","d1_databases":[{"binding":"DB","database_name":"db-a","database_id":"synthetic"}],"queues":{"producers":[{"binding":"JOBS","queue":"queue-a"}]},"vars":{"MODE":"demo"}}',
+  b: '{"name":"worker-b","main":"src/index.ts","compatibility_date":"2025-12-01","services":[{"binding":"API","service":"worker-a"}]}',
+};
+
 /** Four files with four kinds of effect: harmless, harmless, a new rule on old rows, and a loss of data. */
 export const SQL: readonly File[] = [
   file("0001_init.sql", "-- synthetic\nCREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL);\n"),
@@ -156,8 +162,8 @@ export class World {
     });
     this.knownGood.set("ref-version-a1", old).set("ref-version-b1", old);
     this.built = [
-      { component: "api", worker: "worker-a", bundle: [file("index.js", "export default 'api 2';"), file("lib/a.js", "export const a = 2;")], config: bytes('{"name":"worker-a"}') },
-      { component: "web", worker: "worker-b", bundle: [file("index.js", "export default 'web 2';")], config: bytes('{"name":"worker-b"}') },
+      { component: "api", worker: "worker-a", bundle: [file("index.js", "export default 'api 2';"), file("lib/a.js", "export const a = 2;")], config: bytes(CONFIG.a) },
+      { component: "web", worker: "worker-b", bundle: [file("index.js", "export default 'web 2';")], config: bytes(CONFIG.b) },
     ];
     const about = { source_sha: "b".repeat(40), run_id: "42", run_attempt: 1, environment: options.manifestFor ?? environment, wrangler: "0.0.0-synthetic" };
     const migrations = { "worker-a/DB": SQL };
