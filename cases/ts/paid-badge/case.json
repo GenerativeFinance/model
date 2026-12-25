@@ -1,0 +1,2 @@
+{"id": "paid-badge", "defect_class": "display_status_as_settlement", "layer": "ui_visibility", "path": "web.ts",
+ "anchor": "order.checkoutStatus === \"complete\" ? \"Paid\"", "summary": "The page calls an order paid before settlement is accepted"}

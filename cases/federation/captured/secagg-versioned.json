@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "secagg-versioned",
+  "origin": "captured",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "secure-aggregation.aggregate",
+  "mode": "production",
+  "trusted": {
+    "round_id": null,
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": null
+  },
+  "request": "{\"round_id\": \"round-1\", \"model_version_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"masked_updates_hex\": [\"0102\", \"0304\", \"0506\"], \"min_cohort_size\": 3, \"schemaVersion\": \"gefi.contracts.v1\"}",
+  "status": 422,
+  "response": "{\"ok\":false,\"error\":\"invalid_payload\",\"aggregate_commitment\":null,\"cohort_size\":0}",
+  "log": "",
+  "claims": []
+}

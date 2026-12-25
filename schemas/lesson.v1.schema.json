@@ -1,0 +1,384 @@
+{
+  "$defs": {
+    "AffectedSymbol": {
+      "additionalProperties": false,
+      "description": "The code a lesson is about, identified by content, so that unrelated edits do not matter.",
+      "properties": {
+        "defective_sha256": {
+          "description": "Digest of the symbol's source at the failing revision.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Defective Sha256",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+          "title": "Path",
+          "type": "string"
+        },
+        "repaired_sha256": {
+          "description": "Digest of the symbol's source at the fixing revision.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Repaired Sha256",
+          "type": "string"
+        },
+        "symbol": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "symbol",
+        "defective_sha256",
+        "repaired_sha256"
+      ],
+      "title": "AffectedSymbol",
+      "type": "object"
+    },
+    "FailedApproach": {
+      "additionalProperties": false,
+      "properties": {
+        "approach": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Approach",
+          "type": "string"
+        },
+        "evidence_digest": {
+          "description": "Digest of the receipt that shows it failing.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Evidence Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "approach",
+        "evidence_digest"
+      ],
+      "title": "FailedApproach",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "IssueRef": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Number",
+          "type": "integer"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "number"
+      ],
+      "title": "IssueRef",
+      "type": "object"
+    },
+    "LessonSource": {
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Revision",
+          "type": "string"
+        },
+        "source_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Source Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "revision"
+      ],
+      "title": "LessonSource",
+      "type": "object"
+    },
+    "RootCause": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "description": "Categories of the product's repair receipt.",
+          "enum": [
+            "module_resolution",
+            "fixture_mismatch",
+            "configuration",
+            "dependency",
+            "timing",
+            "data_contract"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "explanation": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Explanation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "category",
+        "explanation"
+      ],
+      "title": "RootCause",
+      "type": "object"
+    },
+    "ToolchainEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Digest"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "digest"
+      ],
+      "title": "ToolchainEntry",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:lesson:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What one repair teaches. Immutable, and only a candidate until it is reproduced, probed and reviewed.",
+  "properties": {
+    "affected": {
+      "items": {
+        "$ref": "#/$defs/AffectedSymbol"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "title": "Affected",
+      "type": "array"
+    },
+    "author": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Author",
+      "type": "string"
+    },
+    "cause": {
+      "$ref": "#/$defs/RootCause"
+    },
+    "conditions": {
+      "description": "What is needed to reproduce the failure.",
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Conditions",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.lesson.v1",
+      "default": "gefi.model.lesson.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "counterexample": {
+      "description": "A similar symptom for which this lesson is wrong.",
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Counterexample",
+      "type": "string"
+    },
+    "dependencies": {
+      "description": "Exact versions the lesson depends on.",
+      "items": {
+        "$ref": "#/$defs/ToolchainEntry"
+      },
+      "maxItems": 64,
+      "title": "Dependencies",
+      "type": "array"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "exposed_to_fix": {
+      "description": "True if whoever repaired it could have seen the reference fix.",
+      "title": "Exposed To Fix",
+      "type": "boolean"
+    },
+    "failed_approaches": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/FailedApproach"
+      },
+      "maxItems": 16,
+      "title": "Failed Approaches",
+      "type": "array"
+    },
+    "failing_revision": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Failing Revision",
+      "type": "string"
+    },
+    "family": {
+      "description": "Incident family. Variants of one incident share it, also across splits.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Family",
+      "type": "string"
+    },
+    "fixing_revision": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Fixing Revision",
+      "type": "string"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "issue": {
+      "$ref": "#/$defs/IssueRef"
+    },
+    "known_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Known At",
+      "type": "string"
+    },
+    "lesson_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Lesson Id",
+      "type": "string"
+    },
+    "origin": {
+      "enum": [
+        "human",
+        "ai_generated",
+        "imported"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "project": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Project",
+      "type": "string"
+    },
+    "receipt_digest": {
+      "description": "The product's repair receipt.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Receipt Digest",
+      "type": "string"
+    },
+    "regression_test": {
+      "maxLength": 512,
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+      "title": "Regression Test",
+      "type": "string"
+    },
+    "repair": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Repair",
+      "type": "string"
+    },
+    "revoke_when": {
+      "description": "Conditions a person must watch, besides those that are checked on every read.",
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "title": "Revoke When",
+      "type": "array"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/LessonSource"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "title": "Sources",
+      "type": "array"
+    },
+    "symptom": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Symptom",
+      "type": "string"
+    },
+    "valid_from": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Valid From",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "lesson_id",
+    "project",
+    "author",
+    "origin",
+    "issue",
+    "family",
+    "symptom",
+    "conditions",
+    "cause",
+    "failed_approaches",
+    "counterexample",
+    "repair",
+    "failing_revision",
+    "fixing_revision",
+    "receipt_digest",
+    "regression_test",
+    "affected",
+    "dependencies",
+    "sources",
+    "exposed_to_fix",
+    "integration",
+    "known_at",
+    "valid_from",
+    "expires_at",
+    "revoke_when"
+  ],
+  "title": "Lesson",
+  "type": "object"
+}

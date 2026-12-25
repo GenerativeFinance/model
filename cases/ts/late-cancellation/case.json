@@ -1,0 +1,2 @@
+{"id": "late-cancellation", "defect_class": "unordered_event", "layer": "persistence", "path": "api.ts",
+ "anchor": "subscription.state = event.state", "summary": "The last event to arrive wins, whatever its order at the provider"}

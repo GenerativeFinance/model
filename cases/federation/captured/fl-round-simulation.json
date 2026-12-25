@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "fl-round-simulation",
+  "origin": "captured",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "fl-coordinator.run-round",
+  "mode": "simulation",
+  "trusted": {
+    "round_id": null,
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": null
+  },
+  "request": "{\"num_clients\": 3, \"min_cohort\": 3, \"simulation\": true}",
+  "status": 0,
+  "response": "{\"protocol_version\": \"gefi-fl-v0.1\", \"num_clients\": 3, \"min_cohort\": 3, \"accuracy\": 0.695, \"model_version_hash\": \"69f34d525a1ac384506153ecdfc3dbae34e6dfdc0d78172b81e57240682d6c24\", \"update_commitments\": [\"5c81e17ed2481bd9209735f2fff05b302ff4f4ce8bf249d4e84a36efad7398af\", \"7dedb5aa78e50c6245a01e159b066b6e71f7c8569884760a828d2a2f4f133e34\", \"bb1a741ea1e7034a9bcd3220d9c6f2f846a32a56202dee47ede2186b081b387e\"], \"aggregate_commitment\": \"5c601aee6174413eb8a73be8f0f2fe4eca250dee29704c4d499a80dbeb359f7c\", \"privacy\": {\"clip_norm\": 1.0, \"noise_multiplier\": 1.1, \"sampling_rate\": 1.0, \"round_number\": 0, \"delta\": 1e-05, \"epsilon_spent\": null, \"epsilon_total\": 4.0, \"accountant_version\": null}, \"mechanism\": {\"profile\": \"public-seeded-participant-gradient-simulation-v1\", \"data_scope\": \"public_synthetic\", \"participant_gradient\": \"mean_of_example_gradients_with_joint_weight_bias_l2_clip\", \"clipping_norm_offset\": 1e-12, \"perturbation\": \"participant_local_seeded_numpy_normal_after_clipping\", \"randomness\": \"single_shared_public_seeded_generator_masks_then_participant_noise\", \"aggregation\": \"equal_client_mean_of_model_deltas\", \"sample_weighted\": false, \"masking\": \"single_process_centered_masks_cancel_in_mean\", \"accountant_profile_executed\": false, \"epsilon_spent\": null, \"production_release\": \"blocked_sampler_unavailable\"}, \"simulation\": true, \"proof_verified\": false, \"private_aggregation\": false, \"differential_privacy\": \"unavailable\", \"note\": \"All clients, raw synthetic updates and seeds share one process; hashes are fixture fingerprints.\"}\n",
+  "log": "",
+  "claims": []
+}

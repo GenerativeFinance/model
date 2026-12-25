@@ -1,0 +1,273 @@
+{
+  "$defs": {
+    "Cost": {
+      "additionalProperties": false,
+      "properties": {
+        "microusd": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Rounded up to a whole millionth. Null when any part is missing.",
+          "title": "Microusd"
+        },
+        "missing": {
+          "items": {
+            "enum": [
+              "energy",
+              "machine",
+              "reviewer",
+              "hosted"
+            ],
+            "type": "string"
+          },
+          "title": "Missing",
+          "type": "array"
+        }
+      },
+      "required": [
+        "microusd",
+        "missing"
+      ],
+      "title": "Cost",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "Score": {
+      "additionalProperties": false,
+      "properties": {
+        "accepted_tasks": {
+          "description": "Accepted tasks in which this group took part. Groups may overlap.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Accepted Tasks",
+          "type": "integer"
+        },
+        "attempts": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "cost": {
+          "$ref": "#/$defs/Cost"
+        },
+        "dimension": {
+          "enum": [
+            "all",
+            "task",
+            "model",
+            "role",
+            "build"
+          ],
+          "title": "Dimension",
+          "type": "string"
+        },
+        "energy_mj": {
+          "$ref": "#/$defs/Total"
+        },
+        "hosted_microusd": {
+          "$ref": "#/$defs/Total"
+        },
+        "inference_ms": {
+          "$ref": "#/$defs/Total"
+        },
+        "key": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Key",
+          "type": "string"
+        },
+        "machine_ms": {
+          "$ref": "#/$defs/Total"
+        },
+        "open_attempts": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Open Attempts",
+          "type": "integer"
+        },
+        "queue_ms": {
+          "$ref": "#/$defs/Total"
+        },
+        "review_ms": {
+          "$ref": "#/$defs/Total"
+        },
+        "tasks": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Tasks",
+          "type": "integer"
+        },
+        "test_ms": {
+          "$ref": "#/$defs/Total"
+        },
+        "unsuccessful_attempts": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Unsuccessful Attempts",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "dimension",
+        "key",
+        "tasks",
+        "accepted_tasks",
+        "attempts",
+        "unsuccessful_attempts",
+        "open_attempts",
+        "queue_ms",
+        "inference_ms",
+        "test_ms",
+        "machine_ms",
+        "review_ms",
+        "energy_mj",
+        "hosted_microusd",
+        "cost"
+      ],
+      "title": "Score",
+      "type": "object"
+    },
+    "Total": {
+      "additionalProperties": false,
+      "description": "A sum over what was measured, and how many values were not.",
+      "properties": {
+        "known": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Known",
+          "type": "integer"
+        },
+        "missing": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Missing",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "known",
+        "missing"
+      ],
+      "title": "Total",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:ops-scorecard:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "contract": {
+      "const": "gefi.model.ops-scorecard.v1",
+      "default": "gefi.model.ops-scorecard.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "cost_per_accepted_task": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Microusd, rounded up, with every failed try included.",
+      "title": "Cost Per Accepted Task"
+    },
+    "events": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Events",
+      "type": "integer"
+    },
+    "first_seq": {
+      "description": "Above 1 when retention removed older events. Totals start here.",
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "First Seq",
+      "type": "integer"
+    },
+    "head": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Head"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "rates_digest": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Rates Digest"
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/Score"
+      },
+      "minItems": 1,
+      "title": "Rows",
+      "type": "array"
+    },
+    "unit_cost_unavailable": {
+      "anyOf": [
+        {
+          "enum": [
+            "no_accepted_task",
+            "cost_incomplete"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Unit Cost Unavailable"
+    }
+  },
+  "required": [
+    "contract",
+    "integration",
+    "events",
+    "first_seq",
+    "head",
+    "rates_digest",
+    "rows",
+    "cost_per_accepted_task",
+    "unit_cost_unavailable"
+  ],
+  "title": "Scorecard",
+  "type": "object"
+}

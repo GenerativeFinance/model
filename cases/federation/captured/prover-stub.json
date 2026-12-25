@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "prover-stub",
+  "origin": "captured",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "zk-prover.manifest",
+  "mode": "simulation",
+  "trusted": {
+    "round_id": null,
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": null
+  },
+  "request": "{\"model_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"round_id\": \"round-1\", \"aggregate_commitment\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"cohort_size\": 3, \"simulation\": true}",
+  "status": 0,
+  "response": "{\n  \"schemaVersion\": \"gefi.contracts.v1\",\n  \"prover\": \"deterministic_stub\",\n  \"kind\": \"aggregation\",\n  \"proofUri\": \"r2://gefi-proofs/agg/0b425dbd/agg-0b425dbd198c2ed1.proof.json\",\n  \"publicInputsHash\": \"0b425dbd198c2ed151f77ec223d0e3ad2bc16d6e0f9a07d1063061e2563a4320\",\n  \"modelVersionHash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"commitment\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"sequence\": \"0\"\n}\n",
+  "log": "",
+  "claims": []
+}

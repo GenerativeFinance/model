@@ -1,0 +1,92 @@
+"""The documented commands, end to end, on the synthetic fixture in this directory."""
+
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from knowledge_support import GUARD, right
+
+from gefi_model.cli import main
+
+FIXTURE = Path(__file__).parent / "fixture"
+POLICY = {
+    "project": "gefi",
+    "version": "p1",
+    "producers": ["drive-importer"],
+    "verifiers": ["checker"],
+    "reviewers": ["reviewer"],
+    "rights_officers": ["rights-officer"],
+}
+SYNC = ["drive-sync", "--source", "notes", "--fixture", str(FIXTURE)]
+
+
+@pytest.fixture
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GEFI_MODEL_STATE_DIR", str(tmp_path / "state"))
+    folder = tmp_path / "state" / "knowledge"
+    (folder / "scopes").mkdir(parents=True)
+    (folder / "policy.json").write_text(json.dumps(POLICY))
+    (folder / "guard.json").write_text(GUARD.dump())
+    scope = {"alias": "notes", "root": "fixture-root", "folders": {"fixture-root": "all"}}
+    (folder / "scopes" / "notes.json").write_text(json.dumps(scope))
+    return folder
+
+
+def run(capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, Any]:
+    code = main(args)
+    out = capsys.readouterr()
+    return code, json.loads(out.out or out.err)
+
+
+def grants(path: Path) -> str:
+    kinds = [(f, r) for f in ("fixture-note", "fixture-table") for r in ("storage", "index", "rag")]
+    path.write_text(json.dumps([right(kind, file_id, "v1").to_wire() for file_id, kind in kinds]))
+    return str(path)
+
+
+def test_dry_run_then_rights_then_import(home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code, shown = run(capsys, *SYNC, "--dry-run")
+    assert (code, shown["dry_run"], shown["integration"]) == (0, True, "mock")
+    assert "fixture-note" not in json.dumps(shown)
+    run(capsys, *SYNC)
+    code, results = run(capsys, "drive-rights", grants(tmp_path / "rights.json"))
+    assert code == 0, results
+    _, shown = run(capsys, *SYNC, "--private")
+    found = {item["title"]: item["reason"] for item in shown["manifest"]["items"]}
+    assert found == {"Queue note": None, "Latency table": None, "Private folder": "folder_not_allowed"}
+
+
+def test_rights_for_an_unknown_revision_are_refused(
+    home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, results = run(capsys, "drive-rights", grants(tmp_path / "rights.json"))
+    assert (code, results[0]["ok"]) == (1, False)
+
+
+@pytest.mark.parametrize(
+    ("damage", "code"),
+    [
+        ("guard.json", "holdout_guard_unavailable"),
+        ("policy.json", "policy_invalid"),
+        ("scopes/notes.json", "scope_invalid"),
+    ],
+)
+def test_missing_configuration_stops_the_command(
+    home: Path, capsys: pytest.CaptureFixture[str], damage: str, code: str
+) -> None:
+    (home / damage).unlink()
+    status, shown = run(capsys, *SYNC)
+    assert (status, shown["error"]["code"]) == (1, code)
+
+
+def test_live_needs_a_token_on_stdin(
+    home: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    status, shown = run(capsys, "drive-sync", "--source", "notes", "--live")
+    assert (status, shown["error"]["code"]) == (1, "drive_token_missing")

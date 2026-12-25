@@ -1,0 +1,7 @@
+{
+  "id": "partner-shares",
+  "defect_class": "none",
+  "layer": "server_authorization",
+  "path": "shares.ts",
+  "summary": "Correct control: an owning organization shares a model with a partner organization named in the request, and the partner can read it only while the share is live."
+}

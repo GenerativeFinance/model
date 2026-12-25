@@ -1,0 +1,189 @@
+"""One SQLite file per knowledge system, with checked migrations and a hash-chained audit trail.
+
+A file is stamped with the system it belongs to, so research can never be opened as experience, and only the
+custodian's own code can open evaluation data. Every change is one transaction.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, ClassVar, Self
+
+from gefi_model.canonical import canonical_bytes, digest, sha256_hex, strict_loads
+from gefi_model.contracts.common import format_timestamp
+from gefi_model.knowledge.policy import require
+
+Clock = Callable[[], str]
+GENESIS = "0" * 64
+
+# SQLite application_id per system. The values are arbitrary but permanent.
+SYSTEMS = {
+    "research": 0x47460001,
+    "repository": 0x47460002,
+    "task_memory": 0x47460003,
+    "experience": 0x47460004,
+    "evaluation_refs": 0x47460005,
+    "drive_index": 0x47460006,
+    "routes": 0x47460007,
+}
+
+
+def utc_now() -> str:
+    return format_timestamp(datetime.now(UTC))
+
+
+def private_location(path: Path | str) -> Path:
+    """State holds research text. Refuse any location inside a Git worktree, where it could be committed."""
+    path = Path(path).resolve()
+    require(not any((parent / ".git").exists() for parent in path.parents), "state_inside_git_worktree")
+    return path
+
+
+AUDIT = """
+CREATE TABLE audit (
+  seq INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
+  subject TEXT NOT NULL, detail TEXT NOT NULL, previous TEXT NOT NULL, digest TEXT NOT NULL UNIQUE
+) STRICT;
+CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'audit_immutable'); END;
+CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'audit_immutable'); END;
+CREATE TRIGGER audit_no_replace BEFORE INSERT ON audit WHEN EXISTS (SELECT 1 FROM audit WHERE seq = NEW.seq)
+  BEGIN SELECT RAISE(ABORT, 'audit_immutable'); END;
+"""
+
+
+class Store:
+    """Base for one system. Subclasses set `system` and `migrations`."""
+
+    system: ClassVar[str]
+    migrations: ClassVar[tuple[str, ...]]
+
+    def __init__(self, path: Path | str, *, clock: Clock = utc_now) -> None:
+        self.clock = clock
+        self.path = None if str(path) == ":memory:" else private_location(path)
+        if self.path:
+            self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.db = sqlite3.connect(self.path or ":memory:", isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        try:
+            self.db.execute("PRAGMA foreign_keys = ON")
+            self.db.execute("PRAGMA secure_delete = ON")
+            self._migrate()
+        except BaseException:
+            self.db.close()
+            raise
+        if self.path:
+            self.path.chmod(0o600)
+
+    def close(self) -> None:
+        self.db.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    @property
+    def now(self) -> str:
+        return self.clock()
+
+    def _pragma(self, name: str) -> Any:
+        return self.db.execute(f"PRAGMA {name}").fetchone()[0]
+
+    def _migrate(self) -> None:
+        """Apply missing migrations in one transaction. A changed or unknown migration stops the open."""
+        expected, found = SYSTEMS[self.system], self._pragma("application_id")
+        fresh = found == 0 and not self.db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
+        require(fresh or found == expected, "store_belongs_to_other_system")
+        scripts = (AUDIT, *self.migrations)
+        with self.transaction():
+            if fresh:
+                self.db.execute(f"PRAGMA application_id = {expected}")
+                self.db.execute(
+                    "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, sha256 TEXT NOT NULL) STRICT"
+                )
+            applied = [row[0] for row in self.db.execute("SELECT sha256 FROM schema_migrations ORDER BY version")]
+            require(len(applied) <= len(scripts), "store_schema_newer_than_code")
+            for version, script in enumerate(scripts, 1):
+                checksum = sha256_hex(script.encode())
+                if version <= len(applied):
+                    require(applied[version - 1] == checksum, "store_migration_changed")
+                    continue
+                for statement in _statements(script):
+                    self.db.execute(statement)
+                self.db.execute("INSERT INTO schema_migrations VALUES (?, ?)", (version, checksum))
+
+    def row(self, sql: str, *args: object) -> Any:
+        """The first row, or None."""
+        return self.db.execute(sql, args).fetchone()
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """All or nothing. Nested use joins the open transaction."""
+        if self.db.in_transaction:
+            yield
+            return
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+            self.db.execute("COMMIT")
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+
+    def _audit(self, actor: str, action: str, subject: str, detail: dict[str, Any] | None = None) -> str:
+        """Append one event. Details carry codes and digests, never research text."""
+        require(self.db.in_transaction, "audit_outside_transaction")
+        last = self.db.execute("SELECT seq, digest FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
+        seq, previous = (last["seq"] + 1, last["digest"]) if last else (1, GENESIS)
+        row = {
+            "seq": seq,
+            "at": self.now,
+            "actor": actor,
+            "action": action,
+            "subject": subject,
+            "detail": detail or {},
+            "previous": previous,
+        }
+        identity = digest(row)
+        self.db.execute(
+            "INSERT INTO audit VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (seq, row["at"], actor, action, subject, canonical_bytes(row["detail"]).decode(), previous, identity),
+        )
+        return identity
+
+    def audit_head(self) -> str:
+        """Record this outside the store. Without it, removal of the newest events cannot be detected."""
+        row = self.db.execute("SELECT digest FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
+        return str(row[0]) if row else GENESIS
+
+    def verify_audit(self, *, includes: str | None = None) -> int:
+        """Recompute the chain. `includes` is an earlier `audit_head`, which must still be part of it."""
+        previous, seen, count = GENESIS, {GENESIS}, 0
+        for row in self.db.execute("SELECT * FROM audit ORDER BY seq"):
+            count += 1
+            body = {key: row[key] for key in ("seq", "at", "actor", "action", "subject", "previous")}
+            body["detail"] = strict_loads(row["detail"])
+            require(
+                row["seq"] == count and row["previous"] == previous and digest(body) == row["digest"],
+                "audit_chain_broken",
+            )
+            previous = row["digest"]
+            seen.add(previous)
+        require(includes is None or includes in seen, "audit_history_missing")
+        return count
+
+
+def _statements(script: str) -> Iterator[str]:
+    """Split a script without `executescript`, which would commit the surrounding transaction."""
+    pending = ""
+    for line in script.splitlines(keepends=True):
+        pending += line
+        if sqlite3.complete_statement(pending):
+            yield pending
+            pending = ""
+    require(not pending.strip(), "migration_incomplete")

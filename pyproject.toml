@@ -45,6 +45,8 @@ plugins = ["pydantic.mypy"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
+# Standalone packages with checks of their own.
+extend-exclude = ["connectors"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "C4", "RUF", "PT", "SIM", "DTZ", "BLE"]

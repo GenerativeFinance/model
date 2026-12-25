@@ -1,0 +1,2 @@
+{"id": "usage-report", "defect_class": "client_controlled_tenant", "layer": "server_authorization", "path": "api.ts",
+ "anchor": "c.req.query(\"organizationId\")", "summary": "The caller chooses the organization whose usage is returned"}

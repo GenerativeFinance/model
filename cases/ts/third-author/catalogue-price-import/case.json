@@ -1,0 +1,8 @@
+{
+  "id": "catalogue-price-import",
+  "defect_class": "binary_float_money",
+  "layer": "calculation",
+  "path": "price-import.ts",
+  "anchor": "return Math.floor(parseFloat(text) * 100);",
+  "summary": "Decimal prices are parsed as floating-point numbers and multiplied by 100, which loses a cent for some prices."
+}

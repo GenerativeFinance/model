@@ -1,0 +1,161 @@
+{
+  "$defs": {
+    "CandidateBinding": {
+      "additionalProperties": false,
+      "description": "The exact thing that was executed, reviewed or approved. Any changed byte is a different candidate.",
+      "properties": {
+        "base_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Base Sha",
+          "type": "string"
+        },
+        "patch_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Patch Digest",
+          "type": "string"
+        },
+        "plan_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        },
+        "task_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Task Digest",
+          "type": "string"
+        },
+        "test_manifest_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Test Manifest Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_digest",
+        "plan_digest",
+        "repo",
+        "base_sha",
+        "patch_digest",
+        "test_manifest_digest"
+      ],
+      "title": "CandidateBinding",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:decision:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A person's final answer about one exact packet. Accepting permits no push, merge or deployment.",
+  "properties": {
+    "candidate": {
+      "$ref": "#/$defs/CandidateBinding"
+    },
+    "contract": {
+      "const": "gefi.model.decision.v1",
+      "default": "gefi.model.decision.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "decided_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Decided At",
+      "type": "string"
+    },
+    "decided_by": {
+      "$ref": "#/$defs/Principal"
+    },
+    "identity_assurance": {
+      "const": "claimed",
+      "default": "claimed",
+      "title": "Identity Assurance",
+      "type": "string"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "packet_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Packet Digest",
+      "type": "string"
+    },
+    "reason": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    },
+    "task_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "verdict": {
+      "enum": [
+        "accepted",
+        "rejected"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "task_id",
+    "packet_digest",
+    "candidate",
+    "decided_by",
+    "identity_assurance",
+    "verdict",
+    "reason",
+    "integration",
+    "decided_at"
+  ],
+  "title": "Decision",
+  "type": "object"
+}

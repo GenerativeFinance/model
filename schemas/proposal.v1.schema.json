@@ -1,0 +1,251 @@
+{
+  "$defs": {
+    "CandidateBinding": {
+      "additionalProperties": false,
+      "description": "The exact thing that was executed, reviewed or approved. Any changed byte is a different candidate.",
+      "properties": {
+        "base_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Base Sha",
+          "type": "string"
+        },
+        "patch_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Patch Digest",
+          "type": "string"
+        },
+        "plan_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        },
+        "task_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Task Digest",
+          "type": "string"
+        },
+        "test_manifest_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Test Manifest Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_digest",
+        "plan_digest",
+        "repo",
+        "base_sha",
+        "patch_digest",
+        "test_manifest_digest"
+      ],
+      "title": "CandidateBinding",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "ModelIdentity": {
+      "additionalProperties": false,
+      "description": "Exact inference identity. Floating names such as `latest` are refused.",
+      "properties": {
+        "model_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "quantization": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quantization"
+        },
+        "revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Revision",
+          "type": "string"
+        },
+        "runtime": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Runtime",
+          "type": "string"
+        },
+        "template_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template Digest"
+        },
+        "weights_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Weights Digest"
+        }
+      },
+      "required": [
+        "model_id",
+        "revision",
+        "weights_digest",
+        "runtime",
+        "quantization",
+        "template_digest"
+      ],
+      "title": "ModelIdentity",
+      "type": "object"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:proposal:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A frozen candidate and how it was made.",
+  "properties": {
+    "attempt": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "candidate": {
+      "$ref": "#/$defs/CandidateBinding"
+    },
+    "changed_paths": {
+      "items": {
+        "maxLength": 512,
+        "minLength": 1,
+        "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+        "type": "string"
+      },
+      "title": "Changed Paths",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.proposal.v1",
+      "default": "gefi.model.proposal.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "exposed_to_fix": {
+      "title": "Exposed To Fix",
+      "type": "boolean"
+    },
+    "fencing_token": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Fencing Token",
+      "type": "integer"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModelIdentity"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "prompt_digest": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Prompt Digest"
+    },
+    "proposed_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Proposed At",
+      "type": "string"
+    },
+    "proposer": {
+      "$ref": "#/$defs/Principal"
+    }
+  },
+  "required": [
+    "contract",
+    "candidate",
+    "attempt",
+    "fencing_token",
+    "proposer",
+    "changed_paths",
+    "model",
+    "prompt_digest",
+    "exposed_to_fix",
+    "integration",
+    "proposed_at"
+  ],
+  "title": "Proposal",
+  "type": "object"
+}

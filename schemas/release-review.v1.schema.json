@@ -1,0 +1,216 @@
+{
+  "$defs": {
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "JobFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "detail": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Detail",
+          "type": "string"
+        },
+        "event_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Id"
+        },
+        "rule": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The refusal that the documented rules require.",
+          "title": "Rule"
+        }
+      },
+      "required": [
+        "code",
+        "event_id",
+        "rule",
+        "detail"
+      ],
+      "title": "JobFinding",
+      "type": "object"
+    },
+    "Proposal": {
+      "additionalProperties": false,
+      "description": "Something a person could do. Nothing here is ever carried out.",
+      "properties": {
+        "action": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Action",
+          "type": "string"
+        },
+        "because": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Because",
+          "type": "string"
+        },
+        "detail": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Detail",
+          "type": "string"
+        },
+        "executed": {
+          "const": false,
+          "default": false,
+          "title": "Executed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action",
+        "because",
+        "detail",
+        "executed"
+      ],
+      "title": "Proposal",
+      "type": "object"
+    },
+    "ReleaseClaim": {
+      "enum": [
+        "built_from_candidate",
+        "deployed",
+        "recovery_measured",
+        "live_parity",
+        "production_ready"
+      ],
+      "title": "ReleaseClaim",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:release-review:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "contract": {
+      "const": "gefi.model.release-review.v1",
+      "default": "gefi.model.release-review.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "deployment": {
+      "enum": [
+        "nothing_recorded",
+        "defined_only",
+        "planned_only",
+        "apply_recorded",
+        "readback_recorded"
+      ],
+      "title": "Deployment",
+      "type": "string"
+    },
+    "evidence_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Evidence Digest",
+      "type": "string"
+    },
+    "evidence_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/JobFinding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "missing": {
+      "items": {
+        "$ref": "#/$defs/JobFinding"
+      },
+      "title": "Missing",
+      "type": "array"
+    },
+    "not_established": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Not Established",
+      "type": "array"
+    },
+    "proposals": {
+      "items": {
+        "$ref": "#/$defs/Proposal"
+      },
+      "title": "Proposals",
+      "type": "array"
+    },
+    "qualifies": {
+      "const": false,
+      "default": false,
+      "title": "Qualifies",
+      "type": "boolean"
+    },
+    "statement": {
+      "description": "The best that can be said. A person still decides.",
+      "enum": [
+        "no_positive_statement",
+        "complete_for_review"
+      ],
+      "title": "Statement",
+      "type": "string"
+    },
+    "supported_claims": {
+      "items": {
+        "$ref": "#/$defs/ReleaseClaim"
+      },
+      "title": "Supported Claims",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "evidence_id",
+    "evidence_digest",
+    "statement",
+    "deployment",
+    "supported_claims",
+    "findings",
+    "missing",
+    "proposals",
+    "not_established",
+    "integration",
+    "qualifies"
+  ],
+  "title": "ReleaseReview",
+  "type": "object"
+}

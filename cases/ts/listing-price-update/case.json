@@ -1,0 +1,2 @@
+{"id": "listing-price-update", "defect_class": "cross_tenant_access", "layer": "server_authorization", "path": "api.ts",
+ "anchor": "store.listings.find((item: any) => item.id ===", "summary": "The role is checked but the owner of the listing is not"}

@@ -1,0 +1,7 @@
+[
+  {"file_id": "fixture-root", "name": "Synthetic research", "media_type": "application/vnd.google-apps.folder", "revision": "v1"},
+  {"file_id": "fixture-note", "name": "Queue note", "media_type": "text/markdown", "revision": "v1", "parents": ["fixture-root"], "body": "queue.md"},
+  {"file_id": "fixture-table", "name": "Latency table", "media_type": "text/csv", "revision": "v1", "parents": ["fixture-root"], "body": "latency.csv"},
+  {"file_id": "fixture-private", "name": "Private folder", "media_type": "application/vnd.google-apps.folder", "revision": "v1", "parents": ["fixture-root"]},
+  {"file_id": "fixture-hidden", "name": "Never listed", "media_type": "text/markdown", "revision": "v1", "parents": ["fixture-private"]}
+]

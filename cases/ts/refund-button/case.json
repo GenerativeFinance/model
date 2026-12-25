@@ -1,0 +1,2 @@
+{"id": "refund-button", "defect_class": "ui_only_authorization", "layer": "server_authorization", "path": "api.ts",
+ "anchor": "app.post(\"/v1/marketplace/orders/:orderId/refunds\"", "summary": "Only a disabled button stops a viewer from requesting a refund"}

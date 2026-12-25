@@ -1,0 +1,8 @@
+{
+  "id": "member-removal",
+  "defect_class": "stale_permission",
+  "layer": "server_authorization",
+  "path": "members.ts",
+  "anchor": "session.role !== \"admin\"",
+  "summary": "The administrator check uses the role captured in the session at sign-in although the current membership row has already been loaded, so a demoted administrator keeps the power."
+}

@@ -1,0 +1,8 @@
+{
+  "id": "billing-contact",
+  "defect_class": "missing_server_authorization",
+  "layer": "server_authorization",
+  "path": "billing-settings.ts",
+  "anchor": "app.put(\"/billing/contact\"",
+  "summary": "The billing contact update is wrapped in the sign-in helper used for reads rather than the permission helper, so a viewer can change where invoices are sent."
+}

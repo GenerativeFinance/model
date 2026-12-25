@@ -1,0 +1,8 @@
+{
+  "id": "report-sharing",
+  "defect_class": "contract_mismatch",
+  "layer": "schema",
+  "path": "web.ts",
+  "anchor": "{ value: \"team\", label: \"Everyone in my organization\" }",
+  "summary": "The sharing menu offers the audience value team, which is not among the values the API accepts (private, organization, link), so that choice is always rejected."
+}
