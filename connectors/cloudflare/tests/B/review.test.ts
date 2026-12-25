@@ -252,3 +252,18 @@ test("an answer belongs to the task that asked, and plans without steps to dev",
   const caller = { principal: { kind: "agent" as const, id: "demo-gefi-agent" }, task: "task-one", session: "s" };
   assert.throws(() => prod.w.ledger.admit(caller, prod.w.change(plan, prod.w.approve(plan)) as never, (p, ref) => prod.w.references.resolve(p, ref), plan), { code: "steps_invalid" });
 });
+
+test("only the caller of a release can stop it, and a stop reaches a call that is already at work", async (t) => {
+  const x = start(t);
+  const m = x.single([50, 100]);
+  const plan = digest(m.plan);
+  assert.equal(why(await x.step(m)), "ok");
+  const { ledger } = x.w;
+  const caller = (id: string, kind: "agent" | "human" = "agent") => ({ principal: { kind, id }, task: "task-one", session: "s" });
+  for (const other of [caller("demo-two-agent"), caller("demo-gefi-agent", "human")]) assert.throws(() => ledger.stopRelease(other, plan), { code: "operation_denied" });
+  assert.equal(ledger.releaseStatus(plan).state, "open");
+  const admission = ledger.admit(caller("demo-gefi-agent"), x.w.change(m.plan as never, m.approval) as never, (p, ref) => x.w.references.resolve(p, ref), m.plan as never);
+  assert.equal(ledger.stillAuthorized(admission.attempt, null), null);
+  ledger.stopRelease(caller("demo-gefi-agent"), plan);
+  assert.equal(ledger.stillAuthorized(admission.attempt, null), "release_stopped");
+});
