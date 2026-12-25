@@ -24,15 +24,23 @@ from gefi_model.policy.signing import Key, Keyring
 from gefi_model.policy.source import GitSource
 
 CASES = load()
-# Refusals of the runner. Their cases are in the runner tests.
+# Refusals of the runner. test_runner.py and test_containment.py cover them.
 RUNNER_REASONS = {
     "artifact_kind_forbidden",
     "artifact_limit_exceeded",
+    "blob_mismatch",
     "containment_unproven",
     "evidence_class_insufficient",
+    "fencing_token_stale",
     "image_not_approved",
     "isolation_unavailable",
+    "patch_malformed",
+    "patch_unsupported",
     "run_cancelled",
+    "run_interrupted",
+    "supervisor_busy",
+    "test_manifest_mismatch",
+    "tool_unsupported",
 }
 
 
@@ -78,7 +86,7 @@ def test_matrix_names_twelve_controls_and_24_distinct_upstream_cases() -> None:
     assert len({item[key] for item in controls for key in ("upstream_positive", "upstream_negative")}) == 24
     for item in controls:
         assert item["expected_reason"] in REASONS
-        assert (item["local_negative"] is None) == ("blocked_until" in item)
+        assert item["local_positive"] != item["local_negative"]
 
 
 def test_evidence_receipt_has_no_failure_and_does_not_overclaim() -> None:
@@ -86,7 +94,8 @@ def test_evidence_receipt_has_no_failure_and_does_not_overclaim() -> None:
     states = {item["control"]: item["state"] for item in receipt["ci24"]}
     assert receipt["failed"] == []
     assert "failed" not in states.values()
-    assert receipt["ci24_qualified"] == (set(states.values()) == {"passed"})
+    assert receipt["ci24_all_local_pairs_passed"] == (set(states.values()) == {"passed"})
+    assert receipt["ci24_qualified"] is False
     assert receipt["evidence_class"] == "policy_validation"
 
 
@@ -330,6 +339,9 @@ def test_git_source_reads_committed_bytes_only(repo: Repo) -> None:
     assert source.read("a[1].md", 100) == b"one"
     assert source.read("missing", 100) is None
     assert source.read("link/x", 100) is None
+    assert (source.is_folder("folder"), source.is_folder("missing")) == (True, False)
+    refused("resource_type_forbidden", source.is_folder, "link")
+    refused("resource_type_forbidden", source.is_folder, "a1.md")
     refused("resource_type_forbidden", source.read, "link", 100)
     refused("resource_type_forbidden", source.read, "folder", 100)
     refused("read_budget_exhausted", source.read, "a[1].md", 2)
@@ -351,6 +363,9 @@ def test_git_source_needs_an_existing_commit_and_git(repo: Repo, monkeypatch: py
 def test_git_bytes_that_do_not_match_their_identity_are_refused(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     source, real = repo.source(), source_module.git
     monkeypatch.setattr(
-        source_module, "git", lambda path, *args: b"evil" if args[0] == "cat-file" else real(path, *args)
+        source_module,
+        "git",
+        lambda path, *args, **more: b"x blob 4\nevil\n" if args[0] == "cat-file" else real(path, *args, **more),
     )
     refused("source_integrity_failed", source.read, "a1.md", 100)
+    refused("source_integrity_failed", source.tree, ("a1.md",), 100)

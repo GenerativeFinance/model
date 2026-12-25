@@ -1,0 +1,95 @@
+{
+ "contract": "gefi.model.release-evidence.v1",
+ "evidence_id": "clean-release",
+ "origin": "synthetic",
+ "source_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+ "workflow": {
+  "path": ".github/workflows/build.yml",
+  "text": "name: Build\non: [push]\njobs:\n  build:\n    runs-on: ubuntu-24.04\n    services:\n      database:\n        image: postgres:17@sha256:5555555555555555555555555555555555555555555555555555555555555555\n    steps:\n      # uses: a comment names no action\n      - uses: actions/checkout@1111111111111111111111111111111111111111 # v7.0.1\n      - uses: ./.github/actions/local\n      - run: pnpm install --frozen-lockfile\n",
+  "reviewed_digest": "598585738de05e27ba0af95eb90395a0440a5661828174520999f008d0e5fd03"
+ },
+ "pins": [
+  {
+   "action": "actions/checkout",
+   "version": "v7.0.1",
+   "commit": "1111111111111111111111111111111111111111"
+  }
+ ],
+ "locks": [
+  {
+   "path": "pnpm-lock.yaml",
+   "reviewed": [
+    {
+     "name": "zod@4.6.7",
+     "integrity": "sha512-AAAA"
+    },
+    {
+     "name": "postgres@3.4.5",
+     "integrity": "sha512-BBBB"
+    }
+   ],
+   "candidate": [
+    {
+     "name": "zod@4.6.7",
+     "integrity": "sha512-AAAA"
+    },
+    {
+     "name": "postgres@3.4.5",
+     "integrity": "sha512-BBBB"
+    }
+   ]
+  }
+ ],
+ "artifacts": [
+  {
+   "name": "api",
+   "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+ ],
+ "provenance": [
+  {
+   "artifact": "api",
+   "artifact_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "source_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "workflow_path": ".github/workflows/build.yml",
+   "workflow_digest": "598585738de05e27ba0af95eb90395a0440a5661828174520999f008d0e5fd03",
+   "run_id": 7,
+   "attempt": 1
+  }
+ ],
+ "sboms": [
+  {
+   "artifact": "api",
+   "artifact_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "source_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "components": [
+    "zod@4.6.7"
+   ]
+  }
+ ],
+ "location": {
+  "region": "eu",
+  "approved_region": "eu",
+  "approval": "synthetic-placement"
+ },
+ "deployments": [
+  {
+   "kind": "definition",
+   "artifact": "api",
+   "source_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "artifact_digest": null
+  }
+ ],
+ "recovery": [
+  {
+   "kind": "hosted_exercise",
+   "source_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "recovery_seconds": 600,
+   "data_loss_seconds": 60
+  }
+ ],
+ "claims": [
+  "built_from_candidate",
+  "recovery_measured"
+ ]
+}

@@ -1,0 +1,174 @@
+{
+ "contract": "gefi.model.job-sources.v1",
+ "repo": "GenerativeFinance/gefi",
+ "pin": "a81d26931d59006789e1157a0260df00c39da205",
+ "pulls": {
+  "1921": "d155bc11fd72f4194d95dea1d741a621f480c7dc",
+  "1922": "5f2d3cc11888dba603acb6c2da758572283aae15",
+  "1924": "c1f688c92afb773a2938e4a209fbaf901cd28a58",
+  "1933": "f2695d2bd6d93cf0920e29171a2b81dd291ae764"
+ },
+ "sources": [
+  {
+   "id": "lease-check",
+   "commit": "c1f688c92afb773a2938e4a209fbaf901cd28a58",
+   "path": "platform/apps/api/src/durable-jobs.ts",
+   "line": 82,
+   "quote": "terminal(job.stage) || row.workerSubject !== principal.subject || job.fence !== fence"
+  },
+  {
+   "id": "one-transaction",
+   "commit": "c1f688c92afb773a2938e4a209fbaf901cd28a58",
+   "path": "platform/apps/api/src/durable-jobs.ts",
+   "line": 87,
+   "quote": "Every lease, event and capacity change shares a"
+  },
+  {
+   "id": "stop-confirmed",
+   "commit": "c1f688c92afb773a2938e4a209fbaf901cd28a58",
+   "path": "platform/apps/api/src/durable-jobs.ts",
+   "line": 140,
+   "quote": "throw new Error(\"worker_stop_unconfirmed\");"
+  },
+  {
+   "id": "completion-receipt",
+   "commit": "c1f688c92afb773a2938e4a209fbaf901cd28a58",
+   "path": "platform/apps/api/src/durable-jobs.ts",
+   "line": 134,
+   "quote": "throw new Error(\"output_not_committed\");"
+  },
+  {
+   "id": "transitions",
+   "commit": "c1f688c92afb773a2938e4a209fbaf901cd28a58",
+   "path": "platform/apps/api/src/durable-jobs.ts",
+   "line": 48,
+   "quote": "publishing: [\"completed\"],"
+  },
+  {
+   "id": "outbox",
+   "commit": "5f2d3cc11888dba603acb6c2da758572283aae15",
+   "path": "platform/apps/api/src/durable-jobs.ts",
+   "line": 147,
+   "quote": "The outbox is the event log"
+  },
+  {
+   "id": "delivery-once",
+   "commit": "5f2d3cc11888dba603acb6c2da758572283aae15",
+   "path": "platform/apps/api/src/durable-jobs.ts",
+   "line": 274,
+   "quote": "Already claimed, canceled, replaced by a newer event, or never issued."
+  },
+  {
+   "id": "redrive-checks-policy",
+   "commit": "5f2d3cc11888dba603acb6c2da758572283aae15",
+   "path": "platform/apps/api/src/durable-jobs.ts",
+   "line": 303,
+   "quote": "if (services.approveRun(state, job.spec, principal) !== true) throw new Error(\"job_policy_unavailable\");"
+  },
+  {
+   "id": "upload-shows-nothing",
+   "commit": "c1f688c92afb773a2938e4a209fbaf901cd28a58",
+   "path": "platform/apps/api/src/output-store.ts",
+   "line": 40,
+   "quote": "Uploading bytes shows them to nobody."
+  },
+  {
+   "id": "publication-needs-lease",
+   "commit": "c1f688c92afb773a2938e4a209fbaf901cd28a58",
+   "path": "platform/apps/api/src/output-store.ts",
+   "line": 74,
+   "quote": "requireLease(job, actor, fence, now());"
+  },
+  {
+   "id": "funds-and-slot",
+   "commit": "f2695d2bd6d93cf0920e29171a2b81dd291ae764",
+   "path": "platform/docs/spend-cap.md",
+   "line": 10,
+   "quote": "so a job gets its funds and its slot, or neither"
+  },
+  {
+   "id": "policy-check-reserves",
+   "commit": "f2695d2bd6d93cf0920e29171a2b81dd291ae764",
+   "path": "platform/apps/api/src/spend-cap.ts",
+   "line": 75,
+   "quote": "if (row) record(state, principal, \"reserved\", jobId"
+  },
+  {
+   "id": "one-settlement",
+   "commit": "f2695d2bd6d93cf0920e29171a2b81dd291ae764",
+   "path": "platform/apps/api/src/spend-cap.ts",
+   "line": 131,
+   "quote": "One settlement per job, after its last attempt has stopped and every attempt has a cost."
+  },
+  {
+   "id": "late-cost",
+   "commit": "f2695d2bd6d93cf0920e29171a2b81dd291ae764",
+   "path": "platform/docs/spend-cap.md",
+   "line": 13,
+   "quote": "A separate adjustment."
+  },
+  {
+   "id": "deploy-manual-only",
+   "commit": "a81d26931d59006789e1157a0260df00c39da205",
+   "path": ".github/workflows/deploy-cloudflare.yml",
+   "line": 231,
+   "quote": "if: github.event_name == 'workflow_dispatch'"
+  },
+  {
+   "id": "deploy-rebuilds",
+   "commit": "a81d26931d59006789e1157a0260df00c39da205",
+   "path": ".github/workflows/deploy-cloudflare.yml",
+   "line": 262,
+   "quote": "pnpm --filter @gefi/worker-auth exec wrangler deploy --env \"$DEPLOY_ENV\""
+  },
+  {
+   "id": "health-has-no-version",
+   "commit": "a81d26931d59006789e1157a0260df00c39da205",
+   "path": ".github/workflows/deploy-cloudflare.yml",
+   "line": 280,
+   "quote": "healthy means HTTP 2xx and a JSON object whose `ok` is true."
+  },
+  {
+   "id": "readback-names-version",
+   "commit": "a81d26931d59006789e1157a0260df00c39da205",
+   "path": "platform/ci/cloudflare_release.py",
+   "line": 23,
+   "quote": "must say `ok: true` and name this manifest's source SHA and digest"
+  },
+  {
+   "id": "definitions-only",
+   "commit": "a81d26931d59006789e1157a0260df00c39da205",
+   "path": "infrastructure/cloudflare/intelligence/README.md",
+   "line": 3,
+   "quote": "Status: definitions only. Nothing here is provisioned or deployed"
+  },
+  {
+   "id": "action-pins",
+   "commit": "a81d26931d59006789e1157a0260df00c39da205",
+   "path": "platform/ci/action-pins.json",
+   "line": 10,
+   "quote": "3d3c42e5aac5ba805825da76410c181273ba90b1"
+  },
+  {
+   "id": "service-image-by-tag",
+   "commit": "a81d26931d59006789e1157a0260df00c39da205",
+   "path": ".github/workflows/platform-dependency-security.yml",
+   "line": 63,
+   "quote": "image: postgres:16"
+  },
+  {
+   "id": "no-recovery-exercise",
+   "commit": "a81d26931d59006789e1157a0260df00c39da205",
+   "path": "platform/docs/operations/backup-restore.md",
+   "line": 3,
+   "quote": "nothing here has run against staging."
+  },
+  {
+   "id": "recovery-targets",
+   "commit": "a81d26931d59006789e1157a0260df00c39da205",
+   "path": "platform/docs/operations/backup-restore.md",
+   "line": 8,
+   "quote": "are planning hypotheses until an"
+  }
+ ]
+}

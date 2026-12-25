@@ -50,10 +50,11 @@ paths = [
 
 [sessions.isolation]
 number = 4
-issues = [5, 13, 19]
+issues = [5, 13, 19, 20, 24]
 paths = [
   "docs/threat-model.md", "policy", "src/gefi_model/policy", "src/gefi_model/runner",
   "src/gefi_model/profiles/protocols", "src/gefi_model/plugins/isolation.py", "cases/federation", "tests/isolation",
+  "docs/runbook.md", "src/gefi_model/ops", "src/gefi_model/profiles/operations", "cases/jobs",
 ]
 
 [sessions.evaluation]
@@ -79,8 +80,7 @@ paths = ["connectors/cloudflare"]
 
 # Later milestones. Claim them by editing this file in a pull request before starting work.
 [unassigned]
-issues = [20, 24, 25]
+issues = [25]
 paths = [
-  "docs/runbook.md", "experiments", "src/gefi_model/ops", "src/gefi_model/profiles/operations",
-  "cases/jobs",
+  "experiments",
 ]

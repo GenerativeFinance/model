@@ -1,0 +1,33 @@
+{
+ "contract": "gefi.model.job-trace.v1",
+ "trace_id": "cancel-queued",
+ "origin": "captured",
+ "source_revisions": [
+  "c1f688c92afb773a2938e4a209fbaf901cd28a58",
+  "f2695d2bd6d93cf0920e29171a2b81dd291ae764"
+ ],
+ "job": {
+  "job_id": "cancel-queued",
+  "spec_digest": "98afbdba75dcf6a5b433accb9f15b21a97740b62a3fe32229826b578ded48880",
+  "max_attempts": 2,
+  "wall_ms": 3600000,
+  "lease_ms": 60000,
+  "dispatch_deadline_ms": 900000,
+  "ceilings": {
+   "cpu_millis": 120000,
+   "memory_bytes": 1000,
+   "artifact_bytes": 1024,
+   "cost_micros": 15000000
+  }
+ },
+ "events": [
+  {"event_id":"placement_owner-0","source":"placement_owner","sequence":0,"at":0,"action":"region_approved","outcome":"accepted","region":"eu","reference":"synthetic-placement"},
+  {"event_id":"job_database-0","source":"job_database","sequence":0,"at":0,"action":"approve_cap","outcome":"accepted","amount":1500,"currency":"USD","expires_at":600000,"relies_on":[]},
+  {"event_id":"job_database-1","source":"job_database","sequence":1,"at":0,"action":"admit","outcome":"accepted","digest":"98afbdba75dcf6a5b433accb9f15b21a97740b62a3fe32229826b578ded48880","issued":"424603c0bff838e9f0ddcb9180dcf29aac95b12dafaff2ed2257b04f2aa90a49","relies_on":[]},
+  {"event_id":"queue-0","source":"queue","sequence":0,"at":0,"action":"message_sent","outcome":"accepted","message":"424603c0bff838e9f0ddcb9180dcf29aac95b12dafaff2ed2257b04f2aa90a49"},
+  {"event_id":"job_database-2","source":"job_database","sequence":2,"at":0,"action":"cancel","outcome":"accepted","relies_on":[]},
+  {"event_id":"job_database-3","source":"job_database","sequence":3,"at":0,"action":"cancel","outcome":"accepted","relies_on":[]},
+  {"event_id":"job_database-4","source":"job_database","sequence":4,"at":0,"action":"claim","outcome":"not_pending","worker":"worker-1","message":"424603c0bff838e9f0ddcb9180dcf29aac95b12dafaff2ed2257b04f2aa90a49","relies_on":[]},
+  {"event_id":"job_database-5","source":"job_database","sequence":5,"at":0,"action":"settle","outcome":"not_found","relies_on":[]}
+ ]
+}
