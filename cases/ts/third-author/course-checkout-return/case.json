@@ -1,0 +1,8 @@
+{
+  "id": "course-checkout-return",
+  "defect_class": "display_status_as_settlement",
+  "layer": "ui_visibility",
+  "path": "return-page.ts",
+  "anchor": "if (summary.checkout === \"complete\") {",
+  "summary": "The return page says the enrolment is paid once checkout is complete, although the bank payment has not settled."
+}

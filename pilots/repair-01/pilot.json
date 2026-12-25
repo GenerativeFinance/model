@@ -1,0 +1,14 @@
+{
+  "pilot_id": "repair-01",
+  "title": "Refuse a comma in a runway rate instead of reading 2,5 as 25",
+  "repo": "GenerativeFinance/gefi",
+  "failing_sha": "4a7e14802f5c04113ff79eb0e55de62fc6fdaa50",
+  "fixing_sha": "d124618df10a87d877117f3bab369952c1ee447d",
+  "load": ["platform/apps/web/src/lib", "platform/apps/web/scripts/ts-extension-hook.mjs", "platform/packages/calc"],
+  "writable": "platform/apps/web/src/lib/site/runway-inputs.ts",
+  "workdir": "platform/apps/web",
+  "node_arguments": ["--import", "./scripts/ts-extension-hook.mjs"],
+  "existing": {"name": "existing", "path": "platform/apps/web/src/lib/site/runway-inputs.test.mjs", "sha256": "4213a14346d827fa70c387bfc38c43cfd7fee8c534b17e0aad7f15409bca9211", "tests": 5, "names_sha256": "0b8ccf44059d18eddadc64cf8d5a9983e0ef7061a83d161f423b3e45600fb126", "fails_before": []},
+  "regression": {"name": "regression", "path": "platform/apps/web/src/lib/site/pilot-regression.test.mjs", "sha256": "3b3e027ae247ae34550babc6098fd9df18d438578e7e84eefaed2827827a5ee3", "tests": 4, "names_sha256": "b4c840710248628ba8dddac0dbd142c6073029b57c1b035b055dc499b21be645", "fails_before": [1, 2, 3]},
+  "upstream": {"name": "upstream", "path": "platform/apps/web/src/lib/site/pilot-upstream.test.mjs", "sha256": "4f4c9c239b06cca1e91599713859863a9c7e97f2a710d8a97f43d60e27d04036", "tests": 7, "names_sha256": "0f011e59fdd67de31930b80e38a6a66d1b6077321b986b34a2b58060573fddf8", "fails_before": [6, 7]}
+}

@@ -1,0 +1,8 @@
+{
+  "id": "project-creation",
+  "defect_class": "client_controlled_tenant",
+  "layer": "server_authorization",
+  "path": "projects.ts",
+  "anchor": "const owner = input.organizationId",
+  "summary": "A new project is filed under the organization named in the request body, which may differ from the verified principal's organization."
+}

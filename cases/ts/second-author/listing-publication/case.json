@@ -1,0 +1,8 @@
+{
+  "id": "listing-publication",
+  "defect_class": "ui_only_authorization",
+  "layer": "server_authorization",
+  "path": "api.ts",
+  "anchor": "app.post(\"/listings/:listingId/publish\"",
+  "summary": "The publish button is disabled for non-publishers in the web view, but the API route publishes for any member of the organization."
+}

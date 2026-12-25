@@ -1,0 +1,90 @@
+{
+  "run_on": "2026-12-24",
+  "state": "awaiting_human",
+  "human_decision": null,
+  "authorization": "entered by the session under a placeholder name, not by a person",
+  "integration": "mock",
+  "model": null,
+  "prompt_digest": null,
+  "exposed_to_fix": true,
+  "candidate": {
+    "base_sha": "4a7e14802f5c04113ff79eb0e55de62fc6fdaa50",
+    "patch_digest": "d5b71fead98bb10a8c7407fc2ce1d6d3943dcf2177922f0f960dbd64aed1d220",
+    "plan_digest": "4933491e4148ddf720df1fba33f791bb429a393548f9476933538b39fdcf8d71",
+    "repo": "GenerativeFinance/gefi",
+    "task_digest": "41fd8c9bc4ec1b33bacd6a518aa15a4085cd3c1e06b4dc0f1b7d8bf6796fed53",
+    "test_manifest_digest": "83d143ba5cab13ee3a0e2e527f55c7eb6b810dabbfec6fc750d1547ef8e802b6"
+  },
+  "packet_digest": "d083185511634cf00e95eee54e1bfbe6fbf7d3a3150a72522b275a64159576eb",
+  "execution_receipt_digest": "24c54e4d7bf91fb4b5097bd3f0f3f5a465d6de44cd782db43743d22fdcd67b5d",
+  "replay_receipt_digest": "d37be50f22f3ff7bff07a5254c5aadd4b90a9a17339a52d4baaff357fda88e13",
+  "review_receipt_digest": "262d5e144851e3ecadfb2de2f5b7f2c0eff9ffed516cc50899353d8b004cbe9b",
+  "toolchain": [
+    {
+      "digest": null,
+      "name": "node",
+      "version": "22.24.0"
+    }
+  ],
+  "isolation": {
+    "enforced": false,
+    "network": "denied",
+    "profile": "linux-namespaces-unqualified"
+  },
+  "tests": {
+    "required": [
+      "existing#1",
+      "existing#2",
+      "existing#3",
+      "existing#4",
+      "existing#5",
+      "regression#1",
+      "regression#2",
+      "regression#3",
+      "regression#4"
+    ],
+    "writer": {
+      "existing#1": "passed",
+      "existing#2": "passed",
+      "existing#3": "passed",
+      "existing#4": "passed",
+      "existing#5": "passed",
+      "regression#1": "passed",
+      "regression#2": "passed",
+      "regression#3": "passed",
+      "regression#4": "passed"
+    },
+    "replay": {
+      "existing#1": "passed",
+      "existing#2": "passed",
+      "existing#3": "passed",
+      "existing#4": "passed",
+      "existing#5": "passed",
+      "regression#1": "passed",
+      "regression#2": "passed",
+      "regression#3": "passed",
+      "regression#4": "passed"
+    }
+  },
+  "upstream_test_for_information": {
+    "upstream#1": "passed",
+    "upstream#2": "passed",
+    "upstream#3": "passed",
+    "upstream#4": "passed",
+    "upstream#5": "passed",
+    "upstream#6": "failed",
+    "upstream#7": "failed"
+  },
+  "wall_ms": {
+    "writer": 533,
+    "replay": 1074
+  },
+  "cost_microusd": 0,
+  "blockers": [
+    "identity_not_authenticated",
+    "mock_component",
+    "no_model",
+    "exposed_to_fix",
+    "isolation_not_enforced"
+  ]
+}

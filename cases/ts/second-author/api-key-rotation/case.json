@@ -1,0 +1,8 @@
+{
+  "id": "api-key-rotation",
+  "defect_class": "missing_server_authorization",
+  "layer": "server_authorization",
+  "path": "api-keys.ts",
+  "anchor": "app.post(\"/api-keys/:keyId/revoke\"",
+  "summary": "Any member of the organization, including a viewer, can revoke an API key because the revoke route has no role check."
+}

@@ -1,0 +1,8 @@
+{
+  "id": "portfolio-attachments",
+  "defect_class": "cross_tenant_access",
+  "layer": "persistence",
+  "path": "attachments.ts",
+  "anchor": "await db.selectOne(\"attachments\",",
+  "summary": "The parent portfolio is scoped to the organization, but the attachment is then selected by its own ID alone, so an attachment of another organization's portfolio is returned."
+}
