@@ -9,8 +9,9 @@ import type { Attrs, Ref } from "../../inventory/types.ts";
  * there is nothing for a caller to change. It reads names and definitions of schema objects and no table rows.
  */
 export const SCHEMA_STATEMENT = {
-  id: "sqlite_schema/1",
-  sql: "SELECT type, name, tbl_name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name",
+  id: "sqlite_schema/2",
+  // Unescaped, `_` stands for any character, and a table such as `sqlitedata` would be left out.
+  sql: "SELECT type, name, tbl_name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY type, name",
 } as const;
 
 export interface Migration {

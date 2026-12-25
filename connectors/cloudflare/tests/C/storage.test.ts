@@ -1,5 +1,6 @@
 /** #67: D1, R2, KV, Queues, Durable Objects. */
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { ResourceGraph } from "../../inventory/graph.ts";
 import { compareMigrations, groupOf, prefixContains, SCHEMA_STATEMENT } from "../../storage/read/index.ts";
@@ -125,4 +126,12 @@ test("a jurisdiction outside the known list is not passed through", async () => 
   const { snapshot } = await scan({ cloud });
   assert.equal(find(snapshot, "d1_database").attrs["jurisdiction"], "other");
   assert.ok(!JSON.stringify(snapshot).includes(CANARY));
+});
+
+test("the schema statement lists every table except SQLite's own", () => {
+  const database = new DatabaseSync(":memory:");
+  database.exec("CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT); CREATE TABLE sqlitedata (id TEXT UNIQUE); CREATE INDEX by_id ON sqlitedata (id)");
+  const names = database.prepare(SCHEMA_STATEMENT.sql).all().map((row) => `${row["type"]}:${row["name"]}`);
+  database.close();
+  assert.deepEqual(names, ["index:by_id", "table:jobs", "table:sqlitedata"]);
 });
