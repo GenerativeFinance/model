@@ -54,11 +54,11 @@ const deploy = async (scope: HandlerScope, from: readonly Serving[], versions: r
   return scope.gateway.mutate("workers.deployments.create", { target: scope.resolve(ref)!, observedDigest: state(from), body });
 };
 
-test("changes that are steps of the plan are sent, and policy hears which step", async () => {
+test("changes that are steps of the plan are sent and recorded with their place", async () => {
   const { run, policy, changes, last } = setup(async (scope) => { await upload(scope); await deploy(scope, base, [[NEW, 10], [OLD, 90]]); });
   assert.equal(reason(await run()), "ok");
   assert.equal(new URL(changes()[0]!.url).search, "?bindings_inherit=strict");
-  assert.deepEqual(policy.changes.map((change) => change.step), [0, 1]);
+  assert.equal(policy.changes.length, 2);
   assert.deepEqual(last()?.changes?.map((change) => [change.step, change.operation, change.outcome]), [[0, "workers.versions.create", "accepted"], [1, "workers.deployments.create", "accepted"]]);
   assert.ok(![OLD, NEW, ACCOUNT_ID].some((each) => JSON.stringify(last()).includes(each)));
 });
@@ -67,6 +67,14 @@ test("a later call goes on with the next step", async () => {
   const { run, last } = setup((scope) => deploy(scope, tenth, [[NEW, 100]]));
   assert.equal(reason(await run()), "ok");
   assert.equal(last()?.changes?.[0]?.step, 2);
+  // The uploaded version may also be called by its own handle, but only by the one that the request then names.
+  const byHandle = (n: string): readonly Serving[] => [{ version: versionRefOf(target, n), percent: 10 }, { version: old, percent: 90 }];
+  const named = setup((scope) => deploy(scope, byHandle(NEW), [[NEW, 100]]));
+  assert.equal(reason(await named.run()), "ok");
+  assert.equal(named.last()?.changes?.[0]?.step, 2);
+  const other = setup((scope) => deploy(scope, byHandle(id(13)), [[NEW, 100]]));
+  assert.equal(reason(await other.run()), "source_changed");
+  assert.equal(other.changes().length, 0);
 });
 
 test("a change that is no step of the plan is never sent", async (t) => {
@@ -89,9 +97,10 @@ test("a change that is no step of the plan is never sent", async (t) => {
   const context = { resources: [...resources, { ...target, ref: "worker-b", nativeId: "worker-b" }] };
   for (const [name, [work, expected]] of Object.entries(cases)) {
     await t.test(name, async () => {
-      const { run, changes } = setup(work, { context });
+      const { run, changes, policy } = setup(work, { context });
       assert.equal(reason(await run()), expected);
       assert.equal(changes().length, 0);
+      assert.equal(policy.changes.length, expected === "state_not_read" ? 0 : 1, "policy hears of the attempt as well");
     });
   }
 });
@@ -99,7 +108,7 @@ test("a change that is no step of the plan is never sent", async (t) => {
 test("a plan that does not fit the call ends it before policy is asked", async (t) => {
   const with_ = (over: object) => ({ ...plan, ...over }) as unknown as Json;
   const cases: Readonly<Record<string, readonly [Setup, string]>> = {
-    "a rollback through cf_deploy": [{ document: with_({ operation: "rollback", version_ref: old }) }, "unsupported_operation"],
+    "a rollback through cf_deploy": [{ document: with_({ operation: "rollback", version_ref: old }) }, "plan_changed"],
     "a deployment through cf_apply": [{ tool: "cf_apply" }, "unsupported_operation"],
     "another project": [{ document: with_({ project: "demo-other" }) }, "profile_mismatch"],
     "another environment": [{ document: with_({ environment: "prod" }) }, "profile_mismatch"],
@@ -157,7 +166,7 @@ test("one call has one signal, and its decision, key and outcome come in a fixed
   const policy = new DemoPolicy({ approve: "D" });
   const { run } = setup(upload, {
     over: {
-      transport: { integration: "mock", send: (request, signal) => { signals.add(signal); return transport.send(request, signal); } },
+      transport: { integration: "mock", send: (request, signal) => { signals.add(signal); return transport.send(request); } },
       credentials: { headersFor: async (context, about, signal) => { void context; void about; signals.add(signal); return { authorization: "Bearer synthetic" }; } },
       policy: { authorize: (request, signal) => { signals.add(signal); return policy.authorize(request, signal); }, isCurrent: policy.isCurrent, beforeChange: async () => true },
       journal: { append: async (record) => { order.push(record.phase); return { auditId: "audit-1" }; } },

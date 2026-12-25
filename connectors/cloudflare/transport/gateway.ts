@@ -342,13 +342,13 @@ export class Gateway implements GatewayPort {
     if (!this.#observed) throw new ConnectorError("state_not_read");
     const built = this.#input(operation, input, null);
     const { steps = null } = this.#o;
-    const place = steps && stepOf(steps, built.target, { operationId, observedDigest: input.observedDigest, body: input.body });
+    let place: number | null = null;
     const step = digest([context.project, operationId, built.path]);
     if (this.#sentMutations.has(step)) throw new ConnectorError("idempotency_conflict");
     this.#sentMutations.add(step);
     this.#observed = false;
     const change: PendingChange = {
-      ...(place === null ? {} : { step: place }), operationId, target: built.target, observedDigest: input.observedDigest,
+      operationId, target: built.target, observedDigest: input.observedDigest,
       bodyDigest: input.body === undefined ? null : sha256(JSON.stringify(input.body)),
     };
     const before = this.#mayHaveChanged;
@@ -357,7 +357,11 @@ export class Gateway implements GatewayPort {
     try {
       const { value, revision, gaps } = await this.#once(
         built,
-        () => this.#compareState(change),
+        async () => {
+          await this.#compareState(change);
+          // After policy and not in front of it: policy has to hear of every attempt, and neither relies on the other.
+          if (steps) place = stepOf(steps, built.target, { operationId, observedDigest: input.observedDigest, body: input.body });
+        },
         // Set on sending, not on failure: a call that runs out of time ends before the failure arrives here.
         () => {
           sent = this.#mayHaveChanged = true;

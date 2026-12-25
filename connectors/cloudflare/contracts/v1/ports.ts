@@ -34,8 +34,6 @@ export interface PendingChange {
   readonly observedDigest: string;
   /** Digest of what will be sent, or null when there is no body. */
   readonly bodyDigest: string | null;
-  /** Place in a plan with steps. The connector has already compared operation, state and body with that step. */
-  readonly step?: number;
 }
 
 /** Everything a human approval is bound to. `approvalSubjectDigest` gives its identity. */
