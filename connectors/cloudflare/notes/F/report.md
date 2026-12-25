@@ -23,7 +23,7 @@ candidate model was used. Nothing is qualified, merged or deployed by this work,
 | A core | `cf/w4-a-provider-readiness` | `3a456516d911af518a66b2dead145c2820b3402f` | [101](https://github.com/GenerativeFinance/model/pull/101), draft | 442 passed |
 | B security | `cf/w4-b-step-authorization` | `96f216ff6e1d3fc31b6704c9aaf483bef986d679` | none yet | 125 passed |
 | C discovery | `cf/w4-c-resource-provenance` | `b43bf82ccce9dae13dd06515d8f31e28f6ea350e` | none yet | 218 passed |
-| D operations | `cf/w4-d-lifecycle` | `28ceb70c5768851e0ca61b0b0ef52f7f835101e1` | [99](https://github.com/GenerativeFinance/model/pull/99) holds its first part | 135 passed |
+| D operations | `cf/w4-d-lifecycle` | `28ceb70c5768851e0ca61b0b0ef52f7f835101e1` | [99](https://github.com/GenerativeFinance/model/pull/99) for the first part, then [103](https://github.com/GenerativeFinance/model/pull/103), drafts | 135 passed |
 | E monitoring | `cf/w4-e-agent-operations` | `1cf98069d23c82782e6cf98d93a7e488feca40c7` | [102](https://github.com/GenerativeFinance/model/pull/102), draft | 161 passed |
 | F integration | `cf/w4-f-system-qualification` | the commit that holds this file | this branch | 44 passed, and 172 across sessions |
 | Local inference | `claude/sweet-ride-oaxj3x` | `29001b83a98da84472b39d8cc74c39b9a4dcca9e` | [33](https://github.com/GenerativeFinance/model/pull/33), open | Used by 19 agent tests |
@@ -112,7 +112,7 @@ Without `--python`, `--gefi` and `--inference`, more tests are skipped. The repo
 
 1. [PR 100](https://github.com/GenerativeFinance/model/pull/100) (CI), then make `connector` a required check.
 2. A ([101](https://github.com/GenerativeFinance/model/pull/101)), then B with an independent security reviewer, then C.
-3. D ([99](https://github.com/GenerativeFinance/model/pull/99), then its lifecycle branch) and E ([102](https://github.com/GenerativeFinance/model/pull/102)).
+3. D ([99](https://github.com/GenerativeFinance/model/pull/99), then [103](https://github.com/GenerativeFinance/model/pull/103)) and E ([102](https://github.com/GenerativeFinance/model/pull/102)).
 4. F last. This branch already holds the commits above, so before that its pull request shows everybody's changes.
 5. [PR 33](https://github.com/GenerativeFinance/model/pull/33) at any time. It does not depend on the connector and merges cleanly with this branch.
 6. A pull request for Session 5's branch.

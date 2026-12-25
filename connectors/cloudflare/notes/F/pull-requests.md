@@ -11,6 +11,7 @@ Session F read them. **This is not an approval.** An agent wrote it, and Session
 | [100](https://github.com/GenerativeFinance/model/pull/100) | `6a630fd` | CI job for the connector | Both jobs green. Not yet a required check. Weakens nothing: it only adds a job |
 | [101](https://github.com/GenerativeFinance/model/pull/101) | `3a45651` | A | Draft. Contained here |
 | [102](https://github.com/GenerativeFinance/model/pull/102) | `1cf9806` | E | Draft. Contained here. The three failures of F's tests that it reports are fixed |
+| [103](https://github.com/GenerativeFinance/model/pull/103) | `28ceb70` | D, lifecycle. Based on a branch that joins B, F and the first part | Draft. Contained here |
 
 ## Wave 2, kept as a record
 

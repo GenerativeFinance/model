@@ -86,7 +86,7 @@ No specialist model exists, and nothing here shows financial knowledge.
 ## Cloudflare connector
 
 "Open" names branches of wave 4: A is [PR 101](https://github.com/GenerativeFinance/model/pull/101), D is
-[PR 99](https://github.com/GenerativeFinance/model/pull/99) and `cf/w4-d-lifecycle`, E is
+[PR 99](https://github.com/GenerativeFinance/model/pull/99) and [PR 103](https://github.com/GenerativeFinance/model/pull/103), E is
 [PR 102](https://github.com/GenerativeFinance/model/pull/102) and CI is [PR 100](https://github.com/GenerativeFinance/model/pull/100).
 B, C and F have no pull request yet at the time of writing, or a newer one than this file.
 
