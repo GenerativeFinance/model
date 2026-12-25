@@ -9,7 +9,8 @@ import type { Operation } from "../../registry/registry.ts";
 import { digestMultipart, mediaType, parseJson } from "../body.ts";
 import type { Answer, BuildInput, ProviderAdapter, ReceivedBody } from "./types.ts";
 
-const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,254}$/;
+/** A Worker name may start with an underscore. */
+const SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,254}$/;
 
 export function pathOf(operation: Operation, values: Readonly<Record<string, string>>): string {
   return operation.path.replace(/\{([a-z_]+)\}/g, (_, name: string) => {
@@ -65,12 +66,18 @@ function canonicalOrJson(body: Json): string {
 const isRecord = (value: unknown): value is Record<string, Json> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+export const errorCodesOf = (errors: Json | undefined): readonly number[] =>
+  (Array.isArray(errors) ? errors : []).slice(0, 8).flatMap((error: Json) => {
+    const code = isRecord(error) ? error["code"] : null;
+    return typeof code === "number" && Number.isSafeInteger(code) ? [code] : [];
+  });
 /** Cloudflare sends some failures, authentication among them, inside an HTTP 200 answer. */
 function reasonOf(errors: Json | undefined): ConnectorError {
-  const codes = Array.isArray(errors) ? errors.map((error: Json) => (isRecord(error) ? error["code"] : null)) : [];
-  if (codes.includes(10_000) || codes.includes(9_109)) return new ConnectorError("provider_unauthenticated");
-  if (codes.includes(10_013) || codes.includes(971)) return new ConnectorError("provider_unavailable");
-  return new ConnectorError("provider_rejected");
+  const codes = errorCodesOf(errors);
+  const provider = { status: 200, codes };
+  if (codes.includes(10_000) || codes.includes(9_109)) return new ConnectorError("provider_unauthenticated", { provider });
+  if (codes.includes(10_013) || codes.includes(971)) return new ConnectorError("provider_unavailable", { provider });
+  return new ConnectorError("provider_rejected", { provider });
 }
 
 export function readRest({ operation, page }: BuildInput, { headers, body }: ReceivedBody): Answer {
@@ -87,9 +94,12 @@ export function readRest({ operation, page }: BuildInput, { headers, body }: Rec
     return { ...single, value, revision: etag ?? null };
   }
   const envelope = parseJson(body);
-  if (!isRecord(envelope) || typeof envelope["success"] !== "boolean") throw new ConnectorError("provider_schema_changed");
-  if (!envelope["success"]) throw reasonOf(envelope["errors"]);
-  if (!("result" in envelope)) throw new ConnectorError("provider_schema_changed");
+  if (!isRecord(envelope)) throw new ConnectorError("provider_schema_changed");
+  // Two deletions are documented without one of these fields. Everywhere else both are required.
+  const { success = operation.envelope === "result_only" ? true : null } = envelope;
+  if (typeof success !== "boolean") throw new ConnectorError("provider_schema_changed");
+  if (!success) throw reasonOf(envelope["errors"]);
+  if (!("result" in envelope) && operation.envelope !== "no_result") throw new ConnectorError("provider_schema_changed");
   const value = envelope["result"] ?? null;
   const revision = etag ?? null;
   if (!page) return { ...single, value, revision };
@@ -100,7 +110,12 @@ export function readRest({ operation, page }: BuildInput, { headers, body }: Rec
   const count = info["total_count"];
   const total = typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : null;
   const { mode } = operation.paging;
-  if (mode === "none") return { value, items: list, next: null, total: list.length, revision, gaps: [] };
+  if (mode === "none") {
+    // The operation has no paging argument, but its answer can still say that there is more.
+    const pages = info["total_pages"];
+    const more = (total !== null && total > list.length) || (typeof pages === "number" && pages > 1);
+    return { value, items: list, next: null, total: list.length, revision, gaps: more ? ["later_pages_missing"] : [] };
+  }
   if (mode === "page") return { value, items: list, next: undefined, total, revision, gaps: [] };
   const cursors = info["cursors"];
   const raw = mode === "token" ? info["next_page_token"] : isRecord(cursors) ? cursors["after"] : info["cursor"];

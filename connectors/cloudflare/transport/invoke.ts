@@ -25,6 +25,8 @@ import { Gateway } from "./gateway.ts";
 import { assertSafe } from "./guard.ts";
 import { BUILT_IN } from "./handlers.ts";
 import { RateAccountant } from "./ratelimit.ts";
+import { RemoteReads } from "./remote.ts";
+import { checkCall, stepPlanOf } from "../contracts/v1/change.ts";
 
 export const MAX_REQUEST_BYTES = 64 * 1024;
 /** Time kept for writing the outcome after the caller's deadline. */
@@ -39,6 +41,11 @@ export interface ConnectorConfig {
   readonly enabledOperations?: readonly string[];
   /** Operations blocked by schema drift. */
   readonly quarantined?: ReadonlySet<string>;
+  /**
+   * The transport for read-only requests to the real API. It must also be passed as `ports.transport`. Without it every
+   * transport that is not a mock is refused.
+   */
+  readonly remote?: RemoteReads;
 }
 export type Invoke = (context: HostContext, request: unknown, ports?: Ports, signal?: AbortSignal) => Promise<Result>;
 
@@ -147,6 +154,8 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
   const sealer = new CursorSealer(config.cursorKey ?? randomBytes(32));
   const enabledOperations = new Set(config.enabledOperations);
   const quarantined = config.quarantined ?? new Set<string>();
+  const remote = config.remote ?? null;
+  if (remote !== null && !(remote instanceof RemoteReads)) throw new TypeError("remote reads need a RemoteReads transport");
   for (const id of [...enabledOperations, ...quarantined]) {
     if (!OPERATIONS.has(id)) throw new TypeError("the configuration names an unknown operation");
   }
@@ -155,6 +164,7 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
     let call: ToolCall | null = null;
     let decision: Allowed | null = null;
     let gateway: Gateway | null = null;
+    let provider: ConnectorError["provider"];
     let auditId: string | null = null;
     let reservation: { readonly id: string } | null = null;
     let replayKey: string | null = null;
@@ -193,6 +203,8 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       responseDigest: gateway?.responseDigest ?? null,
       costUnits: gateway?.requests ?? 0,
       integration: ports.transport?.integration ?? "mock",
+      ...(phase === "outcome" && gateway?.changes.length ? { changes: gateway.changes } : {}),
+      ...(phase === "outcome" && provider ? { provider } : {}),
     });
     const append = async (entry: AuditRecord, within: Deadline): Promise<string> => {
       if (!ports.journal) throw new ConnectorError("dependency_missing");
@@ -268,8 +280,10 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       if (!policy || !journal || !redactor || !budget) throw new ConnectorError("dependency_missing");
       const handler = (ports.handlers?.[tool] ?? BUILT_IN[tool]) as ToolHandler<ToolName> | undefined;
       if (!handler) throw new ConnectorError("dependency_missing");
-      if (ports.transport && ports.transport.integration !== "mock") throw new ConnectorError("remote_disabled");
       const changes = TOOLS[tool].mutates;
+      // Remote requests are for reading. The two refusals are separate on purpose: neither relies on the other.
+      if (ports.transport && ports.transport.integration !== "mock" && (ports.transport !== remote || changes)) throw new ConnectorError("remote_disabled");
+      if (ports.transport === remote && remote !== null && (changes || input.env !== remote.config.environment)) throw new ConnectorError("remote_disabled");
       if (changes && !ports.replay) throw new ConnectorError("dependency_missing");
 
       if (changes && !policy.beforeChange) throw new ConnectorError("dependency_missing");
@@ -286,7 +300,7 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       };
       let plan: Json | null = null;
       if (planDigest !== null && plans) {
-        const stored = await port(plans.get(context, planDigest));
+        const stored = await port(plans.get(context, planDigest, tool));
         const matches = (() => {
           try {
             return stored !== null && digest(plainCopy(stored)) === planDigest;
@@ -304,6 +318,9 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       // Copied, so that the policy object cannot change after it was checked.
       decision = Object.freeze({ ...allowed, operations: Object.freeze([...allowed.operations]) });
       const authorization = decision;
+      // After the decision, so that policy hears of every attempt and can close what it opened. `cf_validate` only looks at a plan.
+      const steps = plan === null ? null : stepPlanOf(plan);
+      if (steps && changes) checkCall(steps, checked, context, resolve(steps.ref), clock.now());
 
       // 6. Budget, then the claim on the idempotency key.
       reservation = await port(budget.reserve(context, authorization.maxCostUnits));
@@ -330,6 +347,7 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       const { page, ...filter } = scoped as typeof scoped & { page?: { limit: number } };
       gateway = new Gateway({
         context, authorization, operations, ports, clock, rates, sealer, enabledOperations, quarantined, deadline: limit,
+        remote: ports.transport === remote ? remote : null, steps,
         cursorBinding: digest({
           actor: context.principal.alias, project: context.project, policy: context.policyRevision, registry: REGISTRY_DIGEST,
           tool, limit: page?.limit ?? null, filter: filter as unknown as Json,
@@ -391,6 +409,7 @@ export function createConnector(config: ConnectorConfig = {}): { readonly invoke
       let error = asError(caught, "internal");
       const open = gateway as Gateway | null;
       open?.close();
+      provider = error.provider;
       if (open?.mayHaveChanged) error = new ConnectorError("mutation_outcome_unknown", { cause: caught });
       try {
         await close(error.code, error.reason, null);

@@ -1,0 +1,10 @@
+{
+  "contract": "gefi.cloudflare.canary.v1",
+  "enabled": false,
+  "environment": "dev",
+  "authorization": null,
+  "account_id": null,
+  "zone_ids": [],
+  "operations": ["accounts.tokens.verify", "accounts.get", "workers.scripts.list", "d1.databases.list", "queues.list", "kv.namespaces.list"],
+  "limits": { "requests": 20, "retries_per_call": 1, "timeout_ms": 5000, "response_bytes": 1048576 }
+}

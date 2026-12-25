@@ -5,6 +5,7 @@
  * the MCP projection. Every port may be missing; the connector then refuses the call (see `transport/defaults.ts`).
  */
 import type { Json } from "./canonical.ts";
+import type { SentChange } from "./change.ts";
 import type { HostContext, ResourceBinding } from "./context.ts";
 import type { Coverage } from "./envelope.ts";
 import type { ErrorCode, Reason } from "./errors.ts";
@@ -108,6 +109,14 @@ export interface AuditRecord {
   readonly responseDigest: string | null;
   readonly costUnits: number;
   readonly integration: Integration;
+  /** Every change that was sent, as the connector saw it. Only in an outcome record, and only when there was one. */
+  readonly changes?: readonly SentChange[];
+  /** Status and numeric error codes of a request that the provider refused. Its text is never kept. */
+  readonly provider?: ProviderFault;
+}
+export interface ProviderFault {
+  readonly status: number;
+  readonly codes: readonly number[];
 }
 export interface JournalPort {
   /** Resolve only when the record is durable. Returns its public identifier. */
@@ -137,8 +146,12 @@ export interface ReplayPort {
 }
 /** Stored plans (D). */
 export interface PlanPort {
-  /** The plan's content without its own digest field, or null. The connector checks it against `planDigest`. */
-  get(context: HostContext, planDigest: string): Promise<Json | null>;
+  /**
+   * The plan's content without its own digest field, or null. The connector checks it against `planDigest`. `tool` says what
+   * it is for: a port may refuse a change that comes too early before policy uses up its approval, and still show the plan
+   * to `cf_validate`.
+   */
+  get(context: HostContext, planDigest: string, tool: ToolName): Promise<Json | null>;
 }
 export interface ArtifactPort {
   /** Store data that is too large to return, readable by this project only. */

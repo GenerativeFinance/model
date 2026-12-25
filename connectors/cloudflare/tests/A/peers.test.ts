@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
-import { createConnector, OPERATIONS } from "../../index.ts";
+import { bodyDigestOf, canonicalKind, createConnector, deploymentBody, digest, KINDS, OPERATIONS, plannedVersion, resourceKeyOf, servingDigest, stepPlanOf, versionRefOf } from "../../index.ts";
 import type { Answer, Kind, ResourceBinding, Result, TransportPort } from "../../index.ts";
 import { common, demoContext, demoPorts, DemoPolicy, ManualClock } from "../../testing.ts";
 
@@ -116,3 +116,44 @@ test("the simulator's faults end in the right way", { skip: simulator }, async (
     });
   }
 });
+
+test("session B's policy names and identifies resources as the shared contract does", { skip: without("identity/profile.ts") }, async (t) => {
+  const [{ resourceKey }, { KINDS: theirs }, { parsePlan }] = await Promise.all([load("identity/profile.ts"), load("policy/operations.ts"), load("policy/documents.ts")]);
+  // The policy knows fewer kinds. Each one it knows has exactly one counterpart here.
+  assert.deepEqual((theirs as string[]).filter((name) => !canonicalKind(name, KINDS)), []);
+  assert.deepEqual([canonicalKind("d1", KINDS), canonicalKind("zone_setting", KINDS)], [{ kind: "d1_database", part: null }, { kind: "zone", part: "zone_setting" }]);
+  const target = { accountId: "a".repeat(32), zoneId: null, kind: "d1_database" as const, nativeId: "db" };
+  assert.equal(resourceKeyOf(target), resourceKey({ account: { id: target.accountId }, zones: [] }, { kind: "d1", id: "db", zone: null }));
+  assert.equal(
+    resourceKeyOf({ ...target, kind: "dns_record", zoneId: "b".repeat(32) }),
+    resourceKey({ account: { id: target.accountId }, zones: [{ alias: "z", id: "b".repeat(32) }] }, { kind: "dns_record", id: "db", zone: "z" }),
+  );
+  const fields = {
+    project: "demo-gefi", environment: "dev", profile_digest: digest("p"), operation: "deploy", kind: "worker", ref: `ref_${"c".repeat(40)}`, resource_key: digest("r"),
+    base_state_digest: digest("s"), desired_state_digest: digest("t"), artifact_digest: digest("a"), max_cost_microusd: 0, created_at: "2026-01-01T00:00:00Z", expires_at: "2026-01-01T01:00:00Z",
+  };
+  const first = { contract: "gefi.cloudflare.plan.v1", ...fields };
+  assert.deepEqual(parsePlan(first), first);
+  assert.equal(stepPlanOf(first), null, "both readers take the same document");
+  const step = { operation: "workers.versions.create", state_digest: digest("s"), body_digest: digest("b"), traffic: null, max_cost_microusd: 0 };
+  const second = {
+    ...fields, contract: "gefi.cloudflare.plan.v2", version_ref: null, recovers: null, release: { digest: digest("x"), position: 0, resource_keys: [digest("r")], depends_on: [] },
+    steps: [step, { ...step, operation: "workers.deployments.create", traffic: [{ version: "$step:0", percent: 100 }] }],
+  };
+  assert.deepEqual(stepPlanOf(second), second);
+  // The policy in this tree may not know steps yet. If it does, it must read the same document.
+  if ("checkSteps" in (existsSync(new URL("policy/state.ts", root)) ? await load("policy/state.ts") : {})) assert.deepEqual(parsePlan(second), second);
+  else t.diagnostic("not_run: the policy in this tree has no plans with steps");
+});
+
+for (const [session, path] of [["B", "policy/state.ts"], ["D", "release/live.ts"]] as const) {
+  test(`session ${session} names versions, states and bodies as the shared contract does`, { skip: without(path) }, async () => {
+    const theirs = await load(path);
+    const worker = { accountId: "a".repeat(32), nativeId: "worker-a" };
+    const version = versionRefOf(worker, "v");
+    const serving = [{ version: plannedVersion(0), percent: 10 }, { version, percent: 90 }];
+    assert.equal(session === "B" ? theirs["versionRef"](worker.accountId, worker.nativeId, "v") : theirs["versionRef"](worker, "v"), version);
+    assert.equal(theirs["servingDigest"]("worker-a", serving), servingDigest("worker-a", serving));
+    assert.equal(theirs["bodyDigest"](theirs["deploymentBody"](serving)), bodyDigestOf(deploymentBody(serving)));
+  });
+}

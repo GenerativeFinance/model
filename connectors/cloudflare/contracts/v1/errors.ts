@@ -85,12 +85,18 @@ export class ConnectorError extends Error {
   readonly reason: Reason;
   readonly code: ErrorCode;
   readonly retryAfterMs: number | undefined;
+  /** For the audit record: status and numeric codes of the provider's refusal, never its text. */
+  readonly provider: { readonly status: number; readonly codes: readonly number[] } | undefined;
 
-  constructor(reason: Reason, options: { retryAfterMs?: number | undefined; cause?: unknown } = {}) {
+  constructor(
+    reason: Reason,
+    options: { retryAfterMs?: number | undefined; cause?: unknown; provider?: { readonly status: number; readonly codes: readonly number[] } | undefined } = {},
+  ) {
     super(REASONS[reason][1], options.cause === undefined ? undefined : { cause: options.cause });
     this.reason = reason;
     this.code = REASONS[reason][0];
     this.retryAfterMs = options.retryAfterMs;
+    this.provider = options.provider ?? (options.cause instanceof ConnectorError ? options.cause.provider : undefined);
   }
 
   get retryable(): boolean {

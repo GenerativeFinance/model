@@ -27,6 +27,9 @@ export interface OperationSnapshot {
   readonly requestDigest: string | null;
   readonly responseDigest: string;
   readonly deprecated: boolean;
+  /** Cloudflare's own marker for its generated clients. `deprecated` there means that a newer endpoint exists. */
+  readonly availability: string | null;
+  readonly envelope: "v4" | "result_only" | "no_result";
 }
 export interface Snapshot {
   readonly contract: "gefi.cloudflare.operations.v1";
@@ -106,7 +109,7 @@ export class SpecReader {
   #properties(schema: unknown, depth = 0): Any {
     const at = this.#resolve(schema);
     if (depth > 8) return {};
-    const parts = [...((at["allOf"] as unknown[]) ?? []), ...((at["oneOf"] as unknown[]) ?? []).slice(0, 1)];
+    const parts = [...((at["allOf"] as unknown[]) ?? []), ...((at["oneOf"] ?? at["anyOf"] ?? []) as unknown[]).slice(0, 1)];
     return Object.assign({}, ...parts.map((part) => this.#properties(part, depth + 1)), at["properties"]) as Any;
   }
 
@@ -135,6 +138,8 @@ export class SpecReader {
     const response = this.#resolve(success ? responses[success] : {});
     const content = (response["content"] ?? {}) as Any;
     const json = (content["application/json"] ?? {}) as Any;
+    const fields = this.#properties(json["schema"]);
+    const availability = operation["x-fern-availability"];
     const requestBody = operation["requestBody"] ? this.#resolve(operation["requestBody"]) : null;
     return {
       id,
@@ -148,10 +153,13 @@ export class SpecReader {
         .sort(),
       requestTypes: Object.keys((requestBody?.["content"] ?? {}) as Any).sort(),
       responseTypes: Object.keys(content).sort(),
-      resultInfo: Object.keys(this.#properties(this.#properties(json["schema"])["result_info"])).sort(),
+      resultInfo: Object.keys(this.#properties(fields["result_info"])).sort(),
       requestDigest: requestBody ? this.#digest(requestBody) : null,
       responseDigest: this.#digest(response),
       deprecated: operation["deprecated"] === true || Boolean(operation["x-stainless-deprecation-message"] ?? operation["x-sunset"]),
+      availability: typeof availability === "string" ? availability : null,
+      // Answers that are not JSON have no envelope at all.
+      envelope: !("application/json" in content) || ("success" in fields && "result" in fields) ? "v4" : "success" in fields ? "no_result" : "result_only",
     };
   }
 
