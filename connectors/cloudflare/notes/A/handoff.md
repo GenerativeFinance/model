@@ -8,7 +8,7 @@ Only mocks were used. No live call, credential, deployment or qualification.
 | --- | --- |
 | Shared change contract | Written and tested here. Sessions B and D have not accepted it. See `architecture/change-contract.md` |
 | Release steps | Run against a mock. B's policy refuses `plan.v2` until it reads the steps, so no path through B exists yet |
-| Provider mapping | 85 rows compared again with the published schema and SDK, no drift. Results in `architecture/reference/compatibility.md` |
+| Provider mapping | 85 rows compared again with the published schema and SDK, no drift. Answers in `notes/A/provider-review.md`, register in `architecture/reference/compatibility.md` |
 | Read-only transport | Off by default, tested with mock answers and a synthetic token. No live request was sent: `not_run` |
 | Reference | `npm run generate` writes `architecture/reference/`. `npm run check` fails when it is old |
 
