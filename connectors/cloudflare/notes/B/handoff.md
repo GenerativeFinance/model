@@ -7,89 +7,119 @@ Everything ran against synthetic data and mocks (`integration: mock`). No real a
 
 | What | Revision |
 |---|---|
-| Base, `main` | `3ce8c2f` |
-| Session A contracts, `cf/a-core` (PR 91, draft) | `74956efdab58c91691a3f620285c0c5113815579` |
-| Capability broker and threat model, PR 86 | `d6f40688a2fcf02863260cca4d6f054c1a2eea38` |
-| Controlled execution supervisor, PR 87 | `7fb9f903128d8ae54fd5ea961049824af7e0bfa0` |
-| Cost, halt, backup and restore, PR 90 | `737f7b9a0aec62b037f36ce3d1aaa995c851d4c5` |
+| Base, `main` | `26e24168833d643d9a47aad5509d630acd17f31b` |
+| Code of this branch that was tested, `cf/w4-b-step-authorization` | `d31a2349cc41834b1d851f66aceb95b264c5e857` |
+| Session A, shared change contract, PR 101 (draft) | `3a456516d911af518a66b2dead145c2820b3402f` |
+| Session D, release engine, `cf/w4-d-lifecycle` | `28ceb70c5768851e0ca61b0b0ef52f7f835101e1` |
+| Session E, agent operations, `cf/w4-e-agent-operations` | `1cf98069d23c82782e6cf98d93a7e488feca40c7` |
+| Session C, provenance, `cf/w4-c-resource-provenance` | `b43bf82ccce9dae13dd06515d8f31e28f6ea350e` |
+| Session F, all sessions joined, `cf/w4-f-system-qualification` | `e15efcf2e2496e442a5c7400ff02e5ff938954a4` |
 
-These are unmerged candidates. They were used from detached worktrees and not changed. Nothing of them is copied here.
+Those of A, C, D, E and F are unmerged. They were joined with this branch in a throwaway tree and not changed.
+
+## What is new in wave 4
+
+- Each step of a release is bound to its approval, and several Workers are reserved together (`policy/ledger.ts`).
+- The policy reads the state itself, also for five kinds of settings. It no longer takes the handler's word for it.
+- All 18 tools have a decision at the time of the call (`tests/B/tools.test.ts`).
+- 19 posture rules, with coverage, confidence and what a remedy needs first. The three posture contracts are now version 2.
+- 5,020 more attacks, all through Session A's `createConnector().invoke` (`tests/B/attacks-*.test.ts`).
 
 ## How to repeat the checks
 
-Node 22.24. Session B's own tests need no package:
+Node 22.24, in `connectors/cloudflare`, after `npm ci --ignore-scripts`:
 
 ```bash
-node --test connectors/cloudflare/tests/B/*.test.ts
+npm run typecheck
 ```
-
-Three parts need more. Without it they are reported as skipped, not passed:
-
-- The comparison with PR 86, 87 and 90 needs `GEFI_MODEL_TREES=<tree>:<tree>:<tree>`, each after `uv sync --locked`.
-- `connector.test.ts` needs Session A's package in the same tree.
-- So does the type check of `policy/connector.ts`: `npm ci --ignore-scripts && npm run typecheck`.
-
-The repeated workload:
 
 ```bash
-node connectors/cloudflare/tests/B/workload.ts
+node --test tests/B/*.test.ts
 ```
+
+The comparison with the Python contracts needs `GEFI_MODEL_TREES=<tree>`, after `uv sync --locked` in that tree. Without
+it, one test is skipped, not passed.
 
 ## Results
 
-Run on 2026-12-24 with Node 22.24.0, in a throwaway tree that joins this branch and `cf/a-core`.
+Run on 2026-12-25 with Node 22.24.0.
 
 | Check | Result |
 |---|---|
-| Type check with Session A's settings | clean |
-| Session B tests | 69 passed, 0 failed, 0 skipped |
-| This branch alone, without the attack suite | 48 passed, 19 skipped (Session A's package and the PR trees are absent) |
-| Session A's own tests in the joined tree | 259 passed, 5 skipped |
-| Attacks | 1,488 cases from 122 patterns in 12 categories |
-| Unauthorized provider calls | 0 |
-| Answers with a private value | 0 |
-| Refusals without an audit event | 0 of 1,488 |
-| Legitimate requests refused | 0 of 423 |
-| Time to refuse, mock provider | p50 3.0 ms, p95 9.5 ms, p99 17.2 ms |
-| Time for a legitimate request, mock provider | p50 8.3 ms, p95 11.1 ms, p99 13.5 ms |
-| Removed safeguards that a test notices | 94 of 94 |
-| Posture | 66 of 66 expected findings, 0 extra, in 63 faulty and 53 sound cases, labelled by the author |
-| Workload, twice from a clean state | 271 requests, 91 provider calls, 148,977 bytes, 1.3 s and 1.1 s, same normalized answers |
+| Tests of Session B | 129 passed, 1 skipped. The skipped one passed in a run with `GEFI_MODEL_TREES`. |
+| New attacks (`tests/B/attacks-*.test.ts`) | 5,020 cases: 1,803 on approvals, 769 on steps, 918 on releases, 1,530 on tools |
+| Attacks of wave 2 (`tests/B/adversarial.test.ts`) | 1,488 cases |
+| Unauthorized provider calls, unauthorized effects, leaked credentials, refusals without a record | 0 in all of them |
+| Posture cases | 80 faulty and 62 sound ones: 88 of 88 expected findings, none extra |
+| Root checks (ruff, mypy, schemas, pytest) | passed: 1,537 passed, 117 skipped for tools or trees that are not here |
+| Joined with A, C, D, E and F: tests of A and C | 656 passed, 3 skipped |
+| Joined with A, C, D, E and F: tests of D and E | 290 passed, 6 skipped |
+| Joined with A, C, D, E and F: tests of F | 216 passed |
+| Joined with A, C, D, E and F: tests of B | 129 passed, 1 skipped |
 
-The attack suite drives `Gate`. Session A's `invoke` has 18 tests of its own in `connector.test.ts`, not the 1,488 cases.
+**Removed safeguards.** One check at a time was deleted from a copy, and the tests had to fail. The author chose the list,
+so it does not prove that nothing is missing.
 
-**Removed safeguards.** One check at a time was deleted from a copy, and the tests had to fail. Those that first went
-unnoticed got a test, or were deleted when another check made them pointless. The list was chosen by the author, so it
-does not prove that nothing is missing.
+| List | Noticed | Not noticed |
+|---|---|---|
+| Wave 4, 92 checks | 86 | 6 |
+| Wave 2, 95 checks | 94 | 1 |
+
+The seven are second lines. Each one stands behind another check that refuses the same request first:
+
+- a spent approval that names another plan (the plan's own digest decides before);
+- `outgoing.operation` in `#sendStep` (the ledger compares the operation and the body);
+- forgetting what was seen after a change (the step and its earlier state no longer fit);
+- the later pages of the list of deployments, and a query on a change (Session A's gateway refuses both);
+- a body that cannot be read back (its digest is missing, so no step with a body fits);
+- the permission of an operation in the list of a change (the credential port checks it again).
 
 ## Not run
 
 | Check | State |
 |---|---|
-| Independent review of this code | `not_run`. The author must not do it. |
-| Independent labels for the posture cases | `not_run`. The author wrote both the rules and the labels, so the numbers are not evidence of field accuracy. |
-| Live Cloudflare, canary, real token permissions | `not_run`. Permission names are candidates from model#60. |
+| Independent security review | `not_run`. An agent of this session attacked the code twice. That is no acceptance, because the author chose it. |
+| Independent labels for the posture cases | `not_run`. The author wrote both the rules and the labels, so the numbers say nothing about real accounts. |
+| Live Cloudflare, canary, real token permissions | `unavailable`. Permission names are candidates from model#60. |
 | Real vault, real key storage | `unavailable`. Only a synthetic vault exists. |
-| A change with Session D's real plan and handler | `not_run`. The tests use this policy's plan and a stand-in handler. |
-| Session C's inventory as input for `assess` | `not_run`. The snapshot shape in `posture/model.ts` has not been agreed. |
+| Real snapshots of Session C as input for `cf_assess` | `not_run`. The tests use synthetic ones in the shape of `posture/model.ts`. |
+
+## What the attacks by an agent found
+
+The first round found nine faults: one critical, three serious and five smaller ones. All are fixed, and `tests/B/review.test.ts` has a test for each.
+
+- A handler could show an approved body and send another one. The policy now reads the bytes that leave.
+  Session A also copies the body once in PR 101.
+- A read of a database schema could carry any statement. Now only one fixed query may leave.
+- Other faults: a release that went on beside a crashed step, a repair that freed the environment without doing anything,
+  a change that somebody undid and that then counted as never made, a success that nobody checked, an exception that
+  covered too many resources, a settings body that did more than its approved state, and refusals without a reason in the
+  record.
+
+The second round found no way to send a step that was not approved. It led to four smaller fixes: a look now settles a
+crashed step, a plan without steps cannot hide a lost answer, the record names what was really sent, and a call that sent
+nothing counts as cancelled.
+
+## Known limits
+
+- An upload without an answer always needs an operator. The provider's list does not say which request made a version.
+- Plans of version 1 trust the handler's state digest. They work in dev only.
+- **Settle this before any live use.** Cloudflare's documentation does not say whether a settings change keeps the nested
+  fields that it leaves out, for example the sampling rate next to `observability.enabled`. If it does not, an approved
+  change also removes them.
+- After a failed repair, an operator closes the repair and not the first release: the hold has moved to it.
+- `create`, submitting an incident and billing reads are refused.
+- A change of a setting that a plan does not cover, in the same resource, does not stop the plan.
 
 ## Open requests
 
-1. **Session D: one plan format.** Session A hands the stored plan to the policy. This policy reads
-   `gefi.cloudflare.plan.v1`: one resource, one operation, one state digest. Session D writes
-   `gefi.cloudflare.change-plan.d1`, which can hold several changes and has no profile digest or resource key. Session D names
-   the same gap in `notes/D/interface.md` (PR 94). Please agree on one, with these three points:
-   - the state digest is `stateDigest` of `plans/plan.ts`, and the approval carries the same one;
-   - the plan names the digest of each body to send, so that the policy can compare it;
-   - a rollback plan names its version.
-2. **Session 04: trust register.** The register of PR 90 has a closed list of systems without the connector. Please add
-   `cloudflare`. Until then `audit/register.ts` keeps the connector's own.
-3. **Owner: approvals in dev.** Every change needs a person here. model#59 would let some changes in dev pass without one.
+1. **Owner: approvals in dev.** Every change needs a person here. model#59 would let some changes in dev pass without one.
+2. **A reviewer who did not write this** has to accept or reject it. Good places to begin: `sendStep`, `#open` and
+   `settleUnknown` in `policy/ledger.ts`, and `#answered` in `policy/connector.ts`.
+3. **Session 04: trust register.** Please add `cloudflare` to the closed list of systems of PR 90. Until then
+   `audit/register.ts` keeps the connector's own.
 
-Session A has settled the four earlier requests: the plan and `beforeChange`, hidden characters, the permission name of
-`zones.list`, and summaries for five more kinds.
+## Rollback
 
-## Next
-
-Settle request 1, run one approved change with Session D's handler and Session F's simulator, then get an independent
-review. Nothing here allows a live call.
+Revert the commits of this branch. The ledger file has new tables, so an older version refuses to open a newer file.
+Keep a backup from before, or begin with a new file and activate the profiles again.

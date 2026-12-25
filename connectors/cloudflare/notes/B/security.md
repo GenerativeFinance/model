@@ -27,32 +27,87 @@ happen. If the record cannot be written, nothing runs.
 | Entry | Covers | State |
 |---|---|---|
 | `Gate.invoke` | Reads and changes, in this policy's own request format | Complete against a mock provider |
-| `ConnectorAuthority.ports` | Reads, and changes for a plan of this policy, through Session A's `createConnector().invoke` | Complete for the operations below, against a mock transport |
+| `ConnectorAuthority.ports` | All 18 tools, through Session A's `createConnector().invoke` | Complete for the operations below, against a mock transport |
 
 **Session A's ports.** `policy/connector.ts` implements `PolicyPort`, `JournalPort`, `BudgetPort`, `CredentialPort`,
 `RedactorPort` and `ReplayPort`. The host passes `authority.contextFor(caller, …)` to `createHostContext`. A context from
 elsewhere, or one that was changed, is refused. Both registers must name the same permission for an operation, or it is
 left out.
 
-- **Reads:** `cf_capabilities`, `cf_search`, `cf_list`, `cf_inspect` and `cf_worker_source`, for the kinds in `KIND_OF`.
-- **Changes:** `cf_deploy` and `cf_apply`, for the operations in `CHANGES`. One permission covers many operations, so each
-  kind of change names its own. An approved deployment cannot delete the Worker.
-- **State:** the handler reads the state with the reader's credential. `beforeChange` compares its digest with the plan
-  before every step. If a step moves the state that the digest covers, the next step is refused.
 - **Repeats:** the same call again gets the recorded answer. It never gets a credential, even if the replay store is lost.
-- **Refused:** `cf_rollback`, because a plan does not name the version and its reviewer would not have seen it. `create`,
-  because its target does not exist yet. Metrics, events, cost, health, identity, assessment and planning, because this
-  policy has no rule for them.
+- **Every tool is decided when it is called.** What `cf_capabilities` lists gives no permission, and a tool that it leaves
+  out is refused in the same way.
 
-**What the handler is trusted with.** It computes the state digest and writes the body. The policy records the body's
-digest and cannot tell whether the body carries out the plan. That needs a rule shared with Session D.
+| Tools | What the policy asks for |
+|---|---|
+| `cf_search`, `cf_list`, `cf_inspect`, `cf_worker_source` | The read operation for that kind. Source needs `sensitive`. |
+| `cf_metrics`, `cf_health`, `cf_events` | A grant of their own. A GraphQL query must ask for exactly one dataset, filtered to the caller's resources. |
+| `cf_cost` | A grant. Session A's register holds the billing reads back, so nothing is sent. |
+| `cf_verify_identity` | A grant for the account. |
+| `cf_capabilities` | A listed caller. |
+| `cf_assess` | A caller with `sensitive`. |
+| `cf_incident` | A caller that may ask for a change. `submit` is refused: it writes to GitHub, and no approval covers that. |
+| `cf_plan`, `cf_validate` | A caller that may ask for that change. Neither changes anything. |
+| `cf_deploy`, `cf_apply`, `cf_rollback` | A plan and a person's approval, as below. |
+| `cf_job` | `status`: a job of the caller's own project and environment. `stop`: the caller that the release belongs to. |
+
+The policy has handlers for `cf_job`, for `cf_assess` when the host gives it a store of snapshots, and `authority.look` for
+the deployments of one Worker. Sessions C, D and E own the others. A tool without a handler answers with an error.
+
+## Releases, step by step
+
+A plan `gefi.cloudflare.plan.v2` (`policy/documents.ts`) lists every request in its order. A person approves that list.
+Nobody can add a step or a state afterwards: the next one always comes from the approved plan.
+
+Each step is bound to: caller, project, environment, resource, registered operation, the state before it, the digest of
+the exact body, the artifact, the policy epoch, an end time and a cost limit.
+
+1. The first call reserves the release, in one transaction: environment, resource, approval and cost.
+2. Every call does the next step. The policy reads the state from the provider's own answer, in the same call. The
+   handler's word for it is not enough. Then it compares the step with the bytes of the request that is about to leave,
+   and records it as sent. Only then does the request go.
+3. A deployment or a setting is done when a new read shows the approved result. An upload is done when it has a version.
+4. The last step ends the release and uses up the approval.
+
+| Rule | Detail |
+|---|---|
+| Several Workers | One approval for each. The host lets the policy look at every Worker with `authority.look`, and then calls `authority.reserveRelease`. It takes all parts or none. A look counts for two minutes there, and for 15 seconds when a change is sent. |
+| Order | A part waits for the ones in its `depends_on`. |
+| Stop | A withdrawn approval or person, an ended time, a halt, a refusal or an unknown result of one part stops all parts. |
+| One at a time | One release holds an environment. If it stopped after it had changed something, it keeps the environment. Nothing else starts while one of its steps is on its way. |
+| Way back | A new plan with an approval of its own. `recovers` names the stopped release, or the newest one if that is done. A rollback names its version. The repair keeps the environment closed until it is done. If it fails, the next one names the repair. |
+| Give up | An operator signs `gefi.cloudflare.release-closure.v1`. |
+
+**No clear answer.** The step stays `unknown` and is never sent again. A minute after its deadline, an ordinary look
+settles a deployment or a setting if it shows the wanted state. It settles a deployment as not applied only if the newest
+deployment is still the one from before: otherwise somebody may have undone the change. Everything else, and every upload
+without an answer, needs a resolution that an operator signs.
+
+**The handler's answer.** A change is only reported as done if this call sent something and all of it is known to be done.
+A rollback may also answer that it sent nothing, with its blockers.
+
+**Settings** are compared by the fields that they cover, in the format of Session D's `settingDigest`. The list is
+`SETTINGS` in `policy/state.ts`. The body has to set
+exactly these fields. A change of another field in the same resource does not stop the step.
+
+**Plans of version 1** have one state for the whole plan. They work only in dev and never for a rollback. For them, the
+policy trusts the state digest that the handler gives.
+
+**Reads** send no body, apart from GraphQL and the one schema query in `SCHEMA_QUERIES`. The database endpoint would run
+any other statement too.
+
+**What a host must do**
+
+- Pass `authority.watch(transport)` as the transport. Without it the policy sees no state and refuses every step.
+- Call `ledger.recover()` at start. Later, a look at a resource does the same for that resource.
+- Put `authority.handlers.cf_job` before any other handler of that tool, so that a stop reaches the ledger.
 
 **For other sessions**
 
 - **Host:** authenticate the caller first. Keep signing keys, the reference key and the cursor key out of agent
   processes.
-- **D (plans):** `Plan` in `policy/documents.ts` is the shape that an approval is bound to. `PlanSource.get(digest)`
-  returns it.
+- **D (plans):** `StepPlan` in `policy/documents.ts` is the shape that an approval is bound to. Tell Session B before a
+  covered setting changes.
 - **Adapters for `Gate`:** implement `Provider`. Report `refused` only when the provider certainly changed nothing. Send
   the plan's expected state as a condition where the provider's API has one.
 - **Session 04:** `audit/register.ts` stands in for the trust register of PR 90. See the request in
@@ -71,10 +126,11 @@ In the terms of model#48: `authorize` is steps 2 to 5, `redact` is step 7 and `j
 - Every change needs its own **approval** by a person who is listed as reviewer. This is stricter than model#59, which
   would let some changes in dev pass without one. Relaxing it is a decision for the owner.
 - An approval binds caller, task, project, environment, profile, operation, resource, expected state, plan, artifact,
-  cost, epoch, times and nonce. It works once, for at most an hour. It is used up at step 2, also when step 5 refuses.
+  cost, epoch, times and nonce. It works for one release, for at most an hour. It is used up when that is reserved, also
+  when its first step is then refused.
 - There are four **credential roles**: reader, dev writer, sensitive writer, destructive. A planner has none, because
   planning needs only the reader. A credential that holds more than its role may have is refused, not trimmed.
-- One request changes one resource. There are no batches, so none can mix owners.
+- One request changes one resource. A release of several has one approval for each, all in one project and environment.
 
 ## Example
 
@@ -101,6 +157,17 @@ A synthetic transcript from `tests/B/gate.test.ts`. References are shortened.
 | `withheld` with `integrity_failed` | The answer contained the credential. | Withdraw that credential generation and rotate it. |
 | `credential_*`, `permission_*` | The credential does not fit. | Fix it in the vault. There is no fallback. |
 | Attempts stay open after a crash | The process stopped in the middle. | `ledger.recover()` at start. Unsent work is cancelled, sent changes become unknown. |
+
+In a release, the audit chain holds the exact code. The caller only sees a general one.
+
+| Code | It means | Do |
+|---|---|---|
+| `release_not_reserved` | A release of several parts was not reserved. | Look at every Worker, then `reserveRelease`. |
+| `observation_missing` | The policy did not see the state in this call, or it saw it too long ago. | Read first, then send. |
+| `step_mismatch` | The request is not the next approved step. | Fix the handler. Nothing was sent. |
+| `environment_busy` | Another release holds the environment. | Finish it, repair it with `recovers`, or close it. |
+| `recovery_incomplete` | The repair leaves out a resource that the stopped release had changed. | Plan it for all of them. |
+| `release_stopped` | The release is over. | Make a new plan. |
 
 **Emergency.** `ledger.engageHalt()` stops everything and needs no key. `OperatorActions.withdraw` removes a caller,
 a profile, an approval or a credential generation for good, also during a halt. `OperatorActions.release` needs an
@@ -138,7 +205,12 @@ access and refuses references of other projects. It never tests an address.
 - A rule **passes** only when its section was read completely and every item could be judged. No entitlement, no access
   or an unread page gives `not_assessed`.
 - A fault that was seen counts, even in a partly read section. Something missing counts only in a complete one.
-- An **exception** covers one subject of one rule until a date. The finding stays visible.
+- An **exception** covers one subject of one rule at one resource until a date. The finding stays visible.
 - `compare` calls a finding `fixed` only when the same rule version and the same expectation could judge it again.
 - A proposal has a digest and always needs a person. It is not a plan and cannot be executed.
+- A finding has a severity, a confidence, the digests of its evidence and what must be true before a remedy. The answer
+  also says how much of each section was read. A rule that needs two sections is only as complete as the weaker one.
+- The rules cover DNS exposure and origin leaks, TLS, WAF coverage and reach, Access policies and their order, API Shield,
+  bindings to other projects, credentials, public storage, residency, inherited settings and package advisories.
+- Agents ask with `cf_assess`. It takes two digests, and the host's store must return exactly those documents.
 - WAF expressions are not interpreted. A rule whose hosts are not known gives `not_assessed` for the hosts it could affect.
