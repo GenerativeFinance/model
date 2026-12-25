@@ -63,7 +63,6 @@ export interface Member {
 }
 let n = 0;
 const next = (): string => String(++n).padStart(12, "0");
-export const SETTING_BODY: Json = { settings: { wanted: true } };
 export const UPLOAD_BODY: Json = { metadata: { main_module: "index.js" }, files: [] };
 
 /** Two Workers more than the common profile has, so that a release can have several parts. */
@@ -131,7 +130,7 @@ export class Releases {
       const single = { worker: "workers.settings.get", queue: "queues.get", dns_record: "dns.records.get" }[plan.kind as "worker"];
       const again = async (): Promise<Json> => (list ? ((await scope.gateway.list(list, { target }, { limit: 100 }, (item) => ({ key: String((item as { id: string }).id), value: item }))).items as Json) : (await scope.gateway.read(single, { target })).value);
       const value = await again();
-      await scope.gateway.mutate(operation, { target, body: edit(SETTING_BODY, operation), observedDigest: resourceDigest(operation, entryOf(value, target.nativeId)) ?? digest("unclear") });
+      await scope.gateway.mutate(operation, { target, body: edit(this.setting, operation), observedDigest: resourceDigest(operation, entryOf(value, target.nativeId)) ?? digest("unclear") });
       await again();
       return;
     }
@@ -150,6 +149,8 @@ export class Releases {
       await look();
     }
   }
+  /** The body that the handler sends for a change of settings. */
+  setting: Json = {};
   readonly uploads = new Map<string, string>();
   readonly known = new Map<string, string>();
 
