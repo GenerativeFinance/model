@@ -27,3 +27,12 @@ Measured on 2026-12-24 with Node 22.24.0.
 
 A first run lost 1,134 resources. The cause was the test world: its short ids collided, and the scan reported each one as
 `conflict`. The world now uses ids that cannot collide.
+
+# Evaluation at 50,000 resources and repeated snapshots
+
+```bash
+node --expose-gc tests/C/bench-history.ts
+```
+
+One full scan, then eight increments with known changes. In two of them some reads fail. Measured on 2026-12-25 with Node 22.24.0,
+alone on the machine, before the last fixes of the review below. `tests/C/history-scale.test.ts` checks the same counts in the test suite.
