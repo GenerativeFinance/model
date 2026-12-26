@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from gefi_model.adapters.inference.capacity import compare
+from gefi_model.adapters.inference.capacity import compare, fleet
 from gefi_model.adapters.inference.clearance import DATA_CLASSES
 from gefi_model.adapters.inference.contract import request
 from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
@@ -152,6 +152,7 @@ def configure(parser: argparse.ArgumentParser) -> None:
     money.add_argument("--catalogue", type=Path, default=Path("eval/routes/finance-catalogue.json"))
     money.add_argument("--cases", type=Path, default=Path("eval/routes/finance-cases.json"))
     add("capacity", "Simulate the host topologies. Declared assumptions, no hardware claims.")
+    add("fleet", "Simulate one to four Macs against a single worker. Declared assumptions, no hardware claims.")
 
 
 def run(args: argparse.Namespace, settings: Settings) -> int:
@@ -175,6 +176,8 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
     elif args.action == "finance-routing":
         value, timing = finance_eval.run(_read(args.catalogue), _read(args.cases))
         sys.stderr.write(json.dumps({"timing_on_this_machine": timing}) + "\n")
+    elif args.action == "fleet":
+        value = fleet.compare()
     else:
         value = compare.compare()
         if any(item["unsafe"] for item in value["topologies"].values()):

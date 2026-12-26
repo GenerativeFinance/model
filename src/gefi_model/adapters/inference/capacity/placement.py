@@ -2,6 +2,9 @@
 
 Policies: `fifo` takes the oldest job that fits. `locality` prefers jobs for the model that is already loaded, until a
 job has waited `MAX_WAIT_MS`; from then on age wins, so a busy model cannot starve the others.
+
+With several tenants the turn comes first: the tenant with the fewest running jobs, then the one served longest ago. The
+policy then picks among that tenant's jobs. A tenant that queues a thousand jobs gets no more turns by that.
 """
 
 from __future__ import annotations
@@ -20,7 +23,8 @@ def fits(
     """What the worker must do to run the job beside its own running jobs, or None if it cannot.
 
     `resident`: the model is loaded. `cold`: load it. `swap`: unload the present model and load it. `none`: no model is
-    needed. `evict`: no model is needed, but the idle one must be unloaded to make room.
+    needed. `evict`: no model is needed, but the idle one must be unloaded to make room. `choose` turns `resident` into
+    `clean` when the loaded model served another tenant: unload it and load it again, which empties its cache.
     `free_bytes` is the host budget minus what other workers on the same host use.
     """
     if manifest["kind"] not in worker["kinds"]:
@@ -51,12 +55,19 @@ def choose(
     queued: list[Record],
     now_ms: int,
     policy: str,
-) -> tuple[Record, str] | None:
-    """`queued` is oldest first. Returns (manifest, load) or None."""
+    resident_tenant: str | None,
+    own_tenants: set[str],
+    turns: dict[str, tuple[int, int]],
+) -> tuple[Record, str, str] | None:
+    """`queued` is oldest first. Returns (manifest, load, tenant) or None.
+
+    `turns` gives each waiting tenant its running jobs and the time of its last start; the smallest goes first."""
     if policy not in POLICIES:
         raise Refusal("placement_policy_unknown")
     options = []
     for item in queued:
+        if own_tenants - {item["tenant"]}:
+            continue  # one tenant at a time in one worker process
         load = fits(
             item["manifest"],
             worker=worker,
@@ -65,12 +76,16 @@ def choose(
             own=own,
             free_bytes=free_bytes,
         )
+        if load == "resident" and resident_tenant != item["tenant"]:
+            load = "clean"
         if load:
             options.append((item, load))
     if not options:
         return None
+    first = min({item["tenant"] for item, _ in options}, key=lambda name: (turns[name], name))
+    options = [option for option in options if option[0]["tenant"] == first]
     oldest = options[0]
     if policy == "locality" and now_ms - oldest[0]["submitted_ms"] < MAX_WAIT_MS:
         near = [option for option in options if option[1] in ("resident", "none")]
         oldest = near[0] if near else oldest
-    return oldest[0]["manifest"], oldest[1]
+    return oldest[0]["manifest"], oldest[1], oldest[0]["tenant"]

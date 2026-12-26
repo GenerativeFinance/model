@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,10 +10,13 @@ from typing import Any
 import pytest
 from inference.support import GIB, sha
 
-from gefi_model.adapters.inference.capacity import compare, simulate
-from gefi_model.adapters.inference.capacity.coordinator import Coordinator, WorkerClient, job
+from gefi_model.adapters.inference.capacity import compare, fleet, simulate
+from gefi_model.adapters.inference.capacity.compare import MODELS, RATES
+from gefi_model.adapters.inference.capacity.coordinator import JOB_SCHEMA, Coordinator, WorkerClient, job
+from gefi_model.adapters.inference.capacity.coordinator import Admission as Limits
 from gefi_model.adapters.inference.capacity.placement import MAX_WAIT_MS, choose
-from gefi_model.adapters.inference.profiling.canon import Refusal, digest
+from gefi_model.adapters.inference.capacity.simulate import run
+from gefi_model.adapters.inference.profiling.canon import Refusal, canonical, digest
 
 SMALL, LARGE = sha("small"), sha("large")
 KEY = {name: sha(name).encode() for name in ("w1", "w2", "tests")}
@@ -326,11 +330,176 @@ class Admission(Rig):
             "resident_bytes": 6 * GIB,
             "own": [],
             "free_bytes": 24 * GIB,
-            "queued": queued,
+            "queued": [{**item, "tenant": "t"} for item in queued],
+            "resident_tenant": "t",
+            "own_tenants": set(),
+            "turns": {"t": (0, -1)},
         }
         assert self.pick(options, 10, "locality") == "same"
         assert self.pick(options, MAX_WAIT_MS, "locality") == "other"
         assert self.pick(options, 10, "fifo") == "other"
+
+
+class Backpressure(Rig):
+    def test_the_queue_closes_at_the_high_mark_and_opens_at_the_low_one(self) -> None:
+        self.build(admission=Limits(max_queue=10, high=4, low=2))
+        for n in range(4):
+            self.queue.submit(inference(f"j{n}"))
+        with self.refused("queue_busy"):
+            self.queue.submit(inference("j4"))
+        assert self.queue.submit(inference("j0")) == "known"  # a repeated request is not new work
+        assert self.queue.pressure() == {
+            "open": False,
+            "queued": 4,
+            "running": 0,
+            "tenants_waiting": 1,
+            "oldest_wait_ms": 0,
+        }
+        self.queue.cancel("j0")
+        with self.refused("queue_busy"):  # below the high mark is not enough
+            self.queue.submit(inference("j4"))
+        self.build(admission=Limits(max_queue=10, high=4, low=2))  # a restart does not open it
+        assert not self.queue.pressure()["open"]
+        self.queue.cancel("j1")
+        assert self.queue.submit(inference("j4")) == "queued"
+        kinds = [e["kind"] for e in self.queue.events() if e["kind"].startswith("admission")]
+        assert kinds == ["admission_closed", "admission_opened"]
+
+    def test_marks_must_make_sense(self) -> None:
+        for reason, options in (
+            ("queue_marks_incomplete", {"high": 3}),
+            ("queue_low_mark_invalid", {"high": 3, "low": 3}),
+            ("queue_high_mark_invalid", {"max_queue": 2, "high": 3, "low": 1}),
+            ("tenant_queue_invalid", {"tenant_queue": 0}),
+        ):
+            with self.refused(reason):
+                Limits(**options)
+
+    def test_one_tenant_cannot_fill_the_queue(self) -> None:
+        self.build(admission=Limits(tenant_queue=2))
+        for name in ("a1", "a2"):
+            self.queue.submit(inference(name), tenant="a")
+        with self.refused("tenant_queue_full"):
+            self.queue.submit(inference("a3"), tenant="a")
+        self.queue.submit(inference("b1"), tenant="b")
+        with self.refused("job_id_reused"):  # b cannot attach itself to a job of a
+            self.queue.submit(inference("a1"), tenant="b")
+        with self.refused("tenant_invalid"):
+            self.queue.submit(inference("c1"), tenant="../a")
+
+    def test_tenants_take_turns(self) -> None:
+        for n in range(4):
+            self.queue.submit(inference(f"a{n}"), tenant="a")
+        self.queue.submit(inference("b0"), tenant="b")
+        self.queue.submit(inference("b1"), tenant="b")
+        worker, order, resident = self.worker(), [], None
+        while lease := worker.claim(resident):
+            self.now += 10
+            order.append((lease["manifest"]["job_id"], lease["load"]))
+            worker.complete(lease, sha("r"))
+            resident = SMALL
+        assert [name for name, _ in order] == ["a0", "b0", "a1", "b1", "a2", "a3"]
+        # The model is loaded afresh whenever the tenant changes, and only then.
+        assert [load for _, load in order] == ["cold", "clean", "clean", "clean", "clean", "resident"]
+
+    def test_two_tenants_never_share_a_worker_at_the_same_time(self) -> None:
+        self.queue.submit(inference("a0"), tenant="a")
+        self.queue.submit(inference("b0"), tenant="b")
+        self.queue.submit(execution("b1"), tenant="b")
+        worker = self.worker()
+        lease = worker.claim()
+        assert worker.claim(SMALL) is None  # there is a free slot, but not for the other tenant
+        assert self.worker("tests").claim()["manifest"]["job_id"] == "b1"  # another process may serve it
+        worker.complete(lease, sha("r"))
+        assert worker.claim(SMALL)["load"] == "clean"
+
+    def test_a_tenant_has_a_limit_of_running_jobs(self) -> None:
+        self.build(admission=Limits(tenant_running=1))
+        for n in range(2):
+            self.queue.submit(inference(f"a{n}"), tenant="a")
+        first, second = self.worker(), self.worker("w2")
+        assert first.claim() is not None
+        assert second.claim() is None
+
+    def test_a_job_that_nobody_started_in_time_expires(self) -> None:
+        self.queue.submit(inference("late"), start_within_ms=1000)
+        self.queue.submit(inference("patient"))
+        self.queue.submit(inference("started"), start_within_ms=1000)
+        self.now = 999
+        worker = self.worker("w2")
+        assert worker.claim()["manifest"]["job_id"] == "late"
+        self.now = 1000
+        assert self.stored("started")["state"] == "queued"
+        assert self.queue.expire() == 1
+        assert self.stored("started")["state"] == "expired"
+        self.now = 999 + 60_000  # the worker is gone; a job that had started is not dropped but tried again
+        self.queue.expire()
+        assert {name: self.stored(name)["state"] for name in ("late", "patient")} == {
+            "late": "queued",
+            "patient": "queued",
+        }
+
+    def test_a_queue_file_of_the_earlier_version_still_opens(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            old = sqlite3.connect(Path(folder, "queue.db"))
+            old.executescript("""
+CREATE TABLE workers (worker_id TEXT PRIMARY KEY, instance TEXT NOT NULL, seq INTEGER NOT NULL, resident TEXT,
+  resident_bytes INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE jobs (position INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT UNIQUE NOT NULL, manifest TEXT NOT NULL,
+  digest TEXT NOT NULL, state TEXT NOT NULL, submitted_ms INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+  fence INTEGER NOT NULL DEFAULT 0, worker_id TEXT, instance TEXT, started_ms INTEGER, expires_ms INTEGER,
+  cancel INTEGER NOT NULL DEFAULT 0, result_digest TEXT, finished_ms INTEGER);
+""")
+            manifest = inference("j1")
+            old.execute(
+                "INSERT INTO jobs (job_id, manifest, digest, state, submitted_ms) VALUES ('j1', ?, ?, 'queued', 0)",
+                (canonical(manifest).decode(), digest(JOB_SCHEMA, manifest)),
+            )
+            old.execute(
+                "INSERT INTO workers VALUES ('w1', 'i0', 5, ?, ?)",
+                (SMALL, 6 * GIB),
+            )
+            old.commit()
+            old.close()
+            self.build(folder=folder)
+            assert self.queue.submit(manifest) == "known"
+            client = WorkerClient("w1", KEY["w1"], self.queue.handle, lambda: self.now, "i0", 6)
+            # Nobody knows whom the loaded model served, so it is loaded afresh.
+            assert client.claim(SMALL)["load"] == "clean"  # type: ignore[index]
+
+
+class Fleet(unittest.TestCase):
+    def test_requests_on_one_host_slow_each_other_down_across_workers(self) -> None:
+        done = {name: run(fleet.build(name, seed=1, count=20)) for name in ("one-48", "one-64-two-workers")}
+        alone, shared = (done[n]["end_ms"] for n in ("one-48", "one-64-two-workers"))
+        assert shared * 2 > alone  # two workers on one host are never two hosts
+        hosts, workers, _ = fleet.configurations()["one-64-two-workers"]
+        with pytest.raises(Refusal, match="batch_speed_missing"):
+            simulate.scenario(name="x", hosts=hosts, workers=workers, models=MODELS, tasks=[], rates=RATES)
+
+    def test_no_run_beats_the_bound(self) -> None:
+        for name in fleet.configurations():
+            if name != "four-24":
+                raw = fleet.build(name, seed=2, count=20)
+                assert run(raw)["end_ms"] >= fleet.least_ms(raw), name
+
+    def test_four_small_hosts_cannot_run_a_large_model(self) -> None:
+        with pytest.raises(Refusal, match="job_fits_no_single_host"):
+            run(fleet.build("four-24", seed=1, count=20))
+
+    def test_a_flood_of_one_tenant_does_not_starve_another(self) -> None:
+        fair, plain = (run(fleet.flood(1, fair=on, count=30)) for on in (True, False))
+        waits = [r["tenant_queue_p95_ms"]["small"] for r in (fair, plain)]
+        assert waits[0] * 2 < waits[1]
+        assert fair["loads"]["clean"] > 0 == plain["loads"]["clean"]
+
+    def test_a_small_comparison_is_complete_and_repeats(self) -> None:
+        first = fleet.compare(seeds=(1, 2), count=12, workers=2)
+        assert first == fleet.compare(seeds=(1, 2), count=12, workers=2)
+        assert first["evidence_class"] == "synthetic"
+        assert first["decision"]["decision"] == "keep_single_host"
+        assert first["configurations"]["four-24"]["status"] == "cannot_run"
+        assert all(row.get("unsafe", 0) == 0 for row in first["configurations"].values())
 
 
 class Simulation(unittest.TestCase):

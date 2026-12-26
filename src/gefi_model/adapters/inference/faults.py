@@ -42,7 +42,7 @@ _PREFIXES: dict[Kind, tuple[str, ...]] = {
     ),
     "capacity": (
         "host_busy", "host_lock", "session_busy", "insufficient_available", "memory_pressure", "available_memory",
-        "swap_", "thermal_", "already_loaded", "model_not_loaded", "runtime_unstable",
+        "swap_", "thermal_", "already_loaded", "queue_", "tenant_queue_full", "model_not_loaded", "runtime_unstable",
     ),
     "budget": ("budget_",),
     "output": (
