@@ -31,22 +31,21 @@ const ENVELOPE = closed({ body: any, key_id: text(/^[a-z][a-z0-9-]{0,62}$/), mac
 
 export const signedBytes = (keyId: string, body: unknown): Buffer => Buffer.from(`${CONTEXT}${keyId}\0${canonical(body)}`);
 
-/** The points of small order. With such a key, one signature can be valid for many documents. */
-const WEAK = new Set([
-  "0000000000000000000000000000000000000000000000000000000000000000", "0000000000000000000000000000000000000000000000000000000000000080",
-  "0100000000000000000000000000000000000000000000000000000000000000", "0100000000000000000000000000000000000000000000000000000000000080",
-  "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f", "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-  "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05", "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85",
-  "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a", "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa",
-  "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f", "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-  "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f", "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-]); // prettier-ignore
+const FIELD = 2n ** 255n - 19n;
+const littleEndian = (hex: string): bigint => BigInt(`0x${Buffer.from(hex, "hex").reverse().toString("hex")}`);
+/** The y coordinates of the points of small order. With such a key, one signature is valid for many documents. */
+const WEAK = new Set([0n, 1n, FIELD - 1n, littleEndian("26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05"), littleEndian("c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a")]);
+/** The one encoding of its point, and not of small order. The same rule as in `policy/signing.py`. */
+function usable(raw: Buffer): boolean {
+  const y = littleEndian(raw.toString("hex")) & (2n ** 255n - 1n);
+  return raw.length === 32 && y < FIELD && !WEAK.has(y);
+}
 /** An Ed25519 public key from PEM. A private key is refused: whoever only checks should not hold one. */
 export function publicKeyOf(pem: string): KeyObject {
   try {
     if (/PRIVATE KEY/.test(pem)) throw new Denied("signature_invalid");
     const key = createPublicKey(pem);
-    if (key.asymmetricKeyType !== "ed25519" || WEAK.has(key.export({ type: "spki", format: "der" }).subarray(-32).toString("hex"))) throw new Denied("signature_invalid");
+    if (key.asymmetricKeyType !== "ed25519" || !usable(key.export({ type: "spki", format: "der" }).subarray(-32))) throw new Denied("signature_invalid");
     return key;
   } catch {
     throw new Denied("signature_invalid");

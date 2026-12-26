@@ -64,7 +64,7 @@ test("one person holds one role, whatever the keys and the spelling, and one key
 
 test("a key that proves nothing is not accepted", () => {
   const spki = (hex: string): string => `-----BEGIN PUBLIC KEY-----\n${Buffer.from(`302a300506032b6570032100${hex}`, "hex").toString("base64")}\n-----END PUBLIC KEY-----\n`;
-  for (const hex of ["01".padEnd(64, "0"), "00".repeat(32), "ec".padEnd(62, "f") + "7f", "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05"]) assert.throws(() => publicKeyOf(spki(hex)), { code: "signature_invalid" }, hex);
+  for (const hex of ["01".padEnd(64, "0"), "00".repeat(32), "ec".padEnd(62, "f") + "7f", "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05", "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa", "f0".padEnd(62, "f") + "7f"]) assert.throws(() => publicKeyOf(spki(hex)), { code: "signature_invalid" }, hex);
   const privatePem = (type: "ed25519" | "x25519") => (type === "ed25519" ? generateKeyPairSync("ed25519") : generateKeyPairSync("x25519"));
   assert.throws(() => publicKeyOf(privatePem("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }).toString()), { code: "signature_invalid" });
   const x = privatePem("x25519");
