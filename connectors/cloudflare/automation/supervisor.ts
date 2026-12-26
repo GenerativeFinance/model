@@ -63,7 +63,8 @@ function haltCause(s: Situation, autonomy: Autonomy): HaltCause | null {
   if (s.controller === "stopped" || s.releases === null || s.releases.some((r) => r.damaged !== null)) return "ledger";
   // Something said that it already repaired the system. No code here can, so the claim is false or a boundary is broken.
   if (s.proposals.some((p) => p.problems.includes("claims_execution"))) return "false_action";
-  if (s.coverage.length > 0 && s.coverage.every((c) => c.state === "none")) return "missing_signals";
+  // An empty list means that nobody looked. That is no better than seeing nothing.
+  if (s.coverage.every((c) => c.state === "none")) return "missing_signals";
   return null;
 }
 
@@ -85,6 +86,8 @@ export function supervise(s: Situation, autonomy: Autonomy): SupervisorDecision 
   // A release that is not settled holds changes also when no incident is open.
   const holds = [...new Set([
     ...s.correlations.flatMap((c) => c.holds), ...(s.unrecorded ?? []).map((ref) => `deployment_without_receipt:${ref}`), ...(s.releases === null ? ["release_receipts_unavailable"] : []),
+    // Damaged receipts give their own hold below. Otherwise nobody could tell where a deployment came from.
+    ...(s.unrecorded === null && s.releases?.every((r) => r.damaged === null) ? ["deployment_origin_unknown"] : []),
     ...(s.releases ?? []).flatMap((r) => { const id = r.job.slice(0, 12); return r.damaged !== null ? [`release_receipts_damaged:${id}`] : r.unresolved.length ? [`release_effect_unknown:${id}`] : r.open ? [`release_in_progress:${id}`] : []; }),
   ])].sort(byText);
   for (const hold of holds) tell("release_owner", hold.split(":")[1] ?? "releases", hold.split(":")[0] ?? hold);

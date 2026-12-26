@@ -123,8 +123,9 @@ test("a tool call counts its calls, and a missing outcome is lost and not a succ
 });
 
 test("a receipt of the engine is read only unchanged", () => {
-  const make = (result: Receipt["result"], why: string): Receipt => { const body = { id: "r1", at: 1, runbook: "retry_inventory_read", target: "worker-a", mode: "shadow", decision: null, result, reason: why, fence: null, calls: 1, escalate: false } as const; return { ...body, digest: digest(body) }; };
+  const make = (result: Receipt["result"], why: string): Receipt => { const body = { id: "r1", request: "0", at: 1, runbook: "retry_inventory_read", target: "worker-a", mode: "shadow", decision: null, result, reason: why, fence: null, calls: 1, escalate: false } as const; return { ...body, digest: digest(body) }; };
   const read = (result: Receipt["result"], why: string): unknown[] => { const a = fromAutomation(make(result, why), "t"); return [a.outcome, a.failure]; };
+  assert.deepEqual(read("started", "about_to_run"), ["lost", "effect_unknown"]);
   assert.deepEqual([read("would_run", "shadow"), read("refused", "budget_exhausted"), read("refused", "halted_cost"), read("refused", "cooldown"), read("unconfirmed", "verifier")],
     [["succeeded", null], ["refused", "limit_reached"], ["refused", "halted"], ["refused", "refused"], ["failed", "not_verified"]]);
   assert.throws(() => fromAutomation({ ...make("failed", "x"), result: "succeeded" }, "t"), reason("receipt_altered"));
