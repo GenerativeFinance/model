@@ -36,7 +36,35 @@ a number block with `criterion_not_set`, and all of them block with `criteria_no
 - `split_problems` compares cases, families, lineage and dates of the development set and the held-out set.
 - `paired` compares a candidate with the baseline only for the same cases, budget, data, judge and environment.
 - `replay` judges the raw outputs again, forwards and backwards, by somebody else.
+- `stability` compares repeated judgements of the same outputs. It names the cases that changed, the range of the rate and how
+  many good cases the decision could lose. One judgement alone is `judged_once`.
 - After a withdrawal all six stages run again as a new generation, with a new holdout.
+
+## What a marketplace may show
+
+`evaluation/marketplace.py` answers one question for [#43](https://github.com/GenerativeFinance/model/issues/43): may this
+tenant use this version for this purpose now? It is a read model. It approves nothing and starts nothing.
+
+| Input | Owner | Without it |
+| --- | --- | --- |
+| Identity, engine and dataset rights | the catalogue of [#35](https://github.com/GenerativeFinance/model/issues/35), as a function `(model, version, purpose, now)` | `catalogue_unavailable` |
+| Licence of a tenant for one version and one purpose | the product | the version cannot be told apart from one that does not exist |
+| Receipts and reviews | the evaluators and reviewers of the table above | `specialist_missing_...`, `independent_review_open` |
+| Approval of thresholds, by the digest of the suite | a person without a part in the version | `thresholds_not_approved` |
+| Approval of the release, by its digest | a person without a part in the version | `release_not_authorized` |
+| Withdrawn digests and exposed suites | whoever learns of it | |
+
+- `standing` gives the five decisions side by side, with every open point. A specialist that is not named blocks: good tool
+  use is no financial validity.
+- `discover` lists eligible versions only. An answer is kept until the next snapshot or the next date in it. When the dates of
+  the catalogue are not known, nothing is kept.
+- `admit` decides again at the start of a run. An older revision of the screen is refused with `conflict`. The same run ID
+  gives the same record, so a retry is one run.
+- `history` returns past runs with their own labels. A later withdrawal stands beside them. A changed record is refused.
+- `compare` needs two eligible versions, the same suite and as many cases. Otherwise it says what is missing.
+
+Today the shelf is empty. There is no receipt, no approved threshold and no licence, and the code invents none. With 400
+invented versions a first lookup takes about 0.2 seconds here, and a kept answer less than 0.01 milliseconds.
 
 ## Custody of holdouts
 
@@ -50,12 +78,15 @@ From the root of the repository:
 
 ```bash
 uv run python -B connectors/cloudflare/tests/F/decisions_test.py
+uv run python -B connectors/cloudflare/tests/F/marketplace_test.py
 ```
 
 ## Open
 
 - Owners: numbers for S0, S1, S4 and S5, and the decision about S3.
 - Session 1: whether `execution_receipt_digest` may name a qualification receipt, or a new field is better.
+- Session E: the function that gives the catalogue's problems, and the dates on which its answers change.
+- Product: canonical readers for licences, tenants and appeals, and the Hono and Next.js consumers.
 - Nobody has run S0 to S5 for a model. There is no custodian and no independent judge yet.
 
 To withdraw a receipt, pass its digest, or the digest of its data, model or holdout, in `withdrawn`.

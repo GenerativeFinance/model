@@ -11,7 +11,8 @@ import random
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from math import sqrt
+from fractions import Fraction
+from math import ceil, sqrt
 from typing import Literal
 
 from gefi_model.canonical import digest
@@ -260,6 +261,51 @@ def replay(run: Run, raw: Mapping[str, str], judge: Judge, by: Principal) -> lis
     if run.result_digest not in seen:
         problems.add("result_not_reproduced")
     return sorted(problems)
+
+
+@dataclass(frozen=True)
+class Stability:
+    judgements: int
+    changed_cases: tuple[str, ...]
+    """Cases on which the judgements of the same raw outputs differ."""
+    rates: tuple[float | None, float | None]
+    """The lowest and the highest rate of all judgements."""
+    margin: int | None
+    """How many good cases the weakest judgement could lose and still meet the criterion. Negative: too few."""
+    problems: tuple[str, ...]
+
+
+def stability(judgements: Sequence[Run], criteria: Criteria = PROPOSED) -> Stability:
+    """How far a decision hangs on the judge and on single cases. It never makes a failed run good."""
+    problems: set[str] = set()
+    if len(judgements) < 2:
+        return Stability(len(judgements), (), (None, None), None, ("judged_once",))
+    first = judgements[0]
+    if any(
+        (r.stage, r.binding, r.cases_digest) != (first.stage, first.binding, first.cases_digest) for r in judgements
+    ):
+        return Stability(len(judgements), (), (None, None), None, ("other_run",))
+    seen: dict[str, set[str]] = {c.id: set() for c in first.cases}
+    for run in judgements:
+        given = {r.case: digest([r.outcome, sorted(r.failed_checks), sorted(r.critical)]) for r in run.results}
+        for case in seen:
+            seen[case].add(given.get(case, "none"))
+    changed = tuple(sorted(case for case, answers in seen.items() if len(answers) > 1))
+    scores = [score(run, criteria) for run in judgements]
+    rates = [s.good / s.cases for s in scores if s.cases]
+    minimum = criteria.minimum.get(first.stage)
+    margin = None
+    if rates and minimum is not None:
+        # Exact: 0.9 of 20 cases is 18, although 0.9 * 20 in binary could end just above it.
+        margin = min(s.good for s in scores) - ceil(Fraction(str(minimum)) * scores[0].cases)
+    if changed:
+        problems.add("judge_not_repeatable")
+    if margin is None:
+        problems.add("sensitivity_unavailable")
+    elif min(rates) < (minimum or 0) <= max(rates):
+        problems.add("decision_depends_on_the_judgement")
+    shown = (round(min(rates), 4), round(max(rates), 4)) if rates else (None, None)
+    return Stability(len(judgements), changed, shown, margin, tuple(sorted(problems)))
 
 
 def _with(run: Run, results: tuple[Result, ...]) -> Run:

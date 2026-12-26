@@ -31,6 +31,7 @@ from scientific import (  # noqa: E402
     score,
     specialist_receipt,
     split_problems,
+    stability,
 )
 
 from gefi_model.canonical import digest  # noqa: E402
@@ -128,6 +129,17 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(interval(9, 10, 10), (0.5958, 0.9821))
         self.assertEqual(interval(18, 20, 10), interval(9, 10, 10), "twenty cases of ten families are ten")
         self.assertIsNone(interval(0, 0, 0))
+
+    def test_how_far_a_decision_hangs_on_the_judge_and_on_single_cases(self) -> None:
+        same = stability([run(wrong=1), run(wrong=1)])
+        self.assertEqual((same.changed_cases, same.rates, same.margin, same.problems), ((), (0.95, 0.95), 1, ()))
+        split = stability([run(wrong=2), run(wrong=3)])
+        self.assertEqual((split.changed_cases, split.margin), (("case-2",), -1))
+        self.assertEqual(split.problems, ("decision_depends_on_the_judgement", "judge_not_repeatable"))
+        self.assertEqual(stability([run()]).problems, ("judged_once",))
+        self.assertEqual(stability([run(), run(cases=cases(10))]).problems, ("other_run",))
+        self.assertEqual(stability([run(Stage.PROFILE)] * 2).problems, ("sensitivity_unavailable",), "no number is set")
+        self.assertEqual(stability([run(cases=())] * 2).problems, ("sensitivity_unavailable",))
 
     def test_nothing_measured_is_unavailable(self) -> None:
         found = score(run(cases=()))
