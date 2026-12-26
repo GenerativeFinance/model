@@ -57,6 +57,39 @@ The verdict and the probability are computed again from the counts whenever a re
 
 A family is a target for adaptation only when its persistent errors outnumber all the others.
 
+## Improvements without training
+
+`adaptation/improvement.py` tries one change to one component: prompt, retrieval settings, knowledge, repository index or
+retry policy. The change must follow from the remedy that the residual analysis named.
+
+1. `rollback_manifest` records the exact digests to restore. `try_out` refuses to start without it.
+2. `conclude` keeps the change only for a useful paired result on exactly these two states, usable lessons, and a
+   reviewer's approval of that result. Every other end is `roll_back`, and a missing result is one of them.
+3. `roll_back` restores the state before. If anything else has changed since, it refuses, so that a person looks first.
+
+Rejected experiments stay visible: `tried_before` finds the same change for the same error, and `ledger` counts reasons.
+They never become training data. `data.admit(refused_texts=...)` also refuses a copy of a rejected repair under another
+name.
+
+## Which approach for which task
+
+`adaptation/portfolio.py` decides for exact money, quantitative, research and refusal tasks separately. It goes from
+simple to complex: deterministic lookup, lexical retrieval, graph search, embeddings, reranking, constrained tools, small
+classifier, shared foundation, multimodal extraction, adapter.
+
+A more complex approach is proposed only when all of these hold. Otherwise the simpler one stays.
+
+- A useful paired result against exactly the approach that it would replace.
+- Measured in all four domains, with no harm in the others.
+- Time, memory and cost for each accepted task are measured, with failed attempts and people's review included, and are
+  within the owner's limit. Speed alone is never a reason.
+- An independent evaluator, no shared incident families, sources in order, real and current evidence.
+
+A proposal ends with its evidence. `route_at` then returns the deterministic lookup, and also when nobody has reviewed the
+proposal or checked its sources. An adapter is always `training_disabled`.
+
+**Today** no approach has been measured on real tasks, so deterministic lookup stays in all four domains.
+
 ## Training data
 
 A record needs an admitted lesson or claim with an explicit training right. It is refused if it overlaps protected
