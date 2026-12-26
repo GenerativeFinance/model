@@ -1,0 +1,470 @@
+{
+  "schema": "gefi.model.arithmetic-baseline.v1",
+  "author": "session-5 (AI), decimal column sums by hand in major units",
+  "split": "development",
+  "blinded": false,
+  "independent_human_review": "absent",
+  "sheets": [
+    {
+      "sheet_id": "A01-growth",
+      "operation": "runway",
+      "digits": 2,
+      "input": {
+        "cash": {
+          "currency": "USD",
+          "minorDigits": 2,
+          "startDate": "2026-01-01",
+          "horizonMonths": 2,
+          "openingCashMinor": "120000",
+          "thresholdMinor": "0",
+          "monthlyReceiptsMinor": "30000",
+          "monthlyPaymentsMinor": "50010",
+          "growthPpm": 100000,
+          "collectionDelayDays": 0,
+          "events": []
+        },
+        "hires": [],
+        "funding": [],
+        "fundingScenarioId": "none",
+        "sourceObservedOn": "2026-01-01",
+        "maxAgeDays": 0,
+        "stalePolicy": "block"
+      },
+      "sums": [
+        {
+          "field": "projection.periods.0.closingMinor",
+          "lines": [
+            "1200.00",
+            "300.00",
+            "-500.10"
+          ],
+          "total": "999.90"
+        },
+        {
+          "field": "projection.periods.1.closingMinor",
+          "lines": [
+            "999.90",
+            "330.00",
+            "-500.10"
+          ],
+          "total": "829.80"
+        }
+      ],
+      "rounded": [
+        [
+          "330.00",
+          "300.00",
+          "11",
+          "10"
+        ]
+      ]
+    },
+    {
+      "sheet_id": "A02-no-minor-unit",
+      "operation": "runway",
+      "digits": 0,
+      "input": {
+        "cash": {
+          "currency": "JPY",
+          "minorDigits": 0,
+          "startDate": "2026-01-01",
+          "horizonMonths": 3,
+          "openingCashMinor": "1000",
+          "thresholdMinor": "0",
+          "monthlyReceiptsMinor": "101",
+          "monthlyPaymentsMinor": "200",
+          "growthPpm": 500000,
+          "collectionDelayDays": 0,
+          "events": []
+        },
+        "hires": [],
+        "funding": [],
+        "fundingScenarioId": "none",
+        "sourceObservedOn": "2026-01-01",
+        "maxAgeDays": 0,
+        "stalePolicy": "block"
+      },
+      "sums": [
+        {
+          "field": "projection.periods.0.closingMinor",
+          "lines": [
+            "1000",
+            "101",
+            "-200"
+          ],
+          "total": "901"
+        },
+        {
+          "field": "projection.periods.1.closingMinor",
+          "lines": [
+            "901",
+            "152",
+            "-200"
+          ],
+          "total": "853"
+        },
+        {
+          "field": "projection.periods.2.closingMinor",
+          "lines": [
+            "853",
+            "228",
+            "-200"
+          ],
+          "total": "881"
+        }
+      ],
+      "rounded": [
+        [
+          "152",
+          "101",
+          "3",
+          "2"
+        ],
+        [
+          "228",
+          "152",
+          "3",
+          "2"
+        ]
+      ]
+    },
+    {
+      "sheet_id": "A03-three-digits-one-day",
+      "operation": "runway",
+      "digits": 3,
+      "input": {
+        "cash": {
+          "currency": "KWD",
+          "minorDigits": 3,
+          "startDate": "2026-01-01",
+          "horizonMonths": 2,
+          "openingCashMinor": "5000",
+          "thresholdMinor": "0",
+          "monthlyReceiptsMinor": "0",
+          "monthlyPaymentsMinor": "1",
+          "growthPpm": 0,
+          "collectionDelayDays": 0,
+          "events": []
+        },
+        "hires": [
+          {
+            "id": "h",
+            "startDate": "2026-02-28",
+            "endExclusive": null,
+            "monthlyCostMinor": "1000"
+          }
+        ],
+        "funding": [],
+        "fundingScenarioId": "none",
+        "sourceObservedOn": "2026-01-01",
+        "maxAgeDays": 0,
+        "stalePolicy": "block"
+      },
+      "sums": [
+        {
+          "field": "projection.periods.0.closingMinor",
+          "lines": [
+            "5.000",
+            "-0.001"
+          ],
+          "total": "4.999"
+        },
+        {
+          "field": "projection.periods.1.closingMinor",
+          "lines": [
+            "4.999",
+            "-0.001",
+            "-0.036"
+          ],
+          "total": "4.962"
+        },
+        {
+          "field": "hiringCostByPeriodMinor.1",
+          "lines": [
+            "0.036"
+          ],
+          "total": "0.036"
+        }
+      ],
+      "rounded": [
+        [
+          "0.036",
+          "1.000",
+          "1",
+          "28"
+        ]
+      ]
+    },
+    {
+      "sheet_id": "A04-more-digits-than-a-double",
+      "operation": "runway",
+      "digits": 2,
+      "input": {
+        "cash": {
+          "currency": "USD",
+          "minorDigits": 2,
+          "startDate": "2026-01-01",
+          "horizonMonths": 1,
+          "openingCashMinor": "9000000000000000007",
+          "thresholdMinor": "0",
+          "monthlyReceiptsMinor": "0",
+          "monthlyPaymentsMinor": "8",
+          "growthPpm": 0,
+          "collectionDelayDays": 0,
+          "events": []
+        },
+        "hires": [],
+        "funding": [],
+        "fundingScenarioId": "none",
+        "sourceObservedOn": "2026-01-01",
+        "maxAgeDays": 0,
+        "stalePolicy": "block"
+      },
+      "sums": [
+        {
+          "field": "projection.periods.0.closingMinor",
+          "lines": [
+            "90000000000000000.07",
+            "-0.08"
+          ],
+          "total": "89999999999999999.99"
+        }
+      ],
+      "rounded": []
+    },
+    {
+      "sheet_id": "A05-late-round",
+      "operation": "runway",
+      "digits": 2,
+      "input": {
+        "cash": {
+          "currency": "EUR",
+          "minorDigits": 2,
+          "startDate": "2028-02-01",
+          "horizonMonths": 2,
+          "openingCashMinor": "10000",
+          "thresholdMinor": "0",
+          "monthlyReceiptsMinor": "0",
+          "monthlyPaymentsMinor": "10001",
+          "growthPpm": 0,
+          "collectionDelayDays": 0,
+          "events": []
+        },
+        "hires": [],
+        "funding": [
+          {
+            "id": "f",
+            "date": "2028-03-01",
+            "amountMinor": "20050"
+          }
+        ],
+        "fundingScenarioId": "none",
+        "sourceObservedOn": "2028-02-01",
+        "maxAgeDays": 0,
+        "stalePolicy": "block"
+      },
+      "sums": [
+        {
+          "field": "projection.periods.0.closingMinor",
+          "lines": [
+            "100.00",
+            "-100.01"
+          ],
+          "total": "-0.01"
+        },
+        {
+          "field": "projection.periods.1.closingMinor",
+          "lines": [
+            "-0.01",
+            "200.50",
+            "-100.01"
+          ],
+          "total": "100.48"
+        }
+      ],
+      "rounded": []
+    },
+    {
+      "sheet_id": "A06-working-capital",
+      "operation": "working_capital",
+      "digits": 2,
+      "input": {
+        "currency": "USD",
+        "minorDigits": 2,
+        "startDate": "2026-01-01",
+        "endExclusive": "2026-02-01",
+        "opening": {
+          "receivablesMinor": "10000",
+          "inventoryMinor": "8000",
+          "payablesMinor": "6000"
+        },
+        "creditSalesMinor": "25025",
+        "collectionsMinor": "18010",
+        "receivableWriteoffsMinor": "505",
+        "inventoryPurchasesMinor": "12040",
+        "costOfSalesMinor": "9030",
+        "inventoryWritedownsMinor": "110",
+        "creditPurchasesMinor": "10040",
+        "supplierPaymentsMinor": "7515"
+      },
+      "sums": [
+        {
+          "field": "closing.receivablesMinor",
+          "lines": [
+            "100.00",
+            "250.25",
+            "-180.10",
+            "-5.05"
+          ],
+          "total": "165.10"
+        },
+        {
+          "field": "closing.inventoryMinor",
+          "lines": [
+            "80.00",
+            "120.40",
+            "-90.30",
+            "-1.10"
+          ],
+          "total": "109.00"
+        },
+        {
+          "field": "closing.payablesMinor",
+          "lines": [
+            "60.00",
+            "100.40",
+            "-75.15"
+          ],
+          "total": "85.25"
+        },
+        {
+          "field": "openingWorkingCapitalMinor",
+          "lines": [
+            "100.00",
+            "80.00",
+            "-60.00"
+          ],
+          "total": "120.00"
+        },
+        {
+          "field": "closingWorkingCapitalMinor",
+          "lines": [
+            "165.10",
+            "109.00",
+            "-85.25"
+          ],
+          "total": "188.85"
+        },
+        {
+          "field": "changeWorkingCapitalMinor",
+          "lines": [
+            "188.85",
+            "-120.00"
+          ],
+          "total": "68.85"
+        },
+        {
+          "field": "cashGeneratedMinor",
+          "lines": [
+            "180.10",
+            "-20.00",
+            "-75.15"
+          ],
+          "total": "84.95"
+        },
+        {
+          "field": "operatingIncomeBeforeOtherExpensesMinor",
+          "lines": [
+            "250.25",
+            "-5.05",
+            "-90.30",
+            "-1.10"
+          ],
+          "total": "153.80"
+        },
+        {
+          "field": "cashGeneratedMinor",
+          "lines": [
+            "153.80",
+            "-68.85"
+          ],
+          "total": "84.95"
+        }
+      ],
+      "rounded": []
+    },
+    {
+      "sheet_id": "A07-credit-only",
+      "operation": "working_capital",
+      "digits": 0,
+      "input": {
+        "currency": "JPY",
+        "minorDigits": 0,
+        "startDate": "2028-02-01",
+        "endExclusive": "2028-03-01",
+        "opening": {
+          "receivablesMinor": "0",
+          "inventoryMinor": "0",
+          "payablesMinor": "0"
+        },
+        "creditSalesMinor": "7",
+        "collectionsMinor": "0",
+        "receivableWriteoffsMinor": "0",
+        "inventoryPurchasesMinor": "5",
+        "costOfSalesMinor": "5",
+        "inventoryWritedownsMinor": "0",
+        "creditPurchasesMinor": "5",
+        "supplierPaymentsMinor": "0"
+      },
+      "sums": [
+        {
+          "field": "closing.receivablesMinor",
+          "lines": [
+            "0",
+            "7"
+          ],
+          "total": "7"
+        },
+        {
+          "field": "closing.inventoryMinor",
+          "lines": [
+            "5",
+            "-5"
+          ],
+          "total": "0"
+        },
+        {
+          "field": "closing.payablesMinor",
+          "lines": [
+            "5"
+          ],
+          "total": "5"
+        },
+        {
+          "field": "changeWorkingCapitalMinor",
+          "lines": [
+            "7",
+            "-5"
+          ],
+          "total": "2"
+        },
+        {
+          "field": "cashGeneratedMinor",
+          "lines": [
+            "0"
+          ],
+          "total": "0"
+        },
+        {
+          "field": "operatingIncomeBeforeOtherExpensesMinor",
+          "lines": [
+            "7",
+            "-5"
+          ],
+          "total": "2"
+        }
+      ],
+      "rounded": []
+    }
+  ]
+}
