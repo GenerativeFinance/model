@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,8 @@ def configure(parser: argparse.ArgumentParser) -> None:
     venture.add_argument("mode", choices=("compare", "reference", "faults", "benchmark"))
     ahead = parts.add_parser("forecast", help="time-aware study and scenarios on synthetic data")
     ahead.add_argument("mode", choices=("reference", "nowcast", "scenarios"))
+    release = parts.add_parser("specialist", help="rehearsal of a specialist release that stays disabled")
+    release.add_argument("mode", choices=("stories", "interruptions", "second-operator", "measure", "readiness"))
     quant = parts.add_parser("quant", help="quantitative checks on the control candidate")
     quant.add_argument("mode", choices=("control", "faults"))
     quant.add_argument("--tolerance-digest", help="digest declared before the run; default is the committed file's")
@@ -86,6 +89,8 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
         return _venture(args.mode, settings)
     if args.part == "forecast":
         return _forecast(args.mode, settings)
+    if args.part == "specialist":
+        return _specialist(args.mode, settings)
     from .quant import checks, control
 
     declared = args.tolerance_digest or digest(checks.tolerances())
@@ -124,6 +129,22 @@ def _forecast(mode: str, settings: Settings) -> dict[str, Any]:
         return harness.run(study, rows, model, method_digest=model.digest)
     finally:
         model.close()
+
+
+def _specialist(mode: str, settings: Settings) -> dict[str, Any]:
+    from .specialist import pack, rehearsal
+
+    if mode == "readiness":
+        register = load(_product(settings) / "platform" / "security" / "release-gates.json")
+        first = rehearsal.packs(rehearsal.book())["g1"]
+        return pack.readiness(register, first, now=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    modes = {
+        "stories": rehearsal.run,
+        "interruptions": rehearsal.interruptions,
+        "second-operator": rehearsal.second_operator,
+        "measure": rehearsal.measure,
+    }
+    return modes[mode]()
 
 
 def _replay(product: Path, wanted: list[str] | None) -> dict[str, Any]:

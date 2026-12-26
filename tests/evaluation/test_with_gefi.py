@@ -15,11 +15,13 @@ import pytest
 from evaluation.support import PLAN
 
 from gefi_model.evaluation import GEFI_PIN, navigation, qualification, stats
+from gefi_model.evaluation.canonical import load
 from gefi_model.evaluation.corporate import arithmetic, product_suite, runner, sweep
 from gefi_model.evaluation.forecast import harness, methods, scenarios
 from gefi_model.evaluation.forecast.data import generate
 from gefi_model.evaluation.historical import git, replay_all
 from gefi_model.evaluation.quant import control, reference
+from gefi_model.evaluation.specialist import pack, rehearsal
 from gefi_model.evaluation.venture import engines
 from gefi_model.evaluation.venture import runner as venture
 
@@ -257,3 +259,12 @@ def test_product_scenarios_meet_hand_values(product: Path) -> None:
     assert a["simulated"] != c["simulated"]
     assert a["paths"] == c["paths"]
     assert a["weighted"] == {"status": "withheld", "reason": "probability_missing"}
+
+
+def test_a_specialist_stays_disabled_under_the_product_register(product: Path) -> None:
+    register = load(product / "platform" / "security" / "release-gates.json")
+    found = pack.readiness(register, rehearsal.packs(rehearsal.book())["g1"], now="2026-12-26T00:00:00Z")
+    assert len(found["gates"]) == len([r for r in register["rows"] if r["priority"] != "P2"]) == 20
+    assert {g["result"] for g in found["gates"]} == {"not_run"}
+    assert set(pack.REHEARSED) <= {g["id"] for g in found["gates"]}
+    assert found["state"] == "disabled"
