@@ -47,7 +47,7 @@ const shares = (s: Stack, worker: (typeof WORKERS)[number]): number[] => s.serve
 
 const TRAFFIC: readonly (readonly number[])[] = [[100], [10, 100], [50, 100], [5, 25, 100], [1, 10, 50, 100]];
 const VALUES: readonly (readonly [Alias, JsonObject])[] = [
-  ["queue-a", { name: "queue-a", retentionSeconds: 86_400, deliveryDelaySeconds: 5 }],
+  ["queue-a", { name: "queue-a", retentionSeconds: 604_800, deliveryDelaySeconds: 5 }],
   ["kv-a", { name: "cache-b" }],
   ["dns-www", { type: "CNAME", name: "www.zone-a.example", content: "worker-a.example", ttl: 120, proxied: true }],
   ["route-a", { pattern: "zone-a.example/v2/*", worker: "worker-a" }],

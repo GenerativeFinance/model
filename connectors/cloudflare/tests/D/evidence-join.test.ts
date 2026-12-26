@@ -116,7 +116,7 @@ test("traffic on a version that is not listed leaves the state open", async () =
   const { inventory, check } = await joined({ serving: [["ver-9", 100]] });
   assert.ok(inventory.gaps("ref-a").includes("serving_unknown"));
   assert.equal(Object.hasOwn(inventory.observe("ref-a")!.state as object, "active"), false);
-  assert.ok(check({ ref: "ref-queue", kind: "queue", action: "update", desired: { name: "queue-a", retentionSeconds: 60, deliveryDelaySeconds: 0 } }).length === 0, "the queue is not concerned");
+  assert.ok(check({ ref: "ref-queue", kind: "queue", action: "update", desired: { name: "queue-a", retentionSeconds: 604_800, deliveryDelaySeconds: 0 } }).length === 0, "the queue is not concerned");
 });
 
 test("an incomplete read of versions is not a short list", async () => {
@@ -136,9 +136,9 @@ test("an old snapshot, and one from the future, is not planned with", async () =
 
 test("a setting that the snapshot does not show cannot be changed on a guess", async () => {
   const { check } = await joined();
-  assert.deepEqual(check({ ref: "ref-queue", kind: "queue", action: "update", desired: { name: "queue-a", retentionSeconds: 60, deliveryDelaySeconds: 0 } }), []);
+  assert.deepEqual(check({ ref: "ref-queue", kind: "queue", action: "update", desired: { name: "queue-a", retentionSeconds: 604_800, deliveryDelaySeconds: 0 } }), []);
   const blind = await joined({ fault: ({ operation }) => (operation === "queues.list" ? { ok: true, result: [{ queue_id: fakeId("q-a"), queue_name: "queue-a", settings: {} }], info: { page: 1, perPage: 100, totalCount: 1 }, bytes: 1 } : undefined) });
-  assert.deepEqual(blind.check({ ref: "ref-queue", kind: "queue", action: "update", desired: { name: "queue-a", retentionSeconds: 60, deliveryDelaySeconds: 0 } }), ["state_not_observed"]);
+  assert.deepEqual(blind.check({ ref: "ref-queue", kind: "queue", action: "update", desired: { name: "queue-a", retentionSeconds: 604_800, deliveryDelaySeconds: 0 } }), ["state_not_observed"]);
 });
 
 test("a reviewed build counts only after a full comparison, and shares its secrets with nothing", () => {

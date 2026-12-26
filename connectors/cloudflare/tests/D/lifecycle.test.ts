@@ -20,7 +20,7 @@ const MOVE = "release.post.deployments";
 
 /** One wanted state for each family, and the one command that brings it about. */
 const SETTINGS: readonly [Alias, JsonObject, string, JsonObject][] = [
-  ["queue-a", { name: "queue-a", retentionSeconds: 86_400, deliveryDelaySeconds: 5 }, "storage_change.patch.queues", { queue_name: "queue-a", settings: { message_retention_period: 86_400, delivery_delay: 5 } }],
+  ["queue-a", { name: "queue-a", retentionSeconds: 604_800, deliveryDelaySeconds: 5 }, "storage_change.patch.queues", { queue_name: "queue-a", settings: { message_retention_period: 604_800, delivery_delay: 5 } }],
   ["kv-a", { name: "cache-b" }, "storage_change.put.kv", { title: "cache-b" }],
   ["dns-www", { type: "CNAME", name: "www.zone-a.example", content: "worker-a.example", ttl: 120, proxied: true }, "edge_change.patch.dns", { content: "worker-a.example", ttl: 120, proxied: true }],
   ["route-a", { pattern: "zone-a.example/v2/*", worker: "worker-a" }, "release.put.routes", { pattern: "zone-a.example/v2/*", script: "worker-a" }],
@@ -125,7 +125,7 @@ test("a lost answer to a setting is settled by reading, and the next change can 
   assert.equal(why(await s.apply(part, s.approve(part))), "ok");
   assert.equal(s.book.report(part.planDigest)!.state, "verified");
   assert.deepEqual(s.ledger.stepsOf(part.planDigest).map((item) => item.state), ["done"]);
-  const [next] = s.publish(s.setting("queue-a", { name: "queue-a", retentionSeconds: 60, deliveryDelaySeconds: 1 })) as [Part];
+  const [next] = s.publish(s.setting("queue-a", { name: "queue-a", retentionSeconds: 604_800, deliveryDelaySeconds: 1 })) as [Part];
   const right = s.approve(next);
   assert.equal(why(await s.apply(next, right)), "ok");
   assert.equal(s.effects().length, 2);
@@ -133,7 +133,7 @@ test("a lost answer to a setting is settled by reading, and the next change can 
 
 test("a setting that the provider applied by half is not called done, and the environment stays closed", async () => {
   const s = stack({ faults: [{ kind: "partial_apply", operation: "storage_change.patch.queues" }] });
-  const [part] = s.publish(s.setting("queue-a", { name: "queue-z", retentionSeconds: 60, deliveryDelaySeconds: 9 })) as [Part];
+  const [part] = s.publish(s.setting("queue-a", { name: "queue-z", retentionSeconds: 604_800, deliveryDelaySeconds: 9 })) as [Part];
   assert.equal(why(await s.apply(part, s.approve(part))), "unknown_effect/mutation_outcome_unknown");
   const [next] = s.publish(s.setting("kv-a", { name: "cache-b" })) as [Part];
   assert.equal((await s.apply(next, s.approve(next))).status, "error");
@@ -360,7 +360,7 @@ test("two calls at the same moment do the work of one", async () => {
 
 test("one call changes one resource, also when the approvals for the whole release are there", async () => {
   const s = stack();
-  const parts = s.publish([...s.setting("queue-a", { name: "queue-a", retentionSeconds: 86_400, deliveryDelaySeconds: 5 }), ...s.setting("kv-a", { name: "cache-b" })]);
+  const parts = s.publish([...s.setting("queue-a", { name: "queue-a", retentionSeconds: 604_800, deliveryDelaySeconds: 5 }), ...s.setting("kv-a", { name: "cache-b" })]);
   const approvals = parts.map((part) => s.approve(part, 3600));
   await s.reserve(parts[0]!);
   assert.equal(why(await s.apply(parts[1]!, approvals[1]!)), "denied/policy_denied"); // Out of order. The ledger says so first.

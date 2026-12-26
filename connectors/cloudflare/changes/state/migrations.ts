@@ -2,6 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { digest, Refusal, sha256 } from "../../plans/core.ts";
 import type { Json, JsonObject } from "../../plans/core.ts";
+import type { Inventory } from "../../plans/plan.ts";
 import type { Preflight } from "../../plans/validate.ts";
 import { migrationDigest } from "../../release/manifest.ts";
 import type { File } from "../../release/manifest.ts";
@@ -225,8 +226,28 @@ export function migrationPreflight(journals: Readonly<Record<string, MigrationJo
     if (trial.failedAt !== null) found.push("migration_rehearsal_failed");
     const effect = worst(journal.migrations.slice(target.from, target.to).map((item) => item.effect));
     if (effect !== "additive" && plan.recovery.dataRecoveryPlan === null) found.push("data_recovery_plan_missing");
+    found.push(...runningCodeProblems(change.ref, journal, target.to, inventory));
     return [...found, ...restoreProblems(change.restore, change.ref, applied.length, now, policy.maxProofAgeSeconds)];
   };
+}
+
+/**
+ * Code that serves now was built for an earlier position. A file that removes or renames something breaks it at once, and
+ * no approval changes that. There is no way around this here: a release that no longer needs the old form has to come first,
+ * and the manifest has no field with which a build could say so.
+ */
+function runningCodeProblems(ref: string, journal: MigrationJournal, to: number, inventory: Inventory): string[] {
+  return (inventory.observe(ref)?.dependents ?? []).flatMap((user) => {
+    const seen = inventory.observe(user);
+    if (seen?.kind !== "worker") return [];
+    const active = (seen.state as { active?: readonly { version: string }[] }).active ?? [];
+    const versions = inventory.versions(user);
+    const serving = active.map((item) => versions.find((version) => version.version === item.version));
+    if (serving.length === 0 || serving.includes(undefined)) return ["version_evidence_missing"];
+    const breaks = serving.some((version) => version!.databases.some((need) =>
+      need.ref === ref && journal.migrations.slice(need.position, to).some((item) => item.effect === "breaking" || item.effect === "destructive")));
+    return [...(serving.length > 1 ? ["split_in_progress"] : []), ...(breaks ? ["running_code_incompatible"] : [])];
+  });
 }
 
 /** False when nobody read which migrations ran. That is not the same as none. */

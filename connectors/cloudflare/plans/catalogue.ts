@@ -159,7 +159,27 @@ export function classify(item: Entry, environment: Environment, before: Json, af
     found.push({ risk: "high", reason: "durable_object_lifecycle" });
   }
   if (item.kind === "dns_record" && old?.["proxied"] === true && next?.["proxied"] === false) found.push({ risk: "critical", reason: "exposes_origin" });
+  if (item.kind === "ruleset" && old !== null && next !== null && weaker(old["rules"] as readonly JsonObject[], next["rules"] as readonly JsonObject[])) found.push({ risk: "critical", reason: "weakens_firewall" });
+  if (item.kind === "access_policy" && old !== null && next !== null) {
+    const known = old["include"] as readonly string[];
+    if ((next["include"] as readonly string[]).some((group) => !known.includes(group))) found.push({ risk: "critical", reason: "widens_access" });
+    if (old["decision"] === "deny" && next["decision"] !== "deny") found.push({ risk: "critical", reason: "widens_access" });
+  }
+  // Older messages are deleted at once, and putting the setting back does not return them.
+  if (item.kind === "queue" && old !== null && next !== null && Number(next["retentionSeconds"]) < Number(old["retentionSeconds"])) found.push({ risk: "critical", reason: "deletes_messages" });
   return { risk: highest(found.map((line) => line.risk)), reasons: found.map((line) => line.reason) };
+}
+
+const STOPS = ["block", "challenge", "managed_challenge"];
+/** True when a rule that stops requests is gone, off, softer or about other requests, or when a new rule skips others. */
+function weaker(old: readonly JsonObject[], next: readonly JsonObject[]): boolean {
+  const lost = old.some((rule) => {
+    if (rule["enabled"] !== true || !STOPS.includes(String(rule["action"]))) return false;
+    const now = next.find((item) => item["id"] === rule["id"]);
+    return now === undefined || now["enabled"] !== true || now["expression"] !== rule["expression"] || (now["action"] !== rule["action"] && now["action"] !== "block");
+  });
+  const skips = (rules: readonly JsonObject[]): string[] => rules.filter((rule) => rule["enabled"] === true && rule["action"] === "skip").map((rule) => `${String(rule["id"])} ${String(rule["expression"])}`);
+  return lost || skips(next).some((rule) => !skips(old).includes(rule));
 }
 
 function samePart(a: JsonObject, b: JsonObject | null, key: string): boolean {

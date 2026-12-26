@@ -74,3 +74,35 @@ test("a secret is named by its vault version, and there is no field for a value"
   assert.equal(report.state, "verified");
   assert.equal(report.claims.secretValueVerified, false);
 });
+
+const planned = (change: (world: World) => Partial<ChangeRequest>, more = {}) => {
+  const world = new World();
+  return world.plan([change(world)], more);
+};
+
+test("a softer firewall and a wider circle of people are named as critical before anybody approves", () => {
+  const firewall = (edit: (state: any) => void) => planned((world) => {
+    const desired = copy(world.cloud.observe("ref-rules")!.state);
+    edit(desired);
+    return { ref: "ref-rules", kind: "ruleset", action: "update", desired };
+  }).risk;
+  // Rule 3 asks visitors of /admin for a challenge.
+  for (const edit of [
+    (state: any) => state.rules.splice(2, 1), (state: any) => (state.rules[2].enabled = false), (state: any) => (state.rules[2].action = "log"),
+    (state: any) => (state.rules[2].expression = "false"), (state: any) => state.rules.push({ ...mine, action: "skip" }),
+  ]) assert.equal(firewall(edit), "critical");
+  assert.equal(firewall((state) => (state.rules[2].action = "block")), "high");
+  assert.equal(firewall((state) => state.rules.push(mine)), "high");
+
+  const policy = (include: string[], decision = "allow") => planned(() => ({ ref: "ref-policy", kind: "access_policy", action: "update", desired: { name: "staff", decision, include, operators: ["ref-group-operators"] } })).risk;
+  assert.equal(policy(["ref-group-operators"]), "high");
+  assert.equal(policy(["ref-group-operators", "ref-group-staff", "ref-group-guests"]), "critical");
+});
+
+test("a route cannot take the hosts of the whole zone, and a record cannot point at itself", () => {
+  const route = (pattern: string) => blockers(() => ({ ref: "ref-route", kind: "worker_route", action: "update", desired: { pattern, worker: "worker-b" } }));
+  for (const pattern of ["*/*", "*.example/*", "*example/*", "*.*/*", "*.*.example/*"]) assert.deepEqual(route(pattern), ["route_too_broad"], pattern);
+  for (const pattern of ["app.demo.example/*", "*.demo.example/*", "*demo.example/a*"]) assert.deepEqual(route(pattern), [], pattern);
+  const loop = { type: "CNAME", name: "app.demo.example", content: "app.demo.example", ttl: 120, proxied: true };
+  assert.deepEqual(blockers(() => ({ ref: "ref-dns", kind: "dns_record", action: "update", desired: loop })), ["dns_loop"]);
+});

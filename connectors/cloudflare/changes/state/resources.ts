@@ -14,6 +14,12 @@ export const storagePreflight: Preflight = (change, plan, inventory) => {
     // An existing name is a conflict even when it is ours: a plan never adopts a resource it did not create.
     if (holder !== null && holder.ref !== change.ref) found.push("name_in_use");
   }
+  if (change.kind === "queue" && change.expected !== null && desired !== null) {
+    const before = change.expected.state as JsonObject;
+    if (Number(desired["retentionSeconds"]) < Number(before["retentionSeconds"]) && plan.recovery.dataRecoveryPlan === null) found.push("data_recovery_plan_missing");
+    // A Worker names its queue in its configuration. The next upload would look for the old name.
+    if (desired["name"] !== before["name"] && (inventory.observe(change.ref)?.dependents ?? []).length > 0) found.push("still_in_use");
+  }
   if (change.kind === "queue_consumer" && desired !== null) {
     const queue = String(desired["queue"]);
     if (desired["deadLetterQueue"] === queue) found.push("dead_letter_loop");

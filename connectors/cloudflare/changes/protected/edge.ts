@@ -17,6 +17,12 @@ function matchesEverything(expression: string): boolean {
   return ["true", "notfalse", 'http.hostne""', 'http.request.uri.pathcontains"/"', 'starts_withhttp.request.uri.path,"/"', "ip.srcin{0.0.0.0/0::/0}"].includes(bare);
 }
 
+/** `*` alone, or in front of a whole top-level domain, takes the traffic of every host in the zone. */
+function catchesForeignHosts(pattern: string): boolean {
+  const host = pattern.split("/", 1)[0]!;
+  return host.includes("*") && host.replace(/^\*\.?/, "").split(".").filter((label) => label !== "" && !label.includes("*")).length < 2;
+}
+
 export const edgePreflight: Preflight = (change, plan, inventory) => {
   const before = (change.expected?.state ?? null) as JsonObject | null;
   const desired = change.desired as JsonObject | null;
@@ -50,6 +56,8 @@ export const edgePreflight: Preflight = (change, plan, inventory) => {
     if (policies.some((item) => inventory.observe(item)?.project !== plan.project || inventory.observe(item)?.kind !== "access_policy")) found.push("dependency_missing");
   }
   if (change.kind === "dns_record" && before !== null && (desired["type"] !== before["type"] || desired["name"] !== before["name"])) found.push("dns_replacement");
+  if (change.kind === "dns_record" && desired["type"] === "CNAME" && desired["content"] === desired["name"]) found.push("dns_loop");
+  if (change.kind === "worker_route" && catchesForeignHosts(String(desired["pattern"]))) found.push("route_too_broad");
   if (change.kind === "zone_setting" && before !== null && desired["setting"] !== before["setting"]) found.push("setting_differs");
   if (change.kind === "worker_route" || change.kind === "worker_domain") {
     const worker = inventory.named("worker", String(desired["worker"]));
