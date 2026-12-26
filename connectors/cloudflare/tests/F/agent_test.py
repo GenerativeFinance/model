@@ -284,9 +284,10 @@ class InferenceTest(Stack):
     def play(
         self, *script: Any, change: Callable[[Any], None] = lambda _: None, **options: Any
     ) -> tuple[Outcome, Any, list[Json]]:
-        from gefi_model.adapters.inference.profiling.canon import Refusal
         from inference import support
         from local_agent import session_proposer
+
+        from gefi_model.adapters.inference.profiling.canon import Refusal
 
         def reply(each: Any) -> Any:
             if not callable(each):
@@ -348,10 +349,10 @@ class InferenceTest(Stack):
         self.assertEqual(receipts[-1]["outcome"], "refused:cancelled")
 
     def test_the_controllers_text_port(self) -> None:
-        from gefi_model.adapters.inference.backend import LocalInference
-        from gefi_model.adapters.inference.profiling.canon import Refusal
         from inference import support
 
+        from gefi_model.adapters.inference.backend import LocalInference
+        from gefi_model.adapters.inference.profiling.canon import Refusal
         from gefi_model.contracts import Integration, ResourceBudget
         from gefi_model.ports import InferenceRequest
 

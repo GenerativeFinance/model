@@ -11,3 +11,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "C4", "RUF", "PT", "SIM", "DTZ", "
 # Fixed commands of this repository, started without a shell.
 "**" = ["S603", "S607"]
 "**/tests/**" = ["S101", "PT009", "PT027"]
+
+[lint.isort]
+# Otherwise the order of imports depends on which modules this checkout holds.
+known-first-party = ["gefi_model"]
