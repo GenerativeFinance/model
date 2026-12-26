@@ -2,6 +2,40 @@
 
 Only mocks were used. No live call, credential, deployment or qualification.
 
+## Wave 4, state on 2026-12-25
+
+| Work | State |
+| --- | --- |
+| Shared change contract | `plan.v2` of sessions B and D, as schemas and rules in `contracts/v1/change.ts`. See `architecture/change-contract.md` |
+| Release steps | The connector checks each change against the plan, after policy. Runs through B's policy, D's engine and F's simulator in a merge |
+| Provider mapping | 85 rows compared again with the published schema and SDK, no drift. Answers in `notes/A/provider-review.md`, register in `architecture/reference/compatibility.md` |
+| Read-only transport | Off by default, tested with mock answers and a synthetic token. No live request was sent: `not_run` |
+| Reference | `npm run generate` writes `architecture/reference/`. `npm run check` fails when it is old |
+
+Merged for a check only with `cf/w4-b-step-authorization` `daa1b37`, `cf/w4-c-resource-provenance` `5f1b492`, `cf/w4-d-lifecycle`
+`498b273` and `cf/w4-f-system-qualification` `6bb9b90`: no conflicts. One test and one type check fail there, and fail in the same
+way without this branch: `cf_job` after a half-applied setting (`tests/F/integration/journeys.test.ts`), and `mcp/compose.ts` line 31.
+
+Behaviour that changed for callers:
+
+- After a refusal by policy, scope or provider (401, 403) nothing more is sent in the same call.
+- One call makes at most six retries over all its requests.
+- `r2.buckets.list` shows only the default jurisdiction. A bucket that it lacks gives `coverage_incomplete`, no longer
+  `provider_not_found`. Buckets are never reported as deleted because of this list.
+- `force` is refused for deployments and Worker deletion, and `format` for the model list.
+- An upload with `migrations`, `exports` or a binding inherited from a named version is refused.
+- The journal's outcome record can hold the provider's status and error numbers, and every change that was sent.
+- `PlanPort.get` gets the tool's name as a third argument.
+- The gateway copies path, query and body once, when a handler calls it. A body that is not JSON gives `request_malformed`.
+- Session B's policy reads uploads back from their bytes. Tell session B before `transport/providers/multipart.ts` changes its format.
+
+Human decisions:
+
+1. Who authorizes a canary, for which account and operations. The template is `architecture/canary.template.json`.
+2. Whether the operations in `registry/unregistered.ts` get a reviewed row.
+3. When to move from the eight Worker operations that Cloudflare marks as legacy. They still work.
+4. Making the CI job of pull request 100 a required check.
+
 ## Interfaces for the other sessions
 
 Import from the package root, or from `contracts/v1/index.ts` inside the package. Report a problem in pull request 91; do

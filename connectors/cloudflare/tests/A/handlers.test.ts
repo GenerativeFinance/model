@@ -126,6 +126,6 @@ test("kinds without their own endpoint get a summary from their list", async () 
   };
   const found = (await run([{ name: "other" }, { name: "bucket-a", location: "WEUR" }])) as Answer<"cf_inspect">;
   assert.deepEqual(found.data?.fields, [{ name: "location", value: "WEUR" }]);
-  assert.equal(reason(await run([{ name: "other" }])), "provider_not_found");
+  assert.equal(reason(await run([{ name: "other" }])), "coverage_incomplete", "the bucket may be in a jurisdiction that this list leaves out");
   assert.equal(reason(await run([{ name: "other" }], "more")), "coverage_incomplete", "an unfinished list proves nothing");
 });

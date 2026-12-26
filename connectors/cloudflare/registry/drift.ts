@@ -3,7 +3,7 @@ import type { OperationSnapshot, Snapshot } from "./spec.ts";
 
 export const DRIFT_KINDS = [
   "operation_removed", "deprecated", "permission_removed", "permission_added", "required_argument_added", "argument_removed",
-  "argument_changed", "content_type_changed", "request_changed", "response_changed", "paging_changed", "not_reviewed",
+  "argument_changed", "content_type_changed", "request_changed", "response_changed", "paging_changed", "envelope_changed", "availability_changed", "not_reviewed",
 ] as const;
 export type DriftKind = (typeof DRIFT_KINDS)[number];
 export interface Drift {
@@ -40,6 +40,9 @@ function compare(before: OperationSnapshot, after: OperationSnapshot): Drift[] {
   if (before.requestDigest !== after.requestDigest) add("request_changed", "request schema differs");
   if (before.responseDigest !== after.responseDigest) add("response_changed", "response schema differs");
   if (!same(before.resultInfo, after.resultInfo)) add("paging_changed", after.resultInfo.join(", "));
+  if (before.envelope !== after.envelope) add("envelope_changed", after.envelope);
+  // A newer endpoint exists. The old one still works, so this asks for a review and does not block.
+  if (before.availability !== after.availability) add("availability_changed", String(after.availability), false);
   return found;
 }
 

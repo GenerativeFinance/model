@@ -44,6 +44,10 @@ export function multipartBody(operationId: string, body: Json): { readonly type:
   const shape = MULTIPART[operationId];
   if (!shape || !isRecord(body)) throw malformed();
   const { [shape.part]: config, files = [], ...rest } = body;
+  // Neither endpoint applies a change of Durable Object classes, and both take bindings over from the newest upload only.
+  if (isRecord(config) && ("migrations" in config || "exports" in config)) throw new ConnectorError("unsupported_operation");
+  const inherited = isRecord(config) && Array.isArray(config["bindings"]) ? config["bindings"].filter((each: Json) => isRecord(each) && each["type"] === "inherit") : [];
+  if (inherited.some((each: Json) => isRecord(each) && (each["version_id"] ?? "latest") !== "latest")) throw new ConnectorError("unsupported_operation");
   if (!isRecord(config) || Object.keys(rest).length > 0 || !Array.isArray(files) || (files.length > 0 && !shape.files)) throw malformed();
   const parts: Part[] = [
     { headers: `content-disposition: form-data; name="${shape.part}"\r\ncontent-type: application/json`, content: Buffer.from(JSON.stringify(config)) },

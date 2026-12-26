@@ -1,5 +1,6 @@
 export * from "./approval.ts";
 export * from "./canonical.ts";
+export * from "./change.ts";
 export * from "./context.ts";
 export * from "./envelope.ts";
 export * from "./errors.ts";

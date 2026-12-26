@@ -3,6 +3,8 @@ export * from "./contracts/v1/index.ts";
 export { createConnector, MAX_REQUEST_BYTES } from "./transport/invoke.ts";
 export type { ConnectorConfig, Invoke } from "./transport/invoke.ts";
 export { RateAccountant } from "./transport/ratelimit.ts";
+export { CanaryConfig, ELIGIBLE, httpsNetwork, RemoteReads } from "./transport/remote.ts";
+export type { CanaryEvidence, CanaryRequest, NetworkPort } from "./transport/remote.ts";
 export { timestamp } from "./transport/clock.ts";
 export { API_VERSION, OPERATIONS, REGISTRY_DIGEST } from "./registry/registry.ts";
 export type { Operation, State } from "./registry/registry.ts";

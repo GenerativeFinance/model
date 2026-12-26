@@ -4,6 +4,8 @@
  */
 import { digest, sha256 } from "../contracts/v1/canonical.ts";
 import type { Json } from "../contracts/v1/canonical.ts";
+import { stepOf } from "../contracts/v1/change.ts";
+import type { SentChange, StepPlan } from "../contracts/v1/change.ts";
 import type { HostContext } from "../contracts/v1/context.ts";
 import { ConnectorError } from "../contracts/v1/errors.ts";
 import type { Reason } from "../contracts/v1/errors.ts";
@@ -14,17 +16,23 @@ import type { Page } from "../contracts/v1/primitives.ts";
 import type { Kind } from "../contracts/v1/tools.ts";
 import { API_ORIGIN, OPERATIONS } from "../registry/registry.ts";
 import type { Operation } from "../registry/registry.ts";
-import { readBody } from "./body.ts";
-import type { Deadline } from "./clock.ts";
+import { parseJson, readBody } from "./body.ts";
+import { Deadline } from "./clock.ts";
 import { START } from "./cursor.ts";
 import type { CursorSealer, Position } from "./cursor.ts";
 import { adapterFor } from "./providers/index.ts";
+import { errorCodesOf } from "./providers/rest.ts";
 import type { Answer, BuildInput } from "./providers/types.ts";
 import { evidenceDigestOf } from "./providers/wrangler.ts";
 import { readRateHeaders } from "./ratelimit.ts";
 import type { RateAccountant } from "./ratelimit.ts";
+import type { RemoteReads } from "./remote.ts";
 
 export const MAX_READ_RETRIES = 2;
+/** For all requests of one call together, so that a long list cannot multiply the retries. */
+export const MAX_CALL_RETRIES = 6;
+const MAX_ERROR_BYTES = 16 * 1024;
+const ERROR_BODY_MS = 1_000;
 export const MAX_PAGES = 10;
 export const MAX_REQUESTS = 64;
 export const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
@@ -55,6 +63,10 @@ export interface GatewayOptions {
   readonly cursorBinding: string;
   readonly enabledOperations: ReadonlySet<string>;
   readonly quarantined: ReadonlySet<string>;
+  /** The one transport that may leave the machine. Null while remote reads are off. */
+  readonly remote?: RemoteReads | null;
+  /** The approved steps. Every change must be one of them. */
+  readonly steps?: StepPlan | null;
 }
 
 function classify(status: number): Reason | null {
@@ -76,12 +88,33 @@ const REFUSED = new Set([400, 401, 403, 404, 405, 409, 410, 412, 413, 415, 422, 
 const asConnectorError = (error: unknown, reason: Reason): ConnectorError =>
   error instanceof ConnectorError ? error : new ConnectorError(reason, { cause: error });
 
+/**
+ * A plain copy of what a handler asks for, taken once. A handler keeps its object, and could otherwise change it between
+ * the check and the request, or answer differently each time it is read. Digest and request both come from this copy.
+ */
+function copyOf(input: OperationInput): OperationInput {
+  const { target, path, query, body } = input;
+  let plain: Json | undefined;
+  try {
+    plain = body === undefined ? undefined : (JSON.parse(JSON.stringify(body)) as Json);
+  } catch (error) {
+    throw new ConnectorError("request_malformed", { cause: error });
+  }
+  return { target, ...(path && { path: { ...path } }), ...(query && { query: { ...query } }), ...(plain !== undefined && { body: plain }) };
+}
+
 export class Gateway implements GatewayPort {
   readonly #o: GatewayOptions;
   readonly #sentMutations = new Set<string>();
   readonly #used = new Set<string>();
   readonly #digests: string[] = [];
   #requests = 0;
+  #retries = 0;
+  /** The first refusal. Nothing is sent after it, even if a handler carries on. */
+  #denied: ConnectorError | null = null;
+  readonly #changes: SentChange[] = [];
+  /** The change that is out now. The call can end while it is. */
+  #open: SentChange | null = null;
   #closed = false;
   #mayHaveChanged = false;
   /** A complete read happened since the last change, so the handler can know the present state. */
@@ -105,19 +138,44 @@ export class Gateway implements GatewayPort {
   get mayHaveChanged(): boolean {
     return this.#mayHaveChanged;
   }
+  /** Every change that was sent, in its order. */
+  get changes(): readonly SentChange[] {
+    return this.#open ? [...this.#changes, this.#open] : [...this.#changes];
+  }
   /** A handler that keeps running after its call ended can send nothing more. */
   close(): void {
     this.#closed = true;
   }
 
+  /** Remember a refusal by policy, scope or provider. A used-up budget is not one: what was read stays valid. */
+  #refused(error: ConnectorError): ConnectorError {
+    if (error.code === "denied" && error.reason !== "budget_exhausted") this.#denied ??= error;
+    return error;
+  }
+
   #operation(id: string): Operation {
-    const { authorization, operations, enabledOperations, quarantined } = this.#o;
+    try {
+      return this.#permitted(id);
+    } catch (error) {
+      throw this.#refused(error as ConnectorError);
+    }
+  }
+
+  #permitted(id: string): Operation {
+    const { authorization, operations, enabledOperations, quarantined, remote = null, ports } = this.#o;
+    if (this.#denied) throw this.#denied;
     const operation = OPERATIONS.get(id);
     if (!operation || !operations.includes(id)) throw new ConnectorError("unsupported_operation");
     if (!authorization.operations.includes(id)) throw new ConnectorError("policy_denied");
     if (quarantined.has(id)) throw new ConnectorError("operation_quarantined");
     if (operation.state === "unavailable" || (operation.state === "gated" && !enabledOperations.has(id))) {
       throw new ConnectorError("operation_disabled");
+    }
+    // Asked here as well as in the transport, so that no credential is fetched for a request that cannot be sent.
+    if (operation.audience !== "wrangler" && ports.transport) {
+      if (ports.transport.integration !== "mock" && ports.transport !== remote) throw new ConnectorError("remote_disabled");
+      const reason = remote && ports.transport === remote ? remote.refusal(id) : null;
+      if (reason) throw new ConnectorError(reason);
     }
     return operation;
   }
@@ -126,7 +184,7 @@ export class Gateway implements GatewayPort {
     const { context } = this.#o;
     // The binding must be the host's own object. A copy with another account in it is refused.
     const target = context.resources.find((resource) => resource === input.target);
-    if (!target) throw new ConnectorError("resource_not_assigned");
+    if (!target) throw this.#refused(new ConnectorError("resource_not_assigned"));
     const names = [...operation.path.matchAll(/\{([a-z_]+)\}/g)].map((match) => match[1]!);
     const given = input.path ?? {};
     for (const name of Object.keys(given)) if (!names.includes(name)) throw new ConnectorError("request_malformed");
@@ -149,9 +207,10 @@ export class Gateway implements GatewayPort {
   async #checkAuthorization(): Promise<void> {
     const { context, authorization, clock, deadline, ports } = this.#o;
     if (this.#closed) throw new ConnectorError("cancelled");
+    if (this.#denied) throw this.#denied;
     if (deadline.signal.aborted) throw deadline.signal.reason;
-    if (clock.now() >= context.lease.expiresAtMs) throw new ConnectorError("context_expired");
-    if (clock.now() >= authorization.expiresAtMs) throw new ConnectorError("scope_revoked");
+    if (clock.now() >= context.lease.expiresAtMs) throw this.#refused(new ConnectorError("context_expired"));
+    if (clock.now() >= authorization.expiresAtMs) throw this.#refused(new ConnectorError("scope_revoked"));
     if (!ports.policy) throw new ConnectorError("dependency_missing");
     let current = false;
     try {
@@ -159,7 +218,7 @@ export class Gateway implements GatewayPort {
     } catch (error) {
       throw asConnectorError(error, "dependency_failed");
     }
-    if (current !== true) throw new ConnectorError("scope_revoked");
+    if (current !== true) throw this.#refused(new ConnectorError("scope_revoked"));
   }
 
   async #compareState(change: PendingChange): Promise<void> {
@@ -193,7 +252,7 @@ export class Gateway implements GatewayPort {
     }
     const { transport, credentials } = ports;
     if (!transport || !credentials) throw new ConnectorError("dependency_missing");
-    if (transport.integration !== "mock") throw new ConnectorError("remote_disabled");
+    if (transport.integration !== "mock" && (transport !== this.#o.remote || operation.mutates)) throw this.#refused(new ConnectorError("remote_disabled"));
     const url = new URL(request.url);
     const ownOrigin = request.audience === "r2-s3" ? url.hostname.endsWith(".r2.cloudflarestorage.com") : url.origin === API_ORIGIN;
     if (!ownOrigin || url.protocol !== "https:" || url.username || url.port) throw new ConnectorError("internal");
@@ -229,7 +288,7 @@ export class Gateway implements GatewayPort {
     const { operation } = input;
     const { rates, clock, deadline, context } = this.#o;
     await this.#checkAuthorization();
-    const adapter = adapterFor(operation);
+    const adapter = adapterFor(operation, Boolean(this.#o.remote));
     const request = await deadline.race(Promise.resolve(adapter.build(input)));
     await this.#admit(operation);
     this.#used.add(operation.id);
@@ -239,9 +298,9 @@ export class Gateway implements GatewayPort {
     rates.observe(context.vaultBinding, operation.audience, response.status, rate, clock);
     const reason = classify(response.status);
     if (reason) {
-      void Promise.resolve(response.body[Symbol.asyncIterator]().return?.()).catch(() => undefined);
       const wait = rate.retryAfterMs ?? (response.status === 429 ? rate.resetMs : null);
-      throw new ConnectorError(reason, { retryAfterMs: wait ?? undefined });
+      const provider = { status: response.status, codes: await this.#errorCodes(response) };
+      throw this.#refused(new ConnectorError(reason, { retryAfterMs: wait ?? undefined, provider }));
     }
     const body = await readBody(response, MAX_RESPONSE_BYTES, deadline);
     this.#digests.push(sha256(body.toString("latin1")));
@@ -250,17 +309,32 @@ export class Gateway implements GatewayPort {
     return answer;
   }
 
+  /** Only the numbers of the provider's errors. A body that is late, large or not JSON gives none. */
+  async #errorCodes(response: ProviderResponse): Promise<readonly number[]> {
+    const limit = new Deadline(this.#o.clock, ERROR_BODY_MS, this.#o.deadline.signal);
+    try {
+      const answer = parseJson(await readBody(response, MAX_ERROR_BYTES, limit));
+      return errorCodesOf(typeof answer === "object" && answer !== null && !Array.isArray(answer) ? (answer as Readonly<Record<string, Json>>)["errors"] : undefined);
+    } catch {
+      return [];
+    } finally {
+      limit.end();
+    }
+  }
+
   async #readWithRetries(input: BuildInput): Promise<Answer> {
     const { clock, deadline } = this.#o;
     for (let attempt = 0; ; attempt += 1) {
       try {
         return await this.#once(input, async () => {}, () => {}, () => {});
       } catch (caught) {
-        const error = asConnectorError(caught, "internal");
-        if (!TRANSIENT.has(error.reason) || attempt >= MAX_READ_RETRIES) throw error;
+        const error = this.#refused(asConnectorError(caught, "internal"));
+        const most = Math.min(MAX_CALL_RETRIES, this.#o.remote?.config.limits.retries_per_call ?? MAX_CALL_RETRIES);
+        if (!TRANSIENT.has(error.reason) || attempt >= MAX_READ_RETRIES || this.#retries >= most) throw error;
         // Full jitter above half of the step, and never earlier than the provider asked for.
         const wait = Math.max(error.retryAfterMs ?? 0, BACKOFF_MS * 2 ** attempt * (0.5 + clock.random() / 2));
         if (wait >= deadline.remainingMs) throw error;
+        this.#retries += 1;
         await deadline.sleep(wait);
       }
     }
@@ -269,25 +343,29 @@ export class Gateway implements GatewayPort {
   async read(operationId: string, input: OperationInput): Promise<OperationAnswer> {
     const operation = this.#operation(operationId);
     if (operation.mutates) throw new ConnectorError("unsupported_operation");
-    const { value, revision, gaps } = await this.#readWithRetries(this.#input(operation, input, null));
+    const { value, revision, gaps } = await this.#readWithRetries(this.#input(operation, copyOf(input), null));
     return { value, revision, gaps };
   }
 
-  async mutate(operationId: string, input: ChangeInput): Promise<OperationAnswer> {
+  async mutate(operationId: string, given: ChangeInput): Promise<OperationAnswer> {
     const operation = this.#operation(operationId);
     if (!operation.mutates) throw new ConnectorError("unsupported_operation");
     const { authorization, context, ports } = this.#o;
     if (!authorization.approval) throw new ConnectorError("approval_required");
     if (!ports.policy?.beforeChange) throw new ConnectorError("dependency_missing");
-    if (!/^[0-9a-f]{64}$/.test(input.observedDigest)) throw new ConnectorError("request_malformed");
+    const { observedDigest } = given;
+    if (typeof observedDigest !== "string" || !/^[0-9a-f]{64}$/.test(observedDigest)) throw new ConnectorError("request_malformed");
     if (!this.#observed) throw new ConnectorError("state_not_read");
+    const input = copyOf(given);
     const built = this.#input(operation, input, null);
+    const { steps = null } = this.#o;
+    let place: number | null = null;
     const step = digest([context.project, operationId, built.path]);
     if (this.#sentMutations.has(step)) throw new ConnectorError("idempotency_conflict");
     this.#sentMutations.add(step);
     this.#observed = false;
-    const change = {
-      operationId, target: built.target, observedDigest: input.observedDigest,
+    const change: PendingChange = {
+      operationId, target: built.target, observedDigest,
       bodyDigest: input.body === undefined ? null : sha256(JSON.stringify(input.body)),
     };
     const before = this.#mayHaveChanged;
@@ -296,37 +374,55 @@ export class Gateway implements GatewayPort {
     try {
       const { value, revision, gaps } = await this.#once(
         built,
-        () => this.#compareState(change),
+        async () => {
+          await this.#compareState(change);
+          // After policy and not in front of it: policy has to hear of every attempt, and neither relies on the other.
+          if (steps) place = stepOf(steps, built.target, { operationId, observedDigest, body: input.body });
+        },
         // Set on sending, not on failure: a call that runs out of time ends before the failure arrives here.
-        () => { sent = this.#mayHaveChanged = true; },
+        () => {
+          sent = this.#mayHaveChanged = true;
+          this.#open = { operation: operationId, step: place, stateDigest: change.observedDigest, bodyDigest: change.bodyDigest, outcome: "unknown", provider: null };
+        },
         (received) => { status = received; },
       );
+      this.#settle("accepted", null);
       return { value, revision, gaps };
     } catch (caught) {
-      const error = asConnectorError(caught, "internal");
+      const error = this.#refused(asConnectorError(caught, "internal"));
       if (!sent) throw error;
       if (status !== null && REFUSED.has(status)) {
         this.#mayHaveChanged = before;
+        this.#settle("refused", error);
         throw error;
       }
+      this.#settle("unknown", error);
       throw new ConnectorError("mutation_outcome_unknown", { cause: error });
     }
   }
 
+  #settle(outcome: SentChange["outcome"], error: ConnectorError | null): void {
+    if (this.#open) this.#changes.push({ ...this.#open, outcome, provider: error?.provider ?? null });
+    this.#open = null;
+  }
+
   async list<T>(
     operationId: string,
-    input: OperationInput,
+    given: OperationInput,
     page: Page,
     project: (item: Json) => { readonly key: string; readonly value: T } | null,
   ): Promise<PagedAnswer<T>> {
     const operation = this.#operation(operationId);
     if (operation.mutates) throw new ConnectorError("unsupported_operation");
+    const input = copyOf(given);
     const { paging } = operation;
     const binding = digest([this.#o.cursorBinding, operationId, input.target.ref, { ...input.query }]);
     if (paging.mode === "none") {
       const answer = await this.#readWithRetries(this.#input(operation, input, { size: 0, at: null }));
       const kept = (answer.items ?? []).flatMap((item) => project(item) ?? []);
-      return this.slice(kept.map((each) => each.value), page, digest(kept.map((each) => each.key)), binding);
+      const { items, coverage } = this.slice(kept.map((each) => each.value), page, digest(kept.map((each) => each.key)), binding);
+      const missing = [...new Set(answer.gaps)].sort();
+      return { items, coverage: { ...coverage, gaps: missing, complete: coverage.complete && missing.length === 0 } };
     }
 
     const { sealer, clock } = this.#o;
