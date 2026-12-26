@@ -94,7 +94,8 @@ PYTHONPATH=tests uv run python -m isolation.timing
 | Decision for 10, 100, 1,000 and 10,000 participants, one shared machine | No target | About 1, 8, 80 and 840 ms |
 | The same after a withdrawal | A full decision again | The same times |
 
-The case `changed-set-with-old-evidence` is the regression control: without the check on revisions it passes as sound.
+The case `one-contribution-for-an-old-set` is the regression control. With the check on revisions removed, it is reported as
+sound, and that test fails.
 
 | Outcome | State |
 |---|---|
