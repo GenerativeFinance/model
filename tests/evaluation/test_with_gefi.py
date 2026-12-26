@@ -16,6 +16,8 @@ from evaluation.support import PLAN
 
 from gefi_model.evaluation import GEFI_PIN, navigation, qualification, stats
 from gefi_model.evaluation.corporate import arithmetic, product_suite, runner, sweep
+from gefi_model.evaluation.forecast import harness, methods, scenarios
+from gefi_model.evaluation.forecast.data import generate
 from gefi_model.evaluation.historical import git, replay_all
 from gefi_model.evaluation.quant import control, reference
 from gefi_model.evaluation.venture import engines
@@ -212,3 +214,46 @@ def test_venture_faults_are_seen_although_the_models_agree(product: Path) -> Non
     result = venture.faults(product)
     assert (result["state"], result["missed"]) == ("passed", [])
     assert len(result["seen_only_by_expected_values"]) >= 5
+
+
+def test_product_nowcast_equals_the_independent_regression_and_never_looks_ahead(product: Path) -> None:
+    study = {**scenarios.book()["studies"][0], "target_periods": ["2047Q3", "2047Q4", "2048Q1", "2048Q2"]}
+    rows = generate("linked", 7, 40)
+    model = methods.ProductNowcast(product)
+    leaky = methods.ProductNowcast(product, ("[v for v in versions if v[1] <= origin]", "list(versions)"))
+    try:
+        found, own, bad = (harness.run(study, rows, m, method_digest="0" * 64) for m in (model, methods.bridge, leaky))
+    finally:
+        model.close()
+        leaky.close()
+    assert found["forecasts_digest"] == own["forecasts_digest"]
+    assert (found["future"]["state"], own["future"]["state"], bad["future"]["state"]) == (
+        "invariant",
+        "invariant",
+        "leak",
+    )
+
+
+def test_product_scenarios_meet_hand_values(product: Path) -> None:
+    result = scenarios.run(product)
+    assert (result["state"], result["judged"]) == ("passed", "product")
+    spec = scenarios.changed(scenarios.book()["scenario_spec"], [])
+    spec["scenarios"][2] = {
+        "id": "drawn",
+        "kind": "simulated",
+        "probabilityPpm": None,
+        "delayPeriods": 1,
+        "rng": "pcg32-xsh-rr-64-32-box-muller-v1",
+        "seed": "5",
+        "paths": 50,
+        "meanPpm": {"revenue_change": 0, "late_share": 100000},
+        "volatilityPpm": {"revenue_change": 100000, "late_share": 50000},
+        "correlationPpm": [[1000000, 0], [0, 1000000]],
+        "dependenceAssumption": "Invented: none.",
+    }
+    other = scenarios.changed(spec, [["scenarios.2.seed", "6"]])
+    a, b, c = scenarios.product(product, [spec, spec, other])
+    assert a == b
+    assert a["simulated"] != c["simulated"]
+    assert a["paths"] == c["paths"]
+    assert a["weighted"] == {"status": "withheld", "reason": "probability_missing"}

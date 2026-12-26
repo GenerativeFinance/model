@@ -62,5 +62,40 @@
   "Statistical significance or multiple-testing control of a discovered signal",
   "Path-dependent, American or multi-curve derivatives",
   "Portfolios above a few assets"
+ ],
+ "studies": [
+  {
+   "model_id": "GF-M01",
+   "state": "harness_ready",
+   "data": "synthetic",
+   "baseline": "last_value",
+   "split": "walk forward by target quarter",
+   "target": "first published value",
+   "interval": "80%",
+   "unit_of_resampling": "target quarter",
+   "note": "The pinned nowcast runs in the harness. Synthetic results are no evidence about a real economy."
+  },
+  {
+   "model_id": "GF-M04",
+   "state": "not_run",
+   "data": null,
+   "baseline": "unchanged and forward-implied curve",
+   "split": null,
+   "target": null,
+   "interval": null,
+   "unit_of_resampling": null,
+   "note": "The pinned rolling_forecast returns summaries only. Without the forecast of each origin, its use of later curves cannot be checked from outside."
+  },
+  {
+   "model_id": "GF-M49",
+   "state": "scenarios_only",
+   "data": "synthetic",
+   "baseline": "fixed obligations",
+   "split": null,
+   "target": null,
+   "interval": null,
+   "unit_of_resampling": null,
+   "note": "The pinned scenario set matches hand values. The forecast study of the product itself was not repeated."
+  }
  ]
 }

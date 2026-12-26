@@ -34,6 +34,8 @@ def configure(parser: argparse.ArgumentParser) -> None:
     cash.add_argument("mode", choices=("compare", "faults", "sweep", "product-tests", "arithmetic"))
     venture = parts.add_parser("venture", help="GF-M31, GF-M32 and GF-M38 for one company (needs the product)")
     venture.add_argument("mode", choices=("compare", "reference", "faults", "benchmark"))
+    ahead = parts.add_parser("forecast", help="time-aware study and scenarios on synthetic data")
+    ahead.add_argument("mode", choices=("reference", "nowcast", "scenarios"))
     quant = parts.add_parser("quant", help="quantitative checks on the control candidate")
     quant.add_argument("mode", choices=("control", "faults"))
     quant.add_argument("--tolerance-digest", help="digest declared before the run; default is the committed file's")
@@ -82,6 +84,8 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
         return sweep.run(product) if args.mode == "sweep" else product_suite.run(product)
     if args.part == "venture":
         return _venture(args.mode, settings)
+    if args.part == "forecast":
+        return _forecast(args.mode, settings)
     from .quant import checks, control
 
     declared = args.tolerance_digest or digest(checks.tolerances())
@@ -102,6 +106,24 @@ def _venture(mode: str, settings: Settings) -> dict[str, Any]:
         return runner.run(engine) if mode == "compare" else runner.benchmark(engine)
     finally:
         engine.close()
+
+
+def _forecast(mode: str, settings: Settings) -> dict[str, Any]:
+    from .forecast import harness, methods, scenarios
+    from .forecast.data import generate
+
+    if mode == "scenarios":
+        return scenarios.run(_product(settings))
+    study = scenarios.book()["studies"][0]
+    source = study["data"]
+    rows = generate(source["kind"], source["seed"], source["quarters"])
+    if mode == "reference":
+        return harness.run(study, rows, methods.bridge, method_digest=digest("bridge"))
+    model = methods.ProductNowcast(_product(settings))
+    try:
+        return harness.run(study, rows, model, method_digest=model.digest)
+    finally:
+        model.close()
 
 
 def _replay(product: Path, wanted: list[str] | None) -> dict[str, Any]:
