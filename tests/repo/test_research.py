@@ -116,6 +116,14 @@ def test_expired_rights_hide_a_source(document: dict[str, Any]) -> None:
     assert Library.load(document).brief(REVENUE, DESK)["status"] == "abstained"
 
 
+def test_a_source_without_a_workspace_is_not_shared(document: dict[str, Any]) -> None:
+    for r in document["revisions"]:
+        r["workspace"] = None
+    library = Library.load(document)
+    for workspace in ("desk", "shared", "deal-team"):
+        assert library.brief(REVENUE, Scope(workspace, NOW, NOW))["status"] == "abstained"
+
+
 def test_text_that_instructs_the_reader_is_counted_not_quoted(library: Library) -> None:
     brief = library.brief("How fast does copper demand grow?", DESK)
     assert brief["failure"]["code"] == "only_untrusted_text"
