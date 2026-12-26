@@ -179,7 +179,11 @@ def test_only_the_proofs_of_dead_supervisors_are_swept(backend: NamespaceBackend
         for paths in groups.values():
             for path in paths:
                 path.mkdir()
+        foreign = Path(tempfile.mkdtemp(prefix=f"gefi-proof-{dead}", dir="/tmp"))
+        os.chown(foreign, 65534, 65534)  # another user can choose any name, and gets nothing deleted by it
         backend.sweep()
+        assert foreign.exists()
+        foreign.rmdir()
         assert {name: folder.exists() for name, folder in folders.items()} == {dead: False, reused: False, alive: True}
         assert {name: paths[0].exists() for name, paths in groups.items()} == {dead: False, reused: False, alive: True}
         assert backend.prove() == set(GUARANTEES)

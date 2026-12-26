@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from gefi_model.runner.dependencies import LockedPackage, check_locks, read_lock, sbom_packages
+from gefi_model.runner.dependencies import MAX_LOCK, LockedPackage, check_locks, read_lock, sbom_packages
 
 ROOT = Path(__file__).resolve().parents[2]
 A, B = "sha256:" + "a" * 64, "sha256:" + "b" * 64
@@ -169,7 +169,7 @@ def test_uv_lock_entries_that_cannot_be_trusted(old: str, new: str, code: str | 
         ({"resolved": "git+ssh://git@github.com/x/alpha.git#0"}, "source_forbidden"),
         ({"resolved": "file:../alpha.tgz"}, "source_forbidden"),
         ({"resolved": "https://registry.npmjs.org.example.invalid/a.tgz"}, "source_forbidden"),
-        ({"resolved": "packages/alpha", "link": True}, "source_forbidden"),
+        ({"link": True}, "source_forbidden"),
         ({"hasInstallScript": True}, "install_runs_code"),
         ({"name": "another"}, "package_not_locked"),
         ({"version": "1.0.1"}, "package_not_locked"),
@@ -224,6 +224,14 @@ def test_a_file_that_cannot_be_read_is_a_finding_and_not_an_empty_lock(path: str
     packages, findings = read_lock(path, raw)
     assert packages == []
     assert findings[0].code in ("lock_unsupported", "lock_unreadable")
+
+
+def test_an_unknown_version_and_an_oversized_file_are_not_read() -> None:
+    later = json.dumps(NPM | {"lockfileVersion": 4}).encode()
+    padded = json.dumps(NPM).encode() + b" " * MAX_LOCK
+    for raw in (later, padded):
+        packages, findings = read_lock("package-lock.json", raw)
+        assert (packages, [item.code for item in findings]) == ([], ["lock_unsupported"])
 
 
 def test_component_lists() -> None:

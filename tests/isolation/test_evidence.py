@@ -83,6 +83,7 @@ EDITS = {
     "link removed": "DELETE FROM chain WHERE seq = 2",
     "link changed": "UPDATE chain SET body = CAST(replace(CAST(body AS TEXT), 'task-1', 'x') AS BLOB) WHERE seq = 1",
     "link moved": "UPDATE chain SET run_id = (SELECT run_id FROM chain WHERE seq = 3) WHERE seq = 1",
+    "link renumbered": "UPDATE chain SET seq = 9 WHERE seq = 5",
     "link garbled": "UPDATE chain SET body = x'ff' WHERE seq = 1",
 }
 
@@ -105,6 +106,21 @@ def test_an_edit_while_it_is_open_is_noticed_when_the_receipt_is_read(
     refused("ledger_integrity_failed", journal.begin, key(0))
     refused("ledger_integrity_failed", journal.verify)
     assert journal.receipt_of(digest(1)) == {"state": "exited", "number": 1}
+
+
+def test_a_link_rewritten_with_its_own_digest_does_not_fit_the_next(tmp_path: Path, journal: Journal) -> None:
+    journal.close()
+    with sqlite3.connect(tmp_path / "state/runs.sqlite3") as conn:
+        body = json.loads(conn.execute("SELECT body FROM chain WHERE seq = 1").fetchone()[0]) | {"task_id": "task-2"}
+        conn.execute("UPDATE chain SET body = ?, digest = ? WHERE seq = 1", (canonical_bytes(body), digest(body)))
+    conn.close()
+    refused("ledger_integrity_failed", Journal, tmp_path / "state")
+
+
+def test_a_run_and_its_link_edited_alike_are_noticed_when_read(tmp_path: Path, journal: Journal) -> None:
+    changed = "CAST(replace(CAST(body AS TEXT), '\"fencing_token\":1', '\"fencing_token\":9') AS BLOB)"
+    edit(tmp_path, EDITS["generation"], f"UPDATE chain SET body = {changed} WHERE seq = 2")  # noqa: S608 - fixed text
+    refused("ledger_integrity_failed", journal.receipt_of, digest(0))
 
 
 def test_only_a_noted_head_shows_a_cut_end(tmp_path: Path, journal: Journal) -> None:
@@ -174,9 +190,12 @@ def test_kept_artifacts_come_back_only_unchanged(tmp_path: Path) -> None:
 
 def test_only_what_the_receipt_lists_is_kept(tmp_path: Path) -> None:
     store, receipt = ArtifactStore(tmp_path), receipt_for({"a": b"1"})
+    store.keep(receipt, {"a": b"1"})
     changed: tuple[dict[str, bytes], ...] = ({}, {"a": b"2"}, {"b": b"1"}, {"a": b"1", "b": b"1"})
     for files in changed:
         refused("artifact_integrity_failed", store.keep, receipt, files)
+    for size in (0, 2):
+        refused("artifact_integrity_failed", store.read, {"artifacts": [receipt["artifacts"][0] | {"bytes": size}]})
     receipt["artifacts"][0]["path"] = "../a"
     store.keep(receipt, {"../a": b"1"})
     refused("path_malformed", store.read, receipt)

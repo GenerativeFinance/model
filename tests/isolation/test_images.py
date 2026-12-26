@@ -176,6 +176,10 @@ def test_a_lock_that_the_commit_does_not_have_refuses(bench: Bench, root: Path) 
     bench.image = Image(bench.image.digest, "synthetic_fixture", None, contract(root, locks=["app/uv.lock"]))
     bench.restart()
     assert reason(bench, {"app/calc.py": FIXED}) == "dependency_mismatch"
+    both = contract(root, locks=[LOCK, "web/package-lock.json"])
+    bench.image = Image(bench.image.digest, "synthetic_fixture", None, both)
+    bench.restart()
+    assert reason(bench, {"app/calc.py": FIXED}, "request-2") == "dependency_mismatch", "one of two is not enough"
 
 
 def test_without_a_contract_no_candidate_may_touch_a_lock(bench: Bench) -> None:

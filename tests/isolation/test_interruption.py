@@ -189,5 +189,5 @@ def test_a_proof_that_was_killed_is_swept_by_the_next(bench: Bench, backend: Nam
     os.waitpid(child, 0)
     folder = [path for path in Path("/tmp").iterdir() if path.name.startswith(f"gefi-proof-{child}x")]
     assert (bool(traces(mark)), len(folder)) == (True, 1), "the kill left something to sweep"
-    backend.sweep()
+    backend.prove()
     assert (traces(mark), folder[0].exists()) == ([], False)
