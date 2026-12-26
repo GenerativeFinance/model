@@ -71,6 +71,15 @@ export const INSPECT: Readonly<Partial<Record<Kind, Partial<Record<View, Tuple>>
   worker_route: { summary: LIST.worker_route },
   access_app: { summary: LIST.access_app },
   access_policy: { summary: LIST.access_policy },
+  worker_domain: { summary: LIST.worker_domain },
+  do_namespace: { summary: LIST.do_namespace },
+  vectorize_index: { summary: LIST.vectorize_index },
+  ai_gateway: { summary: LIST.ai_gateway },
+  workflow: { summary: LIST.workflow },
+  gateway_rule: { summary: LIST.gateway_rule },
+  api_operation: { summary: LIST.api_operation },
+  // `registration` and `container` are missing: the permission of their list is not confirmed. `ai_model` is a public
+  // catalogue entry and no resource of an account.
   dns_record: { summary: reads("dns.records.get") },
   zone_ruleset: { summary: reads("zones.rulesets.get"), policies: reads("zones.rulesets.get") },
   account_ruleset: { summary: reads("accounts.rulesets.get"), policies: reads("accounts.rulesets.get") },

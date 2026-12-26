@@ -1,0 +1,101 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "type": "object",
+ "properties": {
+  "contract": {
+   "type": "string",
+   "const": "gefi.cloudflare.source-revision.v1"
+  },
+  "observed_at": {
+   "type": "string",
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+  },
+  "integration": {
+   "type": "string",
+   "enum": [
+    "mock",
+    "live"
+   ]
+  },
+  "registry": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$",
+   "description": "SHA-256, lower-case hex."
+  },
+  "ref": {
+   "type": "string",
+   "minLength": 3,
+   "maxLength": 96,
+   "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+   "description": "Opaque handle of a resource assigned to the caller's project."
+  },
+  "kind": {
+   "type": "string",
+   "enum": [
+    "account",
+    "zone",
+    "registration",
+    "worker",
+    "worker_domain",
+    "worker_route",
+    "pages_project",
+    "d1_database",
+    "r2_bucket",
+    "kv_namespace",
+    "queue",
+    "do_namespace",
+    "vectorize_index",
+    "ai_model",
+    "ai_gateway",
+    "workflow",
+    "container",
+    "dns_record",
+    "zone_ruleset",
+    "account_ruleset",
+    "access_app",
+    "access_policy",
+    "gateway_rule",
+    "api_operation"
+   ]
+  },
+  "operation": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 256,
+   "pattern": "^[^\\p{Cc}\\p{Cs}\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]*$"
+  },
+  "basis": {
+   "type": "string",
+   "enum": [
+    "etag",
+    "version",
+    "content",
+    "none"
+   ]
+  },
+  "digest": {
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    {
+     "type": "null"
+    }
+   ]
+  }
+ },
+ "required": [
+  "contract",
+  "observed_at",
+  "integration",
+  "registry",
+  "ref",
+  "kind",
+  "operation",
+  "basis",
+  "digest"
+ ],
+ "additionalProperties": false
+}

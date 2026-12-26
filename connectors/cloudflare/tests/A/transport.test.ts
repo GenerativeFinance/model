@@ -126,6 +126,20 @@ test("the caller can cancel", async () => {
   assert.equal(reason(await run(summary({ deadlineMs: 30_000 }), demoContext(), controller.signal)), "cancelled");
 });
 
+test("a cancelled call does not come back from its wait before a retry", async () => {
+  const controller = new AbortController();
+  // Longer than the clock passes by itself, so the call is still waiting when it is cancelled.
+  const { run, transport } = setup(() => { setImmediate(() => controller.abort()); return respond(429, "", { "retry-after": "20" }); });
+  assert.equal(reason(await run(summary({ deadlineMs: 30_000 }), demoContext(), controller.signal)), "cancelled");
+  await new Promise(setImmediate);
+  assert.equal(transport.requests.length, 1);
+});
+
+test("a setting that became a structure is reported and not dropped in silence", async () => {
+  const result = (await setup(() => ok({ ...(WORKER_SETTINGS as object), usage_model: { name: "standard" } })).run(summary())) as Answer;
+  assert.deepEqual([result.status, result.coverage.gaps], ["partial", ["provider_field_changed"]]);
+});
+
 test("authorization withdrawn between two requests stops the second one", async () => {
   const policy = new DemoPolicy();
   const { run, transport } = setup(() => { policy.revoked = true; return respond(500, ""); }, { policy });

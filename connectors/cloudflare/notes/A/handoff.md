@@ -2,6 +2,27 @@
 
 Only mocks were used. No live call, credential, deployment or qualification.
 
+## Wave 5, state on 2026-12-26
+
+Branch `cf/w5-a-intelligent-runtime`, pull request 112.
+
+| Work | State |
+| --- | --- |
+| Views | Seven more kinds have a `summary`: Worker domain, Durable Object namespace, Vectorize index, AI gateway, Workflow, Gateway rule, API operation. Registrations and containers stay out: no confirmed permission. 39 combinations |
+| Drift | Types and values of query and path arguments are part of the snapshot. A test changes every reviewed fact of every operation and expects a finding |
+| Request allowlist | The canary transport accepts only reviewed query arguments, each once, a reviewed page size and the pinned API version. An encoded slash or percent is refused. Object storage is refused on another account's host |
+| Contracts | `contracts/v1/evidence.ts`: `source-revision`, `inventory-coverage`, `deployment-evidence`, with `compareRevisions`, `absence` and `serves`. `registry/inventory.ts` turns a list's coverage into a part |
+| Versions | `readable` and `compareManifests` in `contracts/v1/versions.ts` |
+| Diagnostics | `diagnose` and `explain` say what a host is missing. Package entries `./contracts`, `./schemas/*.json`, `./operations.json` |
+| Settings that change shape | A field that became a structure gives the gap `provider_field_changed`. It used to be dropped without a word |
+
+For the other sessions:
+
+- **F**: `docs/reference/tools.md` lists the views, so `node docs/reference/generate.ts` has to run once. Two rows change. Until then
+  one test of session F fails on this branch.
+- **C**: `InventoryCoverage` is the form for passing coverage on. It is narrower than your `CoverageCell`, and nothing in your path has to change.
+- **D, E**: `DeploymentEvidence.state_digest` is `servingDigest`, the digest that plans use. It is null for fractions of a percent.
+
 ## Wave 4, state on 2026-12-25
 
 | Work | State |

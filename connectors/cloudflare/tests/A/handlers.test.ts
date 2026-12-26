@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createConnector, digest as digestOf } from "../../index.ts";
+import { createConnector, digest as digestOf, OPERATIONS } from "../../index.ts";
+import { LIST } from "../../registry/tuples.ts";
 import type { Answer, HandlerScope, Json, ResourceBinding, Result, ToolHandlers } from "../../index.ts";
 import {
   ACCOUNT_ID, common, DEMO_PLAN, demoContext, demoPorts, DemoPolicy, foreignContext, FOREIGN_ACCOUNT_ID, ManualClock, MemoryJournal, MockTransport, ok, RESOURCES,
@@ -116,6 +117,34 @@ test("text that hides or reorders characters is shown safely and cannot block a 
   const result = (await connector.invoke(demoContext(), { tool: "cf_inspect", input: { ...common(), ref: "ref-a", view: "bindings" } }, demoPorts(transport))) as Answer<"cf_inspect">;
   assert.equal(result.status, "ok");
   assert.deepEqual(result.data?.items.map((item) => item.label), ["a\ufffdb\ufffdc\ufffdd", "GOOD"]);
+});
+
+test("seven more kinds have a summary, which leaves out what the caller may not know", async (t) => {
+  const answers: Readonly<Record<string, readonly [Json, Json]>> = {
+    worker_domain: [{ id: "native-x", hostname: "app.example.com", service: "hidden-name", environment: "production", enabled: true, cert_id: "hidden-name" }, { hostname: "app.example.com", environment: "production", enabled: true }],
+    do_namespace: [{ id: "native-x", class: "Room", script: "hidden-name", use_sqlite: true }, { className: "Room", usesSqlite: true }],
+    vectorize_index: [{ name: "native-x", created_on: "2026-01-01T00:00:00Z", config: { dimensions: 768, metric: "cosine", preset: "hidden-name" } }, { createdAt: "2026-01-01T00:00:00Z", dimensions: 768, metric: "cosine" }],
+    ai_gateway: [{ id: "native-x", cache_ttl: null, collect_logs: true, store_id: "hidden-name", stripe: { authorization: "hidden-name" } }, { collectsLogs: true, cacheTtl: null }],
+    workflow: [{ name: "native-x", id: "other", class_name: "Report", script_name: "hidden-name", instances: { running: 1 } }, { className: "Report" }],
+    gateway_rule: [{ id: "native-x", action: "block", enabled: true, precedence: 3, traffic: "hidden-name", identity: "hidden-name" }, { action: "block", enabled: true, precedence: 3 }],
+    api_operation: [{ operation_id: "native-x", method: "GET", endpoint: "/v1/{id}", host: "api.example.com", features: { thresholds: "hidden-name" } }, { method: "GET", endpoint: "/v1/{id}", host: "api.example.com" }],
+  };
+  for (const [kind, [item, wanted]] of Object.entries(answers)) {
+    await t.test(kind, async () => {
+      const near = RESOURCES.find((each) => each.kind === (kind === "api_operation" ? "zone" : "account"))!;
+      const context = demoContext({ resources: [...RESOURCES, { ...near, ref: "thing-a", kind: kind as ResourceBinding["kind"], label: "thing-a", nativeId: "native-x", parentRef: near.ref }] });
+      const run = async (items: Json) => {
+        const wrapped = OPERATIONS.get(LIST[kind as keyof typeof LIST].operations[0]!)!.itemsKey;
+        const transport = new MockTransport(() => ok(wrapped ? { [wrapped]: items } : items, { total_count: (items as Json[]).length, page: 1 }));
+        return connector.invoke(context, { tool: "cf_inspect", input: { ...common(), ref: "thing-a", view: "summary" } }, demoPorts(transport));
+      };
+      const found = (await run([item])) as Answer<"cf_inspect">;
+      assert.equal(found.status, "ok", JSON.stringify(found));
+      assert.deepEqual(Object.fromEntries(found.data!.fields.map(({ name, value }) => [name, value])), wanted);
+      assert.ok(!JSON.stringify(found).includes("hidden-name"));
+      assert.equal(reason(await run([])), "provider_not_found");
+    });
+  }
 });
 
 test("kinds without their own endpoint get a summary from their list", async () => {

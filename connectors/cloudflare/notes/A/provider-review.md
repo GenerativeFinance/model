@@ -17,6 +17,9 @@ here comes from a live call. The register of all operations is `architecture/ref
 | Jurisdiction | The R2 list covers the default jurisdiction only | Named as a blind spot, never treated as proof that a bucket is gone |
 | Envelopes | `queues.delete` has no `result`, `dns.records.delete` has no `success` | Both accepted, for these operations only |
 | Legacy marks | Eight Worker operations are marked as legacy in favour of `/workers/workers/{worker_id}/versions` | Still used. A change of the mark now shows up as drift |
+| Deprecation notices | 173 requests are named in the published notices, 13 of them registered here. All 13 are replacements, or only lose a field: `settings.default_nameservers` of an account, Mirage in a ruleset, changing the type of a DNS record. No registered operation is being retired | We neither read nor send any of these. Replacement routes are the ones in use |
+| Rate limits | 1,200 REST requests in five minutes per user, dashboard use included, 200 a second per IP, GraphQL at most 320 | The connector stops at 1,200 and 300 per credential. It cannot see what the same user sends elsewhere, so 429 stays possible and is obeyed |
+| Query and path arguments | Their types and allowed values were not part of the reviewed snapshot | They are now, as digests. Imported again from the same commit: nothing else changed |
 
 Unresolved without a live, authorized check: whether each permission is enough, plan limits of zone settings, `sampleInterval`
 in Worker metrics, and the multipart format of an upload.

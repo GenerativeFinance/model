@@ -129,6 +129,11 @@ test("the transport checks the finished request itself", async (t) => {
     "a body": { body: Buffer.from("{}") }, "all zones": { operationId: "zones.list", url: "https://api.cloudflare.com/client/v4/zones" },
     "zones of another account": { operationId: "zones.list", url: `https://api.cloudflare.com/client/v4/zones?account.id=${FOREIGN_ACCOUNT_ID}` },
     "a free query": { operationId: "graphql.workers.invocations", audience: "graphql", method: "POST", url: "https://api.cloudflare.com/client/v4/graphql", body: Buffer.from(JSON.stringify({ query: "{ viewer { accounts { settings } } }", variables: { tag: ACCOUNT_ID } })) },
+    "an argument that was not reviewed": { url: `${url}?include=secrets` }, "a trailing dot": { url: url.replace("cloudflare.com", "cloudflare.com.") }, "another port": { url: url.replace("cloudflare.com", "cloudflare.com:8443") },
+    "a longer host": { url: url.replace("cloudflare.com", "cloudflare.com.example.com") }, "a fragment": { url: `${url}#x` }, "an encoded slash": { url: url.replace("worker-a", "x%2Fy") }, "an encoded percent": { url: url.replace("worker-a", "x%252Fy") },
+    "a page that is too large": { operationId: "zones.list", url: `https://api.cloudflare.com/client/v4/zones?account.id=${ACCOUNT_ID}&per_page=5000` },
+    "an argument given twice": { operationId: "zones.list", url: `https://api.cloudflare.com/client/v4/zones?account.id=${ACCOUNT_ID}&account.id=${FOREIGN_ACCOUNT_ID}` },
+    "another API version": { headers: { authorization: `Bearer ${TOKEN}`, "api-version": "2020-01-01" } },
     "no credential": { headers: {} }, "two header lines": { headers: { authorization: `Bearer ${TOKEN}\r\nx: y` } },
   };
   for (const [name, over] of Object.entries(cases)) {
