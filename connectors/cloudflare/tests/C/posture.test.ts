@@ -178,3 +178,26 @@ test("the coverage report shows every product and claims no total that was not r
   assert.ok(!JSON.stringify([plain, broken]).includes(CANARY) && !/ref_[0-9a-f]{40}/u.test(JSON.stringify(plain)));
   assert.ok(plain.not_read.includes("Hyperdrive"));
 });
+
+test("skips and overrides of WAF rules reach the posture input", async () => {
+  const ruleset = { id: "a1".repeat(16) };
+  const handle: HandleBinding = { ...bindings.find((item) => item.kind === "dns_record")!, ref: refs["dns-a"]!.replace(/.$/, (end) => (end === "0" ? "1" : "0")), label: "waf-a", kind: "zone_ruleset", nativeId: ruleset.id };
+  const cloud = estate()
+    .list("rulesets.zone_list", zone, [{ id: ruleset.id, name: "waf", kind: "zone", phase: "http_request_firewall_custom", version: "1" }])
+    .item("rulesets.zone_get", zone, { id: ruleset.id, version: "1", rules: [
+      { id: "1", action: "skip", enabled: true, action_parameters: { phases: ["http_ratelimit"] } },
+      { id: "2", action: "skip", enabled: true, action_parameters: { phases: ["http_request_sbfm"] } },
+      { id: "3", action: "execute", enabled: true, action_parameters: { id: "m", overrides: { action: "log" } } },
+      { id: "4", action: "execute", enabled: true, action_parameters: { id: "m", overrides: { categories: [{ category: "x", action: "log" }] } } },
+      { id: "5", action: "block", enabled: false },
+    ] }, ruleset.id); // prettier-ignore
+  const { items } = (await input(cloud, [...bindings, handle])).snapshot.sections.waf;
+  // A phase that the rules cannot express counts as skipping everything.
+  assert.deepEqual(items.map((item) => [item.action, item.skips, item.log_only]), [
+    ["skip", ["ratelimit"], false],
+    ["skip", ["managed", "ratelimit", "remaining"], false],
+    ["execute", [], true],
+    ["execute", [], null],
+    ["block", [], false],
+  ]);
+});

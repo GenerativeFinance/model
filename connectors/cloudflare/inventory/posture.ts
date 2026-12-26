@@ -52,6 +52,12 @@ const oneOf = <const T extends string>(value: unknown, options: readonly T[]): T
 const flag = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
 const words = (value: Attrs[string] | undefined): readonly string[] => (Array.isArray(value) ? value : []);
 
+const SKIP: Readonly<Record<string, Items["waf"]["skips"][number]>> = { http_ratelimit: "ratelimit", http_request_firewall_managed: "managed", current: "remaining" };
+/** A skip that is unknown, or that names a phase the rules cannot express, is taken to leave out everything. */
+function skipped(effect: string): Items["waf"]["skips"][number][] {
+  const all = effect.startsWith("skips:") ? effect.slice(6).split(",").map((name) => SKIP[name]) : [undefined];
+  return all.includes(undefined) ? ["managed", "ratelimit", "remaining"] : (all as Items["waf"]["skips"][number][]);
+}
 const PHASE: Readonly<Record<string, Items["waf"]["phase"]>> = { http_request_firewall_custom: "custom", http_ratelimit: "ratelimit", http_request_firewall_managed: "managed" };
 const ACTION: Readonly<Record<string, Items["waf"]["action"]>> = { block: "block", challenge: "challenge", js_challenge: "challenge", managed_challenge: "challenge", log: "log", skip: "skip", execute: "execute" };
 type Include = Items["access"]["policies"][number]["include"][number];
@@ -107,12 +113,13 @@ export function postureInput({ graph, scope, environment, profileDigest, binding
   });
   const waf = collect("waf", of("security_policy", "ruleset").filter((node) => PHASE[String(node.attrs["phase"])] !== undefined && (node.attrs["ruleset_kind"] === "root" || node.attrs["ruleset_kind"] === "zone")), (node, ref) => {
     if (!Array.isArray(node.attrs["actions"])) return null;
+    const effects = words(node.attrs["effects"]);
     const rules = words(node.attrs["actions"]).map((entry, index): Items["waf"] | null => {
       const [name, off] = entry.split(" ") as [string, string?];
       const action = ACTION[name];
       if (action === undefined) return null;
-      // What a skip leaves out is not known, so it is taken to be everything. Unknown hosts keep that a doubt, not a finding.
-      return { ref, level: node.zone === null ? "account" : "zone", phase: PHASE[String(node.attrs["phase"])]!, order: index + 1, action, enabled: off === undefined, log_only: null, skips: action === "skip" ? ["managed", "ratelimit", "remaining"] : [], hosts: null };
+      const effect = effects[index] ?? "unknown";
+      return { ref, level: node.zone === null ? "account" : "zone", phase: PHASE[String(node.attrs["phase"])]!, order: index + 1, action, enabled: off === undefined, log_only: action !== "execute" || effect === "acts" ? false : effect === "logs_only" ? true : null, skips: action === "skip" ? skipped(effect) : [], hosts: null };
     });
     return rules.includes(null) || rules.length > 10_000 ? null : (rules as Items["waf"][]);
   });

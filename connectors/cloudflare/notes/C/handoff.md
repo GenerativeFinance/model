@@ -21,6 +21,8 @@ on `main` at `3a1b415` with [PR 108](https://github.com/GenerativeFinance/model/
 | Session | Offered or needed |
 | --- | --- |
 | A | `INSPECT` still has no view for the ten kinds named in wave 4 |
+| A | Reads for Session B's rules need new registry rows: the preview address of a Worker, and the public address, custom domains and CORS of a bucket |
+| B | A ruleset now has `effects`, one entry for each rule beside `actions`: `skips:<phases>`, `acts`, `logs_only`, `none` or `unknown`. Which TLS setting failed is not recorded: an attribute for it made a failed read look like a change. HSTS and the existence of CNAME targets are still not recorded. `actions`, `selectors` and `content_digest` did not change |
 | B | `postureInput` builds `gefi.cloudflare.posture-snapshot.v2`. `left_out` and `limits` say what it could not fill. Tokens, environments and dependencies are always `absent`, and five sections are never complete |
 | D | `resourceEvidence(history, ref, at)` gives the snapshot digest, version and revision of a resource. Act only on `usable: true` |
 | E | `gefi-model map models` is repository evidence for the catalogue. It confirms 92 definitions and finds no list of 168 or 140. The research library needs sources that Session E admitted |
@@ -31,8 +33,9 @@ on `main` at `3a1b415` with [PR 108](https://github.com/GenerativeFinance/model/
 
 - Revoking a scope hides its data and does not erase it from the archive file. Erasure means deleting the file.
 - One process holds the archive. After a failed write it stops answering until it is opened again.
-- `not_run`: any read of a real account, any real research source, independent review, posture rules run on `postureInput`
-  by Session B, plans run on `resourceEvidence` by Session D.
+- `not_run`: any read of a real account, any real research source, independent review, a check of `postureInput` by
+  Session B (its merged rules do run on it in `posture.test.ts`), plans run on `resourceEvidence` by Session D.
+- A snapshot taken before `effects` existed differs from the next one in that attribute, so rulesets show up once as drift.
 - No new relation kinds were added to the inventory in this wave. The coverage report names what is missing.
 
 # Session C handoff, wave 4
