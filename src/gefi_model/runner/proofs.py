@@ -77,6 +77,7 @@ inside_only = {
   "privileges: mount": lambda: system(libc.mount(b"tmpfs", b"/tmp", b"tmpfs", 0, None)),
   "privileges: trace": lambda: system(libc.ptrace(0, 0, 0, 0)),
   "privileges: use the kernel key store": lambda: system(min(0, libc.syscall(250, 0, -3, 0))),
+  "privileges: call something newer than the filter": lambda: system(min(0, libc.syscall(457, 0, 0, 0, 0, 0))),
   "root: be root": root,
   "inputs: write to the work tree": lambda: create("/work/new"),
   "inputs: write to the inputs": lambda: create("/in/new"),

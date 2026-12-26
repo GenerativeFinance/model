@@ -22,13 +22,13 @@ from gefi_model.policy.ledger import Ledger, RedeemedRun
 from gefi_model.policy.source import Source
 from gefi_model.ports import TestManifest
 from gefi_model.runner.boundary import GUARANTEES, Backend, Boundary, GuestLimits, GuestResult, GuestSpec
-from gefi_model.runner.catalogue import HARNESS, Catalogue
-from gefi_model.runner.images import ImageRegistry
+from gefi_model.runner.catalogue import HARNESSES, Catalogue, Command
+from gefi_model.runner.dependencies import LOCKS, check_locks
+from gefi_model.runner.evidence import RECEIPT, REPORT
+from gefi_model.runner.images import Image, ImageRegistry
 from gefi_model.runner.journal import Journal, RunKey
 from gefi_model.runner.trees import materialize
 
-RECEIPT = "gefi.model.run-receipt.v1"
-REPORT = "tests.json"
 _MIB = 1024 * 1024
 
 
@@ -51,8 +51,9 @@ class Checked:
 
     run: RedeemedRun
     manifest: TestManifest
-    image: Path
-    image_digest: str
+    command: Command
+    root: Path
+    image: Image
 
 
 class Supervisor:
@@ -78,7 +79,11 @@ class Supervisor:
         self._backend, self._scratch, self._clock, self._synthetic = backend, scratch, clock, synthetic_fixtures
         self.journal = Journal(state)
         self._proven: frozenset[str] | None = None
-        self.recovered = self._recover()
+        try:
+            self.recovered = self._recover()
+        except BaseException:
+            self.journal.close()  # Nothing may run before the orphans are gone, and a later attempt needs the lock.
+            raise
 
     @property
     def boundary(self) -> Boundary:
@@ -157,12 +162,28 @@ class Supervisor:
             held = self._source.read(item.path, None)
             if held is None or sha256_hex(held) != item.sha256 or item.path in run.files:
                 raise Denied("test_manifest_mismatch")
-        name = self._catalogue.get(run.ticket["command"]).image
-        image = self._images.get(name)
+        command = self._catalogue.get(run.ticket["command"])
+        image = self._images.get(command.image)
         needed = "approved" if self.boundary is Boundary.CERTIFIED_VM else "synthetic_fixture"
         if image is None or image.status != needed:
             raise Denied("image_not_approved")
-        return Checked(run, parsed, self._images.verified(name), image.digest)
+        if image.contract is not None and image.contract.harness != command.harness:
+            raise Denied("image_contract_mismatch")
+        self._check_dependencies(run, image)
+        return Checked(run, parsed, command, self._images.verified(command.image), image)
+
+    def _check_dependencies(self, run: RedeemedRun, image: Image) -> None:
+        """The image has to hold what the candidate's lock files ask for. A guest cannot install anything."""
+        contract = image.contract
+        named = () if contract is None else contract.locks
+        if any(path.rpartition("/")[2] in LOCKS and path not in named for path in run.files):
+            raise Denied("dependency_mismatch")  # Nobody compared this lock with the image.
+        if contract is None or not named:
+            return
+        locks = {path: run.files[path] if path in run.files else self._source.read(path, None) for path in named}
+        known = {path: raw for path, raw in locks.items() if raw is not None}
+        if len(known) != len(named) or check_locks(known, contract.packages, contract.omitted):
+            raise Denied("dependency_mismatch")
 
     def _execute(self, run_id: str, checked: Checked, budget: ResourceBudget) -> GuestResult:
         run, granted = checked.run, checked.run.grant.budget
@@ -177,11 +198,12 @@ class Supervisor:
         inputs = folder / "in"
         inputs.mkdir(mode=0o755)
         (inputs / "tests.json").write_text(json.dumps(list(checked.manifest.test_ids)), "utf-8")
-        shutil.copyfile(HARNESS, inputs / "harness.py")
-        command = self._catalogue.get(run.ticket["command"])
+        command = checked.command
+        harness = HARNESSES[command.harness]
+        shutil.copyfile(harness, inputs / harness.name)
         spec = GuestSpec(
             run_id=run_id,
-            image=checked.image,
+            image=checked.root,
             work=folder / "work",
             inputs=inputs,
             argv=command.argv,
@@ -226,7 +248,9 @@ class Supervisor:
             "reviewer": ticket["reviewer"],
             "command": ticket["command"],
             "command_digest": ticket["command_digest"],
-            "image_digest": checked.image_digest,
+            "harness": checked.command.harness,
+            "image_digest": checked.image.digest,
+            "image_contract_digest": None if checked.image.contract is None else checked.image.contract.digest(),
             "guarantees_proven": sorted(proven),
             "exit_code": result.exit_code,
             "tests": _outcomes(checked.manifest.test_ids, result),

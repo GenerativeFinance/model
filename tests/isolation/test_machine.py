@@ -1,0 +1,293 @@
+"""The interface to a virtual machine, with a launcher that starts nothing.
+
+No machine has run. This host has no hypervisor, and no launcher for a real one exists. What passes here shows only that
+the backend refuses, compares and cleans up as it says.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+from isolation.bench import FIXED, TEST_ID, Bench
+from isolation.world import KEYS, NOW, Json, stamp
+
+from gefi_model.canonical import digest
+from gefi_model.contracts import Integration
+from gefi_model.policy.common import Denied
+from gefi_model.policy.signing import Keyring, sign
+from gefi_model.runner import proofs
+from gefi_model.runner.boundary import GUARANTEES, Boundary, GuestLimits, GuestResult, GuestSpec, StopReason
+from gefi_model.runner.images import MOUNT_POINTS
+from gefi_model.runner.machine import MachineBackend, MachineContract, MachineQualification, Observed
+
+A, B, C = (letter * 64 for letter in "abc")
+MACHINE: Json = {
+    "contract": "gefi.model.machine-contract.v1",
+    "product": "synthetic-vm",
+    "product_version": "0",
+    "architecture": "arm64",
+    "kernel_digest": A,
+    "root_disk_digest": B,
+    "root_disk_read_only": True,
+    "network_devices": 0,
+    "shared_folders": [{"name": name, "read_only": True} for name in ("image", "work", "in")],
+    "vsock": "control_only",
+    "one_machine_per_run": True,
+    "memory_mb": 512,
+    "processors": 2,
+    "scratch_mb": 64,
+}
+SEEN = Observed(A, B, True, 0, dict.fromkeys(("image", "work", "in"), True), "control_only", 512, 2, 64)
+
+
+def machine(**changes: Any) -> MachineContract:
+    return MachineContract.model_validate_json(json.dumps(MACHINE | changes))
+
+
+RECORD: Json = {
+    "contract": "gefi.model.machine-qualification.v1",
+    "machine_digest": machine().digest(),
+    "host_id": "host-1",
+    "launcher": "synthetic",
+    "launcher_digest": C,
+    "evidence": {name: digest(name) for name in GUARANTEES},
+    "built_by": "builder-1",
+    "decision": "accepted",
+    "runs": 10,
+    "issued_at": stamp(NOW - 10),
+    "expires_at": stamp(NOW + 3600),
+}
+
+
+def signed(key: str = "k-reviewer", **changes: Any) -> Json:
+    return sign(key, KEYS[key], RECORD | changes)
+
+
+class SyntheticLauncher:
+    """Starts no machine. It keeps a list of names and gives the answers that a test chose."""
+
+    name = "synthetic"
+
+    def __init__(self) -> None:
+        self.program_digest, self.synthetic = C, True
+        self.observed = SEEN
+        self.answer: Callable[[GuestSpec, StopReason], GuestResult] = lambda spec, stop: GuestResult("exited", 0)
+        self.machines: set[str] = set()
+        self.log: list[str] = []
+        self.stuck = False
+
+    def create(self, run_id: str, machine: MachineContract) -> Observed:
+        self.log.append("create")
+        self.machines.add(run_id)
+        return self.observed
+
+    def start(self, run_id: str, spec: GuestSpec, stop: StopReason) -> GuestResult:
+        self.log.append("start")
+        return self.answer(spec, stop)
+
+    def destroy(self, run_id: str) -> None:
+        self.log.append("destroy")
+        if not self.stuck:
+            self.machines.discard(run_id)
+
+    def exists(self, run_id: str) -> bool:
+        return run_id in self.machines
+
+
+@pytest.fixture
+def launcher() -> SyntheticLauncher:
+    return SyntheticLauncher()
+
+
+def backend(launcher: SyntheticLauncher, record: object | None = None, **changes: Any) -> MachineBackend:
+    values: dict[str, Any] = {
+        "machine": machine(), "record": record, "keyring": Keyring(KEYS), "launcher": launcher, "host_id": "host-1",
+        "clock": lambda: NOW, "probe_image": Path("/image"), "probe_python": "/usr/bin/python3",
+    }  # fmt: skip
+    return MachineBackend(**values | changes)
+
+
+LIMITS = GuestLimits(10, 5, 2**28, 16, 2**23, 100, 100, 2)
+SPEC = GuestSpec("run1", Path("/image"), Path("/w"), Path("/i"), ("/x",), {}, LIMITS)
+
+
+def refused(code: str, call: Callable[..., Any], *args: Any) -> None:
+    with pytest.raises(Denied) as caught:
+        call(*args)
+    assert caught.value.code == code
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"network_devices": 1},
+        {"network_devices": False},
+        {"root_disk_read_only": False},
+        {"shared_folders": [{"name": "work", "read_only": False}]},
+        {"shared_folders": [{"name": "home", "read_only": True}]},
+        {"vsock": "open"},
+        {"one_machine_per_run": False},
+        {"kernel_digest": "latest"},
+        {"memory_mb": 0},
+        {"extra": 1},
+    ],
+)
+def test_a_machine_with_an_open_door_cannot_be_declared(changes: Json) -> None:
+    with pytest.raises(ValueError, match="MachineContract"):
+        machine(**changes)
+
+
+def test_the_strongest_boundary_it_claims_is_uncertified(launcher: SyntheticLauncher) -> None:
+    made = backend(launcher, signed())
+    assert made.boundary == Boundary.TEST_DOUBLE, "no machine was started, so there is no boundary at all"
+    launcher.synthetic = False
+    real = made.boundary
+    assert (real, real < Boundary.CERTIFIED_VM) == (Boundary.UNCERTIFIED_VM, True)
+
+
+BAD_RECORDS: list[tuple[str, Any, str]] = [
+    ("none", None, "machine_not_qualified"),
+    ("unsigned", RECORD, "signature_invalid"),
+    ("signed by an issuer", signed("k-issuer"), "signer_role_denied"),
+    ("altered", signed() | {"body": RECORD | {"host_id": "host-2"}}, "signature_invalid"),
+    ("rejected", signed(decision="rejected"), "machine_not_qualified"),
+    ("another machine", signed(machine_digest=A), "machine_not_qualified"),
+    ("another host", signed(host_id="host-2"), "machine_not_qualified"),
+    ("another launcher", signed(launcher="other"), "machine_not_qualified"),
+    ("another program", signed(launcher_digest=A), "machine_not_qualified"),
+    ("own work", signed(built_by="Reviewer-1"), "machine_not_qualified"),
+    ("ended", signed(expires_at=stamp(NOW)), "machine_not_qualified"),
+    ("not yet", signed(issued_at=stamp(NOW + 1)), "machine_not_qualified"),
+    ("too long", signed(expires_at=stamp(NOW + 91 * 86_400)), "machine_not_qualified"),
+    ("a guarantee without evidence", signed(evidence={"no_network": A}), "machine_not_qualified"),
+    ("a field left out", signed(evidence=None), "machine_not_qualified"),
+]
+
+
+@pytest.mark.parametrize(("record", "code"), [r[1:] for r in BAD_RECORDS], ids=[r[0] for r in BAD_RECORDS])
+def test_nothing_starts_without_a_valid_record(launcher: SyntheticLauncher, record: Any, code: str) -> None:
+    made = backend(launcher, record)
+    refused(code, made.run, SPEC, lambda: None)
+    refused(code, made.prove)
+    assert launcher.log == []
+
+
+def test_a_record_is_read_again_before_every_start(launcher: SyntheticLauncher) -> None:
+    now = [NOW]
+    made = backend(launcher, signed(), clock=lambda: now[0])
+    assert made.run(SPEC, lambda: None).state == "exited"
+    launcher.program_digest = A
+    refused("machine_not_qualified", made.run, SPEC, lambda: None)
+    launcher.program_digest, now[0] = C, NOW + 3600
+    refused("machine_not_qualified", made.run, SPEC, lambda: None)
+    assert launcher.log.count("start") == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"kernel_digest": B},
+        {"root_disk_digest": A},
+        {"root_disk_read_only": False},
+        {"network_devices": 1},
+        {"shared_folders": {**SEEN.shared_folders, "work": False}},
+        {"shared_folders": {**SEEN.shared_folders, "home": True}},
+        {"vsock": "open"},
+        {"memory_mb": 1024},
+        {"processors": 4},
+        {"scratch_mb": 65},
+    ],
+)
+def test_a_machine_that_differs_from_its_contract_never_starts(launcher: SyntheticLauncher, change: Json) -> None:
+    launcher.observed = replace(SEEN, **change)
+    refused("machine_mismatch", backend(launcher, signed()).run, SPEC, lambda: None)
+    assert (launcher.log, launcher.machines) == (["create", "destroy"], set())
+
+
+def test_every_end_destroys_the_machine_and_looks_again(launcher: SyntheticLauncher) -> None:
+    made = backend(launcher, signed())
+
+    def fail(spec: GuestSpec, stop: StopReason) -> GuestResult:
+        raise MemoryError
+
+    refused("emergency_halt", made.run, SPEC, lambda: "emergency_halt")
+    assert "start" not in launcher.log
+    launcher.answer = fail
+    with pytest.raises(MemoryError):
+        made.run(SPEC, lambda: None)
+    assert launcher.machines == set()
+    launcher.machines.add("run1")
+    refused("containment_unproven", made.run, SPEC, lambda: None)  # never a machine that was used before
+    launcher.stuck = True
+    refused("containment_unproven", made.run, SPEC, lambda: None)
+    refused("containment_unproven", made.reap, "run1")
+
+
+def test_the_host_limits_what_a_launcher_returns(launcher: SyntheticLauncher) -> None:
+    made = backend(launcher, signed())
+
+    def returned(**values: Any) -> GuestResult:
+        launcher.answer = lambda spec, stop: GuestResult("exited", 0, **values)
+        return made.run(SPEC, lambda: None)
+
+    assert returned(log=b"x" * 100, artifacts={"a": b"1", "b": b"2"}).artifacts == {"a": b"1", "b": b"2"}
+    long = returned(log=b"x" * 101, artifacts={"a": b"1"})
+    assert (long.state, len(long.log), long.exit_code, long.artifacts) == ("output_exceeded", 100, None, {})
+    for artifacts in ({"a": b"1" * 101}, {"a": b"", "b": b"", "c": b""}):
+        assert returned(artifacts=artifacts).state == "artifact_limit_exceeded"
+    launcher.answer = lambda spec, stop: GuestResult("exited", 0, artifacts={"../a": b""})
+    refused("path_malformed", made.run, SPEC, lambda: None)
+    for limits in (replace(LIMITS, memory_bytes=2**30), replace(LIMITS, storage_bytes=2**27)):
+        refused("count_out_of_range", made.run, replace(SPEC, limits=limits), lambda: None)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="the attempts use Linux names")
+def test_a_guarantee_counts_only_if_the_attempt_fails_inside(launcher: SyntheticLauncher) -> None:
+    contained = dict.fromkeys((f"{prefix}: x" for prefix in proofs._BY_PREFIX), "OSError")
+    states = {"cpu": "cpu_exceeded", "wall": "wall_exceeded", "output": "output_exceeded", "memory": "memory_exceeded"}
+
+    def answer(spec: GuestSpec, stop: StopReason) -> GuestResult:
+        name = spec.work.name
+        logs = {"escapes": json.dumps(contained), "processes": "5", "storage": str(2**20)}
+        return GuestResult(states.get(name, "exited"), 0, logs.get(name, "").encode())
+
+    launcher.answer = answer
+    made = backend(launcher, signed())
+    assert made.prove() == set(GUARANTEES)
+    contained["network: x"] = True  # type: ignore[assignment]
+    states["memory"] = "exited"
+    assert made.prove() == set(GUARANTEES) - {"no_network", "memory_limit"}
+    assert launcher.machines == set()
+
+
+def test_a_supervised_run_on_it_stays_a_mock(launcher: SyntheticLauncher, tmp_path: Path) -> None:
+    root = tmp_path / "image"
+    for name in MOUNT_POINTS:
+        (root / name).mkdir(parents=True)
+    report = json.dumps({TEST_ID: "passed"}).encode()
+    launcher.answer = lambda spec, stop: GuestResult("exited", 0, artifacts={"tests.json": report})
+    made = backend(launcher, signed())
+    made.prove = lambda: frozenset()  # type: ignore[method-assign]
+    bench = Bench(tmp_path, made, root)
+    record = bench.run()
+    assert (record.receipt["state"], record.receipt["boundary"]) == ("exited", "test_double")
+    assert bench.executor()[0].integration is Integration.MOCK
+    launcher.synthetic = False
+    bench.restart()
+    assert bench.executor()[0].integration is Integration.MOCK
+    assert bench.run({"app/calc.py": FIXED}, name="request-2").receipt["reason"] == "containment_unproven"
+    bench.synthetic = False
+    bench.restart()
+    assert bench.run(name="request-3").receipt["reason"] == "evidence_class_insufficient"
+    bench.supervisor.close()
+
+
+def test_a_record_names_one_machine_contract() -> None:
+    record = MachineQualification.model_validate_json(json.dumps(RECORD))
+    assert record.machine_digest == machine().digest() != machine(memory_mb=1024).digest()

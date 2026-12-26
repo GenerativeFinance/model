@@ -28,6 +28,9 @@ from gefi_model.profiles.protocols.review import review
 from gefi_model.profiles.protocols.study import InstitutionView, StudyAuthority, StudyDecision, StudyEvidence
 from gefi_model.profiles.protocols.study_cli import configure as configure_study
 from gefi_model.profiles.protocols.study_cli import run as run_study
+from gefi_model.runner.evidence import RunVerification
+from gefi_model.runner.images import ImageContract
+from gefi_model.runner.machine import MachineContract, MachineQualification
 
 
 def _configure(parser: argparse.ArgumentParser) -> None:
@@ -86,6 +89,10 @@ PLUGIN = Plugin(
         BackupManifest,
         RestoreReceipt,
         HealthReport,
+        ImageContract,
+        RunVerification,
+        MachineContract,
+        MachineQualification,
     ),
     commands=(
         Command("protocol-review", "Review one recorded protocol exchange.", _configure, _review),

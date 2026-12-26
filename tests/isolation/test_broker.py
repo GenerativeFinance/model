@@ -24,16 +24,22 @@ from gefi_model.policy.signing import Key, Keyring
 from gefi_model.policy.source import GitSource
 
 CASES = load()
-# Refusals of the runner and of the signature check. test_runner.py, test_containment.py and test_signing.py cover them.
+# Refusals of the runner and of the signature check. test_runner.py, test_containment.py, test_images.py,
+# test_evidence.py, test_machine.py and test_signing.py cover them.
 RUNNER_REASONS = {
+    "artifact_integrity_failed",
     "artifact_kind_forbidden",
     "artifact_limit_exceeded",
     "blob_mismatch",
     "containment_unproven",
+    "dependency_mismatch",
     "evidence_class_insufficient",
     "fencing_token_stale",
+    "image_contract_mismatch",
     "image_not_approved",
     "isolation_unavailable",
+    "machine_mismatch",
+    "machine_not_qualified",
     "patch_malformed",
     "patch_unsupported",
     "run_cancelled",
