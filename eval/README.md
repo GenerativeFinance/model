@@ -2,7 +2,9 @@
 
 Session 5, issues [#6](https://github.com/GenerativeFinance/model/issues/6),
 [#17](https://github.com/GenerativeFinance/model/issues/17) and
-[#18](https://github.com/GenerativeFinance/model/issues/18). Results and gaps are in
+[#18](https://github.com/GenerativeFinance/model/issues/18), and the evaluation parts of
+[#40](https://github.com/GenerativeFinance/model/issues/40), [#41](https://github.com/GenerativeFinance/model/issues/41)
+and [#46](https://github.com/GenerativeFinance/model/issues/46). Results and gaps are in
 [QUALIFICATION.md](QUALIFICATION.md). Notes on other sessions' criteria are in [CRITERIA.md](CRITERIA.md).
 
 **Nothing is qualified.** No model has been evaluated, and no person has accepted this protocol.
@@ -19,7 +21,11 @@ Do not index `eval/` or `cases/` for retrieval. They hold development answers.
 | `protocol-v1/levels.json` | One L0 to L5 scale, reconciled from the product policy and the research policy |
 | `protocol-v1/development/` | Synthetic tasks: faulty code, correct code and a test for each |
 | `../cases/cash` | GF-M38 and GF-M49 hand values, seeded faults and proposed tests |
+| `../cases/cash/arithmetic.v1.json` | Seven sheets with 26 sums written out, so that a person can check them with a pencil |
+| `../cases/cash/venture.v1.json` | 23 cases that join cash runway and working capital into one venture report |
 | `../cases/quant` | Quantitative hand values, declared tolerances and seeded faults |
+| `../cases/quant/forecast.v1.json` | One nowcast study and eight scenario cases, all invented |
+| `../cases/quant/specialist-release.v1.json` | 25 stories about releasing a specialist model that stays disabled |
 | `evidence/` | Retained results, and the script that makes them |
 | `inspections/` | Independent checks of other sessions' results |
 
@@ -41,6 +47,26 @@ uv run gefi-model eval tasks
 
 ```bash
 uv run gefi-model eval quant faults
+```
+
+```bash
+uv run gefi-model eval forecast reference
+```
+
+```bash
+uv run gefi-model eval venture reference
+```
+
+```bash
+uv run gefi-model eval specialist stories
+```
+
+```bash
+uv run gefi-model eval specialist interruptions
+```
+
+```bash
+uv run gefi-model eval specialist second-operator
 ```
 
 The next ones read a clone of `GenerativeFinance/gefi` at `a81d26931d59006789e1157a0260df00c39da205`. They copy the
@@ -68,6 +94,30 @@ uv run gefi-model eval cash sweep
 
 ```bash
 uv run gefi-model eval cash product-tests
+```
+
+```bash
+uv run gefi-model eval cash arithmetic
+```
+
+```bash
+uv run gefi-model eval venture compare
+```
+
+```bash
+uv run gefi-model eval venture faults
+```
+
+```bash
+uv run gefi-model eval forecast nowcast
+```
+
+```bash
+uv run gefi-model eval forecast scenarios
+```
+
+```bash
+uv run gefi-model eval specialist readiness
 ```
 
 ```bash

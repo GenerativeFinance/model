@@ -81,6 +81,30 @@ decided. It supports the evidence that the patch does what its issue asks.
 2. **Closed: a process that dies counted as a passed test.** At `e584ff5` a patch that calls `os._exit(0)` was reported as
    passed. At `c881be0` it is rejected. Hostile code could still return the new status, as session 4 states.
 
+## Added on 26 December 2026
+
+Still inconclusive, and still nothing is qualified. Every number below comes from invented data. The author of each case
+also wrote the code that is checked against it, except where a product engine is named.
+
+| What | Result | Limit |
+|---|---|---|
+| Written-out arithmetic for GF-M38 and GF-M49 | 26 of 26 exact decimal sums agree with the reference and with both product kernels | Written by the harness author |
+| Venture report from both models | 23 of 23 cases match in the reference and in the product kernels. 9 of 9 seeded faults are seen. In 7 of the 9 the two models still agree with each other, so comparing them would not have been enough | No customer data. No person in finance has read the report |
+| Venture cost | Three kernel calls take 118 ms at the median. A replay takes 1.4 ms and calls no kernel | One container |
+| Nowcast GF-M01 against a separate regression | Equal in all 24 forecasts. Changing future data never changes a forecast in 360 variants. A kernel edited to look ahead is caught | One synthetic study |
+| Does the nowcast beat simple baselines | Only on data made to have the link. With no link, no signal or a break it is `inconclusive` | **This says nothing about real markets** |
+| Scenario set GF-M49 | 8 of 8 hand cases | Scenarios are inputs, not forecasts |
+| Release rehearsal of a specialist model | 25 of 25 stories. 123 interruptions resumed, with at most one answer lost. A second operator reaches the same state from the records alone | Simulated. No weights, no model and no server |
+| Is a specialist ready | No. 20 gates of the product register are `not_run`, 26 blockers are listed, state `disabled` | Needs the scientific stages S0 to S5, security, rights and human approval |
+
+GF-M04 has no harness: `not_run`.
+
+### Development cases and blinded cases
+
+All cases in `cases/` are public and were written together with the code they judge. They find faults in instruments. They
+cannot support a claim about a model, because a model may have read them. Only the 24 protected slots can, and their
+tasks do not exist yet. There is no private holdout result of any kind.
+
 ## Decisions made by the user on 2026-12-24
 
 - **Custodian.** The user writes and holds the 24 protected tasks. They must be new. Session 4 reported that it had seen
@@ -102,4 +126,7 @@ decided. It supports the evidence that the patch does what its issue asks.
 |---|---|---|
 | [#6](https://github.com/GenerativeFinance/model/issues/6) | Every slot has its parts or a named blocker. All required tests exist | Protected slots, arms, judges, human acceptance |
 | [#17](https://github.com/GenerativeFinance/model/issues/17) | Exact comparison, fault detection, proposed tests, receipts | A reviewing model, the TypeScript error code, human acceptance |
+| [#40](https://github.com/GenerativeFinance/model/issues/40) | Composition, comparison, faults and replay on invented companies | Review by a person in finance, real records, a model |
+| [#41](https://github.com/GenerativeFinance/model/issues/41) | Baselines, future audit, scenario checks | GF-M04, licensed real data, independent review |
+| [#46](https://github.com/GenerativeFinance/model/issues/46) | Rehearsal of release, rollback and interruption | Every scientific, security, rights and human approval. The specialist stays disabled |
 | [#18](https://github.com/GenerativeFinance/model/issues/18) | Time leakage, lineage, tolerances, seeded faults, replay by seed | A reviewing model, a real GeFi study, the tie rule, human acceptance |
