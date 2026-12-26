@@ -11,7 +11,7 @@ import { parseProfile, type Profile, References, resourceKey } from "../../ident
 import { SyntheticVault } from "../../identity/vault.ts";
 import { digest } from "../../policy/canonical.ts";
 import { Cursors } from "../../policy/cursor.ts";
-import type { Approval, Plan } from "../../policy/documents.ts";
+import type { Approval, Plan, SimplePlan } from "../../policy/documents.ts";
 import { type Context, Gate, type Provider, type ProviderCall, type ProviderReply, type Result } from "../../policy/gate.ts";
 import { type Envelope, type Key, Keyring, signedBytes } from "../../policy/keyring.ts";
 import { Ledger, type Node } from "../../policy/ledger.ts";
@@ -197,10 +197,10 @@ export class World {
     }; // prettier-ignore
   }
 
-  plan(edit: Partial<Plan> = {}, alias = "worker-a", project = "demo-gefi", environment: Env = "dev"): Plan {
+  plan(edit: Partial<SimplePlan> = {}, alias = "worker-a", project = "demo-gefi", environment: Env = "dev"): SimplePlan {
     const p = this.profile(project, environment);
     const target = p.resources.find((r) => r.alias === alias)!;
-    const plan: Plan = {
+    const plan: SimplePlan = {
       contract: "gefi.cloudflare.plan.v1", project, environment, profile_digest: digest(p), operation: "deploy", kind: target.kind,
       ref: this.ref(alias, project, environment), resource_key: resourceKey(p, target), base_state_digest: BASE, desired_state_digest: WANTED,
       artifact_digest: digest("artifact"), max_cost_microusd: 1000, created_at: stamp(this.now), expires_at: stamp(this.now + 3600), ...edit,

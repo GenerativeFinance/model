@@ -3,7 +3,7 @@ import { digest, type Json } from "../policy/canonical.ts";
 import { type Profile, References } from "../identity/profile.ts";
 import { Denied } from "../policy/reasons.ts";
 import { seconds, stamp } from "../policy/shape.ts";
-import { type Coverage, EXPECTED, type Expected, SNAPSHOT, type Snapshot } from "./model.ts";
+import { COVERAGE, type Coverage, EXPECTED, type Expected, type Section, SECTIONS, SNAPSHOT, type Snapshot } from "./model.ts";
 import { type Rule, RULESET, type Severity, type Verdict } from "./rules.ts";
 
 export interface Finding {
@@ -17,9 +17,11 @@ export interface Finding {
   readonly severity: Severity;
   readonly confidence: "high" | "medium";
   readonly coverage: Coverage;
+  /** What the finding rests on: digests of the observed items, so that a person can find them in the snapshot. */
+  readonly evidence: readonly { readonly section: Section; readonly items_digest: string; readonly snapshot_digest: string; readonly taken_at: string }[];
   readonly owner: string;
   readonly exception: { readonly state: "none" | "active" | "expired"; readonly expires_at: string | null };
-  readonly remediation: { readonly proposal: string; readonly requires: "human_approval"; readonly proposal_digest: string };
+  readonly remediation: { readonly proposal: string; readonly prerequisites: readonly string[]; readonly requires: "human_approval"; readonly proposal_digest: string };
   readonly verification: readonly string[];
 }
 export interface Judgment {
@@ -36,13 +38,15 @@ export interface Judgment {
   readonly unknown: readonly string[];
 }
 export interface Assessment {
-  readonly contract: "gefi.cloudflare.posture-assessment.v1";
+  readonly contract: "gefi.cloudflare.posture-assessment.v2";
   readonly project: string;
   readonly environment: string;
   readonly snapshot_digest: string;
   readonly policy_digest: string;
   readonly assessed_at: string;
   readonly expires_at: string;
+  /** How much of the rule set could be answered at all. Few findings with little coverage are not good news. */
+  readonly coverage: { readonly rules: number; readonly assessed: number; readonly sections: Readonly<Record<Section, Coverage>> };
   readonly judgments: readonly Judgment[];
   readonly findings: readonly Finding[];
 }
@@ -54,23 +58,32 @@ export function assess(profile: Profile, references: References, rawSnapshot: un
   const expires = seconds(snapshot.taken_at) + expected.max_age_hours * 3600;
   if (now < seconds(snapshot.taken_at) || now >= expires) throw new Denied("snapshot_stale");
   // Every reference in the input must belong to this project, or the check itself would leak across projects.
-  const owned = new Set(references.all(profile).map((t) => t.ref));
+  const kinds = new Map(references.all(profile).map((t): [string, string] => [t.ref, t.kind]));
   const refs = [...JSON.stringify([rawSnapshot, rawExpected]).matchAll(/ref_[0-9a-f]{40}/g)].map((m) => m[0]);
-  if (refs.some((ref) => !owned.has(ref))) throw new Denied("resource_unknown");
+  if (refs.some((ref) => !kinds.has(ref))) throw new Denied("resource_unknown");
   if (expected.residency !== null && profile.residency !== "global" && expected.residency !== profile.residency) throw new Denied("profile_conflict");
 
   const judgments: Judgment[] = [];
   const findings: Finding[] = [];
-  const context = { expected, snapshot, environment: profile.environment, now };
+  const context = { expected, snapshot, environment: profile.environment, now, kinds };
+  const snapshot_digest = digest(snapshot);
+  const evidence = (section: Section, ref: string | null) => {
+    const { items } = snapshot.sections[section];
+    const mine = ref === null ? items : (items as readonly { readonly ref: string }[]).filter((i) => i.ref === ref);
+    return { section, items_digest: digest(mine as unknown as Json), snapshot_digest, taken_at: snapshot.taken_at };
+  };
   for (const rule of RULESET) {
-    const { coverage, items } = snapshot.sections[rule.section];
+    const { items } = snapshot.sections[rule.section];
+    const uses = rule.uses ?? [];
+    // The least that any of its sections gives.
+    const coverage = COVERAGE[Math.max(...[rule.section, ...uses].map((s) => COVERAGE.indexOf(snapshot.sections[s].coverage)))]!;
     const readable = coverage === "complete" || coverage === "partial";
     const complete = coverage === "complete";
     // Items of a section that was not read are ignored: they cannot be trusted to be what they claim.
     const verdicts = readable ? [...rule.check(items, context), ...(complete && rule.missing ? rule.missing(items, context) : [])] : [];
     const failed = verdicts.filter((v) => v.state === "fail");
     const unknown = verdicts.filter((v) => v.state === "unknown");
-    const live = failed.map((v) => finding(rule, v, coverage, expected, profile, now));
+    const live = failed.map((v) => ({ ...finding(rule, v, coverage, expected, profile, now), evidence: [evidence(rule.section, v.ref), ...uses.map((s) => evidence(s, null))] }));
     findings.push(...live);
     const open = live.filter((f) => f.exception.state !== "active");
     judgments.push({
@@ -81,23 +94,24 @@ export function assess(profile: Profile, references: References, rawSnapshot: un
   }
   findings.sort((a, b) => (a.id < b.id ? -1 : 1));
   return {
-    contract: "gefi.cloudflare.posture-assessment.v1", project: profile.project, environment: profile.environment, snapshot_digest: digest(snapshot), policy_digest: digest(expected),
-    assessed_at: stamp(now), expires_at: stamp(expires), judgments, findings,
+    contract: "gefi.cloudflare.posture-assessment.v2", project: profile.project, environment: profile.environment, snapshot_digest, policy_digest: digest(expected),
+    assessed_at: stamp(now), expires_at: stamp(expires),
+    coverage: { rules: judgments.length, assessed: judgments.filter((j) => j.state !== "not_assessed").length, sections: Object.fromEntries(SECTIONS.map((s) => [s, snapshot.sections[s].coverage])) as Record<Section, Coverage> }, judgments, findings,
   }; // prettier-ignore
 }
 
-function finding(rule: Rule, v: Verdict, coverage: Coverage, expected: Expected, profile: Profile, now: number): Finding {
+function finding(rule: Rule, v: Verdict, coverage: Coverage, expected: Expected, profile: Profile, now: number): Omit<Finding, "evidence"> {
   const id = digest({ project: profile.project, environment: profile.environment, rule: rule.id, ref: v.ref, subject: v.subject });
-  const allowed = expected.exceptions.filter((e) => e.rule === rule.id && e.subject === v.subject);
+  const allowed = expected.exceptions.filter((e) => e.rule === rule.id && e.ref === v.ref && e.subject === v.subject);
   const active = allowed.find((e) => seconds(e.expires_at) > now);
   const latest = active ?? allowed.at(-1);
-  const proposal = { finding: id, rule: rule.id, rule_version: rule.version, resource: v.ref, subject: v.subject, observed: v.observed, action: v.fix };
+  const proposal = { finding: id, rule: rule.id, rule_version: rule.version, resource: v.ref, subject: v.subject, observed: v.observed, action: v.fix, prerequisites: rule.needs };
   return {
     id, rule: rule.id, rule_version: rule.version, resource: v.ref, subject: v.subject, observed: v.observed, expected: v.expected, severity: v.severity,
     confidence: v.confidence, coverage, owner: expected.owner,
     exception: { state: active ? "active" : latest ? "expired" : "none", expires_at: latest?.expires_at ?? null },
     // A proposal is not a plan. A change still needs a plan, a recorded state and an approval by a person at the gate.
-    remediation: { proposal: v.fix, requires: "human_approval", proposal_digest: digest(proposal) },
+    remediation: { proposal: v.fix, prerequisites: rule.needs, requires: "human_approval", proposal_digest: digest(proposal) },
     verification: [v.verify, `Run ${rule.id} version ${rule.version} again on a new, completely read snapshot. It must pass.`],
   }; // prettier-ignore
 }
