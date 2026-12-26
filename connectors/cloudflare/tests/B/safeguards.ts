@@ -22,7 +22,7 @@ const FILES = [
 ]; // prettier-ignore
 /** From quick to slow. The first one that fails ends the search. */
 const STAGES = [
-  ["ambiguous", "review", "gate", "isolation", "lifecycle"], ["release", "connector", "recovery", "posture", "tools", "step-recovery"],
+  ["compat", "ambiguous", "review", "gate", "isolation", "lifecycle"], ["release", "connector", "recovery", "posture", "tools", "step-recovery"],
   ["attacks-steps", "attacks-approval"], ["attacks-release", "attacks-tools", "adversarial", "concurrency"],
 ]; // prettier-ignore
 
@@ -97,7 +97,8 @@ interface Known {
 
 function run(folder: string, names: readonly string[]): Promise<boolean> {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, ["--test", "--disable-warning=ExperimentalWarning", ...names.map((n) => join(folder, `tests/B/${n}.test.ts`))], { stdio: "ignore", env: { ...process.env, NODE_TEST_CONTEXT: "" } });
+    const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+    const child = spawn(process.execPath, ["--test", "--disable-warning=ExperimentalWarning", ...names.map((n) => join(folder, `tests/B/${n}.test.ts`))], { stdio: "ignore", env });
     const timer = setTimeout(() => child.kill("SIGKILL"), 120_000);
     child.on("exit", (code) => { clearTimeout(timer); resolve(code === 0); });
   });
@@ -117,12 +118,23 @@ async function main(): Promise<number> {
     : all.filter((r, i) => (!o.only || r.file === o.only) && (!o.id || o.id.includes(r.id)) && i % of === shard - 1).map((r) => [r]);
   const total = jobs.length;
   let noticed = 0;
+  let checked = false;
   const open: string[] = [];
   const work = async (): Promise<void> => {
     const folder = mkdtempSync(join(tmpdir(), "gefi-safeguards-"));
     try {
       cpSync(ROOT, folder, { recursive: true, filter: (from) => !/node_modules|\/dist(\/|$)/.test(from.slice(ROOT.length)) });
       symlinkSync(join(ROOT, "node_modules"), join(folder, "node_modules"));
+      // Without this, a runner that runs nothing would look like tests that notice nothing, or everything.
+      if (!checked) {
+        checked = true;
+        const [probe] = STAGES[0]!;
+        const whole = await run(folder, [probe!]);
+        writeFileSync(join(folder, "policy/state.ts"), "throw new Error('broken on purpose');");
+        const broken = await run(folder, [probe!]);
+        cpSync(join(ROOT, "policy/state.ts"), join(folder, "policy/state.ts"));
+        if (!whole || broken) throw new Error("the runner cannot tell a whole copy from a broken one");
+      }
       for (let job = jobs.shift(); job; job = jobs.shift()) {
         const touched = [...new Set(job.map((r) => r.file))];
         for (const file of touched) {

@@ -1026,6 +1026,10 @@ export class Ledger {
     });
   }
 
+  /** What an attempt was admitted for, for its receipt. */
+  boundOf(attempt: string): Bound {
+    return this.#attempt(attempt).bound;
+  }
   stateOf(attempt: string): string {
     return this.#attempt(attempt).state;
   }

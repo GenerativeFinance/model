@@ -1,0 +1,214 @@
+/** Credentials on local test storage: rotation, permission discovery, withdrawal and leaks. integration: mock */
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { copyFileSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { test, type TestContext } from "node:test";
+import { inspect } from "node:util";
+import { OperatorActions, Register } from "../../audit/register.ts";
+import { Credentials, GRANT_CHECK_SECONDS, type TokenStatus } from "../../identity/credentials.ts";
+import { compareGrant, type Discovery, Lifecycle } from "../../identity/rotation.ts";
+import { LocalVault, MAX_OVERLAP_SECONDS } from "../../identity/store.ts";
+import type { CredentialRecord } from "../../identity/vault.ts";
+import { ceiling, RULES } from "../../policy/operations.ts";
+import { codeOf } from "../../policy/reasons.ts";
+import { NOW, sign, World } from "./world.ts";
+
+const secret = (): string => `synthetic-${randomBytes(24).toString("hex")}`;
+const DAY = 86_400;
+
+function start(t: TestContext) {
+  const w = new World();
+  t.after(() => w.close());
+  const key = randomBytes(32);
+  const path = join(w.dir, "vault.sqlite");
+  const vault = new LocalVault(path, key, w.clock);
+  t.after(() => { try { vault.close(); } catch { /* closed by the test */ } });
+  const profile = w.profile();
+  const handle = profile.vault.find((v) => v.role === "reader")!.handle;
+  const record: Omit<CredentialRecord, "generation"> = {
+    handle, type: "account_token", project: profile.project, environment: "dev", role: "reader", account: profile.account.id, zones: profile.zones.map((z) => z.id),
+    permissions: [...ceiling("reader", "dev")], not_before: NOW - 60, expires_at: NOW + 90 * DAY,
+  }; // prettier-ignore
+  const found = (r: CredentialRecord): Discovery => ({ complete: true, account: r.account, zones: r.zones, permissions: r.permissions, expires_at: r.expires_at });
+  const world = { status: { status: "active", expires_at: null } as TokenStatus, discover: found as (r: CredentialRecord) => Discovery | null, revoke: true as boolean | "down", revoked: [] as string[] };
+  const verifier = { verify: () => Promise.resolve(world.status) };
+  const admin = {
+    discover: async (r: CredentialRecord) => world.discover(r),
+    revoke: async (r: CredentialRecord) => { if (world.revoke === "down") throw new Error("down"); if (world.revoke) world.revoked.push(`${r.handle}#${r.generation}`); return world.revoke; },
+  };
+  const credentials = new Credentials(vault, verifier, w.ledger, w.clock, vault);
+  const operator = new OperatorActions(w.ledger, new Register(join(w.dir, "register.jsonl"), null, w.clock));
+  const life = new Lifecycle({ vault, verifier, admin, operator, credentials, clock: w.clock });
+  const rule = RULES.get("inspect:worker")!;
+  const lease = async () => { const l = await credentials.lease(profile, rule, null); const raw = l.secret.use((x) => x); l.secret.destroy(); return { generation: l.generation, raw }; };
+  const withdrawal = (generation: number) => sign("operator", { contract: "gefi.cloudflare.withdrawal.v1", node: "credential", identity: `${handle}#${generation}` });
+  return { w, vault, path, key, profile, handle, record, world, found, credentials, life, lease, withdrawal };
+}
+
+test("a rotation gives new work the new token, and lets running work finish with the old one", async (t) => {
+  const x = start(t);
+  const [one, two] = [secret(), secret()];
+  await x.life.admit(x.record, one);
+  assert.deepEqual(await x.lease(), { generation: 1, raw: one });
+  await x.life.admit(x.record, two, 600);
+  assert.deepEqual(await x.lease(), { generation: 2, raw: two });
+  await assert.rejects(x.credentials.lease(x.profile, RULES.get("inspect:worker")!, null, 1), { code: "credential_changed" });
+  assert.notEqual(await x.vault.open(x.handle, 1), null);
+  x.w.now += 600;
+  assert.equal(await x.vault.open(x.handle, 1), null, "the overlap ends by itself");
+  assert.equal(x.vault.sweep(), 1);
+  assert.deepEqual(x.vault.list(x.handle).map((i) => i.state), ["withdrawn", "current"]);
+  assert.deepEqual(await x.life.confirm(), []);
+  assert.deepEqual(x.world.revoked, [`${x.handle}#1`], "and the provider was told");
+  assert.throws(() => x.vault.activate(x.handle, 2, MAX_OVERLAP_SECONDS + 1), { code: "credential_mismatch" });
+  await assert.rejects(x.life.admit(x.record, two), { code: "credential_changed" }, "the same secret is no rotation");
+  await assert.rejects(x.life.admit({ ...x.record, role: "destructive" }, secret()), { code: "credential_mismatch" }, "a handle keeps its role");
+});
+
+test("what the provider grants has to be what was recorded, no more and no less", async (t) => {
+  const x = start(t);
+  await x.life.admit(x.record, secret());
+  const other = x.w.profile("demo-seven");
+  const cases: [string, string, (d: Discovery) => Discovery | null][] = [
+    ["no answer", "permission_missing", () => null],
+    ["a part of it", "permission_missing", (d) => ({ ...d, complete: false })],
+    ["one permission more", "permission_excessive", (d) => ({ ...d, permissions: [...d.permissions, "Workers Scripts Write"] })],
+    ["one permission less", "permission_missing", (d) => ({ ...d, permissions: d.permissions.slice(1) })],
+    ["another account", "credential_mismatch", (d) => ({ ...d, account: other.account.id })],
+    ["another zone as well", "credential_mismatch", (d) => ({ ...d, zones: [...d.zones!, other.zones[0]!.id] })],
+    ["every zone", "credential_mismatch", (d) => ({ ...d, zones: null })],
+    ["a zone less", "permission_missing", (d) => ({ ...d, zones: [] })],
+    ["no end", "credential_mismatch", (d) => ({ ...d, expires_at: null })],
+    ["a later end", "credential_mismatch", (d) => ({ ...d, expires_at: d.expires_at! + 1 })],
+  ];
+  for (const [name, code, edit] of cases) {
+    x.world.discover = (r) => edit(x.found(r));
+    await assert.rejects(x.life.admit(x.record, secret()), { code }, name);
+    assert.equal((await x.lease()).generation, 1, `${name}: the one before keeps working`);
+  }
+  // A record that itself claims too much is refused, although the provider agrees with it.
+  const greedy = { ...x.record, permissions: [...x.record.permissions, "Workers Scripts Write"], generation: 1 };
+  assert.throws(() => compareGrant(greedy, x.found(greedy)), { code: "permission_excessive" });
+  assert.deepEqual(x.vault.list(x.handle).slice(1).map((i) => i.state), cases.map(() => "withdrawn"));
+  assert.equal(x.vault.unconfirmed().length, cases.length, "each refused token still has to be ended at the provider");
+});
+
+test("a token that is not active, not yet valid or already over is not taken in", async (t) => {
+  const x = start(t);
+  for (const status of [{ status: "disabled", expires_at: null }, { status: "unknown", expires_at: null }, { status: "active", expires_at: NOW }] as TokenStatus[]) {
+    x.world.status = status;
+    await assert.rejects(x.life.admit(x.record, secret()), { code: "credential_inactive" });
+  }
+  x.world.status = { status: "active", expires_at: null };
+  await assert.rejects(x.life.admit({ ...x.record, not_before: NOW + 1 }, secret()), { code: "credential_inactive" });
+  await assert.rejects(x.life.admit({ ...x.record, expires_at: NOW }, secret()), { code: "credential_inactive" });
+  await assert.rejects(x.lease(), { code: "credential_unavailable" });
+});
+
+test("permissions that change later end the credential, and an old check no longer counts", async (t) => {
+  const x = start(t);
+  await x.life.admit(x.record, secret());
+  x.w.now += GRANT_CHECK_SECONDS;
+  await assert.rejects(x.lease(), { code: "permission_missing" }, "nobody looked for a day");
+  assert.deepEqual(await x.life.recheck(), []);
+  assert.equal((await x.lease()).generation, 1);
+  // The provider is down: nothing is proven, and nothing is erased.
+  x.world.discover = () => { throw new Error("down"); };
+  assert.deepEqual(await x.life.recheck(), [{ handle: x.handle, generation: 1, reason: "credential_unavailable" }]);
+  assert.equal((await x.lease()).generation, 1);
+  x.world.discover = (r) => ({ ...x.found(r), permissions: [...r.permissions, "Workers Scripts Write"] });
+  assert.deepEqual(await x.life.recheck(), [{ handle: x.handle, generation: 1, reason: "permission_excessive" }]);
+  await assert.rejects(x.lease(), { code: "credential_unavailable" });
+});
+
+test("expiry stops the credential, and is announced before", async (t) => {
+  const x = start(t);
+  await x.life.admit({ ...x.record, expires_at: NOW + 10 * DAY }, secret());
+  assert.deepEqual([x.life.due(9 * DAY), x.life.due(10 * DAY)], [[], [x.handle]]);
+  x.w.now += 10 * DAY;
+  await assert.rejects(x.lease(), { code: "credential_inactive" });
+  assert.equal(x.vault.sweep(), 1);
+  assert.deepEqual(x.life.due(0), [x.handle]);
+});
+
+test("a withdrawal holds at once, also when the provider is down and after a restart with an older vault file", async (t) => {
+  const x = start(t);
+  await x.life.admit(x.record, secret());
+  const old = join(x.w.dir, "older.sqlite");
+  copyFileSync(x.path, old);
+  x.world.revoke = "down";
+  const { unconfirmed } = await x.life.revoke(x.withdrawal(1));
+  assert.deepEqual(unconfirmed, [{ handle: x.handle, generation: 1 }]);
+  await assert.rejects(x.lease(), { code: "credential_unavailable" });
+  // Somebody puts the older vault file back. The ledger remembers.
+  const older = new LocalVault(old, x.key, x.w.clock);
+  t.after(() => older.close());
+  const again = new Credentials(older, { verify: () => Promise.resolve(x.world.status) }, x.w.ledger, x.w.clock, older);
+  await assert.rejects(again.lease(x.profile, RULES.get("inspect:worker")!, null), { code: "credential_revoked" });
+  x.world.revoke = false;
+  assert.equal((await x.life.confirm()).length, 1, "an answer that is no yes counts as none");
+  x.world.revoke = true;
+  assert.deepEqual(await x.life.confirm(), []);
+  // The number is not used again.
+  assert.equal((await x.life.admit(x.record, secret())).generation, 2);
+  assert.equal((await x.lease()).generation, 2);
+  for (const bad of [sign("reviewer", x.withdrawal(2).body), { ...x.withdrawal(2), mac: "0".repeat(64) }]) await assert.rejects(x.life.revoke(bad));
+  await assert.rejects(x.life.revoke(sign("operator", { contract: "gefi.cloudflare.withdrawal.v1", node: "principal", identity: "demo-gefi-agent" })), { code: "document_malformed" });
+  assert.equal((await x.lease()).generation, 2);
+});
+
+test("a process that dies in a rotation leaves the old credential in use, and the rest is cleared up", async (t) => {
+  const x = start(t);
+  await x.life.admit(x.record, secret());
+  const half = x.vault.stage(x.record, secret());
+  assert.throws(() => x.vault.stage(x.record, secret()), { code: "resource_busy" });
+  assert.throws(() => x.vault.activate(x.handle, half.generation), { code: "permission_missing" }, "never without a check");
+  assert.equal(await x.vault.open(x.handle, half.generation), null);
+  x.vault.close();
+  const vault = new LocalVault(x.path, x.key, x.w.clock);
+  t.after(() => vault.close());
+  assert.equal((await vault.describe(x.handle))!.generation, 1);
+  const life = new Lifecycle({ vault, verifier: null!, admin: null!, operator: null!, credentials: null!, clock: x.w.clock });
+  assert.equal(life.recover(), 1);
+  assert.deepEqual(vault.list(x.handle).map((i) => i.state), ["current", "withdrawn"]);
+});
+
+test("a row that was edited, moved or sealed with another key is not used", async (t) => {
+  const x = start(t);
+  await x.life.admit(x.record, secret());
+  await x.life.admit(x.record, secret(), 60);
+  const attack = async (name: string, sql: string, key = x.key): Promise<void> => {
+    const path = join(x.w.dir, `${name}.sqlite`);
+    copyFileSync(x.path, path);
+    const db = new DatabaseSync(path);
+    db.exec(sql);
+    db.close();
+    const vault = new LocalVault(path, key, x.w.clock);
+    await assert.rejects(vault.describe(x.handle), { code: "integrity_failed" }, name);
+    vault.close();
+  };
+  await attack("edited", "UPDATE credentials SET sealed = zeroblob(length(sealed)) WHERE generation = 2");
+  await attack("cut", "UPDATE credentials SET sealed = substr(sealed, 1, 12)");
+  await attack("swapped", "UPDATE credentials SET generation = 3 - generation + 10; UPDATE credentials SET generation = generation - 10");
+  await attack("older-row", "UPDATE credentials SET sealed = (SELECT sealed FROM credentials WHERE generation = 1)");
+  await attack("other-key", "SELECT 1", randomBytes(32));
+});
+
+test("only synthetic secrets are taken, and no error, file, log or printout shows one", async (t) => {
+  const x = start(t);
+  const raw = secret();
+  await x.life.admit(x.record, raw);
+  const real = "cfat_" + "Q".repeat(40); // Has the form of a real token, and is none.
+  const errors: unknown[] = [];
+  await x.life.admit(x.record, real).catch((e: unknown) => errors.push(e));
+  x.world.discover = () => { throw new Error(`bad token ${raw}`); };
+  await x.life.admit(x.record, secret()).catch((e: unknown) => errors.push(e));
+  assert.deepEqual(errors.map(codeOf), ["credential_mismatch", "credential_unavailable"]);
+  const files = readdirSync(x.w.dir).map((f) => readFileSync(join(x.w.dir, f)).toString("latin1"));
+  const shown = [...files, inspect(errors, { depth: 9 }), inspect(x.vault, { depth: 9 }), inspect(x.life, { depth: 9 }), JSON.stringify(x.vault.list(x.handle)), JSON.stringify(await x.life.recheck()), JSON.stringify(x.w.events())].join("\n");
+  for (const s of [raw, real, Buffer.from(raw).toString("base64").slice(0, 40)]) assert.ok(!shown.includes(s));
+  await x.life.revoke(x.withdrawal(1));
+  assert.equal(x.vault.list(x.handle)[0]!.state, "withdrawn");
+});
