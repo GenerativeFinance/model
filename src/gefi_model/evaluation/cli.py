@@ -31,7 +31,9 @@ def configure(parser: argparse.ArgumentParser) -> None:
     pair.add_argument("candidate", type=Path)
     pair.add_argument("--seed", type=int, required=True)
     cash = parts.add_parser("cash", help="GF-M38 and GF-M49 against hand values and the reference (needs the product)")
-    cash.add_argument("mode", choices=("compare", "faults", "sweep", "product-tests"))
+    cash.add_argument("mode", choices=("compare", "faults", "sweep", "product-tests", "arithmetic"))
+    venture = parts.add_parser("venture", help="GF-M31, GF-M32 and GF-M38 for one company (needs the product)")
+    venture.add_argument("mode", choices=("compare", "reference", "faults", "benchmark"))
     quant = parts.add_parser("quant", help="quantitative checks on the control candidate")
     quant.add_argument("mode", choices=("control", "faults"))
     quant.add_argument("--tolerance-digest", help="digest declared before the run; default is the committed file's")
@@ -68,20 +70,38 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
             raise EvalError("plan_digest_mismatch")
         return adjust([compare(load_plan(), left["score"], right["score"], seed=args.seed)])[0]
     if args.part == "cash":
-        from .corporate import product_suite, runner, sweep
+        from .corporate import arithmetic, product_suite, runner, sweep
 
         product = _product(settings)
+        if args.mode == "arithmetic":
+            return arithmetic.run(product)
         if args.mode == "compare":
             return runner.compare(product)
         if args.mode == "faults":
             return runner.kill_matrix(product)
         return sweep.run(product) if args.mode == "sweep" else product_suite.run(product)
+    if args.part == "venture":
+        return _venture(args.mode, settings)
     from .quant import checks, control
 
     declared = args.tolerance_digest or digest(checks.tolerances())
     if args.mode == "control":
         return checks.evaluate(control.answer, tolerance_digest=declared)
     return checks.kill_matrix(declared)
+
+
+def _venture(mode: str, settings: Settings) -> dict[str, Any]:
+    from .venture import engines, runner
+
+    if mode == "reference":
+        return runner.run()
+    if mode == "faults":
+        return runner.faults(_product(settings))
+    engine = engines.ProductEngine(_product(settings))
+    try:
+        return runner.run(engine) if mode == "compare" else runner.benchmark(engine)
+    finally:
+        engine.close()
 
 
 def _replay(product: Path, wanted: list[str] | None) -> dict[str, Any]:

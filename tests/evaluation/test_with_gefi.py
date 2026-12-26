@@ -15,9 +15,11 @@ import pytest
 from evaluation.support import PLAN
 
 from gefi_model.evaluation import GEFI_PIN, navigation, qualification, stats
-from gefi_model.evaluation.corporate import product_suite, runner, sweep
+from gefi_model.evaluation.corporate import arithmetic, product_suite, runner, sweep
 from gefi_model.evaluation.historical import git, replay_all
 from gefi_model.evaluation.quant import control, reference
+from gefi_model.evaluation.venture import engines
+from gefi_model.evaluation.venture import runner as venture
 
 pytestmark = pytest.mark.requires_gefi
 
@@ -187,3 +189,26 @@ def test_option_reference_equals_the_int08_oracle(upstream: Any) -> None:
         status, wanted = oracle.implied_vol(theirs, float(f), float(k), 0.95, days / 365, kind)
         assert status == "converged"
         assert float(found) == pytest.approx(wanted, abs=1e-6)
+
+
+def test_paper_sums_agree_with_both_kernels(product: Path) -> None:
+    result = arithmetic.run(product)
+    assert (result["state"], result["compared"]) == ("passed", ["python", "reference", "typescript"])
+
+
+def test_venture_kernels_meet_every_hand_value(product: Path) -> None:
+    engine = engines.ProductEngine(product)
+    try:
+        result = venture.run(engine)
+        assert [r for r in result["rows"] if r["problems"]] == []
+        assert (result["authority"], result["qualified"]) == ("product_kernel", False)
+        timing = venture.benchmark(engine, repeat=2)
+        assert (timing["state"], timing["calls"]) == ("passed", {"cold": 3, "replay": 0})
+    finally:
+        engine.close()
+
+
+def test_venture_faults_are_seen_although_the_models_agree(product: Path) -> None:
+    result = venture.faults(product)
+    assert (result["state"], result["missed"]) == ("passed", [])
+    assert len(result["seen_only_by_expected_values"]) >= 5
