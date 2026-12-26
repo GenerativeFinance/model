@@ -1,0 +1,344 @@
+{
+ "arms": {
+  "embedding": {
+   "missing": [
+    "embedding"
+   ],
+   "reason": "no_qualified_model",
+   "status": "unavailable"
+  },
+  "graph": {
+   "against_baseline": {
+    "better": 0,
+    "p": [
+     1,
+     64
+    ],
+    "tied": 1,
+    "worse": 7
+   },
+   "evidence_class": "measured",
+   "splits": {
+    "dev": {
+     "abstained": 0,
+     "mrr_milli": 583,
+     "recall_at_5_milli": 750,
+     "tasks": 4
+    },
+    "heldout": {
+     "abstained": 0,
+     "mrr_milli": 0,
+     "recall_at_5_milli": 0,
+     "tasks": 8
+    }
+   },
+   "status": "scored",
+   "tasks": {
+    "l1-context-source": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "l1-dependency-map": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "l1-endpoint-map": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "l1-historical-identifier": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "l1-object-read": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "l1-verify-index": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "l2-affected-claims": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "l2-index-publication": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "l2-migration-order": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "l2-referential-schema": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "l2-request-authorization": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "l2-store-transaction": {
+     "abstained": false,
+     "first_relevant": 3,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 333
+    }
+   }
+  },
+  "lexical": {
+   "against_baseline": {
+    "better": 6,
+    "p": [
+     1,
+     32
+    ],
+    "tied": 2,
+    "worse": 0
+   },
+   "evidence_class": "measured",
+   "splits": {
+    "dev": {
+     "abstained": 0,
+     "mrr_milli": 585,
+     "recall_at_5_milli": 625,
+     "tasks": 4
+    },
+    "heldout": {
+     "abstained": 0,
+     "mrr_milli": 197,
+     "recall_at_5_milli": 250,
+     "tasks": 8
+    }
+   },
+   "status": "scored",
+   "tasks": {
+    "l1-context-source": {
+     "abstained": false,
+     "first_relevant": 24,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 41
+    },
+    "l1-dependency-map": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "l1-endpoint-map": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "l1-historical-identifier": {
+     "abstained": false,
+     "first_relevant": 9,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 111
+    },
+    "l1-object-read": {
+     "abstained": false,
+     "first_relevant": 4,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 250
+    },
+    "l1-verify-index": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "l2-affected-claims": {
+     "abstained": false,
+     "first_relevant": 39,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 25
+    },
+    "l2-index-publication": {
+     "abstained": false,
+     "first_relevant": 119,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 8
+    },
+    "l2-migration-order": {
+     "abstained": false,
+     "first_relevant": 5,
+     "recall_milli": 500,
+     "reciprocal_rank_milli": 200
+    },
+    "l2-referential-schema": {
+     "abstained": false,
+     "first_relevant": 7,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 142
+    },
+    "l2-request-authorization": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "l2-store-transaction": {
+     "abstained": false,
+     "first_relevant": 7,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 142
+    }
+   }
+  },
+  "lexical_graph": {
+   "evidence_class": "measured",
+   "splits": {
+    "dev": {
+     "abstained": 0,
+     "mrr_milli": 652,
+     "recall_at_5_milli": 750,
+     "tasks": 4
+    },
+    "heldout": {
+     "abstained": 0,
+     "mrr_milli": 68,
+     "recall_at_5_milli": 125,
+     "tasks": 8
+    }
+   },
+   "status": "scored",
+   "tasks": {
+    "l1-context-source": {
+     "abstained": false,
+     "first_relevant": 28,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 35
+    },
+    "l1-dependency-map": {
+     "abstained": false,
+     "first_relevant": null,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 0
+    },
+    "l1-endpoint-map": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "l1-historical-identifier": {
+     "abstained": false,
+     "first_relevant": 11,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 90
+    },
+    "l1-object-read": {
+     "abstained": false,
+     "first_relevant": 36,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 27
+    },
+    "l1-verify-index": {
+     "abstained": false,
+     "first_relevant": 1,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 1000
+    },
+    "l2-affected-claims": {
+     "abstained": false,
+     "first_relevant": 43,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 23
+    },
+    "l2-index-publication": {
+     "abstained": false,
+     "first_relevant": 119,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 8
+    },
+    "l2-migration-order": {
+     "abstained": false,
+     "first_relevant": 9,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 111
+    },
+    "l2-referential-schema": {
+     "abstained": false,
+     "first_relevant": 9,
+     "recall_milli": 0,
+     "reciprocal_rank_milli": 111
+    },
+    "l2-request-authorization": {
+     "abstained": false,
+     "first_relevant": 4,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 250
+    },
+    "l2-store-transaction": {
+     "abstained": false,
+     "first_relevant": 2,
+     "recall_milli": 1000,
+     "reciprocal_rank_milli": 500
+    }
+   }
+  },
+  "lexical_graph_embedding": {
+   "missing": [
+    "embedding"
+   ],
+   "reason": "no_qualified_model",
+   "status": "unavailable"
+  },
+  "lexical_graph_embedding_reranked": {
+   "missing": [
+    "embedding",
+    "rerank"
+   ],
+   "reason": "no_qualified_model",
+   "status": "unavailable"
+  },
+  "lexical_graph_reranked": {
+   "missing": [
+    "rerank"
+   ],
+   "reason": "no_qualified_model",
+   "status": "unavailable"
+  }
+ },
+ "corpus_digest": "62ced3c1969502326297d1e4b276b8c661d89ba4a0cd56b8a9141565a5820449",
+ "digest": "d250255ef355861e8a47be2f60a7887fd007bbaccd8b49ad2d481c10b66fd58a",
+ "documents": 2340,
+ "exposure": "published",
+ "labelled_by": "gefi-repo-index",
+ "models": {
+  "embedding": null,
+  "reranking": null
+ },
+ "parameters": {
+  "baseline": "lexical_graph",
+  "cutoff": 5,
+  "rerank_depth": 20,
+  "rrf_k": 60
+ },
+ "schema": "gefi.model.retrieval-experiment.v1",
+ "tasks_digest": "bc90d44386b33f15295291372be9215a0bbe692fc574718bcec27af517993280"
+}

@@ -1,0 +1,2193 @@
+{
+ "counts": {
+  "measured": 0,
+  "refused": 30,
+  "unavailable": 60
+ },
+ "digest": "300574b16595780a2e25dabef7051df2e48a056733fa0aa306459aa9e52e14c7",
+ "rows": [
+  {
+   "artifact_repo": "lmstudio-community/Qwen3.5-9B-GGUF",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 7558783392,
+    "headroom_bytes": 4252376672,
+    "required_bytes": 21517427104,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "lmstudio-community/Qwen3.5-9B-GGUF",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 7827218848,
+    "headroom_bytes": 3983941216,
+    "required_bytes": 21785862560,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "lmstudio-community/Qwen3.5-9B-GGUF",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 8364089760,
+    "headroom_bytes": 3447070304,
+    "required_bytes": 22322733472,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3.5-9B-MLX-4bit",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 7881960208,
+    "headroom_bytes": 3929199856,
+    "required_bytes": 21840603920,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3.5-9B-MLX-4bit",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 8150395664,
+    "headroom_bytes": 3660764400,
+    "required_bytes": 22109039376,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3.5-9B-MLX-4bit",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 8687266576,
+    "headroom_bytes": 3123893488,
+    "required_bytes": 22645910288,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 20404338656,
+    "headroom_bytes": -8593178592,
+    "required_bytes": 34362982368,
+    "status": "refused"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "insufficient_memory",
+    "exceeds_gpu_wired_limit"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 21209645024,
+    "headroom_bytes": -9398484960,
+    "required_bytes": 35168288736,
+    "status": "refused"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "insufficient_memory",
+    "exceeds_gpu_wired_limit"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 22820257760,
+    "headroom_bytes": -11009097696,
+    "required_bytes": 36778901472,
+    "status": "refused"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "insufficient_memory",
+    "exceeds_gpu_wired_limit"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 19596991098,
+    "headroom_bytes": -7785831034,
+    "required_bytes": 33555634810,
+    "status": "refused"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "insufficient_memory",
+    "exceeds_gpu_wired_limit"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 20402297466,
+    "headroom_bytes": -8591137402,
+    "required_bytes": 34360941178,
+    "status": "refused"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "insufficient_memory",
+    "exceeds_gpu_wired_limit"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 22012910202,
+    "headroom_bytes": -10201750138,
+    "required_bytes": 35971553914,
+    "status": "refused"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "insufficient_memory",
+    "exceeds_gpu_wired_limit"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 13924651680,
+    "headroom_bytes": -2113491616,
+    "required_bytes": 27883295392,
+    "status": "refused"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "insufficient_memory"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "MXFP4",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 14125978272,
+    "headroom_bytes": -2314818208,
+    "required_bytes": 28084621984,
+    "status": "refused"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "insufficient_memory"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "MXFP4",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 14528631456,
+    "headroom_bytes": -2717471392,
+    "required_bytes": 28487275168,
+    "status": "refused"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "insufficient_memory"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "MXFP4",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/gpt-oss-20b-MXFP4-Q4",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 12993654215,
+    "headroom_bytes": -1182494151,
+    "required_bytes": 26952297927,
+    "status": "refused"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "insufficient_memory"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "MXFP4-Q4",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/gpt-oss-20b-MXFP4-Q4",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 13194980807,
+    "headroom_bytes": -1383820743,
+    "required_bytes": 27153624519,
+    "status": "refused"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "insufficient_memory"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "MXFP4-Q4",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/gpt-oss-20b-MXFP4-Q4",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 13597633991,
+    "headroom_bytes": -1786473927,
+    "required_bytes": 27556277703,
+    "status": "refused"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "insufficient_memory"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "MXFP4-Q4",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 3189287424,
+    "headroom_bytes": 8621872640,
+    "required_bytes": 17147931136,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 4128811520,
+    "headroom_bytes": 7682348544,
+    "required_bytes": 18087455232,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 6007859712,
+    "headroom_bytes": 5803300352,
+    "required_bytes": 19966503424,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Embedding-0.6B-4bit-DWQ",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 2885433588,
+    "headroom_bytes": 8925726476,
+    "required_bytes": 16844077300,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_embedding"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "DWQ-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Embedding-0.6B-4bit-DWQ",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 3824957684,
+    "headroom_bytes": 7986202380,
+    "required_bytes": 17783601396,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_embedding"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "DWQ-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Embedding-0.6B-4bit-DWQ",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 5704005876,
+    "headroom_bytes": 6107154188,
+    "required_bytes": 19662649588,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_embedding"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "DWQ-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 3189290016,
+    "headroom_bytes": 8621870048,
+    "required_bytes": 17147933728,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 4128814112,
+    "headroom_bytes": 7682345952,
+    "required_bytes": 18087457824,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 6007862304,
+    "headroom_bytes": 5803297760,
+    "required_bytes": 19966506016,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Reranker-0.6B-4bit",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 2885433588,
+    "headroom_bytes": 8925726476,
+    "required_bytes": 16844077300,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_reranking"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Reranker-0.6B-4bit",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 3824957684,
+    "headroom_bytes": 7986202380,
+    "required_bytes": 17783601396,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_reranking"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Reranker-0.6B-4bit",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 17188459118,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 5704005876,
+    "headroom_bytes": 6107154188,
+    "required_bytes": 19662649588,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-24g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_reranking"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "lmstudio-community/Qwen3.5-9B-GGUF",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 7558783392,
+    "headroom_bytes": 30022180448,
+    "required_bytes": 21517427104,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "lmstudio-community/Qwen3.5-9B-GGUF",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 7827218848,
+    "headroom_bytes": 29753744992,
+    "required_bytes": 21785862560,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "lmstudio-community/Qwen3.5-9B-GGUF",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 8364089760,
+    "headroom_bytes": 29216874080,
+    "required_bytes": 22322733472,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3.5-9B-MLX-4bit",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 7881960208,
+    "headroom_bytes": 29699003632,
+    "required_bytes": 21840603920,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3.5-9B-MLX-4bit",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 8150395664,
+    "headroom_bytes": 29430568176,
+    "required_bytes": 22109039376,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3.5-9B-MLX-4bit",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 8687266576,
+    "headroom_bytes": 28893697264,
+    "required_bytes": 22645910288,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 20404338656,
+    "headroom_bytes": 17176625184,
+    "required_bytes": 34362982368,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 21209645024,
+    "headroom_bytes": 16371318816,
+    "required_bytes": 35168288736,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 22820257760,
+    "headroom_bytes": 14760706080,
+    "required_bytes": 36778901472,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 19596991098,
+    "headroom_bytes": 17983972742,
+    "required_bytes": 33555634810,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 20402297466,
+    "headroom_bytes": 17178666374,
+    "required_bytes": 34360941178,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 22012910202,
+    "headroom_bytes": 15568053638,
+    "required_bytes": 35971553914,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 13924651680,
+    "headroom_bytes": 23656312160,
+    "required_bytes": 27883295392,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "MXFP4",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 14125978272,
+    "headroom_bytes": 23454985568,
+    "required_bytes": 28084621984,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "MXFP4",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 14528631456,
+    "headroom_bytes": 23052332384,
+    "required_bytes": 28487275168,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "MXFP4",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/gpt-oss-20b-MXFP4-Q4",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 12993654215,
+    "headroom_bytes": 24587309625,
+    "required_bytes": 26952297927,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "MXFP4-Q4",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/gpt-oss-20b-MXFP4-Q4",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 13194980807,
+    "headroom_bytes": 24385983033,
+    "required_bytes": 27153624519,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "MXFP4-Q4",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/gpt-oss-20b-MXFP4-Q4",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 13597633991,
+    "headroom_bytes": 23983329849,
+    "required_bytes": 27556277703,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "MXFP4-Q4",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 3189287424,
+    "headroom_bytes": 34391676416,
+    "required_bytes": 17147931136,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 4128811520,
+    "headroom_bytes": 33452152320,
+    "required_bytes": 18087455232,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 6007859712,
+    "headroom_bytes": 31573104128,
+    "required_bytes": 19966503424,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Embedding-0.6B-4bit-DWQ",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 2885433588,
+    "headroom_bytes": 34695530252,
+    "required_bytes": 16844077300,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_embedding"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "DWQ-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Embedding-0.6B-4bit-DWQ",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 3824957684,
+    "headroom_bytes": 33756006156,
+    "required_bytes": 17783601396,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_embedding"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "DWQ-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Embedding-0.6B-4bit-DWQ",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 5704005876,
+    "headroom_bytes": 31876957964,
+    "required_bytes": 19662649588,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_embedding"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "DWQ-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 3189290016,
+    "headroom_bytes": 34391673824,
+    "required_bytes": 17147933728,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 4128814112,
+    "headroom_bytes": 33452149728,
+    "required_bytes": 18087457824,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 6007862304,
+    "headroom_bytes": 31573101536,
+    "required_bytes": 19966506016,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Reranker-0.6B-4bit",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 2885433588,
+    "headroom_bytes": 34695530252,
+    "required_bytes": 16844077300,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_reranking"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Reranker-0.6B-4bit",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 3824957684,
+    "headroom_bytes": 33756006156,
+    "required_bytes": 17783601396,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_reranking"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Reranker-0.6B-4bit",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 34376918237,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 5704005876,
+    "headroom_bytes": 31876957964,
+    "required_bytes": 19662649588,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-48g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_reranking"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "lmstudio-community/Qwen3.5-9B-GGUF",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 7558783392,
+    "headroom_bytes": 47202049632,
+    "required_bytes": 21517427104,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "lmstudio-community/Qwen3.5-9B-GGUF",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 7827218848,
+    "headroom_bytes": 46933614176,
+    "required_bytes": 21785862560,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "lmstudio-community/Qwen3.5-9B-GGUF",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 8364089760,
+    "headroom_bytes": 46396743264,
+    "required_bytes": 22322733472,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3.5-9B-MLX-4bit",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 7881960208,
+    "headroom_bytes": 46878872816,
+    "required_bytes": 21840603920,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3.5-9B-MLX-4bit",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 8150395664,
+    "headroom_bytes": 46610437360,
+    "required_bytes": 22109039376,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3.5-9B-MLX-4bit",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 8687266576,
+    "headroom_bytes": 46073566448,
+    "required_bytes": 22645910288,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3.5-9b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 20404338656,
+    "headroom_bytes": 34356494368,
+    "required_bytes": 34362982368,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 21209645024,
+    "headroom_bytes": 33551188000,
+    "required_bytes": 35168288736,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 22820257760,
+    "headroom_bytes": 31940575264,
+    "required_bytes": 36778901472,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q4_K_M",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 19596991098,
+    "headroom_bytes": 35163841926,
+    "required_bytes": 33555634810,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 20402297466,
+    "headroom_bytes": 34358535558,
+    "required_bytes": 34360941178,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 22012910202,
+    "headroom_bytes": 32747922822,
+    "required_bytes": 35971553914,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 13924651680,
+    "headroom_bytes": 40836181344,
+    "required_bytes": 27883295392,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "MXFP4",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 14125978272,
+    "headroom_bytes": 40634854752,
+    "required_bytes": 28084621984,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "MXFP4",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 14528631456,
+    "headroom_bytes": 40232201568,
+    "required_bytes": 28487275168,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "MXFP4",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/gpt-oss-20b-MXFP4-Q4",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 12993654215,
+    "headroom_bytes": 41767178809,
+    "required_bytes": 26952297927,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "MXFP4-Q4",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/gpt-oss-20b-MXFP4-Q4",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 13194980807,
+    "headroom_bytes": 41565852217,
+    "required_bytes": 27153624519,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "MXFP4-Q4",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/gpt-oss-20b-MXFP4-Q4",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 13597633991,
+    "headroom_bytes": 41163199033,
+    "required_bytes": 27556277703,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "gpt-oss-20b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "MXFP4-Q4",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 3189287424,
+    "headroom_bytes": 51571545600,
+    "required_bytes": 17147931136,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 4128811520,
+    "headroom_bytes": 50632021504,
+    "required_bytes": 18087455232,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 6007859712,
+    "headroom_bytes": 48752973312,
+    "required_bytes": 19966503424,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Embedding-0.6B-4bit-DWQ",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 2885433588,
+    "headroom_bytes": 51875399436,
+    "required_bytes": 16844077300,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_embedding"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "DWQ-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Embedding-0.6B-4bit-DWQ",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 3824957684,
+    "headroom_bytes": 50935875340,
+    "required_bytes": 17783601396,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_embedding"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "DWQ-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Embedding-0.6B-4bit-DWQ",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 5704005876,
+    "headroom_bytes": 49056827148,
+    "required_bytes": 19662649588,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-embedding-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_embedding"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "DWQ-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 3189290016,
+    "headroom_bytes": 51571543008,
+    "required_bytes": 17147933728,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 4128814112,
+    "headroom_bytes": 50632018912,
+    "required_bytes": 18087457824,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 6007862304,
+    "headroom_bytes": 48752970720,
+    "required_bytes": 19966506016,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "rights_decision_absent",
+    "host_not_observed",
+    "runtime_not_installed_or_not_observed",
+    "measurement_absent"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "llama_cpp",
+   "scheme": "Q8_0",
+   "status": "unavailable"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Reranker-0.6B-4bit",
+   "context_tokens": 8192,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 2885433588,
+    "headroom_bytes": 51875399436,
+    "required_bytes": 16844077300,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_reranking"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Reranker-0.6B-4bit",
+   "context_tokens": 16384,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 3824957684,
+    "headroom_bytes": 50935875340,
+    "required_bytes": 17783601396,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_reranking"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "refused"
+  },
+  {
+   "artifact_repo": "mlx-community/Qwen3-Reranker-0.6B-4bit",
+   "context_tokens": 32768,
+   "estimate": {
+    "gpu_limit_bytes": 45835890982,
+    "gpu_limit_source": "assumed_share",
+    "gpu_required_bytes": 5704005876,
+    "headroom_bytes": 49056827148,
+    "required_bytes": 19662649588,
+    "status": "fits"
+   },
+   "host": "mac-mini-m5-pro-64g",
+   "model_id": "qwen3-reranker-0.6b",
+   "reasons": [
+    "adapter_cannot_serve_reranking"
+   ],
+   "receipt_digest": null,
+   "routable": false,
+   "runtime": "mlx",
+   "scheme": "affine-4bit-g64",
+   "status": "refused"
+  }
+ ],
+ "schema": "gefi.model.qualification-matrix.v1",
+ "source_revision": "42249dcf987fb97b34df44736ac75774444f282e",
+ "workload": {
+  "concurrency": 1,
+  "context_tokens": 16384,
+  "default_gpu_share_milli": 667,
+  "editor_bytes": 2147483648,
+  "kv_bytes_per_element_milli": 2000,
+  "margin_bytes": 2147483648,
+  "os_bytes": 5368709120,
+  "prompt_cache_bytes": 0,
+  "runtime_fixed_bytes": 536870912,
+  "sandbox_bytes": 4294967296,
+  "schema": "gefi.model.workload.v1",
+  "scratch_per_sequence_bytes": 1073741824,
+  "source": "assumed"
+ }
+}

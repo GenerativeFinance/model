@@ -1,0 +1,171 @@
+"""`gefi-model inference ...`: observe a host, describe files, estimate, measure and run the two experiments.
+
+No command downloads anything, reaches the network or contacts a hosted model. Only `measure` starts a runtime, and
+only for a profile that a person has approved.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from gefi_model.adapters.inference.capacity import compare
+from gefi_model.adapters.inference.contract import request
+from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
+from gefi_model.adapters.inference.mlx import MlxBackend
+from gefi_model.adapters.inference.profiling import hardware, matrix, measure, memory, models
+from gefi_model.adapters.inference.profiling.canon import Record, Refusal, strict_loads
+from gefi_model.adapters.inference.session import Backend, Budget, InferenceSession
+from gefi_model.config import Settings
+from gefi_model.contracts.common import format_timestamp
+from gefi_model.routing import retrieval
+
+DAY_US = 86_400 * 10**6
+
+
+def _now() -> str:
+    return format_timestamp(datetime.now(UTC))
+
+
+def _read(path: Path) -> Any:
+    try:
+        return strict_loads(path.read_bytes())
+    except OSError as error:
+        raise Refusal(f"file_unreadable:{path.name}") from error
+
+
+def _finish(value: Any, out: Path | None) -> int:
+    text = json.dumps(value, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+    if out is None:
+        sys.stdout.write(text)
+    else:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+        sys.stdout.write(json.dumps({"written": str(out), "digest": value.get("digest")}) + "\n")
+    return 0
+
+
+def _backend(args: argparse.Namespace, profile: Record) -> Backend:
+    if profile["runtime"]["kind"] == "llama_cpp" and args.executable:
+        return LlamaCppBackend(models_dir=args.models_dir, executable=args.executable, runtime_dir=args.state_dir)
+    if profile["runtime"]["kind"] == "mlx" and args.python:
+
+        def installed() -> str:
+            return str(hardware.mlx_runtime(args.python)["artifact_sha256"])
+
+        return MlxBackend(
+            python=args.python, models_dir=args.models_dir, artifact_check=installed, runtime_dir=args.state_dir
+        )
+    raise Refusal("runtime_not_given_for_profile")
+
+
+def _measure(args: argparse.Namespace) -> Record:
+    profile, entry = _read(args.profile), _read(args.entry)
+    # MLX is looked up where it will run, not in the environment of this command.
+    runtimes = hardware.discover_runtimes(mlx_python=args.python) if args.python else None
+    host = hardware.probe(args.models_dir, label=args.label, runtimes=runtimes)
+    session = InferenceSession(
+        profile=profile,
+        entry=entry,
+        hardware=host,
+        revocations=lambda: _read(args.revocations),
+        backend=_backend(args, profile),
+        budget=Budget(calls=measure.PROTOCOL["max_requests"], tokens=10**9, time_us=DAY_US),
+        state_dir=args.state_dir,
+        sample=hardware.sample_pressure,
+        now=_now,
+        models_dir=args.models_dir,
+    )
+    prompts = [
+        request([{"role": "user", "content": item["prompt"]}], max_output_tokens=item["max_output_tokens"])
+        for item in _read(args.requests)
+    ]
+    return measure.run(
+        session,
+        profile=profile,
+        hardware=host,
+        requests=prompts,
+        clock_us=session.clock_us,
+        sample=hardware.sample_pressure,
+        observed_at=_now(),
+        source_revision=args.source_revision,
+    )
+
+
+def _files(root: Path) -> Record:
+    """Exact names, sizes and digests for a model entry. Reads local files only."""
+    paths = sorted(p for p in root.rglob("*") if p.is_file())
+    if not paths:
+        raise Refusal("model_directory_empty")
+    files = [
+        {"path": p.relative_to(root).as_posix(), "sha256": hardware.sha256_file(p), "bytes": p.stat().st_size}
+        for p in paths
+    ]
+    return {"files": files, "total_bytes": sum(int(str(item["bytes"])) for item in files)}
+
+
+def _retrieval(args: argparse.Namespace, settings: Settings) -> Record:
+    if settings.product_repo is None:
+        raise Refusal("product_repo_not_configured")
+    tasks, corpus = retrieval.gefi_tasks(settings.product_repo, args.tasks)
+    result, timing = retrieval.run(corpus, tasks)
+    sys.stderr.write(json.dumps({"timing_on_this_machine": timing}) + "\n")
+    return result
+
+
+def configure(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", required=True)
+
+    def add(name: str, text: str) -> argparse.ArgumentParser:
+        child = actions.add_parser(name, help=text, description=text)
+        child.add_argument("--out", type=Path, help="write the record here instead of stdout")
+        return child
+
+    probe = add("probe", "Observe this machine with read-only system commands.")
+    probe.add_argument("--label", default="this-host")
+    files = add("files", "Hash the files of a local model directory for a model entry.")
+    files.add_argument("directory", type=Path)
+    table = add("matrix", "Estimate every candidate on every host. Estimates never make a row routable.")
+    table.add_argument("--candidates", type=Path, default=Path("profiles/model-candidates.json"))
+    table.add_argument("--host", type=Path, action="append", required=True, help="hardware profile; repeatable")
+    table.add_argument("--sandbox-gib", type=int, help="memory kept for tests; the default is conservative")
+    table.add_argument("--source-revision", required=True)
+    run = add("measure", "Run the 30-minute protocol for one approved profile. Starts its local runtime.")
+    for name in ("profile", "entry", "models-dir", "requests", "revocations", "state-dir"):
+        run.add_argument(f"--{name}", type=Path, required=True)
+    run.add_argument("--executable", type=Path, help="llama-server")
+    run.add_argument("--python", type=Path, help="interpreter of the MLX environment")
+    run.add_argument("--label", default="this-host")
+    run.add_argument("--source-revision", required=True)
+    search = add("retrieval", "Score lexical and graph retrieval on a published GeFi task file. Loads no model.")
+    search.add_argument("tasks", help="path inside the product repository")
+    add("capacity", "Simulate the host topologies. Declared assumptions, no hardware claims.")
+
+
+def run(args: argparse.Namespace, settings: Settings) -> int:
+    if args.action == "probe":
+        value = hardware.probe(label=args.label)
+    elif args.action == "files":
+        value = _files(args.directory)
+    elif args.action == "matrix":
+        changes = {} if args.sandbox_gib is None else {"sandbox_bytes": args.sandbox_gib * memory.GIB}
+        hosts = [hardware.validate(_read(path)) for path in args.host]
+        value = matrix.build(
+            models.validate_candidates(_read(args.candidates)),
+            hosts,
+            load=memory.workload(**changes),
+            source_revision=args.source_revision,
+        )
+    elif args.action == "measure":
+        value = _measure(args)
+    elif args.action == "retrieval":
+        value = _retrieval(args, settings)
+    else:
+        value = compare.compare()
+        if any(item["unsafe"] for item in value["topologies"].values()):
+            raise Refusal("simulation_unsafe")
+    return _finish(value, args.out)

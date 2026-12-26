@@ -67,10 +67,10 @@ paths = [
 
 [sessions.inference]
 number = 6
-issues = [7, 10, 22]
+issues = [7, 10, 22, 25]
 paths = [
   "profiles", "src/gefi_model/adapters/inference", "src/gefi_model/routing", "src/gefi_model/plugins/inference.py",
-  "eval/routes", "tests/inference",
+  "eval/routes", "experiments/capacity", "tests/inference",
 ]
 
 # The Cloudflare connector is built by six sessions of its own. Epic 48 divides the paths among them.
@@ -80,7 +80,7 @@ paths = ["connectors/cloudflare"]
 
 # Later milestones. Claim them by editing this file in a pull request before starting work.
 [unassigned]
-issues = [25]
+issues = []
 paths = [
   "experiments",
 ]

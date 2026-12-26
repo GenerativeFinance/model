@@ -1,0 +1,415 @@
+{
+ "schema": "gefi.model.candidates.v1",
+ "observed_at": "2026-12-24T00:00:00Z",
+ "models": [
+  {
+   "model_id": "qwen3.5-9b",
+   "repo": "Qwen/Qwen3.5-9B",
+   "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+   "task": "chat",
+   "architecture": {
+    "total_params": 9653104368,
+    "active_params": 9653104368,
+    "layers": 32,
+    "max_context_tokens": 262144,
+    "experts": null,
+    "cache": [
+     {
+      "kind": "kv",
+      "layers": 8,
+      "kv_heads": 4,
+      "head_dim": 256
+     },
+     {
+      "kind": "state",
+      "layers": 24,
+      "bytes_per_layer": 2195456
+     }
+    ]
+   },
+   "license": {
+    "spdx": "Apache-2.0",
+    "terms": "LICENSE file in the repository.",
+    "rights_decision": "not_requested"
+   },
+   "tool_support": "The card documents tool calling and the chat template renders tools.",
+   "artifacts": [
+    {
+     "repo": "lmstudio-community/Qwen3.5-9B-GGUF",
+     "revision": "1379f25c6b505a3fc737bd7818cb09389cf807c1",
+     "format": "gguf",
+     "scheme": "Q4_K_M",
+     "bits_per_weight_milli": 5028,
+     "bytes": 5627044256,
+     "publisher": "lmstudio-community",
+     "conversion": "llama.cpp release b8185, stated on the card.",
+     "file_sha256": {
+      "Qwen3.5-9B-Q4_K_M.gguf": "cd76ec205963b3b33350093e6904d9de16c4e666fd104e1f632d25c7f15f2a13"
+     }
+    },
+    {
+     "repo": "mlx-community/Qwen3.5-9B-MLX-4bit",
+     "revision": "938d8919941c6e7efd3c7150eff7fe9d12afa631",
+     "format": "mlx",
+     "scheme": "affine-4bit-g64",
+     "bits_per_weight_milli": 5059,
+     "bytes": 5950221072,
+     "publisher": "mlx-community",
+     "conversion": "mlx-vlm, version not stated. Byte-identical weights to mlx-community/Qwen3.5-9B-4bit, whose card says mlx-vlm 0.3.12 but whose metadata names the Base model as its source. Resolve before approval.",
+     "file_sha256": {
+      "model-00001-of-00002.safetensors": "a68b87558c6ef43f74c2bd63ce7e9092ceddc3101f3def0030774bae5f42aadd",
+      "model-00002-of-00002.safetensors": "b0a770bf8469c7f3f18756a0e0283f1c1174344a83e059a4e483f6af4907352d"
+     }
+    }
+   ],
+   "evidence": {
+    "architecture": {
+     "level": "primary",
+     "ref": "https://huggingface.co/Qwen/Qwen3.5-9B/tree/c202236235762e1c871ad0ccb60c8ee5ba337b9a config.json and API parameter count"
+    },
+    "license": {
+     "level": "primary",
+     "ref": "https://huggingface.co/Qwen/Qwen3.5-9B/tree/c202236235762e1c871ad0ccb60c8ee5ba337b9a"
+    },
+    "tool_support": {
+     "level": "primary",
+     "ref": "https://huggingface.co/Qwen/Qwen3.5-9B/tree/c202236235762e1c871ad0ccb60c8ee5ba337b9a"
+    },
+    "artifacts": {
+     "level": "primary",
+     "ref": "Repository file listings (Git LFS SHA-256). The files were not downloaded, so no digest was recomputed."
+    }
+   },
+   "notes": [
+    "Hybrid: 8 of 32 layers keep a full KV cache; 24 keep a fixed recurrent state. The state size is derived from config.json at 4 bytes per element.",
+    "The parameter count includes a vision tower and an MTP layer. The GGUF holds text weights only.",
+    "A multimodal checkpoint. This adapter sends text only."
+   ]
+  },
+  {
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "repo": "Qwen/Qwen3-Coder-30B-A3B-Instruct",
+   "revision": "b2cff646eb4bb1d68355c01b18ae02e7cf42d120",
+   "task": "chat",
+   "architecture": {
+    "total_params": 30532122624,
+    "active_params": 3300000000,
+    "layers": 48,
+    "max_context_tokens": 262144,
+    "experts": {
+     "total": 128,
+     "active_per_token": 8
+    },
+    "cache": [
+     {
+      "kind": "kv",
+      "layers": 48,
+      "kv_heads": 4,
+      "head_dim": 128
+     }
+    ]
+   },
+   "license": {
+    "spdx": "Apache-2.0",
+    "terms": "LICENSE file in the repository.",
+    "rights_decision": "not_requested"
+   },
+   "tool_support": "The card documents tool calling in a model-specific XML-like format and the chat template renders tools.",
+   "artifacts": [
+    {
+     "repo": "ggml-org/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+     "revision": "ef85c7f175f00be8af4e1de0c14e59ce7e5d0db3",
+     "format": "gguf",
+     "scheme": "Q4_K_M",
+     "bits_per_weight_milli": 4714,
+     "bytes": 17988419552,
+     "publisher": "ggml-org",
+     "conversion": "Automatic conversion with github.com/ggml-org/convert. The exact llama.cpp commit is not stated.",
+     "file_sha256": {
+      "Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf": "f6050b4da22869aa3fb9d94bb3314e9fc5a027d4741c1f97761c387d6b2b2335"
+     }
+    },
+    {
+     "repo": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit",
+     "revision": "6e302ea604ad9ab206367e2c501d1571023e7b6d",
+     "format": "mlx",
+     "scheme": "affine-4bit-g64",
+     "bits_per_weight_milli": 4502,
+     "bytes": 17181071994,
+     "publisher": "mlx-community",
+     "conversion": "mlx-lm 0.26.3, stated on the card.",
+     "file_sha256": {
+      "model-00001-of-00004.safetensors": "25c6d0a62e02224605774ce2e9dc9a8c95910cde33557b938e55a368da1b5212",
+      "model-00002-of-00004.safetensors": "7007ce495b063155207c3e8b4038771d0d751655274cb6b76c42b8d9c0624412",
+      "model-00003-of-00004.safetensors": "a14f5bfdd0cd72ee6e71e7f0bc72f6fcde4d78a2da7ee0665f8cf071ac7d2675",
+      "model-00004-of-00004.safetensors": "0ea3484a221d674b60c604ea20cb5e5418a2cfd9e61df72c0d7fb5b1622ff5b4"
+     }
+    }
+   ],
+   "evidence": {
+    "architecture": {
+     "level": "primary",
+     "ref": "https://huggingface.co/Qwen/Qwen3-Coder-30B-A3B-Instruct/tree/b2cff646eb4bb1d68355c01b18ae02e7cf42d120 config.json and API parameter count"
+    },
+    "license": {
+     "level": "primary",
+     "ref": "https://huggingface.co/Qwen/Qwen3-Coder-30B-A3B-Instruct/tree/b2cff646eb4bb1d68355c01b18ae02e7cf42d120"
+    },
+    "tool_support": {
+     "level": "primary",
+     "ref": "https://huggingface.co/Qwen/Qwen3-Coder-30B-A3B-Instruct/tree/b2cff646eb4bb1d68355c01b18ae02e7cf42d120"
+    },
+    "artifacts": {
+     "level": "primary",
+     "ref": "Repository file listings (Git LFS SHA-256). The files were not downloaded, so no digest was recomputed."
+    }
+   },
+   "notes": [
+    "All 30.5B parameters stay resident. Only about 3.3B are active per token, which lowers compute and not memory. The active count is the card's rounded figure."
+   ]
+  },
+  {
+   "model_id": "gpt-oss-20b",
+   "repo": "openai/gpt-oss-20b",
+   "revision": "6cee5e81ee83917806bbde320786a8fb61efebee",
+   "task": "chat",
+   "architecture": {
+    "total_params": 20914757184,
+    "active_params": 3600000000,
+    "layers": 24,
+    "max_context_tokens": 131072,
+    "experts": {
+     "total": 32,
+     "active_per_token": 4
+    },
+    "cache": [
+     {
+      "kind": "kv",
+      "layers": 12,
+      "kv_heads": 8,
+      "head_dim": 64
+     },
+     {
+      "kind": "kv_window",
+      "layers": 12,
+      "kv_heads": 8,
+      "head_dim": 64,
+      "window": 128
+     }
+    ]
+   },
+   "license": {
+    "spdx": "Apache-2.0",
+    "terms": "LICENSE file plus a USAGE_POLICY file that requires compliance with applicable law.",
+    "rights_decision": "not_requested"
+   },
+   "tool_support": "The card documents function calling with schemas. It needs the Harmony response format, which the chat template applies.",
+   "artifacts": [
+    {
+     "repo": "ggml-org/gpt-oss-20b-GGUF",
+     "revision": "41e8a94d15d62070b36cf4553a0250717ecf46b8",
+     "format": "gguf",
+     "scheme": "MXFP4",
+     "bits_per_weight_milli": 4632,
+     "bytes": 12109566624,
+     "publisher": "ggml-org",
+     "conversion": "Automatic conversion with github.com/ggml-org/convert. The exact llama.cpp commit is not stated.",
+     "file_sha256": {
+      "gpt-oss-20b-MXFP4.gguf": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901"
+     }
+    },
+    {
+     "repo": "mlx-community/gpt-oss-20b-MXFP4-Q4",
+     "revision": "f356f2747216d7e98fee755df25987459fc19089",
+     "format": "mlx",
+     "scheme": "MXFP4-Q4",
+     "bits_per_weight_milli": 4276,
+     "bytes": 11178569159,
+     "publisher": "mlx-community",
+     "conversion": "mlx-lm 0.27.0, stated on the card.",
+     "file_sha256": {
+      "model-00001-of-00003.safetensors": "ec8571f6f8adba2d7d92a1f6029a69aecd18ab4e82404a306ceb063d9ae1362d",
+      "model-00002-of-00003.safetensors": "9a32623d891d6f64694fdaaaeecf145d8796d17c238b9b99af953077d0f63837",
+      "model-00003-of-00003.safetensors": "3fb80743340b3dbeb649e50b5fd1b5f063e98c143759025284344988d8fa0a95"
+     }
+    }
+   ],
+   "evidence": {
+    "architecture": {
+     "level": "primary",
+     "ref": "https://huggingface.co/openai/gpt-oss-20b/tree/6cee5e81ee83917806bbde320786a8fb61efebee config.json and API parameter count"
+    },
+    "license": {
+     "level": "primary",
+     "ref": "https://huggingface.co/openai/gpt-oss-20b/tree/6cee5e81ee83917806bbde320786a8fb61efebee"
+    },
+    "tool_support": {
+     "level": "primary",
+     "ref": "https://huggingface.co/openai/gpt-oss-20b/tree/6cee5e81ee83917806bbde320786a8fb61efebee"
+    },
+    "artifacts": {
+     "level": "primary",
+     "ref": "Repository file listings (Git LFS SHA-256). The files were not downloaded, so no digest was recomputed."
+    }
+   },
+   "notes": [
+    "Published in MXFP4. The active count is the card's rounded figure.",
+    "The GGUF repository also holds a separate speculative-decoding model, which is not part of this entry."
+   ]
+  },
+  {
+   "model_id": "qwen3-embedding-0.6b",
+   "repo": "Qwen/Qwen3-Embedding-0.6B",
+   "revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+   "task": "embedding",
+   "architecture": {
+    "total_params": 595776512,
+    "active_params": 595776512,
+    "layers": 28,
+    "max_context_tokens": 32768,
+    "experts": null,
+    "cache": [
+     {
+      "kind": "kv",
+      "layers": 28,
+      "kv_heads": 8,
+      "head_dim": 128
+     }
+    ]
+   },
+   "license": {
+    "spdx": "Apache-2.0",
+    "terms": "Card metadata only. The repository has no LICENSE file.",
+    "rights_decision": "not_requested"
+   },
+   "tool_support": "Not applicable to an embedding model.",
+   "artifacts": [
+    {
+     "repo": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+     "revision": "370f27d7550e0def9b39c1f16d3fbaa13aa67728",
+     "format": "gguf",
+     "scheme": "Q8_0",
+     "bits_per_weight_milli": 8583,
+     "bytes": 639150592,
+     "publisher": "Qwen",
+     "conversion": "Published by the model's owner. The tool version is not stated.",
+     "file_sha256": {
+      "Qwen3-Embedding-0.6B-Q8_0.gguf": "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439"
+     }
+    },
+    {
+     "repo": "mlx-community/Qwen3-Embedding-0.6B-4bit-DWQ",
+     "revision": "6c3ae70858513f1a78e9cdca3cae330d9075cd2a",
+     "format": "mlx",
+     "scheme": "DWQ-4bit-g64",
+     "bits_per_weight_milli": 4503,
+     "bytes": 335296756,
+     "publisher": "mlx-community",
+     "conversion": "mlx-lm 0.24.1, stated on the card.",
+     "file_sha256": {
+      "model.safetensors": "3d773d5ee582eda445daeee23f7a2b76124011796df244ddb45e22638fdb7cde"
+     }
+    }
+   ],
+   "evidence": {
+    "architecture": {
+     "level": "primary",
+     "ref": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B/tree/97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3 config.json and API parameter count"
+    },
+    "license": {
+     "level": "primary",
+     "ref": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B/tree/97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3"
+    },
+    "tool_support": {
+     "level": "primary",
+     "ref": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B/tree/97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3"
+    },
+    "artifacts": {
+     "level": "primary",
+     "ref": "Repository file listings (Git LFS SHA-256). The files were not downloaded, so no digest was recomputed."
+    }
+   },
+   "notes": [
+    "1024 dimensions. The card expects a task instruction before each query.",
+    "This adapter serves embeddings through llama.cpp only."
+   ]
+  },
+  {
+   "model_id": "qwen3-reranker-0.6b",
+   "repo": "Qwen/Qwen3-Reranker-0.6B",
+   "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+   "task": "reranking",
+   "architecture": {
+    "total_params": 595776512,
+    "active_params": 595776512,
+    "layers": 28,
+    "max_context_tokens": 40960,
+    "experts": null,
+    "cache": [
+     {
+      "kind": "kv",
+      "layers": 28,
+      "kv_heads": 8,
+      "head_dim": 128
+     }
+    ]
+   },
+   "license": {
+    "spdx": "Apache-2.0",
+    "terms": "Card metadata only. The repository has no LICENSE file.",
+    "rights_decision": "not_requested"
+   },
+   "tool_support": "Not applicable to a reranking model.",
+   "artifacts": [
+    {
+     "repo": "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+     "revision": "a02f48bb4f057028298c21fa033da2b30d7742d5",
+     "format": "gguf",
+     "scheme": "Q8_0",
+     "bits_per_weight_milli": 8583,
+     "bytes": 639153184,
+     "publisher": "ggml-org",
+     "conversion": "llama.cpp through the GGUF-my-repo space. The version is not stated.",
+     "file_sha256": {
+      "qwen3-reranker-0.6b-q8_0.gguf": "22c9979ce4fbcdc5acdc310c6641c32797eff1aa980b8f7a2db8a8ea23429a48"
+     }
+    },
+    {
+     "repo": "mlx-community/Qwen3-Reranker-0.6B-4bit",
+     "revision": "5f324548f1d20c2b5a450f126fc6ef2fb1126524",
+     "format": "mlx",
+     "scheme": "affine-4bit-g64",
+     "bits_per_weight_milli": 4503,
+     "bytes": 335296756,
+     "publisher": "mlx-community",
+     "conversion": "mlx-lm 0.31.3, stated on the card.",
+     "file_sha256": {
+      "model.safetensors": "1d212560a5b1c36186787fdae19f11f20fecfc29bef91522e12a8e0d118f4545"
+     }
+    }
+   ],
+   "evidence": {
+    "architecture": {
+     "level": "primary",
+     "ref": "https://huggingface.co/Qwen/Qwen3-Reranker-0.6B/tree/e61197ed45024b0ed8a2d74b80b4d909f1255473 config.json and API parameter count"
+    },
+    "license": {
+     "level": "primary",
+     "ref": "https://huggingface.co/Qwen/Qwen3-Reranker-0.6B/tree/e61197ed45024b0ed8a2d74b80b4d909f1255473"
+    },
+    "tool_support": {
+     "level": "primary",
+     "ref": "https://huggingface.co/Qwen/Qwen3-Reranker-0.6B/tree/e61197ed45024b0ed8a2d74b80b4d909f1255473"
+    },
+    "artifacts": {
+     "level": "primary",
+     "ref": "Repository file listings (Git LFS SHA-256). The files were not downloaded, so no digest was recomputed."
+    }
+   },
+   "notes": [
+    "config.json allows 40960 tokens; the card says 32K.",
+    "Scores come from the yes and no logits, so a conversion must keep that output head. This adapter serves reranking through llama.cpp only."
+   ]
+  }
+ ]
+}
