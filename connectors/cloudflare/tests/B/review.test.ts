@@ -132,7 +132,7 @@ test("nothing of a release goes on while one of its steps is on its way, also wh
   const caller = { principal: { kind: "agent" as const, id: "demo-gefi-agent" }, task: "task-one", session: "s" };
   const { attempt } = w.ledger.admit(caller, w.change(a.plan as never, a.approval) as never, (p, ref) => w.references.resolve(p, ref), a.plan as never);
   const { grant } = w.ledger.stepsOf(digest(a.plan))[0]!;
-  w.ledger.sendStep(attempt, 1, w.profile().vault[1]!.handle, { operation: grant.operation, observed: grant.before_digest, bodies: [grant.body_digest!], result: null, newest: null });
+  w.ledger.sendStep(attempt, 1, w.profile().vault[1]!.handle, { operation: grant.operation, observed: grant.before_digest, bodies: [grant.body_digest!], result: null, newest: null, beside: null });
   for (const wait of [0, 600]) {
     w.now += wait; // Nobody calls `recover`.
     assert.notEqual(why(await x.step(b)), "ok");
@@ -410,7 +410,7 @@ test("a step is not sent with a credential that was withdrawn a moment ago", (t)
   const { attempt } = w.ledger.admit(caller, w.change(m.plan as never, m.approval) as never, (p, ref) => w.references.resolve(p, ref), m.plan as never);
   const { grant } = w.ledger.stepsOf(digest(m.plan))[0]!;
   const { handle } = w.profile().vault[1]!;
-  const send = (generation: number) => w.ledger.sendStep(attempt, generation, handle, { operation: grant.operation, observed: grant.before_digest, bodies: [grant.body_digest!], result: null, newest: null });
+  const send = (generation: number) => w.ledger.sendStep(attempt, generation, handle, { operation: grant.operation, observed: grant.before_digest, bodies: [grant.body_digest!], result: null, newest: null, beside: null });
   w.withdraw("credential", `${handle}#1`);
   assert.throws(() => send(1), { code: "credential_revoked" });
   assert.equal(x.states(m)[0], "pending");

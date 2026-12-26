@@ -27,7 +27,7 @@ import { isChange, type Kind, type Operation, riskIn, type Rule, RULES } from ".
 import { codeOf, Denied, type Reason } from "./reasons.ts";
 import { type Env, NAME, seconds } from "./shape.ts";
 import { assess } from "../posture/assess.ts";
-import { bodyDigest, CHANGES, DEPLOYMENT, deploymentBody, entryOf, newestOf, outgoingOf, readBack, resourceDigest, SCHEMA_QUERIES, SERVING, servingDigest, servingOf, stateFrom, stateReadOf, trafficOf, UPLOAD, versionRef } from "./state.ts";
+import { besideOf, bodyDigest, CHANGES, DEPLOYMENT, deploymentBody, entryOf, leftOut, newestOf, outgoingOf, readBack, resourceDigest, SCHEMA_QUERIES, SERVING, servingDigest, servingOf, stateFrom, stateReadOf, trafficOf, UPLOAD, versionRef } from "./state.ts";
 
 /** Session A's kinds that this policy knows. Any other kind is refused. */
 export const KIND_OF: Readonly<Partial<Record<ToolKind, Kind>>> = {
@@ -280,11 +280,16 @@ export class ConnectorAuthority {
     const seen: Seen = serving ? { ...nothing, serving: servingOf(result, (v) => versionRef(profile.account.id, id, v)), newest: newestOf(result) } : { ...nothing, entry: entryOf(result, id) };
     // The serving state and the settings of one Worker are two things, so each has its own place.
     this.#seen.set(`${serving ? "serving" : "resource"}:${target.key}`, seen);
-    ledger.settleUnknown(target.key, (plan) => (ledger.stepsOf(plan).some((s) => s.grant.operation === DEPLOYMENT) === serving ? { state: this.#stateIn(plan, target, seen), newest: seen.newest } : null));
+    ledger.settleUnknown(target.key, (plan) => (ledger.stepsOf(plan).some((s) => s.grant.operation === DEPLOYMENT) === serving ? { state: this.#stateIn(plan, target, seen), newest: seen.newest, beside: besideOf(ledger.stepsOf(plan)[0]?.grant.operation ?? "", seen.entry) } : null));
     if (!bound.stepwise || ledger.stateOf(open.admission!.attempt) !== "dispatched") return;
     // A step that leaves the state as it was, such as an upload, cannot be confirmed by looking at the state.
     const last = ledger.stepsOf(bound.plan_digest!).find((s) => s.state === "sent" && s.attempt === open.admission!.attempt && s.grant.before_digest !== s.grant.after_digest);
-    if (last && this.#stateIn(bound.plan_digest!, target, seen) === last.grant.after_digest) ledger.closeStep(bound.plan_digest!, last.step, "done");
+    if (!last || this.#stateIn(bound.plan_digest!, target, seen) !== last.grant.after_digest) return;
+    if (last.beside === besideOf(last.grant.operation, seen.entry)) return ledger.closeStep(bound.plan_digest!, last.step, "done");
+    // The wanted state is there, and something else moved with it. The step stays open, and a person has to look.
+    ledger.note({ name: bound.project, environment: bound.environment, keepDays: profile.retention.evidence_days }, {
+      event: "step_side_effect", outcome: "unknown", reason: "state_changed", actor: bound.principal.id, task: bound.task, operation: last.grant.operation, target: bound.ref, attempt: open.admission!.attempt, plan_digest: bound.plan_digest,
+    }, null); // prettier-ignore
   }
 
   /** Record a refusal that comes before the ledger is asked. */
@@ -551,6 +556,7 @@ export class ConnectorAuthority {
       const { handle, generation } = open.credential;
       if (bound.stepwise) this.#sendStep(open, change);
       else if (!open.sent) {
+        this.#unambiguous(open, change);
         ledger.dispatch(attempt, generation, handle, change.observedDigest);
         open.sent = true;
       }
@@ -574,6 +580,23 @@ export class ConnectorAuthority {
     }
   }
 
+  /** A plan without steps trusts the handler's digest, but not its silence about what a change of settings leaves out. */
+  #unambiguous(open: Open, { operationId }: PendingChange): void {
+    if (operationId === DEPLOYMENT || !readBack(operationId)) return;
+    const seen = this.#seen.get(`resource:${open.admission!.target.key}`);
+    if (!seen || seen.by !== open || seen.at + FRESH_SECONDS <= this.#p.clock()) throw new Denied("observation_missing");
+    this.#mentionsAll(open.admission!, operationId, seen.entry);
+  }
+  /** Refuse an update that says nothing about a setting next to the ones it changes. The record names what it left out. */
+  #mentionsAll({ attempt, bound, profile }: Admission, operation: string, entry: Json): void {
+    const missing = leftOut(operation, entry);
+    if (missing.length === 0) return;
+    this.#p.ledger.note({ name: bound.project, environment: bound.environment, keepDays: profile.retention.evidence_days }, {
+      event: "update_ambiguous", outcome: "denied", reason: "operation_denied", actor: bound.principal.id, task: bound.task, operation, target: bound.ref, attempt, plan_digest: bound.plan_digest,
+    }, { left_out: missing }); // prettier-ignore
+    throw new Denied("operation_denied");
+  }
+
   /** Compare one step with its grant and record it as sent. Every difference throws, and nothing is sent then. */
   #sendStep(open: Open, change: PendingChange): void {
     const { ledger } = this.#p;
@@ -588,7 +611,8 @@ export class ConnectorAuthority {
     const { outgoing } = open;
     open.outgoing = null;
     if (outgoing?.operation !== change.operationId) throw new Denied("step_mismatch");
-    open.step = ledger.sendStep(attempt, open.credential!.generation, open.credential!.handle, { operation: change.operationId, observed, bodies: outgoing.digests, result: outgoing.result, newest: seen.newest });
+    this.#mentionsAll(open.admission!, change.operationId, seen.entry);
+    open.step = ledger.sendStep(attempt, open.credential!.generation, open.credential!.handle, { operation: change.operationId, observed, bodies: outgoing.digests, result: outgoing.result, newest: seen.newest, beside: besideOf(change.operationId, seen.entry) });
     open.sent = true;
     this.#seen.delete(place); // What was seen is over from here on.
   }
