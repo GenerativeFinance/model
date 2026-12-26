@@ -1,0 +1,107 @@
+{
+  "$defs": {
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "RunFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "detail": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "detail"
+      ],
+      "title": "RunFinding",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:run-verification:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "contract": {
+      "const": "gefi.model.run-verification.v1",
+      "default": "gefi.model.run-verification.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "contradictions": {
+      "items": {
+        "$ref": "#/$defs/RunFinding"
+      },
+      "title": "Contradictions",
+      "type": "array"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "missing": {
+      "items": {
+        "$ref": "#/$defs/RunFinding"
+      },
+      "title": "Missing",
+      "type": "array"
+    },
+    "not_established": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Not Established",
+      "type": "array"
+    },
+    "qualifies": {
+      "const": false,
+      "default": false,
+      "description": "No receipt qualifies anything by itself.",
+      "title": "Qualifies",
+      "type": "boolean"
+    },
+    "receipt_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Receipt Digest",
+      "type": "string"
+    },
+    "verdict": {
+      "enum": [
+        "verified",
+        "contradicted",
+        "incomplete"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "receipt_digest",
+    "verdict",
+    "contradictions",
+    "missing",
+    "not_established",
+    "integration",
+    "qualifies"
+  ],
+  "title": "RunVerification",
+  "type": "object"
+}

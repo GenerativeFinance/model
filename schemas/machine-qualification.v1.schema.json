@@ -1,0 +1,91 @@
+{
+  "$id": "urn:gefi:model:machine-qualification:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A reviewer's decision about one machine contract on one host. It travels in a signed envelope.",
+  "properties": {
+    "built_by": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Built By",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.machine-qualification.v1",
+      "default": "gefi.model.machine-qualification.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "decision": {
+      "enum": [
+        "accepted",
+        "rejected"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "evidence": {
+      "additionalProperties": {
+        "description": "SHA-256, lower-case hex.",
+        "pattern": "^[0-9a-f]{64}$(?!\\n)",
+        "type": "string"
+      },
+      "description": "For every guarantee, the digest of the evidence for it.",
+      "title": "Evidence",
+      "type": "object"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "host_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Host Id",
+      "type": "string"
+    },
+    "issued_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Issued At",
+      "type": "string"
+    },
+    "launcher": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Launcher",
+      "type": "string"
+    },
+    "launcher_digest": {
+      "description": "Of the launcher program that was reviewed.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Launcher Digest",
+      "type": "string"
+    },
+    "machine_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Machine Digest",
+      "type": "string"
+    },
+    "runs": {
+      "description": "How many teardown runs the reviewer saw. One shows little.",
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Runs",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "contract",
+    "machine_digest",
+    "host_id",
+    "launcher",
+    "launcher_digest",
+    "evidence",
+    "built_by",
+    "decision",
+    "runs",
+    "issued_at",
+    "expires_at"
+  ],
+  "title": "MachineQualification",
+  "type": "object"
+}

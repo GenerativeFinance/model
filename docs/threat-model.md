@@ -65,6 +65,9 @@ to a network, a credential, a host socket, the ledger file or a Git remote.
 | Model output | Exhausts budget by retrying or overwriting | Budgets are cumulative, stored in the ledger, and refused calls are charged | `call-budget`, `propose-rewrites-spend-budget` |
 | Approval | Replay, or reuse after the change was edited | Approval names one digest of grant, candidate, tests, command and image, and is spent once | `run-*`, `ticket-*` |
 | Artifact parsers | Archive bomb, link, device file | The host opens no archive. Files are taken one at a time under limits | `test_containment.py`, `test_other_artifacts_*` |
+| Lock files | A candidate asks for another package, source or bytes than the reviewed image holds | Compared offline with the image contract before a start | `test_dependencies.py`, `test_images.py` |
+| Run records | A receipt, artifact or journal is edited afterwards | Hash chain, digests checked when read, comparison with independent facts | `test_evidence.py` |
+| Host failure | The supervisor dies and leaves a guest, or a run happens twice | The next one ends orphans first. Tickets stay spent | `test_interruption.py` |
 | Local inference | A model server becomes a network or file path | It receives a prompt and returns text. It holds no grant | Session 6 |
 | Evaluator | A writer grades its own work | Actor, issuer and reviewer must differ. Session 5 replays under another identity | `grant-*-reviews*` |
 | Export | A credential or restricted text leaves with a result | Bytes that look like a credential are refused both ways. Audit rows hold no content | `read-secret`, `test_audit_never_holds_*` |

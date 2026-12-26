@@ -25,6 +25,9 @@ from gefi_model.profiles.operations.replay import review as review_trace
 from gefi_model.profiles.operations.trace import JobReview, JobTrace
 from gefi_model.profiles.protocols.exchange import ProtocolExchange, ProtocolReview
 from gefi_model.profiles.protocols.review import review
+from gefi_model.runner.evidence import RunVerification
+from gefi_model.runner.images import ImageContract
+from gefi_model.runner.machine import MachineContract, MachineQualification
 
 
 def _configure(parser: argparse.ArgumentParser) -> None:
@@ -79,6 +82,10 @@ PLUGIN = Plugin(
         BackupManifest,
         RestoreReceipt,
         HealthReport,
+        ImageContract,
+        RunVerification,
+        MachineContract,
+        MachineQualification,
     ),
     commands=(
         Command("protocol-review", "Review one recorded protocol exchange.", _configure, _review),
