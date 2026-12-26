@@ -87,8 +87,17 @@ without an answer, needs a resolution that an operator signs.
 A rollback may also answer that it sent nothing, with its blockers.
 
 **Settings** are compared by the fields that they cover, in the format of Session D's `settingDigest`. The list is
-`SETTINGS` in `policy/state.ts`. The body has to set
-exactly these fields. A change of another field in the same resource does not stop the step.
+`SETTINGS` in `policy/state.ts`. The body has to set exactly these fields.
+
+**Settings that a change leaves out.** Cloudflare's documentation does not say whether a PATCH keeps the nested fields
+that it does not name, for example the sampling rate beside `observability.enabled`. So the policy decides from the state
+that it read itself:
+
+- If something is set beside the fields of the change, the change is refused. The caller sees `operation_denied`. The
+  audit event is `update_ambiguous` and names the paths in `left_out`. Plan a change that sets those fields too.
+- For KV namespaces and routes the update is a PUT, so this also counts for the fields at the top.
+- After the change, the policy compares everything that the change does not cover with its state from before. If it
+  moved, the step stays unknown (`step_side_effect`), and a person has to look.
 
 **Plans of version 1** have one state for the whole plan. They work only in dev and never for a rollback. For them, the
 policy trusts the state digest that the handler gives.
@@ -131,6 +140,30 @@ In the terms of model#48: `authorize` is steps 2 to 5, `redact` is step 7 and `j
 - There are four **credential roles**: reader, dev writer, sensitive writer, destructive. A planner has none, because
   planning needs only the reader. A credential that holds more than its role may have is refused, not trimmed.
 - One request changes one resource. A release of several has one approval for each, all in one project and environment.
+
+## Credentials
+
+Everything here is an adapter on the host's side. It was tested with made-up secrets in a local file only.
+
+| Part | What it does |
+|---|---|
+| `LocalVault` in `identity/store.ts` | Keeps each generation sealed with AES-256-GCM. A generation goes `staged`, `current`, `retiring`, `withdrawn`, and never back. It takes synthetic secrets only. |
+| `Lifecycle.admit` in `identity/rotation.ts` | Asks what a new token may really do before it is used. If that differs from its record, it is thrown away and the old one stays. The old one may overlap for at most an hour. |
+| `Lifecycle.recheck` and `due` | Look at the current tokens again, and name those that end soon. A credential whose last check is older than a day is refused. |
+| `Lifecycle.revoke` and `confirm` | Withdraw a generation in the register first, then ask the provider. Until the provider agrees, it is listed as unconfirmed. |
+
+A real host has to implement `TokenAdmin` and `Vault`. Neither exists here, and no real vault was contacted.
+
+## Receipts, checkpoints and public keys
+
+- **Receipt** (`audit/receipt.ts`): a signed statement about one attempt. Anyone with the host's public key can check it,
+  also against an exported chain. It shows what this host recorded, not what the provider did.
+- **Checkpoint** (`audit/checkpoint.ts`): a signed line with the heads of all chains, appended to a file of its own.
+  `examine` compares the ledger with it and says `damaged`, `rewritten`, `cut`, `missing`, `unprotected` or `unreadable`.
+  Keep the head of that file somewhere else: whoever can replace both files and that head is not noticed.
+- **Move away from shared secrets**: add an `ed25519` key for each person beside the old one, then begin with
+  `new Keyring(keys, { publicOnly: true })`. It refuses to start while a shared secret is left. `Keyring.shared` lists
+  them. No new package is needed. Python reads the same signatures (`src/gefi_model/policy/signing.py`).
 
 ## Example
 
@@ -214,3 +247,21 @@ access and refuses references of other projects. It never tests an address.
   bindings to other projects, credentials, public storage, residency, inherited settings and package advisories.
 - Agents ask with `cf_assess`. It takes two digests, and the host's store must return exactly those documents.
 - WAF expressions are not interpreted. A rule whose hosts are not known gives `not_assessed` for the hosts it could affect.
+
+**From Session C's inventory.** `assessInventory` in `posture/from-inventory.ts` takes a snapshot that `cf_discovery` made.
+It checks its digest, project, environment and plane, and uses the time of its oldest read. What the inventory does not
+record is `null`, and what cannot be shown lowers the coverage of its section and is counted in `source.omitted`.
+
+| The inventory does not record | So this stays `not_assessed` |
+|---|---|
+| Hosts of WAF rules, what a skip leaves out, overrides that only log | `waf-coverage`, when a rule could apply |
+| HSTS, days left on a certificate | part of `tls-policy` |
+| `preview_urls` of a Worker, the public address and CORS of a bucket | part of `worker-bindings`, `storage-public`, `storage-cors` |
+| Whether the target of a DNS record exists | `dns-dangling` |
+| Which method an Access policy requires | the second factor in `access-policy` |
+| Operations that API Shield found but nobody saved | `api-shield` |
+| Tokens, environments, packages | their rules |
+
+**Before anyone acts on a finding** (`posture/review.ts`): `validate` runs the rules again on the same evidence, so an
+edited or invented finding is refused. `problems` groups findings that one change would end, worst first, and drops none.
+`once` marks what was only inferred from a single look.
