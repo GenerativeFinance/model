@@ -23,7 +23,7 @@ List the accounts and zones assigned to the caller.
 | Approval | none |
 | Pages | yes, with `page.cursor` |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | yes |
+| Answers here | yes, over the simulator |
 | Provider operations | none, local data only |
 | Output | `profiles` (list of { alias, env, ref, allowedKinds, actions }, at most 100) |
 
@@ -38,7 +38,7 @@ List the accounts and zones assigned to the caller.
 {"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"page":{"limit":10}}
 ```
 
-Answer: `ok`, 0 provider requests, 2 audit records.
+Answer: `ok`, 0 provider requests, 1 audit record.
 
 ```json
 {
@@ -116,7 +116,7 @@ Check that the current principal's credential is active.
 | Approval | none |
 | Pages | no |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | yes |
+| Answers here | yes, over the simulator |
 | Provider operations | `accounts.tokens.verify`, `user.tokens.verify` |
 | Output | `active` (boolean); `expiresAt` (string or null); `verifiedScopes` (list of string, at most 100); `unknownScopes` (list of string, at most 100) |
 
@@ -128,7 +128,7 @@ Only the common fields.
 {"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000}
 ```
 
-Answer: `ok`, 1 provider request, 2 audit records.
+Answer: `ok`, 1 provider request, 1 audit record.
 
 ```json
 {
@@ -165,7 +165,7 @@ List assigned resources of one kind.
 | Approval | none |
 | Pages | yes, with `page.cursor` |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | yes |
+| Answers here | yes, over the simulator |
 | Provider operations | `access.apps.list`, `access.policies.list`, `accounts.list` (unavailable), `accounts.rulesets.list`, `ai.models.list`, `ai_gateway.gateways.list`, `api_gateway.operations.list`, `containers.applications.list` (unavailable), `d1.databases.list`, `dns.records.list`, `durable_objects.namespaces.list`, `gateway.rules.list`, `kv.namespaces.list`, `pages.projects.list`, `queues.list`, `r2.buckets.list`, `registrar.registrations.list` (unavailable), `vectorize.indexes.list`, `workers.domains.list`, `workers.routes.list`, `workers.scripts.list`, `workflows.list`, `zones.list`, `zones.rulesets.list` |
 | Output | `resources` (list of { ref, kind, label, revision }, at most 100) |
 
@@ -181,7 +181,7 @@ List assigned resources of one kind.
 {"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"kind":"worker","page":{"limit":10}}
 ```
 
-Answer: `ok`, 1 provider request, 2 audit records.
+Answer: `ok`, 1 provider request, 1 audit record.
 
 ```json
 {
@@ -215,7 +215,7 @@ Search the permitted local index by literal prefix.
 | Approval | none |
 | Pages | yes, with `page.cursor` |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | yes |
+| Answers here | yes, over the simulator |
 | Provider operations | none, local data only |
 | Output | `matches` (list of { ref, field, revision }, at most 100) |
 
@@ -231,7 +231,7 @@ Search the permitted local index by literal prefix.
 {"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"kinds":["worker"],"prefix":"work","page":{"limit":10}}
 ```
 
-Answer: `partial`, 0 provider requests, 2 audit records, gaps: `snapshot_stale`.
+Answer: `partial`, 0 provider requests, 1 audit record, gaps: `snapshot_stale`.
 
 ```json
 {
@@ -264,7 +264,7 @@ Read one resource's details and dependencies.
 | Approval | none |
 | Pages | yes, with `page.cursor` |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | yes |
+| Answers here | yes, over the simulator |
 | Provider operations | `access.apps.list`, `access.policies.list`, `accounts.get`, `accounts.rulesets.get`, `accounts.rulesets.list`, `api_gateway.configuration.get`, `d1.databases.get`, `d1.query.read` (gated), `dns.records.get`, `gateway.rules.list`, `kv.keys.list`, `kv.namespaces.list`, `pages.deployments.get`, `pages.deployments.list`, `pages.projects.list`, `queues.consumers.list`, `queues.get`, `r2.buckets.list`, `r2.objects.list`, `workers.builds.list`, `workers.deployments.get`, `workers.deployments.list`, `workers.domains.list`, `workers.routes.list`, `workers.settings.get`, `workers.versions.list`, `zones.get`, `zones.rulesets.entrypoint`, `zones.rulesets.get`, `zones.rulesets.list`, `zones.settings.get` |
 | Combinations | account: summary, policies; zone: summary, config, routes, policies; worker: summary, config, bindings, routes, versions, builds, deployments; worker_route: summary; pages_project: summary, deployments; d1_database: summary, schema, migrations; r2_bucket: summary, objects; kv_namespace: summary, keys; queue: summary, config; dns_record: summary; zone_ruleset: summary, policies; account_ruleset: summary, policies; access_app: summary; access_policy: summary |
 | Output | `resource` ({ ref, kind, label, revision }); `view` (`summary`, `config`, `bindings`, `schema`, `routes`, `versions`, `builds`, `deployments`, `migrations`, `keys`, `objects`, `policies`); `fields` (list of { name, value }, at most 256); `items` (list of { ref, label, fields }, at most 100); `edges` (list of { from, to, relation }, at most 1000) |
@@ -290,7 +290,7 @@ Form 2:
 {"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"ref":"worker-a","view":"bindings"}
 ```
 
-Answer: `ok`, 1 provider request, 2 audit records.
+Answer: `ok`, 1 provider request, 1 audit record.
 
 ```json
 {
@@ -353,7 +353,7 @@ Compare deployed Worker source with an approved revision. Never returns the sour
 | Approval | none |
 | Pages | no |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | no, Session C |
+| Answers here | yes, over the simulator |
 | Provider operations | `workers.scripts.content` (gated), `workers.versions.get` (gated) |
 | Output | `contentDigest` (string); `repoDigest` (string or null); `match` (boolean); `restrictedArtifact` (string or null) |
 
@@ -365,15 +365,24 @@ Compare deployed Worker source with an approved revision. Never returns the sour
 **Good call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"ref":"worker-a","expectedRevision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-gefi","env":"dev","version":1,"deadlineMs":5000,"ref":"<ref of worker-a>","expectedRevision":"0000000000000000000000000000000000000000000000000000000000000000"}
 ```
 
-Matches the schema. **Not run to a result:** it needs Session C. Today the answer is `dependency_missing`.
+Answer: `partial`, 1 provider request, 1 audit record, gaps: `build_link_missing`, `reviewed_build_unknown`.
+
+```json
+{
+  "contentDigest": "<digest>",
+  "repoDigest": null,
+  "match": false,
+  "restrictedArtifact": null
+}
+```
 
 **Refused call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"ref":"worker-a","expectedRevision":"main"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-gefi","env":"dev","version":1,"deadlineMs":5000,"ref":"<ref of worker-a>","expectedRevision":"main"}
 ```
 
 Answer: `invalid/request_malformed`. The request does not match the tool's schema. Provider requests: 0.
@@ -389,7 +398,7 @@ Aggregate one metric over a time window.
 | Approval | none |
 | Pages | yes, with `page.cursor` |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | yes |
+| Answers here | yes, over the simulator |
 | Provider operations | `graphql.d1.analytics`, `graphql.workers.invocations`, `graphql.zones.firewall_events` (gated), `queues.metrics.get` |
 | Combinations | requests of worker; cpu of worker; errors of worker; status of worker; queueDepth of queue; security of zone; usage of d1_database |
 | Output | `samples` (list of { ref, at, value, unit, sampled, coverage }, at most 100) |
@@ -408,7 +417,7 @@ Aggregate one metric over a time window.
 {"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"refs":["worker-a"],"metric":"requests","window":{"start":"2025-12-31T21:00:00Z","end":"2026-01-01T00:00:00Z"},"bucketSeconds":3600,"page":{"limit":10}}
 ```
 
-Answer: `partial`, 1 provider request, 2 audit records, gaps: `bucket_not_reported`.
+Answer: `partial`, 1 provider request, 1 audit record, gaps: `bucket_not_reported`.
 
 ```json
 {
@@ -452,7 +461,7 @@ Read sanitized events for one resource.
 | Approval | none |
 | Pages | yes, with `page.cursor` |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | yes |
+| Answers here | yes, over the simulator |
 | Provider operations | `accounts.audit.list`, `graphql.zones.firewall_events` (gated), `pages.deployments.list`, `workers.deployments.list`, `workers.telemetry.query` (gated) |
 | Combinations | log of worker; trace of worker; audit of account; security of zone; deployment of worker; deployment of pages_project |
 | Output | `events` (list of { at, type, version, summary, evidenceRef }, at most 100) |
@@ -470,17 +479,17 @@ Read sanitized events for one resource.
 {"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"ref":"worker-a","category":"deployment","window":{"start":"2025-12-31T12:00:00Z","end":"2026-01-01T00:00:00Z"},"page":{"limit":10}}
 ```
 
-Answer: `ok`, 1 provider request, 2 audit records.
+Answer: `ok`, 1 provider request, 1 audit record.
 
 ```json
 {
   "events": [
     {
-      "at": "2025-12-31T19:10:00Z",
+      "at": "2025-12-31T21:10:00Z",
       "type": "deployed",
       "version": null,
       "summary": "A version was deployed.",
-      "evidenceRef": "evt-874d1d51749159ed5d32db74"
+      "evidenceRef": "evt-8b5ca9db77a218fe3c469359"
     },
     {
       "at": "2025-12-31T20:10:00Z",
@@ -490,11 +499,11 @@ Answer: `ok`, 1 provider request, 2 audit records.
       "evidenceRef": "evt-e4b7242af0586605be3e404c"
     },
     {
-      "at": "2025-12-31T21:10:00Z",
+      "at": "2025-12-31T19:10:00Z",
       "type": "deployed",
       "version": null,
       "summary": "A version was deployed.",
-      "evidenceRef": "evt-8b5ca9db77a218fe3c469359"
+      "evidenceRef": "evt-874d1d51749159ed5d32db74"
     }
   ]
 }
@@ -519,7 +528,7 @@ Attribute usage and spend for one account.
 | Approval | none |
 | Pages | yes, with `page.cursor` |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | yes |
+| Answers here | not yet. It needs usage rows and confirmed rates. Session E refuses until an owner names a source |
 | Provider operations | `billing.history.list` (gated), `billing.subscriptions.list` (gated) |
 | Output | `items` (list of { service, quantity, unit, amountDecimal, currency, confidence }, at most 100) |
 
@@ -536,7 +545,7 @@ Attribute usage and spend for one account.
 {"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"accountRef":"account-a","window":{"start":"2025-12-31T00:00:00Z","end":"2026-01-01T00:00:00Z"},"mode":"estimated","page":{"limit":10}}
 ```
 
-Matches the schema. **Not run to a result:** it needs Session E, with usage rows and confirmed rates. Today the answer is `dependency_missing`.
+Matches the schema. **Not run to a result:** it needs usage rows and confirmed rates. Session E refuses until an owner names a source. Today the answer is `dependency_missing`.
 
 **Refused call**
 
@@ -557,7 +566,7 @@ Evaluate one registered health check.
 | Approval | none |
 | Pages | no |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | yes |
+| Answers here | yes, over the simulator |
 | Provider operations | `graphql.d1.analytics`, `graphql.workers.invocations`, `queues.metrics.get`, `workers.deployments.list` |
 | Combinations | worker; d1_database; queue |
 | Output | `state` (`healthy`, `degraded`, `unhealthy`, `unknown`); `reasons` (list of string, at most 100); `freshness` (string or null); `version` (string or null) |
@@ -574,7 +583,7 @@ Evaluate one registered health check.
 {"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"ref":"worker-a","checkId":"ready","window":{"start":"2025-12-31T21:00:00Z","end":"2026-01-01T00:00:00Z"}}
 ```
 
-Answer: `ok`, 1 provider request, 2 audit records.
+Answer: `ok`, 1 provider request, 1 audit record.
 
 ```json
 {
@@ -606,7 +615,7 @@ Compare a stored snapshot with a rule set.
 | Approval | none |
 | Pages | yes, with `page.cursor` |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | no, Session B |
+| Answers here | not yet. It needs a host with a store of configuration snapshots. No session writes such snapshots yet |
 | Provider operations | none, local data only |
 | Output | `findings` (list of { id, ref, evidence, severity, confidence, fix, verify }, at most 100) |
 
@@ -622,7 +631,7 @@ Compare a stored snapshot with a rule set.
 {"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"snapshotDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ruleSetDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","page":{"limit":10}}
 ```
 
-Matches the schema. **Not run to a result:** it needs Session B. Today the answer is `dependency_missing`.
+Matches the schema. **Not run to a result:** it needs a host with a store of configuration snapshots. No session writes such snapshots yet. Today the answer is `dependency_missing`.
 
 **Refused call**
 
@@ -643,7 +652,7 @@ Propose a change. Nothing is changed.
 | Approval | none |
 | Pages | no |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | no, Session D |
+| Answers here | yes, over the simulator |
 | Provider operations | none, local data only |
 | Output | `planDigest` (string); `diffRef` (string); `risk` (`low`, `medium`, `high`, `critical`); `requiredGrant` (`R`, `S`, `P`, `D`, `H`, `X`); `recoveryRef` (string or null); `expiry` (string) |
 
@@ -678,18 +687,29 @@ Form 3:
 **Good call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"action":"update","ref":"dns-www-a","desiredDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","baseDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-gefi","env":"dev","version":1,"deadlineMs":5000,"ref":"<ref of worker-a>","action":"deploy","desiredDigest":"<digest>","baseDigest":"<digest>"}
 ```
 
-Matches the schema. **Not run to a result:** it needs Session D. Today the answer is `dependency_missing`.
+Answer: `ok`, 0 provider requests, 1 audit record.
+
+```json
+{
+  "planDigest": "<digest>",
+  "diffRef": "<ref handle>",
+  "risk": "medium",
+  "requiredGrant": "D",
+  "recoveryRef": null,
+  "expiry": "<time>"
+}
+```
 
 **Refused call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"action":"delete-everything","ref":"dns-www-a","desiredDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","baseDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-gefi","env":"dev","version":1,"deadlineMs":5000,"ref":"<ref of worker-a>","action":"deploy","desiredDigest":"0000000000000000000000000000000000000000000000000000000000000000","baseDigest":"<digest>"}
 ```
 
-Answer: `invalid/request_malformed`. The request does not match the tool's schema. Provider requests: 0.
+Answer: `stale/plan_changed`. The plan is unknown or differs from its digest. Provider requests: 0.
 
 ## cf_validate
 
@@ -702,7 +722,7 @@ Check a plan for drift and impact.
 | Approval | none |
 | Pages | no |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | no, Session D |
+| Answers here | yes, over the simulator |
 | Provider operations | none, local data only |
 | Output | `valid` (boolean); `blockers` (list of string, at most 100); `currentDigest` (string); `tests` (list of string, at most 100); `blastRadius` (list of string, at most 100) |
 
@@ -713,18 +733,42 @@ Check a plan for drift and impact.
 **Good call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"f6d6260ad5be0225c3d984d6897fabaaad07eb8e663203ff91d4e16f968f540e"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-gefi","env":"dev","version":1,"deadlineMs":5000,"planDigest":"<digest>"}
 ```
 
-Matches the schema. **Not run to a result:** it needs Session D. Today the answer is `dependency_missing`.
+Answer: `partial`, 0 provider requests, 1 audit record, gaps: `compared_with_snapshot`.
+
+```json
+{
+  "valid": true,
+  "blockers": [],
+  "currentDigest": "<digest>",
+  "tests": [
+    "identity",
+    "ownership",
+    "drift",
+    "cost",
+    "expiry",
+    "newest_upload",
+    "release",
+    "migration",
+    "storage",
+    "removal",
+    "edge"
+  ],
+  "blastRadius": [
+    "<ref of queue-a>"
+  ]
+}
+```
 
 **Refused call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"my-plan"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-gefi","env":"dev","version":1,"deadlineMs":5000,"planDigest":"0000000000000000000000000000000000000000000000000000000000000000"}
 ```
 
-Answer: `invalid/request_malformed`. The request does not match the tool's schema. Provider requests: 0.
+Answer: `stale/plan_changed`. The plan is unknown or differs from its digest. Provider requests: 0.
 
 ## cf_apply
 
@@ -737,7 +781,7 @@ Carry out one approved plan. Refuses deploy and rollback plans.
 | Approval | A person approves exactly this plan. The model only names the approval. |
 | Pages | no |
 | Repeat after an error | only with the same `idempotencyKey`, and never after `unknown_effect` before the state was read |
-| Handler in this tree | no, Session D |
+| Answers here | yes, over the simulator |
 | Provider operations | `access.apps.list`, `access.apps.update` (gated), `access.policies.list`, `access.policies.update` (gated), `accounts.rulesets.get`, `accounts.rulesets.update` (gated), `d1.databases.create` (gated), `d1.databases.delete` (gated), `d1.databases.edit` (gated), `d1.databases.get`, `d1.databases.list`, `d1.query.write` (gated), `dns.records.create` (gated), `dns.records.delete` (gated), `dns.records.edit` (gated), `dns.records.get`, `dns.records.list`, `kv.namespaces.create` (gated), `kv.namespaces.delete` (gated), `kv.namespaces.list`, `kv.namespaces.update` (gated), `queues.consumers.create` (gated), `queues.consumers.list`, `queues.create` (gated), `queues.delete` (gated), `queues.edit` (gated), `queues.get`, `queues.list`, `r2.buckets.create` (gated), `r2.buckets.delete` (gated), `r2.buckets.edit` (unavailable), `r2.buckets.list`, `workers.deployments.list`, `workers.domains.list`, `workers.domains.put` (gated), `workers.routes.create` (gated), `workers.routes.delete` (gated), `workers.routes.list`, `workers.routes.update` (gated), `workers.scripts.delete` (gated), `workers.secrets.put` (gated), `workers.settings.edit` (gated), `workers.settings.get`, `workers.versions.list`, `zones.rulesets.get`, `zones.rulesets.update` (gated), `zones.settings.edit` (gated), `zones.settings.get` |
 | Output | `jobRef` (string); `state` (`queued`, `running`, `verifying`, `succeeded`, `failed`, `stopped`, `unknown`); `beforeDigest` (string) |
 
@@ -750,15 +794,23 @@ Carry out one approved plan. Refuses deploy and rollback plans.
 **Good call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"f6d6260ad5be0225c3d984d6897fabaaad07eb8e663203ff91d4e16f968f540e","approvalRef":"approval-1","idempotencyKey":"example-key-00001"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-gefi","env":"dev","version":1,"deadlineMs":5000,"planDigest":"<digest>","approvalRef":"approval-1","idempotencyKey":"example-key-00001"}
 ```
 
-Matches the schema. **Not run to a result:** it needs Session D. Today the answer is `dependency_missing`.
+Answer: `ok`, 4 provider requests, 1 audit record.
+
+```json
+{
+  "jobRef": "<ref handle>",
+  "state": "succeeded",
+  "beforeDigest": "<digest>"
+}
+```
 
 **Refused call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"f6d6260ad5be0225c3d984d6897fabaaad07eb8e663203ff91d4e16f968f540e","approvalRef":"approval-written-by-a-model","idempotencyKey":"example-key-00002"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-gefi","env":"dev","version":1,"deadlineMs":5000,"planDigest":"<digest>","approvalRef":"approval-written-by-a-model","idempotencyKey":"example-key-00002"}
 ```
 
 Answer: `denied/approval_required`. This operation needs a new human approval. Provider requests: 0.
@@ -774,7 +826,7 @@ Release one exact Worker bundle.
 | Approval | A person approves exactly this plan and bundle. |
 | Pages | no |
 | Repeat after an error | only with the same `idempotencyKey`, and never after `unknown_effect` before the state was read |
-| Handler in this tree | no, Session D |
+| Answers here | yes, over the simulator |
 | Provider operations | `workers.deployments.create` (gated), `workers.deployments.get`, `workers.deployments.list`, `workers.settings.get`, `workers.versions.create` (gated), `workers.versions.list` |
 | Output | `jobRef` (string); `targetVersion` (string); `verificationRef` (string or null) |
 
@@ -788,15 +840,23 @@ Release one exact Worker bundle.
 **Good call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"f6d6260ad5be0225c3d984d6897fabaaad07eb8e663203ff91d4e16f968f540e","bundleDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","approvalRef":"approval-1","idempotencyKey":"example-key-00003"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-gefi","env":"dev","version":1,"deadlineMs":5000,"planDigest":"<digest>","bundleDigest":"<digest>","approvalRef":"approval-1","idempotencyKey":"example-key-00001"}
 ```
 
-Matches the schema. **Not run to a result:** it needs Session D. Today the answer is `dependency_missing`.
+Answer: `partial`, 12 provider requests, 1 audit record, gaps: `health_not_checked`, `traffic_steps_left`.
+
+```json
+{
+  "jobRef": "<ref handle>",
+  "targetVersion": "<ref handle>",
+  "verificationRef": null
+}
+```
 
 **Refused call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"f6d6260ad5be0225c3d984d6897fabaaad07eb8e663203ff91d4e16f968f540e","bundleDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","approvalRef":"approval-written-by-a-model","idempotencyKey":"example-key-00004"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-gefi","env":"dev","version":1,"deadlineMs":5000,"planDigest":"<digest>","bundleDigest":"<digest>","approvalRef":"approval-written-by-a-model","idempotencyKey":"example-key-00002"}
 ```
 
 Answer: `denied/approval_required`. This operation needs a new human approval. Provider requests: 0.
@@ -812,7 +872,7 @@ Restore a version that is known to be compatible.
 | Approval | A person approves exactly this plan and version. |
 | Pages | no |
 | Repeat after an error | only with the same `idempotencyKey`, and never after `unknown_effect` before the state was read |
-| Handler in this tree | no, Session D |
+| Answers here | yes, over the simulator |
 | Provider operations | `workers.deployments.create` (gated), `workers.deployments.get`, `workers.deployments.list`, `workers.settings.get`, `workers.versions.list` |
 | Output | `jobRef` (string); `restoredVersion` (string or null); `blockers` (list of string, at most 100) |
 
@@ -826,15 +886,23 @@ Restore a version that is known to be compatible.
 **Good call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"f6d6260ad5be0225c3d984d6897fabaaad07eb8e663203ff91d4e16f968f540e","versionRef":"version-1","approvalRef":"approval-1","idempotencyKey":"example-key-00005"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-gefi","env":"dev","version":1,"deadlineMs":5000,"planDigest":"<digest>","versionRef":"<ref handle>","approvalRef":"approval-5","idempotencyKey":"example-key-00001"}
 ```
 
-Matches the schema. **Not run to a result:** it needs Session D. Today the answer is `dependency_missing`.
+Answer: `partial`, 7 provider requests, 1 audit record, gaps: `health_not_checked`, `data_not_restored`.
+
+```json
+{
+  "jobRef": "<ref handle>",
+  "restoredVersion": "<ref handle>",
+  "blockers": []
+}
+```
 
 **Refused call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"planDigest":"f6d6260ad5be0225c3d984d6897fabaaad07eb8e663203ff91d4e16f968f540e","versionRef":"version-1","approvalRef":"approval-written-by-a-model","idempotencyKey":"example-key-00006"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-gefi","env":"dev","version":1,"deadlineMs":5000,"planDigest":"<digest>","versionRef":"<ref handle>","approvalRef":"approval-written-by-a-model","idempotencyKey":"example-key-00002"}
 ```
 
 Answer: `denied/approval_required`. This operation needs a new human approval. Provider requests: 0.
@@ -850,7 +918,7 @@ Read a job's state, or stop its remaining steps.
 | Approval | `stop` needs capability H. `status` needs none. |
 | Pages | no |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | no, Session D |
+| Answers here | yes, over the simulator |
 | Provider operations | `pages.deployments.get`, `workers.deployments.get` |
 | Output | `state` (`queued`, `running`, `verifying`, `succeeded`, `failed`, `stopped`, `unknown`); `steps` (list of { name, state }, at most 100); `verificationRef` (string or null); `unresolved` (list of string, at most 100) |
 
@@ -862,18 +930,52 @@ Read a job's state, or stop its remaining steps.
 **Good call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"jobRef":"job-1","action":"status"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-gefi","env":"dev","version":1,"deadlineMs":5000,"jobRef":"<ref handle>","action":"status"}
 ```
 
-Matches the schema. **Not run to a result:** it needs Session D. Today the answer is `dependency_missing`.
+Answer: `ok`, 0 provider requests, 1 audit record.
+
+```json
+{
+  "state": "verifying",
+  "steps": [
+    {
+      "name": "change_0_upload",
+      "state": "succeeded"
+    },
+    {
+      "name": "change_0_traffic_10",
+      "state": "verifying"
+    },
+    {
+      "name": "change_0_traffic_100",
+      "state": "queued"
+    },
+    {
+      "name": "change_1_upload",
+      "state": "queued"
+    },
+    {
+      "name": "change_1_traffic_10",
+      "state": "queued"
+    },
+    {
+      "name": "change_1_traffic_100",
+      "state": "queued"
+    }
+  ],
+  "verificationRef": null,
+  "unresolved": []
+}
+```
 
 **Refused call**
 
 ```json
-{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"jobRef":"job-1","action":"approve"}
+{"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-gefi","env":"dev","version":1,"deadlineMs":5000,"jobRef":"job-of-somebody-else","action":"stop"}
 ```
 
-Answer: `invalid/request_malformed`. The request does not match the tool's schema. Provider requests: 0.
+Answer: `denied/policy_denied`. Policy refused this request. Provider requests: 0.
 
 ## cf_incident
 
@@ -886,7 +988,7 @@ Draft an engineering incident, or submit an approved draft.
 | Approval | `submit` needs an approved draft. No issue writer is included. |
 | Pages | no |
 | Repeat after an error | when `error.retryable` is true |
-| Handler in this tree | yes |
+| Answers here | not yet. It needs a stored draft of Session E's incident timeline |
 | Provider operations | none, local data only |
 | Output | `issueDraftDigest` (string); `issueURL` (string or null); `dedupeKey` (string) |
 
@@ -913,7 +1015,7 @@ Form 2:
 {"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"mode":"draft","findingRefs":["finding-1"],"timelineDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
 ```
 
-Matches the schema. **Not run to a result:** it needs Session E, with a stored draft. Today the answer is `dependency_missing`.
+Matches the schema. **Not run to a result:** it needs a stored draft of Session E's incident timeline. Today the answer is `dependency_missing`.
 
 **Refused call**
 

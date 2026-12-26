@@ -1,55 +1,57 @@
 # Session F handoff
 
-Refs #79, #80, #81, #82, #83, #85 (epics #54, #55, #56). `integration: mock` throughout.
+Refs #42, #79, #80, #81, #82, #83, #85 (epics #54, #55, #56). `integration: mock` throughout.
 
-Read [report.md](report.md) for the state of all sessions and [pull-requests.md](pull-requests.md) for the other pull requests.
+| Read | For |
+| --- | --- |
+| [report.md](report.md) | Revisions, test matrix, skips, findings and the recommended order |
+| [issues.md](issues.md) | All 78 open issues: code, merge, criteria and what is missing |
+| [pull-requests.md](pull-requests.md) | The open pull requests, and the ones that wave 2 looked at |
 
 ## What is here
 
 | Issue | Folder | Content |
 | --- | --- | --- |
-| #81 | `simulator/` | 85 operations with permissions, state, paging, faults, GraphQL, versions and rollouts. An unknown request is refused, and there is no way to the network |
-| #79 | `mcp/` | MCP server over standard input and output. `connector.ts` offers Session A's catalogue; `offline.ts` starts it with the simulator |
-| #80 | `clients/` | Python bridge, local model host, controller bridge, configurations, recorded client runs |
-| #82 | `evaluation/` | Scorecards, the five gates, drift check, `integrate.py` for commits of all sessions |
+| #81 | `simulator/` | Operations with permissions, state, paging, faults, GraphQL, versions and rollouts. An unknown request is refused, and there is no way to the network |
+| #79 | `mcp/` | MCP server over standard input and output. `compose.ts` joins the real handlers of A, C, D and E with B's policy; `offline.ts` starts the reading part |
+| #80 | `clients/` | Python bridge, local model host, `local_agent.py` for whole tasks, controller bridge, recorded client runs |
+| #82 | `evaluation/` | Scorecards for the core and the full connector, five gates, drift check, `integrate.py`, `python.sh` |
+| #42 | `evaluation/scientific.py`, `evaluation/decisions.py` | S0 to S5 scoring, holdout custody, and five separate decisions |
 | #83 | `docs/reference/` | Handbook. `tools.md` is generated and every example is run |
 | #85 | `docs/runbooks/` | Seven runbooks and a program that rehearses them |
-
-## Revisions
-
-| What | Commit |
-| --- | --- |
-| Base | `main` at `3ce8c2fbb427fb8c7553d3a1e47f3f77c5229e89` |
-| Needs | Session A, PR 91, at `74956efdab58c91691a3f620285c0c5113815579` |
-| Tested with | the pins in `evaluation/pins.json` |
+| All | `tests/F/harness/stack.ts` | The full connector as one test object. `serve-stack.ts` offers it to Python |
 
 ## Commands
 
-Alone, tests that need another session are skipped and say which file is missing:
+In `connectors/cloudflare`:
 
 ```bash
-node --test "connectors/cloudflare/tests/F/**/*.test.ts"
+npm run check
 ```
 
-Everything joined, in a throwaway folder:
+From the root, for the connector's Python files:
 
 ```bash
-python3 -I evaluation/integrate.py --pins evaluation/pins.json --tooling FOLDER_WITH_NODE_MODULES
+./connectors/cloudflare/evaluation/python.sh
 ```
+
+The whole matrix is in [report.md](report.md#test-matrix).
 
 ## When a session pushes
 
 1. Read the difference to the old pin. Search it for input, output, processes and network.
-2. Set `sha`, `reviewed_sha` and `review` in `evaluation/pins.json`.
+2. Set `sha`, `reviewed_sha` and `review` in `evaluation/pins.json`. `foreign` names older commits of Session F that a branch carries.
 3. Run `integrate.py`, fix only files of Session F, and report the rest to its owner.
-4. Run `node docs/reference/generate.ts` in the joined tree if the contract or register changed.
+4. Run `node docs/reference/generate.ts` if the contract, register or a handler changed.
 
 ## Next
 
-1. Replace the stand-in handler in `tests/F/integration/full-stack.test.ts` with Session D's, once B and D share a plan format.
-2. Somebody other than Session F writes and keeps the holdouts for tool choice and configuration questions.
-3. Independent review, first of `simulator/provider.ts` (does it refuse enough?) and `evaluation/gates.ts` (can a mock pass?).
+1. Independent review, first of `simulator/provider.ts` (does it refuse enough?), `evaluation/gates.ts` and
+   `evaluation/decisions.py` (can a mock pass?), and `mcp/compose.ts` (can a tool appear that policy does not admit?).
+2. Somebody other than Session F writes and keeps the holdouts for tool choice, configuration questions and S3.
+3. After the merge of A to E, set `base` in the pins to the new `main`.
 
 ## Rollback
 
-Close the pull request and delete the branch. Nothing outside the listed folders was changed, and no resource was created.
+Close the pull request and delete the branch. No resource was created. Files of other sessions on this branch come from merges
+of their branches and are unchanged.

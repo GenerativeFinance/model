@@ -247,7 +247,8 @@ function subjectsWithGaps(snapshot: Snapshot): ReadonlySet<Ref> {
   return new Set(snapshot.gaps.flatMap((gap) => (gap.subject === null || sideRead(gap) !== undefined ? [] : [gap.subject])));
 }
 
-function unreadFields(snapshot: Snapshot): (ref: Ref, field: string) => boolean {
+/** Fields that a snapshot could not read. A blank in one of them is not a value. */
+export function unreadFields(snapshot: Snapshot): (ref: Ref, field: string) => boolean {
   const all = subjectsWithGaps(snapshot);
   const some = new Set(snapshot.gaps.flatMap((gap) => (gap.subject === null ? [] : (sideRead(gap) ?? []).map((field) => `${gap.subject}|${field}`))));
   return (ref, field) => all.has(ref) || some.has(`${ref}|${field}`);
@@ -266,7 +267,7 @@ function changedFields(before: ResourceNode, after: ResourceNode): NodeChange["f
 }
 
 /** `unknown` is how a field says that it was not read. */
-function isBlank(value: AttrValue): boolean {
+export function isBlank(value: AttrValue): boolean {
   return value === null || value === "unknown";
 }
 

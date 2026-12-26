@@ -65,6 +65,12 @@ with McpClient(SERVER, {}) as client:
 
 A wrong call is sent back to the model at most twice, and never for a tool that changes something.
 
+`LocalAgent` in [`clients/local_agent.py`](../../clients/local_agent.py) runs a whole task in several steps. It takes a
+function that proposes one structured call at a time, so the inference adapter of GeFi Model fits. It has limits for
+steps, repairs and time, refuses every tool that the connector does not offer, and accepts only an answer that names the
+calls it rests on. `cancel()` ends the run from another thread, and `McpClient.cancel` ends one call. It was tried with
+scripted proposals only.
+
 ## Python and the engineering controller
 
 ```python
@@ -119,4 +125,4 @@ Four separate things stop it. Each one alone is enough.
 | Official TypeScript SDK 1.32.3 | passed | passed | It also checks every answer against the output schema |
 | Codex CLI 0.180.0 | passed | passed | Through its app server. No model chose the calls |
 | Claude Code 2.1.358 | passed | `not_run` | It calls tools only through a model, and none was used |
-| MLX host | `not_run` | `not_run` | Tested with scripted text only |
+| MLX host | `not_run` | `not_run` | Tested with scripted text and with small invented models only |

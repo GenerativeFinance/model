@@ -1,10 +1,27 @@
 # Review of the engineering pull requests
 
+## Open pull requests, 2026-12-25
+
+Session F read them. **This is not an approval.** An agent wrote it, and Session F is the author of PR 33.
+
+| PR | Head | Content | State |
+| --- | --- | --- | --- |
+| [33](https://github.com/GenerativeFinance/model/pull/33) | `29001b8` | Local models: profiles, adapters, routing, capacity | CI green. Hardware and model results are `not_run` or simulated, and it says so. Written by Session F, so somebody else has to review it |
+| [99](https://github.com/GenerativeFinance/model/pull/99) | `f4434ca` | D, first part | Draft. Contained in this branch |
+| [100](https://github.com/GenerativeFinance/model/pull/100) | `6a630fd` | CI job for the connector | Both jobs green. Not yet a required check. Weakens nothing: it only adds a job |
+| [101](https://github.com/GenerativeFinance/model/pull/101) | `3a45651` | A | Draft. Contained here |
+| [102](https://github.com/GenerativeFinance/model/pull/102) | `1cf9806` | E | Draft. Contained here. The three failures of F's tests that it reports are fixed |
+| [103](https://github.com/GenerativeFinance/model/pull/103) | `28ceb70` | D, lifecycle. Based on a branch that joins B, F and the first part | Draft. Contained here |
+
+## Wave 2, kept as a record
+
+The text below describes 2026-12-24. Those pull requests are merged, except 33.
+
 Session F read these pull requests, their descriptions and the parts that the connector touches, on 2026-12-24. **This is
 not an approval.** An agent wrote it, and Session F is also the author of PR 33. None of the pull requests has an
 independent review by a person.
 
-## Dependency order
+### Dependency order
 
 ```text
 main 3ce8c2f
@@ -24,7 +41,7 @@ main 3ce8c2f
 
 The connector does not need PR 27 to 90 to build or test. It shares formats with them, listed below.
 
-## What each one gives, and its limits for the connector
+### What each one gives, and its limits for the connector
 
 | PR | Head | Interface that the connector meets | Limit |
 | --- | --- | --- | --- |
@@ -41,7 +58,7 @@ The connector does not need PR 27 to 90 to build or test. It shares formats with
 | [89](https://github.com/GenerativeFinance/model/pull/89) | `c9555a3` | Release review format, read by Session E | Records only. Never says that a live system matches |
 | [90](https://github.com/GenerativeFinance/model/pull/90) | `737f7b9` | Limits, usage, halt status and trust register, read by Sessions B, D and E | Its closed list of systems has no `cloudflare` |
 
-## Merge risks
+### Merge risks
 
 - PRs 91 to 96 write separate folders and merge without conflicts.
 - PRs 31, 32 and 33 each edit `ownership.toml`. Merge them one after another and resolve that file with Session 1.

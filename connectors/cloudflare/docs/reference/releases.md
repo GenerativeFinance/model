@@ -29,10 +29,11 @@ reviewed, and stop when it differs. Nothing here is published to a registry.
 3. Run `npm run check`, then the integration check:
 
    ```bash
-   python3 -I evaluation/integrate.py --pins evaluation/pins.json --tooling FOLDER_WITH_NODE_MODULES
+   python3 -I evaluation/integrate.py --pins evaluation/pins.json --tooling FOLDER_WITH_NODE_MODULES --python ../../.venv/bin/python
    ```
 
 4. Compare the scorecards of both commits with `node evaluation/report.ts --subject=core --baseline=evaluation/baseline.json`.
+   `--subject=stack` measures policy, handlers and MCP server together. It takes about half a minute.
 5. Change the client's path to the new folder and start a new session. Cursors, plans and approvals of the old one end.
 
 ## Downgrade

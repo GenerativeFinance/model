@@ -1,7 +1,7 @@
 // Compiles one request into one canonical plan. Pure: it reads the inventory it is given and changes nothing.
 import { capabilityFor, classify, highest, lookup } from "./catalogue.ts";
 import type { Capability, Environment, Recovery, Risk } from "./catalogue.ts";
-import { alias, byCodePoint, closed, digest, integer, list, literal, orNull, redactedDiff, ref, Refusal, refuseSecrets, sealed, sha, text, time } from "./core.ts";
+import { alias, byCodePoint, closed, digest, integer, list, literal, orNull, redactedDiff, REF, ref, Refusal, refuseSecrets, sealed, sha, text, time } from "./core.ts";
 import type { Check, DiffLine, Json } from "./core.ts";
 
 export const PLAN_CONTRACT = "gefi.cloudflare.change-plan.d1";
@@ -37,6 +37,7 @@ export interface Inventory {
   observe(ref: string): Observed | null;
   /** By the provider's own unique name, whoever owns it. */
   named(kind: string, name: string): Observed | null;
+  /** Newest upload first. */
   versions(ref: string): readonly Version[];
 }
 
@@ -223,7 +224,7 @@ function comparableDiff(before: Json, desired: Json): DiffLine[] {
 
 /** References a change makes to other resources in its desired state. They count as dependencies even when nobody listed them. */
 function mentioned(desired: Json): string[] {
-  if (typeof desired === "string") return desired.startsWith("ref-") ? [desired] : [];
+  if (typeof desired === "string") return REF.test(desired) ? [desired] : [];
   if (Array.isArray(desired)) return desired.flatMap(mentioned);
   return desired !== null && typeof desired === "object" ? Object.values(desired).flatMap(mentioned) : [];
 }

@@ -157,7 +157,7 @@ test('all 18 tools answer over MCP, with one audit record each', async () => {
   const applied = await change('cf_apply', finding.ref, 'remediate', { value: '1.2' }, 'key-apply-0000001');
   assert.equal(connector.provider.truth('zone_settings', 'min_tls_version', ACCOUNT.a)!['value'], '1.2');
   assert.equal((await ok('cf_job', { jobRef: applied.jobRef, action: 'status' })).state, 'succeeded');
-  const only = (version: string) => ({ versions: [{ version_id: fakeUuid(`a:${version}`), percentage: 100 }] });
+  const only = (version: string) => ({ strategy: 'percentage', versions: [{ version_id: fakeUuid(`a:${version}`), percentage: 100 }] });
   assert.equal((await change('cf_deploy', worker.ref, 'deploy', only('v3'), 'key-deploy-000001')).targetVersion, fakeUuid('a:v3'));
   assert.equal((await change('cf_rollback', worker.ref, 'rollback', only('v2'), 'key-rollback-0001')).restoredVersion, fakeUuid('a:v2'));
   await ok('cf_incident', { findingRefs: [finding.id], timelineDigest: snapshotDigest, mode: 'draft' });

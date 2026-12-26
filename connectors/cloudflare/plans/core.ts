@@ -101,7 +101,8 @@ export const closed = (fields: Readonly<Record<string, Check>>): Check => (value
   }
 };
 
-export const REF = /^ref-[a-z0-9][a-z0-9-]{0,62}$/;
+/** Sessions B and C write `ref_` and 40 hex digits. The rehearsals use readable names such as `ref-a`. */
+export const REF = /^ref[-_][a-z0-9][a-z0-9-]{0,62}$/;
 export const ALIAS = /^[a-z0-9][a-z0-9-]{0,62}$/;
 export const NAME = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 export const DIGEST = /^[0-9a-f]{64}$/;

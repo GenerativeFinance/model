@@ -1,5 +1,5 @@
 import { SignalError, byText, digest, requireWindow, type Window } from "../metrics/basics.ts";
-import type { Grant, Scope } from "../metrics/scope.ts";
+import { permits, type Grant, type Scope } from "../metrics/scope.ts";
 import { normalizeEvent, type Category, type EventRecord } from "./normalize.ts";
 
 export type StreamState = "available" | "denied" | "unavailable" | "expired";
@@ -55,7 +55,10 @@ export async function collectTimeline(scope: Scope, window: Window, port: EventP
   let duplicates = 0;
   for (const category of CATEGORIES) {
     const gap = (reason: StreamGap["reason"], next: string | null, part: Window = window): void => { gaps.push({ category, reason, next, ...part }); };
-    if (!scope.grants.has(GRANT[category])) { gap("denied", null); continue; }
+    // A resource without the grant is left out, and the gap says that its silence means nothing.
+    const refused = [...scope.targets.keys()].filter((ref) => !permits(scope, ref, GRANT[category]));
+    if (refused.length === scope.targets.size) { gap("denied", null); continue; }
+    if (refused.length) gap("denied", null);
     let answer;
     try {
       answer = await port.export(category, window);
@@ -83,7 +86,7 @@ export async function collectTimeline(scope: Scope, window: Window, port: EventP
         continue;
       }
       // A row about a resource outside the project is dropped before it can be counted or named.
-      if (event.category !== category || !scope.targets.has(event.ref) || event.eventTime < Math.max(window.from, oldest) || event.eventTime >= window.to) continue;
+      if (event.category !== category || !permits(scope, event.ref, GRANT[category]) || event.eventTime < Math.max(window.from, oldest) || event.eventTime >= window.to) continue;
       const known = kept.get(event.id);
       if (!known) kept.set(event.id, event);
       else if (digest({ ...known, observedTime: 0 }) === digest({ ...event, observedTime: 0 })) duplicates += 1;

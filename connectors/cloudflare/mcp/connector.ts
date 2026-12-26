@@ -4,10 +4,8 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { covers } from '../contracts/v1/approval.ts';
 import { API_VERSION, CONTRACT, ConnectorError, isToolName, REASONS, REGISTRY_DIGEST, RequestId, timestamp, TOOL_NAMES, TOOLS } from '../index.ts';
-import type { AuditRecord, Clock, FailureResult, HostContext, Invoke, Ports, Reason, ToolName } from '../index.ts';
-import { BUILT_IN } from '../transport/handlers.ts';
+import type { AuditRecord, Clock, FailureResult, HostContext, Invoke, Json, Ports, Reason, ToolName } from '../index.ts';
 import { LIMITS, type CallContext, type FailureCode, type Grant, type Host, type JsonRecord, type Limits, type LogEntry, type ToolDefinition } from './server.ts';
 
 const GENERATED = new URL('../contracts/v1/generated/', import.meta.url);
@@ -32,11 +30,17 @@ export function connectorCatalogue(): ToolDefinition[] {
 /** `invoke` needs up to two seconds after a deadline to record the outcome. Its own answer is better than a guess. */
 export const CONNECTOR_LIMITS: Limits = { ...LIMITS, graceMs: 2_500 };
 
+/** Session D's plan store also wants to know which tool asks: a plan may be checked before it is approved, but not run. */
+export interface HostPorts extends Omit<Ports, 'plans'> {
+  readonly plans?: { get(context: HostContext, planDigest: string, tool?: ToolName): Promise<Json | null> };
+}
 export interface ConnectorHostParts {
   readonly invoke: Invoke;
   /** Asked again for every call. Null once the caller is revoked. */
   readonly context: () => HostContext | null;
-  readonly ports: Ports;
+  /** What this caller is shown, see `offer.ts`. Everything else is refused before the connector is asked. */
+  readonly offered: () => ReadonlySet<ToolName>;
+  readonly ports: HostPorts;
   readonly clock: Clock;
   readonly log?: (entry: LogEntry) => void;
 }
@@ -65,16 +69,15 @@ export class ConnectorHost implements Host {
   grant(): Grant | null {
     const context = this.#context();
     if (!context || this.#parts.clock.now() >= context.lease.expiresAtMs) return null;
-    const handlers = { ...BUILT_IN, ...this.#parts.ports.handlers };
-    const usable = (name: ToolName): boolean =>
-      handlers[name] !== undefined && TOOLS[name].privileges.some((needed) => context.capabilities.some((held) => covers(held, needed)));
-    return { principal: `${context.project}/${context.principal.alias}`, policyRevision: context.policyRevision, tools: new Set(TOOL_NAMES.filter(usable)) };
+    return { principal: `${context.project}/${context.principal.alias}`, policyRevision: context.policyRevision, tools: this.#parts.offered() };
   }
 
   async invoke(call: CallContext, tool: string, input: JsonRecord): Promise<unknown> {
     const context = this.#context();
     if (!context) throw new Error('no context');
-    return this.#parts.invoke(context, { tool, input }, this.#parts.ports, call.signal);
+    const { plans, ...ports } = this.#parts.ports;
+    const asked = plans && isToolName(tool) ? { plans: { get: (at: HostContext, planDigest: string) => plans.get(at, planDigest, tool) } } : {};
+    return this.#parts.invoke(context, { tool, input }, { ...ports, ...asked }, call.signal);
   }
 
   async refuse(_: CallContext, tool: string, input: unknown, code: FailureCode, detail: string): Promise<FailureResult> {
@@ -86,7 +89,8 @@ export class ConnectorHost implements Host {
     const integration = ports.transport?.integration ?? 'mock';
     let error = new ConnectorError(reasonOf(code, detail), code === 'rate_limited' ? { retryAfterMs: 1000 } : {});
     const record: AuditRecord = {
-      phase: 'decision', at: timestamp(clock.now()), requestId, tool: name, actor: context?.principal.alias ?? null, project: context?.project ?? null, env: null,
+      // Session A closes a refused call with an outcome record too. A `decision` record would be read as an admission.
+      phase: 'outcome', at: timestamp(clock.now()), requestId, tool: name, actor: context?.principal.alias ?? null, project: context?.project ?? null, env: null,
       decision: 'deny', outcome: error.code, reason: error.reason, operations: [], targets: [], policyRevision: context?.policyRevision ?? null,
       authorizationRef: null, approvalRef: null, planDigest: null, requestDigest: null, responseDigest: null, costUnits: 0, integration,
     };

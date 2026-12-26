@@ -7,9 +7,11 @@ Read-only inventory of the Cloudflare resources assigned to one project. Refs #6
 | Note | Holds |
 | --- | --- |
 | [handoff.md](handoff.md) | Status of each criterion, interfaces for the other sessions, what was not run |
-| [transcripts.md](transcripts.md) | One success and one denied control for each issue |
+| [provenance.md](provenance.md) | Worker source, identities, history, data provenance, specialists |
+| [transcripts.md](transcripts.md), [transcripts-provenance.md](transcripts-provenance.md) | One success and one denied control for each issue |
 | [gefi-reconciliation.md](gefi-reconciliation.md) | What the product repository declares, and where it disagrees with itself |
-| [evaluation.md](evaluation.md) | 10,000 resources: completeness, latency, memory, leakage |
+| [gefi-estate.md](gefi-estate.md), [gefi-estate-table.md](gefi-estate-table.md) | Services, stores, catalogue, evidence, queues and specialists of the product |
+| [evaluation.md](evaluation.md) | 10,000 and 50,000 resources: completeness, latency, memory, leakage |
 
 ## How it fits together
 
@@ -64,6 +66,8 @@ project. A Workers domain in such a zone is left out.
 | List a shared account | Reads allow-listed ids one by one. A kind with no such read is `blocked` |
 | Return key names, object names, SQL, DNS content, policy members, variable values, source or image tags | Counts, closed classes and digests |
 | Read schema, keys, objects or source without an approval | `approval_required` |
+| Say that an unlisted bucket does not exist | `default_jurisdiction_only` |
+| Permit a use of data | `needs_admission` at most |
 | Call an endpoint whose permission is unconfirmed (registrar, containers, single R2 bucket) | `permission_unconfirmed` until the host confirms it |
 | Say that a Worker calls a given model or gateway | Which model is decided in code, so the answer stays `partial` |
 | Claim that a wildcard or path protects a host | No edge |

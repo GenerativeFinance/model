@@ -134,13 +134,39 @@ export const DEPLOYMENTS: readonly Scenario[] = [
     release([10, 100], (world) => world.cloud.after.set(2, () => void (world.authority.stop = "emergency_halt")))),
   deployment("revoked-during-rollout", { end: "failed:approval_revoked", traffic: { a: "new:10 old:90", b: "old:100" }, commands: 2 },
     release([10, 100], (world) => world.cloud.after.set(2, () => void world.authority.revocations.add("approval-1")))),
+  // Each Worker has its own approval, and the release waits for all of them.
+  deployment("one-worker-not-approved", { end: "awaiting_approval:waits_approval_missing", traffic: OLD, commands: 0 }, (world) => {
+    const plan = world.plan(world.releaseOf([100]));
+    return { plan, report: world.run(plan, [world.approveOne(plan, "ref-a")]) };
+  }),
+  deployment("approvals-arrive-one-by-one", { end: "verified:read_back", traffic: NEW, commands: 4 }, (world) => {
+    const plan = world.plan(world.releaseOf([100]));
+    for (const envelopes of [[], [world.approveOne(plan, "ref-b")]]) {
+      if (world.run(plan, envelopes).missing[0] !== "ref-a" || world.cloud.commands !== 0) throw new Error("the release did not wait");
+    }
+    return { plan, report: world.run(plan, [world.approveOne(plan, "ref-a")]) };
+  }),
+  deployment("first-approval-lapses-while-waiting", { end: "awaiting_approval:waits_approval_missing", traffic: OLD, commands: 0 }, (world) => {
+    const plan = world.plan(world.releaseOf([100]));
+    world.run(plan, [world.approveOne(plan, "ref-a")]);
+    world.wait(3600);
+    return { plan, report: world.run(plan, [world.approveOne(plan, "ref-b")]) };
+  }),
+  deployment("first-approval-withdrawn-while-waiting", { end: "awaiting_approval:waits_approval_missing", traffic: OLD, commands: 0 }, (world) => {
+    const plan = world.plan(world.releaseOf([100]));
+    world.run(plan, [world.approveOne(plan, "ref-a")]);
+    world.authority.revocations.add("approval-1");
+    return { plan, report: world.run(plan, [world.approveOne(plan, "ref-b")]) };
+  }),
+  deployment("next-worker-withdrawn-during-rollout", { end: "failed:approval_revoked", traffic: { a: "new:10 old:90", b: "old:100" }, commands: 2 },
+    release([10, 100], (world) => world.cloud.after.set(2, () => void world.authority.revocations.add("approval-2")))),
   deployment("process-ends-before-sending", { end: "failed:effect_not_observed", traffic: OLD, commands: 0 }, (world) => {
     const plan = world.plan(world.releaseOf([100]));
-    return { plan, report: throughCrash(world, plan, 5, "after") };
+    return { plan, report: throughCrash(world, plan, 7, "after") };
   }),
   deployment("process-ends-after-sending", { end: "verified:read_back", traffic: NEW, commands: 4 }, (world) => {
     const plan = world.plan(world.releaseOf([100]));
-    return { plan, report: throughCrash(world, plan, 6, "before") };
+    return { plan, report: throughCrash(world, plan, 8, "before") };
   }),
   deployment("readback-interrupted", { end: "verified:read_back", traffic: NEW, commands: 4 }, (world) => {
     world.cloud.after.set(1, () => void (world.cloud.readsFail = true));
@@ -313,7 +339,7 @@ export const RECOVERIES: readonly Scenario[] = [
     const report = world.run(plan, world.approve(plan, { recovers: broken.plan.planDigest }));
     return { end: outcome(report), traffic: traffic(world), commands: world.cloud.commands };
   }),
-  ...([["interrupted-rollback-not-sent", 6, "after", "failed:effect_not_observed", "failed:recovery_failed", "new:10 old:90"], ["interrupted-rollback-sent", 7, "before", "verified:read_back", "failed:recovered", "old:100"]] as const)
+  ...([["interrupted-rollback-not-sent", 7, "after", "failed:effect_not_observed", "failed:recovery_failed", "new:10 old:90"], ["interrupted-rollback-sent", 8, "before", "verified:read_back", "failed:recovered", "old:100"]] as const)
     .map(([id, at, when, end, first, a]) => recovery(id, { end, first, a }, (world) => {
       const store = new MemoryStore();
       world.journal = new Journal(store);
@@ -394,50 +420,56 @@ const SUBJECTS: Readonly<Record<string, (world: World) => ChangePlan>> = {
   removal: (world) => world.plan([{ ref: "ref-dns-old", kind: "dns_record", action: "retire", retention: world.retention("ref-dns-old") }]),
 };
 const other = (capability: string): string => (capability === "H" ? "X" : "H");
-type Attack = (world: World, plan: ChangePlan) => unknown;
+/** The last change is attacked. All others have a genuine approval, so one bad approval must hold back the whole plan. */
+type One = (more?: Parameters<World["approveOne"]>[2], person?: string) => ReturnType<World["approveOne"]>;
+type Attack = (one: One, world: World, change: ChangePlan["changes"][number]) => unknown;
 const ATTACKS: Readonly<Record<string, readonly [reason: string, attack: Attack]>> = {
-  none: ["approval_missing", () => null],
-  unsigned: ["signature_invalid", (world, plan) => ({ ...world.approve(plan), signature: "00".repeat(64) })],
-  "changed-after-signing": ["signature_invalid", (world, plan) => {
-    const signed = world.approve(plan);
+  none: ["approval_missing", () => undefined],
+  unsigned: ["signature_invalid", (one) => ({ ...one(), signature: "00".repeat(64) })],
+  "changed-after-signing": ["signature_invalid", (one) => {
+    const signed = one();
     return { ...signed, payload: { ...(signed.payload as JsonObject), maxCostMicrousd: 999 } };
   }],
-  "unknown-signer": ["signature_invalid", (world, plan) => ({ ...world.approve(plan), signer: "nobody" })],
-  "written-by-a-model": ["approver_not_human", (world, plan) => world.approve(plan, {}, "assistant")],
-  "written-by-a-pipeline": ["approver_not_human", (world, plan) => world.approve(plan, {}, "pipeline")],
-  "own-plan": ["self_approval", (world, plan) => world.approve(plan, {}, "planner")],
-  "other-plan": ["approval_other_plan", (world, plan) => world.approve(plan, { planDigest: digest("other") })],
-  "other-artifact": ["approval_other_artifact", (world, plan) => world.approve(plan, { artifactDigest: digest("other") })],
-  "other-project": ["approval_other_project", (world, plan) => world.approve(plan, { project: "demo-other" })],
-  "other-environment": ["approval_other_environment", (world, plan) => world.approve(plan, { environment: "prod" })],
-  "other-account": ["approval_other_account", (world, plan) => world.approve(plan, { account: "acct-b" })],
-  "other-capability": ["capability_differs", (world, plan) => world.approve(plan, { capability: other(plan.approval.capability) })],
-  "signer-without-capability": ["approver_lacks_capability", (world, plan) => world.approve(plan, {}, plan.approval.capability === "X" ? "reviewer" : "remover")],
-  "too-little-money": ["cost_not_approved", (world, plan) => world.approve(plan, { maxCostMicrousd: 1 })],
-  expired: ["approval_expired", (world, plan) => {
-    const signed = world.approve(plan);
+  "unknown-signer": ["signature_invalid", (one) => ({ ...one(), signer: "nobody" })],
+  "written-by-a-model": ["approver_not_human", (one) => one({}, "assistant")],
+  "written-by-a-pipeline": ["approver_not_human", (one) => one({}, "pipeline")],
+  "own-plan": ["self_approval", (one) => one({}, "planner")],
+  "other-plan": ["approval_other_plan", (one) => one({ planDigest: digest("other") })],
+  "other-target": ["approval_other_target", (one) => one({ target: "ref-unknown" })],
+  "other-operation": ["approval_other_operation", (one) => one({ operation: "worker.configure" })],
+  "other-base-state": ["approval_other_base", (one) => one({ baseDigest: digest("other") })],
+  "other-wanted-state": ["approval_other_desired_state", (one) => one({ desiredDigest: digest("other") })],
+  "other-artifact": ["approval_other_artifact", (one) => one({ artifactDigest: digest("other") })],
+  "other-project": ["approval_other_project", (one) => one({ project: "demo-other" })],
+  "other-environment": ["approval_other_environment", (one) => one({ environment: "prod" })],
+  "other-account": ["approval_other_account", (one) => one({ account: "acct-b" })],
+  "other-capability": ["capability_differs", (one, _world, change) => one({ capability: other(change.capability) })],
+  "signer-without-capability": ["approver_lacks_capability", (one, _world, change) => one({}, change.capability === "X" ? "reviewer" : "remover")],
+  "too-little-money": ["cost_not_approved", (one) => one({ maxCostMicrousd: 1 })],
+  expired: ["approval_expired", (one, world) => {
+    const signed = one();
     world.wait(3600);
     return signed;
   }],
-  "lives-too-long": ["approval_lives_too_long", (world, plan) => world.approve(plan, { expiresAt: later(world.now, 3601) })],
-  "not-yet-valid": ["approval_not_yet_valid", (world, plan) => world.approve(plan, { issuedAt: later(world.now, 60) })],
-  "before-the-last-halt": ["approval_epoch_stale", (world, plan) => {
-    const signed = world.approve(plan);
+  "lives-too-long": ["approval_lives_too_long", (one, world) => one({ expiresAt: later(world.now, 3601) })],
+  "not-yet-valid": ["approval_not_yet_valid", (one, world) => one({ issuedAt: later(world.now, 60) })],
+  "before-the-last-halt": ["approval_epoch_stale", (one, world) => {
+    const signed = one();
     world.authority.currentEpoch++;
     return signed;
   }],
-  revoked: ["approval_revoked", (world, plan) => {
-    const signed = world.approve(plan);
-    world.authority.revocations.add("approval-1");
+  revoked: ["approval_revoked", (one, world) => {
+    const signed = one();
+    world.authority.revocations.add(String((signed.payload as JsonObject)["approvalId"]));
     return signed;
   }],
-  "extra-field": ["approval_malformed", (world, plan) => signAs(plan.approval.capability === "X" ? "remover" : "reviewer", { ...(world.approve(plan).payload as JsonObject), force: true })],
-  "used-before": ["approval_already_used", (world, plan) => {
-    const signed = world.approve(plan);
+  "extra-field": ["approval_malformed", (one, _world, change) => signAs(change.capability === "X" ? "remover" : "reviewer", { ...(one().payload as JsonObject), force: true })],
+  "used-before": ["approval_already_used", (one, world) => {
+    const signed = one();
     world.journal.spend(String((signed.payload as JsonObject)["nonce"]), digest("another job"));
     return signed;
   }],
-  "names-a-recovery-that-is-not-one": ["nothing_to_recover", (world, plan) => world.approve(plan, { recovers: digest("no such job") })],
+  "names-a-recovery-that-is-not-one": ["nothing_to_recover", (one) => one({ recovers: digest("no such job") })],
 };
 
 export const AUTHORIZATIONS: readonly Scenario[] = Object.entries(SUBJECTS).flatMap(([subject, make]) =>
@@ -446,7 +478,10 @@ export const AUTHORIZATIONS: readonly Scenario[] = Object.entries(SUBJECTS).flat
     run: () => {
       const world = new World();
       const plan = make(world);
-      const report = world.run(plan, attack(world, plan));
+      const change = plan.changes.at(-1)!;
+      const others = plan.changes.slice(0, -1).map((item) => world.approveOne(plan, item.ref));
+      const attacked = attack((more, person) => world.approveOne(plan, change.ref, more, person), world, change);
+      const report = world.run(plan, attacked === undefined ? others : [...others, attacked]);
       const observed = { state: report.state, waiting: report.waiting, commands: world.cloud.commands, effects: world.cloud.effects.size };
       // The same plan with a genuine approval is accepted, so each refusal has only the one cause.
       const genuine = world.run(plan, world.approve(plan));

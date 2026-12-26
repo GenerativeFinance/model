@@ -4,7 +4,7 @@
  */
 import { compareText } from "./canonical.ts";
 import { card, type Card } from "./card.ts";
-import { containedShortfalls, shortfalls, type Shortfall } from "./coverage.ts";
+import { containedShortfalls, isBlindSpot, shortfalls, type Shortfall } from "./coverage.ts";
 import { InventoryError } from "./errors.ts";
 import { isContainment, isDependency, type ResourceGraph } from "./graph.ts";
 import { EDGE_RULES, type EdgeKind, type Gap, type GapCode, type Ref, type ResourceEdge, type ResourceKind, type ResourceNode } from "./types.ts";
@@ -275,7 +275,7 @@ function allReads(graph: ResourceGraph, kinds: readonly ResourceKind[]): readonl
 function missingReads(graph: ResourceGraph, reads: readonly Omit<Shortfall, "state">[]): readonly MissingEvidence[] {
   return reads.map(({ kind, account, zone, operation, subject, ...rest }) => {
     const gap = graph.snapshot.gaps.find((item) => item.operation === operation && item.account === account && item.zone === zone && item.subject === subject);
-    return { kind, account, zone, reason: gap?.code ?? ("state" in rest && rest.state === "not_attempted" ? "not_attempted" : "unavailable"), operation, subject };
+    return { kind, account, zone, reason: "state" in rest && isBlindSpot(rest.state as Shortfall["state"]) ? "unsupported" : gap?.code ?? ("state" in rest && rest.state === "not_attempted" ? "not_attempted" : "unavailable"), operation, subject };
   });
 }
 

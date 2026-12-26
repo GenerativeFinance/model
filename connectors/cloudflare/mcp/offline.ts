@@ -15,6 +15,7 @@ import { SimulatedProvider } from '../simulator/provider.ts';
 import { sessionClock, simulatedContext, simulatedCredentials, SimulatedTransport } from '../simulator/transport.ts';
 import { CONNECTOR_LIMITS, connectorCatalogue, ConnectorHost } from './connector.ts';
 import { peerHandlers } from './handlers.ts';
+import { offeredWithoutProfile } from './offer.ts';
 import { McpServer } from './server.ts';
 import { reserveStdout, serveStdio } from './stdio.ts';
 
@@ -40,5 +41,5 @@ const ports = demoPorts(new SimulatedTransport(provider), {
 });
 const connector = createConnector({ clock });
 const context = simulatedContext({ capabilities });
-const host = new ConnectorHost({ invoke: connector.invoke, context: () => context, ports, clock, log: (entry) => { process.stderr.write(`${JSON.stringify(entry)}\n`); } });
+const host = new ConnectorHost({ invoke: connector.invoke, context: () => context, offered: () => offeredWithoutProfile(context, ports.handlers), ports, clock, log: (entry) => { process.stderr.write(`${JSON.stringify(entry)}\n`); } });
 await serveStdio((send) => new McpServer(connectorCatalogue(), host, send, CONNECTOR_LIMITS), process.stdin, process.stdout);

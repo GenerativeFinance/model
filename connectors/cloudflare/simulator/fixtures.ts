@@ -43,6 +43,7 @@ export function requestFor(operation: Operation, token: string, foreign = false)
   if (operation.behaviour === 'upload' || operation.collection === 'script_settings') {
     return { ...base, headers: { 'content-type': 'multipart/form-data; boundary=b' }, body: operation.behaviour === 'upload' ? MULTIPART : MULTIPART_SETTINGS };
   }
+  if (operation.id === 'storage_change.patch.r2') return { ...base, headers: { 'cf-r2-storage-class': 'InfrequentAccess' } };
   return { ...base, headers: { 'content-type': 'application/json' }, body: JSON.stringify(BODIES[operation.id] ?? { note: 'synthetic' }) };
 }
 

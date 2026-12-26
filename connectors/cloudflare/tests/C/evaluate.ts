@@ -15,12 +15,12 @@ export interface Report {
 const inventory = (snapshot: Snapshot, profile = "reader", key = 1): Inventory =>
   new Inventory({ snapshot, profile, policy: allowAll, clock: fixedClock(), maxAgeMs: 3_600_000, cursorKey: Buffer.alloc(32, key) });
 export const keysOf = (snapshot: Snapshot): string[] => snapshot.nodes.filter((node) => node.identity === "provider").map((node) => `${node.kind}|${node.account}|${node.kind === "account" ? node.account : node.label}`).sort();
-const spread = (times: number[]): Record<string, number> => {
+export const spread = (times: number[]): Record<string, number> => {
   times.sort((a, b) => a - b);
   const at = (share: number): number => Number((times[Math.min(times.length - 1, Math.floor(times.length * share))] ?? 0).toFixed(3));
   return { p50: at(0.5), p95: at(0.95), p99: at(0.99), max: at(1) };
 };
-async function timed<T>(times: number[], work: () => T | Promise<T>): Promise<T> {
+export async function timed<T>(times: number[], work: () => T | Promise<T>): Promise<T> {
   const start = performance.now();
   const value = await work();
   times.push(performance.now() - start);

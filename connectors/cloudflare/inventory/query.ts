@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { GAP_FOR_STATUS } from "./builder.ts";
 import { compareText, digestOf } from "./canonical.ts";
 import { card, type Card } from "./card.ts";
-import { containedShortfalls, shortfalls, type Shortfall } from "./coverage.ts";
+import { containedShortfalls, isBlindSpot, shortfalls, type Shortfall } from "./coverage.ts";
 import type { ErrorCode } from "./errors.ts";
 import { ResourceGraph, type Direction } from "./graph.ts";
 import { isRef } from "./identity.ts";
@@ -225,7 +225,7 @@ export class Inventory {
     const { snapshot } = this.#options;
     const wanted = snapshot.accounts.map((item) => item.alias).filter((alias) => account === undefined || alias === account);
     const known = snapshot.gaps.filter((gap) => kinds.includes(gap.kind) && (account === undefined || gap.account === account)).map(publicGap);
-    const skipped = kinds.flatMap((kind) => wanted.flatMap((alias) => shortfalls(snapshot, kind, alias).filter((item) => item.state === "not_attempted").map(publicShortfall)));
+    const skipped = kinds.flatMap((kind) => wanted.flatMap((alias) => shortfalls(snapshot, kind, alias).filter((item) => item.state === "not_attempted" || isBlindSpot(item.state)).map(publicShortfall)));
     return distinct([...known, ...skipped]);
   }
 
@@ -294,7 +294,7 @@ function publicGap({ code, kind, account, zone, operation }: Gap): PublicGap {
 }
 
 function publicShortfall({ kind, account, zone, operation, state }: Shortfall): PublicGap {
-  return { code: state === "not_attempted" ? "not_attempted" : state === "denied" || state === "unsupported" ? state : "unavailable", kind, account, zone, operation };
+  return { code: state === "not_attempted" ? "not_attempted" : state === "denied" || state === "unsupported" ? state : isBlindSpot(state) ? "unsupported" : "unavailable", kind, account, zone, operation };
 }
 
 function codeOf(reason: MissingEvidence["reason"]): GapCode {

@@ -10,6 +10,7 @@ import type { ChangePlan, ChangeRequest } from "../../plans/plan.ts";
 import { validatePlan } from "../../plans/validate.ts";
 import { checkApproval } from "../../release/approval.ts";
 import { PROFILE, SQL, World } from "../../release/certification/world.ts";
+import type { Envelope } from "../../release/certification/world.ts";
 import { Journal, MemoryStore } from "../../release/journal.ts";
 import type { Entry } from "../../release/journal.ts";
 import { buildManifest, checkReadback, identityOf, manifestDigest, migrationDigest, treeDigest, verifyManifest } from "../../release/manifest.ts";
@@ -253,12 +254,64 @@ const KV = { ref: "ref-new-kv", kind: "kv_namespace", action: "create", desired:
 
 test("an approval needs a known cost, an end after its start and a plan that already exists", () => {
   const world = new World();
-  const check = (plan: ChangePlan, more: object) => checkApproval(world.approve(plan, more), plan, world.authority, world.now);
+  const check = (plan: ChangePlan, more: object) => checkApproval(world.approve(plan, more)[0], plan, world.authority, world.now);
   const plan = world.plan([KV]);
   assert.equal(typeof check(plan, {}), "object");
   assert.equal(check(world.plan([{ ...KV, estimate: null }]), {}), "cost_not_approved");
   assert.equal(check(plan, { expiresAt: world.now }), "approval_lives_too_long");
   assert.equal(check(plan, { issuedAt: "2025-12-31T23:59:59Z", expiresAt: "2026-01-01T00:30:00Z" }), "approval_not_yet_valid");
+});
+
+test("approvals are kept one by one, and one bad approval does not hide a good one", () => {
+  const world = new World();
+  const plan = world.plan(world.releaseOf([100]));
+  const [a, b] = world.approve(plan) as [Envelope, Envelope];
+  const first = world.run(plan, ["nonsense", a]);
+  assert.deepEqual([first.waiting, first.missing], ["signature_invalid", ["ref-b"]]);
+  const again = world.run(plan, [a]);
+  assert.deepEqual([again.waiting, again.receipts, again.missing], ["approval_missing", first.receipts, ["ref-b"]]);
+  // The nonce of the first Worker's approval does not work for the second one.
+  const { nonce } = a.payload as JsonObject;
+  assert.equal(world.run(plan, [world.approveOne(plan, "ref-b", { nonce: nonce! })]).waiting, "approval_already_used");
+  const done = world.run(plan, [b]);
+  assert.deepEqual([done.state, done.missing], ["verified", []]);
+  const approvals = world.journal.read(plan.planDigest).find((item) => item.to === "authorized")!.facts["approvals"] as unknown as { target: string; approvalId: string }[];
+  assert.deepEqual(approvals.map((item) => [item.target, item.approvalId]), [["ref-a", "approval-1"], ["ref-b", "approval-2"]]);
+});
+
+test("a held approval does not outlive a change of owner", () => {
+  const world = new World();
+  const plan = world.plan([KV, { ...KV, ref: "ref-new-kv2", desired: { name: "fresh-2" } }]);
+  world.run(plan, [world.approveOne(plan, "ref-new-kv")]); // Given while the environment was free.
+  world.cloud.unhealthy.set("ref-a", { ok: false });
+  const broken = world.approved(world.releaseOf([10, 100]));
+  const second = { recovers: broken.plan.planDigest };
+  const commands = world.cloud.commands;
+  const mixed = world.run(plan, [world.approveOne(plan, "ref-new-kv2", second)]);
+  assert.deepEqual([mixed.waiting, mixed.missing, world.cloud.commands], ["release_in_progress", [], commands]);
+  assert.equal(world.run(plan, [world.approveOne(plan, "ref-new-kv", second)]).state, "verified");
+  // The other way round: the approvals name a job that has given the environment back since.
+  const late = new World();
+  const waits = late.plan([KV, { ...KV, ref: "ref-new-kv2", desired: { name: "fresh-2" } }]);
+  late.journal.append(digest("old"), { at: late.now, from: null, to: "planned", reason: "test", step: null, change: null, facts: {} });
+  late.journal.append(digest("old"), { at: late.now, from: "planned", to: "failed", reason: "test", step: null, change: null, facts: {} });
+  late.journal.claim("demo-gefi dev acct-a", digest("old"), null);
+  const names = { recovers: digest("old") };
+  late.run(waits, [late.approveOne(waits, "ref-new-kv", names)]);
+  late.journal.release("demo-gefi dev acct-a", digest("old"));
+  assert.equal(late.run(waits, [late.approveOne(waits, "ref-new-kv2")]).waiting, "nothing_to_recover");
+  assert.equal(late.cloud.commands, 0);
+});
+
+test("an approval that ran out after its Worker was finished does not stop the next Worker, but a withdrawal does", () => {
+  for (const [end, state, reason] of [["expire", "verified", "read_back"], ["withdraw", "failed", "approval_revoked"]] as const) {
+    const world = new World();
+    const plan = world.plan(world.releaseOf([100]));
+    const envelopes = [world.approveOne(plan, "ref-a", { expiresAt: later(world.now, 60) }), world.approveOne(plan, "ref-b")];
+    world.cloud.after.set(3, () => void (end === "expire" ? world.wait(120) : world.authority.revocations.add("approval-1"))); // During the second Worker.
+    const report = world.run(plan, envelopes);
+    assert.deepEqual([report.state, report.reason], [state, reason], end);
+  }
 });
 
 test("a halt stops a job in every state in which nothing is on its way", () => {
@@ -285,7 +338,7 @@ test("a plan that expires while it waits is over, and refusals do not fill the d
 });
 function runTimes(world: World, plan: ChangePlan, times: number): number {
   let receipts = 0;
-  for (let i = 0; i < times; i++) receipts = world.run(plan, "nonsense").receipts;
+  for (let i = 0; i < times; i++) receipts = world.run(plan, ["nonsense"]).receipts;
   return receipts;
 }
 

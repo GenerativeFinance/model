@@ -13,8 +13,8 @@ import type { Approval, Authority } from "./approval.ts";
 import type { Entry, Journal, Receipt, State } from "./journal.ts";
 import { checkReadback, identityOf } from "./manifest.ts";
 import type { Identity } from "./manifest.ts";
-import { Rejected } from "./provider.ts";
-import type { Provider, Step } from "./provider.ts";
+import { NotAsked, Rejected } from "./provider.ts";
+import type { Answered, Ask, Command, LiveProvider, Provider, Step } from "./provider.ts";
 
 export interface Budget {
   /** Null when the amount is set aside for this job, otherwise the reason. Asking twice for one job reserves once. */
@@ -43,6 +43,8 @@ export interface Report {
   readonly reason: string;
   /** Why the job waits, when it has not ended. */
   readonly waiting: string | null;
+  /** While it waits for approvals: the resources that have none. */
+  readonly missing: readonly string[];
   readonly landed: readonly { readonly change: string; readonly step: string; readonly confirmed: boolean }[];
   /** Commands whose effect nobody could establish. A person must look before anything else happens. */
   readonly unresolved: readonly string[];
@@ -51,6 +53,7 @@ export interface Report {
   readonly head: string;
 }
 
+type Held = Pick<Approval, "target" | "approvalId" | "epoch" | "expiresAt" | "recovers">;
 const FINAL: readonly State[] = ["verified", "failed", "halted", "recovering"];
 const RECOVERABLE: readonly State[] = ["failed", "halted", "unknown_effect"];
 const MAX_REFUSALS = 100;
@@ -67,35 +70,103 @@ export function stepsOf(plan: ChangePlan): readonly Step[] {
 const label = (step: Step): string => (step.kind === "traffic" ? `traffic_${step.percent}` : step.kind);
 
 /** Runs until the job ends or has to wait. Calling it again continues from the receipts, also in a new process. */
-export function runJob(plan: ChangePlan, envelope: unknown, ports: Ports): Report {
+export function runJob(plan: ChangePlan, envelopes: readonly unknown[], ports: Ports, may: May = () => null): Report {
+  const { provider } = ports;
+  const work = start(plan, envelopes, ports, may);
+  let next = work.next();
+  while (next.done !== true) {
+    const ask = next.value;
+    let answer: unknown;
+    try {
+      answer = ask.kind === "send" ? provider.send(ask.command) : ask.kind === "health" ? provider.health(ask.ref, ask.version) : undefined;
+    } catch (error) {
+      next = work.throw(error);
+      continue;
+    }
+    next = work.next(answer);
+  }
+  return next.value;
+}
+
+/** Says why this call must not send a step, or null. The job then waits, and a later call goes on from there. */
+export type May = (step: Step) => string | null;
+
+/** The same engine for a provider that answers later. */
+export async function runLive(plan: ChangePlan, envelopes: readonly unknown[], ports: Omit<Ports, "provider"> & { readonly provider: LiveProvider }, may: May): Promise<Report> {
+  const { provider } = ports;
+  const work = start(plan, envelopes, ports, may);
+  let next = work.next();
+  while (next.done !== true) {
+    const ask = next.value;
+    let answer: unknown;
+    try {
+      answer = ask.kind === "send" ? await provider.send(ask.command) : ask.kind === "health" ? await provider.health(ask.ref, ask.version) : await provider.refresh(ask.ref);
+    } catch (error) {
+      next = work.throw(error);
+      continue;
+    }
+    next = work.next(answer);
+  }
+  return next.value;
+}
+
+type Reading = Omit<Ports, "provider"> & { readonly provider: Pick<Provider, "simulated" | "observe" | "named" | "versions" | "uploaded" | "madeByUs"> };
+type Work<T> = Generator<Ask, T, unknown>;
+
+function start(plan: ChangePlan, envelopes: readonly unknown[], ports: Reading, may: May): Work<Report> {
   intact(plan);
   if (ports.provider.simulated !== true) throw new Refusal("live_provider_refused", "only a simulated provider may be used");
-  return new Job(plan, envelope, ports).run();
+  return new Job(plan, envelopes, ports, may).run();
 }
+
+/** What is on record about a job. It asks nobody and writes nothing. Null when the job has not begun. */
+export function readJob(plan: ChangePlan, ports: Reading): Report | null {
+  const job = new Job(intact(plan), [], ports, () => null);
+  return job.receipts.length === 0 ? null : job.report(null);
+}
+
+/** One job at a time holds this. */
+export const scopeOf = (plan: ChangePlan): string => `${plan.project} ${plan.environment} ${plan.account}`;
+
+/** Ends a job before its next command. What was already sent cannot be called back; false means that such a command is still open. */
+export function haltJob(plan: ChangePlan, ports: Reading, reason: string): boolean {
+  const job = new Job(intact(plan), [], ports, () => null);
+  if (job.receipts.length === 0) job.move("planned", "received", null, { capability: plan.approval.capability });
+  if (["dispatched", "unknown_effect", "recovering"].includes(job.state)) return false;
+  if (!FINAL.includes(job.state)) {
+    job.move("halted", reason, job.last.step, job.last.facts["confirmedStep"] === job.last.step ? job.last.facts : {});
+    job.settle();
+  }
+  return true;
+}
+/** The job and step that a command belongs to, as one digest. */
+export const intentOf = (job: string, step: number): string => digest({ job, step });
 
 class Job {
   readonly plan: ChangePlan;
-  readonly envelope: unknown;
-  readonly ports: Ports;
+  readonly envelopes: readonly unknown[];
+  readonly ports: Reading;
+  readonly may: May;
   readonly id: string;
   readonly steps: readonly Step[];
   readonly scope: string;
   receipts: Receipt[];
 
-  constructor(plan: ChangePlan, envelope: unknown, ports: Ports) {
+  constructor(plan: ChangePlan, envelopes: readonly unknown[], ports: Reading, may: May) {
     this.plan = plan;
-    this.envelope = envelope;
+    this.envelopes = envelopes;
     this.ports = ports;
+    this.may = may;
     this.id = plan.planDigest;
     this.steps = stepsOf(plan);
-    this.scope = `${plan.project} ${plan.environment} ${plan.account}`;
+    this.scope = scopeOf(plan);
     this.receipts = [...ports.journal.read(this.id)];
   }
 
-  run(): Report {
+  *run(): Work<Report> {
     if (this.receipts.length === 0) this.move("planned", "received", null, { capability: this.plan.approval.capability });
     for (;;) {
-      const waiting = this.advance();
+      const waiting = yield* this.advance();
       if (waiting !== null || FINAL.includes(this.state)) {
         this.settle();
         return this.report(waiting);
@@ -119,7 +190,7 @@ class Job {
   }
 
   /** One transition, or the reason to wait. */
-  advance(): string | null {
+  *advance(): Work<string | null> {
     const { authority, provider, policy, preflights, clock } = this.ports;
     const stopped = authority.halted();
     switch (this.state) {
@@ -138,15 +209,15 @@ class Job {
         if (stopped !== null) return this.end("halted", stopped);
         return this.authorize();
       case "authorized":
-        return this.dispatch(0, {});
+        return yield* this.dispatch(0, {});
       case "dispatched":
         // The receipt exists but no answer does: the process ended in between. Whether it was sent is unknown.
         this.move("unknown_effect", "interrupted", this.last.step);
         return null;
       case "unknown_effect":
-        return this.reconcile(this.last.step!);
+        return yield* this.reconcile(this.last.step!);
       case "verifying":
-        return this.verify(this.last.step!);
+        return yield* this.verify(this.last.step!);
       default:
         return null;
     }
@@ -157,32 +228,77 @@ class Job {
     return null;
   }
 
+  /**
+   * Every change needs its own approval, and nothing is claimed or sent until all of them count at the same moment. They
+   * may arrive one by one: each is written down, and one that lapses or is withdrawn while the others are awaited is
+   * missing again.
+   */
   authorize(): string | null {
-    const { journal, authority, budget, clock } = this.ports;
+    const { journal, budget, clock } = this.ports;
     const now = clock();
     if (now >= this.plan.expiresAt) return this.end("failed", "plan_expired");
-    if (this.envelope === null || this.envelope === undefined) return "approval_missing";
-    const refuse = (code: string): string => {
-      const before = this.receipts.filter((item) => item.reason.startsWith("approval_refused_")).length;
-      if (before < MAX_REFUSALS) this.move("awaiting_approval", `approval_refused_${code}`);
-      return code;
-    };
-    const approval = checkApproval(this.envelope, this.plan, authority, now);
-    if (typeof approval === "string") return refuse(approval);
-    const holder = journal.holder(this.scope);
-    if (holder !== null && holder !== this.id) {
-      if (approval.recovers !== holder) return "release_in_progress";
-      if (!RECOVERABLE.includes(journal.read(holder).at(-1)!.to)) return "earlier_job_still_at_work";
+    let problem: string | null = null;
+    for (const envelope of this.envelopes) {
+      const refused = this.accept(envelope, now); // Always asked, so one bad approval does not hide a good one.
+      problem ??= refused;
     }
-    if (holder === null && approval.recovers !== null) return refuse("nothing_to_recover");
-    if (!journal.spend(approval.nonce, this.id)) return refuse("approval_already_used");
+    const held = this.held(now);
+    if (this.missing(now).length > 0) return problem ?? "approval_missing";
+    // The environment may have changed hands since the first approval arrived.
+    const wrong = held.map((item) => this.handOver(item.recovers)).find((code) => code !== null);
+    if (wrong !== undefined) return wrong;
     const short = budget.reserve(this.id, this.plan.cost.estimatedMicrousd!, now);
-    if (short !== null) return refuse(short);
-    if (!journal.claim(this.scope, this.id, holder)) return "release_in_progress";
-    if (approval.recovers !== null) this.takeOver(approval.recovers);
-    const { approvalId, epoch, expiresAt, recovers } = approval;
-    this.move("authorized", "approved", null, { approvalId, epoch, expiresAt, recovers, reservedMicrousd: this.plan.cost.estimatedMicrousd });
+    if (short !== null) return this.refuse(short);
+    if (!journal.claim(this.scope, this.id, journal.holder(this.scope))) return "release_in_progress";
+    const { recovers } = held[0]!;
+    if (recovers !== null) this.takeOver(recovers);
+    const approvals = held.map(({ target, approvalId, epoch, expiresAt }) => ({ target, approvalId, epoch, expiresAt }));
+    this.move("authorized", "approved", null, { approvals, recovers, reservedMicrousd: this.plan.cost.estimatedMicrousd });
     return null;
+  }
+
+  refuse(code: string): string {
+    const before = this.receipts.filter((item) => item.reason.startsWith("approval_refused_")).length;
+    if (before < MAX_REFUSALS) this.move("awaiting_approval", `approval_refused_${code}`);
+    return code;
+  }
+
+  /** Writes one approval down, or says why it does not count. */
+  accept(envelope: unknown, now: string): string | null {
+    const { journal, authority } = this.ports;
+    const approval = checkApproval(envelope, this.plan, authority, now);
+    if (typeof approval === "string") return this.refuse(approval);
+    const { target, approvalId, epoch, expiresAt, recovers } = approval;
+    if (this.held(now).some((item) => item.approvalId === approvalId && item.target === target)) return null;
+    const wrong = this.handOver(recovers);
+    if (wrong !== null) return wrong === "nothing_to_recover" ? this.refuse(wrong) : wrong;
+    if (!journal.spend(approval.nonce, digest({ job: this.id, target, approvalId }))) return this.refuse("approval_already_used");
+    this.move("awaiting_approval", "approval_held", null, { target, approvalId, epoch, expiresAt, recovers });
+    return null;
+  }
+
+  /** The newest approval of each change, in the order of the plan, as far as it still counts. */
+  held(now: string): readonly Held[] {
+    return this.plan.changes.flatMap((change) => {
+      const newest = this.receipts.findLast((item) => item.reason === "approval_held" && item.facts["target"] === change.ref);
+      const approval = newest?.facts as unknown as Held | undefined;
+      return approval !== undefined && liveProblem(approval, this.ports.authority, now) === null ? [approval] : [];
+    });
+  }
+  missing(now: string): readonly string[] {
+    const held = new Set(this.held(now).map((item) => item.target));
+    return this.plan.changes.map((change) => change.ref).filter((item) => !held.has(item));
+  }
+
+  /** An approval has to name exactly the job that this one takes the environment from, or none when it is free. */
+  handOver(recovers: string | null): string | null {
+    const { journal } = this.ports;
+    const holder = journal.holder(this.scope);
+    const mine = holder === this.id; // Taken before the process ended.
+    const from = mine ? journal.previous(this.scope) : holder;
+    if (from === null) return recovers === null ? null : "nothing_to_recover";
+    if (recovers !== from) return "release_in_progress";
+    return mine || RECOVERABLE.includes(journal.read(from).at(-1)!.to) ? null : "earlier_job_still_at_work";
   }
 
   /** Marks the earlier job as being recovered. This job owns the environment already, so nobody else can do the same. */
@@ -193,25 +309,36 @@ class Job {
     journal.append(earlier, { at: clock(), from: last.to, to: "recovering", reason: "recovery_approved", step: null, change: null, facts: { by: this.id } });
   }
 
-  get approval(): Pick<Approval, "approvalId" | "epoch" | "expiresAt" | "recovers"> {
-    return this.receipts.find((item) => item.to === "authorized")!.facts as unknown as Approval;
+  /** Withdrawing any approval stops the whole job. One that merely ran out matters only until its change is finished. */
+  approvalProblem(step: number, now: string): string | null {
+    const approvals = this.receipts.find((item) => item.to === "authorized")!.facts["approvals"] as unknown as readonly Held[];
+    const at = this.plan.changes.findIndex((item) => item.ref === this.steps[step]!.change);
+    for (const approval of approvals) {
+      const problem = liveProblem(approval, this.ports.authority, now);
+      const finished = this.plan.changes.findIndex((item) => item.ref === approval.target) < at;
+      if (problem !== null && !(finished && problem === "approval_expired")) return problem;
+    }
+    return null;
   }
   change(step: number): PlannedChange {
     return this.plan.changes.find((item) => item.ref === this.steps[step]!.change)!;
   }
 
   /** Everything is asked again right before a command: halt, approval, owner, and the exact state it starts from. */
-  dispatch(step: number, carried: JsonObject): string | null {
+  *dispatch(step: number, carried: JsonObject): Work<string | null> {
     const { authority, provider, policy, preflights, clock } = this.ports;
     const now = clock();
     const stopped = authority.halted();
     if (stopped !== null) return this.end("halted", stopped, carried, step);
-    const problem = liveProblem(this.approval, authority, now) ?? (now >= this.plan.expiresAt ? "plan_expired" : null)
+    const later = this.may(this.steps[step]!);
+    if (later !== null) return later;
+    const problem = this.approvalProblem(step, now) ?? (now >= this.plan.expiresAt ? "plan_expired" : null)
       ?? (this.ports.journal.holder(this.scope) === this.id ? null : "environment_taken_over");
     if (problem !== null) return this.end("failed", problem, carried, step);
     const change = this.change(step);
     let before: string | null;
     try {
+      yield { kind: "refresh", ref: change.ref };
       const seen = provider.observe(change.ref);
       before = seen === null ? null : stateDigest(seen);
       const started = step > 0 && this.steps[step - 1]!.change === change.ref;
@@ -228,40 +355,43 @@ class Job {
       if (error instanceof Refusal) throw error;
       return "readback_unavailable";
     }
-    const intent = digest({ job: this.id, step });
+    const intent = intentOf(this.id, step);
     this.move("dispatched", label(this.steps[step]!), step, { ...carried, intent, before });
-    let answer: { readonly version: string | null };
+    let answer: Answered;
     try {
-      answer = provider.send({ intent, change, step: this.steps[step]!, version: this.uploadedVersion(change.ref) });
+      const command: Command = { intent, change, step: this.steps[step]!, version: this.uploadedVersion(change.ref) };
+      answer = (yield { kind: "send", command }) as typeof answer;
     } catch (error) {
-      if (error instanceof Rejected) return this.afterRejection(step, before);
+      if (error instanceof Rejected) return yield* this.afterRejection(step, before, error);
       this.move("unknown_effect", "answer_lost", step, { intent });
       return null;
     }
-    this.move("verifying", "answered", step, answer.version === null ? {} : { version: answer.version });
+    this.move("verifying", "answered", step, { ...answer.facts, ...(answer.version === null ? {} : { version: answer.version }) });
     return null;
   }
 
   /** A refusal can still leave something behind, such as the first files of a migration. So it is read, not assumed. */
-  afterRejection(step: number, before: string | null): null {
+  *afterRejection(step: number, before: string | null, { reason, whole }: Rejected): Work<null> {
     const change = this.change(step);
     try {
+      yield { kind: "refresh", ref: change.ref };
       const seen = this.ports.provider.observe(change.ref);
-      if ((seen === null ? null : stateDigest(seen)) === before) return this.end("failed", "provider_rejected", { effect: "none" }, step);
+      if ((seen === null ? null : stateDigest(seen)) === before) return this.end("failed", reason, { effect: "none" }, step);
       const facts: JsonObject = { effect: "partial", ...(change.action === "migrate" ? { applied: appliedNames(seen?.state ?? null).length } : {}) };
       return this.end("failed", change.action === "migrate" ? "migration_partial" : "state_unexpected", facts, step);
     } catch {
-      return this.end("failed", "provider_rejected", { effect: "unknown" }, step);
+      return this.end("failed", reason, { effect: whole ? "none" : "unknown" }, step);
     }
   }
 
   /** Reads only. A command that left no trace is not sent again, because it may still arrive. */
-  reconcile(step: number): string | null {
+  *reconcile(step: number): Work<string | null> {
     const { provider } = this.ports;
     const change = this.change(step);
-    const intent = digest({ job: this.id, step });
+    const intent = intentOf(this.id, step);
     const before = this.receipts.findLast((item) => item.to === "dispatched")!.facts["before"] ?? null;
     try {
+      yield { kind: "refresh", ref: change.ref };
       if (this.steps[step]!.kind === "upload") {
         const version = provider.uploaded(change.ref, intent);
         if (version === null) return this.end("failed", "effect_not_observed", { effect: "unknown", intent }, step);
@@ -312,27 +442,39 @@ class Job {
     return same(state, { ...base, active });
   }
 
-  verify(step: number): string | null {
+  *verify(step: number): Work<string | null> {
+    // Confirmed at the end of an earlier call, which was not allowed to send the next step.
+    if (this.last.facts["confirmedStep"] === step) return yield* this.dispatch(step + 1, { confirmed: this.last.facts["confirmed"]!, confirmedStep: step });
     const { provider, clock, release, knownGood } = this.ports;
     const change = this.change(step);
     const now = this.steps[step]!;
     let after: string | null;
+    const awaited = this.last.facts["awaitsHealth"] === true;
     try {
-      const seen = provider.observe(change.ref);
-      after = seen === null ? null : stateDigest(seen);
+      if (!awaited) yield { kind: "refresh", ref: change.ref };
+      const seen = awaited ? null : provider.observe(change.ref);
+      after = awaited ? (this.last.facts["readBack"] as string) : seen === null ? null : stateDigest(seen);
       if (now.kind === "upload") {
         const mine = provider.versions(change.ref).find((item) => item.version === this.uploadedVersion(change.ref));
         const wanted = change.desired as { bundleDigest: string; configDigest: string };
         if (mine?.bundleDigest !== wanted.bundleDigest || mine.configDigest !== wanted.configDigest) return this.end("failed", "wrong_artifact", { effect: "uploaded_not_active" }, step);
       }
-      if (!this.matches(step, seen?.state ?? null)) {
+      if (!awaited && !this.matches(step, seen?.state ?? null)) {
         if (change.action === "migrate") return this.end("failed", "migration_partial", { effect: "partial", applied: appliedNames(seen?.state ?? null).length }, step);
         return this.end("failed", "readback_differs", { effect: "unexpected" }, step);
       }
       if (now.kind === "traffic" || now.kind === "rollback") {
         const version = now.kind === "rollback" ? (change.desired as { version: string }).version : this.uploadedVersion(change.ref)!;
         const wanted = now.kind === "rollback" ? (knownGood.get(version) ?? null) : release;
-        const body = provider.health(change.ref, version);
+        let body: unknown;
+        try {
+          body = yield { kind: "health", ref: change.ref, version };
+        } catch (error) {
+          if (!(error instanceof NotAsked)) throw error;
+          // The new state is read back, but nobody has asked the version itself yet. Nothing goes on before that.
+          if (!awaited) this.move("verifying", "health_awaited", step, { awaitsHealth: true, readBack: after });
+          return "health_awaited";
+        }
         const verdict = wanted === null ? "version_mismatch" : checkReadback(body, wanted);
         if (verdict !== "match") return this.end("failed", verdict, { effect: "active", answered: identityOf(body) as unknown as Json }, step);
       }
@@ -348,7 +490,12 @@ class Job {
       return null;
     }
     // The confirmation travels with the receipt of the next command, so there is no gap between them.
-    return this.dispatch(step + 1, facts);
+    const wait = this.may(this.steps[step + 1]!);
+    if (wait !== null) {
+      this.move("verifying", "step_confirmed", step, facts);
+      return wait;
+    }
+    return yield* this.dispatch(step + 1, facts);
   }
 
   /**
@@ -383,6 +530,7 @@ class Job {
     }
     return {
       integration: "simulated", qualifies: false, job: this.id, state: this.state, reason: this.last.reason, waiting,
+      missing: this.state === "awaiting_approval" ? this.missing(this.ports.clock()) : [],
       landed, unresolved, claims: { dataRestored: false, secretValueVerified: false, live: false },
       receipts: this.receipts.length, head: this.last.digest,
     };

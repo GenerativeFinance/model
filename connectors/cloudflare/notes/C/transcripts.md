@@ -36,7 +36,7 @@ control. The numbers in the headings are issue numbers.
 ## 67 success: metadata, and an unknown migration ledger
 
 ```json
-{"database":{"engine_version":"production","jurisdiction":"eu","migration_status":"unknown","schema_digest":"94e5f830a5932e3dd76b9d389589bba613b56845accd9999d7b6582e23c2e620","schema_objects":["table:users"]},"bucket":{"jurisdiction":"default","location":"weur","storage_class":"Standard","bytes_seen":30,"objects_complete":true,"objects_seen":2,"prefixes_read":1}}
+{"database":{"engine_version":"production","jurisdiction":"eu","migration_status":"unknown","schema_digest":"94e5f830a5932e3dd76b9d389589bba613b56845accd9999d7b6582e23c2e620","schema_objects":["table:users"]},"bucket":{"jurisdiction":"default","location":"weur","storage_class":"Standard","bytes_seen":30,"objects_complete":true,"objects_seen":2,"objects_undated":2,"prefixes_read":1,"storage_classes":["unknown=2"]}}
 ```
 
 ## 67 denied: no approval for schema, keys or objects

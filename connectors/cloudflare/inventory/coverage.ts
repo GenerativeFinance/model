@@ -37,14 +37,23 @@ const PER_PARENT: Partial<Record<ResourceKind, readonly (readonly [parent: Resou
   queue_consumer: [["queue", "queues.consumers"]],
 };
 
+/**
+ * What a list leaves out however far it is read. Cloudflare's bucket list covers the default jurisdiction only, and the
+ * others need a header that the connector does not send. So a bucket that is not listed may still exist.
+ */
+const BLIND_SPOTS: Readonly<Partial<Record<string, BlindSpot>>> = { "r2.list": "default_jurisdiction_only" };
+export type BlindSpot = "default_jurisdiction_only";
+export const isBlindSpot = (state: Shortfall["state"]): state is BlindSpot => state === "default_jurisdiction_only";
+export const hasBlindSpot = (kind: ResourceKind): boolean => (EXPECTED[kind] ?? []).some(([operation]) => BLIND_SPOTS[operation] !== undefined);
+
 export interface Shortfall {
   readonly kind: ResourceKind;
   readonly account: string;
   readonly zone: string | null;
   readonly operation: string | null;
   readonly subject: Ref | null;
-  /** `not_attempted` when no such read was started. */
-  readonly state: CoverageCell["state"] | "not_attempted";
+  /** `not_attempted` when no such read was started. A blind spot when it was complete and still cannot show everything. */
+  readonly state: CoverageCell["state"] | "not_attempted" | BlindSpot;
 }
 
 export interface CoverageQuery {
@@ -76,7 +85,7 @@ function indexOf(snapshot: SnapshotBody): Index {
   return index;
 }
 
-/** Reads of this kind in this account that did not finish or never ran. Empty means that every one was complete. */
+/** Reads of this kind in this account that did not finish, never ran or cannot show everything. Empty means that nothing is left out. */
 export function shortfalls(snapshot: Snapshot | SnapshotBody, kind: ResourceKind, account: string, query: CoverageQuery = {}): readonly Shortfall[] {
   const index = indexOf(snapshot);
   const cacheKey = JSON.stringify([kind, account, query.zone ?? null, query.operation ?? null]);
@@ -92,7 +101,8 @@ function observed(snapshot: SnapshotBody, index: Index, kind: ResourceKind, acco
   const check = (operation: string, zone: string | null, subject: Ref | null): void => {
     if (query.operation !== undefined && query.operation !== operation) return;
     const state = index.cells.get(key(operation, account, zone, subject))?.state ?? "not_attempted";
-    if (state !== "complete") found.push({ kind, account, zone, operation, subject, state });
+    const open = state === "complete" ? BLIND_SPOTS[operation] : state;
+    if (open !== undefined) found.push({ kind, account, zone, operation, subject, state: open });
   };
   const zones = (snapshot.accounts.find((item) => item.alias === account)?.zones ?? []).filter((zone) => query.zone == null || zone === query.zone);
   for (const [operation, level] of EXPECTED[kind] ?? []) {

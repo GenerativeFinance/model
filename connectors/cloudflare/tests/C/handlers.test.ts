@@ -1,7 +1,8 @@
 /** The three catalogue tools of #59, answered from a snapshot through one caller's handles. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inventoryHandlers, type CallScope, type HandleBinding, type HandlerOptions } from "../../inventory/handlers.ts";
+import { INSPECT } from "../../registry/tuples.ts";
+import { inventoryHandlers, type InspectView, type CallScope, type HandleBinding, type HandlerOptions } from "../../inventory/handlers.ts";
 import type { Scope } from "../../inventory/scope.ts";
 import type { Snapshot } from "../../inventory/snapshot.ts";
 import { ACCOUNT_A, ACCOUNT_B, CANARY, EPOCH, ZONE_A, demoCloud, fail, fakeId, fullApprovals, scan, scopeA, scopeB } from "./cloud.ts";
@@ -97,6 +98,16 @@ test("paging returns every handle once", async () => {
   assert.deepEqual(seen, ["bucket-a", "db-a", "kv-a", "queue-a", "ref-a"]);
 });
 
+test("an assigned bucket that the list does not show is not called gone", async () => {
+  const handlers = handlersFor((await scan({ scope })).snapshot, scope);
+  const list = async (resources = HANDLES) => (await handlers.cf_list({ ...common, kind: "r2_bucket", page }, callScope([], resources))).coverage;
+  assert.deepEqual([(await list()).complete, (await list()).gaps], [true, []]);
+  const other = await list([...HANDLES, bind("bucket-eu", "r2_bucket", "bucket-eu")]);
+  assert.deepEqual([other.complete, other.gaps], [false, ["assigned_resource_not_seen", "default_jurisdiction_only"]]);
+  const search = await handlers.cf_search({ ...common, kinds: ["r2_bucket"], prefix: "", page }, callScope([], [...HANDLES, bind("bucket-eu", "r2_bucket", "bucket-eu")]));
+  assert.deepEqual(search.coverage.gaps, ["default_jurisdiction_only"]);
+});
+
 test("a failed read and an old snapshot make the answer partial", async () => {
   const cloud = demoCloud();
   cloud.fault = ({ operation }) => (operation === "queues.list" ? fail("denied") : undefined);
@@ -117,4 +128,28 @@ test("another project's snapshot, account or profile gives nothing", async () =>
   assert.deepEqual((await handlers.cf_list({ ...common, kind: "worker", page }, callScope([], [HANDLES[0]!, stolen]))).data.resources, []);
   assert.deepEqual((await handlers.cf_search({ ...common, profile: "writer", kinds: ["worker"], prefix: "ref", page }, callScope())).data.matches, []);
   await assert.rejects(handlers.cf_list({ ...common, kind: "dns_record", page }, callScope()), Failure);
+});
+
+test("every kind and view that the connector offers gives data or names its gap", async () => {
+  const handlers = handlersFor((await scan({ scope })).snapshot, scope);
+  const empty: string[] = [];
+  for (const [kind, views] of Object.entries(INSPECT)) {
+    const handle = HANDLES.find((item) => item.kind === kind);
+    assert.ok(handle !== undefined, kind);
+    for (const view of Object.keys(views)) {
+      const { data, coverage } = await handlers.cf_inspect({ ...common, view: view as InspectView, page }, callScope([handle.ref]));
+      if (data.fields.length + data.items.length > 0) continue;
+      empty.push(`${kind}.${view}`);
+      assert.ok(coverage.gaps.length > 0, `${kind}.${view} is empty and does not say why`);
+    }
+  }
+  assert.deepEqual(empty, []);
+});
+
+test("versions show their share of traffic and whether a build is linked", async () => {
+  const handlers = handlersFor((await scan({ scope })).snapshot, scope);
+  const { data } = await handlers.cf_inspect({ ...common, view: "versions", page }, callScope(["ref-a"]));
+  const of = (label: string, name: string): unknown => data.items.find((item) => item.label === label)?.fields.find((field) => field.name === name)?.value;
+  assert.deepEqual([of("v2", "active_percentage"), of("v2", "build_linked"), of("v2", "build_branch")], [90, true, "main"]);
+  assert.deepEqual([of("v1", "active_percentage"), of("v1", "build_linked"), of("v1", "build_branch")], [10, false, null]);
 });

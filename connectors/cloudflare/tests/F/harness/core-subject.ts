@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs';
 import type { Subject } from '../../../evaluation/suite.ts';
 import type { ResourceBinding } from '../../../index.ts';
 import { peerHandlers } from '../../../mcp/handlers.ts';
+import { offeredWithoutProfile } from '../../../mcp/offer.ts';
 import { McpServer, type JsonRecord } from '../../../mcp/server.ts';
 import { SimulatedProvider, type Scenario } from '../../../simulator/provider.ts';
 import { ACCOUNT, ZONE } from '../../../simulator/world.ts';
@@ -72,12 +73,12 @@ export async function core(scenario: Scenario): Promise<CoreSubject> {
   const contexts: Readonly<Record<string, unknown>> = { member: full, limited: transport.simulatedContext({ resources: assigned('a'), capabilities: [] }), revoked: null };
   let context = contexts['member'];
   const sent = new Map<unknown, any>();
-  const server = new McpServer(mcp.connectorCatalogue(), new mcp.ConnectorHost({ invoke: connector.invoke, context: () => context, ports, clock }), (m: any) => sent.set(m.id, m), mcp.CONNECTOR_LIMITS);
+  const server = new McpServer(mcp.connectorCatalogue(), new mcp.ConnectorHost({ invoke: connector.invoke, context: () => context, offered: () => offeredWithoutProfile(context as never, handlers), ports, clock }), (m: any) => sent.set(m.id, m), mcp.CONNECTOR_LIMITS);
   await server.receive({ jsonrpc: '2.0', id: 'init', method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'suite', version: '0' } } });
   await server.receive({ jsonrpc: '2.0', method: 'notifications/initialized' });
   let id = 0;
   const reasons = new Map<string, number>();
-  const absent = (): never => { throw new Error('not_run: Session D has no handlers behind the connector yet'); };
+  const absent = (): never => { throw new Error('not_run: changes need the policy of Session B, see stack.ts'); };
   return {
     integration: 'mock', reasons,
     async call(caller, tool, input) {

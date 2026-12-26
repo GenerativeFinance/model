@@ -2,7 +2,7 @@ import { DAY, HOUR, MINUTE, SignalError, byText, must, type Window } from "../me
 import { assessHealth, type BindingState, type HealthPolicy, type HealthState, type HealthVerdict, type Probe } from "../metrics/health.ts";
 import { query, slice, type CallBudget, type Clock, type Series, type SignalPort, type Usage } from "../metrics/query.ts";
 import { deploymentReading, isAvailable, queueReading, type DeploymentReading, type QueueReading, type ReadPort, type ReleaseStatus, type Unavailable } from "../metrics/readings.ts";
-import { authorize, type Scope } from "../metrics/scope.ts";
+import { authorize, permits, type Scope } from "../metrics/scope.ts";
 import { TYPICAL_DELAY, type DatasetSettings, type TemplateId } from "../metrics/templates.ts";
 import { collectTimeline, type EventPort, type Timeline } from "../events/index.ts";
 import { HOURLY, anomalies, type Anomaly, type Sample } from "../cost/analysis.ts";
@@ -77,6 +77,12 @@ const EXTERNAL_STATE = (probe: Probe | null, now: number, freshness: number): He
   if (probe.status >= 500 || probe.ready === false) return "unavailable";
   return probe.status < 400 && probe.ready === true ? "healthy" : "unknown";
 };
+
+/** Leaves out what may not be watched, before any read. The refused services are named, so nobody takes silence for health. */
+export function watchable(scope: Scope, specs: readonly ServiceSpec[]): { readonly specs: readonly ServiceSpec[]; readonly refused: readonly string[] } {
+  const allowed = specs.filter((s) => s.kind === "external" || permits(scope, s.ref, "analytics"));
+  return { specs: allowed, refused: specs.filter((s) => !allowed.includes(s)).map((s) => s.ref).sort(byText) };
+}
 
 /** Everything that later steps may use. It reads through ports only, and each read is authorized first. */
 export async function observe(scope: Scope, specs: readonly ServiceSpec[], ports: Ports, clock: Clock, budget: CallBudget, regions: ReadonlySet<string>): Promise<Snapshot> {

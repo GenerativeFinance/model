@@ -170,15 +170,15 @@ test("names, owners and roles are compared across files", () => {
 });
 
 test("intended and observed are compared side by side, and a failed read is unknown", async () => {
-  const text = '{ "name": "worker-a", "compatibility_date": "2025-12-02", "d1_databases": [{ "binding": "DB", "database_name": "db-a", "database_id": "x" }], "r2_buckets": [{ "binding": "OLD", "bucket_name": "bucket-z" }], "env": {} }';
+  const text = '{ "name": "worker-a", "compatibility_date": "2025-12-02", "d1_databases": [{ "binding": "DB", "database_name": "db-a", "database_id": "x" }], "r2_buckets": [{ "binding": "OLD", "bucket_name": "bucket-z" }], "queues": { "producers": [{ "binding": "Q", "queue": "queue-z" }] }, "env": {} }';
   const intended = buildIntent({ ...input, declarations: readWrangler(source("w.jsonc"), text), workflows: [] });
   const options = { accounts: { product: "acct-a" }, environments: ["default"] };
   const compare = async (cloud = demoCloud()): Promise<ReturnType<typeof compareIntent>> => compareIntent(intended, (await scan({ cloud })).snapshot, options);
   const result = await compare();
-  assert.deepEqual(result.rows.map((row) => [row.label, row.status]), [["db-a", "matches"], ["bucket-z", "absent"], ["worker-a", "differs"]]);
+  assert.deepEqual(result.rows.map((row) => [row.label, row.status]), [["db-a", "matches"], ["queue-z", "absent"], ["bucket-z", "unknown"], ["worker-a", "differs"]], "the bucket list shows the default jurisdiction only");
   const worker = result.rows.at(-1)!;
   assert.deepEqual(worker.fields[0], { field: "compatibility_date", intended: "2025-12-02", observed: "2025-12-01" });
-  assert.deepEqual(worker.fields.find((field) => field.field === "bindings_missing")?.intended, ["r2_bucket:OLD"]);
+  assert.deepEqual(worker.fields.find((field) => field.field === "bindings_missing")?.intended, ["queue:Q", "r2_bucket:OLD"]);
   assert.ok(!JSON.stringify(worker.fields).includes("API_KEY"));
   assert.ok(result.undeclared.some((item) => item.label === "site-a") && !result.undeclared.some((item) => item.label === "@cf/demo/model"));
 

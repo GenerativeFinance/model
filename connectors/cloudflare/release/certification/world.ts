@@ -12,6 +12,7 @@ import { migrationPreflight, readJournal } from "../../changes/state/migrations.
 import type { MigrationJournal } from "../../changes/state/migrations.ts";
 import { removalPreflight, storagePreflight } from "../../changes/state/resources.ts";
 import { edgePreflight } from "../../changes/protected/edge.ts";
+import { operationOf } from "../approval.ts";
 import type { Approval, Authority, Verified } from "../approval.ts";
 import { runJob } from "../engine.ts";
 import type { Budget, Ports, Report } from "../engine.ts";
@@ -31,6 +32,12 @@ export const PROFILE: ReleaseProfile = {
 };
 const bytes = (value: string): Uint8Array => new TextEncoder().encode(value);
 const file = (path: string, value: string): File => ({ path, bytes: bytes(value) });
+
+/** What the bindings of the two Workers below look like in a Wrangler configuration. */
+const CONFIG = {
+  a: '{"name":"worker-a","main":"src/index.ts","compatibility_date":"2025-12-01","d1_databases":[{"binding":"DB","database_name":"db-a","database_id":"synthetic"}],"queues":{"producers":[{"binding":"JOBS","queue":"queue-a"}]},"vars":{"MODE":"demo"}}',
+  b: '{"name":"worker-b","main":"src/index.ts","compatibility_date":"2025-12-01","services":[{"binding":"API","service":"worker-a"}]}',
+};
 
 /** Four files with four kinds of effect: harmless, harmless, a new rule on old rows, and a loss of data. */
 export const SQL: readonly File[] = [
@@ -155,8 +162,8 @@ export class World {
     });
     this.knownGood.set("ref-version-a1", old).set("ref-version-b1", old);
     this.built = [
-      { component: "api", worker: "worker-a", bundle: [file("index.js", "export default 'api 2';"), file("lib/a.js", "export const a = 2;")], config: bytes('{"name":"worker-a"}') },
-      { component: "web", worker: "worker-b", bundle: [file("index.js", "export default 'web 2';")], config: bytes('{"name":"worker-b"}') },
+      { component: "api", worker: "worker-a", bundle: [file("index.js", "export default 'api 2';"), file("lib/a.js", "export const a = 2;")], config: bytes(CONFIG.a) },
+      { component: "web", worker: "worker-b", bundle: [file("index.js", "export default 'web 2';")], config: bytes(CONFIG.b) },
     ];
     const about = { source_sha: "b".repeat(40), run_id: "42", run_attempt: 1, environment: options.manifestFor ?? environment, wrangler: "0.0.0-synthetic" };
     const migrations = { "worker-a/DB": SQL };
@@ -211,11 +218,17 @@ export class World {
     }, this.cloud);
   }
 
-  approve(plan: ChangePlan, more: Partial<Record<keyof Approval, Json>> = {}, person?: string): Envelope {
+  /** One approval for each change, in the order of the plan. */
+  approve(plan: ChangePlan, more: Partial<Record<keyof Approval, Json>> = {}): readonly Envelope[] {
+    return plan.changes.map((change) => this.approveOne(plan, change.ref, more));
+  }
+  approveOne(plan: ChangePlan, target: string, more: Partial<Record<keyof Approval, Json>> = {}, person?: string): Envelope {
     const number = ++this.#approvals;
-    return signAs(person ?? (plan.approval.capability === "X" ? "remover" : "reviewer"), {
-      contract: "gefi.cloudflare.approval.d1", approvalId: `approval-${number}`, planDigest: plan.planDigest, artifactDigest: plan.artifactDigest,
-      project: plan.project, environment: plan.environment, account: plan.account, capability: plan.approval.capability, maxCostMicrousd: 500_000,
+    const change = plan.changes.find((item) => item.ref === target)!;
+    return signAs(person ?? (change.capability === "X" ? "remover" : "reviewer"), {
+      contract: "gefi.cloudflare.approval.d2", approvalId: `approval-${number}`, planDigest: plan.planDigest,
+      target, operation: operationOf(change), baseDigest: change.expected?.digest ?? null, desiredDigest: change.desiredDigest, artifactDigest: plan.artifactDigest,
+      project: plan.project, environment: plan.environment, account: plan.account, capability: change.capability, maxCostMicrousd: 500_000,
       recovers: null, epoch: this.authority.currentEpoch, nonce: sha256(`nonce ${number} ${plan.planDigest}`).slice(0, 32),
       issuedAt: this.now, expiresAt: later(this.now, 3600), ...more,
     });
@@ -240,9 +253,9 @@ export class World {
       policy: this.policy, preflights: this.preflights(), release: this.release, knownGood: this.knownGood,
     };
   }
-  run(plan: ChangePlan, envelope: unknown = null): Report {
+  run(plan: ChangePlan, envelopes: readonly unknown[] = []): Report {
     if (!this.jobs.includes(plan.planDigest)) this.jobs.push(plan.planDigest);
-    const report = runJob(plan, envelope, this.ports());
+    const report = runJob(plan, envelopes, this.ports());
     if (report.state === "verified") {
       // Only a full readback makes a version a known good one.
       for (const receipt of this.journal.read(report.job)) {

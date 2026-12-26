@@ -29,6 +29,8 @@ const CODE: Readonly<Record<string, string>> = {
   approval_consumed: 'conflict', approval_conflict: 'conflict', idempotency_conflict: 'conflict', resource_busy: 'conflict', plan_mismatch: 'conflict', profile_conflict: 'conflict',
   budget_exhausted: 'rate_limited', cost_exceeded: 'rate_limited',
   credential_unavailable: 'unavailable', credential_inactive: 'unavailable', credential_changed: 'unavailable', halted: 'unavailable', settle_time_not_reached: 'unavailable',
+  // A release of several steps. `environment_busy` ends by itself; the others need a new plan or a person.
+  environment_busy: 'conflict', release_mismatch: 'conflict', step_mismatch: 'conflict', release_stopped: 'conflict', dependency_incomplete: 'conflict', observation_missing: 'stale', steps_invalid: 'invalid',
   clock_moved_backwards: 'internal', integrity_failed: 'internal', restore_target_exists: 'internal', backup_invalid: 'internal', register_required: 'internal', internal: 'internal',
 };
 
@@ -75,7 +77,7 @@ async function compose(scenario: Scenario) {
     async observe(call: any, secret: any, { signal }: any): Promise<string> {
       const { status, body } = await ask(paths[`observe:${call.kind}`]!(call), secret, signal);
       if (status !== 200) throw new Error('not readable');
-      return digest(body.result.deployments.at(-1).versions);
+      return digest(body.result.deployments[0].versions);
     },
     async execute(call: any, secret: any, { signal }: any): Promise<any> {
       const change = call.desired_state_digest !== null;
@@ -171,7 +173,7 @@ test('B: every reason has a public code, and permission labels are those of issu
   // Everything that is left is a refusal of authority. A new reason has to be placed here on purpose.
   assert.deepEqual(denied, [
     'context_not_host_made', 'signature_invalid', 'signer_role_denied', 'role_separation_violated', 'profile_unknown', 'profile_revoked', 'principal_denied', 'principal_revoked', 'resource_unknown', 'resource_read_only',
-    'operation_denied', 'sensitive_view_denied', 'plan_unknown', 'approval_required', 'approval_malformed', 'approval_mismatch', 'approval_expired', 'approval_revoked', 'reviewer_denied', 'credential_mismatch', 'credential_revoked',
+    'operation_denied', 'sensitive_view_denied', 'plan_unknown', 'approval_required', 'approval_malformed', 'approval_mismatch', 'approval_expired', 'approval_revoked', 'reviewer_denied', 'release_not_reserved', 'recovery_incomplete', 'credential_mismatch', 'credential_revoked',
     'permission_missing', 'permission_excessive', 'halt_release_invalid', 'attempt_unknown',
   ]);
   const { RULES } = await load('policy/operations.ts');

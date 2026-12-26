@@ -59,7 +59,7 @@ export const ATTRIBUTES: Readonly<Record<ResourceKind, AttributeList>> = {
   },
   r2_bucket: {
     attrs: ["jurisdiction", "location", "storage_class", "placeholder"],
-    facts: ["objects_seen", "bytes_seen", "prefixes_read", "objects_complete"],
+    facts: ["objects_seen", "bytes_seen", "prefixes_read", "objects_complete", "objects_oldest", "objects_newest", "objects_undated", "storage_classes"],
   },
   kv_namespace: { attrs: ["jurisdiction", "url_encoding", "placeholder"], facts: ["keys_seen", "keys_complete", "key_groups"] },
   queue: { attrs: ["jurisdiction", "delivery_delay", "retention_seconds", "delivery_paused"], facts: ["producers_total", "consumers_total"] },

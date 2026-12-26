@@ -15,7 +15,7 @@ export const TRANSITIONS: Readonly<Record<State, readonly State[]>> = {
   awaiting_approval: ["awaiting_approval", "authorized", "failed", "halted"], // The step to itself records a refused approval.
   authorized: ["dispatched", "failed", "halted"],
   dispatched: ["verifying", "unknown_effect", "failed"],
-  verifying: ["dispatched", "verified", "failed", "halted"],
+  verifying: ["verifying", "dispatched", "verified", "failed", "halted"], // To itself: read back or confirmed, and waiting for the next call.
   unknown_effect: ["verifying", "failed", "recovering"],
   verified: [],
   failed: ["recovering"],
@@ -165,6 +165,10 @@ export class Journal {
   holder(scope: string): string | null {
     return this.#owners(scope).at(-1) ?? null;
   }
+  /** Who held the environment directly before the present holder. Null when it was free. */
+  previous(scope: string): string | null {
+    return this.#owners(scope).at(-2) ?? null;
+  }
   /** `from` is the holder that the caller saw. Null means that the environment was free. */
   claim(scope: string, job: string, from: string | null): boolean {
     const owners = this.#owners(scope);
@@ -183,6 +187,21 @@ export class Journal {
       if (name !== key(index + 1) || line === null || !(line.job === null || DIGEST.test(line.job))) throw new Refusal("journal_damaged", "an owner line is not what was written");
       return line.job;
     });
+  }
+
+  /**
+   * The right to work on a job for a limited time, as numbered lines. Two calls never work on one job at the same time,
+   * and a call that died does not block the job for longer than its lease.
+   */
+  lease(job: string, now: string, until: string): (() => void) | null {
+    const folder = `leases/${job}`;
+    const names = this.#store.list(folder);
+    const last = names.length === 0 ? null : (JSON.parse(this.#store.get(`${folder}/${names.at(-1)!}`) ?? "null") as { until: string } | null);
+    if (names.length > 0 && typeof last?.until !== "string") throw new Refusal("journal_damaged", "a lease line is not what was written");
+    if (last !== null && now < last.until) return null;
+    if (!this.#store.putOnce(`${folder}/${key(names.length + 1)}`, canonical({ until }))) return null;
+    // Given back early. Losing this write only means that the next call waits for the end of the lease.
+    return () => void this.#store.putOnce(`${folder}/${key(names.length + 2)}`, canonical({ until: now }));
   }
 
   /** Sets an amount aside for a job, once per job and day, as a numbered line. Two writers cannot take the same line. */

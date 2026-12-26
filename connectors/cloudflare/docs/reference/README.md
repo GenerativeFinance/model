@@ -9,6 +9,7 @@ and says `integration: "mock"`. There is no login, no token and no way to reach 
 | [tools.md](tools.md) | One card per tool, with a good and a refused call. Generated and run |
 | [permissions.md](permissions.md) | Who may do what, account isolation, and which deployment owns which target |
 | [releases.md](releases.md) | Versions, deprecation, upgrade, downgrade and rollback |
+| [decisions.md](decisions.md) | Five separate decisions: engineering, connector, finance, review and release |
 | [http-transport.md](http-transport.md) | Specification of an optional HTTP transport. Not implemented |
 | [Runbooks](../runbooks/README.md) | What to do when something goes wrong |
 
@@ -16,8 +17,10 @@ and says `integration: "mock"`. There is no login, no token and no way to reach 
 
 | Tools | State |
 | --- | --- |
-| `cf_capabilities`, `cf_verify_identity`, `cf_list`, `cf_inspect`, `cf_search`, `cf_metrics`, `cf_events` | Work over the simulator |
-| `cf_health`, `cf_cost`, `cf_incident` | Handler present. Refuse until a host supplies checks, rates or drafts |
-| `cf_worker_source`, `cf_assess`, `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`, `cf_rollback`, `cf_job` | No handler behind the connector yet |
+| `cf_capabilities`, `cf_verify_identity`, `cf_list`, `cf_inspect`, `cf_search`, `cf_metrics`, `cf_events` | Work over the simulator, also in the offline server |
+| `cf_plan`, `cf_validate`, `cf_apply`, `cf_deploy`, `cf_rollback`, `cf_job` | Work over the simulator with the real policy and handlers. The host has to supply a plan store, an inventory and signed approvals. The offline server has none, so it does not list them |
+| `cf_worker_source` | Works over the simulator for a caller with capability S. Each Worker needs its own approval, and the host has to switch the operation on |
+| `cf_health`, `cf_cost`, `cf_incident` | Handler present. They refuse until a host supplies checks, rates or drafts |
+| `cf_assess` | Needs a store of configuration snapshots, which no session has built |
 
 A tool without a handler, or without a capability of the caller, is not listed to the client.

@@ -51,6 +51,21 @@ export interface Snapshot extends SnapshotBody {
   readonly digest: string;
 }
 
+/** Sealed or verified here and frozen since, so they need no second check. */
+const trusted = new WeakSet<object>();
+function trust(snapshot: Snapshot): Snapshot {
+  freeze(snapshot);
+  trusted.add(snapshot);
+  return snapshot;
+}
+
+/** Freezes a value and everything in it. A record that a caller can edit is not a record. */
+export function freeze<T>(value: T): T {
+  if (typeof value !== "object" || value === null) return value;
+  for (const item of Object.values(value)) freeze(item);
+  return Object.freeze(value);
+}
+
 export function sealSnapshot(body: SnapshotBody): Snapshot {
   const sorted: SnapshotBody = {
     ...body,
@@ -72,7 +87,7 @@ export function sealSnapshot(body: SnapshotBody): Snapshot {
     gaps: sorted.gaps,
   };
   const sealed = { schema: SNAPSHOT_SCHEMA, ...sorted, contentDigest: digestOf(content) } as const;
-  return { ...sealed, digest: digestOf(sealed) };
+  return trust({ ...sealed, digest: digestOf(sealed) });
 }
 
 export type GraphProblem =
@@ -148,6 +163,12 @@ export function parseSnapshot(text: string): Snapshot {
   } catch {
     throw new InventoryError("invalid", "snapshot is not JSON");
   }
+  return verifySnapshot(value);
+}
+
+/** Checks schema, digest and graph of a snapshot that was not sealed here. */
+export function verifySnapshot(value: unknown): Snapshot {
+  if (typeof value === "object" && value !== null && trusted.has(value)) return value as Snapshot;
   if (!isRecord(value) || value["schema"] !== SNAPSHOT_SCHEMA) throw new InventoryError("invalid", "snapshot schema is not supported");
   for (const field of ["nodes", "edges", "cells", "gaps", "unresolved", "accounts"]) {
     if (!Array.isArray(value[field])) throw new InventoryError("invalid", `snapshot ${field} is not a list`);
@@ -157,7 +178,7 @@ export function parseSnapshot(text: string): Snapshot {
   const snapshot = value as unknown as Snapshot;
   const [problem] = graphProblems(snapshot);
   if (problem !== undefined) throw new InventoryError("invalid", `snapshot graph is not valid: ${problem}`);
-  return snapshot;
+  return trust(snapshot);
 }
 
 function wellFormedNode(node: unknown): node is ResourceNode {

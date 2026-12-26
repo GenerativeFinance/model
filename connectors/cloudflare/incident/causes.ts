@@ -4,7 +4,7 @@ import { deploymentOf, type Snapshot } from "./observe.ts";
 import type { Group, SymptomKind } from "./symptoms.ts";
 
 export type Cause =
-  | "release" | "configuration_mismatch" | "permission_failure" | "dependency_outage" | "queue_congestion" | "usage_growth" | "telemetry_delay";
+  | "release" | "configuration_mismatch" | "permission_failure" | "dependency_outage" | "queue_congestion" | "database_errors" | "usage_growth" | "telemetry_delay";
 
 /** True, false, or null when the evidence is missing. Null never counts as either. */
 type Answer = boolean | null;
@@ -51,12 +51,14 @@ const COUNTERFACTUAL: Readonly<Record<Cause, string>> = {
   permission_failure: "If a permission caused this, calls that do not need it would still succeed, and nothing would change without a grant being restored.",
   dependency_outage: "If the dependency caused this, requests that do not reach it would succeed, and errors would end when it recovers without any change here.",
   queue_congestion: "If the queue caused this, the consumer would be free of errors, and the backlog would fall once consumption exceeds arrivals.",
+  database_errors: "If the database caused this, requests that do not use it would succeed, and the same query would fail outside this service as well.",
   usage_growth: "If demand caused this, usage per request would be unchanged while requests rose by the same factor.",
   telemetry_delay: "If only telemetry is late, the missing period will show normal values once it arrives, and the service answers normally now.",
 };
 const NEXT: Readonly<Record<Cause, string>> = {
   release: "compare_error_share_by_version", configuration_mismatch: "read_worker_settings", permission_failure: "read_audit_log_for_permission_changes",
-  dependency_outage: "read_dependency_health_and_status_page", queue_congestion: "read_queue_consumers_and_depth", usage_growth: "read_usage_by_route_or_client_class",
+  dependency_outage: "read_dependency_health_and_status_page", queue_congestion: "read_queue_consumers_and_depth", database_errors: "read_database_status_and_recent_migrations",
+  usage_growth: "read_usage_by_route_or_client_class",
   telemetry_delay: "read_same_window_again_later",
 };
 
@@ -120,6 +122,14 @@ export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
           p("no_deployment_before_onset", 1, released === null ? null : !released), p("configuration_matches", 1, mismatch === null ? null : !mismatch),
         ]);
       }
+      const database = troubled ? seen("log", (e) => e.ref === ref && e.code === "database_error") : false;
+      // Database errors are only in the logs. Without the logs this explanation has to stay on the list.
+      if (database !== false) {
+        add("database_errors", ref, [
+          p("database_errors_in_logs", 5, database, true), p("no_deployment_before_onset", 2, released === null ? null : !released),
+          p("configuration_matches", 1, mismatch === null ? null : !mismatch), p("dependencies_healthy", 1, upstreamFine),
+        ]);
+      }
       if (troubled || has("binding", "release_mismatch")) {
         add("configuration_mismatch", ref, [
           p("declared_and_actual_differ", 5, mismatch, true),
@@ -135,8 +145,8 @@ export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
         const change = deploymentOf(other)?.deployments.some((d) => theirs.length > 0 && d.at <= Math.min(...theirs) + SLACK && d.at >= Math.min(...theirs) - BEFORE);
         const at = (name: string): string | undefined => other?.verdict.checks.find((c) => c.name === name)?.result;
         const deeper = other?.verdict.checks.some((c) => c.name.startsWith("dependency:") && c.result !== "ok" && c.result !== "unknown");
-        const refused = seen("log", (e) => e.ref === dep && e.code === "permission_denied");
-        // A dependency that has a change, a wrong setting or a broken dependency of its own is not where the trouble began.
+        const refused = seen("log", (e) => e.ref === dep && (e.code === "permission_denied" || e.code === "database_error"));
+        // A dependency that has a change, a wrong setting, a failing database or a broken dependency of its own is not where the trouble began.
         // Unread evidence about it leaves that open.
         const own: Answer = other?.spec.kind !== "worker" ? false
           : at("bindings") === "mismatch" || at("release") === "mismatch" || change === true || deeper || refused === true ? true
