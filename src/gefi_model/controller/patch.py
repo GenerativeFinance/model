@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import re
 
 from gefi_model.errors import ContractError, PolicyError, ReasonCode
@@ -108,3 +109,10 @@ def check_patch(patch: bytes, allowed: tuple[str, ...], protected: tuple[str, ..
     if touched := [p for p in paths if p.casefold() in shielded]:
         raise PolicyError("protected_test_modified", "patch changes a protected test", detail={"paths": touched})
     return paths
+
+
+def make_patch(path: str, before: bytes, after: bytes) -> bytes:
+    """A Git diff that replaces one file's text."""
+    old, new = (text.decode("utf-8").splitlines(keepends=True) for text in (before, after))
+    body = "".join(difflib.unified_diff(old, new, f"a/{path}", f"b/{path}"))
+    return f"diff --git a/{path} b/{path}\n{body}".encode() if body else b""

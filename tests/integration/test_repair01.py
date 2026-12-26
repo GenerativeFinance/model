@@ -9,8 +9,10 @@ import pytest
 from factories import HUMAN
 from node_support import node_or_skip
 
+from gefi_model.adapters.mocks.forge import LocalForge
 from gefi_model.config import Settings
 from gefi_model.controller import Controller, Journal
+from gefi_model.controller.publication import PublicationDesk
 from gefi_model.controller.states import State
 from gefi_model.errors import GefiModelError
 from gefi_model.pilots.components import PilotExecutor, PilotReplay, Workbench
@@ -42,3 +44,13 @@ def test_the_historical_defect_is_repaired_up_to_the_human_decision(tmp_path: Pa
     view = execute(controller, PilotExecutor(bench), PilotReplay(bench), candidate_patch(bench), view.task_id)
     assert view.state is State.AWAITING_HUMAN
     assert view.integration == "mock"
+
+    # The same packet as a draft in a local copy of the product, which reads the clone's objects and writes none.
+    forge = LocalForge.from_commit(bench.pilot.spec.repo, bench.clone, bench.base_sha, tmp_path / "forge.git")
+    desk = PublicationDesk(controller, forge)
+    permit = desk.permit(view.task_id, HUMAN, packet_digest=str(view.packet_digest))
+    published = desk.publish(permit)
+    assert desk.publish(permit) == published
+    (pull,) = forge.pulls(bench.pilot.spec.repo)
+    assert (pull.draft, pull.paths) == (True, (bench.pilot.spec.writable,))
+    assert controller.view(view.task_id).state is State.AWAITING_HUMAN

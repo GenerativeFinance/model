@@ -73,7 +73,9 @@ class TemplatePlanner:
                     step_id="propose",
                     role=select_writer(task).name,
                     objective="Propose the smallest patch that meets the acceptance criteria",
-                    capabilities=(Capability.PATCH_PROPOSE,),
+                    capabilities=tuple(
+                        c for c in (Capability.PATCH_PROPOSE, Capability.MODEL_INFER) if c in task.capabilities
+                    ),
                     paths=task.allowed_paths,
                     budget=share,
                 ),
