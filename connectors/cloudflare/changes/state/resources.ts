@@ -2,7 +2,7 @@
 import type { Inventory, Observed } from "../../plans/plan.ts";
 import type { Json, JsonObject } from "../../plans/core.ts";
 import type { Preflight } from "../../plans/validate.ts";
-import { appliedNames, restoreProblems } from "./migrations.ts";
+import { appliedNames, historyKnown, restoreProblems } from "./migrations.ts";
 
 const HOLDS_DATA = new Set(["d1_database", "r2_bucket", "kv_namespace", "queue"]);
 
@@ -56,6 +56,7 @@ export const removalPreflight: Preflight = (change, plan, inventory, now, policy
   }
   if (HOLDS_DATA.has(change.kind)) {
     if (plan.recovery.dataRecoveryPlan === null) found.push("data_recovery_plan_missing");
+    if (change.kind === "d1_database" && seen !== null && !historyKnown(seen.state)) found.push("migration_state_unknown");
     found.push(...restoreProblems(change.restore, change.ref, appliedNames(seen?.state ?? null).length, now, policy.maxProofAgeSeconds));
   }
   return found;

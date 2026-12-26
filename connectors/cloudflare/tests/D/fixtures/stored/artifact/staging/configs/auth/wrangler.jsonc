@@ -1,0 +1,1 @@
+{ "name": "demo-auth-staging", "main": "index.js", "compatibility_date": "2025-12-01", "kv_namespaces": [{ "binding": "SESSIONS", "id": "demo-sessions" }] }

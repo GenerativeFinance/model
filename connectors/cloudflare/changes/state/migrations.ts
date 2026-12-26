@@ -216,7 +216,9 @@ export function migrationPreflight(journals: Readonly<Record<string, MigrationJo
     const found: string[] = [];
     const wanted = target.from < target.to && target.to <= journal.migrations.length ? migrationTarget(journal, target.from, target.to) : null;
     if (wanted === null || digest(wanted) !== digest(target)) return ["migration_digest_mismatch"];
-    const applied = appliedNames(inventory.observe(change.ref)?.state ?? null);
+    const state = inventory.observe(change.ref)?.state ?? null;
+    if (!historyKnown(state)) return ["migration_state_unknown"];
+    const applied = appliedNames(state);
     const history = reconcileHistory(applied, journal, target.from, target.to);
     if (history.status !== "none") found.push(history.status === "diverged" ? "migration_history_diverged" : "migration_already_started");
     const trial = rehearse(journal, target.to);
@@ -225,6 +227,11 @@ export function migrationPreflight(journals: Readonly<Record<string, MigrationJo
     if (effect !== "additive" && plan.recovery.dataRecoveryPlan === null) found.push("data_recovery_plan_missing");
     return [...found, ...restoreProblems(change.restore, change.ref, applied.length, now, policy.maxProofAgeSeconds)];
   };
+}
+
+/** False when nobody read which migrations ran. That is not the same as none. */
+export function historyKnown(state: Json): boolean {
+  return Array.isArray((state as { applied?: unknown } | null)?.applied);
 }
 
 export function appliedNames(state: Json): readonly string[] {

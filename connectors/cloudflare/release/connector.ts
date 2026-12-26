@@ -22,6 +22,8 @@ import { bodyDigest, deploymentBody, GatewayProvider, handle, servingDigest, set
 import type { Origins, Serving } from "./live.ts";
 import { treeDigest } from "./manifest.ts";
 import type { Built, Identity } from "./manifest.ts";
+import { VERSION_EVIDENCE } from "./evidence.ts";
+import type { VersionEvidence } from "./evidence.ts";
 import type { Provider, Step } from "./provider.ts";
 import { uploadBody } from "./upload.ts";
 
@@ -257,7 +259,7 @@ export class ReleaseBook {
   readonly #inherits: Preflight = (change, _plan, inventory) => {
     if (change.kind !== "worker" || change.action !== "deploy") return []; // Only Workers have uploads to ask about.
     const [newest] = inventory.versions(change.ref);
-    if (newest === undefined) return [];
+    if (newest === undefined) return ["version_evidence_missing"];
     const active = (inventory.observe(change.ref)?.state as { active?: readonly { version: string }[] } | undefined)?.active ?? [];
     return active.some((item) => this.#origins.of(item.version) !== this.#origins.of(newest.version)) ? ["newest_upload_from_elsewhere"] : [];
   };
@@ -364,7 +366,22 @@ export class ReleaseBook {
 
   #finished(entry: Entry, report: Report): void {
     if (["failed", "halted"].includes(report.state)) this.#host.ended(entry.planDigest);
+    this.#describe(entry);
     this.#remember(entry, report);
+  }
+  /** What each upload holds, also when it was never found healthy: the way back from a bad version leads past it. */
+  #describe(entry: Entry): void {
+    if (entry.identity === null) return;
+    for (const item of this.#receipts(entry)) {
+      const version = item.facts["version"];
+      const change = entry.plan.changes.find((one) => one.ref === item.change);
+      if (typeof version !== "string" || change?.action !== "deploy") continue;
+      const { bundleDigest, configDigest, lifecycleDigest, bindings, databases } = change.desired as unknown as VersionEvidence;
+      this.#host.store.putOnce(`evidence/${sha256(version)}`, canonical({
+        contract: VERSION_EVIDENCE, version, ref: change.ref, bundleDigest, configDigest, lifecycleDigest, bindings, databases,
+        origin: this.#origins.of(version), sourceSha: entry.identity.source_sha, manifestDigest: entry.identity.manifest_digest, plan: entry.plan.planDigest,
+      }));
+    }
   }
   /** A version is good for a rollback once the whole job that brought it was verified. */
   #remember(entry: Entry, report: Report): void {
@@ -373,6 +390,11 @@ export class ReleaseBook {
       const version = item.facts["version"];
       if (typeof version === "string") this.#host.store.putOnce(`good/${sha256(version)}`, canonical({ version, identity: entry.identity } as unknown as Json));
     }
+  }
+  /** What a version holds, for the inventory. Only for versions that this connector uploaded. It does not say that one is good. */
+  versionEvidence(version: string): VersionEvidence | null {
+    const text = this.#host.store.get(`evidence/${sha256(version)}`);
+    return text === null ? null : (JSON.parse(text) as VersionEvidence);
   }
   knownGood(): ReadonlyMap<string, Identity> {
     const { store } = this.#host;
@@ -444,7 +466,9 @@ export class ReleaseBook {
   /** The state of the whole release, for the host. */
   report(planDigest: string): Report | null {
     const entry = this.#find(planDigest);
-    return entry === null ? null : readJob(entry.plan, this.#ports(entry, NOBODY));
+    if (entry === null) return null;
+    this.#describe(entry); // A process that ended right after an upload has not done this.
+    return readJob(entry.plan, this.#ports(entry, NOBODY));
   }
 
   /** The last page of the file on one change: what was approved, what was seen, what was sent, and what came of it. */
