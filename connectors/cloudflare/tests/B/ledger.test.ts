@@ -96,3 +96,16 @@ test("every field that ties a plan and its approval to the request counts by its
   assert.equal(admit(plan, {}, caller, { approval_id: "approval-invented" }), "approval_required");
   assert.equal(admit(plan), "ok", "the unedited one is allowed");
 });
+
+test("an approval that was edited in the file is refused", async (t) => {
+  const w = world(t);
+  const plan = w.plan();
+  const approval = w.approve(plan);
+  const file = new DatabaseSync(join(w.dir, "authority.sqlite"));
+  assert.throws(() => file.exec("UPDATE approvals SET body = '{}'"), /single use/, "the file refuses it by itself");
+  for (const { name } of file.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'approvals'").all()) file.exec(`DROP TRIGGER ${String(name)}`);
+  file.exec("UPDATE approvals SET body = replace(body, '\"max_cost_microusd\":1000', '\"max_cost_microusd\":2000')");
+  file.close();
+  assert.equal((await w.send(w.change(plan, approval))).reason, "integrity_failed");
+  assert.equal(w.provider.touched, 0);
+});
