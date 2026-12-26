@@ -18,6 +18,22 @@ No route is published, because no model is qualified. The engine therefore refus
 The same inputs always give the same decision. A review must use different weights from the author's. Hosted models cannot
 be routed to.
 
+## Choosing by ability, trying again, saying no
+
+`capability.py` keeps counted results per capability (reasoning, coding, retrieval, structured output, tool use) and
+three levels of difficulty, for one exact runtime profile. A level counts when an exact binomial test supports a success
+rate above 70% at an error rate of 0.05 shared by all 15 cells. That needs at least 16 cases per cell, all successful.
+Difficulty comes from countable facts of the task, never from its text. An unknown fact makes the task harder.
+
+`select.py` adds this to `engine.decide` and returns one of three answers: an ordered list of routes, one registered
+calculation, or an abstention with reasons. A financial figure never goes to a model. `run` tries at most three routes and
+checks the next one again just before it is used. Only a fault of the model leads to another route: a wrong request, a
+spent budget, a stop by a person or a defect ends the task.
+
+A route that offers internal or restricted data needs a `clearance` for its profile before it can be published.
+
+No capability profile exists, because no model was measured. Every selection therefore abstains today.
+
 ## Retrieval baseline
 
 On GeFi's own published tasks, held-out split, in thousandths:

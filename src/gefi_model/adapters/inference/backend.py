@@ -14,8 +14,11 @@ from gefi_model.ports import InferenceRequest, InferenceResponse
 
 
 class LocalInference:
-    def __init__(self, session: InferenceSession) -> None:
-        self.session = session
+    """`data_class` is that of every prompt this caller sends. The port has no field for it, so whoever builds the
+    adapter must state it. Without it, prompts count as restricted and a real model needs a clearance for that."""
+
+    def __init__(self, session: InferenceSession, data_class: str | None = None) -> None:
+        self.session, self.data_class = session, data_class
 
     @property
     def integration(self) -> Integration:
@@ -48,7 +51,7 @@ class LocalInference:
         body = build_request(
             [{"role": "user", "content": prompt}], max_output_tokens=request.max_output_tokens, seed=request.seed
         )
-        reply = self.session.generate(body, max_total_tokens=request.budget.model_tokens)
+        reply = self.session.generate(body, max_total_tokens=request.budget.model_tokens, data_class=self.data_class)
         text = reply["result"]["text"]
         if len(text.encode()) > request.budget.output_bytes:
             raise Refusal("budget_exceeded:output_bytes")

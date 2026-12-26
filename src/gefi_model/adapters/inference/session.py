@@ -19,6 +19,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any, Protocol
 
+from gefi_model.adapters.inference.clearance import permit
 from gefi_model.adapters.inference.contract import (
     REQUEST_SCHEMA,
     RESPONSE_SCHEMA,
@@ -199,10 +200,12 @@ class InferenceSession:
         clock_us: Callable[[], int] | None = None,
         watch_seconds: float = WATCH_SECONDS,
         lock_dir: str | Path | None = None,
+        clearance: Callable[[], Record | None] = lambda: None,
     ) -> None:
         self.profile, self.entry, self.hardware, self.revocations = profile, entry, hardware, revocations
         self.backend, self.budget, self.sample, self.now, self.models_dir = backend, budget, sample, now, models_dir
         self.clock_us = clock_us or (lambda: time.monotonic_ns() // 1000)
+        self.clearance = clearance  # read again for every request, so that withdrawing it works at once
         self.lock = HostLock(lock_dir or host_lock_directory())
         self.log = ReceiptLog(Path(state_dir) / "receipts.jsonl")
         self.loaded: Record | None = None
@@ -236,6 +239,23 @@ class InferenceSession:
         if reasons:
             raise Refusal(reasons[0])
         return reading
+
+    def _permit(self, data_class: str | None) -> str:
+        return permit(
+            self.clearance(),
+            profile=self.profile,
+            measurement=self.backend.measurement,
+            data_class=data_class,
+            now=self.now(),
+        )
+
+    def _peak(self) -> tuple[int | None, str | None]:
+        """Peak memory of the runtime. More than was planned means that the approval rests on a wrong estimate."""
+        peak, source = self.backend.memory()
+        plan = self.profile["memory_plan"]
+        if peak is not None and peak > plan["gpu_required_bytes"] + plan["workload"]["margin_bytes"]:
+            raise Refusal("memory_plan_exceeded")
+        return peak, source
 
     def load(self) -> Record:
         started = self.clock_us()
@@ -278,10 +298,10 @@ class InferenceSession:
                 raise Refusal("weights_changed_during_load")
             self._swap = reading["swap_used_bytes"]
             self._pressure()
+            peak, source = self._peak()
         except BaseException:
             self._drop()
             raise
-        peak, source = self.backend.memory()
         self.loaded = {
             "load_us": self.clock_us() - started,
             "peak_memory_bytes": peak,
@@ -341,14 +361,16 @@ class InferenceSession:
                     self._interrupt = self._interrupt or reason
                     self.backend.cancel()
 
-    def generate(self, raw: Record, *, max_total_tokens: int | None = None) -> Record:
-        """Run one request to its validated response."""
-        for event in self.stream(raw, max_total_tokens=max_total_tokens):
+    def generate(self, raw: Record, *, max_total_tokens: int | None = None, data_class: str | None = None) -> Record:
+        """Run one request to its validated response. `data_class` is that of the most sensitive text in it."""
+        for event in self.stream(raw, max_total_tokens=max_total_tokens, data_class=data_class):
             if "response" in event:
                 response: Record = event["response"]
         return response
 
-    def stream(self, raw: Record, *, max_total_tokens: int | None = None) -> Generator[Record]:
+    def stream(
+        self, raw: Record, *, max_total_tokens: int | None = None, data_class: str | None = None
+    ) -> Generator[Record]:
         """Yield `{"provisional": text}` while the model writes, then `{"response": ...}` once it is validated.
 
         Provisional text has passed no check: show it, never act on it. Closing the iterator cancels the request.
@@ -368,6 +390,7 @@ class InferenceSession:
                 if not self.loaded:
                     raise Refusal("model_not_loaded")
                 self._admit()
+                self._permit(data_class)
                 tools, limits = offered_tools(req), self.profile["limits"]
                 timeout = limits["request_timeout_ms"] / 1000
                 if req["max_output_tokens"] > limits["max_output_tokens"]:
@@ -409,7 +432,7 @@ class InferenceSession:
                 finished.set()
                 if end is None or first is None:
                     raise Refusal("transport_interrupted")
-                peak, peak_source = self.backend.memory()
+                peak, peak_source = self._peak()
                 usage = {
                     "prompt_tokens": need_int(end["prompt_tokens"], "usage_prompt_tokens", 1),
                     "completion_tokens": need_int(end["completion_tokens"], "usage_completion_tokens"),
@@ -457,6 +480,7 @@ class InferenceSession:
                     usage,
                     self.clock_us() - started,
                     response["result"] if response else None,
+                    data_class,
                 )
             finally:
                 try:
@@ -466,21 +490,42 @@ class InferenceSession:
                     self._release()
         yield {"response": response}
 
-    def embed(self, texts: Sequence[str]) -> list[list[int]]:
+    def count(self, raw: Record, *, data_class: str | None = None) -> int:
+        """Exact prompt size of a request, with the runtime's own template and tokenizer. It generates nothing."""
+        req = validate_request(raw)
+        size: int = self._short("chat", "count", data_class, 0, lambda t: self._count(req, t))
+        return size
+
+    def _count(self, req: Record, timeout: float) -> int:
+        return need_int(self.backend.count_prompt(req, offered_tools(req), timeout), "prompt_token_count", 1)
+
+    def embed(self, texts: Sequence[str], *, data_class: str | None = None) -> list[list[int]]:
         """Vectors as integers scaled by 10^6, one per text."""
-        vectors: list[list[int]] = self._batch(
-            "embedding", list(texts), lambda timeout: self.backend.embed(texts, timeout)
+        size = self._batch_size(texts, lambda sizes: max(sizes))
+        vectors: list[list[int]] = self._short(
+            "embedding", "embedding", data_class, size, lambda timeout: self.backend.embed(texts, timeout)
         )
         return vectors
 
-    def rerank(self, query: str, documents: Sequence[str]) -> list[int]:
+    def rerank(self, query: str, documents: Sequence[str], *, data_class: str | None = None) -> list[int]:
         """Relevance scores as integers scaled by 10^6, in document order."""
-        scores: list[int] = self._batch(
-            "reranking", [query, *documents], lambda timeout: self.backend.rerank(query, documents, timeout)
+        size = self._batch_size([query, *documents], lambda sizes: sizes[0] + max(sizes[1:], default=0))
+        scores: list[int] = self._short(
+            "reranking", "reranking", data_class, size, lambda timeout: self.backend.rerank(query, documents, timeout)
         )
         return scores
 
-    def _batch(self, task: str, texts: Sequence[str], call: Callable[[float], Any]) -> Any:
+    def _batch_size(self, texts: Sequence[str], widest: Callable[[list[int]], int]) -> int | Refusal:
+        """Bytes to charge. A token covers at least one byte, so bytes bound tokens without a tokenizer round trip."""
+        if not texts or not all(isinstance(t, str) and t for t in texts):
+            return Refusal("batch_malformed")
+        sizes = [len(t.encode("utf-8", "surrogatepass")) for t in texts]
+        return Refusal("context_exceeded") if widest(sizes) > self.profile["limits"]["context_tokens"] else sum(sizes)
+
+    def _short(
+        self, task: str, label: str, data_class: str | None, size: int | Refusal, call: Callable[[float], Any]
+    ) -> Any:
+        """One call that returns no generated text, under the same checks, watchdog, budget and receipt."""
         if not self._active.acquire(blocking=False):
             raise Refusal("session_busy")
         outcome, unload = "refused:internal", False
@@ -491,24 +536,22 @@ class InferenceSession:
             if not self.loaded:
                 raise Refusal("model_not_loaded")
             self._admit()
+            self._permit(data_class)
             self._pressure()
-            if not texts or not all(isinstance(t, str) and t for t in texts):
-                raise Refusal("batch_malformed")
-            # A token covers at least one byte, so bytes bound tokens without a tokenizer round trip.
-            sizes, limits = [len(t.encode()) for t in texts], self.profile["limits"]
-            widest = max(sizes) if task == "embedding" else sizes[0] + max(sizes[1:], default=0)
-            if widest > limits["context_tokens"]:
-                raise Refusal("context_exceeded")
-            self.budget.reserve(sum(sizes), limits["request_timeout_ms"] * 1000)
-            deadline = time.monotonic() + limits["request_timeout_ms"] / 1000
+            if isinstance(size, Refusal):
+                raise size
+            timeout_ms = self.profile["limits"]["request_timeout_ms"]
+            self.budget.reserve(size, timeout_ms * 1000)
+            deadline = time.monotonic() + timeout_ms / 1000
             threading.Thread(target=self._watch, args=(finished, deadline), daemon=True).start()
             self._go_on()
             try:
-                result = call(limits["request_timeout_ms"] / 1000)
+                result = call(timeout_ms / 1000)
             finally:
-                self.budget.charge(sum(sizes), self.clock_us() - started)
+                self.budget.charge(size, self.clock_us() - started)
             self._go_on()
-            outcome = f"completed:{task}"
+            self._peak()
+            outcome = f"completed:{label}"
             return result
         except Exception as error:
             reason = self._interrupt or _named(error).reason
@@ -517,7 +560,7 @@ class InferenceSession:
         finally:
             finished.set()
             try:
-                self._record(None, False, outcome, None, self.clock_us() - started, None)
+                self._record(None, False, outcome, None, self.clock_us() - started, None, data_class)
             finally:
                 try:
                     if unload:
@@ -525,12 +568,22 @@ class InferenceSession:
                 finally:
                     self._release()
 
-    def _record(self, req: Any, valid: bool, outcome: str, usage: Record | None, elapsed: int, result: Any) -> None:
+    def _record(
+        self,
+        req: Any,
+        valid: bool,
+        outcome: str,
+        usage: Record | None,
+        elapsed: int,
+        result: Any,
+        data_class: str | None = None,
+    ) -> None:
         self.log.append(
             {
                 "schema": RECEIPT_SCHEMA,
                 "at": self.now(),
                 "outcome": outcome,
+                "data_class": data_class,  # None: the caller gave no label, so it counted as restricted
                 "measurement": self.backend.measurement,
                 "identity": self.loaded["identity"] if self.loaded else None,
                 "profile_digest": self.profile["digest"],

@@ -33,6 +33,7 @@ PROOFS = Proofs(
     profiles=list(PROFILE.values()),
     measurements=[receipt for _, receipt in MADE.values()],
     qualifications=QUALIFIED,
+    clearances=[support.cleared(prof, "internal") for prof in PROFILE.values()],
     suites={"typescript": sha("suite")},
 )
 QUALIFICATION = {name: item.digest() for name, item in zip(NAMES, QUALIFIED, strict=True)}

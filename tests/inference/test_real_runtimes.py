@@ -169,7 +169,13 @@ class Conformance(unittest.TestCase):
 class RealLlamaCpp(Conformance):
     __test__ = True
     folder = fmt = "gguf"
-    broken_reasons = ("transport_server_error", "tool_arguments_malformed", "tool_call_missing", "transport_status:500")
+    broken_reasons = (
+        "transport_server_error",
+        "tool_arguments_malformed",
+        "tool_call_missing",
+        "tool_call_truncated",  # build f99016f closes the arguments itself and reports the length limit
+        "transport_status:500",
+    )
 
     def runtime(self) -> Any:
         text = subprocess.run([LLAMA, "--version"], capture_output=True, text=True, check=True)

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from gefi_model.adapters.inference.capacity import compare
+from gefi_model.adapters.inference.clearance import DATA_CLASSES
 from gefi_model.adapters.inference.contract import request
 from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
 from gefi_model.adapters.inference.mlx import MlxBackend
@@ -79,6 +80,7 @@ def _measure(args: argparse.Namespace) -> Record:
         sample=hardware.sample_pressure,
         now=_now,
         models_dir=args.models_dir,
+        clearance=lambda: None if args.clearance is None else _read(args.clearance),
     )
     prompts = [
         request([{"role": "user", "content": item["prompt"]}], max_output_tokens=item["max_output_tokens"])
@@ -93,6 +95,7 @@ def _measure(args: argparse.Namespace) -> Record:
         sample=hardware.sample_pressure,
         observed_at=_now(),
         source_revision=args.source_revision,
+        data_class=args.data_class,
     )
 
 
@@ -139,6 +142,8 @@ def configure(parser: argparse.ArgumentParser) -> None:
         run.add_argument(f"--{name}", type=Path, required=True)
     run.add_argument("--executable", type=Path, help="llama-server")
     run.add_argument("--python", type=Path, help="interpreter of the MLX environment")
+    run.add_argument("--data-class", choices=DATA_CLASSES, help="of the requests; without it they count as restricted")
+    run.add_argument("--clearance", type=Path, help="needed for anything but public requests")
     run.add_argument("--label", default="this-host")
     run.add_argument("--source-revision", required=True)
     search = add("retrieval", "Score lexical and graph retrieval on a published GeFi task file. Loads no model.")

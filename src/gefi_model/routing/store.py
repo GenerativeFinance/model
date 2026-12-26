@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from gefi_model.adapters.inference.clearance import validate as validate_clearance
 from gefi_model.adapters.inference.profiling.approval import validate as validate_profile
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal, check_seal, strict_loads, when
 from gefi_model.adapters.inference.profiling.measure import usable, verify
@@ -31,6 +32,7 @@ class Proofs:
     measurements: Sequence[Record] = ()
     qualifications: Sequence[QualificationReceipt] = ()
     assessments: Sequence[Record] = ()
+    clearances: Sequence[Record] = ()
     suites: Mapping[str, str] = field(default_factory=dict)
 
 
@@ -45,6 +47,21 @@ def check_profile(route: Record, profile: Record | None) -> Record:
     if any(route[name] > profile["limits"][name] for name in ("context_tokens", "max_output_tokens")):
         raise Refusal("route_exceeds_profile_limits")
     return profile
+
+
+def check_clearance(route: Record, clearance: Record | None, start: str) -> None:
+    """A route may offer private data to a model only where a person has cleared this exact profile for it, for as
+    long as the route relies on it."""
+    private = set(route["data_classes"]) - {"public"}
+    if not private:
+        return
+    if clearance is None or private - set(clearance["data_classes"]):
+        raise Refusal("route_clearance_missing")
+    if clearance["weight_digest"] != route["weight_digest"]:
+        raise Refusal("route_clearance_for_other_weights")
+    ends = [when(item["expires_at"]) for item in route["evidence"].values()]
+    if when(clearance["approved_at"]) > when(start) or max(ends, default=when(start)) > when(clearance["expires_at"]):
+        raise Refusal("route_evidence_outlives_clearance")
 
 
 def check_measurement(profile: Record, receipt: Record | None) -> None:
@@ -84,11 +101,13 @@ def check_evidence(table: Record, proofs: Proofs) -> None:
     receipts = {item.digest(): item for item in proofs.qualifications}
     profiles = {validate_profile(item)["digest"]: item for item in proofs.profiles}
     measurements = {verify(item)["digest"]: item for item in proofs.measurements}
+    clearances = {validate_clearance(item)["profile_digest"]: item for item in proofs.clearances}
     subjects = {
         r["route_id"]: {"route_id": r["route_id"], "profile_digest": r["profile_digest"]} for r in table["routes"]
     }
     for route in table["routes"]:
         profile = check_profile(route, profiles.get(route["profile_digest"]))
+        check_clearance(route, clearances.get(route["profile_digest"]), table["created_at"])
         for skill, evidence in route["evidence"].items():
             control = table["controls"].get(skill)
             if control is None:

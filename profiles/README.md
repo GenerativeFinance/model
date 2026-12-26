@@ -72,8 +72,10 @@ Needs an authorized Mac, weights already on disk, and a named approver.
    ```bash
    uv run gefi-model inference measure --profile profile.json --entry entry.json --models-dir <dir> \
      --requests requests.json --revocations revocations.json --state-dir <private dir> \
-     --executable <llama-server> --source-revision <commit> --out receipt.json
+     --executable <llama-server> --source-revision <commit> --data-class public --out receipt.json
    ```
+
+   Requests that are not public need `--clearance clearance.json`. Without `--data-class` they count as restricted.
 
 4. Give the receipt to Session 5 for independent qualification.
 

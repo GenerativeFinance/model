@@ -81,8 +81,10 @@ def run(
     observed_at: str,
     source_revision: str,
     protocol: Record | None = None,
+    data_class: str | None = None,
 ) -> Record:
-    """Measure one approved profile. `requests` is a fixed, non-empty list, used in order and repeated."""
+    """Measure one approved profile. `requests` is a fixed, non-empty list, used in order and repeated. `data_class` is
+    that of the most sensitive request."""
     protocol = {**PROTOCOL, **(protocol or {})}
     need_keys(protocol, "protocol", tuple(PROTOCOL))
     for name, value in protocol.items():
@@ -107,7 +109,7 @@ def run(
             raise Refusal("stop:" + ",".join(reasons))
 
     def one(index: int, into: list[Record]) -> None:
-        usage = session.generate(requests[index % len(requests)])["usage"]
+        usage = session.generate(requests[index % len(requests)], data_class=data_class)["usage"]
         into.append({name: usage[name] for name in SAMPLE})
         if usage["peak_memory_bytes"] is not None:
             peaks.append(usage["peak_memory_bytes"])
