@@ -129,7 +129,10 @@ class LlamaCpp(unittest.TestCase):
             "die": "transport_interrupted",
             "error": "transport_server_error",
             "huge": "transport_response_too_large",
-            "nan": "json_non_finite:NaN",
+            "nan": "transport_event_malformed",
+            "shape": "transport_event_malformed",
+            "list": "transport_event_malformed",
+            "second": "transport_event_malformed",
             "nousage": "usage_or_finish_reason_missing",
         }
         for fault, reason in cases.items():

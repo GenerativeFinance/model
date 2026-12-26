@@ -27,6 +27,14 @@ MAX_LINE = 1 << 20
 MAX_STREAM = 32 << 20
 
 
+def wire_loads(raw: bytes) -> Any:
+    """JSON from a runtime. If it cannot be read, the runtime's state is unknown and the session must unload it."""
+    try:
+        return strict_loads(raw)
+    except Refusal as error:
+        raise Refusal("transport_event_malformed") from error
+
+
 def private_path(path: str | Path, *, directory: bool = False) -> Path:
     """Refuse anything another account could read or replace."""
     try:
@@ -132,7 +140,7 @@ class HttpTransport:
             raise Refusal("transport_response_too_large")
         if reply.getheader("Content-Type", "").split(";")[0].strip() != "application/json":
             raise Refusal("transport_content_type")
-        return reply.status, strict_loads(raw)
+        return reply.status, wire_loads(raw)
 
     def events(self, path: str, body: Record, *, timeout: float) -> Iterator[Any]:
         """Yield the JSON payload of each server-sent event. The stream must end with `[DONE]`."""
@@ -154,7 +162,7 @@ class HttpTransport:
                 data = line[5:].strip()
                 if data == b"[DONE]":
                     return
-                event = strict_loads(data)
+                event = wire_loads(data)
                 if not isinstance(event, dict) or "error" in event:
                     raise Refusal("transport_server_error")
                 yield event

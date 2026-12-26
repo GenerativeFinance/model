@@ -50,6 +50,7 @@ UNLOAD_AFTER = (
     "transport_",
     "request_timeout",
     "runtime_error",
+    "internal_error",
 )
 
 
@@ -61,6 +62,12 @@ def host_lock_directory() -> Path:
     except OSError as error:
         raise Refusal("host_lock_unavailable") from error
     return path
+
+
+def _named(error: Exception) -> Refusal:
+    """A defect in a backend or sensor must end like any other failure: named, recorded, and with the model unloaded.
+    Only the type is kept, because the text of an exception may quote a prompt or a reply."""
+    return error if isinstance(error, Refusal) else Refusal(f"internal_error:{type(error).__name__}")
 
 
 class Budget:
@@ -234,9 +241,10 @@ class InferenceSession:
         started = self.clock_us()
         try:
             return self._load()
-        except Refusal as refusal:
+        except Exception as error:
+            refusal = _named(error)
             self._record(None, False, f"load_refused:{refusal.reason}", None, self.clock_us() - started, None)
-            raise
+            raise refusal from error
 
     def _load(self) -> Record:
         if self.loaded:
@@ -324,8 +332,8 @@ class InferenceSession:
             if reason is None:
                 try:
                     self._pressure()
-                except Refusal as refusal:
-                    reason = refusal.reason
+                except Exception as error:  # noqa: BLE001 - a watchdog that dies would leave the request unwatched
+                    reason = _named(error).reason
             if reason:
                 with self._gate:
                     if finished.is_set():
@@ -429,12 +437,13 @@ class InferenceSession:
                     | {"runtime_artifact_sha256": self.profile["runtime"]["artifact_sha256"]},
                 }
                 outcome = f"completed:{result['kind']}"
-            except Refusal as refusal:
+            except Exception as error:
+                refusal = _named(error)
                 # A watchdog stop surfaces as a broken stream; report the cause, not the symptom.
                 reason = self._interrupt or refusal.reason
                 outcome = f"refused:{reason}"
                 unload = unload or reason.startswith(UNLOAD_AFTER)
-                raise Refusal(reason) from refusal
+                raise Refusal(reason) from error
         finally:
             finished.set()
             if sent is not None and usage is None:
@@ -501,10 +510,10 @@ class InferenceSession:
             self._go_on()
             outcome = f"completed:{task}"
             return result
-        except Refusal as refusal:
-            reason = self._interrupt or refusal.reason
+        except Exception as error:
+            reason = self._interrupt or _named(error).reason
             outcome, unload = f"refused:{reason}", reason.startswith(UNLOAD_AFTER)
-            raise Refusal(reason) from refusal
+            raise Refusal(reason) from error
         finally:
             finished.set()
             try:

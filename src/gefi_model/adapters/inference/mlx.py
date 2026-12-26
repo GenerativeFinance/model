@@ -15,12 +15,20 @@ from typing import Any
 
 from gefi_model.adapters.inference.contract import wire_message, wire_tools
 from gefi_model.adapters.inference.launch import RuntimeProcess
-from gefi_model.adapters.inference.profiling.canon import Record, Refusal, need_int, strict_loads
+from gefi_model.adapters.inference.profiling.canon import Record, Refusal, need_int
 from gefi_model.adapters.inference.profiling.hardware import binary_identity
+from gefi_model.adapters.inference.transport import wire_loads
 
 WORKER = Path(__file__).with_name("mlx_worker.py")
 MAX_LINE = 1 << 20
 CANCEL_GRACE = 5  # seconds a cancelled worker has to acknowledge before it is killed
+
+
+class _Reply(dict[str, Any]):
+    """What the worker wrote. A field that is absent is a broken worker, not a defect here."""
+
+    def __missing__(self, name: str) -> Any:
+        raise Refusal("transport_event_malformed")
 
 
 class MlxBackend:
@@ -80,10 +88,12 @@ class MlxBackend:
                     raise Refusal("transport_timeout") from None
         if not line.endswith(b"\n"):
             raise Refusal("transport_interrupted")
-        reply: Record = strict_loads(line)
+        reply = wire_loads(line)
+        if not isinstance(reply, dict):
+            raise Refusal("transport_event_malformed")
         if reply.get("ok") is False:
-            raise Refusal(f"runtime_error:{reply['error']}")
-        return reply
+            raise Refusal(f"runtime_error:{reply.get('error')}")
+        return _Reply(reply)
 
     def open(self, profile: Record, entry: Record, timeout: float) -> Record:
         if self.artifact_check() != profile["runtime"]["artifact_sha256"]:
