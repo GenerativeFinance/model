@@ -10,6 +10,8 @@ uv run gefi-model locate runRunwayCalculation
 uv run gefi-model impact 'platform/packages/calc/src/index.ts#runRunwayCalculation' --certainty likely
 uv run gefi-model impact 'table:training_rounds'
 uv run gefi-model diff-index <old sha> <new sha>  # both must have been built
+uv run gefi-model history --of runRunwayCalculation       # also --pull N, --issue N, --since <sha>
+uv run gefi-model map packages                            # or cloudflare, drift, models [--model GF-M19]
 uv run gefi-model index status
 uv run gefi-model index rollback
 ```
@@ -37,6 +39,32 @@ SCIP is not used: about 100 TypeScript edges stay unresolved, too few to justify
 - **Class.** Canonical code ranks above its legacy twin. A legacy result always names the canonical owner.
 - **Staleness.** Asking for a commit other than the published one is refused (`index_stale`).
 - **Withheld.** Credentials, sealed evaluation files and evidence JSON are listed by name, and their text is not indexed.
+
+## Maps and history
+
+These are computed from Git and the index when they are asked for. The index format did not change for them.
+
+| Command | Answers | Does not claim |
+|---|---|---|
+| `map packages` | npm, Cargo and Python manifests, packages of the same commit that depend on each other, cycles, imports that no manifest above the file declares | An undeclared import is a lead: a tool may hoist it. Python imports are not compared, because module and distribution names differ. |
+| `map cloudflare` | Wrangler files: entry file, bindings by environment, migrations, code that names a binding, names missing from an environment | `live_state` is always `not_observed`. Values of variables and resource ids are never shown. A name in `not_in_file` may be a secret or a mistake. |
+| `history` | Commits of a file or symbol, the pull request that landed each, issues that messages name | GitHub is not read, so whether an issue is open is unknown. A commit that touched a line is not a cause; `investigate` replays for that. |
+| `map drift` | Documents naming a file that was removed or moved, with the commit and pull request, and texts that lean on undecided records | A path that never existed is counted apart. It may be a plan or another repository. |
+| `map models` | Each financial model with code, contracts, evaluation, dependencies, tests and gaps, and the digest check of each file named | Approval, rights to data, or a definition the product does not have. |
+
+A shallow clone cannot show where a file came from. The answer then has `complete: false`, and `introduced` stays empty.
+
+### GeFi at `c0d3d940b27e82f99ed7cac1f90758b67ee6a17b`, full clone, 2026-12-26
+
+- 50 manifests, 54 internal dependencies, no cycle. 7 imported packages have no declaration above the importing file.
+- 8 Wrangler files, all readable.
+- 7,423 commits and 1,612 pull requests known from merge or squash subjects. History loads in 0.2 s, one question takes
+  0.01 to 0.2 s.
+- 4 references to removed or moved files in 4 documents, two of them canonical. 158 unresolved paths never existed there.
+- 92 models, 150 declarations. 1,160 named files have the digest their record states and none differs; 13 records state no
+  digest. No model has a named owner, 21 have no declared version, 45 no experiment, and 68 leave a data requirement open.
+- The reported **92 originals are confirmed** by four lists that agree. The reported **168 proposals and 140 extensions
+  are not verifiable** in the product repository: it holds no list of them.
 
 ## Generations
 
