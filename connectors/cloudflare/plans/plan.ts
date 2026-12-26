@@ -37,6 +37,7 @@ export interface Inventory {
   observe(ref: string): Observed | null;
   /** By the provider's own unique name, whoever owns it. */
   named(kind: string, name: string): Observed | null;
+  /** Newest upload first. */
   versions(ref: string): readonly Version[];
 }
 
