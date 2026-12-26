@@ -12,6 +12,9 @@ uv run gefi-model protocol-review cases/federation/captured/verifier-v2-genuine.
 
 Exit code 1 means the answer contradicts the documentation, or a claim goes too far.
 
+Whether a whole round may be reported, with consent, cohort, accounting and withdrawal, is decided in
+[`studies/`](studies/README.md).
+
 ## What each component supports
 
 The full table, with every refusal code and a source line for each row, is

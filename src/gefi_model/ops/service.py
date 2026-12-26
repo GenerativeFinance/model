@@ -49,13 +49,18 @@ class Operations:
         events: EventLedger,
         trust: TrustRegister,
         noted_trust_head: str | None,
+        noted_audit_head: str | None = None,
+        noted_event_head: str | None = None,
         targets: Sequence[WithdrawalTarget] = (),
         limits: OpsLimits | None = None,
         runtime: Probe | None = None,
         stop_worker: Callable[[str], None] = lambda run_id: None,
         clock: Clock,
     ) -> None:
-        """`noted_trust_head` comes from the operator's own note, not from the register beside it."""
+        """The noted heads come from the operator's own note, not from the files beside them.
+
+        Without `noted_audit_head` and `noted_event_head`, a file that was put back to an earlier state looks sound.
+        """
         if trust.path.resolve().is_relative_to(ledger.path.resolve().parent):
             raise Refused("trust_inside_state")
         self.ledger, self.events, self.trust = ledger, events, trust
@@ -63,6 +68,7 @@ class Operations:
         self.targets = (AuthorityTarget(ledger), *targets, *absent_stores(folder))
         self.limits, self._runtime, self._stop_worker, self._clock = limits, runtime, stop_worker, clock
         self.noted_trust_head = noted_trust_head
+        self._noted_audit_head, self._noted_event_head = noted_audit_head, noted_event_head
         self._draining = False
         with suppress(Refused):  # Finish a withdrawal that a crash cut short. `health` reports a broken register.
             reconcile(self._trusted(), self.targets)
@@ -74,8 +80,8 @@ class Operations:
 
     def health(self) -> HealthReport:
         checks = [
-            attempt("authority_audit", self.ledger.verify_audit),
-            attempt("event_ledger", self.events.verify),
+            attempt("authority_audit", lambda: self.ledger.verify_audit(self._noted_audit_head)),
+            attempt("event_ledger", lambda: self.events.verify(self._noted_event_head)),
             attempt("trust_register", self._trusted),
             self._guarded("withdrawals", lambda: problems(self._trusted(), self.targets)),
             self._guarded("stores_checked", lambda: unchecked_store(self.ledger.path.parent, self.targets)),

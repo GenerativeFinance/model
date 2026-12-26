@@ -192,6 +192,7 @@ def _program(path: Path, body: str) -> Path:
         "case $1 in version) echo OpenSSL 3.0.0;; *) echo Signature Verified Successfully; exit 1;; esac",
         "case $1 in version) echo OpenSSL 3.0.0;; *) exit 0;; esac",
         "sleep 5",
+        f'case $1 in version) echo LibreSSL 3.3.6;; *) exec {OPENSSL} "$@";; esac',
     ],
 )
 def test_a_program_that_is_too_old_or_answers_wrongly_is_not_used(tmp_path: Path, body: str) -> None:
@@ -213,6 +214,25 @@ def test_a_program_that_breaks_later_refuses_and_is_recorded(tmp_path: Path, pai
     envelope = {"body": {}, "key_id": "k-new", "mac": "0" * 128}
     refused("signature_tool_unavailable", ledger.revoke_grant, envelope)
     assert ledger.audit_records()[-1]["reason"] == "signature_tool_unavailable"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["exit 0", "echo Signature Verified Successfully; exit 1", "echo Signature Verification Failure", "exit 3"],
+)
+def test_an_unclear_answer_is_neither_yes_nor_no(tmp_path: Path, pair: tuple[Path, bytes], answer: str) -> None:
+    marker = tmp_path / "broken"
+    program = _program(tmp_path / "openssl", f'if [ -e {marker} ]; then {answer}; exit; fi; exec {OPENSSL} "$@"')
+    tool = OpenSsl(program)
+    ring = Keyring({"k": PublicKey("a", "issuer", pair[1])}, verifier=tool)
+    envelope = tool.sign("k", pair[0], {})
+    marker.touch()
+    refused("signature_tool_unavailable", ring.verify, envelope, "issuer")
+
+
+def test_an_hmac_document_with_another_alphabet_is_refused() -> None:
+    envelope = {"body": {}, "key_id": "k-issuer", "mac": "\u00e9" * 64}
+    refused("signature_invalid", Keyring(KEYS).verify, envelope, "issuer")
 
 
 def test_the_program_gets_no_environment_and_no_body_in_its_arguments(
