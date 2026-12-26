@@ -52,7 +52,6 @@ jobs:
       # Without these the tests that compare the connector with the Python contracts are skipped.
       GEFI_MODEL_TREES: ${{ github.workspace }}
       GEFI_MODEL_SRC: ${{ github.workspace }}/src
-      GEFI_INFERENCE_TREE: ${{ github.workspace }}
     defaults:
       run:
         working-directory: connectors/cloudflare
