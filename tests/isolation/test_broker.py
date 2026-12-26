@@ -24,7 +24,7 @@ from gefi_model.policy.signing import Key, Keyring
 from gefi_model.policy.source import GitSource
 
 CASES = load()
-# Refusals of the runner. test_runner.py and test_containment.py cover them.
+# Refusals of the runner and of the signature check. test_runner.py, test_containment.py and test_signing.py cover them.
 RUNNER_REASONS = {
     "artifact_kind_forbidden",
     "artifact_limit_exceeded",
@@ -38,6 +38,7 @@ RUNNER_REASONS = {
     "patch_unsupported",
     "run_cancelled",
     "run_interrupted",
+    "signature_tool_unavailable",
     "supervisor_busy",
     "test_manifest_mismatch",
     "tool_unsupported",

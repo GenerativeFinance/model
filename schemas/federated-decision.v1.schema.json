@@ -1,0 +1,187 @@
+{
+  "$defs": {
+    "StudyClaim": {
+      "description": "What somebody says about a round. The compatibility matrix lists which of these anything can support.",
+      "enum": [
+        "simulation_ran",
+        "eligibility_held_on_metadata",
+        "conditional_bound_recorded",
+        "aggregate_release",
+        "secure_aggregation",
+        "differential_privacy",
+        "private_federation",
+        "production_ready"
+      ],
+      "title": "StudyClaim",
+      "type": "string"
+    },
+    "Unmet": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "detail": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Detail",
+          "type": "string"
+        },
+        "group": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Group",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "group",
+        "detail"
+      ],
+      "title": "Unmet",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:federated-decision:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Holds for exactly these inputs, until `valid_until`. It neither names nor counts participants or institutions.",
+  "properties": {
+    "authority_commitment": {
+      "description": "Keyed digest. Useless without the key.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Authority Commitment",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.federated-decision.v1",
+      "default": "gefi.model.federated-decision.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "evaluated_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Evaluated At",
+      "type": "string"
+    },
+    "evidence_commitment": {
+      "description": "Keyed digest. Useless without the key.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Evidence Commitment",
+      "type": "string"
+    },
+    "integration": {
+      "const": "mock",
+      "default": "mock",
+      "title": "Integration",
+      "type": "string"
+    },
+    "matrix_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Matrix Digest",
+      "type": "string"
+    },
+    "not_established": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Not Established",
+      "type": "array"
+    },
+    "qualifies": {
+      "const": false,
+      "default": false,
+      "title": "Qualifies",
+      "type": "boolean"
+    },
+    "refused_claims": {
+      "description": "Claims in the evidence that go further.",
+      "items": {
+        "$ref": "#/$defs/StudyClaim"
+      },
+      "title": "Refused Claims",
+      "type": "array"
+    },
+    "release": {
+      "const": "withheld",
+      "default": "withheld",
+      "description": "Nothing at the product pin verifies an aggregate. Another value needs a new contract version.",
+      "title": "Release",
+      "type": "string"
+    },
+    "round_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Round Id",
+      "type": "string"
+    },
+    "strongest_claim": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StudyClaim"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "study_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Study Id",
+      "type": "string"
+    },
+    "supported_claims": {
+      "items": {
+        "$ref": "#/$defs/StudyClaim"
+      },
+      "title": "Supported Claims",
+      "type": "array"
+    },
+    "unmet": {
+      "items": {
+        "$ref": "#/$defs/Unmet"
+      },
+      "minItems": 1,
+      "title": "Unmet",
+      "type": "array"
+    },
+    "valid_until": {
+      "anyOf": [
+        {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null when it is already over.",
+      "title": "Valid Until"
+    }
+  },
+  "required": [
+    "contract",
+    "study_id",
+    "round_id",
+    "authority_commitment",
+    "evidence_commitment",
+    "matrix_digest",
+    "evaluated_at",
+    "valid_until",
+    "strongest_claim",
+    "supported_claims",
+    "refused_claims",
+    "unmet",
+    "release",
+    "not_established",
+    "integration",
+    "qualifies"
+  ],
+  "title": "StudyDecision",
+  "type": "object"
+}

@@ -106,12 +106,13 @@ It never holds file content, request bodies, a refused path or a key. Refusals t
 after 1024 but are still counted, so they cannot fill the disk.
 
 The rows form a hash chain. The chain shows an edited or missing row. It **does not** show that the newest rows were cut
-off. For that, record the head somewhere else and pass it to `verify_audit(expected_head)`.
+off, or that the whole file was put back to an earlier state. For that, note the head somewhere else and pass it to
+`verify_audit(expected_head)` or to `gefi-model ops status --audit-head`.
 
 ## Limits
 
 - **HMAC keys.** Whoever can verify a signature can also create one. The keyring must stay in the host authority process.
-  Separate trust domains need asymmetric signatures.
+  Separate trust domains need the public keys described in [Signatures](#signatures).
 - **Identity is asserted by the host.** The broker compares identities. It does not authenticate anyone, and it cannot
   tell that two accounts are one person. Before a merge or a release decision, a second person must check the reviewer's
   identity in a system the agent cannot write to.
@@ -123,6 +124,42 @@ off. For that, record the head somewhere else and pass it to `verify_audit(expec
 - **A worktree is not a sandbox.** Nothing in `gefi_model.policy` contains a running process. The runner does, within the
   limits in [policy/runner.md](../policy/runner.md).
 - A local administrator can change the code, the database and the clock.
+
+## Signatures
+
+The ledger accepts two kinds of key. The registered key decides which check applies, never the document.
+
+| Key | The ledger's process holds | Can that process sign? |
+|---|---|---|
+| `Key`, HMAC-SHA256 | The secret | Yes |
+| `PublicKey`, Ed25519 | The public half | No |
+
+The envelope and the signed bytes are the same for both and in the Cloudflare connector. The key id is part of the signed
+bytes. A key of small order is refused, because OpenSSL accepts it and one signature would then fit every document.
+
+**Why OpenSSL.** The project has no approved cryptography library, and issue #19 asks for unmodified, maintained ones.
+
+| Choice | Decision |
+|---|---|
+| Installed OpenSSL 3, as a program | **Chosen.** Maintained, no new dependency. About 4 to 5 ms for each check |
+| Node's crypto | Same result, slower to start, and it makes the ledger depend on a second runtime |
+| Own verifier in Python | Refused. It would be unreviewed cryptography |
+| A new Python package | Best in the long run. It changes `uv.lock`, so session 1 and the owner decide |
+
+A missing, older, slow or faulty program refuses with `signature_tool_unavailable`. Nothing else is tried. LibreSSL, which
+macOS installs as `/usr/bin/openssl`, is refused, so pass the path of an OpenSSL 3 there. Whoever can replace that program
+can accept any signature, so it belongs to the trusted host.
+
+**Moving a role from HMAC**
+
+1. Its people make their keys on their own machines and hand over only the public half, in person or over a verified channel.
+2. Register each as a `PublicKey` under a **new** key id, for the same actor and role, beside the old one.
+3. Let them sign one document with it and check the audit row.
+4. Remove the HMAC key, and name the role in `Keyring(..., public_only=...)`. An HMAC key for that role is then refused.
+5. Engage the halt and release it. The epoch moves, so nothing signed with the old key counts any more.
+
+Begin with reviewers, then operators, then issuers. To go back, register an HMAC key under another new id and release a
+halt again. No real key exists yet, and no role has moved.
 
 ## Qualification
 
@@ -136,6 +173,7 @@ the upstream tests.
 | Local denial table | Policy validation, synthetic | See the receipt from the command below |
 | Local mapping of the 12 controls | Policy validation, synthetic | All 12 have a local pair. `decompression` is `unavailable` on a host that cannot run the prototype |
 | Containment of a running process | Shared-kernel prototype, synthetic fixtures | Proven on one Linux container. See `policy/runner.md` |
+| Ed25519 check | Published vectors, forged and altered documents, faulty programs, throwaway keys | `tests/isolation/test_signing.py` |
 | Containment in the intended VM | | Not run |
 | Independent review | | Pending |
 

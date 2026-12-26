@@ -53,6 +53,7 @@
     "run_interrupted": "The supervisor stopped before the run ended. Nothing from the run is kept.",
     "secret_material_detected": "The bytes look like a credential.",
     "signature_invalid": "The document is unsigned, altered, or signed by an unknown key.",
+    "signature_tool_unavailable": "No usable program can check this kind of signature. Nothing else is tried.",
     "signer_role_denied": "The signing key does not hold the role this document needs.",
     "source_integrity_failed": "The repository bytes do not match their Git identity.",
     "supervisor_busy": "Another supervisor holds the run journal.",

@@ -1,0 +1,124 @@
+{
+  "$defs": {
+    "Unmet": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "detail": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Detail",
+          "type": "string"
+        },
+        "group": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Group",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "group",
+        "detail"
+      ],
+      "title": "Unmet",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:federated-institution-view:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What one institution may see: its own participants, and nothing that depends on anybody else's.",
+  "properties": {
+    "contract": {
+      "const": "gefi.model.federated-institution-view.v1",
+      "default": "gefi.model.federated-institution-view.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "evaluated_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Evaluated At",
+      "type": "string"
+    },
+    "integration": {
+      "const": "mock",
+      "default": "mock",
+      "title": "Integration",
+      "type": "string"
+    },
+    "others": {
+      "const": "not_disclosed",
+      "default": "not_disclosed",
+      "title": "Others",
+      "type": "string"
+    },
+    "own_commitment": {
+      "description": "Keyed digest. Useless without the key.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Own Commitment",
+      "type": "string"
+    },
+    "own_contributions": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Own Contributions",
+      "type": "integer"
+    },
+    "own_participants": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Own Participants",
+      "type": "integer"
+    },
+    "qualifies": {
+      "const": false,
+      "default": false,
+      "title": "Qualifies",
+      "type": "boolean"
+    },
+    "release": {
+      "const": "withheld",
+      "default": "withheld",
+      "title": "Release",
+      "type": "string"
+    },
+    "round_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Round Id",
+      "type": "string"
+    },
+    "study_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Study Id",
+      "type": "string"
+    },
+    "unmet": {
+      "items": {
+        "$ref": "#/$defs/Unmet"
+      },
+      "title": "Unmet",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "study_id",
+    "round_id",
+    "own_commitment",
+    "evaluated_at",
+    "own_participants",
+    "own_contributions",
+    "unmet",
+    "release",
+    "others",
+    "integration",
+    "qualifies"
+  ],
+  "title": "InstitutionView",
+  "type": "object"
+}

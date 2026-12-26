@@ -1,0 +1,524 @@
+{
+  "$defs": {
+    "Consent": {
+      "additionalProperties": false,
+      "description": "One participant's consent. It names the revision of the participant set that it was confirmed for.",
+      "properties": {
+        "attestation": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Digest of the record that the institution keeps, or null.",
+          "title": "Attestation"
+        },
+        "consent_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Consent Id",
+          "type": "string"
+        },
+        "data_scopes": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Data Scopes",
+          "type": "array"
+        },
+        "expires_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "institution": {
+          "description": "From `reference`. Never a name.",
+          "pattern": "^i_[0-9a-f]{32}$(?!\\n)",
+          "title": "Institution",
+          "type": "string"
+        },
+        "not_before": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Not Before",
+          "type": "string"
+        },
+        "participant": {
+          "description": "From `reference`. Never a name.",
+          "pattern": "^p_[0-9a-f]{32}$(?!\\n)",
+          "title": "Participant",
+          "type": "string"
+        },
+        "policy_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Policy Id",
+          "type": "string"
+        },
+        "purpose": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "set_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Set Revision",
+          "type": "integer"
+        },
+        "study_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Study Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "consent_id",
+        "participant",
+        "institution",
+        "study_id",
+        "purpose",
+        "data_scopes",
+        "policy_id",
+        "set_revision",
+        "not_before",
+        "expires_at",
+        "attestation"
+      ],
+      "title": "Consent",
+      "type": "object"
+    },
+    "ConsentWithdrawal": {
+      "additionalProperties": false,
+      "description": "Final. It counts from the moment it is recorded, whatever its time says.",
+      "properties": {
+        "at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "At",
+          "type": "string"
+        },
+        "consent_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Consent Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "consent_id",
+        "at"
+      ],
+      "title": "ConsentWithdrawal",
+      "type": "object"
+    },
+    "Participant": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Category",
+          "type": "string"
+        },
+        "institution": {
+          "description": "From `reference`. Never a name.",
+          "pattern": "^i_[0-9a-f]{32}$(?!\\n)",
+          "title": "Institution",
+          "type": "string"
+        },
+        "participant": {
+          "description": "From `reference`. Never a name.",
+          "pattern": "^p_[0-9a-f]{32}$(?!\\n)",
+          "title": "Participant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "participant",
+        "institution",
+        "category"
+      ],
+      "title": "Participant",
+      "type": "object"
+    },
+    "ParticipantSet": {
+      "additionalProperties": false,
+      "properties": {
+        "members": {
+          "items": {
+            "$ref": "#/$defs/Participant"
+          },
+          "maxItems": 10000,
+          "minItems": 1,
+          "title": "Members",
+          "type": "array"
+        },
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "revision",
+        "members"
+      ],
+      "title": "ParticipantSet",
+      "type": "object"
+    },
+    "PrivacyBudget": {
+      "additionalProperties": false,
+      "description": "One protected scope. The recorded exposures include every earlier round, also of withdrawn participants.",
+      "properties": {
+        "adjacency": {
+          "enum": [
+            "add_or_remove_one",
+            "replace_one"
+          ],
+          "title": "Adjacency",
+          "type": "string"
+        },
+        "delta": {
+          "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,12})?$(?!\\n)",
+          "title": "Delta",
+          "type": "string"
+        },
+        "epsilon": {
+          "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,12})?$(?!\\n)",
+          "title": "Epsilon",
+          "type": "string"
+        },
+        "exposures_before": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Exposures Before",
+          "type": "integer"
+        },
+        "protected_scope": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Protected Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protected_scope",
+        "adjacency",
+        "delta",
+        "epsilon",
+        "exposures_before"
+      ],
+      "title": "PrivacyBudget",
+      "type": "object"
+    },
+    "Round": {
+      "additionalProperties": false,
+      "properties": {
+        "closed_at": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Closed At"
+        },
+        "model_version_hash": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Model Version Hash",
+          "type": "string"
+        },
+        "opened_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Opened At",
+          "type": "string"
+        },
+        "policy_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Policy Id",
+          "type": "string"
+        },
+        "round_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Round Id",
+          "type": "string"
+        },
+        "set_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Set Revision",
+          "type": "integer"
+        },
+        "study_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Study Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "round_id",
+        "study_id",
+        "set_revision",
+        "policy_id",
+        "model_version_hash",
+        "opened_at",
+        "closed_at"
+      ],
+      "title": "Round",
+      "type": "object"
+    },
+    "Study": {
+      "additionalProperties": false,
+      "properties": {
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StudyApproval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Independent decision that this study may run."
+        },
+        "data_class": {
+          "enum": [
+            "public",
+            "synthetic"
+          ],
+          "title": "Data Class",
+          "type": "string"
+        },
+        "data_scopes": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Data Scopes",
+          "type": "array"
+        },
+        "mode": {
+          "enum": [
+            "simulation",
+            "research",
+            "production"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "model_version_hash": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Model Version Hash",
+          "type": "string"
+        },
+        "protocol_version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "purpose": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "study_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Study Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "study_id",
+        "purpose",
+        "data_scopes",
+        "data_class",
+        "mode",
+        "model_version_hash",
+        "protocol_version",
+        "approval"
+      ],
+      "title": "Study",
+      "type": "object"
+    },
+    "StudyApproval": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "expires_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Expires At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "approval_id",
+        "expires_at"
+      ],
+      "title": "StudyApproval",
+      "type": "object"
+    },
+    "StudyPolicy": {
+      "additionalProperties": false,
+      "description": "Thresholds of the authority. With two contributors, or two institutions, each can subtract its own part.",
+      "properties": {
+        "eligible_categories": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Eligible Categories",
+          "type": "array"
+        },
+        "maximum_institution_percent": {
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Maximum Institution Percent",
+          "type": "integer"
+        },
+        "minimum_contributors": {
+          "maximum": 10000,
+          "minimum": 3,
+          "title": "Minimum Contributors",
+          "type": "integer"
+        },
+        "minimum_institutions": {
+          "maximum": 10000,
+          "minimum": 3,
+          "title": "Minimum Institutions",
+          "type": "integer"
+        },
+        "minimum_participants": {
+          "maximum": 10000,
+          "minimum": 3,
+          "title": "Minimum Participants",
+          "type": "integer"
+        },
+        "policy_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Policy Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "policy_id",
+        "eligible_categories",
+        "minimum_participants",
+        "minimum_contributors",
+        "minimum_institutions",
+        "maximum_institution_percent"
+      ],
+      "title": "StudyPolicy",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:federated-authority:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The authority's own record. Nothing in it may come from the evidence.",
+  "properties": {
+    "as_of": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "As Of",
+      "type": "string"
+    },
+    "consents": {
+      "items": {
+        "$ref": "#/$defs/Consent"
+      },
+      "maxItems": 10000,
+      "title": "Consents",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.federated-authority.v1",
+      "default": "gefi.model.federated-authority.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "expires_at": {
+      "description": "A withdrawal after `as_of` is not in here, so this ends within a day.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "origin": {
+      "const": "synthetic",
+      "description": "No value admits a record about real participants.",
+      "title": "Origin",
+      "type": "string"
+    },
+    "participants": {
+      "$ref": "#/$defs/ParticipantSet"
+    },
+    "policy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StudyPolicy"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "privacy_budget": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PrivacyBudget"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rounds": {
+      "items": {
+        "$ref": "#/$defs/Round"
+      },
+      "maxItems": 1000,
+      "title": "Rounds",
+      "type": "array"
+    },
+    "study": {
+      "$ref": "#/$defs/Study"
+    },
+    "withdrawals": {
+      "items": {
+        "$ref": "#/$defs/ConsentWithdrawal"
+      },
+      "maxItems": 10000,
+      "title": "Withdrawals",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "origin",
+    "as_of",
+    "expires_at",
+    "study",
+    "policy",
+    "privacy_budget",
+    "participants",
+    "consents",
+    "withdrawals",
+    "rounds"
+  ],
+  "title": "StudyAuthority",
+  "type": "object"
+}
