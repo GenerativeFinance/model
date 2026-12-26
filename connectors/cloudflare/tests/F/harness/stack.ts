@@ -18,6 +18,7 @@ import { approvalSubjectDigest, createConnector, createHostContext, OPERATIONS }
 import type { Clock, HostContext, ToolHandlers, ToolName } from '../../../index.ts';
 import { composePorts, reserveRelease, type Composed } from '../../../mcp/compose.ts';
 import { CONNECTOR_LIMITS, connectorCatalogue, ConnectorHost } from '../../../mcp/connector.ts';
+import { EvidenceStore, postureEvidence } from '../../../mcp/evidence.ts';
 import { peerHandlers, simulatedScan } from '../../../mcp/handlers.ts';
 import { offeredTools } from '../../../mcp/offer.ts';
 import { McpServer, type JsonRecord, type LogEntry } from '../../../mcp/server.ts';
@@ -215,6 +216,7 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
     ...(workerSourceHandler({ load: () => scanned, failure, maxAgeMs: 3_600_000, reviewed: (_worker, revision) => reviewed.get(revision) ?? null }) as unknown as ToolHandlers),
   };
   const connector = createConnector({ clock, enabledOperations: enabled });
+  const evidence = new EvidenceStore();
   const caller = { principal: { kind: 'agent', id: `demo-gefi-${who}` }, task: 'task-one', session: 'session-one' } as const;
   let authority!: ConnectorAuthority;
   let book!: ReleaseBook;
@@ -228,7 +230,7 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
     offered = offeredTools({ handlers: ports.handlers, admitted: authority.tools, rules, sensitive: who === 'auditor', enabledOperations: enabled });
   };
   const start = (): void => {
-    authority = new ConnectorAuthority({ ledger, references, credentials, clock: seconds, operations: OPERATIONS, approvalSubjectDigest });
+    authority = new ConnectorAuthority({ ledger, references, credentials, clock: seconds, operations: OPERATIONS, approvalSubjectDigest, posture: evidence });
     book = new ReleaseBook(host);
     ports = composePorts({ authority, book, transport: new SimulatedTransport(provider), reads });
     connect();
@@ -302,8 +304,18 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
   const refOf = (part: Part): string => recorded.get(part.planDigest)?.approvalId ?? 'approval-none';
   const once = (part: Part, attempt: number) => ({ planDigest: part.planDigest, approvalRef: refOf(part), idempotencyKey: `key-${attempt}-${part.planDigest.slice(0, 32)}` });
 
+  /** Session C's stored scan as the evidence of Session B's check, and what the owner expects. Digests, as the tool takes them. */
+  const assessable = (expected: object = {}, scan: any = scanned.snapshot) => {
+    const made = postureEvidence({ scan, scope: scanned.scope, resources: context!.resources, project: 'demo-gefi', environment, profileDigest: digest(profile) });
+    return { ...made, snapshotDigest: evidence.put('snapshot', made.snapshot), ruleSetDigest: evidence.put('policy', {
+      contract: 'gefi.cloudflare.posture-policy.v2', version: 1, owner: 'demo-owner', max_age_hours: 24, dns_only: [], hosts: ['www.zone-a.example', 'api.zone-a.example'], tls_min: '1.2',
+      waf_phases: ['custom'], waf_hosts: ['www.zone-a.example'], access_hosts: [], public_paths: [], session_hours: 24, certificate_days: 14, api_operations: [], bindings: [{ worker: refs['worker-a'], names: ['JOBS', 'SIGNING_KEY'] }],
+      public_buckets: [], residency: null, token_days: 90, advisories: [], exceptions: [], ...expected,
+    }) };
+  };
+
   return {
-    provider, ledger, vault, tokens, profile, refs, foreign, world, host, sent, log, server, mcpHost, inventory, reviewed, scanned, clock, seconds, serves, versionsOf, own, ask, call, wanted, releaseOf, setting, rollbackOf, request, extras, publish, approve, release,
+    evidence, assessable, provider, ledger, vault, tokens, profile, refs, foreign, world, host, sent, log, server, mcpHost, inventory, reviewed, scanned, clock, seconds, serves, versionsOf, own, ask, call, wanted, releaseOf, setting, rollbackOf, request, extras, publish, approve, release,
     get authority() { return authority; }, get book() { return book; }, get ports() { return ports; }, get offered() { return offered; },
     invoke: connector.invoke,
     context: (): HostContext => context!,
