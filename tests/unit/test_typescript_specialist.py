@@ -77,7 +77,7 @@ def test_every_defect_class_has_knowledge_and_a_development_case() -> None:
 
 @pytest.mark.parametrize(
     ("directory", "found", "seeded", "most_alarms"),
-    [("", 14, 14, 0), ("second-author", 16, 26, 11), ("third-author", 2, 13, 7)],
+    [("", 14, 14, 0), ("second-author", 26, 26, 0), ("third-author", 13, 13, 0)],
 )
 def test_scores_on_development_cases_do_not_get_worse(
     directory: str, found: int, seeded: int, most_alarms: int
