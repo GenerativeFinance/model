@@ -6,6 +6,7 @@ import { SignalError, byText, digest } from "../metrics/basics.ts";
 import type { Coverage } from "../metrics/coverage.ts";
 import type { Correlation, ProposalProblem, ReleaseJob } from "../incident/changes.ts";
 import type { Review } from "../incident/case.ts";
+import type { Cause } from "../incident/causes.ts";
 import type { Autonomy, HaltCause } from "./autonomy.ts";
 import type { JobResult, RecoveryProposal } from "./finance/jobs.ts";
 import type { RouteDecision } from "./finance/routing.ts";
@@ -48,6 +49,10 @@ export interface SupervisorDecision {
   readonly digest: string;
 }
 
+/** Who decides about a case with this supposed cause. */
+export const ownerOf = (cause: Cause | null): Owner =>
+  cause === "release" ? "release_owner" : cause === "permission_failure" ? "security" : cause === "usage_growth" ? "budget_owner" : "operations";
+
 const JOB_OWNER = (reason: string): Owner =>
   reason.startsWith("permission") || reason === "future_data" ? "data_owner"
     : reason.startsWith("cost") || reason === "call_limit" || reason === "time_limit" ? "budget_owner"
@@ -73,7 +78,7 @@ export function supervise(s: Situation, autonomy: Autonomy): SupervisorDecision 
   }
   for (const c of s.review.cases) {
     const leading = c.diagnosis.leading;
-    tell(leading?.cause === "release" ? "release_owner" : leading?.cause === "permission_failure" ? "security" : leading?.cause === "usage_growth" ? "budget_owner" : "operations", c.fingerprint, leading ? `cause_${leading.cause}` : "cause_not_determined");
+    tell(ownerOf(leading?.cause ?? null), c.fingerprint, leading ? `cause_${leading.cause}` : "cause_not_determined");
   }
   for (const alert of s.review.untested) tell("operations", alert.alert, "alert_not_testable");
   for (const c of s.coverage) if (c.state === "none") tell("operations", c.ref, "not_observable");

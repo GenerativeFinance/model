@@ -107,8 +107,11 @@ export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
       const upstreamFine: Answer = unhealthy.some(({ state }) => state === undefined || state === "unknown") ? null : broken.length === 0;
       const denied = seen("log", (e) => e.ref === ref && e.code === "permission_denied");
       const unbound = seen("log", (e) => e.ref === ref && e.code === "binding_missing");
-      const mismatch: Answer = check("bindings") === "mismatch" || check("release") === "mismatch" ? true
-        : check("bindings") === "unknown" ? null : false;
+      // The deployment list says that the expected version is active and the endpoint reports another one. One of the two is
+      // wrong, and nothing here shows which, so this contradiction supports no cause.
+      const contradicted = verdict.checks.some((c) => c.name === "release" && c.reason === "endpoint_reports_other_version");
+      const mismatch: Answer = check("bindings") === "mismatch" || (check("release") === "mismatch" && !contradicted) ? true
+        : check("bindings") === "unknown" || contradicted ? null : false;
       const troubled = has("errors", "latency", "not_ready", "unavailable");
       if (troubled) {
         add("release", ref, [
@@ -145,8 +148,8 @@ export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
         const change = deploymentOf(other)?.deployments.some((d) => theirs.length > 0 && d.at <= Math.min(...theirs) + SLACK && d.at >= Math.min(...theirs) - BEFORE);
         const at = (name: string): string | undefined => other?.verdict.checks.find((c) => c.name === name)?.result;
         const deeper = other?.verdict.checks.some((c) => c.name.startsWith("dependency:") && c.result !== "ok" && c.result !== "unknown");
-        const refused = seen("log", (e) => e.ref === dep && (e.code === "permission_denied" || e.code === "database_error"));
-        // A dependency that has a change, a wrong setting, a failing database or a broken dependency of its own is not where the trouble began.
+        const refused = seen("log", (e) => e.ref === dep && ["permission_denied", "database_error", "dependency_timeout", "dependency_error"].includes(e.code));
+        // A dependency that has a change, a wrong setting, a failing database or trouble with a dependency of its own is not where the trouble began.
         // Unread evidence about it leaves that open.
         const own: Answer = other?.spec.kind !== "worker" ? false
           : at("bindings") === "mismatch" || at("release") === "mismatch" || change === true || deeper || refused === true ? true
