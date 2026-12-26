@@ -18,6 +18,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "clients"))
 from cf_mcp import (  # noqa: E402
+    CAPABILITIES,
     STATUS,
     Binding,
     ConnectorError,
@@ -49,7 +50,7 @@ def request(tool: str = "cf_list", arguments: dict | None = None, **changes: obj
         "principal": {"kind": "agent", "id": "engineer"},
         "tool": tool,
         "tool_version": "cloudflare.v1",
-        "capability": "knowledge_read",
+        "capability": "infra_read",
         "arguments": {"kind": "worker", "page": {"limit": 10}} if arguments is None else arguments,
         "read_paths": [],
         "write_paths": [],
@@ -76,9 +77,9 @@ class ClientsTest(unittest.TestCase):
         self.client = McpClient(SERVER, {})
         self.addCleanup(self.client.close)
 
-    def bridge(self, **mapping: str) -> ControllerBridge:
+    def bridge(self, *tools: str) -> ControllerBridge:
         return ControllerBridge(
-            self.client, BINDING, "mock", mapping, now=lambda: datetime(2026, 1, 1, 0, 30, tzinfo=UTC)
+            self.client, BINDING, "mock", frozenset(tools), now=lambda: datetime(2026, 1, 1, 0, 30, tzinfo=UTC)
         )
 
     def test_same_transcript_through_model_host_and_controller(self) -> None:
@@ -89,7 +90,7 @@ class ClientsTest(unittest.TestCase):
                 self.client, BINDING, lambda _, s=step: json.dumps({"name": s["tool"], "arguments": s["arguments"]})
             )
             by_model.append(host.run("scripted"))
-        bridge = self.bridge(**{s["tool"]: "knowledge_read" for s in STEPS})
+        bridge = self.bridge(*(s["tool"] for s in STEPS))
         by_controller = [
             bridge.run(request(s["tool"], s["arguments"], request_id=f"r{i}", task_id=f"t{i}"))
             for i, s in enumerate(STEPS)
@@ -102,7 +103,7 @@ class ClientsTest(unittest.TestCase):
 
     def test_the_bridge_refuses_what_the_controller_contract_cannot_express(self) -> None:
         self.assertEqual(self.bridge().run(request())["failure"]["code"], "capability_unsupported")
-        bridge = self.bridge(cf_list="knowledge_read")
+        bridge = self.bridge("cf_list")
         cases = {
             "contract_version_unsupported": {"tool_version": "cloudflare.v2"},
             "capability_unsupported": {"capability": "patch_propose"},
@@ -116,8 +117,25 @@ class ClientsTest(unittest.TestCase):
         self.assertEqual(bridge.run(request(fencing_token=5))["status"], "succeeded")
         self.assertEqual(bridge.run(request(fencing_token=4))["failure"]["code"], "lease_superseded")
 
+    def test_no_host_can_bridge_a_change_and_every_tool_is_decided(self) -> None:
+        for tools in ({"cf_apply"}, {"cf_list", "cf_deploy"}, {"cf_rollback"}, {"cf_shell"}):
+            with self.assertRaises(ConnectorError) as caught:
+                self.bridge(*tools)
+            self.assertEqual(caught.exception.code, "tool_not_bridged")
+        cards = json.loads((ROOT / "contracts/v1/generated/manifest.json").read_text())["tools"]
+        changing = {card["name"] for card in cards if card["mutates"]}
+        self.assertEqual(changing, {"cf_apply", "cf_deploy", "cf_rollback"})
+        self.assertEqual(set(CAPABILITIES), {card["name"] for card in cards} - changing)
+        bridge = self.bridge("cf_job", "cf_incident")
+        for tool, capability, arguments in (
+            ("cf_job", "infra_read", {"jobRef": "job_000000000000", "action": "stop"}),
+            ("cf_incident", "infra_plan", {"mode": "submit"}),
+        ):
+            result = bridge.run(request(tool, arguments, capability=capability, task_id=tool))
+            self.assertEqual(result["failure"]["code"], "action_not_bridged")
+
     def test_budgets(self) -> None:
-        bridge = self.bridge(cf_list="knowledge_read")
+        bridge = self.bridge("cf_list")
         small = request()
         small["budget"] |= {"tool_calls": 1, "output_bytes": 50}
         first = bridge.run(small)
@@ -145,7 +163,7 @@ class ClientsTest(unittest.TestCase):
         sys.path.insert(0, os.environ["GEFI_MODEL_SRC"])
         from gefi_model.contracts.tools import ToolRequest, ToolResult
 
-        bridge = self.bridge(cf_list="knowledge_read", cf_inspect="knowledge_read", cf_metrics="knowledge_read")
+        bridge = self.bridge("cf_list", "cf_inspect", "cf_metrics")
         window = {"from": "2025-12-31T00:00:00Z", "to": "2026-01-01T00:00:00Z"}
         ref = self.client.call("cf_list", BINDING.fill({"kind": "worker", "page": {"limit": 1}}))["data"]["resources"][
             0

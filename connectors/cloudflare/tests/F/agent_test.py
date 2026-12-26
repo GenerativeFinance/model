@@ -217,14 +217,16 @@ class AgentTest(Stack):
 class ControllerTest(Stack):
     """Requests in the controller's own contract, through the bridge, to the full connector and back."""
 
-    def test_reads_refusals_and_the_missing_capability(self) -> None:
+    def test_reads_refusals_and_tools_that_are_not_bridged(self) -> None:
         if not TREE:
             sys.path.insert(0, os.environ["GEFI_MODEL_SRC"])
         from gefi_model.contracts.tools import ToolRequest, ToolResult
 
         at = datetime(2026, 1, 1, 0, 30, tzinfo=UTC)
 
-        def ask(client: McpClient, facts: Json, step: int, name: str, mapping: Json, **arguments: Any) -> ToolResult:
+        def ask(
+            client: McpClient, facts: Json, step: int, name: str, tools: frozenset[str], **arguments: Any
+        ) -> ToolResult:
             body = {
                 "contract": "gefi.model.tool-request.v1",
                 "request_id": f"request-{step}",
@@ -239,7 +241,7 @@ class ControllerTest(Stack):
                 "principal": {"kind": "agent", "id": "engineer"},
                 "tool": name,
                 "tool_version": "cloudflare.v1",
-                "capability": "knowledge_read",
+                "capability": "infra_read",
                 "arguments": arguments,
                 "read_paths": [],
                 "write_paths": [],
@@ -259,22 +261,95 @@ class ControllerTest(Stack):
                 "expires_at": "2026-01-01T01:00:00Z",
             }
             request = ToolRequest.model_validate_json(json.dumps(body))
-            bridge = ControllerBridge(client, BINDING, "mock", mapping, now=lambda: at)
+            bridge = ControllerBridge(client, BINDING, "mock", tools, now=lambda: at)
             result = ToolResult.model_validate_json(json.dumps(bridge.run(body)))
             self.assertEqual((result.request_digest, result.integration.value), (request.digest(), "mock"))
             return result
 
-        reads = {"cf_list": "knowledge_read", "cf_inspect": "knowledge_read"}
+        reads = frozenset({"cf_list", "cf_inspect"})
+        with self.server("--who=auditor") as (client, facts):
+            assess = frozenset({"cf_assess"})
+            assessed = ask(client, facts, 5, "cf_assess", assess, **facts["assess"], page={"limit": 50})
+            self.assertEqual(assessed.status, "succeeded", assessed.failure)
         with self.server() as (client, facts):
             listed = ask(client, facts, 1, "cf_list", reads, **LIST["arguments"])
             self.assertEqual((listed.status, len(listed.output["data"]["resources"])), ("succeeded", 2))
             foreign = ask(client, facts, 2, "cf_inspect", reads, ref=facts["foreign"], view="summary")
             change = ask(client, facts, 3, "cf_apply", reads, **facts["approved"], idempotencyKey="bridge-0001-0001")
-            # The controller has no capability for infrastructure, so without an owner's mapping nothing runs at all.
-            nothing = ask(client, facts, 4, "cf_list", {}, **LIST["arguments"])
+            nothing = ask(client, facts, 4, "cf_list", frozenset(), **LIST["arguments"])
         codes = [(r.status, r.failure.code if r.failure else None) for r in (foreign, change, nothing)]
         unsupported = ("refused", "capability_unsupported")
         self.assertEqual(codes, [("refused", "cloudflare_denied"), unsupported, unsupported])
+
+    @unittest.skipUnless(TREE, "GEFI_INFERENCE_TREE is not set")
+    def test_a_real_task_asks_under_its_grant_and_the_connector_still_decides(self) -> None:
+        import factories
+        from controller_port import CloudflareInfrastructure
+        from harness import MANIFEST, Harness, make_task
+        from integration.test_infrastructure import CloudPlanner
+
+        from gefi_model.contracts import Capability
+        from gefi_model.controller.documents import InfrastructureTool
+        from gefi_model.controller.infrastructure import InfrastructureDesk
+        from gefi_model.errors import PolicyError
+
+        with self.server() as (client, facts), tempfile.TemporaryDirectory() as folder:
+            h = Harness(Path(folder) / "journal.sqlite3")
+            self.addCleanup(h.journal.close)
+            task = make_task()
+            both = (Capability.INFRA_READ, Capability.INFRA_PLAN)
+            task = task.model_copy(update={"capabilities": (*task.capabilities, *both)})
+            h.controller.submit(task)
+            h.controller.scope(task.task_id)
+            view = h.controller.plan(task.task_id, CloudPlanner(MANIFEST.test_ids, h.clock), MANIFEST)
+            h.authorize()
+            names = {"cf_list": "infra_read", "cf_inspect": "infra_read", "cf_assess": "infra_read"}
+            wanted = names | {"cf_validate": "infra_plan", "cf_events": "infra_read", "cf_apply": "infra_plan"}
+            bridge = ControllerBridge(client, BINDING, "mock", frozenset(names) | {"cf_validate"}, now=h.clock)
+            desk, cloud = InfrastructureDesk(h.controller), CloudflareInfrastructure(bridge)
+
+            def grant(environment: str, calls: int) -> str:
+                return desk.grant(
+                    task.task_id,
+                    factories.HUMAN,
+                    plan_digest=str(view.plan_digest),
+                    step_id="look",
+                    principal=factories.WRITER,
+                    profile=BINDING.profile,
+                    environment=environment,
+                    tools=tuple(InfrastructureTool(name=n, capability=c) for n, c in wanted.items()),  # type: ignore[arg-type]
+                    max_calls=calls,
+                )
+
+            granted = grant("dev", 3)
+
+            def ask(tool: str, arguments: Json, permit: str = granted) -> tuple[str, str | None, Json]:
+                result = desk.call(permit, factories.WRITER, tool, arguments, cloud)
+                return result.status, result.failure and result.failure.code, result.output
+
+            status, _, listed = ask("cf_list", LIST["arguments"])
+            self.assertEqual((status, len(listed["data"]["resources"])), ("succeeded", 2))
+            # Granted by the operator, and still refused by the connector's own policy.
+            foreign = ask("cf_inspect", {"ref": facts["foreign"], "view": "summary"})
+            self.assertEqual(foreign[:2], ("refused", "cloudflare_denied"))
+            # This caller may not see sensitive data. No grant of the controller changes that.
+            assessed = ask("cf_assess", {**facts["assess"], "page": {"limit": 50}})
+            self.assertEqual(assessed[:2], ("refused", "cloudflare_denied"))
+            with self.assertRaises(PolicyError) as caught:
+                ask("cf_list", LIST["arguments"])
+            self.assertEqual(caught.exception.code, "budget_exceeded")
+
+            again = grant("dev", 3)
+            checked = ask("cf_validate", {"planDigest": facts["waiting"]["planDigest"]}, again)
+            self.assertEqual(checked[0], "succeeded", checked)
+            # A grant can name such tools by mistake. The bridge has no way to carry them.
+            for tool in ("cf_events", "cf_apply"):
+                self.assertEqual(ask(tool, {}, again)[:2], ("refused", "capability_unsupported"))
+            with self.assertRaises(PolicyError) as caught:
+                ask("cf_list", {}, grant("prod", 1))
+            self.assertEqual(caught.exception.code, "identity_mismatch")
+            self.assertEqual(h.controller.view(task.task_id).integration.value, "mock")
+            h.journal.verify()
 
 
 @unittest.skipUnless(TREE, "GEFI_INFERENCE_TREE is not set")

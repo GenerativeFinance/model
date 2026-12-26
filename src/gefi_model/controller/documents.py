@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, ClassVar, Literal, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from gefi_model.contracts import (
     CandidateBinding,
@@ -18,7 +18,19 @@ from gefi_model.contracts import (
     ReviewReceipt,
     Task,
 )
-from gefi_model.contracts.common import Digest, GitSha, Identifier, Positive, RepoPath, ShortText, Timestamp
+from gefi_model.contracts.common import (
+    Digest,
+    GitSha,
+    Identifier,
+    Model,
+    Positive,
+    RepoName,
+    RepoPath,
+    ShortText,
+    Timestamp,
+    require_order,
+    require_unique,
+)
 from gefi_model.ports import TestManifest
 
 
@@ -95,4 +107,85 @@ class Decision(Contract):
     decided_at: Timestamp
 
 
-CONTROLLER_CONTRACTS: tuple[type[Contract], ...] = (Authorization, Proposal, ReviewPacket, Decision)
+class InfrastructureTool(Model):
+    """One tool of the connector, and the capability under which the controller may ask for it."""
+
+    name: Identifier
+    capability: Literal["infra_read", "infra_plan"]
+
+
+class InfrastructureGrant(Contract):
+    """An operator lets one agent ask one connector profile a limited number of questions, for one plan step.
+
+    It widens nothing at the connector. The connector's own policy decides every call again, and may refuse all of them.
+    """
+
+    CONTRACT: ClassVar[str] = "gefi.model.infrastructure-grant.v1"
+    contract: Literal["gefi.model.infrastructure-grant.v1"] = "gefi.model.infrastructure-grant.v1"
+
+    task_id: Identifier
+    task_digest: Digest
+    plan_digest: Digest
+    step_id: Identifier
+    principal: Principal
+    profile: Identifier = Field(description="Project profile at the connector.")
+    environment: Literal["dev", "staging", "prod"]
+    tools: Annotated[tuple[InfrastructureTool, ...], Field(min_length=1, max_length=32)]
+    max_calls: Annotated[int, Field(ge=1, le=200)]
+    fencing_token: Positive = Field(description="Higher for each newer grant of any task.")
+    granted_by: Principal
+    identity_assurance: Literal["claimed"] = "claimed"
+    granted_at: Timestamp
+    expires_at: Timestamp
+
+    @model_validator(mode="after")
+    def _distinct(self) -> Self:
+        require_unique([tool.name for tool in self.tools], "tool")
+        require_order(self.granted_at, self.expires_at, "grant")
+        return self
+
+
+class PublicationPermit(Contract):
+    """An operator lets one exact packet become a draft pull request in one repository. It permits nothing after that:
+    marking it ready, approving and merging are steps of a person at the forge."""
+
+    CONTRACT: ClassVar[str] = "gefi.model.publication-permit.v1"
+    contract: Literal["gefi.model.publication-permit.v1"] = "gefi.model.publication-permit.v1"
+
+    task_id: Identifier
+    packet_digest: Digest
+    repo: RepoName
+    base_branch: Identifier
+    permitted_by: Principal
+    identity_assurance: Literal["claimed"] = "claimed"
+    permitted_at: Timestamp
+    expires_at: Timestamp
+
+
+class Feedback(Contract):
+    """What reviewers and checks said about one published commit. The words of others are counted, never obeyed."""
+
+    CONTRACT: ClassVar[str] = "gefi.model.pull-feedback.v1"
+    contract: Literal["gefi.model.pull-feedback.v1"] = "gefi.model.pull-feedback.v1"
+
+    task_id: Identifier
+    pull_number: Positive
+    head_sha: GitSha
+    outcome: Literal["waiting", "revise", "person_decides"]
+    failed_checks: Annotated[tuple[FailureReason, ...], Field(max_length=100)]
+    pending_checks: Annotated[tuple[ShortText, ...], Field(max_length=100)]
+    changes_requested_by: Annotated[tuple[ShortText, ...], Field(max_length=100)]
+    independent_approvals: Annotated[int, Field(ge=0)]
+    integration: Integration
+    read_at: Timestamp
+
+
+CONTROLLER_CONTRACTS: tuple[type[Contract], ...] = (
+    Authorization,
+    Proposal,
+    ReviewPacket,
+    Decision,
+    InfrastructureGrant,
+    PublicationPermit,
+    Feedback,
+)

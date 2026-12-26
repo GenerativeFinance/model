@@ -119,7 +119,11 @@ class Integration(StrEnum):
 
 
 class Capability(StrEnum):
-    """Everything an agent can ask for. Push, merge, deploy, network and secrets are not expressible."""
+    """Everything an agent can ask for. Push, merge, deploy, network and secrets are not expressible.
+
+    The two `infra_` values cover reading and planning through a connector that has its own policy. Changing
+    infrastructure has no value here, because a person approves each change at the connector.
+    """
 
     REPO_READ = "repo_read"
     ISSUE_READ = "issue_read"
@@ -128,6 +132,8 @@ class Capability(StrEnum):
     PATCH_PROPOSE = "patch_propose"
     TEST_EXECUTE = "test_execute"
     REVIEW_WRITE = "review_write"
+    INFRA_READ = "infra_read"
+    INFRA_PLAN = "infra_plan"
 
 
 class DataClass(StrEnum):

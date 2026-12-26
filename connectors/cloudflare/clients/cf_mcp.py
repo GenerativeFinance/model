@@ -306,6 +306,31 @@ STATUS: Mapping[str, tuple[str, bool]] = {
     "internal": ("failed", False),
 }
 
+#: Which controller capability each tool needs. This table is fixed: a host chooses among these tools and cannot assign
+#: another capability. The tools that change something are absent, so no host can add them either.
+CAPABILITIES: Mapping[str, str] = {
+    **dict.fromkeys(
+        (
+            "cf_capabilities",
+            "cf_verify_identity",
+            "cf_list",
+            "cf_search",
+            "cf_inspect",
+            "cf_worker_source",
+            "cf_metrics",
+            "cf_events",
+            "cf_cost",
+            "cf_health",
+            "cf_assess",
+            "cf_job",
+        ),
+        "infra_read",
+    ),
+    **dict.fromkeys(("cf_plan", "cf_validate", "cf_incident"), "infra_plan"),
+}
+#: Two tools can also act. Through the bridge they may only read or draft.
+ONLY: Mapping[str, tuple[str, str]] = {"cf_job": ("action", "status"), "cf_incident": ("mode", "draft")}
+
 
 def canonical_digest(value: object) -> str:
     raw = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
@@ -329,17 +354,21 @@ def _whole(value: Any) -> Any:
 class ControllerBridge:
     """Runs a controller ToolRequest through the connector and returns a ToolResult.
 
-    `mapping` says which controller capability covers which tool. No controller capability means infrastructure access
-    today, so the default is empty and everything is refused. Filling it is an owner's decision about the contract.
+    `tools` are the tools that the host lets this controller use, none by default. What each needs is in `CAPABILITIES`.
+    The bridge only takes away: the connector's own policy decides every call again.
     """
 
     client: McpClient
     binding: Binding
     integration: str
-    mapping: Mapping[str, str] = field(default_factory=dict)
+    tools: frozenset[str] = frozenset()
     now: Callable[[], datetime] = lambda: datetime.now(UTC)
     _fences: dict[str, int] = field(default_factory=dict)
     _calls: dict[str, int] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if extra := sorted(self.tools - set(CAPABILITIES)):
+            raise ConnectorError("tool_not_bridged", ", ".join(extra))
 
     def run(self, request: Json) -> Json:
         started, clock = self.now(), time.monotonic()
@@ -347,8 +376,10 @@ class ControllerBridge:
             if request.get("contract") != REQUEST_CONTRACT or request.get("tool_version") != CONNECTOR_VERSION:
                 raise ConnectorError("contract_version_unsupported")
             tool = request["tool"]
-            if tool not in self.mapping or self.mapping[tool] != request["capability"]:
+            if tool not in self.tools or CAPABILITIES[tool] != request["capability"]:
                 raise ConnectorError("capability_unsupported")
+            if tool in ONLY and request["arguments"].get(ONLY[tool][0]) != ONLY[tool][1]:
+                raise ConnectorError("action_not_bridged")
             if not request["issued_at"] <= _stamp(started) < request["expires_at"]:
                 raise ConnectorError("request_expired")
             task = request["task_id"]

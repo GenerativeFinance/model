@@ -4,7 +4,8 @@
  *
  *     node --no-warnings tests/F/harness/serve-stack.ts [--scenario=NAME] [--who=agent|auditor] [--facts=FILE]
  *
- * `--facts` writes what only the host knows: handles, and two published plans, one of them with an approval.
+ * `--facts` writes what only the host knows: handles, and two published plans, one of them with an approval, and the digests
+ * of the stored scan and the owner's rules.
  */
 
 import { writeFileSync } from 'node:fs';
@@ -28,6 +29,8 @@ const facts = option('facts');
 if (facts) {
   const [approved] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 86_400, deliveryDelaySeconds: 5 }));
   const [waiting] = s.publish(s.setting('kv-a', { name: 'cache-b' }));
-  writeFileSync(facts, JSON.stringify({ refs: s.refs, foreign: s.foreign, approved: { planDigest: approved!.planDigest, approvalRef: s.approve(approved!) }, waiting: { planDigest: waiting!.planDigest } }));
+  const assess = s.assessable();
+  writeFileSync(facts, JSON.stringify({ refs: s.refs, foreign: s.foreign, approved: { planDigest: approved!.planDigest, approvalRef: s.approve(approved!) }, waiting: { planDigest: waiting!.planDigest },
+    assess: { snapshotDigest: assess.snapshotDigest, ruleSetDigest: assess.ruleSetDigest } }));
 }
 await serveStdio((send) => new McpServer(connectorCatalogue(), s.mcpHost, send, CONNECTOR_LIMITS), process.stdin, process.stdout);
