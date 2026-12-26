@@ -70,9 +70,9 @@ test("every field that ties a plan and its approval to the request counts by its
   // check, because the second one must not rely on it.
   const file = new DatabaseSync(join(w.dir, "authority.sqlite"));
   t.after(() => file.close());
-  const admit = (edited: Plan, edit: Partial<Approval> = {}, who = caller, request: object = {}): string => {
+  const admit = (edited: Plan, edit: Partial<Approval> = {}, who = caller, request: object = {}, reviewer = "reviewer-one"): string => {
     const a = { ...w.approval(plan), plan_digest: digest(edited), ...edit };
-    file.prepare("INSERT INTO approvals VALUES (?, ?, ?, ?, ?, ?, NULL)").run("demo-gefi", a.approval_id, a.nonce, digest(a), canonical(a as unknown as Json), "reviewer-one");
+    file.prepare("INSERT INTO approvals VALUES (?, ?, ?, ?, ?, ?, NULL)").run("demo-gefi", a.approval_id, a.nonce, digest(a), canonical(a as unknown as Json), reviewer);
     const r = { ...w.change(plan, a), plan_digest: digest(edited), ...request } as unknown as Request;
     try {
       w.ledger.admit(who, r, (p, ref) => w.references.resolve(p, ref), edited);
@@ -94,7 +94,11 @@ test("every field that ties a plan and its approval to the request counts by its
   assert.equal(admit({ ...plan, max_cost_microusd: 5001 }, { max_cost_microusd: 9000 }), "cost_exceeded");
   assert.equal(admit(plan, {}, caller, { approval_id: null }), "approval_required");
   assert.equal(admit(plan, {}, caller, { approval_id: "approval-invented" }), "approval_required");
+  assert.equal(admit(plan, {}, caller, {}, "reviewer-two"), "reviewer_denied", "not listed in the profile");
+  assert.equal(admit(plan, {}, caller, {}, "demo-gefi-agent"), "reviewer_denied", "the caller itself");
   assert.equal(admit(plan), "ok", "the unedited one is allowed");
+  w.withdraw("principal", "reviewer-one");
+  assert.equal(admit(plan), "reviewer_denied", "a reviewer who was withdrawn");
 });
 
 test("an approval that was edited in the file is refused", async (t) => {
