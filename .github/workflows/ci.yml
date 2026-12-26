@@ -52,6 +52,7 @@ jobs:
       # Without these the tests that compare the connector with the Python contracts are skipped.
       GEFI_MODEL_TREES: ${{ github.workspace }}
       GEFI_MODEL_SRC: ${{ github.workspace }}/src
+      GEFI_INFERENCE_TREE: ${{ github.workspace }}
     defaults:
       run:
         working-directory: connectors/cloudflare
@@ -71,4 +72,6 @@ jobs:
         working-directory: .
       - run: npm ci --ignore-scripts
       - run: npm run check
-      - run: ../../.venv/bin/python tests/F/clients_test.py
+      # Lint, types and tests of the connector's Python files, which the check job leaves out.
+      - run: ./connectors/cloudflare/evaluation/python.sh
+        working-directory: .
