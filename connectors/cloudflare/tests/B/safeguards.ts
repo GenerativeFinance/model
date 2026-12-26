@@ -17,12 +17,12 @@ import { sha256 } from "../../policy/canonical.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const FILES = [
-  "policy/ledger.ts", "policy/connector.ts", "policy/state.ts", "policy/gate.ts", "policy/keyring.ts", "policy/documents.ts", "policy/cursor.ts",
-  "identity/profile.ts", "identity/credentials.ts", "audit/journal.ts", "audit/recovery.ts", "audit/register.ts", "audit/review.ts", "posture/assess.ts",
+  "policy/ledger.ts", "policy/connector.ts", "policy/state.ts", "policy/gate.ts", "policy/keyring.ts", "policy/documents.ts", "policy/cursor.ts", "policy/signer.ts",
+  "identity/profile.ts", "identity/credentials.ts", "identity/store.ts", "identity/rotation.ts", "audit/receipt.ts", "audit/checkpoint.ts", "audit/journal.ts", "audit/recovery.ts", "audit/register.ts", "audit/review.ts", "posture/assess.ts", "posture/from-inventory.ts", "posture/review.ts",
 ]; // prettier-ignore
 /** From quick to slow. The first one that fails ends the search. */
 const STAGES = [
-  ["compat", "ambiguous", "review", "gate", "isolation", "lifecycle"], ["release", "connector", "recovery", "posture", "tools", "step-recovery"],
+  ["compat", "ledger", "ambiguous", "credentials", "assurance", "inventory", "review", "gate", "isolation", "lifecycle"], ["release", "connector", "recovery", "posture", "tools", "step-recovery"],
   ["attacks-steps", "attacks-approval"], ["attacks-release", "attacks-tools", "adversarial", "concurrency"],
 ]; // prettier-ignore
 

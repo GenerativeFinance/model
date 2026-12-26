@@ -73,6 +73,7 @@ const CUSTOM = "http_request_firewall_custom";
 const CASES: readonly [name: string, edit: (c: FakeCloud) => void, expected: readonly string[], more?: (e: E) => void][] = [
   ["nothing wrong", () => {}, []],
   ["a record past the proxy", (c) => void (dns(c)[1]!["proxied"] = false), ["dns-exposure api.example.com#A"]],
+  ["two addresses of one name, both past the proxy, are one finding", (c) => { dns(c)[1]!["proxied"] = false; dns(c).push({ id: "rec-4", type: "A", name: "api.example.com", content: "203.0.113.9", proxied: false }); }, ["dns-exposure api.example.com#A"]],
   ["an open record with the origin of a hidden one", (c) => void dns(c).push({ id: "rec-4", type: "A", name: "mail.example.com", content: "203.0.113.1", proxied: false }), ["dns-origin-leak mail.example.com#A"]],
   ["an open record with an origin of its own", (c) => void dns(c).push({ id: "rec-4", type: "A", name: "mail.example.com", content: "203.0.113.2", proxied: false }), []],
   ["a name that nobody listed", (c) => void dns(c).push({ id: "rec-4", type: "CNAME", name: "old.example.com", content: "x.example.net", proxied: true }), ["dns-unexpected old.example.com#CNAME"]],
