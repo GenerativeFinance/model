@@ -23,7 +23,7 @@ from gefi_model.adapters.inference.profiling.canon import Record, Refusal, stric
 from gefi_model.adapters.inference.session import Backend, Budget, InferenceSession
 from gefi_model.config import Settings
 from gefi_model.contracts.common import format_timestamp
-from gefi_model.routing import retrieval
+from gefi_model.routing import finance_eval, retrieval
 
 DAY_US = 86_400 * 10**6
 
@@ -148,6 +148,9 @@ def configure(parser: argparse.ArgumentParser) -> None:
     run.add_argument("--source-revision", required=True)
     search = add("retrieval", "Score lexical and graph retrieval on a published GeFi task file. Loads no model.")
     search.add_argument("tasks", help="path inside the product repository")
+    money = add("finance-routing", "Compare ways to route financial questions on synthetic cases. Loads no model.")
+    money.add_argument("--catalogue", type=Path, default=Path("eval/routes/finance-catalogue.json"))
+    money.add_argument("--cases", type=Path, default=Path("eval/routes/finance-cases.json"))
     add("capacity", "Simulate the host topologies. Declared assumptions, no hardware claims.")
 
 
@@ -169,6 +172,9 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
         value = _measure(args)
     elif args.action == "retrieval":
         value = _retrieval(args, settings)
+    elif args.action == "finance-routing":
+        value, timing = finance_eval.run(_read(args.catalogue), _read(args.cases))
+        sys.stderr.write(json.dumps({"timing_on_this_machine": timing}) + "\n")
     else:
         value = compare.compare()
         if any(item["unsafe"] for item in value["topologies"].values()):

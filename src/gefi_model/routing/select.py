@@ -45,6 +45,7 @@ def select(
     if demand["skill"] != job["skill"]:
         raise Refusal("demand_for_other_skill")
     decision = engine.decide(job, table, snapshot, now)
+    why: list[str]
     routes = {route["route_id"]: route for route in table["routes"]}
     considered, ranked = [], []
     for item in decision["considered"]:
@@ -91,7 +92,8 @@ def run(choose: Callable[[Inputs], Record], refresh: Callable[[], Inputs], attem
     calls `select` with them, and `attempt` runs one route through its own guarded session."""
     tried: list[Record] = []
     planned: list[str] | None = None
-    result, why = None, []
+    result: Record | None = None
+    why: list[str] = []
     while result is None:
         selection = choose(refresh())
         if selection["status"] != "model":

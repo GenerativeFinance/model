@@ -34,6 +34,40 @@ A route that offers internal or restricted data needs a `clearance` for its prof
 
 No capability profile exists, because no model was measured. Every selection therefore abstains today.
 
+## Financial questions (issue #39)
+
+`finance.py` turns a question into one proposal in the contract `gefi.agent.route-proposal.v1`, asks back, or abstains.
+GF-M76 is an interface candidate without a product decision. Session E's `checkRoute` checks every proposal again; a test
+runs it on ours. Nothing is calculated or executed here.
+
+- A router sees only operations that this principal may use, and answers with one name from that list.
+- Amounts come from the person through the host. A unit is never converted: a wrong one is refused.
+- Data needs a known digest and age. Old, changed or undated data ends in an abstention.
+- Routing comes before retrieval, so a document cannot influence it. When a draft is written later, no tool is offered.
+- A draft names figures as `{{name}}`. It may hold no digit and no number word. `fill` inserts what the engine returned.
+
+`finance-routing.json` compares routers on 78 test questions. **The questions, the labels and the word rule have the same
+author, so this shows how the arms fail, not how good they are.**
+
+| Router | Right | Wrong operation | Proposed although unclear or unsupported | Asked back with the right suggestion |
+|---|---|---|---|---|
+| Word rule | 28 | 0 | 1 | 0 |
+| Letter groups, a stand-in for embeddings | **41** | 25 | 12 | 0 |
+| Rule, then letter groups may suggest | 28 | 0 | 1 | **24** |
+| Embedding model | unavailable: no approved weights | | | |
+| Language model | unavailable: no approved weights | | | |
+
+Letter groups are right more often and also propose the wrong thing 37 times. The rule stays. It fails by saying no too
+often (49 times). The combination turns half of those into a useful question, and is what a person should look at next.
+The rule's one baseless proposal is "Write a poem about cost of capital". It was found on the test part, so it is not fixed.
+
+```bash
+uv run gefi-model inference finance-routing --out eval/routes/finance-routing.json
+```
+
+Limits: English only. `fill` cannot tell that a sentence calls `{{revenue}}` "profit". The list of forbidden wishes is an
+early no; the boundary is that no such operation can be offered.
+
 ## Retrieval baseline
 
 On GeFi's own published tasks, held-out split, in thousandths:
