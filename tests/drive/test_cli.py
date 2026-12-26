@@ -88,5 +88,28 @@ def test_live_needs_a_token_on_stdin(
     home: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    monkeypatch.setattr("gefi_model.adapters.drive.cli.encryption", lambda *_, **__: "volume")
     status, shown = run(capsys, "drive-sync", "--source", "notes", "--live")
     assert (status, shown["error"]["code"]) == (1, "drive_token_missing")
+
+
+def test_live_needs_encrypted_storage(
+    home: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO("synthetic"))
+    monkeypatch.setattr("gefi_model.adapters.drive.cli.encryption", lambda *_, **__: "not_shown")
+    status, shown = run(capsys, "drive-sync", "--source", "notes", "--live")
+    assert (status, shown["error"]["code"]) == (1, "encryption_not_shown")
+    assert not (home / "drive.db").exists()
+
+
+def test_status_and_purge(home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    status, shown = run(capsys, "drive-purge")
+    assert (status, shown["error"]["code"]) == (1, "nothing_to_purge")
+    run(capsys, *SYNC)
+    run(capsys, "drive-rights", grants(tmp_path / "rights.json"))
+    run(capsys, *SYNC)
+    assert run(capsys, "drive-purge") == (0, {"files_purged": 0})
+    code, shown = run(capsys, "knowledge-status")
+    assert (code, shown["separation"]["problems"]) == (0, [])
+    assert "fixture-note" not in json.dumps(shown)

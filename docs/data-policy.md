@@ -75,6 +75,65 @@ backup, use `block_unseen` for items that were withdrawn since and that the back
 A cache must register its parents and call `node_problems` before each use. `epoch` changes with every recorded event that
 could remove something. Expiry and a new policy are not events, so checking `epoch` alone is not enough.
 
+## See the state
+
+```bash
+uv run gefi-model knowledge-status
+```
+
+It counts sources by freshness (`fresh`, `due_soon`, `stale`, `revoked`), claims by recorded state and by first reason
+for being withheld, groups with the same content, and open contradictions by class. It also checks that each database
+belongs to one system and that no evaluation data lies beside research.
+
+| Class of contradiction | First step for the reviewer |
+|---|---|
+| `not_the_same_time` | Check whether both hold, each in its period |
+| `revision_changed` | Read the current revision again |
+| `decision_challenged` | Ask the owner of the decision |
+| `weaker_kind` | Verify the proposal or reject it |
+| `same_standing` | Have both checked independently |
+
+The class is a reading order. Only a reviewer resolves a contradiction. `status.graph` gives sources, claims and
+derivatives with their links, for a later knowledge graph. It names sources, so it is private, and each node says whether
+it may be used now.
+
+## Specialist catalogue
+
+`knowledge/catalogue.py` answers which research ID is which specialist (issue #35). The product owns the canonical IDs.
+
+- Every source is an export of rows with seven fixed columns. Another column refuses the table, so an answer or a score
+  cannot travel with an identity.
+- Reported and never repaired: lookalike IDs, repeated or conflicting rows, sources that disagree, unknown parents,
+  extension cycles, unclear versions and withdrawn parents. Records with the same title become proposals for a person.
+- `reconcile` compares the claimed 92 originals, 168 proposals and 140 extensions with a complete export. Without one,
+  the count is null and the state is `unavailable`. **This is the present state**: no export has been read.
+- `eligibility` is computed at each call. A profile has no field that could enable it. Anything not proven disables:
+  identity, source rights, engine, datasets, contracts, tools, and an independent evaluation that is current and real.
+
+## Financial datasets
+
+`knowledge/tabular.py` checks rows and selects views. `knowledge/datasets.py` admits them (issues #36 and #37).
+
+| Use of data | Rights needed |
+|---|---|
+| Research, retrieval | storage, index, rag |
+| Computation | storage, commercial |
+| Export | storage, redistribution |
+| Training | storage, training |
+
+- One delivery is one file with its own source record. Its bytes must match the registered digest.
+- A bad row is set aside with a reason. Whoever admits the delivery names the digest of the rows that were left out.
+- Each dataset has one tenant and fixed purposes. For another tenant it looks as if it did not exist.
+- Amounts are decimal text in the one unit that the field allows. Two values for one moment give no value.
+- A view fixes the cutoff, the purpose, the entities, fields and periods, and records digests, exclusions, missing,
+  retracted and stale values. It holds no value itself.
+- With basis `received`, only what was admitted before the cutoff counts, so nothing that comes later can change the
+  view. With basis `published`, the source's own dates count. That is a reconstruction, and `replay` says when it changed.
+- An input and its target are frozen apart. `pair` refuses a target that is not later, or that is part of the input.
+- Withdrawal, an expired right, a changed permission or incomplete evidence each refuse the view when it is opened.
+
+`dataset`, `view` and `profile` contracts are not in `schemas/` yet. That needs the workspace session's agreement.
+
 ## Audit
 
 Every change appends one event that names its predecessor's digest. The events hold codes and digests, not research text.
@@ -114,7 +173,7 @@ from it can be admitted yet.
 ## Limits
 
 - Files are private to the user (mode 0600) and refused inside a Git worktree. They are not encrypted by this code. Use an
-  encrypted volume.
+  encrypted volume; a live import refuses otherwise. See [drive-import.md](drive-import.md#encryption).
 - The holdout guard finds copies and close edits (half of the five-word windows). A protected text needs at least three
   words; protect shorter answers by digest or family. It does not find paraphrases or
   translations.
