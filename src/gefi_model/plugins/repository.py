@@ -36,6 +36,8 @@ from gefi_model.planner.planner import IndexPlanner
 from gefi_model.plugins import Command, Plugin
 from gefi_model.retrieval import evaluate
 from gefi_model.retrieval.answer import Answer, ask, render
+from gefi_model.retrieval.research import Library, Scope
+from gefi_model.retrieval.research import render as render_brief
 
 LOCK = Path("contracts/gefi-lock.json")
 INVENTORY = Path(reconcile.__file__).with_name("inventory.json")
@@ -390,6 +392,44 @@ def _history(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _brief_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("question")
+    parser.add_argument(
+        "--library", type=Path, required=True, help="admitted research; the repository holds fixtures only"
+    )
+    parser.add_argument("--workspace", required=True)
+    parser.add_argument("--as-of", help="what was known then; default now")
+    parser.add_argument("--now", help="time of the question; default the clock")
+    parser.add_argument("--limit", type=int, default=5)
+    parser.add_argument("--text", action="store_true")
+
+
+def _brief(args: argparse.Namespace, settings: Settings) -> int:
+    now = args.now or format_timestamp(datetime.now(UTC))
+    library, scope = (
+        Library.load(strict_loads(args.library.read_bytes())),
+        Scope(args.workspace, args.as_of or now, now),
+    )
+    brief = library.brief(args.question, scope, args.limit)
+    if args.text:
+        print(render_brief(library, brief, scope), end="")
+    else:
+        emit(brief)
+    return 1 if brief["failure"] else 0
+
+
+def _score_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--library", type=Path, required=True)
+    parser.add_argument("--questions", type=Path, required=True)
+    parser.add_argument("--limit", type=int, default=5)
+
+
+def _score(args: argparse.Namespace, settings: Settings) -> int:
+    library = Library.load(strict_loads(args.library.read_bytes()))
+    emit(evaluate.research(library, strict_loads(args.questions.read_bytes()), args.limit))
+    return 0
+
+
 PLUGIN = Plugin(
     name="repository",
     owner="session-2",
@@ -406,6 +446,8 @@ PLUGIN = Plugin(
         Command(
             "history", "commits, pull requests and issues of a file or symbol (#9, #23)", _history_options, _history
         ),
+        Command("research-brief", "cited analyst brief or abstention (#38)", _brief_options, _brief),
+        Command("research-eval", "score research retrieval on labelled questions (#38)", _score_options, _score),
         Command("ask", "cited answer or abstention (#11)", _ask_options, _ask),
         Command(
             "retrieval-eval",

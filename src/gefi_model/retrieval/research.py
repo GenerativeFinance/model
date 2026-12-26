@@ -1,0 +1,553 @@
+"""Find dated research, compare what sources say, and write a cited brief or abstain (#38, retrieval side).
+
+The library is filled by whoever admits sources (Session 5, #35). Nothing here decides rights. A section can be found
+only when its workspace, right to read, date and withdrawal allow it, and that is decided before any text is compared,
+so a hidden source changes neither ranking nor counts.
+
+A brief keeps apart what a source says, what a recorded run computed, and what is open. Source statements are exact
+quotes with a locator. Every number of a run names its run and field. Nothing is computed, paraphrased or recommended.
+`verify` reads everything again when the brief is shown, because a source may have been withdrawn since.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import re
+from collections import Counter
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field, replace
+from typing import Any, Literal
+
+from gefi_model.adapters.repo.extract import markdown_sections
+from gefi_model.adapters.repo.query import terms
+from gefi_model.canonical import digest
+from gefi_model.contracts.common import parse_timestamp
+from gefi_model.errors import GefiModelError
+from gefi_model.retrieval.search import stem
+from gefi_model.retrieval.untrusted import suspicion
+
+SHARED = "shared"
+MIN_COVERAGE = 0.6
+RELATIONS = ("supersedes", "contradicts", "supports", "extends")
+_AMOUNT = re.compile(r"(?<![\w.])[-+]?\d[\d,]*(?:\.\d+)?")
+
+
+class ResearchError(GefiModelError):
+    """A library, run or brief that contradicts itself."""
+
+
+@dataclass(frozen=True)
+class Measurement:
+    """One figure that a source reports, with the line it stands on. Two sources conflict only on equal terms."""
+
+    subject: str
+    metric: str
+    period: str
+    unit: str
+    value: str
+    line: int
+
+
+@dataclass(frozen=True)
+class Revision:
+    source_id: str
+    revision: str
+    title: str
+    workspace: str
+    system: Literal["drive", "git", "web", "register", "fixture"]
+    text: str
+    sha256: str
+    known_at: str
+    fresh_until: str
+    read_until: str | None
+    """Until when somebody with authority allowed reading. None: no such decision, so it cannot be found."""
+    withdrawn_at: str | None = None
+    models: tuple[str, ...] = ()
+    measurements: tuple[Measurement, ...] = ()
+
+
+@dataclass(frozen=True)
+class Relation:
+    kind: str
+    source: str
+    target: str
+
+
+@dataclass(frozen=True)
+class Run:
+    """A recorded calculation. `accepted` means that the owner of the engine accepted this run, not that it is true."""
+
+    run_id: str
+    workspace: str
+    model_id: str
+    model_version: str
+    state: Literal["accepted", "provisional", "failed", "recalled"]
+    known_at: str
+    fields: Mapping[str, Mapping[str, str]]
+
+    @property
+    def sha256(self) -> str:
+        return digest({**self.__dict__, "fields": {k: dict(v) for k, v in self.fields.items()}})
+
+
+@dataclass(frozen=True)
+class Scope:
+    workspace: str
+    as_of: str
+    """What was known at this time. Later research is not used."""
+    now: str
+    """When the question is asked. Withdrawals and rights count at this time, also for an older `as_of`."""
+
+    def __post_init__(self) -> None:
+        if parse_timestamp(self.as_of) > parse_timestamp(self.now):
+            raise ResearchError("scope_in_the_future", self.as_of)
+
+
+@dataclass(frozen=True)
+class Section:
+    revision: Revision
+    heading: str
+    start: int
+    end: int
+
+    @property
+    def text(self) -> str:
+        return "\n".join(self.revision.text.split("\n")[self.start - 1 : self.end])
+
+    @property
+    def key(self) -> tuple[str, str, int]:
+        return self.revision.source_id, self.revision.revision, self.start
+
+    def locator(self, line: int) -> dict[str, Any]:
+        r = self.revision
+        return {
+            "source_id": r.source_id, "revision": r.revision, "source_sha256": r.sha256, "section": self.heading,
+            "section_lines": [self.start, self.end], "line": line,
+        }  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Hit:
+    section: Section
+    score: float
+    coverage: float
+    why: str
+
+
+@dataclass
+class Seen:
+    """What one scope may use, and what it may be told is missing."""
+
+    revisions: dict[str, Revision] = field(default_factory=dict)
+    withdrawn: list[Revision] = field(default_factory=list)
+    older: Counter[str] = field(default_factory=Counter)
+
+
+class Library:
+    def __init__(self, revisions: Iterable[Revision], relations: Iterable[Relation] = (), runs: Iterable[Run] = ()):
+        self.revisions, self.relations, self.runs = tuple(revisions), tuple(relations), tuple(runs)
+        keys = [(r.source_id, r.revision) for r in self.revisions]
+        if len(set(keys)) != len(keys) or len({r.run_id for r in self.runs}) != len(self.runs):
+            raise ResearchError("library_duplicate_id", "two revisions or runs share an id")
+        known = {r.source_id for r in self.revisions}
+        for r in self.revisions:
+            if hashlib.sha256(r.text.encode()).hexdigest() != r.sha256:
+                raise ResearchError("source_digest_mismatch", f"{r.source_id}@{r.revision}")
+            for stamp in (r.known_at, r.fresh_until, r.read_until, r.withdrawn_at):
+                if stamp is not None:
+                    parse_timestamp(stamp)
+            lines = r.text.split("\n")
+            for m in r.measurements:
+                # A figure that is not on its line would be attributed to a source that never gave it.
+                if not 1 <= m.line <= len(lines) or m.value not in _amounts(lines[m.line - 1]):
+                    raise ResearchError("measurement_not_in_source", f"{r.source_id}@{r.revision}:{m.line}")
+        for link in self.relations:
+            if link.kind not in RELATIONS or link.source not in known or link.target not in known:
+                raise ResearchError("relation_unknown", f"{link.source} {link.kind} {link.target}")
+        self._ranked: dict[tuple[tuple[str, str], ...], _Ranking] = {}
+
+    @classmethod
+    def load(cls, document: Mapping[str, Any]) -> Library:
+        try:
+            if document["contract"] != "gefi.model.research-library.draft":
+                raise ResearchError("library_unknown_contract", str(document["contract"])[:80])
+            return cls(
+                (
+                    Revision(
+                        **{
+                            **r,
+                            "models": tuple(r.get("models", ())),
+                            "measurements": tuple(Measurement(**m) for m in r.get("measurements", ())),
+                        }
+                    )
+                    for r in document["revisions"]
+                ),
+                (Relation(**r) for r in document.get("relations", ())),
+                (Run(**r) for r in document.get("runs", ())),
+            )
+        except (KeyError, TypeError, AttributeError) as error:
+            raise ResearchError("library_malformed", type(error).__name__) from error
+
+    # -- what may be seen ------------------------------------------------------------------------------------------
+
+    def visible(self, scope: Scope) -> Seen:
+        """The newest revision of each source that was known then, if it may be read now."""
+        seen, as_of, now = Seen(), parse_timestamp(scope.as_of), parse_timestamp(scope.now)
+        by_source: dict[str, list[Revision]] = {}
+        for r in self.revisions:
+            allowed = r.workspace in (scope.workspace, SHARED) and r.read_until is not None
+            if allowed and parse_timestamp(r.read_until or "") > now and parse_timestamp(r.known_at) <= as_of:
+                by_source.setdefault(r.source_id, []).append(r)
+        for name, rows in sorted(by_source.items()):
+            rows.sort(key=lambda r: (parse_timestamp(r.known_at), r.revision))
+            newest = rows[-1]
+            # An older revision never stands in for a withdrawn one: it holds what was withdrawn or corrected.
+            if newest.withdrawn_at is not None and parse_timestamp(newest.withdrawn_at) <= now:
+                seen.withdrawn.append(newest)
+                continue
+            seen.revisions[name] = newest
+            seen.older[name] = len(rows) - 1
+        return seen
+
+    # -- search ----------------------------------------------------------------------------------------------------
+
+    def search(self, question: str, scope: Scope, limit: int = 5, *, expand: bool = True) -> list[Hit]:
+        """BM25 over visible sections. `expand` adds the best section of each source related to a hit."""
+        return self._ranking(self.visible(scope).revisions.values()).find(question, limit, expand)
+
+    def _ranking(self, revisions: Iterable[Revision]) -> _Ranking:
+        rows = sorted(revisions, key=lambda r: r.source_id)
+        key = tuple((r.source_id, r.revision) for r in rows)
+        if key not in self._ranked:
+            if len(self._ranked) >= 8:
+                self._ranked.pop(next(iter(self._ranked)))
+            self._ranked[key] = _Ranking(rows, self.relations)
+        return self._ranked[key]
+
+    # -- brief -----------------------------------------------------------------------------------------------------
+
+    def brief(self, question: str, scope: Scope, limit: int = 5, *, expand: bool = True) -> dict[str, Any]:
+        seen = self.visible(scope)
+        hits = self._ranking(seen.revisions.values()).find(question, limit, expand)
+        statements, excluded, limitations = [], [], []
+        used: list[Hit] = []
+        for hit in hits:
+            r = hit.section.revision
+            if reason := suspicion("\n".join((r.title, hit.section.heading, hit.section.text))):
+                excluded.append({"source_id": r.source_id, "revision": r.revision, "reason": reason})
+                continue
+            line, quote = _quote(hit.section, question)
+            stale = parse_timestamp(r.fresh_until) <= parse_timestamp(scope.now)
+            statements.append(
+                {
+                    "kind": "source_statement", "title": r.title, "quote": quote, "citation": hit.section.locator(line),
+                    "known_at": r.known_at, "fresh": not stale, "found_by": hit.why, "models": list(r.models),
+                }
+            )  # fmt: skip
+            used.append(hit)
+            if stale:
+                limitations.append(f"{r.source_id} was to be reviewed by {r.fresh_until}.")
+            if seen.older[r.source_id]:
+                limitations.append(f"{r.source_id} replaces {seen.older[r.source_id]} older revision(s), not used.")
+        # A withdrawn source is named by its id alone, so its content cannot come back through the note.
+        asked = {stem(w) for w in terms(question)}
+        for r in seen.withdrawn:
+            if len(asked & {stem(w) for w in terms(f"{r.title} {r.text}")}) * 2 >= max(1, len(asked)):
+                limitations.append(f"{r.source_id} was withdrawn on {r.withdrawn_at} and is not used.")
+        values = self._values(question, scope, used)
+        conflicts = self._conflicts(used, seen)
+        failure = None
+        if not statements and not values:
+            code = "only_untrusted_text" if excluded else "no_supporting_source"
+            failure = {"code": code, "message": "No source that may be used supports an answer."}
+        elif not statements:
+            limitations.append("No research source supports or explains the run values.")
+        if statements and not values:
+            limitations.append("No recorded run is linked. Figures in quotes are claims of their sources.")
+        if excluded:
+            limitations.append(f"{len(excluded)} matching section(s) seem to instruct the reader and are not repeated.")
+        body = {
+            "contract": "gefi.model.analyst-brief.draft",
+            "question": question,
+            "workspace": scope.workspace,
+            "as_of": scope.as_of,
+            "status": "abstained" if failure else "answered",
+            "failure": failure,
+            "source_statements": statements,
+            "run_values": values,
+            "conflicts": conflicts,
+            "open_questions": [
+                f"Which value holds for {c['subject']}?"
+                if c["basis"] == "different_values"
+                else f"What do {c['subject']} disagree on, and which one holds?"
+                for c in conflicts
+            ],
+            "excluded": excluded,
+            "limitations": sorted(set(limitations)),
+            "next_step": "investigation_only" if conflicts or failure else "none",
+            "integration": "mock" if self._synthetic(used) else "integrated",
+        }
+        made = {**body, "brief_sha256": digest(body)}
+        self.verify(made, scope)
+        return made
+
+    @staticmethod
+    def _synthetic(used: list[Hit]) -> bool:
+        return not used or any(h.section.revision.system == "fixture" for h in used)
+
+    def _values(self, question: str, scope: Scope, used: list[Hit]) -> list[dict[str, Any]]:
+        """Fields of recorded runs that the question names, for a model that the question or a cited source names."""
+        asked = {stem(w) for w in terms(question)}
+        models = {m for h in used for m in h.section.revision.models}
+        out = []
+        for run in sorted(self.runs, key=lambda r: r.run_id):
+            if run.workspace != scope.workspace or run.state in ("failed", "recalled"):
+                continue
+            if parse_timestamp(run.known_at) > parse_timestamp(scope.as_of):
+                continue
+            name = {stem(w) for w in terms(run.model_id)}
+            if run.model_id not in models and not name <= asked:
+                continue
+            for key, value in sorted(run.fields.items()):
+                if {stem(w) for w in terms(key)} <= asked:
+                    out.append(
+                        {
+                            "kind": "run_value", "run_id": run.run_id, "field": key, "value": value["value"],
+                            "unit": value["unit"], "model_id": run.model_id, "model_version": run.model_version,
+                            "state": run.state, "run_sha256": run.sha256,
+                        }
+                    )  # fmt: skip
+        return out
+
+    def _conflicts(self, used: list[Hit], seen: Seen) -> list[dict[str, Any]]:
+        ids = {h.section.revision.source_id for h in used}
+        out = [
+            {
+                "subject": f"{a} and {b}",
+                "basis": "stated_contradiction",
+                "positions": [{"source_id": a}, {"source_id": b}],
+            }
+            for a, b in sorted({(r.source, r.target) for r in self.relations if r.kind == "contradicts"})
+            if (a in ids or b in ids) and a in seen.revisions and b in seen.revisions
+        ]
+        groups: dict[tuple[str, str, str, str], list[tuple[Revision, Measurement]]] = {}
+        for r in seen.revisions.values():
+            for m in r.measurements:
+                groups.setdefault((m.subject, m.metric, m.period, m.unit), []).append((r, m))
+        for (subject, metric, period, unit), rows in sorted(groups.items()):
+            cited = any(
+                h.section.revision == r and h.section.start <= m.line <= h.section.end for h in used for r, m in rows
+            )
+            safe = [(r, m) for r, m in rows if not suspicion(r.text)]
+            if cited and len({_number(m.value) for _, m in safe}) > 1:
+                out.append(
+                    {
+                        "subject": f"{metric} of {subject}, {period}", "basis": "different_values",
+                        "positions": [
+                            {
+                                "source_id": r.source_id, "revision": r.revision, "line": m.line, "value": m.value,
+                                "unit": unit, "known_at": r.known_at,
+                            }
+                            for r, m in safe
+                        ],
+                    }
+                )  # fmt: skip
+        return out
+
+    # -- verification ----------------------------------------------------------------------------------------------
+
+    def verify(self, brief: Mapping[str, Any], scope: Scope) -> int:
+        """Read every citation and run field again, for this reader and time. Returns how many were checked."""
+        body = {k: v for k, v in brief.items() if k != "brief_sha256"}
+        if digest(body) != brief.get("brief_sha256"):
+            raise ResearchError("brief_changed", "the brief is not the one that was made")
+        if brief["workspace"] != scope.workspace:
+            raise ResearchError("brief_other_workspace", "the brief belongs to another workspace")
+        # The brief keeps its own date. Rights and withdrawals are judged now.
+        seen, count = self.visible(replace(scope, as_of=brief["as_of"])), 0
+        positions = [p for c in brief["conflicts"] for p in c["positions"]]
+        for name, code in ((r.source_id, "source_withdrawn") for r in seen.withdrawn):
+            if any(name == p["source_id"] for p in positions) or any(
+                name == s["citation"]["source_id"] for s in brief["source_statements"]
+            ):
+                raise ResearchError(code, name)
+        for item in brief["source_statements"]:
+            where = item["citation"]
+            r = seen.revisions.get(where["source_id"])
+            if r is None or r.revision != where["revision"] or r.sha256 != where["source_sha256"]:
+                raise ResearchError("citation_not_current", where["source_id"])
+            if item["quote"] not in r.text.split("\n")[where["line"] - 1]:
+                raise ResearchError("quote_not_in_source", where["source_id"])
+            count += 1
+        for p in positions:
+            r = seen.revisions.get(p["source_id"])
+            if r is None or ("value" in p and p["value"] not in _amounts(r.text.split("\n")[p["line"] - 1])):
+                raise ResearchError("citation_not_current", p["source_id"])
+            count += 1
+        runs = {r.run_id: r for r in self.runs if r.workspace == scope.workspace}
+        for item in brief["run_values"]:
+            run = runs.get(item["run_id"])
+            if run is None or run.state == "recalled" or run.sha256 != item["run_sha256"]:
+                raise ResearchError("run_not_current", item["run_id"])
+            stored = run.fields[item["field"]]
+            if (stored["value"], stored["unit"], run.state) != (item["value"], item["unit"], item["state"]):
+                raise ResearchError("run_value_differs", f"{run.run_id}.{item['field']}")
+            count += 1
+        return count
+
+    def check_draft(self, sentences: Iterable[Mapping[str, Any]], scope: Scope) -> list[dict[str, Any]]:
+        """Problems of a text that a person or a model wrote. Each sentence names what it rests on.
+
+        `{"text", "quote", "source_id", "revision"}` or `{"text", "run_id", "field"}`. The check is about form: exact
+        quotes, the right source, and no amount that its support does not contain. It cannot judge meaning.
+        """
+        seen = self.visible(scope).revisions
+        runs = {
+            r.run_id: r for r in self.runs if r.workspace == scope.workspace and r.state in ("accepted", "provisional")
+        }
+        out = []
+        for number, item in enumerate(sentences):
+            text, support, code = str(item.get("text", "")), "", None
+            if "run_id" in item:
+                run = runs.get(str(item["run_id"]))
+                value = run.fields.get(str(item.get("field"))) if run else None
+                support = f"{value['value']} {value['unit']}" if value else ""
+                code = None if value else "run_not_available"
+            elif "source_id" in item:
+                r, quote = seen.get(str(item["source_id"])), str(item.get("quote", ""))
+                if r is None or r.revision != item.get("revision"):
+                    code = "source_not_available"
+                elif not quote.strip() or quote not in r.text:
+                    others = [o.source_id for o in seen.values() if quote.strip() and quote in o.text]
+                    code = "quote_misattributed" if others else "quote_not_in_source"
+                support = quote
+            else:
+                code = "no_support_named"
+            if code is None and suspicion(text):
+                code = "instruction_like_text"
+            if code is None and (extra := _numbers(text) - _numbers(support)):
+                code = "amount_not_in_support:" + ",".join(str(n) for n in sorted(extra))
+            if code:
+                out.append({"sentence": number, "problem": code})
+        return out
+
+
+def _amounts(text: str) -> list[str]:
+    return [m.rstrip(",") for m in _AMOUNT.findall(text)]
+
+
+def _number(value: str) -> str:
+    """`1,200.50` and `1200.5` are one amount. Text comparison would call them a conflict."""
+    whole, _, part = value.replace(",", "").lstrip("+").partition(".")
+    part = part.rstrip("0")
+    return f"{whole}.{part}" if part else whole
+
+
+def _numbers(text: str) -> set[str]:
+    return {_number(a) for a in _amounts(text)}
+
+
+def _quote(section: Section, question: str) -> tuple[int, str]:
+    """The line of the section that shares most words with the question."""
+    asked = {stem(w) for w in terms(question)}
+    lines = section.text.split("\n")
+    rows = [(n, line) for n, line in enumerate(lines) if re.search(r"\w", line) and not line.startswith("#")]
+    rows = rows or [(0, lines[0])]
+    at, line = max(rows, key=lambda r: (len(asked & {stem(w) for w in terms(r[1])}), -r[0]))
+    return section.start + at, line.strip()[:600]
+
+
+class _Ranking:
+    """Term statistics of the visible sections only. Statistics over everything would reveal hidden text."""
+
+    def __init__(self, revisions: list[Revision], relations: Iterable[Relation]) -> None:
+        # A heading without text states nothing, so it can be no statement of a source.
+        places = [Section(r, s.name, s.start, s.end) for r in revisions for s in markdown_sections(r.text)]
+        self.sections = [p for p in places if re.search(r"(?m)^(?!\s*#).*\w", p.text)]
+        self.words: list[Counter[str]] = []
+        self.postings: dict[str, list[int]] = {}
+        for number, section in enumerate(self.sections):
+            r = section.revision
+            words = Counter(
+                stem(w) for w in terms_all(f"{r.title} {section.heading} {section.text} {' '.join(r.models)}")
+            )
+            self.words.append(words)
+            for word in words:
+                self.postings.setdefault(word, []).append(number)
+        self.sizes = [sum(w.values()) for w in self.words]
+        self.mean = sum(self.sizes) / len(self.sizes) if self.sizes else 1.0
+        self.related: dict[str, set[tuple[str, str]]] = {}
+        for link in relations:
+            self.related.setdefault(link.source, set()).add((link.target, link.kind))
+            self.related.setdefault(link.target, set()).add((link.source, link.kind))
+
+    def find(self, question: str, limit: int, expand: bool) -> list[Hit]:
+        asked = list(dict.fromkeys(stem(w) for w in terms(question)))
+        if not asked or not self.sections or limit < 1:
+            return []
+        total = len(self.sections)
+        # A word that no visible source uses weighs most: the question is then about something else.
+        weight = {w: math.log(1 + (total - (n := len(self.postings.get(w, ()))) + 0.5) / (n + 0.5)) for w in asked}
+        mass = sum(weight.values())
+        scores: dict[int, float] = {}
+        covered: dict[int, float] = {}
+        for word in asked:
+            for number in self.postings.get(word, ()):
+                count = self.words[number][word]
+                gain = weight[word] * count * 2.2 / (count + 1.2 * (0.25 + 0.75 * self.sizes[number] / self.mean))
+                scores[number] = scores.get(number, 0.0) + gain
+                covered[number] = covered.get(number, 0.0) + weight[word]
+        ranked = sorted(scores, key=lambda n: (-scores[n], self.sections[n].key))
+        hits = [
+            Hit(self.sections[n], scores[n], covered[n] / mass, "text")
+            for n in ranked
+            if covered[n] / mass >= MIN_COVERAGE
+        ][:limit]
+        if not expand or not hits:
+            return hits
+        best: dict[str, int] = {}
+        for n in ranked:
+            best.setdefault(self.sections[n].revision.source_id, n)
+        have = {h.section.revision.source_id for h in hits}
+        more = []
+        for hit in hits[:3]:
+            for other, kind in sorted(self.related.get(hit.section.revision.source_id, ())):
+                if other in best and other not in have:
+                    have.add(other)
+                    n = best[other]
+                    more.append(Hit(self.sections[n], hit.score / 2, covered[n] / mass, f"relation:{kind}"))
+        # A related source gets a place even when text matches fill the list: it may say the opposite.
+        kept = hits[: max(1, limit - len(more))]
+        return sorted([*kept, *more[: limit - len(kept)]], key=lambda h: (-h.score, h.section.key))
+
+
+def terms_all(text: str) -> list[str]:
+    """Every occurrence of a search term. `terms` keeps one of each, which is right for a question only."""
+    allowed = set(terms(text))
+    return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w in allowed]
+
+
+def render(library: Library, brief: Mapping[str, Any], scope: Scope) -> str:
+    """Plain text for a person, after `verify`. Quotes stay marked as quotes."""
+    library.verify(brief, scope)
+    out = [f"Question: {brief['question']}", f"Known at {brief['as_of']}, workspace {brief['workspace']}"]
+    if brief["failure"]:
+        out.append(f"No answer: {brief['failure']['code']}. {brief['failure']['message']}")
+    for n, s in enumerate(brief["source_statements"], 1):
+        where = s["citation"]
+        old = "" if s["fresh"] else " (review overdue)"
+        place = f"{where['source_id']}@{where['revision']}, line {where['line']}"
+        out.append(f'{n}. {s["title"]}{old} says: "{s["quote"]}" [{place}]')
+    out += [
+        f"Run {v['run_id']} ({v['state']}, {v['model_version']}): {v['field']} = {v['value']} {v['unit']}"
+        for v in brief["run_values"]
+    ]
+    for c in brief["conflicts"]:
+        sides = [
+            f"{p['source_id']}: {p['value']} {p['unit']}" if "value" in p else p["source_id"] for p in c["positions"]
+        ]
+        out.append(f"Conflict on {c['subject']}: {'; '.join(sides)}. Not resolved here.")
+    out += [f"Open: {q}" for q in brief["open_questions"]]
+    out += [f"Limitation: {x}" for x in brief["limitations"]]
+    return "\n".join(out) + "\n"
