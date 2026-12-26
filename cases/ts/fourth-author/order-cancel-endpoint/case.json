@@ -1,0 +1,8 @@
+{
+  "id": "order-cancel-endpoint",
+  "defect_class": "unchecked_transition",
+  "layer": "persistence",
+  "path": "orders-api.ts",
+  "anchor": "SET status = 'cancelled', cancelled_at = ?, cancel_reason = ?",
+  "summary": "The cancel update does not look at the present order status, so a shipped or refunded order becomes cancelled."
+}

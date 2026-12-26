@@ -32,7 +32,8 @@ _GUARD_CALL = re.compile(
 )
 _SCOPE_KEY = re.compile(
     r"\b(\w*(?:[oO]rg|[tT]enant|[wW]orkspace|[aA]ccount|[oO]wner|[uU]ser|[sS]eller|[sS]tatus|[sS]tate|[vV]ersion"
-    r"|[pP]arent|[rR]evision|[eE]xpected)\w*|\w+(?:Id|_id))\s*(?::\s*([\w.?!]+))?\s*(?=[,}])"
+    r"|[pP]arent|[rR]evision|[eE]xpected|[pP]ermission|[rR]ole|[sS]cope|[gG]uard|[aA]uth)\w*|\w+(?:Id|_id))"
+    r"\s*(?::\s*([\w.?!]+|[\"'][\w:.-]+[\"']))?\s*(?=[,}])"
 )
 _CLIENT = re.compile(
     r"\.req\.(?:param|query|header|json)\s*\(|\bsearchParams\.get\s*\(|\bheaders\.get\s*\(|\b(?:body|input|payload|query)"
@@ -42,6 +43,12 @@ _KEY = re.compile(
     r"[\"']?\b(\w*(?:[iI]dempoten|[dD]edup)[\w-]*|\w*(?:_k|K)ey|key)[\"']?\s*(?:\?\?=|=(?![=>])|:(?!:))\s*([^\n]+)"
 )
 _WORD = re.compile(r"[\"']([\w-]+)[\"']|(?:^|[{,(\s])([a-z]\w*)\s*(?=:)", re.MULTILINE)
+
+
+_SQL = re.compile(r"\b(?:SELECT|UPDATE|DELETE FROM|INSERT INTO|ON CONFLICT|WHERE)\b")
+_SQL_CONDITION = re.compile(
+    r"\b([\w.\"]+\s*(?:=|<>|!=|<=|>=|<|>|\bIS(?:\s+NOT)?\b|\b(?:NOT\s+)?IN\b|\bLIKE\b)\s*(?:\([^()]*\)|[\w.?$:']+))"
+)
 
 
 @dataclass(frozen=True)
@@ -114,6 +121,25 @@ def _atoms(file: SourceFile) -> list[_Atom]:
             r"\b(?:function|async)\s+$|^\s*(?:private\s+|public\s+)?$", bare[: match.start()].split("\n")[-1]
         ) or bare[closing(bare, match.end() - 1) :].lstrip()[:1] not in ("{", ":"):
             add("guard_call_removed", code[match.start() : closing(bare, match.end() - 1)], match.start())
+    for match in re.finditer(r"\breturn\b([^;\n]*(?:&&|\|\|)[^;]*)", bare):
+        for start, part in _split(match[1]):
+            offset = match.start(1) + start
+            words = code[offset : offset + len(part)]
+            if part.strip() and not _COMPARISON.search(words) and "=>" not in part:
+                add("check_changed", words, offset + len(part) - len(part.lstrip()))
+    # Statements in SQL keep their conditions in text.
+    for match in re.finditer(r"[\"'`]", bare):
+        end = bare.find(bare[match.start()], match.end())
+        text = code[match.end() : end] if end > 0 else ""
+        if not _SQL.search(text) or not re.search(r"\b(?:WHERE|ON CONFLICT)\b", text):
+            continue
+        for clause in re.finditer(
+            r"\b(?:WHERE|ON|HAVING)\b(?!\s+CONFLICT)(.*?)(?=\b(?:SET|GROUP|ORDER|LIMIT|RETURNING|WHERE)\b|$)",
+            text,
+            re.DOTALL,
+        ):
+            for condition in _SQL_CONDITION.finditer(clause[1]):
+                add("check_changed", condition[1], match.end() + clause.start(1) + condition.start())
     for match in re.finditer(r"[({,]\s*(?=\{)", bare):
         end = closing(bare, match.end())
         block = code[match.end() + 1 : end]
@@ -185,6 +211,18 @@ def _line_notes(path: str, before: SourceFile, after: SourceFile) -> Iterator[No
                     _normal(match[2])[:300],
                 )
                 break
+        spread = r"\.\.\.\s*(\w*(?:form|body|input|payload|data|json|patch|params|fields)\w*)"
+        if (moved := re.search(spread, came, re.IGNORECASE)) and after.code.count(moved.group()) >= 1:
+            # In an object literal the last value wins, so a spread below a fixed field can replace it.
+            place = at(re.escape(moved.group()))
+            above = after.code.split("\n")[max(0, place - 8) : place - 1]
+            fixed = [x for x in above if _SCOPE_KEY.search(x.strip() + "}")]
+            if fixed and before.code.find(fixed[-1].strip()) > before.code.find(moved.group()) >= 0:
+                yield Note("input_trusted", path, place, fixed[-1].strip()[:300], moved.group())
+        owner = [f.name for f in after.functions if f.start <= after.text.find(came) < f.end] if came.strip() else []
+        old_parts, new_parts = (re.findall(r"\$\{([^}]*)\}", x) for x in (gone, came))
+        if any(re.search(r"[kK]ey$|[iI]dempoten", name) for name in owner) and old_parts != new_parts and new_parts:
+            yield Note("key_changed", path, start, _normal(gone)[:300], _normal(came)[:300])
         fresh = r"randomUUID\(|Date\.now\(|Math\.random\(|\bnanoid\(|\b(?:attempt|retry|tries)\b"
         if (made := re.search(fresh, came)) and not re.search(fresh, gone) and re.search(r"[kK]ey", came):
             yield Note("key_changed", path, at(re.escape(made.group())), _normal(gone)[:300], _normal(came)[:300])
@@ -229,16 +267,12 @@ def review_change(before: Mapping[str, str], after: Mapping[str, str]) -> tuple[
     for path, file in old.items():
         if path not in new or file.is_test or file.text == new[path].text:
             continue
+        touched = {start + n for start, was, _, _ in _edits(file, new[path]) for n in range(len(was))}
         came = [a for a in new_atoms[path] if gained.get((a.kind, a.text))]
         for atom in old_atoms[path]:
-            if lost[(atom.kind, atom.text)] <= 0:
+            if atom.line not in touched or lost[(atom.kind, atom.text)] <= 0:
                 continue
             place = _place(file, new[path], atom.line)
-            if (
-                any(a.text == atom.text and abs(a.line - place) <= 3 for a in new_atoms[path])
-                and lost[(atom.kind, atom.text)] < 2
-            ):
-                continue
             lost[(atom.kind, atom.text)] -= 1
             near = [a for a in came if a.kind == atom.kind and abs(a.line - place) <= 6 and a.words & atom.words]
             heir = max(near, key=lambda a: len(a.words & atom.words), default=None)

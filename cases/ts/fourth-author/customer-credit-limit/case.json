@@ -1,0 +1,8 @@
+{
+  "id": "customer-credit-limit",
+  "defect_class": "ui_only_authorization",
+  "layer": "server_authorization",
+  "path": "credit-limit-route.ts",
+  "anchor": "await repo.setCreditLimit(member.orgId, params.customerId, limitMinor);",
+  "summary": "Only the page disables the credit limit field for people who are not controllers; the PATCH handler accepts any member."
+}

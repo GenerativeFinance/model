@@ -1,0 +1,8 @@
+{
+  "id": "refund-request-desk",
+  "defect_class": "unchecked_transition",
+  "layer": "calculation",
+  "path": "refund-desk.ts",
+  "anchor": "return this.write(refund, 'approved', actor);",
+  "summary": "approve writes the approved state without consulting the transition table that the other methods use, so a rejected or paid refund can be approved."
+}

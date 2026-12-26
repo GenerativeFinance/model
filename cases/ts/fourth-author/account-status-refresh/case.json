@@ -1,0 +1,8 @@
+{
+  "id": "account-status-refresh",
+  "defect_class": "none",
+  "layer": "persistence",
+  "path": "",
+  "anchor": "",
+  "summary": "Events carry no ordering check because each one only triggers a fresh read of the provider object, serialized per account, and the read result is stored."
+}

@@ -1,0 +1,8 @@
+{
+  "id": "bill-import-csv",
+  "defect_class": "binary_float_money",
+  "layer": "calculation",
+  "path": "amount-text.ts",
+  "anchor": "* 100",
+  "summary": "The parser multiplies a decimal amount by 100 in floating point and truncates, so 19.99 is imported as 1998 cents."
+}
