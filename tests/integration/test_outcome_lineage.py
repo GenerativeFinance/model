@@ -62,7 +62,13 @@ class Judged:
             )
         names = {field.name: field.name for field in RULE.fields}
         return self.state(
-            lineage.DatasetMeaning(subject="balances", entity_scheme="demo", metrics=names, evidence_sha256="b" * 64)
+            lineage.DatasetMeaning(
+                subject="balances",
+                entity_scheme="demo",
+                entities={"demo-company": "demo-company"},
+                metrics=names,
+                evidence_sha256="b" * 64,
+            )
         )
 
     def why(self, period: str = LATER) -> str:

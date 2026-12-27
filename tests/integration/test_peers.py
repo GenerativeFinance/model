@@ -294,8 +294,11 @@ def test_a_bounded_context_feeds_the_runtime_and_the_controller_checks_both(tmp_
         (json.dumps({"usable": False}), "internal", "context_inventory_unusable"),
     ):
         sha = hashlib.sha256(text.encode()).hexdigest()
-        record = contexts.Outside("inv-1", "inventory", text, sha, "2026-01-01T00:00:00Z", data_class, "mock", {})
-        helper = contexts.Assembler(desk, inventory=lambda _, record=record: [record])
+        end = "2099-01-01T00:00:00Z"  # An inventory without an end is refused.
+        record = contexts.Outside(
+            "inv-1", "inventory", text, sha, "2026-01-01T00:00:00Z", data_class, "mock", {}, valid_until=end
+        )
+        helper = contexts.Assembler(desk, inventory=lambda *_, record=record: [record])
         found = helper.package("cloudflare", "Look at the Worker", [FILE])
         assert code in context_problems(found, commit=commit, allowed=("public", "internal"))
 
