@@ -6,7 +6,7 @@ import { sha256 } from "../../policy/canonical.ts";
 export const ROOT = join(import.meta.dirname, "../..");
 export const FILES = [
   "policy/ledger.ts", "policy/connector.ts", "policy/state.ts", "policy/gate.ts", "policy/keyring.ts", "policy/documents.ts", "policy/cursor.ts", "policy/signer.ts", "policy/canonical.ts", "policy/shape.ts", "policy/operations.ts", "policy/clock.ts",
-  "identity/profile.ts", "identity/credentials.ts", "identity/store.ts", "identity/rotation.ts", "audit/receipt.ts", "audit/checkpoint.ts", "audit/lines.ts", "audit/journal.ts", "audit/recovery.ts", "audit/register.ts", "audit/review.ts", "audit/redact.ts", "audit/archive.ts", "audit/migrate.ts", "posture/assess.ts", "posture/from-inventory.ts", "posture/review.ts", "posture/rules.ts",
+  "identity/profile.ts", "identity/credentials.ts", "identity/store.ts", "identity/rotation.ts", "audit/receipt.ts", "audit/checkpoint.ts", "audit/lines.ts", "audit/journal.ts", "audit/recovery.ts", "audit/register.ts", "audit/review.ts", "audit/redact.ts", "audit/archive.ts", "audit/migrate.ts", "posture/assess.ts", "posture/from-inventory.ts", "posture/review.ts", "posture/rules.ts", "posture/unavailable.ts",
 ]; // prettier-ignore
 export interface Removal {
   /** Made from the file, the text and its place among equal texts. It stays the same when lines move. */
