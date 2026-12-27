@@ -67,6 +67,8 @@ export interface PhaseState {
   /** This phase and every phase before it hold. */
   readonly complete: boolean;
   readonly record: string | null;
+  /** When a complete phase stops being one, because its record or an acceptance of it ends. */
+  readonly until: string | null;
 }
 export interface PhaseReport {
   readonly contract: 'cf.qualification.phases.v1';
@@ -121,7 +123,7 @@ export function advance(question: Question, documents: readonly unknown[]): Phas
     const [first] = kept;
     if (!first) {
       why.add(own.length ? 'withdrawn' : 'no_record');
-      phases.push({ gate, observed: {}, missing: GATES[gate].map((r) => r.id), review: 'none', problems: [...why], complete: false, record: null });
+      phases.push({ gate, observed: {}, missing: GATES[gate].map((r) => r.id), review: 'none', problems: [...why], complete: false, record: null, until: null });
       [open, before] = [false, null];
       continue;
     }
@@ -158,7 +160,8 @@ export function advance(question: Question, documents: readonly unknown[]): Phas
 
     const complete: boolean = open && why.size === 0;
     if (!open) why.add('earlier_phase_open');
-    phases.push({ gate, observed: verdict.requirements, missing, review, problems: [...why].sort(), complete, record: id });
+    const until = complete ? [body.validUntil, ...fit.filter((r) => r.decision === 'accept').map((r) => r.expiresAt)].sort()[0]! : null;
+    phases.push({ gate, observed: verdict.requirements, missing, review, problems: [...why].sort(), complete, record: id, until });
     [open, before] = [complete, complete ? { id, accepted: accepted[0]! } : null];
   }
   return {

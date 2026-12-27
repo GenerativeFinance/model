@@ -28,6 +28,8 @@ class FakeGitHub:
 
     local: LocalForge
     page: int = 100
+    login: str = ""
+    """The account of the token, if it is not the workflow's."""
     fail: Callable[[str, str], Response | None] = lambda method, path: None
     requests: list[tuple[str, str]] = field(default_factory=list)
     facts: dict[str, Any] = field(default_factory=dict)
@@ -40,6 +42,8 @@ class FakeGitHub:
         self.requests.append((method, path))
         if (answer := self.fail(method, path)) is not None:
             return answer
+        if (method, path) == ("GET", "/user"):
+            return _json(200, {"login": self.login or self.local.identity})
         prefix = f"/repos/{self.local.repo}"
         if path != prefix and not path.startswith(f"{prefix}/"):
             return _json(404, {"message": "Not Found"})

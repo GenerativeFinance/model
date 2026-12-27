@@ -67,7 +67,7 @@ class InfrastructureDesk:
             self._live(tx, row)
             if plan_digest != row["plan_digest"]:
                 raise PolicyError(ReasonCode.IDENTITY_MISMATCH, "the plan changed since it was shown")
-            require_tools(tx, row, principal, [tool.name for tool in tools])
+            require_tools(tx, row, principal, [tool.name for tool in tools], c._specialists)
             step = _step(c._load(tx, Plan, plan_digest), step_id)
             for tool in tools:
                 if Capability(tool.capability) not in step.capabilities:

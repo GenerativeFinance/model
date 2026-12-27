@@ -56,7 +56,7 @@ from gefi_model.controller.engine import (
 from gefi_model.controller.journal import Transaction
 from gefi_model.controller.peers import PROPOSE_PATCH
 from gefi_model.controller.states import State
-from gefi_model.controller.team import current
+from gefi_model.controller.team import serving
 from gefi_model.controller.writer import patch_from
 from gefi_model.errors import ContractError, GefiModelError, PolicyError, ReasonCode
 from gefi_model.paths import outside_scope
@@ -279,7 +279,7 @@ class ConsultationDesk:
         c = self._c
         with c._journal.transaction() as tx:
             question, _, row, effect = self._open(tx, question_digest)
-            team = current(tx, row)
+            team = serving(tx, row, self._c._specialists)
             if team is None or reviewer not in [member.principal for member in team.reviewers]:
                 raise PolicyError("not_a_reviewer", "this principal does not review the task")
             c._require_independent(reviewer, question.asked_by)
@@ -526,7 +526,7 @@ class ConsultationDesk:
             raise PolicyError("permit_outdated", "the permit covers an earlier plan")
         if asker not in permit.askers:
             raise PolicyError(ReasonCode.CAPABILITY_DENIED, "the permit does not name this asker")
-        team = current(tx, row)
+        team = serving(tx, row, self._c._specialists)
         if team is not None:
             member = next((m for m in (team.writer, *team.reviewers) if m.principal == asker), None)
             if member is None or Capability.MODEL_INFER not in member.specialist.capabilities:

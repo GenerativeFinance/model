@@ -169,10 +169,20 @@ def principal(name: object) -> str | None:
     return name.casefold()
 
 
-def phase_problems(report: object, candidate: str, needed: Sequence[str] = CONNECTOR_GATES) -> list[str]:
+def phase_problems(
+    report: object,
+    candidate: str,
+    needed: Sequence[str] = CONNECTOR_GATES,
+    *,
+    project: str,
+    criteria: str,
+    valid: tuple[str, str],
+) -> list[str]:
     """Why a report of `phases.ts` does not show that the candidate completed the needed phases.
 
     It repeats the check that no phase is complete after an open one, because the report arrives as a file.
+    `project` and `criteria` are the expected ones. What the report says about itself proves nothing. `valid`
+    begins when the report was made and ends no later than its evidence and reviews.
     """
     if not isinstance(report, Mapping):
         return ["phases_absent"]
@@ -190,6 +200,13 @@ def phase_problems(report: object, candidate: str, needed: Sequence[str] = CONNE
     problems = []
     if report.get("candidate") != candidate:
         problems.append("phases_of_another_candidate")
+    if report.get("project") != project:
+        problems.append("phases_of_another_project")
+    if report.get("criteria") != criteria:
+        problems.append("phases_of_other_criteria")
+    ends = [r.get("until") for r in rows if r.get("gate") in needed and r.get("complete") is True]
+    if report.get("asked") != valid[0] or not all(isinstance(end, str) and valid[1] <= end for end in ends):
+        problems.append("phases_of_another_time")
     if report.get("problems") != []:
         problems.append("phases_have_problems")
     if (
@@ -206,6 +223,8 @@ def connector_receipt(
     *,
     receipt_id: str,
     subject: str,
+    project: str,
+    criteria: str,
     owner: Principal,
     evaluator: Principal,
     valid: tuple[str, str],
@@ -215,7 +234,8 @@ def connector_receipt(
 
     The verdicts of single gates in the report are for diagnosis. They do not count here.
     """
-    blockers = dict.fromkeys(phase_problems(report.get("phases"), subject, needed), "issue 48 asks for it")
+    found = phase_problems(report.get("phases"), subject, needed, project=project, criteria=criteria, valid=valid)
+    blockers = dict.fromkeys(found, "issue 48 asks for it")
     if not needed:
         blockers["gate_none"] = "no gate was asked for"
     listed = report.get("cards")

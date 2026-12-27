@@ -84,6 +84,10 @@ program that passes a token and the grant. The adapter then sends only what is i
 | Open a draft and add a comment to it | Mark it ready, review, approve or merge, or comment elsewhere |
 | Add, change and delete ordinary files | Touch `.github`, `.gitmodules` or `.gitattributes` |
 
+- The token has to belong to the account of the grant. GitHub answers that for a person's token. A token of a GitHub App has
+  no such answer and is refused, until an owner decides how an App proves its name.
+- `publish` moves the branch only while the pull request is open, a draft and on the permitted base. The permit is read once
+  more right before that. After a lost answer a commit counts as ours only if its files are exactly the reviewed ones.
 - The grant's end is checked before every write, also in the middle of a commit. The number of writes counts for one running
   program: a restart counts anew.
 - The repository's number is read again before every write that somebody can see. If the name now leads to another repository, the

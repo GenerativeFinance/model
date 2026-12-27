@@ -51,12 +51,13 @@ from gefi_model.controller.documents import (
     Decision,
     Proposal,
     ReviewPacket,
+    SpecialistRoster,
 )
 from gefi_model.controller.journal import Journal, Transaction
 from gefi_model.controller.patch import check_patch
 from gefi_model.controller.roles import check_roles, select_writer
 from gefi_model.controller.states import ACTIVE, Event, State, next_state
-from gefi_model.controller.team import drop_questions, require_clear, require_settled, require_writer
+from gefi_model.controller.team import drop_questions, require_clear, require_settled, require_writer, roster
 from gefi_model.errors import GefiModelError, PolicyError, ReasonCode
 from gefi_model.paths import any_overlap
 from gefi_model.policy.checks import check_plan, check_request, check_result, check_review, check_task
@@ -118,12 +119,14 @@ class Controller:
         operators: frozenset[str],
         gate: RunGate | None = None,
         fault: Callable[[str], None] = lambda point: None,
+        specialists: SpecialistRoster | None = None,
     ) -> None:
         self._journal = journal
         self._settings = settings
         self._operators = operators
         self._gate = gate
         self._fault = fault  # Tests raise from here to simulate a crash at a named point.
+        self._specialists = specialists or roster()
         self._registry = ContractRegistry((*CORE_CONTRACTS, *CONTROLLER_CONTRACTS))
 
     # Reading -----------------------------------------------------------------------------------------------------
@@ -223,9 +226,15 @@ class Controller:
             )  # fmt: skip
 
     def authorize(
-        self, task_id: str, operator: Principal, plan_digest: str, manifest_digest: str, seconds: int = 3600
+        self,
+        task_id: str,
+        operator: Principal,
+        plan_digest: str,
+        manifest_digest: str,
+        seconds: int = 3600,
+        model: ModelIdentity | None = None,
     ) -> TaskView:
-        """An operator permits work on the exact plan and tests they were shown."""
+        """An operator permits work on the exact plan and tests they were shown, and at most one model for it."""
         self._require_operator(operator)
         if not 0 < seconds <= MAX_APPROVAL_SECONDS:
             raise PolicyError(ReasonCode.INVALID_FIELD, "an authorization lasts at most one day")
@@ -241,6 +250,7 @@ class Controller:
                 plan_digest=plan_digest,
                 test_manifest_digest=manifest_digest,
                 base_sha=task.base_sha,
+                model=model,
                 authorized_by=operator,
                 authorized_at=self._stamp(tx.now),
                 expires_at=self._stamp(min(tx.now + seconds, row["expires_at"])),
@@ -258,7 +268,7 @@ class Controller:
             row = self._begin(tx, task_id)
             if State(row["state"]) not in _LEASABLE:
                 raise PolicyError(ReasonCode.CONFLICT, f"a task that is {row['state']} cannot be leased")
-            require_writer(tx, row, holder)
+            require_writer(tx, row, holder, self._specialists)
             paths = self._writing_step(self._load(tx, Plan, row["plan_digest"])).paths
             for other in tx.sql.execute("SELECT * FROM leases WHERE repo = ?", (row["repo"],)):
                 held = other["paths"].split("\n")
@@ -308,7 +318,11 @@ class Controller:
             if self._repeated(tx, row, Event.PROPOSE, lease.holder, [patch_digest, lease.token]):
                 return self._view(row)
             next_state(State(row["state"]), Event.PROPOSE, lease.holder)
-            self._live_authorization(tx, row)
+            allowed = self._live_authorization(tx, row).model
+            # A scripted stand-in may use an invented name as long as nobody named a model.
+            strict = allowed is not None or provenance.integration is Integration.INTEGRATED
+            if strict and provenance.model is not None and provenance.model != allowed:
+                raise PolicyError("model_not_authorized", "the operator did not name this model")
             task = self._load(tx, Task, row["task_digest"])
             plan = self._load(tx, Plan, row["plan_digest"])
             manifest = self._manifest(tx, row)
@@ -477,7 +491,7 @@ class Controller:
                 return self._view(row)
             next_state(State(row["state"]), Event.HAND_OFF, SERVICE)
             require_settled(tx, row)
-            require_clear(tx, row)
+            require_clear(tx, row, self._specialists)
             review = self._load(tx, ReviewReceipt, row["review_digest"])
             if tx.moment >= parse_timestamp(review.expires_at):
                 raise PolicyError(ReasonCode.EXPIRED, "the review has expired; revise and review again")
@@ -738,12 +752,13 @@ class Controller:
         if held is None or held["token"] != lease.token or held["holder"] != _holder(lease.holder):
             raise PolicyError("stale_lease", "the lease has expired or was replaced")
 
-    def _live_authorization(self, tx: Transaction, row: sqlite3.Row) -> None:
+    def _live_authorization(self, tx: Transaction, row: sqlite3.Row) -> Authorization:
         document = self._load(tx, Authorization, row["authorization_digest"])
         if (document.plan_digest, document.test_manifest_digest) != (row["plan_digest"], row["manifest_digest"]):
             raise PolicyError(ReasonCode.IDENTITY_MISMATCH, "the authorization covers another plan")
         if tx.moment >= parse_timestamp(document.expires_at):
             raise PolicyError(ReasonCode.EXPIRED, "the authorization has expired")
+        return document
 
     @staticmethod
     def _writing_step(plan: Plan) -> PlanStep:

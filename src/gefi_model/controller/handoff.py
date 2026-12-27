@@ -20,7 +20,7 @@ from gefi_model.controller.documents import Handoff, Proposal, Stage
 from gefi_model.controller.engine import Controller
 from gefi_model.controller.journal import Transaction
 from gefi_model.controller.states import ACTIVE, State
-from gefi_model.controller.team import current
+from gefi_model.controller.team import serving
 from gefi_model.errors import PolicyError, ReasonCode
 from gefi_model.paths import outside_scope
 
@@ -186,7 +186,7 @@ class HandoffDesk:
         """The author of the proposal judges nothing, and a team that an operator assigned keeps its parts."""
         if stage in JUDGES and row["proposal_digest"]:
             self._c._require_independent(who, self._c._load(tx, Proposal, row["proposal_digest"]).proposer)
-        team = current(tx, row)
+        team = serving(tx, row, self._c._specialists)
         if team is None or stage not in JUDGES | {"coding"}:
             return
         members = [m.principal for m in ((team.writer,) if stage == "coding" else team.reviewers)]

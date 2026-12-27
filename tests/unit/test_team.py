@@ -132,8 +132,25 @@ def test_only_an_operator_assigns_a_whole_and_separate_team(crew: Crew) -> None:
 def test_a_withdrawn_specialist_joins_no_team(crew: Crew) -> None:
     wire = roster().to_wire()
     _entry(wire, "qa-testing")["status"] = "withdrawn"
-    desk = TeamDesk(crew.h.controller, read_roster(json.dumps(wire).encode()))
-    refused("specialist_withdrawn", desk.assign, "task-1", factories.HUMAN, TEAM)
+    crew.h.specialists = read_roster(json.dumps(wire).encode())
+    crew.h.restart()
+    refused("specialist_withdrawn", crew.desk.assign, "task-1", factories.HUMAN, TEAM)
+
+
+@pytest.mark.parametrize("name", ["qa-testing", "typescript"])
+def test_a_specialist_withdrawn_later_stops_the_task(crew: Crew, name: str) -> None:
+    proposal = crew.ready()
+    crew.agree(proposal)
+    wire = roster().to_wire()
+    _entry(wire, name)["status"] = "withdrawn"
+    crew.h.specialists = read_roster(json.dumps(wire).encode())
+    crew.h.restart()
+    c = crew.h.controller
+    refused("specialist_withdrawn", c.hand_off, "task-1")
+    refused("specialist_withdrawn", crew.desk.give, "task-1", QA, proposal)
+    c.release(crew.lease)
+    refused("specialist_withdrawn", c.acquire, "task-1", factories.WRITER)
+    assert crew.desk.look("task-1")[0].writer.principal == factories.WRITER, "a person can still read it"
 
 
 def test_a_new_plan_needs_a_new_team(crew: Crew) -> None:

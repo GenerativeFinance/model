@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
+import { ConnectorHost } from '../../mcp/connector.ts';
 import { compile, SchemaError } from '../../mcp/schema.ts';
 import { LIMITS, McpServer, type JsonRecord, type ToolDefinition } from '../../mcp/server.ts';
 import { serveStdio } from '../../mcp/stdio.ts';
@@ -348,4 +349,19 @@ test('stdio: a client that goes away or reads nothing ends the session, and runn
   input.write(start + lines(...Array.from({ length: 50 }, (_, n) => ({ id: n + 2, method: 'tools/list' }))));
   await done; // Ends by itself: nobody reads.
   assert.ok(input.destroyed);
+});
+
+test('a refusal is recorded for the caller who made the call, not for the caller of now', async () => {
+  const records: any[] = [];
+  const now = { project: 'project-b', principal: { alias: 'bob' }, policyRevision: 'rev-2', lease: { expiresAtMs: 10 } };
+  const host = new ConnectorHost({
+    invoke: async () => { throw new Error('not asked'); }, context: () => now as never, offered: () => new Set(),
+    ports: { journal: { append: async (record: unknown) => { records.push(record); return { auditId: 'audit-1' }; } } } as never,
+    clock: { now: () => 0, after: () => () => {} } as never,
+  });
+  assert.equal(host.grant()!.principal, 'project-b/bob');
+  const call = { principal: 'project-a/alice', policyRevision: 'rev-1', correlationId: 'c', deadlineAt: 1, signal: new AbortController().signal };
+  const answer = await host.refuse(call, 'cf_discover', {}, 'denied', 'grant_changed');
+  assert.deepEqual(records.map((r) => [r.project, r.actor, r.policyRevision, r.reason]), [['project-a', 'alice', 'rev-1', 'scope_revoked']]);
+  assert.equal(answer.policyRevision, 'rev-1');
 });

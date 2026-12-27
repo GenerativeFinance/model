@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from gefi_model.adapters.github import (
     GitHubReader,
@@ -22,7 +22,7 @@ from gefi_model.adapters.mocks import TemplatePlanner
 from gefi_model.canonical import canonical_bytes, strict_loads
 from gefi_model.cli import emit, read_document
 from gefi_model.config import Settings
-from gefi_model.contracts import AcceptanceCriterion, Capability, ContractRegistry, Principal, Task
+from gefi_model.contracts import AcceptanceCriterion, Capability, ContractRegistry, ModelIdentity, Principal, Task
 from gefi_model.controller import Controller, Journal, TaskView
 from gefi_model.controller.documents import CONTROLLER_CONTRACTS
 from gefi_model.controller.export import export_packet
@@ -58,7 +58,10 @@ def _task_arguments(parser: argparse.ArgumentParser) -> None:
     add("plan", "make a plan from the template (a mock planner)", "task_id").add_argument(
         "--manifest", required=True, help="JSON file with test_ids and protected files"
     )
-    add("authorize", "permit work on one exact plan", "task_id", "--operator", "--plan-digest", "--manifest-digest")
+    permit = add(
+        "authorize", "permit work on one exact plan", "task_id", "--operator", "--plan-digest", "--manifest-digest"
+    )
+    permit.add_argument("--model", help="JSON file with the exact identity of the one model that may propose")
     assign = add("assign", "name the specialist agents that write and review a plan", "task_id", "--operator")
     assign.add_argument("--member", action="append", default=[], help="SPECIALIST=AGENT; repeat for each of them")
     add("team", "show the team, its opinions and what is still open", "task_id")
@@ -77,12 +80,12 @@ def _task_arguments(parser: argparse.ArgumentParser) -> None:
     add("log", "print a task's events", "task_id")
 
 
-def _manifest(name: str) -> TestManifest:
+def _read[M: BaseModel](kind: type[M], name: str, what: str) -> M:
     try:
-        return TestManifest.model_validate_json(canonical_bytes(strict_loads(read_document(name))))
+        return kind.model_validate_json(canonical_bytes(strict_loads(read_document(name))))
     except ValidationError as failure:
         first = failure.errors(include_url=False, include_input=False)[0]
-        raise ContractError(ReasonCode.INVALID_FIELD, f"test manifest: {first['msg']}") from None
+        raise ContractError(ReasonCode.INVALID_FIELD, f"{what}: {first['msg']}") from None
 
 
 def _run_task(args: argparse.Namespace, settings: Settings) -> int:
@@ -107,10 +110,12 @@ def _dispatch(args: argparse.Namespace, controller: Controller, journal: Journal
         case "scope":
             _show(controller.scope(args.task_id))
         case "plan":
-            manifest = _manifest(args.manifest)
+            manifest = _read(TestManifest, args.manifest, "test manifest")
             _show(controller.plan(args.task_id, TemplatePlanner(manifest.test_ids), manifest))
         case "authorize":
-            _show(controller.authorize(args.task_id, _human(args.operator), args.plan_digest, args.manifest_digest))
+            model = _read(ModelIdentity, args.model, "model") if args.model else None
+            shown = (args.plan_digest, args.manifest_digest)
+            _show(controller.authorize(args.task_id, _human(args.operator), *shown, model=model))
         case "assign":
             pairs = [member.partition("=") for member in args.member]
             if len({name for name, _, _ in pairs}) != len(pairs) or not all(agent for _, _, agent in pairs):
