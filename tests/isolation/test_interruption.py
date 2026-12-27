@@ -206,7 +206,7 @@ def test_a_full_disk_gives_no_result_and_leaves_nothing(bench: Bench, full: str)
                 fill()
                 return made
 
-            bench.supervisor._record = record  # type: ignore[method-assign]
+            bench.supervisor._record = record  # type: ignore[method-assign, assignment]
             with pytest.raises(sqlite3.OperationalError):
                 bench.supervisor.run(bench.key(), ticket, manifest)
         assert leftovers() == []

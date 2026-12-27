@@ -88,7 +88,8 @@ def outcomes(bench: Bench, candidate: str) -> dict[str, str]:
 
 @pytest.mark.parametrize("attack", ATTACKS)
 def test_code_in_one_test_cannot_pass_another(bench: Bench, attack: str) -> None:
-    assert outcomes(bench, _program(ATTACKS[attack]))[OTHER_ID] in ("failed", "not_run")
+    wanted = "not_run" if attack == "a full folder" else "failed"  # that one passes the limit of files
+    assert outcomes(bench, _program(ATTACKS[attack]))[OTHER_ID] == wanted
 
 
 def test_honest_code_that_leaves_a_process_and_files_still_gets_its_outcomes(bench: Bench) -> None:
@@ -133,14 +134,14 @@ def test_code_in_one_node_test_cannot_pass_another(folder: Path, node_backend: N
     }  # fmt: skip
     made = Bench(folder, node_backend, node_backend._image, files=files)
     made.harness, made.argv = "node-test", (str(image.node()), "/in/harness.mjs")
-    made.edits = {"budget.wall_seconds": 20, "budget.memory_mb": 1024}
+    made.edits = {"budget.wall_seconds": 20, "budget.memory_mb": 1024, "budget.max_processes": 64}
     made.restart()._proven = frozenset(GUARANTEES)  # shown for this host by the fixture `backend`
     ids = ("checks/a.mjs::hostile", "checks/b.mjs::fails")
     wanted = canonical_bytes(TestManifest(test_ids=ids).to_wire())
     record = made.supervisor.run(made.key(), made.ticket({"app/calc.py": FIXED}, wanted), wanted)
     made.supervisor.close()
     found = {item.test_id: item.outcome for item in record.tests}
-    assert found[ids[1]] in ("failed", "not_run"), record.log
+    assert found[ids[1]] == "failed", record.log
     assert leftovers() == []
 
 

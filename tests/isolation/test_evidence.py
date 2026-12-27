@@ -363,6 +363,12 @@ def test_a_forged_receipt_is_contradicted_even_without_the_journal(
         assert code in case.verdict(forged, journal=None)[1]
 
 
+def test_an_exit_code_that_no_harness_gives_contradicts_every_outcome(case: Case) -> None:
+    receipt = copy.deepcopy(case.record.receipt)
+    _harness_failed(receipt)
+    assert case.verdict(receipt, journal=None, artifacts=None) == ("contradicted", {"outcome_differs"})
+
+
 @pytest.mark.parametrize("name", ["wall_ms", "cpu_ms", "peak_memory_bytes"])
 def test_a_use_that_nobody_measured_is_not_below_its_limit(case: Case, name: str) -> None:
     receipt = copy.deepcopy(case.record.receipt)

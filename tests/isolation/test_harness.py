@@ -46,6 +46,15 @@ def test_a_test_that_was_expected_to_fail_is_no_pass(tmp_path: Path) -> None:
         assert done.returncode == expected, body
 
 
+def test_a_harness_that_fails_says_that_no_report_counts(capfd: pytest.CaptureFixture[str]) -> None:
+    def fail() -> dict[str, str]:
+        raise BlockingIOError("no more processes")
+
+    assert harness.guarded(fail) == harness.NO_REPORT
+    assert harness.NO_REPORT not in (0, 1), "the host believes a report after these two"
+    assert "no more processes" in capfd.readouterr().err
+
+
 def test_an_early_exit_is_no_known_outcome() -> None:
     assert 0 not in (harness.PASSED, harness.SKIPPED, harness.NOT_RUN)
     assert len({harness.PASSED, harness.FAILED, harness.SKIPPED, harness.NOT_RUN}) == 4
