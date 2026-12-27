@@ -79,7 +79,7 @@ def ask(shop: ProductShelf, **changes: Any) -> RunRequest:
         "model_id": KEY[0],
         "version": KEY[1],
         "purpose": USE,
-        "shown_revision": shop.market.revision,
+        "shown_revision": shop.revision,
         "datasets": {"cash": SNAPSHOT},
         "requested_by": Principal(kind="human", id="analyst"),
     }
@@ -89,7 +89,7 @@ def ask(shop: ProductShelf, **changes: Any) -> RunRequest:
 def dispute(shop: ProductShelf, **changes: Any) -> Appeal:
     body: dict[str, Any] = {
         "appeal_id": "appeal-1", "project_id": "project-1", "model_id": KEY[0], "version": KEY[1], "purpose": USE,
-        "shown_revision": shop.market.revision, "about": ("version_suspended",),
+        "shown_revision": shop.revision, "about": ("version_suspended",),
         "statement_digest": digest("what the person wrote"), "filed_by": Principal(kind="human", id="analyst"),
     }  # fmt: skip
     return Appeal(**(body | changes))
@@ -153,6 +153,17 @@ class ProductShelfTest(unittest.TestCase):
         again = shop.request(NORTH, early, NOW)
         self.assertEqual((again.state, again.repeated, again.record), ("refused", True, first.record))
         self.assertEqual(codes(shop.request(NORTH, ask(shop, run_id="run-2"), NOW)), ["catalogue_source_revoked"])
+
+    def test_a_changed_restriction_makes_the_screen_old(self) -> None:
+        shop = product()
+        early = ask(shop)
+        described = {KEY: dataclasses.replace(ABOUT, restrictions=("Not for payments",))}
+        now = dataclasses.replace(shop, descriptions=described)
+        self.assertEqual(codes(now.request(NORTH, early, NOW)), ["listing_changed"])
+        shown = now.listing(NORTH, KEY, USE, NOW)
+        assert shown is not None
+        self.assertEqual(shown.revision, now.revision)
+        self.assertEqual(now.request(NORTH, ask(now), NOW).state, "awaiting_person")
 
     def test_an_old_screen_is_told_to_look_again(self) -> None:
         shop = product()

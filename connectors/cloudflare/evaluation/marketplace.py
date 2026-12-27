@@ -14,15 +14,18 @@ the answer is ready. If the revision moved, the work is done again. If it cannot
 
 from __future__ import annotations
 
+import json
+import sqlite3
 import threading
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
+from pathlib import Path
 from typing import Literal, Protocol
 
 from decisions import Area, Decision, Release, decide
 
-from gefi_model.canonical import digest
+from gefi_model.canonical import canonical_bytes, digest
 from gefi_model.contracts.common import Integration, Principal
 from gefi_model.contracts.receipts import QualificationReceipt, ReviewReceipt
 from gefi_model.errors import GefiModelError, ReasonCode
@@ -119,7 +122,10 @@ class PastRun:
 
 @dataclass(frozen=True)
 class Admission:
-    """The record of a run, and whether that run may begin now. A record alone permits nothing."""
+    """The record of a run, and whether whoever got this answer may begin it. A record alone permits nothing.
+
+    Only the first answer to a run ID can say so. If it got lost, nothing began, and a new ID asks again.
+    """
 
     run: PastRun
     repeated: bool
@@ -247,13 +253,45 @@ class _Cached:
     """False if the catalogue gave no answer about a version that nothing else keeps out."""
 
 
+class RunBook:
+    """The runs that were admitted, each once for its tenant. With a file it outlives the program and serves several."""
+
+    def __init__(self, path: Path | None = None) -> None:
+        self._sql = sqlite3.connect(path or ":memory:", timeout=30, isolation_level=None, check_same_thread=False)
+        self._sql.execute(
+            "CREATE TABLE IF NOT EXISTS runs (tenant TEXT, run_id TEXT, body TEXT, PRIMARY KEY (tenant, run_id))"
+        )
+
+    def claim(self, run: PastRun) -> bool:
+        """Whether this call wrote the run. Of any number of callers exactly one hears yes."""
+        body = canonical_bytes({k: list(v) if isinstance(v, tuple) else v for k, v in run.__dict__.items()}).decode()
+        done = self._sql.execute("INSERT OR IGNORE INTO runs VALUES (?, ?, ?)", (run.tenant, run.run_id, body))
+        return done.rowcount == 1
+
+    def find(self, tenant: str, run_id: str) -> PastRun | None:
+        row = self._sql.execute("SELECT body FROM runs WHERE tenant = ? AND run_id = ?", (tenant, run_id)).fetchone()
+        return self._read(row[0]) if row else None
+
+    def of(self, tenant: str) -> list[PastRun]:
+        return [self._read(body) for (body,) in self._sql.execute("SELECT body FROM runs WHERE tenant = ?", (tenant,))]
+
+    @staticmethod
+    def _read(body: str) -> PastRun:
+        found = json.loads(body)
+        run = PastRun(**{**found, "labels": tuple(found["labels"]), "evidence": tuple(found["evidence"])})
+        if run.record != run.seal():
+            raise GefiModelError(ReasonCode.IDENTITY_MISMATCH, "the record of this run was changed")
+        return run
+
+
 class Marketplace:
     """Answers from the newest snapshot and catalogue. A kept list ends with either, or with the next date in them."""
 
-    def __init__(self, snapshot: Snapshot, catalogue: Catalogue | None = None, history: Iterable[PastRun] = ()):
+    def __init__(self, snapshot: Snapshot, catalogue: Catalogue | None = None, history: Iterable[PastRun] = (),
+                 book: RunBook | None = None):  # fmt: skip
         self._snapshot = snapshot
         self._catalogue = catalogue
-        self._history: dict[str, PastRun] = {}
+        self._book = book or RunBook()
         self._cache: dict[tuple[str, str], _Cached] = {}
         self._one = threading.RLock()
         for run in history:
@@ -276,8 +314,8 @@ class Marketplace:
     def readable(self) -> bool:
         return self._seen() is not None
 
-    def recorded(self, run_id: str) -> bool:
-        return run_id in self._history
+    def recorded(self, tenant: str, run_id: str) -> bool:
+        return self._book.find(tenant, run_id) is not None
 
     def about(
         self, tenant: str, key: Key, purpose: str
@@ -457,16 +495,20 @@ class Marketplace:
     ) -> Admission:
         """Decide again at the start of a run. `shown` is the revision that the screen had; an older one is refused.
 
-        The same run ID gives the same record, also after a withdrawal. Whether it may begin is asked again each time.
+        The same run ID of a tenant gives the same record, also after a withdrawal, with what speaks against it now.
+        Only the first answer may begin it.
         """
         with self._one:
-            if (before := self._history.get(run_id)) is not None:
-                if (before.tenant, before.model_id, before.version, before.purpose) != (tenant, *key, purpose):
+            if (before := self._book.find(tenant, run_id)) is not None:
+                if (before.model_id, before.version, before.purpose) != (*key, purpose):
                     raise GefiModelError(ReasonCode.CONFLICT, "this run ID belongs to another request")
-                if before.request and before.request != request:
+                if before.request != request:
                     raise GefiModelError(ReasonCode.CONFLICT, "this run ID belongs to other data or another project")
-                now_found = self.standing(tenant, key, purpose, now)
-                return Admission(before, True, now_found.eligible, now_found.problems)
+                problems = self.standing(tenant, key, purpose, now).problems
+                version = self._snapshot.by_key.get(key)
+                if version is not None and version.release.digest != before.release:
+                    problems = (*problems, "release_changed")
+                return Admission(before, True, False, problems)
             if shown != self.revision:
                 raise GefiModelError(ReasonCode.CONFLICT, "what is known has changed; look at the version again")
             found = self.standing(tenant, key, purpose, now)
@@ -481,23 +523,25 @@ class Marketplace:
                 run_id, tenant, *key, purpose, version.release.digest, (found.label,), tuple(sorted(rests)), now,
                 revision=shown, request=request,
             )  # fmt: skip
-            return Admission(self.keep(run), False, True)
+            run = replace(run, record=run.seal())
+            if not self._book.claim(run):  # Another program was faster.
+                return self.admit(tenant, key, purpose, now, shown=shown, run_id=run_id, request=request)
+            return Admission(run, False, True)
 
     def keep(self, run: PastRun) -> PastRun:
         sealed = PastRun(**{**run.__dict__, "record": run.record or run.seal()})
         if sealed.record != run.seal():
             raise GefiModelError(ReasonCode.IDENTITY_MISMATCH, "the record of this run was changed")
-        if self._history.setdefault(run.run_id, sealed) != sealed:
+        if not self._book.claim(sealed) and self._book.find(run.tenant, run.run_id) != sealed:
             raise GefiModelError(ReasonCode.CONFLICT, "this run ID has another record")
         return sealed
 
     def history(self, tenant: str) -> tuple[tuple[PastRun, tuple[str, ...]], ...]:
         """Runs of this tenant as they were recorded. What was withdrawn since then stands beside them."""
         found = []
-        for run in sorted(self._history.values(), key=lambda r: (r.started_at, r.run_id)):
-            if run.tenant == tenant:
-                gone = sorted({run.release, *run.evidence} & self._snapshot.withdrawn)
-                found.append((run, tuple(f"withdrawn_since:{d}" for d in gone)))
+        for run in sorted(self._book.of(tenant), key=lambda r: (r.started_at, r.run_id)):
+            gone = sorted({run.release, *run.evidence} & self._snapshot.withdrawn)
+            found.append((run, tuple(f"withdrawn_since:{d}" for d in gone)))
         return tuple(found)
 
     def compare(self, tenant: str, first: Key, second: Key, purpose: str, now: str) -> Comparison:

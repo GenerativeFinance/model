@@ -115,7 +115,7 @@ class Life:
 def request(shelf: Any, **changes: Any) -> RunRequest:
     body: Json = {
         "run_id": "run-1", "project_id": "project-1", "model_id": MODEL, "version": VERSION, "purpose": USE,
-        "shown_revision": shelf.market.revision, "datasets": {}, "requested_by": Principal(kind="human", id="analyst"),
+        "shown_revision": shelf.revision, "datasets": {}, "requested_by": Principal(kind="human", id="analyst"),
     }  # fmt: skip
     return RunRequest(**(body | changes))
 

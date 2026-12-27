@@ -62,8 +62,9 @@ tenant use this version for this purpose now? It is a read model. It approves no
 - An answer counts only if the revision was the same before and after. It tries three times and then offers nothing. A
   catalogue that cannot be read gives `catalogue_unavailable`.
 - `admit` decides again at the start of a run. An older revision of the screen is refused with `conflict`. The same run ID
-  gives the same record, so a retry is one run. `may_begin` is asked anew each time: after a withdrawal it is false, and the
-  record stays.
+  of a tenant gives the same record, so a retry is one run. `may_begin` is true in the first answer only, also when several
+  programs share one `RunBook` file. If that answer got lost, nothing began: ask again with a new ID. A repeated answer lists
+  what speaks against the run now, such as a withdrawal or `release_changed`. Without a file the book lives in memory.
 - `history` returns past runs with their own labels. A later withdrawal stands beside them. A changed record is refused.
 - `compare` needs two eligible versions, the same suite and as many cases. Otherwise it says what is missing. The same
   receipt handed in twice counts once. Two different receipts for one version make it ineligible.

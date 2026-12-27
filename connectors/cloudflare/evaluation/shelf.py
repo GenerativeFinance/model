@@ -63,13 +63,26 @@ class ProductShelf:
     _appeals: dict[str, tuple[str, Appeal, str]] = field(default_factory=dict)
     _decided: dict[str, AppealDecision] = field(default_factory=dict)
 
+    @property
+    def revision(self) -> str:
+        """Of all that a page shows: the marketplace's own, and what the provider says about each version."""
+        return self._revision(self.market.revision)
+
+    def _revision(self, market: str) -> str:
+        about = [
+            [*key, d.title, list(d.tasks), list(d.limitations), list(d.restrictions)]
+            + [n.model_dump(mode="json") for n in d.datasets]
+            for key, d in sorted(self.descriptions.items())
+        ]
+        return digest([market, about, self.integration])
+
     def shelf(self, tenant: str, project_id: str, purpose: str, now: str) -> Shelf:
         for _ in range(3):
-            revision = self.market.revision
+            revision = self.revision
             standings, complete = self.market.look(tenant, purpose, now)
             found = [self._listing(s, tenant, now, {}) for s in standings]
             listed = tuple(x for x in found if x.availability == "available")
-            if revision == self.market.revision:
+            if revision == self.revision:
                 complete = complete and self.market.readable
                 state = "listed" if listed else "empty" if complete else "unavailable"
                 break
@@ -114,7 +127,7 @@ class ProductShelf:
             tasks=about.tasks,
             limitations=about.limitations,
             purpose=found.purpose,
-            revision=found.revision,
+            revision=self._revision(found.revision),
             asked_at=now,
             availability="withdrawn" if gone else "unavailable" if codes else "available",
             decisions=Decisions(
@@ -171,16 +184,21 @@ class ProductShelf:
         chosen = {need: (offer.snapshot_id, offer.snapshot_digest) for need, offer in sorted(asked.datasets.items())}
         request = digest([asked.project_id, asked.requested_by.id, [[n, *c] for n, c in chosen.items()]])
         try:
-            known = self.market.recorded(asked.run_id)
+            known = self.market.recorded(tenant, asked.run_id)
             if codes and not known:
                 return self._refused(asked, *codes)
+            current = self.market.revision
+            if not known and asked.shown_revision != self._revision(current):
+                return self._refused(asked, "listing_changed")
             done = self.market.admit(
-                tenant, key, asked.purpose, now, shown=asked.shown_revision, run_id=asked.run_id, request=request
+                tenant, key, asked.purpose, now, shown=current, run_id=asked.run_id, request=request
             )
         except GefiModelError as error:
             if error.code != ReasonCode.CONFLICT:
                 raise
-            return self._refused(asked, "run_id_reused" if self.market.recorded(asked.run_id) else "listing_changed")
+            return self._refused(
+                asked, "run_id_reused" if self.market.recorded(tenant, asked.run_id) else "listing_changed"
+            )
         codes += done.problems
         return Admission(
             run_id=asked.run_id,
