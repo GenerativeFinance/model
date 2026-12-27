@@ -16,7 +16,7 @@ import pytest
 from evaluation.support import PLAN
 
 from gefi_model.evaluation import GEFI_PIN, catalogue, navigation, qualification, stats
-from gefi_model.evaluation.canonical import load
+from gefi_model.evaluation.canonical import EvalError, load
 from gefi_model.evaluation.corporate import arithmetic, product_suite, runner, sweep
 from gefi_model.evaluation.forecast import harness, methods, scenarios
 from gefi_model.evaluation.forecast.data import generate
@@ -325,6 +325,19 @@ def test_the_shared_evaluation_sees_seeded_product_faults(product: Path, name: s
     finally:
         engine.close()
     assert (out["state"], out["authority"]) == ("failed", "unpinned")
+
+
+def test_the_further_models_see_every_seeded_fault(product: Path) -> None:
+    out = catalogue.faults(product)
+    assert (out["state"], out["missed"], len(out["rows"])) == ("passed", [], 18)
+
+
+def test_evidence_is_bound_to_the_commit_that_holds_the_kernels(product: Path) -> None:
+    held = catalogue.evidence(product, GEFI_PIN, sweep=20)
+    assert (held["state"], held["qualified"], len(held["capabilities"])) == ("verified_synthetic", False, 10)
+    assert held["source"]["commit"] == GEFI_PIN
+    with pytest.raises(EvalError, match="product_blob_unavailable"):
+        catalogue.evidence(product, "0" * 40)
 
 
 def test_three_futures_of_one_company(product: Path) -> None:

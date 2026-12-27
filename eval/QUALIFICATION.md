@@ -209,7 +209,7 @@ dependencies, scientific result, security, data rights, independent review, appr
 |---|---|---|
 | Review of the five pairs | `not_run` | The owner of the evidence. The questions are in the report |
 | Snapshot digest of Session C for #121 | `unavailable` | Session C's work on that issue |
-| Second derivation of the expected values | `not_run` | A person who did not write them |
+| Second derivation of the expected values | By separate AI agents from the documents alone, see [ADAPTERS.md](ADAPTERS.md). By a person: `not_run` | A person who did not write them |
 | Scientific stages S0 to S5 for any specialist | `not_run` | Session F's suite with an approved model |
 | 24 protected tasks, two judges and an adjudicator | `not_run` | The user |
 | Real releases for the forecast study | `unavailable` | A licence |

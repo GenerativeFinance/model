@@ -37,7 +37,8 @@ def configure(parser: argparse.ArgumentParser) -> None:
     cash = parts.add_parser("cash", help="GF-M38 and GF-M49 against hand values and the reference (needs the product)")
     cash.add_argument("mode", choices=("compare", "faults", "sweep", "product-tests", "arithmetic"))
     model = parts.add_parser("capability", help="every registered financial model through the shared evaluation")
-    model.add_argument("mode", choices=("list", "reference", "product"))
+    model.add_argument("mode", choices=("list", "reference", "product", "faults", "evidence"))
+    model.add_argument("--commit", default=GEFI_PIN, help="product commit that the evidence is bound to")
     model.add_argument("--only", help="one capability, as `list` shows it")
     model.add_argument("--sweep", type=int, default=0, help="generated inputs next to the committed cases")
     venture = parts.add_parser("venture", help="GF-M31, GF-M32 and GF-M38 for one company (needs the product)")
@@ -62,7 +63,7 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
     sys.stdout.write(dump_pretty(out))
     # Four reports print facts and judge nothing. Any other one without a verdict is not a pass.
     facts_only = (args.part, getattr(args, "mode", None)) in _FACTS
-    return 0 if out.get("state", "passed" if facts_only else None) == "passed" else 1
+    return 0 if out.get("state", "passed" if facts_only else None) in ("passed", "verified_synthetic") else 1
 
 
 def _product(settings: Settings) -> Path:
@@ -148,6 +149,10 @@ def _capability(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
         raise EvalError("capability_unknown", args.only)
     if not 0 <= args.sweep <= 1000:
         raise EvalError("sweep_out_of_range", "0 to 1000")
+    if args.mode == "faults":
+        return catalogue.faults(_product(settings))
+    if args.mode == "evidence":
+        return catalogue.evidence(_product(settings), args.commit, args.only, sweep=args.sweep)
     if args.mode == "reference":
         return catalogue.run(catalogue.ReferenceEngine(), args.only, sweep=args.sweep)
     engine = catalogue.PinnedProduct(_product(settings))

@@ -45,6 +45,7 @@ FAILURES = (
 )
 _MONEY = re.compile(r"0|-?[1-9][0-9]*")
 _ABSENT = object()
+ANY_CODE = "*"  # an oracle that knows an input has to be refused, while no document names the code
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,8 @@ class Oracle:
     answer: Callable[[Json], Answer]
     precision: Mapping[str, Fraction] = field(default_factory=dict)
     """Largest accepted difference for an output path. Everything else is exact."""
+    silent: tuple[str, ...] = ()
+    """Output paths that this oracle does not judge, because the documents behind it do not define them."""
 
 
 # An input that was changed, and what has to be true of both answers. None: the change does not apply to this input.
@@ -93,7 +96,12 @@ class Capability:
             "version": self.version,
             "operation": self.operation,
             "oracles": [
-                {"id": o.id, "digest": o.digest, "precision": {k: str(v) for k, v in sorted(o.precision.items())}}
+                {
+                    "id": o.id,
+                    "digest": o.digest,
+                    "precision": {k: str(v) for k, v in sorted(o.precision.items())},
+                    "silent": list(o.silent),
+                }
                 for o in self.oracles
             ],
             "outputs": [[f.path, f.kind, f.nullable] for f in self.outputs],
@@ -124,6 +132,8 @@ class Dataset:
     origin: str = "synthetic"
     author: str = "unknown"
     independent_review: str = "absent"
+    contamination: tuple[str, ...] = ()
+    """Why the cases may already hold the answer of the judged code. Such cases still find faults, and prove nothing."""
 
     def __post_init__(self) -> None:
         if self.origin != "synthetic":
@@ -162,12 +172,12 @@ class Registry:
         return self._items[key]
 
 
-def oracle_for(item: Capability, engine: Engine) -> Oracle:
-    """The first registered oracle that is not the judged code itself. The order is part of the capability's digest."""
-    for oracle in item.oracles:
-        if oracle.digest != engine.digest:
-            return oracle
-    raise EvalError("oracle_is_the_subject", item.key)
+def oracles_for(item: Capability, engine: Engine) -> tuple[Oracle, ...]:
+    """The registered oracles without the judged code itself. The order is part of the capability's digest."""
+    found = tuple(o for o in item.oracles if o.digest != engine.digest)
+    if not found:
+        raise EvalError("oracle_is_the_subject", item.key)
+    return found
 
 
 # ---------------------------------------------------------------- reading an answer
@@ -256,8 +266,19 @@ def _close(expected: Any, found: Any, limit: Fraction) -> bool:
     return a is not None and b is not None and abs(a - b) <= limit
 
 
+def _same_fraction(expected: Any, found: Any) -> bool:
+    """2/4 and 1/2 are one number. The documents promise an exact fraction and no lowest terms."""
+    if not (_fits(expected, "fraction") and _fits(found, "fraction")):
+        return False
+    a, b = (Fraction(int(v["numerator"]), int(v["denominator"])) for v in (expected, found))
+    rest = [{k: v for k, v in x.items() if k not in ("numerator", "denominator")} for x in (expected, found)]
+    return a == b and all(rest[1].get(k, _ABSENT) == v for k, v in rest[0].items())
+
+
 def _differences(expected: Any, found: Any, precision: Mapping[str, Fraction], where: str = "") -> list[Json]:
     """Every place where `found` misses or contradicts `expected`. Fields that only `found` has are descriptions."""
+    if _same_fraction(expected, found):
+        return []
     if isinstance(expected, dict) and isinstance(found, dict):
         rows = [_differences(v, found.get(k, _ABSENT), precision, f"{where}.{k}") for k, v in expected.items()]
         return [row for part in rows for row in part]
@@ -277,22 +298,43 @@ def _differences(expected: Any, found: Any, precision: Mapping[str, Fraction], w
 # ---------------------------------------------------------------- judging
 
 
-def _judge(item: Capability, oracle: Oracle, case: Json, answers: tuple[Answer, Answer]) -> Json:
-    """One case. The hand value is asked first. Where oracle and hand differ, nobody has verified anything."""
+def _unsettled(answers: Sequence[Answer], wanted: Json) -> list[str]:
+    """Where the oracles contradict each other or the hand value. Each speaks only about the fields it has."""
+    out: set[str] = set()
+    first = answers[0]
+    for other in answers[1:]:
+        if "error" in first or "error" in other:
+            codes = {first.get("error"), other.get("error")}
+            if None in codes or len(codes - {ANY_CODE}) > 1:
+                out.add("$")
+            continue
+        rows = _differences(other["value"], first["value"], {})
+        out |= {row["path"] for row in rows if row["kind"] != "output_contract"}
+    for answer in answers:
+        if "error" in wanted:
+            if "error" not in answer or len({answer["error"], wanted["error"]} - {ANY_CODE}) > 1:
+                out.add("$")
+        elif wanted and "error" in answer:
+            out.add("$")
+    for path, value in wanted.items() if "error" not in wanted else ():
+        said = [found for a in answers if (found := read(a.get("value"), path)) is not _ABSENT]
+        if not said or any(_differences(value, found, {}) for found in said):
+            out.add(path)
+    return sorted(out)
+
+
+def _judge(item: Capability, oracles: tuple[Oracle, ...], case: Json, answers: tuple[Answer, Answer]) -> Json:
+    """One case. The hand value is asked first. Where the oracles or the hand differ, nobody has verified anything."""
     first, again = answers
     wanted: Json = case.get("expected") or {}
-    expected = oracle.answer(case["input"])
+    said = [oracle.answer(case["input"]) for oracle in oracles]
+    expected = next((a for a in said if a.get("error") != ANY_CODE), said[0])
     problems: list[Json] = []
 
     def add(kind: str, path: str = "$", want: Any = None, found: Any = None) -> None:
         problems.append({"path": path, "expected": want, "found": found, "kind": kind})
 
-    disputed = (
-        expected.get("error") != wanted["error"]
-        if "error" in wanted
-        else ("value" not in expected and bool(wanted))
-        or any(read(expected.get("value"), p) != v for p, v in wanted.items())
-    )
+    unsettled = _unsettled(said, wanted)
     if first != again:
         add("not_repeatable")
     if set(first) not in ({"value"}, {"error"}) or str(first.get("error", "")).startswith("CRASH"):
@@ -300,7 +342,7 @@ def _judge(item: Capability, oracle: Oracle, case: Json, answers: tuple[Answer, 
     elif "error" in expected:
         if "value" in first:
             add("accepted", want=expected["error"])
-        elif first["error"] != expected["error"]:
+        elif expected["error"] not in (ANY_CODE, first["error"]):
             add("wrong_refusal", want=expected["error"], found=first["error"])
     elif "error" in first:
         add("refused", found=first["error"])
@@ -311,17 +353,21 @@ def _judge(item: Capability, oracle: Oracle, case: Json, answers: tuple[Answer, 
         for asked, given in item.units:
             if read(case["input"], asked) != read(output, given):
                 add("currency_or_scale", given, read(case["input"], asked), None)
-        problems += _differences(expected["value"], output, oracle.precision)
+        for oracle, answer in zip(oracles, said, strict=True):
+            rows = _differences(answer.get("value", {}), output, oracle.precision)
+            problems += [row for row in rows if row not in problems]
         if not any(p["kind"] == "output_contract" for p in problems):
             for name, holds in sorted(item.invariants.items()):
                 if not _holds(holds, case["input"], output):
                     add("invariant", name)
-    state = "inconclusive" if disputed else ("failed" if problems else "passed")
+    state = "inconclusive" if unsettled else ("failed" if problems else "passed")
     return {
         "case_id": case["case_id"],
         "state": state,
         "oracle": "hand_and_reference" if wanted else "reference",
-        "oracle_disputed": disputed,
+        "oracle_disputed": bool(unsettled),
+        "disputed_paths": unsettled[:20],
+        "opinions": len(oracles),
         "input_digest": digest(case["input"]),
         "expected_digest": digest(expected),
         "output_digest": digest(first),
@@ -393,11 +439,11 @@ def _call(item: Capability) -> str:
 
 def evaluate(item: Capability, engine: Engine, data: Dataset) -> Json:
     """The whole report. Its digest leaves out nothing that could change the result, and holds no time."""
-    oracle = oracle_for(item, engine)
+    oracles = oracles_for(item, engine)
     requests = [(_call(item), c["input"]) for c in data.cases]
     first = _guarded(engine, requests)
     again = _guarded(engine, requests[::-1])[::-1]
-    rows = [_judge(item, oracle, c, pair) for c, pair in zip(data.cases, zip(first, again, strict=True), strict=True)]
+    rows = [_judge(item, oracles, c, pair) for c, pair in zip(data.cases, zip(first, again, strict=True), strict=True)]
     stress = _stress(item, engine, data.cases, first)
     failures = Counter(kind for row in rows for kind in row["failures"])
     if any(s["state"] == "failed" for s in stress):
@@ -409,7 +455,7 @@ def evaluate(item: Capability, engine: Engine, data: Dataset) -> Json:
         "capability": item.key,
         "capability_digest": digest(item.identity()),
         "engine": {"authority": engine.authority, "digest": engine.digest},
-        "oracle": {"id": oracle.id, "digest": oracle.digest},
+        "oracles": [{"id": o.id, "digest": o.digest, "silent": list(o.silent)} for o in oracles],
         "dataset": {
             "id": data.id,
             "revision": data.revision,
@@ -417,6 +463,7 @@ def evaluate(item: Capability, engine: Engine, data: Dataset) -> Json:
             "origin": data.origin,
             "author": data.author,
             "independent_review": data.independent_review,
+            "contamination": list(data.contamination),
         },
         "cases": rows,
         "stress": stress,

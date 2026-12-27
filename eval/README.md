@@ -15,6 +15,7 @@ Do not index `eval/` or `cases/` for retrieval. They hold development answers.
 
 | Path | Contents |
 |---|---|
+| `ADAPTERS.md` | Ten registered calculations: input, oracle, failure cases, assumptions, silent documents |
 | `CUSTODIAN.md` | How the custodian writes and keeps the protected tasks |
 | `protocol-v1/plan.json` | 48 slots: 24 public development tasks and 24 protected ones that are not written yet |
 | `protocol-v1/protocol.json` | Arms, rules, judges and what the custodian's slots must cover |
@@ -23,6 +24,7 @@ Do not index `eval/` or `cases/` for retrieval. They hold development answers.
 | `../cases/cash` | GF-M38 and GF-M49 hand values, seeded faults and proposed tests |
 | `../cases/cash/arithmetic.v1.json` | Seven sheets with 26 sums written out, so that a person can check them with a pencil |
 | `../cases/cash/venture.v1.json` | 23 cases that join cash runway and working capital into one venture report |
+| `../cases/{cash,quant}/derivation.v1.json` | 163 hand cases by a second author who saw only the documents |
 | `../cases/quant` | Quantitative hand values, declared tolerances and seeded faults |
 | `../cases/quant/forecast.v1.json` | One nowcast study and eight scenario cases, all invented |
 | `../cases/quant/specialist-release.v1.json` | 25 stories about releasing a specialist model that stays disabled |
@@ -122,6 +124,14 @@ uv run gefi-model eval forecast diagnose
 
 ```bash
 uv run gefi-model eval capability product
+```
+
+```bash
+uv run gefi-model eval capability faults
+```
+
+```bash
+uv run gefi-model eval capability evidence --sweep 100
 ```
 
 ```bash

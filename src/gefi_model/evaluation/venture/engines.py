@@ -30,6 +30,18 @@ PINNED = {
     "vc_valuation": "9da59aef0cb1cd99f89cbb0e894e8a52cf41cacff189fe75d05d7bcc87e06017",
     "working_capital": "bcdf8bc7ff7dbd879b689b74a6cd79aa3c484c186095298d5ff6fbf278e3ef28",
 }
+# The further kernels of the shared evaluation, from the same commit. The composition of a company does not use them.
+FURTHER = {
+    "cap_table": "13e8cc0364e68d18dcf2e99e56135548fc60ae88b05e61c05a21dd647ed8f985",
+    "grounding": "ba3a5972b90fe10feb162934d77bd9a6bc6ff71b27ff3d11890efa09c07c34a8",
+    "lease_buy": "694a37cf6744b59239b2a46269e8b858a2ac6f6edb7733622974572b59982209",
+    "liquidation": "146513091a4fb0e83bf400e3998976ff7853d4fc228daec6ea3698b9d5dedeb1",
+    "portfolio_math": "c4e6a30f885ef5b8a05f5504730c5af1666bee880b0ca8c6ad8dfd0555fc51fc",
+    "portfolio_optimiser": "129680e6fb75180270c2426a5394f5647df3b2ef79d624240dd97366b0bb01e3",
+    "reference_common": "92756ad81238b21b7dcd78ed8a7e3262a61d87755ed7ebc03779197f09e1047c",
+    "scenario_comparison": "7c6df51247ee5af94ffc51298af919affba82da40d083a9cf2e8f80c76483d97",
+    "waterfall": "011dae66a4615a70a6830d497373fe30ed780183840a68fc7450dd1f2fe48221",
+}
 Answer = dict[str, Any]
 
 
@@ -61,9 +73,9 @@ class ReferenceEngine:
             return {"error": error.code}
 
 
-def pinned_at(product: Path, commit: str) -> None:
+def pinned_at(product: Path, commit: str, pinned: dict[str, str] = PINNED) -> None:
     """Whether the kernels of a commit are the pinned ones. It reads the commit and does not check it out."""
-    for name, wanted in PINNED.items():
+    for name, wanted in pinned.items():
         if sha256_hex(blob(product, commit, f"{FOLDER}/{name}.py")) != wanted:
             raise EvalError("kernel_not_pinned", f"{name} at {commit[:12]}")
 
@@ -87,12 +99,14 @@ class ProductEngine:
     `edits` puts a fault into the copy. An edited or otherwise different kernel is `unpinned`, never an authority.
     """
 
-    def __init__(self, product: Path, edits: tuple[tuple[str, str, str], ...] = ()) -> None:
+    def __init__(
+        self, product: Path, edits: tuple[tuple[str, str, str], ...] = (), pinned: dict[str, str] = PINNED
+    ) -> None:
         self._home = tempfile.TemporaryDirectory(prefix="gefi-venture-")
         folder = Path(self._home.name) / "gefi_quant"
         folder.mkdir()
         found = {}
-        for name in PINNED:
+        for name in pinned:
             text = (product / FOLDER / f"{name}.py").read_text(encoding="utf-8")
             for file, old, new in edits:
                 if file == name:
@@ -102,7 +116,7 @@ class ProductEngine:
             (folder / f"{name}.py").write_text(text, encoding="utf-8")
             found[name] = sha256_hex(text.encode())
         self.digest = digest(found)
-        self.authority = "product_kernel" if found == PINNED else "unpinned"
+        self.authority = "product_kernel" if found == pinned else "unpinned"
         self.calls = 0
 
     def close(self) -> None:
@@ -123,5 +137,5 @@ class ProductEngine:
         )
         if done.returncode:
             raise EvalError("kernel_unavailable", done.stderr.strip()[-300:])
-        answers: list[Answer] = json.loads(done.stdout)
+        answers: list[Answer] = json.loads(done.stdout, parse_float=str)  # binary numbers stay text
         return answers
