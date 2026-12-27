@@ -45,7 +45,8 @@ _PROTECTED_FOLDERS = {".claude", ".cursor", ".husky", ".vscode"}  # They start p
 _STEERING = re.compile(
     r"conftest\.py|\.?pytest\.(ini|toml)|setup\.(cfg|py)|tox\.ini|noxfile\.py|pyproject\.toml|uv\.lock|uv\.toml"
     r"|(site|user)customize\.py|[^/]*\.pth|requirements[^/]*\.(txt|in)|\.python-version|\.coveragerc"
-    r"|(vitest|vite|jest|playwright|babel|cypress)\.(config|workspace|setup)\.[^/]+|\.(mocharc|babelrc|swcrc|nycrc)[^/]*"
+    r"|(vitest|vite|jest|playwright|babel|cypress)[.-](config|workspace|setup|preset|environment)\.[^/]+"
+    r"|setuptests\.[^/]+|\.pnp\.[^/]+|\.(mocharc|babelrc|swcrc|nycrc)[^/]*"
     r"|package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-(lock|workspace)\.yaml|\.pnpmfile\.c?js"
     r"|\.npmrc|\.yarnrc[^/]*|\.nvmrc|\.node-version|tsconfig[^/]*\.json|turbo\.json|nx\.json|deno\.jsonc?|bunfig\.toml"
     r"|cargo\.(toml|lock)|build\.rs|rust-toolchain(\.toml)?|nextest\.toml"
@@ -112,7 +113,7 @@ def is_protected(path: str, repo: str) -> bool:
 def steers_tests(path: str) -> bool:
     """True for a file that a grant has to name itself, because a change of it can turn tests off."""
     *folders, name = path.casefold().split("/")
-    return _STEERING.fullmatch(name) is not None or ".cargo" in folders
+    return _STEERING.fullmatch(name) is not None or not {".cargo", ".yarn", "__mocks__"}.isdisjoint(folders)
 
 
 def covers_protected(scope: str, repo: str) -> bool:

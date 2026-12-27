@@ -344,6 +344,7 @@ use std::{fs, net, process::Command};
 
 
 def test_rust_reaches_no_network_or_file_from_a_test_or_a_build_script(bench: Bench) -> None:
+    bench.edits = {**bench.edits, "write_paths": ["app", "app/calc/build.rs"]}  # A grant has to name such a file.
     build = """fn main() {
         assert!(std::fs::write("/work/app/calc/src/lib.rs", "").is_err());
         assert!(std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| s.send_to(b"x", "192.0.2.1:53")).is_err());

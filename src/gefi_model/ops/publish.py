@@ -26,6 +26,7 @@ from gefi_model.ops.common import Refused, sync
 _HERE = -100  # AT_FDCWD on Linux
 _NO_REPLACE = 1
 _EXCLUSIVE = 4  # RENAME_EXCL on macOS
+_DENIED = (errno.EACCES, errno.EPERM, errno.EROFS, errno.ENOSPC, errno.EDQUOT)
 _UNSUPPORTED = (errno.EINVAL, errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP)
 
 
@@ -47,10 +48,8 @@ class Staging:
 @contextmanager
 def staged(target: Path, purpose: str) -> Iterator[Staging]:
     """A new private folder beside the target, while this process alone may write that target."""
-    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with _alone(target):
-        if os.path.lexists(target):
-            raise Refused("target_not_empty")
+    with _named_refusals(), _alone(target):
+        must_be_absent(target)
         folder = Path(tempfile.mkdtemp(prefix=f".{target.name}.{purpose}-", dir=target.parent))
         try:
             yield Staging(folder, target)
@@ -58,8 +57,25 @@ def staged(target: Path, purpose: str) -> Iterator[Staging]:
             shutil.rmtree(folder, ignore_errors=True)  # After the rename there is nothing under this name.
 
 
+def must_be_absent(target: Path) -> None:
+    """Ask this before the path is resolved. A link that leads nowhere would otherwise choose the real target."""
+    if os.path.lexists(target):
+        raise Refused("target_not_empty")
+
+
+@contextmanager
+def _named_refusals() -> Iterator[None]:
+    try:
+        yield
+    except OSError as error:
+        if error.errno not in _DENIED:
+            raise
+        raise Refused("target_denied", system=errno.errorcode[error.errno]) from None
+
+
 @contextmanager
 def _alone(target: Path) -> Iterator[None]:
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = target.with_name(f".{target.name}.lock")
     for _ in range(100):  # More than one turn is rare. An end is needed when somebody keeps changing the file.
         handle, made = _open(path)

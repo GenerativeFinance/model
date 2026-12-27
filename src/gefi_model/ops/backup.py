@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import os
 import sqlite3
+import stat
 import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
@@ -35,7 +36,7 @@ from gefi_model.ops.contracts import (
     Withdrawn,
 )
 from gefi_model.ops.events import EventLedger
-from gefi_model.ops.publish import staged
+from gefi_model.ops.publish import must_be_absent, staged
 from gefi_model.ops.trust import NoStore, WithdrawalTarget, highest_epoch, problems, reconcile, withdrawals
 from gefi_model.policy.ledger import Ledger
 from gefi_model.policy.signing import Keyring
@@ -101,9 +102,8 @@ def back_up(
     """Copy all components at one common moment. Returns the manifest digest, which must be noted elsewhere."""
     if not {AUTHORITY, EVENTS} <= set(state) or not set(state) <= set(COMPONENTS):
         raise Refused("component_not_permitted")
+    must_be_absent(destination)
     destination = outside_git(destination)
-    if destination.exists():
-        raise Refused("target_not_empty")
     with staged(destination, "partial") as staging:
         partial = staging.folder
         with ExitStack() as held:
@@ -161,10 +161,25 @@ def _write(path: Path, data: bytes) -> None:
         os.fsync(out.fileno())
 
 
+def _read(path: Path) -> bytes:
+    """An ordinary file only. A link could show other bytes at the next look, and a pipe would never answer."""
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as source:
+        if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+            raise OSError("not an ordinary file")
+        return source.read()
+
+
+def _stored(folder: Path, component: str) -> bytes:
+    try:
+        return _read(file_of(folder, component))
+    except OSError:
+        raise Refused("backup_corrupt", component=component) from None
+
+
 def read_backup(folder: Path, noted_digest: str) -> BackupManifest:
     """The manifest, only if it is the noted one and the folder holds exactly what it lists."""
     try:
-        manifest = BackupManifest.model_validate_json((folder / MANIFEST).read_bytes())
+        manifest = BackupManifest.model_validate_json(_read(folder / MANIFEST))
     except (OSError, ValueError):
         raise Refused("backup_corrupt") from None
     if manifest.digest() != noted_digest:
@@ -199,9 +214,8 @@ def restore(
 ) -> RestoreReceipt:
     """Restore into a place that does not exist yet. It ends halted, and only an operator can resume."""
     began = time.perf_counter()
+    must_be_absent(request.target)
     target = outside_git(request.target)
-    if target.exists():
-        raise Refused("target_not_empty")
     if not request.omit <= KNOWLEDGE:
         raise Refused("component_not_permitted")
     manifest = read_backup(request.backup, request.noted_manifest)
@@ -216,7 +230,7 @@ def restore(
         kept = [component for component in manifest.components if component.name not in request.omit]
         for component in kept:
             copy = file_of(staging, component.name)
-            _write(copy, file_of(request.backup, component.name).read_bytes())
+            _write(copy, _stored(request.backup, component.name))
             if _describe(component.name, copy) != component:
                 raise Refused("backup_corrupt", component=component.name)
         epoch = max(manifest.policy_epoch, highest_epoch(request.trust))

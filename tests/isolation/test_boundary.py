@@ -128,6 +128,22 @@ def test_an_approval_cannot_change_text_and_columns_together(world: World) -> No
     denied("ledger_integrity_failed", world.ledger.verify_audit)
 
 
+def test_the_ticket_that_was_redeemed_cannot_be_exchanged(world: World) -> None:
+    """The numbers stay right when one ticket is made new and another one spent, and so do both texts."""
+    grant = world.register()
+    tickets = []
+    for number in (1, 2):
+        world.invoke(grant, "patch_propose", path="app/main.py", content=f"print({number})\n")
+        candidate = world.candidate(grant)
+        body = world.approval_body(grant, candidate) | {"approval_id": f"approval-{number}"}
+        world.ledger.record_approval(world.signed("k-reviewer", body))
+        tickets.append(world.invoke(grant, "test_execute", command="unit-tests", candidate_digest=candidate))
+    world.ledger.redeem_ticket(tickets[1]["ticket_id"], command_digest=world.commands.get)
+    world.ledger.verify_audit()
+    edit(world, "UPDATE tickets SET redeemed = 1 - redeemed")
+    denied("ledger_integrity_failed", world.ledger.verify_audit)
+
+
 def test_a_ledger_from_before_the_names_still_opens(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """Its events name no approval, ticket or number of bytes, so the rows are counted, as before."""
     whole = Transaction.append
@@ -165,6 +181,7 @@ STEERING = [
     "conftest.py", "deep/conftest.py", "pytest.ini", ".pytest.ini", "setup.cfg", "tox.ini", "pyproject.toml",
     "sitecustomize.py", "vitest.config.ts", "deep/vitest.workspace.mts", "vite.config.js", "jest.config.cjs",
     "playwright.config.ts", "package.json", "pnpm-lock.yaml", ".npmrc", "tsconfig.json", "tsconfig.test.json",
+    "jest-preset.js", "vitest-environment.ts", "setupTests.ts", ".pnp.cjs", ".yarn/plugins/x.cjs", "__mocks__/fs.ts",
     "Cargo.toml", "Cargo.lock", "build.rs", "rust-toolchain.toml", ".cargo/config.toml", "requirements-dev.txt",
     "Makefile", "CONFTEST.py", "evil.pth",
 ]  # fmt: skip
