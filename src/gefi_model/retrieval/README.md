@@ -86,6 +86,27 @@ belong to Session 5 (#35). The library format and the brief are drafts (`.draft`
    shown and never resolved.
 4. **Verify again** when the brief is shown: current rights, withdrawal, quote, run state and value.
 
+**Keeping a brief.** `kept.Shelf` holds briefs for one tenant and purpose. Before every use it reads each citation again and
+then asks the owner of the sources (#127). The host supplies two functions: the current `rights-state.v1` of the brief, and
+whether a state that was given before still holds. The host also records the brief in the owner's store, as a derivative of
+the views behind it. A brief that is not recorded is refused.
+
+| What happens | Result |
+|---|---|
+| The owner refuses, or the state is about another tenant, purpose, use or brief | Refused, and the copy is removed |
+| The owner gives no answer | Refused, and the copy stays for a later try |
+| A citation is no longer the newest revision, or its text changed | Refused, and the copy is removed |
+| A right comes back | The brief has to be made again |
+
+`recheck` lists the state of everything that is kept, after a withdrawal. Checked by hand against the owner's store of pull
+request 144 at `242ea92143f3f73c962c9fb3040219fd39529b56`, in a temporary copy that is not in this repository: of its eight
+changes, the four that end a right ended the kept brief and the other four did not. The committed tests use an invented
+owner, `integration: mock`.
+
+**Models.** `model_links` puts the models that a source names beside what the product holds for each: versions with their
+states, stated input data, stated limits, and the versions with a passed experiment of their own. It never says that a model
+implements what the source describes, and `qualification` is always `no_record`.
+
 `check_draft` tests a text that a person or a model wrote: exact quote, right source, and no amount that its support lacks.
 It checks form. It cannot tell whether a sentence means what its quote says.
 
