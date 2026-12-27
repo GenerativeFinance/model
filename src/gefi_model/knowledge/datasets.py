@@ -538,6 +538,10 @@ class DatasetStore(Store):
                     gone.append(row["id"])
         return gone
 
+    def contract_of(self, tenant: str, dataset_id: str) -> str:
+        row = self._dataset(Access("catalogue", tenant, frozenset()), dataset_id)
+        return TableRule.model_validate_json(row["rule"]).contract
+
     def check(self, tenant: str, purpose: str) -> Callable[[DatasetNeed], list[str]]:
         """For `catalogue.Checks.dataset`: whether this tenant has data for an input contract that may be used now.
 

@@ -1,0 +1,131 @@
+{
+  "$defs": {
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:version-terms:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What a rights officer decided about offering one version. Without it, a version may be offered to nobody.",
+  "properties": {
+    "author": {
+      "description": "Who made the version.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Author",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.version-terms.v1",
+      "default": "gefi.model.version-terms.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "decided_by": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Decided By",
+      "type": "string"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "licence_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Licence Id",
+      "type": "string"
+    },
+    "licence_sha256": {
+      "description": "Of the text that was reviewed.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Licence Sha256",
+      "type": "string"
+    },
+    "limitations": {
+      "description": "Shown to every tenant.",
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Limitations",
+      "type": "array"
+    },
+    "model_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Model Id",
+      "type": "string"
+    },
+    "not_before": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Not Before",
+      "type": "string"
+    },
+    "purposes": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Purposes",
+      "type": "array"
+    },
+    "tenants": {
+      "description": "Empty means nobody.",
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 1000,
+      "title": "Tenants",
+      "type": "array"
+    },
+    "version": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Version",
+      "type": "string"
+    },
+    "withdrawn_at": {
+      "anyOf": [
+        {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Withdrawn At"
+    }
+  },
+  "required": [
+    "contract",
+    "model_id",
+    "version",
+    "licence_id",
+    "licence_sha256",
+    "limitations",
+    "tenants",
+    "purposes",
+    "not_before",
+    "expires_at",
+    "withdrawn_at",
+    "author",
+    "decided_by",
+    "integration"
+  ],
+  "title": "VersionTerms",
+  "type": "object"
+}
