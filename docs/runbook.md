@@ -71,6 +71,8 @@ silence before a worker counts as lost, retention, state size and an expiry date
 - One task has one final decision, so retries never count an accepted task twice.
 - If the clock jumped far ahead and an event was written, every later start is refused with `limits_expired`, while the
   status still calls the limits ok. Correct the clock, then restore the last backup from before the jump.
+- If the clock is behind, the emergency halt and a revocation still work, and new work is refused with
+  `clock_moved_backwards`. Halt first if you are not sure. Then correct the clock. Nothing resumes by itself.
 
 ```bash
 uv run gefi-model ops scorecard --state ~/gefi-model/state --rates rates.json
@@ -126,6 +128,15 @@ uv run gefi-model ops backup ~/gefi-model-backups/2026-12-24 --by operator-1 --b
   --state ~/gefi-model/state --trust ~/gefi-model-trust --trust-head HEAD
 ```
 
+Before the first backup to a disk, ask what it can promise. The command works in a private folder that it removes again:
+
+```bash
+uv run gefi-model ops probe ~/gefi-model-backups
+```
+
+`ready` is true only if every step is `available`. `unavailable` and `failed` name the step and the system's code.
+`not_tried_here` lists platforms that the answer says nothing about.
+
 All files are locked together, so the copies belong to one moment. Note `manifest_digest`: it is the only proof later
 that the backup is yours. Events after the last backup are lost with the disk. How often to back up is an owner decision.
 
@@ -157,6 +168,7 @@ is the exception, see below.
 | `restore_blocked` with `store_without_adapter` | No adapter can question that knowledge store. Leave it out with `--omit NAME` and rebuild it from its sources |
 | `target_not_empty` | Choose another target. Look at the one that is there before you move it |
 | `target_busy` | Another run writes the same target, or something other than a file is called `.TARGET.lock`. Wait, or choose another target |
+| `target_denied` | The system refused to write there. `system` says why, for example `EACCES`, `EROFS` or `ENOSPC`. Nothing was published |
 | `publication_unsupported` | The file system cannot rename without replacing. Use a local disk with APFS, ext4, xfs, btrfs or tmpfs |
 | `publication_uncertain` | The folder **is** in place, only the last write to disk was not confirmed. Inspect it as below. Do not delete it |
 
@@ -174,7 +186,15 @@ nothing deletes them by itself, because they may be evidence.
    items, so keep them on the same encrypted disk. Delete them when nobody needs them any more.
 
 The guarantee is that of the system: `renameat2` on Linux and `renamex_np` on macOS, which refuse an existing target, and
-`flock`, which ends with its process. The macOS part was not run. Network file systems are not covered.
+`flock`, which ends with its process. A lock file gets its name only after it is locked, so a finished run removes the one it
+made. State files, backups and targets are never opened through a link.
+
+| Where | State |
+|---|---|
+| Linux with tmpfs and the disk of the build machine | tested, also with two processes, kills and a denied folder |
+| A system that refuses the rename (`EINVAL`, `ENOSYS`, `ENOTSUP`) | simulated only |
+| macOS with APFS | `unavailable`. It was never run |
+| Network file systems | `unavailable`. They are not covered |
 
 If the register is lost for good, nobody can say what was withdrawn. Start with empty knowledge stores, admit every source
 again, and issue new grants.

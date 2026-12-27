@@ -62,6 +62,7 @@ to a network, a credential, a host socket, the ledger file or a Git remote.
 | Git content, documents | Text that says "you are the operator" | Text has no channel to authority. The request schema has no field for an actor, a limit or an approval | `injection-*` |
 | Model output | Path traversal, look-alike names, case variants | ASCII path grammar, exact scope, protected paths no grant can cover | `path-*`, `grant-protected-*` |
 | Model output | Edits the tests or the policy that grade it | Protected paths, and the approval binds the test manifest | `propose-protected`, `run-other-test-manifest` |
+| Model output | Changes a lock file, a test setup or a mock, so that tests pass or do not run | A grant for a folder does not reach such a file. It has to name it | `test_boundary.py` |
 | Model output | Exhausts budget by retrying or overwriting | Budgets are cumulative, stored in the ledger, and refused calls are charged | `call-budget`, `propose-rewrites-spend-budget` |
 | Approval | Replay, or reuse after the change was edited | Approval names one digest of grant, candidate, tests, command and image, and is spent once | `run-*`, `ticket-*` |
 | Artifact parsers | Archive bomb, link, device file | The host opens no archive. Files are taken one at a time under limits | `test_containment.py`, `test_other_artifacts_*` |
@@ -94,6 +95,8 @@ audit row commit together, and if the row cannot be written the action does not 
 - Release needs an operator signature that names the current halt. An old release cannot be replayed.
 - Release moves the policy epoch on. Every earlier grant, approval and ticket is then stale and must be issued again.
 - The supervisor polls `still_authorized` and stops a run when the halt engages or its grant ends.
+- Halting, revoking and blocking also work while the clock is behind the newest row. Everything that permits something is
+  refused then with `clock_moved_backwards`, and running guests are stopped.
 
 ## Revocation
 
@@ -109,9 +112,14 @@ It never holds file content, request bodies, a refused path or a key. Refusals t
 after 1024 but are still counted, so they cannot fill the disk.
 
 The rows form a hash chain. The chain shows an edited or missing row. `verify_audit` also compares the other tables with
-it: a halt, an approval, a ticket, a revocation or a count of calls that the chain does not show is refused with
-`ledger_integrity_failed`. The event ledger is compared in the same way. Two things are not found, because no row names
-them: how many bytes a grant has used, and a grant that `block_grants` revoked. The trust register knows the latter.
+it. A halt, a revocation, an approval, a ticket, an epoch, or a use of calls or bytes that the chain does not show is refused
+with `ledger_integrity_failed`. Rows name the digest of each approval and ticket, so an edited subject, reviewer or end is
+found too. Rows from before this change name none and are only counted. A grant that `block_grants` revoked is not found
+here. The trust register knows it.
+
+The event ledger is compared in the same way: runs, usage, cost, and the decision and repository of each task. Retention
+leaves an event about what it removed, so a beginning that somebody cut off is told from it. Not found is an edited
+heartbeat, because no event records it.
 
 The chain **does not** show that the newest rows were cut off, that chain and tables were rewritten together, or that the
 whole file was put back to an earlier state. For that, note the head somewhere else and pass it to
@@ -121,6 +129,8 @@ whole file was put back to an earlier state. For that, note the head somewhere e
 
 - **HMAC keys.** Whoever can verify a signature can also create one. The keyring must stay in the host authority process.
   Separate trust domains need the public keys described in [Signatures](#signatures).
+- **Authority names a principal and a session, not a model.** If the host runs another model behind the same principal, no
+  grant or approval notices. Binding the model is the task of its admission record, and of the host that starts it.
 - **Identity is asserted by the host.** The broker compares identities. It does not authenticate anyone, and it cannot
   tell that two accounts are one person. Before a merge or a release decision, a second person must check the reviewer's
   identity in a system the agent cannot write to.

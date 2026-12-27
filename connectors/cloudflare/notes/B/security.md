@@ -166,17 +166,38 @@ A real host has to implement `TokenAdmin` and `Vault`. Neither exists here, and 
   Several processes may write it, and the register too. A lock beside the file (`.lock`) puts them in order.
   Keep the head of that file somewhere else: whoever can replace both files and that head is not noticed.
 - **Agreement** (`disagreements` in `audit/review.ts`): names every approval, attempt, release, step, profile, halt, epoch,
-  withdrawal or daily count of calls in the tables that the chains or the register do not show. A chain can be whole while an approval
-  was set back to unused, and opening the ledger does not find that. `backUp` refuses such a ledger. Run it with
-  `examine`. It does not compare costs. Claims are only counted, because no event names their key.
+  claim, withdrawal, cost or daily count of calls in the tables that the chains or the register do not show. A chain can be whole
+  while an approval was set back to unused. `Gate` and `ConnectorAuthority` therefore compare once when they start and refuse
+  such a ledger with `integrity_failed`, and `backUp` does the same. An edit while they run is found by the next start, by
+  `examine` or by a backup. Events of an older ledger do not name a claim's key or a release's content. Those are only counted.
 - **Archive** (`audit/archive.ts`): a folder with every chain, the checkpoints and a signed list of its files. `makeArchive`
   returns a digest. Note it elsewhere. `checkArchive` needs the folder and the public key, and no ledger. `checkArchives` takes
   a row of them with the noted digest of the last one, and checks that they follow each other without a gap.
   `python -m gefi_model.policy.archive FOLDER KEY_ID PUBLIC_KEY_HEX NOTED_DIGEST` does the same with other code.
   An archive holds digests, names and references, and no evidence bodies. Keep it as private as the ledger.
+- **An anchor outside the host** is not decided, and nothing was set up. Options are compared [below](#where-an-anchor-could-live).
 - **Move away from shared secrets**: add an `ed25519` key for each person beside the old one, then begin with
   `new Keyring(keys, { publicOnly: true })`. It refuses to start while a shared secret is left. `Keyring.shared` lists
   them. No new package is needed. Python reads the same signatures (`src/gefi_model/policy/signing.py`).
+
+## Where an anchor could live
+
+A noted head only helps if whoever controls the host cannot replace the note. What has to leave the host is small: the digest of
+the newest checkpoint, its number and its time. `Checkpoints` and `checkArchives` already take such a noted digest, so none of
+these options needs another format. This is a comparison on paper. No service was contacted or created.
+
+| Option | What it stops | What it does not stop, or costs |
+|---|---|---|
+| A person notes the digest after each release or day | A host that rewrites its past before that note | Work, and forgotten days. This is what the runbook asks for today |
+| A second machine that only accepts new lines, run by someone else | The same, without a person | Two administrators who work together. One more machine to run |
+| R2 with [bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/) | Overwriting and deleting while a rule is active | Whoever may edit the bucket can remove the rule. In the project's own account that may be the same person or token. It needs another account |
+| Object storage whose retention nobody can shorten, not even its owner | The same, also against its administrator | Another provider, cost, and a mistake that stays for the whole retention time |
+| A time stamp by an outside authority (RFC 3161) | A digest that is dated earlier than it existed | It proves age, not completeness. The stamps must be kept, and a gap in them is the only sign of a cut |
+| A public transparency log | A quiet rewrite, for everybody to see | It shows the public when and how often this system works, for ever |
+
+**Proposal for the owner:** begin with a second party that notes the digest once a day and after each release. Then use an archive
+in an account that the connector's tokens and administrators cannot reach. Decide who alerts when the daily digest is missing,
+because a host that stops sending looks the same as one that hides something. Whichever option is chosen, only the digest leaves.
 
 ## Example
 
