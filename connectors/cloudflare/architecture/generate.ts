@@ -118,7 +118,7 @@ or changed by hand, nothing is sent. \`ledger.revoke(ref)\` ends a canary early.
 
 **A person has to decide** about the account and the operations, about every new authorization, and about what to do after
 a canary stopped. Do not delete or restore the file while its authorization is valid: that would give requests back. The
-file serves one machine. Two machines need two authorizations.
+file belongs to one user and serves one machine. Two machines need two authorizations.
 
 ## Changes
 

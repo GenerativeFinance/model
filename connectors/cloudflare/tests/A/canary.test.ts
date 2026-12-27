@@ -1,7 +1,7 @@
 /** Limits of a canary over several clients, processes and restarts. No request leaves the machine. */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -155,7 +155,7 @@ test("a store that is full, damaged, changed or gone allows nothing", async (t) 
   });
   await t.test("damaged", () => {
     const path = file(t);
-    writeFileSync(path, "not a database, but long enough to be read as one".repeat(50));
+    writeFileSync(path, "not a database, but long enough to be read as one".repeat(50), { mode: 0o600 });
     assert.throws(() => new SqliteCanaryLedger(path), { reason: "dependency_failed" });
   });
   await t.test("a row is missing", () => {
@@ -187,6 +187,18 @@ test("a client that cannot record an end sends nothing more", async (t) => {
   assert.equal(await c.run(), "audit_failed");
   settle.mock.restore();
   assert.deepEqual([await c.run(), c.sent(), c.remote.evidence.requests[0]?.outcome], ["audit_failed", 1, "unresolved"]);
+});
+
+test("only the owner can read the file", (t) => {
+  const path = file(t);
+  const before = process.umask(0);
+  t.after(() => process.umask(before));
+  opened(t, path).close();
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+  symlinkSync(path, `${path}-link`);
+  assert.throws(() => new SqliteCanaryLedger(`${path}-link`), { reason: "dependency_failed" });
+  chmodSync(path, 0o644);
+  assert.throws(() => new SqliteCanaryLedger(path), { reason: "dependency_failed" });
 });
 
 test("an end is recorded once", (t) => {

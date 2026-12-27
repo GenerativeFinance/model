@@ -5,6 +5,7 @@
  * A file that is missing, full, locked or damaged gives `dependency_failed`, and nothing is sent. Never delete or copy
  * back the file while its authorization is valid: that would give requests back.
  */
+import { closeSync, constants, fstatSync, openSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { digest } from "../contracts/v1/canonical.ts";
 import type { Json } from "../contracts/v1/canonical.ts";
@@ -35,7 +36,19 @@ export class SqliteCanaryLedger implements CanaryLedger {
 
   constructor(path: string) {
     this.durable = path !== "" && !path.startsWith(":memory:") && !path.includes("mode=memory");
-    this.#db = new DatabaseSync(path, { timeout: 2000 });
+    // Only the owner may read or write the file. SQLite gives its journal the same rights. An older file with wider
+    // rights is refused and not repaired, because somebody else may have changed it already.
+    this.#db = this.#guard(() => {
+      if (this.durable) {
+        const file = openSync(path, constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW, 0o600);
+        try {
+          if (process.platform !== "win32" && (fstatSync(file).mode & 0o077) !== 0) throw new ConnectorError("dependency_failed");
+        } finally {
+          closeSync(file);
+        }
+      }
+      return new DatabaseSync(path, { timeout: 2000 });
+    });
     this.#guard(() => this.#db.exec(`PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; ${SCHEMA}`));
   }
 
