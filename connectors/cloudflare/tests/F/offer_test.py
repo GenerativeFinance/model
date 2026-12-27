@@ -11,9 +11,8 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[3] / "tests"))
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import marketplace_test as shelf
 from marketplace import Licence, Marketplace, Snapshot, Version
 
