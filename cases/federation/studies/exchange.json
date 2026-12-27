@@ -1,0 +1,20 @@
+{
+  "contract": "gefi.model.protocol-exchange.v1",
+  "exchange_id": "synthetic-round-5",
+  "origin": "synthetic",
+  "source_revision": "a81d26931d59006789e1157a0260df00c39da205",
+  "operation": "fl-coordinator.run-round",
+  "mode": "simulation",
+  "trusted": {
+    "round_id": null,
+    "participants": [],
+    "model_version_hash": null,
+    "cohort_policy": null,
+    "admission": null
+  },
+  "request": "{\"num_clients\": 5, \"min_cohort\": 3, \"simulation\": true}",
+  "status": 0,
+  "response": "{\"protocol_version\": \"gefi-fl-v0.1\", \"num_clients\": 5, \"min_cohort\": 3, \"accuracy\": 0.695, \"model_version_hash\": \"69f34d525a1ac384506153ecdfc3dbae34e6dfdc0d78172b81e57240682d6c24\", \"update_commitments\": [\"1d6ae6ff78d6e1ebcb33a410b808048c6548e73cfa049841ac995028ba0816df\", \"770d04978e2d35436f10e12c7b9bf1ecb11616764fbf7ae24af47ffdefd245fe\", \"0c23cc2b5985555eeb46bda05d886e2281c00731bcfc5aca22e00a4d4baa6100\", \"d2a6ed64abdef3ac3aeb6cd6eabd6cc704550695b85db554b365e5ad5d7b6a58\", \"cf32599b5ea2b0ba5238e0d293d67863259186363315615518bdc2635274b2ee\"], \"aggregate_commitment\": \"5c601aee6174413eb8a73be8f0f2fe4eca250dee29704c4d499a80dbeb359f7c\", \"privacy\": {\"clip_norm\": 1.0, \"noise_multiplier\": 1.1, \"sampling_rate\": 1.0, \"round_number\": 0, \"delta\": 1e-05, \"epsilon_spent\": null, \"epsilon_total\": 4.0, \"accountant_version\": null}, \"mechanism\": {\"profile\": \"public-seeded-participant-gradient-simulation-v1\", \"data_scope\": \"public_synthetic\", \"participant_gradient\": \"mean_of_example_gradients_with_joint_weight_bias_l2_clip\", \"clipping_norm_offset\": 1e-12, \"perturbation\": \"participant_local_seeded_numpy_normal_after_clipping\", \"randomness\": \"single_shared_public_seeded_generator_masks_then_participant_noise\", \"aggregation\": \"equal_client_mean_of_model_deltas\", \"sample_weighted\": false, \"masking\": \"single_process_centered_masks_cancel_in_mean\", \"accountant_profile_executed\": false, \"epsilon_spent\": null, \"production_release\": \"blocked_sampler_unavailable\"}, \"simulation\": true, \"proof_verified\": false, \"private_aggregation\": false, \"differential_privacy\": \"unavailable\", \"note\": \"All clients, raw synthetic updates and seeds share one process; hashes are fixture fingerprints.\"}",
+  "log": "",
+  "claims": []
+}
