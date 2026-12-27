@@ -33,5 +33,9 @@
   {"id": "519585d614ca", "what": "all === undefined", "behind": ["08092aa70b01"], "why": "Without a match, reading its length throws, and the whole body counts as none."},
   {"id": "98feee6c96f2", "what": "!isRecord(body)", "behind": ["3f3eb08aaa7f"], "why": "A body that is no object has no versions."},
   {"id": "c6d6df007a80", "what": "!allowed", "behind": ["ff0d564f88e3"], "why": "Without a list of operations, the next expression throws. No such change is admitted before."},
-  {"id": "31cbd8c63435", "what": "moves.length === 0", "behind": ["1acc3ce37b3d"], "why": "Without a move, the share stays at nothing, and it must reach 100."}
+  {"id": "31cbd8c63435", "what": "moves.length === 0", "behind": ["1acc3ce37b3d"], "why": "Without a move, the share stays at nothing, and it must reach 100."},
+  {"id": "c1daa5eec53e", "what": "!rule", "why": "Every kind that a change can have also has an inspect rule. Without one, choosing the credential throws, and nothing is read."},
+  {"id": "1993bff7b273", "what": "![\"ok\", \"refused\", \"unavailable\", \"unknown\"].includes(reply.outcome)", "why": "Any outcome but ok counts as failed or unknown, so an invented one can only make the answer worse."},
+  {"id": "b516c839dd1a", "what": "!handle", "behind": ["a7fdb331340e"], "why": "A store has no record without a handle."},
+  {"id": "0f6b2baaa78e", "what": "at === null", "why": "A comparison that never happened counts as one at the beginning of time, which is too long ago."}
 ]

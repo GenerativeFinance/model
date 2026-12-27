@@ -235,3 +235,32 @@ test("a record that a store hands out is compared field by field, and with the z
   await assert.rejects(x.credentials.select(none, RULES.get("inspect:worker")!, null), { code: "credential_unavailable" });
   for (const size of [0, 16, 31, 33]) assert.throws(() => new LocalVault(":memory:", randomBytes(size), x.w.clock), { code: "credential_unavailable" }, String(size));
 });
+
+test("each step in the life of a stored credential starts from its own state", async (t) => {
+  const x = start(t);
+  const { vault, handle } = x;
+  const refuse = (work: () => unknown, code: string, name: string) => assert.throws(work, { code }, name);
+  const one = vault.stage(x.record, secret()).generation;
+  refuse(() => vault.confirmRevoked(handle, one), "credential_changed", "it was not withdrawn");
+  refuse(() => vault.activate(handle, one), "permission_missing", "it was not compared");
+  vault.checked(handle, one);
+  for (const overlap of [-1, 0.5, NaN, Infinity, MAX_OVERLAP_SECONDS + 1]) refuse(() => vault.activate(handle, one, overlap), "credential_mismatch", String(overlap));
+  vault.activate(handle, one);
+  refuse(() => vault.activate(handle, one), "credential_changed", "it is current already");
+  refuse(() => vault.openStaged(handle, one), "credential_changed", "a current one is not opened for a check");
+  refuse(() => vault.confirmRevoked(handle, one), "credential_changed", "it is in use");
+  for (const work of [() => vault.openStaged(handle, 7), () => vault.checked(handle, 7), () => vault.activate(handle, 7), () => vault.confirmRevoked(handle, 7)]) refuse(work, "credential_unavailable", "nobody stored it");
+  vault.withdraw(handle, one);
+  refuse(() => vault.checked(handle, one), "credential_revoked", "a comparison does not bring it back");
+  refuse(() => vault.activate(handle, one), "credential_changed", "nor does anything else");
+  assert.deepEqual(vault.list(handle).map((i) => [i.state, i.revoked]), [["withdrawn", "no"]]);
+  vault.confirmRevoked(handle, one);
+  assert.deepEqual(vault.unconfirmed(), []);
+
+  // Only a withdrawal of a credential, with its generation, reaches the store.
+  const two = vault.stage(x.record, secret()).generation;
+  for (const [node, identity] of [["principal", "demo-gefi-agent"], ["approval", `${handle}#${two}`], ["credential", handle], ["credential", `${handle}#`], ["credential", 5]]) {
+    await assert.rejects(x.life.revoke({ body: { contract: "gefi.cloudflare.withdrawal.v1", node, identity }, key_id: "operator-key", mac: "" } as never), { code: "document_malformed" }, String(identity));
+  }
+  assert.equal(x.w.ledger.withdrawn("principal", "demo-gefi-agent"), false);
+});

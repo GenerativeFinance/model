@@ -112,7 +112,7 @@ test("a receipt can be checked with a public key and an export, and with nothing
   // The host itself signs something else than what its chain says.
   const lie = (edit: Partial<{ [K in keyof Receipt]: unknown }>): Statement => signer.sign({ ...(receipt as object), ...edit } as unknown as Json);
   const e = receipt.events;
-  const contradictions: Partial<{ [K in keyof Receipt]: unknown }>[] = [{ events: [e[1], e[0], e[2]] }, { events: e.slice(1) }, { events: [e[0]] }, { events: e.slice(0, 2) }, { approval: null }, { head: { ...receipt.head, seq: 1 } }, { events: [{ ...e[0]!, outcome: "denied" }, ...e.slice(1)] }];
+  const contradictions: Partial<{ [K in keyof Receipt]: unknown }>[] = [{ events: [e[1], e[0], e[2]] }, { events: [e[0], e[2], e[1]] }, { events: [e[0], e[1], e[1], e[2]] }, { events: [e[0], e[2]] }, { events: e.slice(1) }, { events: [e[0]] }, { events: e.slice(0, 2) }, { approval: null }, { head: { ...receipt.head, seq: 1 } }, { events: [{ ...e[0]!, outcome: "denied" }, ...e.slice(1)] }];
   for (const edit of contradictions) assert.throws(() => readReceipt(lie(edit), keys), { code: "integrity_failed" }, JSON.stringify(edit).slice(0, 60));
   for (const edit of [{ actor: "demo-two-agent" }, { task: "task-two" }, { environment: "prod" }, { target: null }, { operation: "retire" }, { profile_digest: digest(1) }, { plan_digest: digest(1) }, { epoch: 9 }, { project: "demo-two" }, { approval: { ...receipt.approval!, reviewer: "reviewer-two" } }, { approval: { ...receipt.approval!, approval_id: "approval-x" } },
     { events: [e[0], { ...e[1]!, at: 1 }, e[2]] }, { head: { ...receipt.head, digest: digest(1) } }, { head: { ...receipt.head, seq: 9999 } }, { attempt: read }]) {
