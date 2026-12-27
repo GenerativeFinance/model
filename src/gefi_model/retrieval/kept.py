@@ -22,12 +22,14 @@ from gefi_model.errors import GefiModelError
 from gefi_model.retrieval.research import Library, ResearchError, Scope
 
 CONTRACT = "gefi.model.rights-state.v1"
-State = Callable[[str, str, str], Mapping[str, Any]]
-"""(tenant, purpose, brief digest) -> the state of rights now, as the owner wrote it."""
+Clearances = frozenset[str]
+"""What the reader of this moment holds. Two readers of one tenant and purpose may differ in it."""
+State = Callable[[str, str, str, Clearances], Mapping[str, Any]]
+"""(tenant, purpose, brief digest, clearances) -> the state of rights now for this reader, as the owner wrote it."""
 SKEW = timedelta(minutes=5)
 """How far the clock of the owner and the time of the question may lie apart."""
-Current = Callable[[Mapping[str, Any]], bool]
-"""Whether a state that was given before still holds. False means only: ask for the state again."""
+Current = Callable[[Mapping[str, Any], Clearances], bool]
+"""Whether a state that was given before still holds for this reader. False means only: ask for the state again."""
 
 
 class KeptError(GefiModelError):
@@ -50,19 +52,22 @@ class Shelf:
     def __len__(self) -> int:
         return len(self._kept)
 
-    def keep(self, brief: Mapping[str, Any], scope: Scope, purpose: str) -> str:
+    def keep(self, brief: Mapping[str, Any], scope: Scope, purpose: str, clearances: Clearances = frozenset()) -> str:
         """Keep a brief that may be used now. Returns its name, which another tenant or purpose cannot use."""
         self._library.verify(brief, scope)
         name = str(brief["brief_sha256"])
-        state = self._ask(scope, purpose, name)
+        state = self._ask(scope, purpose, name, clearances)
         self._kept[(scope.workspace, purpose, name)] = _Entry(brief, state)
         self._kept.move_to_end((scope.workspace, purpose, name))
         while len(self._kept) > self._limit:
             self._kept.popitem(last=False)
         return name
 
-    def read(self, name: str, scope: Scope, purpose: str) -> Mapping[str, Any]:
-        """The brief, if it may still be used. A refusal by the owner or a stale citation removes it for good."""
+    def read(self, name: str, scope: Scope, purpose: str, clearances: Clearances = frozenset()) -> Mapping[str, Any]:
+        """The brief, if this reader may still use it. A refusal by the owner or a stale citation removes it for good.
+
+        A reader without a needed clearance is refused, and the brief stays for those who have it.
+        """
         key = (scope.workspace, purpose, name)
         entry = self._kept.get(key)
         if entry is None:
@@ -70,10 +75,11 @@ class Shelf:
         try:
             self._library.verify(entry.brief, scope)
             # Rights come last, so that nothing slow stands between the answer of the owner and the use.
-            if not self._holds(entry.state, scope.now):
-                entry.state = self._ask(scope, purpose, name)
+            if not self._holds(entry.state, scope.now, clearances):
+                entry.state = self._ask(scope, purpose, name, clearances)
         except KeptError as error:
-            if error.code != "rights_unavailable":  # The owner could not answer. That is no refusal.
+            # The owner could not answer, or refused this reader only. Neither is a refusal of the brief.
+            if error.code not in ("rights_unavailable", "reader_not_cleared"):
                 del self._kept[key]
             raise
         except ResearchError as error:
@@ -82,37 +88,44 @@ class Shelf:
         self._kept.move_to_end(key)
         return entry.brief
 
-    def recheck(self, workspace: str, purpose: str, now: str) -> list[dict[str, str]]:
+    def recheck(
+        self, workspace: str, purpose: str, now: str, clearances: Clearances = frozenset()
+    ) -> list[dict[str, str]]:
         """The state of every brief that is kept for one tenant and purpose, after a withdrawal or a new revision."""
         out = []
         for tenant, wanted, name in list(self._kept):
             if (tenant, wanted) != (workspace, purpose):
                 continue
             try:
-                self.read(name, Scope(workspace, now, now), purpose)
+                self.read(name, Scope(workspace, now, now), purpose, clearances)
                 out.append({"brief_sha256": name, "state": "usable"})
             except KeptError as error:
                 kept = (tenant, wanted, name) in self._kept
                 out.append({"brief_sha256": name, "state": "unavailable" if kept else "removed", "reason": error.code})
         return out
 
-    def _holds(self, state: Mapping[str, Any], now: str) -> bool:
+    def _holds(self, state: Mapping[str, Any], now: str, clearances: Clearances) -> bool:
         """False on any doubt. The clock is compared here as well, so a host that forgets it changes nothing."""
         ends, at = state["next_change"], parse_timestamp(now)
         if at < parse_timestamp(state["evaluated_at"]) or (ends is not None and at >= parse_timestamp(ends)):
             return False
+        if not clearances.issuperset(state["needed_clearances"]):
+            return False
         try:
-            return self._current(state) is True
+            return self._current(state, clearances) is True
         except (GefiModelError, OSError):
             return False
 
-    def _ask(self, scope: Scope, purpose: str, name: str) -> Mapping[str, Any]:
+    def _ask(self, scope: Scope, purpose: str, name: str, clearances: Clearances) -> Mapping[str, Any]:
         try:
-            state = dict(self._state(scope.workspace, purpose, name))
+            state = dict(self._state(scope.workspace, purpose, name, clearances))
             who = (state["contract"], state["tenant"], state["purpose"], state["subject"]["kind"], state["use"])
             answer, ends = state["state"], state["next_change"]
             about = str(state["subject"]["identity"]).partition(":")[2]
             made = parse_timestamp(state["evaluated_at"])
+            needed = state["needed_clearances"]
+            if not isinstance(needed, list | tuple) or not all(isinstance(n, str) for n in needed):
+                raise TypeError("needed_clearances")
             if ends is not None:
                 parse_timestamp(ends)
         except (GefiModelError, OSError) as error:
@@ -124,6 +137,8 @@ class Shelf:
             raise KeptError("rights_of_another_subject", "the state is not of this brief, tenant, purpose and use")
         if answer == "unavailable":
             raise KeptError("rights_unavailable", "the owner of the sources cannot say it now")
+        if (answer == "denied" and list(state["reasons"]) == ["field_restricted"]) or not clearances.issuperset(needed):
+            raise KeptError("reader_not_cleared", "this reader lacks a clearance that the brief needs")
         if answer != "allowed" or state.get("reasons"):
             raise KeptError("rights_denied", "the owner of the sources does not allow it")
         at = parse_timestamp(scope.now)

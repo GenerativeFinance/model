@@ -88,12 +88,14 @@ belong to Session 5 (#35). The library format and the brief are drafts (`.draft`
 
 **Keeping a brief.** `kept.Shelf` holds briefs for one tenant and purpose. Before every use it reads each citation again and
 then asks the owner of the sources (#127). The host supplies two functions: the current `rights-state.v1` of the brief, and
-whether a state that was given before still holds. The host also records the brief in the owner's store, as a derivative of
+whether a state that was given before still holds. Both are asked for the clearances that the reader of this moment holds, so one
+shelf can serve several readers. The host also records the brief in the owner's store, as a derivative of
 the views behind it. A brief that is not recorded is refused.
 
 | What happens | Result |
 |---|---|
 | The owner refuses, or the state is about another tenant, purpose, use or brief | Refused, and the copy is removed |
+| This reader lacks a clearance that the brief needs | Refused, and the copy stays for those who have it |
 | The owner gives no answer | Refused, and the copy stays for a later try |
 | A citation is no longer the newest revision, or its text changed | Refused, and the copy is removed |
 | A right comes back | The brief has to be made again |

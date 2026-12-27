@@ -32,21 +32,25 @@ class Owner:
         self.down = False
         self.edit: Callable[[dict[str, Any]], Any] = lambda row: row
         self.now = NOW
+        self.needed: list[str] = []
 
-    def state(self, tenant: str, purpose: str, name: str) -> Mapping[str, Any]:
+    def state(self, tenant: str, purpose: str, name: str, clearances: frozenset[str]) -> Mapping[str, Any]:
         if self.down:
             raise GefiModelError("store_unavailable", "down")
         self.asked += 1
         state, reasons = self.answer.get((tenant, name), ("allowed", []))
+        if state == "allowed" and not clearances.issuperset(self.needed):
+            state, reasons = "denied", ["field_restricted"]
         row = {
             "contract": "gefi.model.rights-state.v1", "tenant": tenant, "purpose": purpose, "use": "retrieval",
             "subject": {"kind": "derivative", "identity": f"answer:{name}"}, "state": state, "reasons": reasons,
             "catalogue_sha256": None, "research_head": self.head, "data_head": self.head, "evaluated_at": self.now,
             "next_change": self.change, "integration": "mock",
+            "needed_clearances": self.needed if state == "allowed" else [],
         }  # fmt: skip
         return self.edit(row) or row
 
-    def current(self, state: Mapping[str, Any]) -> bool:
+    def current(self, state: Mapping[str, Any], clearances: frozenset[str]) -> bool:
         if self.down:
             raise GefiModelError("store_unavailable", "down")
         return bool(state["research_head"] == self.head)
@@ -197,7 +201,30 @@ def test_the_shelf_is_bounded_and_drops_the_oldest_use(library: Library, owner: 
 
 
 def test_the_record_of_access_names_nobody(owner: Owner) -> None:
-    one, two = owner.state("desk", "p", "0" * 64), owner.state("deal-team", "q", "1" * 64)
+    one, two = owner.state("desk", "p", "0" * 64, frozenset()), owner.state("deal-team", "q", "1" * 64, frozenset())
     assert access_digest(one) == access_digest(two)
     owner.write()
-    assert access_digest(owner.state("desk", "p", "0" * 64)) != access_digest(one)
+    assert access_digest(owner.state("desk", "p", "0" * 64, frozenset())) != access_digest(one)
+
+
+def test_a_reader_without_the_clearance_gets_nothing_and_takes_nothing_away(library: Library, owner: Owner) -> None:
+    """One shelf, two readers of the same tenant and purpose."""
+    shelf, cleared, purpose = Shelf(library, owner.state, owner.current), frozenset({"deal_terms"}), "credit_review"
+    owner.needed = ["deal_terms"]
+    brief = library.brief(REVENUE, DESK)
+    with pytest.raises(KeptError) as caught:
+        shelf.keep(brief, DESK, purpose)
+    assert (caught.value.code, len(shelf)) == ("reader_not_cleared", 0)
+    name = shelf.keep(brief, DESK, purpose, cleared)
+    for _ in range(2):  # With the state that was kept, and after a write that makes the owner answer anew.
+        assert _code(shelf, name) == "reader_not_cleared"
+        assert shelf.read(name, DESK, purpose, cleared) == brief
+        owner.write()
+    # Also when the owner forgets to refuse and only names the clearance.
+    owner.edit = lambda row: row.update(state="allowed", reasons=[], needed_clearances=["deal_terms"])
+    assert _code(shelf, name) == "reader_not_cleared"
+    # A document of the older form does not say what is needed.
+    owner.edit = lambda row: {k: v for k, v in row.items() if k != "needed_clearances"}
+    with pytest.raises(KeptError) as caught:
+        shelf.read(name, DESK, purpose, cleared)
+    assert caught.value.code == "rights_malformed"
