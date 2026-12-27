@@ -117,6 +117,28 @@ uv run gefi-model eval forecast scenarios
 ```
 
 ```bash
+uv run gefi-model eval forecast diagnose
+```
+
+```bash
+uv run gefi-model eval capability product
+```
+
+```bash
+uv run gefi-model eval venture scenarios
+```
+
+```bash
+uv run gefi-model eval studies report
+```
+
+```bash
+uv run gefi-model eval studies runway
+```
+
+`eval studies` reads the register of the pinned commit. `--commit SHA` takes another one, if the clone holds it.
+
+```bash
 uv run gefi-model eval specialist readiness
 ```
 

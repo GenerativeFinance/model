@@ -123,6 +123,72 @@ test that fails on the old code, except for the one marked with a star.
 
 An export to a qualification receipt now carries the blockers `benchmark_exposed` and `exposure_not_checked`.
 
+## Added on 27 December 2026
+
+Still inconclusive, and nothing is qualified. All companies, releases and approvals are invented. **Every expected value
+was derived by the author of the code. An independent derivation by a second person is `not_run`.**
+
+| What | Result | Limit |
+|---|---|---|
+| One evaluation for GF-M31, GF-M32, GF-M38 and GF-M49: output form, invariants, changes with a known effect, replay | All six reports pass with the reference and with the product kernels | A pass covers the listed cases only |
+| Funding need | Proved by asking GF-M38 again: with this amount the limit holds, with one minor unit less it does not | The limit is an input |
+| Three venture scenarios | Reconciled, and every figure names the receipt it was read from | No weights are given, so no expected value is shown |
+| What stands behind a forecast gain | Dependence, regimes, coverage and gaps are reported. A doubt can only take a gain away | One synthetic study. **Nothing about real markets** |
+| Manifest of a specialist release | Ten prerequisites. With all of them met in a rehearsal it still says `denied` | No real record exists |
+| Sampling of forecast errors | See [the decision](../cases/quant/FORECAST-SAMPLING.md) | Older forecast results no longer count |
+
+### Which claims the product's studies support
+
+Command: `uv run gefi-model eval studies report --commit 61d787a315a1883012273075efe56de12951be94`. The register there has
+the SHA-256 `4e7f8938402d8f7ceb209c978da0cac6d10a10ef13e4599e0d71958b702a664d`. The pinned commit has the same five pairs.
+
+| Model | Experiment | Study | Class |
+|---|---|---|---|
+| GF-M49 | passed | `gfm49-forecast-accuracy` failed | `different_question` |
+| GF-M64 | failed | `gfm64-dated-paper-hedge` passed | `different_question` |
+| GF-M64 | failed | `gfm64-svi-synthetic-holdout` passed | `different_question` |
+| GF-M80 | passed | `gfm80-deterministic-review` failed | `different_question` |
+| GF-M92 | passed | `gfm92-truncation-intervals` failed | `different_question` |
+
+The protocols differ in all five, so no result cancels the other. Each result counts for its own protocol. The report
+lists the open questions for each pair, and **nothing is decided here**: that is for the owner of the evidence.
+
+Also in the register:
+
+- **GF-M39** is routed in the API without admitted evidence. A route is no admission.
+- **GF-M38** passed its experiment, and its declared dependencies are incomplete.
+- **GF-M49** has one version name, `working-capital-1.0.0`, on two different files. A name alone does not say what ran.
+- **GF-M92** passed its experiment, and none of its declared versions is the admitted one.
+
+The register does not state inputs, cutoff, target vintage, metric or tolerance. These parts stay `unstated` until somebody
+reads them in the protocols. Until then no pair can be comparable.
+
+### The pack of GF-M38
+
+`uv run gefi-model eval studies runway` ties GF-M31, GF-M32 and GF-M38 to one product commit, with input views, units,
+timing and exact digests of the answers. One cent more opening cash changes the answer of GF-M38 and two comparisons.
+Code and register of two different commits are refused. The pack replays byte for byte and is **disabled**. Open:
+dependencies, scientific result, security, data rights, independent review, approval and deployment.
+
+| Check | Result |
+|---|---|
+| Real register, 151 versions: read and report | 13 ms, 0.6 MB at the peak |
+| Synthetic register of eight models | 1.2 ms |
+| Replay of the pack with the reference | 7 ms |
+| Faults put into the checks | 42 of 42 noticed |
+
+### Outstanding
+
+| Item | State | Needs |
+|---|---|---|
+| Review of the five pairs | `not_run` | The owner of the evidence. The questions are in the report |
+| Snapshot digest of Session C for #121 | `unavailable` | Session C's work on that issue |
+| Second derivation of the expected values | `not_run` | A person who did not write them |
+| Scientific stages S0 to S5 for any specialist | `not_run` | Session F's suite with an approved model |
+| 24 protected tasks, two judges and an adjudicator | `not_run` | The user |
+| Real releases for the forecast study | `unavailable` | A licence |
+| GF-M04 | `not_run` | A harness |
+
 ### Development cases and blinded cases
 
 All cases in `cases/` are public and were written together with the code they judge. They find faults in instruments. They
@@ -151,6 +217,6 @@ tasks do not exist yet. There is no private holdout result of any kind.
 | [#6](https://github.com/GenerativeFinance/model/issues/6) | Every slot has its parts or a named blocker. All required tests exist | Protected slots, arms, judges, human acceptance |
 | [#17](https://github.com/GenerativeFinance/model/issues/17) | Exact comparison, fault detection, proposed tests, receipts | A reviewing model, the TypeScript error code, human acceptance |
 | [#40](https://github.com/GenerativeFinance/model/issues/40) | Composition, comparison, faults and replay on invented companies | Review by a person in finance, real records, a model |
-| [#41](https://github.com/GenerativeFinance/model/issues/41) | Baselines, future audit, scenario checks | GF-M04, licensed real data, independent review |
-| [#46](https://github.com/GenerativeFinance/model/issues/46) | Rehearsal of release, rollback and interruption | Every scientific, security, rights and human approval. The specialist stays disabled |
+| [#41](https://github.com/GenerativeFinance/model/issues/41) | Baselines, future audit, scenario checks, diagnostics, sampling inside runs (#134) | GF-M04, licensed real data, independent review |
+| [#46](https://github.com/GenerativeFinance/model/issues/46) | Rehearsal of release, rollback and interruption, release manifest, pack of GF-M38 (#123) | Every scientific, security, rights and human approval. The specialist stays disabled |
 | [#18](https://github.com/GenerativeFinance/model/issues/18) | Time leakage, lineage, tolerances, seeded faults, replay by seed | A reviewing model, a real GeFi study, the tie rule, human acceptance |

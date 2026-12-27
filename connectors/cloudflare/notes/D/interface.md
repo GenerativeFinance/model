@@ -158,6 +158,8 @@ Regional siblings that share a file have a target each: `{ "api-eu": "eu", "api-
 | `secret_changed_since` | A secret changed after the wanted version | Correct forward. There is no force flag |
 | `binding_placeholder` | The configuration still has a placeholder instead of an ID | Fill it in the product repository |
 | `journal_damaged` | A receipt is not what was written | Stop. Keep the files for investigation |
+| `restore_not_reconciled` | The release store was put back, and nobody has shown yet that it fits. The tools answer `unavailable/dependency_failed` | See [restore.md](restore.md) |
+| `plan_from_before_restore` | The plan is older than the last opening after a restore | Make a new plan |
 
 Escalate to a person whenever a report has entries under `unresolved`. Do not rerun with a new plan to find out.
 

@@ -30,6 +30,28 @@ be rehearsed offline (`release/certification/build.ts`). A release can name a bu
 regional siblings need. Changes that destroy messages, break serving code, take a whole zone, or soften a firewall or an
 Access policy are refused or shown as critical.
 
+## New in wave 6, on `cf/w6-d-evaluation-and-release`
+
+A separate draft pull request that builds on PR 109. None of this is covered by PR 109's CI, and PR 109's results do not
+include it.
+
+- **#124.** A release store that was put back from a backup stays closed until it fits the approvals, the inventory and
+  the migrations. See [restore.md](restore.md). The engine also reads Session C's `resourceEvidence` now.
+- **#123.** Each result of a study keeps its own question, and the disabled pack of GF-M38 exists. See
+  `eval/QUALIFICATION.md`.
+- **#134.** Forecast blocks no longer cross a missing quarter. See `cases/quant/FORECAST-SAMPLING.md`.
+- **#46.** A release manifest of a specialist with ten prerequisites. Session F's S0 to S5 result is one of them.
+
+What other sessions need to know:
+
+| Session | Point |
+|---|---|
+| A | A host that wants restores noticed passes `gate` to `ReleaseBook`. Without it nothing changes |
+| B | The restore check reads the ledger's epoch and its revocations. After a restore the epoch has to move |
+| C | `eval studies report` prints a digest of the register. The snapshot of #121 was not available, so its digest is not linked yet |
+| E | A recommendation about a specialist ends with the evidence generation that it names (`studies.stands`) |
+| F | The release decision stays yours. The manifest reads your result and never makes one |
+
 ## Changed after reviews of PR 109
 
 Session F had an agent read the diff at `a2cf6b6`, and Session B joined it with its own branch. Neither is an acceptance.
@@ -120,6 +142,7 @@ evaluation tests for product, kernels, venture and corporate finance pass too (3
 | Check | Status | Needs |
 |---|---|---|
 | Deployment, readback and recovery in a real account | `not_run` | An approved isolated lab |
+| Restore of a real host's release store | `not_run` | A host. The rehearsal copies and puts back a store in memory |
 | Production rollout | `unavailable` | The lab first, then a separate decision and review. The rollout here is simulated |
 | Restore of a real D1 backup | `not_run` | The same lab |
 | Offline build with the product's pinned Wrangler | `not_run` | Its command is `wrangler deploy --dry-run`, and this session may not run `wrangler deploy` |
@@ -147,7 +170,8 @@ An independent reviewer should look at these first, because a mistake there is t
 4. `release/live.ts`: what counts as refused, and what as unknown.
 5. `release/approval.ts`: whether anything is missing from what an approval is bound to.
 6. `changes/state/migrations.ts`: whether any statement gets too harmless an effect.
-7. `release/simulated.ts` and Session F's simulator: whether they behave as Cloudflare's documentation says.
+7. `release/restore.ts` (wave 6): can an environment open while something is unexplained?
+8. `release/simulated.ts` and Session F's simulator: whether they behave as Cloudflare's documentation says.
 
 ## Rollback
 
