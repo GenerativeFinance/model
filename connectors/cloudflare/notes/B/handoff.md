@@ -99,7 +99,7 @@ Read only, by an agent. **None is an independent human acceptance.** Every point
 
 | Work | At | Points | State |
 |---|---|---|---|
-| Session D, PR 109: release gates, plans | `c0b887ff4083fcb744ce0608c99cd30ea6dce56f` | 12, five of them high | Sent. Fixed at `9397d82`. At `d79de81` (PR 136) my reproductions, adapted to two changed document shapes, are refused. |
+| Session D, PR 109: release gates, plans | `c0b887ff4083fcb744ce0608c99cd30ea6dce56f` | 12, five of them high | Sent. Fixed at `9397d82`, except that a study with a negative gain or one resample is refused only on PR 136. At `d79de81` (PR 136) my reproductions, adapted to two changed document shapes, are refused. |
 | Session F: GitHub drafts, publication, MCP server | `47c90a77f` | 6, three of them medium | Sent. A grant that ends during a commit still moves the branch; the forge accepts workflow files; a stranger's review uses up an attempt. No defect found in the MCP server or `peers.py`. |
 | Session D, PR 136: release manifest of a specialist | `e05dd9cbf` | 6, four of them medium | Sent. All ten prerequisites count as met with every stage at 0 of 20, with decisions that say "rejected", with a rehearsal of no pack, or with signals last seen in 1999. A release stays disabled in every case. Still open at `d79de81`. |
 | Session A, PR 128: specialist runtime | `25383cca` | 6 | All six addressed at `b39c35db6d0a820bc0e609ec907b8cfabeac58df`: 97 of its tests and 17 own probes ran there. The list of number words stays incomplete, as it says itself. |
