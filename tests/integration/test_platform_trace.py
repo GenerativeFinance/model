@@ -104,7 +104,7 @@ def test_what_was_observed_later_changes_nothing_and_cannot_be_used() -> None:
     data, me = world.desk.data, world.access["tenant-a"]
     held = data.view(me, world.view)[0].view_sha256
     # The outcome of the period arrives after the question, first in one version and then in another.
-    for name, amount in (("late-1", "9.00"), ("late-2", "9999.00")):
+    for name, amount in (("late-1", "1900.00"), ("late-2", "1950.00")):  # Close enough to the history to be admitted.
         late = cell(name, amount, entity="demo-company", period="2026-01-22", known="2026-01-24T00:00:00Z")
         world.desk.deliver(name, late, at="2026-01-25T00:00:00Z")
         assert data.replay(me, world.view) == "reproduced"

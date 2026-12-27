@@ -2,11 +2,60 @@
  "base": "4c9f476c974109ff6f2253f5543d0bc2fff55165",
  "sessions": [
   {
+   "id": "A",
+   "session": "A",
+   "branch": "cf/w7-a-qualification",
+   "sha": "05550cb8fa9fc3238776aba4291970ac81387e81",
+   "reviewed_sha": "05550cb8fa9fc3238776aba4291970ac81387e81",
+   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. No defect found by reading. Tests were only searched. Not an independent acceptance."
+  },
+  {
+   "id": "B",
+   "session": "B",
+   "branch": "claude/dreamy-turing-y2ohjj",
+   "sha": "c1da60679b61ff5936d9c8012e52b7fadbacf78a",
+   "reviewed_sha": "c1da60679b61ff5936d9c8012e52b7fadbacf78a",
+   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. No defect found by reading. The test of the three converters failed beside C and F at 3d2832e, and B repaired it. Not an independent acceptance."
+  },
+  {
+   "id": "C",
    "session": "C",
    "branch": "cf/w6-c-financial-knowledge-graph",
-   "sha": "9b23594a2764615fa9e2edf9e6154f7d1e823aee",
-   "reviewed_sha": "9b23594a2764615fa9e2edf9e6154f7d1e823aee",
-   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
+   "sha": "7ce7117044f23fd9e9fcb6de2642c932ca034889",
+   "reviewed_sha": "7ce7117044f23fd9e9fcb6de2642c932ca034889",
+   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Seven reproduced findings are in issue 152. Not an independent acceptance."
+  },
+  {
+   "id": "D-forecast",
+   "session": "D",
+   "branch": "cf/w7-d-forecast-reliability",
+   "sha": "88be6df203f2fd21c0c9cdb2651aed07313decbd",
+   "reviewed_sha": "88be6df203f2fd21c0c9cdb2651aed07313decbd",
+   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Two reproduced findings are in issue 153. Not an independent acceptance."
+  },
+  {
+   "id": "D-release",
+   "session": "D",
+   "branch": "cf/w7-d-release-reliability",
+   "sha": "ed1475b2be358091fa60104b231d203e3e6e1c82",
+   "reviewed_sha": "ed1475b2be358091fa60104b231d203e3e6e1c82",
+   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. No defect found by reading. Not an independent acceptance."
+  },
+  {
+   "id": "D-calculation",
+   "session": "D",
+   "branch": "cf/w7-d-calculation-verification",
+   "sha": "a4365d69b4d1a830e1f645a0dbbc6de830ab811c",
+   "reviewed_sha": "a4365d69b4d1a830e1f645a0dbbc6de830ab811c",
+   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. The second derivations were only searched for processes, files and network, not checked as finance. Not an independent acceptance."
+  },
+  {
+   "id": "E",
+   "session": "E",
+   "branch": "cf/w7-e-durable-monitoring",
+   "sha": "0f41cfeee508b8c1cf96b8dacb05581a5b30372c",
+   "reviewed_sha": "0f41cfeee508b8c1cf96b8dacb05581a5b30372c",
+   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. It holds pull requests 141, 142, 144, 145, 147 and 148 and the durable monitoring. Reproduced findings are in issues 150 and 151. The last two commits were read and not tried alone. Not an independent acceptance."
   }
  ]
 }
