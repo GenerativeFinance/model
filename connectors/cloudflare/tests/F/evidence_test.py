@@ -23,7 +23,7 @@ from evidence import (  # noqa: E402
     read_unittest,
     reason_code,
 )
-from integrate import command_hash, run, shortfalls, stale  # noqa: E402
+from integrate import command_hash, run, shortfalls, stale, turns  # noqa: E402
 
 SHA = "a" * 40
 
@@ -207,6 +207,13 @@ class IntegrateTest(unittest.TestCase):
         self.assertEqual(shortfalls(report, listed), [])
         report["connector"]["B"] = {"status": "not_run"}
         self.assertIn("connector/all: 2 tests passed, and 4 have to", shortfalls(report, listed))
+
+    def test_the_isolation_suite_shares_the_computer_with_no_other(self) -> None:
+        job: Any = (["true"], Path("."), {})
+        isolation = ("repository_python", "tests_isolation")
+        others = {("repository_python", "tests_integration"): job, ("typecheck", ""): job}
+        self.assertEqual(turns({isolation: job, **others}), [others, {isolation: job}])
+        self.assertEqual(turns(others), [others])
 
 
 if __name__ == "__main__":

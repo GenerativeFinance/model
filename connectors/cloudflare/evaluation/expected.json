@@ -5,7 +5,7 @@
   "connector_python/agent": 20,
   "connector_python/clients": 14,
   "connector_python/decisions": 33,
-  "connector_python/evidence": 12,
+  "connector_python/evidence": 13,
   "connector_python/marketplace": 20,
   "connector_python/offer": 3,
   "connector_python/shelf": 11,

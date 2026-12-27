@@ -259,6 +259,14 @@ def python_jobs(python: str, tree: Path, gefi: Path | None) -> dict[tuple[str, s
 GROUPS = ("connector", "cross_session", "connector_python", "repository_python")
 
 
+def turns(jobs: dict[tuple[str, str], Job]) -> list[dict[tuple[str, str], Job]]:
+    """What may run at the same time. The isolation tests check that no contained run is left on the whole computer, and
+    other suites start such runs, so they get a turn of their own."""
+    alone = ("repository_python", "tests_isolation")
+    rest = {key: job for key, job in jobs.items() if key != alone}
+    return [rest, {alone: jobs[alone]}] if alone in jobs else [rest]
+
+
 def shortfalls(report: dict[str, Any], expected: dict[str, Any]) -> list[str]:
     """The floors and the listed skips of the tree's own `expected.json`, for the suites that this run covered."""
     suites = {}
@@ -426,12 +434,13 @@ def main() -> int:
             if python:
                 jobs |= python_jobs(str(python), tree, options.gefi)
             with ThreadPoolExecutor(4) as pool:
-                names = ["/".join(key) for key in jobs]
-                for (group, name), result in zip(jobs, pool.map(run, jobs.values(), names), strict=True):
-                    if name:
-                        report.setdefault(group, {})[name] = result
-                    else:
-                        report[group] = result
+                for turn in turns(jobs):
+                    names = ["/".join(key) for key in turn]
+                    for (group, name), result in zip(turn, pool.map(run, turn.values(), names), strict=True):
+                        if name:
+                            report.setdefault(group, {})[name] = result
+                        else:
+                            report[group] = result
             for key, wanted in (("python", python), ("gefi", options.gefi)):
                 if not wanted:
                     report.setdefault("not_run", []).append(key)
