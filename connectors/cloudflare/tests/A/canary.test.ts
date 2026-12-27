@@ -230,6 +230,19 @@ test("processes that run at the same time share 500 requests exactly", async (t)
   assert.deepEqual([requests.length, requests.every((each) => each.outcome === "answered")], [500, true]);
 });
 
+test("a ledger that another process holds for too long refuses and counts nothing", (t) => {
+  const path = file(t);
+  const ledger = opened(t, path);
+  ledger.open(config(), "mock", yes);
+  const other = new DatabaseSync(path);
+  other.exec("BEGIN IMMEDIATE");
+  assert.throws(() => ledger.reserve(keyOf(config()), 3, "workers.settings.get", "2026-01-01T00:00:01Z"), { reason: "dependency_failed" });
+  other.exec("ROLLBACK");
+  other.close();
+  assert.equal(ledger.usage(keyOf(config())).requests.length, 0);
+  assert.equal(ledger.reserve(keyOf(config()), 3, "workers.settings.get", "2026-01-01T00:00:01Z"), 1);
+});
+
 test("the last request of a process that was killed counts, and its record reads the same each time", async (t) => {
   const path = file(t);
   opened(t, path).open(config(1), "mock", yes);

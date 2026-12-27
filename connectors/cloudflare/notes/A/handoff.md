@@ -28,8 +28,7 @@ Human decisions, new:
 
 For the other sessions:
 
-- **E**: an evaluation receipt now needs `verdict`, `binding_digest` and `profile_digests`. `EvaluationNeed` has none of
-  them, so its receipts count as open (`evaluation_unbound`) until they are added.
+- **E**: an evaluation receipt needs `verdict`, `binding_digest` and `profile_digests`. Your `EvaluationNeed` has them since #135.
 - **B**: `SqliteCanaryLedger.open` takes the host's own check of the approval as a function. Which of your approvals confirms a
   canary is open.
 - **F**: `CanaryRequest` has a `reservation` and the outcome `unresolved`, and `CanaryEvidence` has `request_limit`.
