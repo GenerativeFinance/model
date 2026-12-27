@@ -5,7 +5,7 @@
 import { compareText } from "./canonical.ts";
 import { isBlindSpot, shortfalls } from "./coverage.ts";
 import { InventoryError } from "./errors.ts";
-import { OPERATIONS, operation, type Gate, type OperationId } from "./operations.ts";
+import { OPERATIONS, operation, PROPOSED_OPERATIONS, type Gate, type OperationId } from "./operations.ts";
 import type { Snapshot } from "./snapshot.ts";
 import type { ResourceKind, ResourceNode } from "./types.ts";
 
@@ -28,20 +28,25 @@ const has = (name: string) => (node: ResourceNode): boolean => (node.attrs[name]
 export const PRODUCTS: Readonly<Record<string, Product>> = {
   "Accounts": { kind: "account", lists: ["accounts.get"] },
   "Zones": { kind: "zone", lists: ["zones.get"] },
-  "TLS settings": { kind: "zone", lists: ["zones.get"], details: ["zone_settings.get"], detailed: has("tls_settings"), never: ["certificates", "HSTS"] },
+  "TLS settings": { kind: "zone", lists: ["zones.get"], details: ["zone_settings.get"], detailed: has("tls_settings"), never: ["certificates"] },
+  "HSTS": { kind: "zone", lists: ["zones.get"], details: ["zone_settings.get"], detailed: has("hsts") },
   "Pages projects": { kind: "pages_project", lists: ["pages.projects"], never: ["bindings of a project"] },
   "Pages deployments": { kind: "deployment", lists: ["pages.deployments"], only: (node) => node.attrs["environment"] !== undefined },
-  "Workers": { kind: "worker", lists: ["workers.list"], never: ["workers.dev and preview addresses", "cron triggers", "tail consumers"] },
+  "Workers": { kind: "worker", lists: ["workers.list"], never: ["cron triggers", "tail consumers"] },
+  "Worker public addresses": { kind: "worker", lists: ["workers.list"], details: ["workers.subdomain"], detailed: has("preview_urls") },
   "Worker versions": { kind: "version", lists: ["workers.versions"], never: ["bindings of a version"] },
   "Worker deployments": { kind: "deployment", lists: ["workers.deployments"], only: (node) => node.attrs["environment"] === undefined },
   "Worker builds": { kind: "build", lists: ["builds.list"] },
   "Worker source": { kind: "worker", lists: ["workers.list"], details: ["workers.source"], detailed: has("source_digest"), never: ["which version a download is"] },
   "Worker bindings": { kind: "binding", lists: ["workers.settings"], never: ["values of variables and secrets"] },
   "Worker routes": { kind: "route", lists: ["workers.routes"] },
-  "Domains": { kind: "domain", lists: ["workers.domains", "pages.projects", "registrar.list"] },
+  "Domains": { kind: "domain", lists: ["workers.domains", "pages.projects", "registrar.list"], never: ["custom domains of buckets, which have their own row"] },
   "D1 databases": { kind: "d1_database", lists: ["d1.list"], details: ["d1.get"] },
   "D1 schemas and migrations": { kind: "d1_database", lists: ["d1.list"], details: ["d1.schema"], detailed: has("schema_digest"), never: ["rows"] },
-  "R2 buckets": { kind: "r2_bucket", lists: ["r2.list"], details: ["r2.get"], never: ["public access, CORS and lifecycle rules"] },
+  "R2 buckets": { kind: "r2_bucket", lists: ["r2.list"], details: ["r2.get"], never: ["lifecycle rules"] },
+  "R2 public addresses": { kind: "r2_bucket", lists: ["r2.list"], details: ["r2.managed_domain"], detailed: has("public_address") },
+  "R2 custom domains": { kind: "r2_bucket", lists: ["r2.list"], details: ["r2.custom_domains"], detailed: has("public_domains") },
+  "R2 CORS": { kind: "r2_bucket", lists: ["r2.list"], details: ["r2.cors"], detailed: has("cors"), never: ["the allowed sites"] },
   "R2 objects": { kind: "r2_bucket", lists: ["r2.list"], details: ["r2.objects"], detailed: has("objects_seen"), never: ["object contents"] },
   "KV namespaces": { kind: "kv_namespace", lists: ["kv.list"] },
   "KV keys": { kind: "kv_namespace", lists: ["kv.list"], details: ["kv.keys"], detailed: has("keys_seen"), never: ["values"] },
@@ -53,8 +58,8 @@ export const PRODUCTS: Readonly<Record<string, Product>> = {
   "AI Gateways": { kind: "ai_service", lists: ["ai_gateway.list"], only: typed("service", "ai_gateway"), never: ["prompts and logs"] },
   "Workflows": { kind: "workflow", lists: ["workflows.list"], never: ["single runs"] },
   "Containers": { kind: "container", lists: ["containers.list"] },
-  "DNS records": { kind: "dns_record", lists: ["dns.list"], never: ["whether the target of a record still exists"] },
-  "WAF and other rulesets": { kind: "security_policy", lists: ["rulesets.zone_list", "rulesets.account_list"], details: ["rulesets.zone_get", "rulesets.account_get"], only: typed("policy_type", "ruleset"), never: ["rule expressions, kept as digests only"] },
+  "DNS records": { kind: "dns_record", lists: ["dns.list"], never: ["whether a target outside the granted zones still exists"] },
+  "WAF and other rulesets": { kind: "security_policy", lists: ["rulesets.zone_list", "rulesets.account_list"], details: ["rulesets.zone_get", "rulesets.account_get"], only: typed("policy_type", "ruleset"), never: ["rule expressions, kept as a digest and a list of known hosts"] },
   "Access apps": { kind: "security_policy", lists: ["access.apps"], only: typed("policy_type", "access_app") },
   "Access policies": { kind: "security_policy", lists: ["access.policies"], only: typed("policy_type", "access_policy"), never: ["people and groups in a rule", "groups, service tokens and identity providers"] },
   "Gateway rules": { kind: "security_policy", lists: ["gateway.rules"], only: typed("policy_type", "gateway_rule") },
@@ -145,7 +150,7 @@ const UNUSED: readonly OperationId[] = ["dns.get", "rulesets.zone_entrypoint"];
 /** Operations in use that no product row mentions. A test keeps this empty. */
 export function unreported(): readonly OperationId[] {
   const shown = new Set(Object.values(PRODUCTS).flatMap(({ lists, details = [] }) => [...lists, ...details]));
-  return (Object.keys(OPERATIONS) as OperationId[]).filter((name) => operation(name).status !== "not_used" && !UNUSED.includes(name) && !shown.has(name));
+  return (Object.keys({ ...OPERATIONS, ...PROPOSED_OPERATIONS }) as OperationId[]).filter((name) => operation(name).status !== "not_used" && !UNUSED.includes(name) && !shown.has(name));
 }
 
 function tally(values: readonly string[]): Readonly<Record<string, number>> {

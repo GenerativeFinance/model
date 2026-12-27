@@ -38,6 +38,10 @@ const SHAPES: Partial<Record<OperationId, Shape>> = {
   "d1.list": { string: "uuid name version jurisdiction read_replication.mode", number: "file_size num_tables" },
   "r2.list": { string: "name jurisdiction location storage_class" },
   "kv.list": { string: "id title jurisdiction", boolean: "supports_url_encoding" },
+  "workers.subdomain": { boolean: "enabled previews_enabled" },
+  "r2.managed_domain": { boolean: "enabled" },
+  "r2.custom_domains": { string: "domain zoneId minTLS", boolean: "enabled" },
+  "r2.cors": { array: "rules" },
   "queues.list": {
     string: "queue_id queue_name jurisdiction",
     number: "settings.delivery_delay settings.message_retention_period producers_total_count consumers_total_count",

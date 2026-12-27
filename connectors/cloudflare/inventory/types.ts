@@ -65,8 +65,10 @@ export const EDGE_RULES = {
     ],
   },
   routes_to: { dependency: "forward", from: ["route"], to: ["worker"] },
-  hosts: { dependency: "forward", from: ["domain"], to: SCRIPTED },
+  hosts: { dependency: "forward", from: ["domain"], to: [...SCRIPTED, "r2_bucket"] },
   resolved_by: { dependency: "forward", from: ["domain", "route"], to: ["dns_record"] },
+  /** The target of a CNAME, where the inventory has it. A target elsewhere is only a class of content. */
+  points_to: { dependency: "forward", from: ["dns_record"], to: ["dns_record", "pages_project"] },
   has_deployment: { dependency: "containment", from: SCRIPTED, to: ["deployment"] },
   has_version: { dependency: "containment", from: ["worker"], to: ["version"] },
   has_build: { dependency: "containment", from: ["worker"], to: ["build"] },

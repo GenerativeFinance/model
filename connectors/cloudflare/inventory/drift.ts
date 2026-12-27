@@ -236,7 +236,17 @@ const SIDE_READS: Readonly<Record<string, readonly string[]>> = {
   "workers.source": ["source_match", "source_digest"],
   "r2.objects": [],
   "kv.keys": [],
+  "zone_settings.get": ["tls_settings", "hsts"],
+  "workers.subdomain": ["workers_dev", "preview_urls"],
+  "r2.managed_domain": ["public_address"],
+  "r2.custom_domains": ["public_domains"],
+  "r2.cors": ["cors"],
 };
+/**
+ * Fields that a finished read always fills. A blank one was not read, also when no gap says so: the read was not
+ * confirmed yet, or the snapshot is older than the field. Without this rule the first read would look like a change.
+ */
+const ALWAYS_FILLED: ReadonlySet<string> = new Set(["tls_settings", "hsts", "effects", "scopes", "preview_urls", "workers_dev", "public_address", "public_domains", "cors"]);
 
 function sideRead(gap: Gap): readonly string[] | undefined {
   const key = gap.operation ?? gap.code;
@@ -250,8 +260,9 @@ function subjectsWithGaps(snapshot: Snapshot): ReadonlySet<Ref> {
 /** Fields that a snapshot could not read. A blank in one of them is not a value. */
 export function unreadFields(snapshot: Snapshot): (ref: Ref, field: string) => boolean {
   const all = subjectsWithGaps(snapshot);
+  const observed = snapshot.plane === "observed";
   const some = new Set(snapshot.gaps.flatMap((gap) => (gap.subject === null ? [] : (sideRead(gap) ?? []).map((field) => `${gap.subject}|${field}`))));
-  return (ref, field) => all.has(ref) || some.has(`${ref}|${field}`);
+  return (ref, field) => (observed && ALWAYS_FILLED.has(field)) || all.has(ref) || some.has(`${ref}|${field}`);
 }
 
 function changedFields(before: ResourceNode, after: ResourceNode): NodeChange["fields"] {
