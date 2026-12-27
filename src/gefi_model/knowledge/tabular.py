@@ -392,11 +392,14 @@ def select(
     wanted = {(e, f, p) for e in entities for f in fields for p in periods}
     due = {key for key in wanted if key[2] <= request.cutoff[:10]}
     oldest = date.fromisoformat(request.cutoff[:10]).toordinal() - request.max_age_days
+    last: dict[tuple[str, str], str] = {}
+    for e, f, p in chosen:
+        last[e, f] = max(last.get((e, f), ""), p)
     stale = []
     for entity in sorted(entities):
         for name in sorted(fields):
-            days = [p for e, f, p in chosen if e == entity and f == name]
-            if not days or date.fromisoformat(max(days)).toordinal() < oldest:
+            day = last.get((entity, name))
+            if day is None or date.fromisoformat(day).toordinal() < oldest:
                 stale.append(f"{entity}:{name}")
     rows = tuple(chosen[key] for key in sorted(chosen))
     counts = {

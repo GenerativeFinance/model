@@ -167,10 +167,45 @@ names everything that is missing, and a withdrawn source, a changed engine or an
   retracted and stale values. It holds no value itself.
 - With basis `received`, only what was admitted before the cutoff counts, so nothing that comes later can change the
   view. With basis `published`, the source's own dates count. That is a reconstruction, and `replay` says when it changed.
-- An input and its target are frozen apart. `pair` refuses a target that is not later, or that is part of the input.
+- An input and its target are frozen apart and paired by lineage, see below.
 - Withdrawal, an expired right, a changed permission or incomplete evidence each refuse the view when it is opened.
 
 `dataset`, `view` and `profile` contracts are not in `schemas/` yet. That needs the workspace session's agreement.
+
+### Pairing an input with its target
+
+The same observation can arrive under another source, dataset, field or entity name, or inside derived data. `Pairing`
+compares observations by what has been **stated and approved** about them, never by equal numbers:
+
+- `SourceFamily`: which body of observations a source repeats, and whether it is first-hand or derived.
+- `DatasetMeaning`: what every field of a dataset measures, which list its entity names come from, and each alias.
+
+A producer states it with the digest of the evidence, and another person approves it. A new approval replaces the old
+one. Both belong to one tenant.
+
+| Outcome | Reason | Meaning |
+|---|---|---|
+| Refused | `target_in_input` | The target observation is in the input, or in the data the input was made from |
+| Refused | `target_derivable` | It follows from the input: a sum of known parts, or data made only from known data |
+| Refused | `target_not_later`, `roles_wrong`, `target_is_an_assumption` | As before |
+| Refused | `view_unknown`, `derivative_revoked` and the other view reasons | The view is not usable, or not yours |
+| Unverified | `family_missing`, `mapping_missing` | Nobody has approved a statement |
+| Unverified | `origin_missing`, `origin_not_stated` | Statement and recorded origin of derived data disagree |
+| Unverified | `entity_scheme_differs` | One family, but two lists of entity names |
+| Unverified | `copy_not_stated` | The same record stands under two identities, so a statement is missing or wrong |
+| Unverified | `target_origin_in_input` | A derived target was made partly from known data |
+| Unverified | `lineage_cycle`, `lineage_too_deep` | The origins cannot be followed to their end |
+
+Only `verified` is usable. `confirm` asks again before each use and refuses `pair_changed` after any correction,
+withdrawal, right or lineage revision. The decision (`pair-decision.v1`) holds digests, counts and codes only.
+
+Bindings from before this rule are `unverified`. `review` reports what the present rules say about them and writes
+nothing. To go back, use no pair at all: an unproven pair is never a fallback for a refused one.
+
+Limits: a copy with rescaled values **and** a wrongly approved family is not found. Neither is a period that was given
+another date. Sums are followed only where the table rule states them. `experiments/adaptation/pairing-cases.v1.json`
+holds a passing, an unverified and a refused example of each kind
+(`uv run python tests/knowledge/pairing_cases.py` writes it again).
 
 ### Data products
 

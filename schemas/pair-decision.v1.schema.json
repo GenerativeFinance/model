@@ -1,0 +1,198 @@
+{
+  "$defs": {
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:pair-decision:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A decision on one input and one target. It holds digests and counts, and no value or source name.",
+  "properties": {
+    "compared": {
+      "additionalProperties": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "propertyNames": {
+        "enum": [
+          "input",
+          "target",
+          "lookups"
+        ]
+      },
+      "title": "Compared",
+      "type": "object"
+    },
+    "contract": {
+      "const": "gefi.model.pair-decision.v1",
+      "default": "gefi.model.pair-decision.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "corrections": {
+      "description": "Later versions of the values in both views and in their origins.",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Corrections",
+      "type": "integer"
+    },
+    "corrections_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Corrections Digest",
+      "type": "string"
+    },
+    "input_cutoff": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Input Cutoff",
+      "type": "string"
+    },
+    "input_sha256": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Input Sha256",
+      "type": "string"
+    },
+    "input_view": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Input View",
+      "type": "string"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "lineage_digest": {
+      "description": "Every approved statement that was used, with its revision.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Lineage Digest",
+      "type": "string"
+    },
+    "permission_digest": {
+      "description": "All rights of every source behind both views, origins included.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Permission Digest",
+      "type": "string"
+    },
+    "purposes": {
+      "description": "Of the input and of the target.",
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        }
+      ],
+      "title": "Purposes",
+      "type": "array"
+    },
+    "reasons": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+    },
+    "rules": {
+      "const": "pair-rules-1",
+      "default": "pair-rules-1",
+      "title": "Rules",
+      "type": "string"
+    },
+    "standing": {
+      "enum": [
+        "verified",
+        "unverified"
+      ],
+      "title": "Standing",
+      "type": "string"
+    },
+    "target_cutoff": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Target Cutoff",
+      "type": "string"
+    },
+    "target_sha256": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Target Sha256",
+      "type": "string"
+    },
+    "target_view": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Target View",
+      "type": "string"
+    },
+    "tenant": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Tenant",
+      "type": "string"
+    },
+    "uses": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "enum": [
+            "research",
+            "retrieval",
+            "computation",
+            "export",
+            "training"
+          ],
+          "type": "string"
+        },
+        {
+          "enum": [
+            "research",
+            "retrieval",
+            "computation",
+            "export",
+            "training"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Uses",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "rules",
+    "tenant",
+    "standing",
+    "reasons",
+    "input_view",
+    "target_view",
+    "input_sha256",
+    "target_sha256",
+    "input_cutoff",
+    "target_cutoff",
+    "purposes",
+    "uses",
+    "permission_digest",
+    "lineage_digest",
+    "corrections",
+    "corrections_digest",
+    "compared",
+    "integration"
+  ],
+  "title": "PairDecision",
+  "type": "object"
+}

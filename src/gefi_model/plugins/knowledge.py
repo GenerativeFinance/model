@@ -16,6 +16,7 @@ from gefi_model.knowledge.cli import COMMANDS as LIBRARY
 from gefi_model.knowledge.contracts import CONTRACTS
 from gefi_model.knowledge.library import SpecialistCard
 from gefi_model.knowledge.offer import OfferEvidence, VersionTerms
+from gefi_model.knowledge.pairing import PairDecision
 from gefi_model.knowledge.products import ProductTerms
 from gefi_model.knowledge.tabular import DatedView
 from gefi_model.plugins import Plugin
@@ -37,9 +38,10 @@ WAVE_6 = (
     OfferEvidence,
     ImprovementProposal,
 )
+WAVE_7 = (PairDecision,)
 PLUGIN = Plugin(
     name="knowledge",
     owner="knowledge",
-    contracts=(*CONTRACTS, Lesson, *STUDY, *WAVE_5, *WAVE_6),
+    contracts=(*CONTRACTS, Lesson, *STUDY, *WAVE_5, *WAVE_6, *WAVE_7),
     commands=(*DRIVE, *ADAPTATION, *LIBRARY),
 )
