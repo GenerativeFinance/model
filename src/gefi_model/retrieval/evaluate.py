@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from gefi_model.adapters.repo.query import Index
+from gefi_model.adapters.repo.questions import Desk
 from gefi_model.errors import GefiModelError
 from gefi_model.retrieval.answer import ask, check
 from gefi_model.retrieval.research import Library, Scope
@@ -29,6 +30,65 @@ def percentile(values: list[int], percent: int) -> int:
 
 def per_mille(part: int, whole: int) -> int | None:
     return None if whole == 0 else part * 1000 // whole
+
+
+def _paths(facet: str, items: list[dict[str, Any]]) -> set[str]:
+    """Every place an answer names, whichever key holds it."""
+    out: set[str] = set()
+    for item in items:
+        if facet != "deployment":  # there `path` is the subject and not the host
+            out |= {str(item[k]) for k in ("path", "file") if item.get(k)}
+        out |= {str(item["declared_in"])} if item.get("declared_in") else set()
+        out |= set(item.get("pages", ()))
+    return out
+
+
+def engineering(index: Index, document: dict[str, Any]) -> dict[str, Any]:
+    """The fixed questions of `Desk`, one row per question. A refusal is right only with the expected reason.
+
+    `empty` marks a question whose honest answer is that nothing was found, so an invented link counts as an error.
+    """
+    if document["commit"] != index.commit:
+        raise GefiModelError("index_stale", f"questions are for {document['commit']}")
+    desk, rows = Desk(index), []
+    for item in document["questions"]:
+        began = time.perf_counter_ns()
+        found = desk.ask(item["question"])
+        micros = (time.perf_counter_ns() - began) // 1000
+        want, facet = item["expect"], item["facet"]
+        answer = found.get("answers", {}).get(facet, {"items": []})["items"]
+        paths = _paths(str(facet), answer)
+        commits = {str(i.get("commit") or "") for i in answer}
+        missing = sorted(set(want.get("all", ())) - paths)
+        missing += [c for c in want.get("commits", ()) if not any(have.startswith(c) for have in commits)]
+        wrong = sorted(set(want.get("none", ())) & paths)
+        if "abstain" in want:
+            right = found["status"] == "abstained" and found["reason"] == want["abstain"]
+        elif want.get("empty"):
+            right = found["status"] == "no_evidence"
+        else:
+            right = found["status"] == "ok" and found["facets"] == [facet] and not missing and not wrong
+        rows.append(
+            {
+                "id": item["id"], "facet": facet, "kind": "abstain" if "abstain" in want else
+                "empty" if want.get("empty") else "answer", "correct": right, "status": found["status"],
+                "reason": found.get("reason"), "missing": missing, "wrong": wrong, "us": micros,
+            }
+        )  # fmt: skip
+    times, kinds = [r["us"] for r in rows], {}
+    for kind in ("answer", "empty", "abstain"):
+        part = [r for r in rows if r["kind"] == kind]
+        kinds[kind] = {"questions": len(part), "correct": sum(r["correct"] for r in part)}
+    asked = [r for r in rows if r["kind"] != "answer"]
+    return {
+        "commit": index.commit,
+        "labels": document["labels"],
+        "kinds": kinds,
+        "wrong_link": sum(bool(r["wrong"]) or (r["kind"] == "empty" and r["status"] == "ok") for r in rows),
+        "answered_without_ground": sum(r["status"] == "ok" for r in asked),
+        "latency_us": {"p50": percentile(times, 50), "p95": percentile(times, 95), "samples": len(times)},
+        "failed": [r for r in rows if not r["correct"]],
+    }
 
 
 def questions(index: Index, document: dict[str, Any], limit: int = 5) -> dict[str, Any]:
@@ -109,7 +169,10 @@ def symbols(index: Index, document: dict[str, Any], limit: int = 5) -> dict[str,
 def run(index: Index, file: Path) -> dict[str, Any]:
     raw = file.read_bytes()
     document = json.loads(raw)
-    result = questions(index, document) if "questions" in document else symbols(index, document)
+    if document.get("schema") == "gefi.model.engineering-questions.draft":
+        result = engineering(index, document)
+    else:
+        result = questions(index, document) if "questions" in document else symbols(index, document)
     return {
         "commit": index.commit,
         "index_digest": index.meta["digest"],
@@ -119,7 +182,7 @@ def run(index: Index, file: Path) -> dict[str, Any]:
             "author": document.get("labels") or document.get("labelling"),
         },
         "review_by_a_person": "not_run",
-        **result,
+        **{k: v for k, v in result.items() if k not in ("commit", "labels")},
     }  # fmt: skip
 
 
@@ -142,8 +205,17 @@ def research(library: Library, document: dict[str, Any], limit: int = 5) -> dict
             wanted = {tuple(r) for r in item["relevant"]}
             found = [(h.section.revision.source_id, h.section.heading) for h in hits]
             first = next((n for n, f in enumerate(found, 1) if f in wanted), None)
+            quotes = [(s["citation"]["source_id"], s["citation"]["section"], s) for s in brief["source_statements"]]
+            cited = [q for q in quotes if q[2]["found_by"] == "text"]  # a related source is shown for its relation
             rows.append(
                 {
+                    "cited": len(cited), "cited_right": sum((a, b) in wanted for a, b, _ in cited),
+                    "quote_wanted": "quote" in item and brief["status"] == "answered",
+                    "quote_right": "quote" in item and any(
+                        item["quote"] in line
+                        for a, b, s in quotes if (a, b) in wanted
+                        for line in (s["quote"], *(f["text"] for f in s.get("formulas", ())))
+                    ),
                     "id": item["id"], "type": item["type"], "wanted": len(wanted), "hit": len(wanted & set(found)),
                     "reciprocal": 1000 // first if first else 0, "answered": brief["status"] == "answered",
                     "conflict": bool(brief["conflicts"]), "conflict_expected": bool(item.get("conflict")),
@@ -155,6 +227,7 @@ def research(library: Library, document: dict[str, Any], limit: int = 5) -> dict
             "by_type": {
                 t: _research_summary([r for r in rows if r["type"] == t]) for t in sorted({r["type"] for r in rows})
             },
+            "wrong_line": [r["id"] for r in rows if r["quote_wanted"] and not r["quote_right"]],
             "missed": [r["id"] for r in rows if r["hit"] < r["wanted"]],
             "false_support": [r["id"] for r in rows if r["answered"] and not r["wanted"]],
             "latency_us": {"samples": len(times), "p50": percentile(times, 50), "p95": percentile(times, 95)},
@@ -168,6 +241,10 @@ def _research_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "questions": len(rows),
         "recall_per_mille": per_mille(sum(r["hit"] for r in real), sum(r["wanted"] for r in real)),
         "mean_reciprocal_rank_per_mille": sum(r["reciprocal"] for r in real) // len(real) if real else None,
+        # Of the quoted statements that text search found, those from a section that is labelled relevant.
+        "citation_precision_per_mille": per_mille(sum(r["cited_right"] for r in rows), sum(r["cited"] for r in rows)),
+        "right_line": sum(r["quote_right"] for r in rows if r["quote_wanted"]),
+        "right_line_expected": sum(r["quote_wanted"] for r in rows),
         "wrongly_abstained": sum(not r["answered"] for r in real),
         "to_refuse": len(none),
         "false_support": sum(r["answered"] for r in none),

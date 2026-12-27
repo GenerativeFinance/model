@@ -51,6 +51,7 @@ class Desk:
     def __init__(self, index: Index) -> None:
         self.index, self.links = index, Links(index)
         self._log: History | None = None
+        self._graphs: dict[str, dict[str, Any]] = {}
         self._models: list[dict[str, Any]] | None = None
 
     def models(self) -> list[dict[str, Any]]:
@@ -71,6 +72,11 @@ class Desk:
         longest = {i for n, i in found if n == max(found)[0]} if found else set()
         return longest.pop() if len(longest) == 1 else None
 
+    def model_graph(self, model: str) -> dict[str, Any]:
+        if model not in self._graphs:
+            self._graphs[model] = implementations(self.index, model, self.links)["models"][0]
+        return self._graphs[model]
+
     # -- the subject ---------------------------------------------------------------------------------------------
 
     def about(self, target: str, facets: Collection[Facet] = FACETS) -> dict[str, Any]:
@@ -80,7 +86,7 @@ class Desk:
         ids = {str(m.get(k)): str(m["id"]) for m in self.models() for k in ("id", "experimentId", "slug")}
         model = None
         if target in ids:
-            model = implementations(self.index, ids[target], self.links)["models"][0]
+            model = self.model_graph(ids[target])
             starts = [(c["path"], c["symbol"], c["line_start"]) for c in model["calculations"] if c["found"]]
         else:
             starts = [(p, s, n) for p, s, n in self.index.resolve(target)]
@@ -100,7 +106,7 @@ class Desk:
             "commit": self.index.commit,
             "target": target,
             "model": {k: model[k] for k in ("id", "status", "missing")} if model else None,
-            "starts": [self._place(p, s) for p, s, _ in starts],
+            "starts": [self.place(p, s) for p, s, _ in starts],
             "answers": answers,
         }
 
@@ -120,6 +126,8 @@ class Desk:
         if len(quoted) > 1:
             return abstain("subject_ambiguous", "name one subject in backticks")
         subject = quoted[0] if quoted else self.model(question)
+        if subject is None and (named := re.search(r"\bGF-M\d+\b", question)):
+            return abstain("target_unknown", f"{named[0]} is not in the model definitions of this commit")
         if subject is None:
             return abstain("subject_unknown", "name a model, or a path, symbol, table or route in backticks")
         try:
@@ -132,7 +140,7 @@ class Desk:
             found["status"] = "no_evidence"
         return {"question": question, "facets": facets, **found}
 
-    def _place(self, path: str, symbol: str | None) -> dict[str, Any]:
+    def place(self, path: str, symbol: str | None) -> dict[str, Any]:
         out: dict[str, Any] = {"path": path, "blob": self.index.file(path)[1], "symbol": symbol}
         if symbol and symbol.startswith("route "):
             row = next((r for r in self.index.routes(path) if symbol == f"route {r['method']} {r['path']}"), None)
@@ -170,6 +178,12 @@ class Desk:
         # A service endpoint is found through its handler, or through a function that the handler calls.
         wanted = {(p, s) for p, s, _ in starts}
         for end in self.links.endpoints():
+            if (end["file"], None) in wanted:
+                yield {
+                    "method": end["method"], "path": end["path"], "file": end["file"], "line": end["line_start"],
+                    "certainty": "proven", "called_from": end["called_from"],
+                }  # fmt: skip
+                continue
             if end["handler"] is None:
                 continue
             try:
@@ -231,6 +245,14 @@ class Desk:
         for f in self._calculation(starts, None):
             if (f["path"], f["symbol"]) not in own:
                 yield {"direction": "can_change_it", **{k: f[k] for k in ("path", "symbol", "hops", "basis")}}
+        for path in [p for p, s, _ in starts if s is None]:
+            for (used,) in self.index.db.execute(
+                "SELECT DISTINCT dst FROM edges WHERE src=? AND status='resolved' AND dst!=src "
+                "AND kind IN ('import','require','reexport','use','mod','dynamic-import') "
+                "AND dst IN (SELECT path FROM files) ORDER BY dst",
+                (path,),
+            ).fetchall():
+                yield {"direction": "can_change_it", "path": used, "symbol": None, "hops": 1, "basis": "import"}
         for path, symbol, _ in starts:
             for item in (
                 self.index.impact(f"{path}#{symbol}" if symbol else path, depth=3).affected

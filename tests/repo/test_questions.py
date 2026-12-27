@@ -18,6 +18,8 @@ from gefi_model.adapters.repo.query import QueryError
 from gefi_model.adapters.repo.questions import FACETS, Desk
 from gefi_model.adapters.repo.services import endpoints, python_calls, python_endpoints, rust_endpoints
 from gefi_model.cli import main
+from gefi_model.errors import GefiModelError
+from gefi_model.retrieval.evaluate import engineering
 
 ENGINE, API = "platform/services/quant-engine/", "platform/apps/api/src/"
 CODE = f"{ENGINE}gefi_quant/lease_value.py"
@@ -314,3 +316,28 @@ def test_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytes
     assert main(["where", "--of", "cashRunway", "--facet", "tests", *here]) == 0
     assert json.loads(capsys.readouterr().out)["answers"].keys() == {"tests"}
     assert main(["where", "What about it?", *here]) == 1
+
+
+def test_a_whole_file_names_what_it_uses_and_an_unknown_model_id_is_refused(desk: Desk) -> None:
+    items = desk.about(f"{API}runs.ts", ["changes"])["answers"]["changes"]["items"]
+    assert [i["path"] for i in items if i["direction"] == "can_change_it"] == [f"{API}producer.ts"]
+    refused = desk.ask("Where is GF-M99 calculated?")
+    assert (refused["status"], refused["reason"]) == ("abstained", "target_unknown")
+
+
+def test_the_measurement_counts_a_wrong_link_and_a_groundless_answer(desk: Desk) -> None:
+    def ask(number: int, facet: str, question: str, **expect: Any) -> dict[str, Any]:
+        return {"id": f"q{number}", "facet": facet, "question": question, "expect": expect}
+
+    rows = [
+        ask(1, "calculation", "Where is GF-M01 calculated?", all=[CODE]),
+        ask(2, "calculation", "Where is GF-M01 calculated?", all=[CODE], none=[f"{ENGINE}gefi_quant/rounding.py"]),
+        ask(3, "calculation", "Where is GF-M01 calculated?", empty=True),
+        ask(4, "api", "Which API exposes GF-M02?", empty=True),
+        ask(5, "calculation", "Where is GF-M99 calculated?", abstain="target_unknown"),
+    ]
+    made = engineering(desk.index, {"commit": desk.index.commit, "labels": "synthetic", "questions": rows})
+    assert [f["id"] for f in made["failed"]] == ["q2", "q3"]
+    assert (made["wrong_link"], made["answered_without_ground"]) == (2, 1)
+    with pytest.raises(GefiModelError, match="index_stale"):
+        engineering(desk.index, {"commit": "0" * 40, "labels": "", "questions": []})
