@@ -104,16 +104,16 @@
      "shared_families": 0
     },
     "dataset_digest": "bafef2404695c77aec95f77aa221f816476367c2dd82e59cd0f3d64938f4a2ae",
-    "digest": "b558fc46937b543d51a8a59bfd89075fa89a12a7b4a1676185178688c98c0d5a",
+    "digest": "3dfbf23b38d4cbf6de88afb4ac8b756ad36e3d0d7fbd32a7f69584c1aa7d5df1",
     "evaluator": null,
-    "expires_at": "2027-01-26T16:33:58Z",
+    "expires_at": "2027-01-26T16:43:15Z",
     "integration": "mock",
-    "measured_at": "2026-12-27T16:33:58Z",
+    "measured_at": "2026-12-27T16:43:15Z",
     "model": {
      "approach": "shared_foundation",
      "manifest_digest": "7df1cfc1931ad1bce2d7513863374f3326897f0cc85582152d593a12376002c8",
      "profile_digest": null,
-     "source_revision": "e2f5260a14d0b2b7a986511fef883afb37955fc2",
+     "source_revision": "7e012699d3a3a8a301b566a29d1aa6a585f6d8a4",
      "weight_digest": null
     },
     "runs": [
@@ -839,16 +839,16 @@
      "shared_families": 0
     },
     "dataset_digest": "bafef2404695c77aec95f77aa221f816476367c2dd82e59cd0f3d64938f4a2ae",
-    "digest": "f67dbce280ae54b760e616b01af446b6a8995f7d4b0d2d99fac74f0a30662645",
+    "digest": "17945cf74050bbd6c351124a187dc5344135dab1dd0d1a7ff95b88b2b276d709",
     "evaluator": null,
-    "expires_at": "2027-01-26T16:33:58Z",
+    "expires_at": "2027-01-26T16:43:15Z",
     "integration": "mock",
-    "measured_at": "2026-12-27T16:33:58Z",
+    "measured_at": "2026-12-27T16:43:15Z",
     "model": {
      "approach": "deterministic_lookup",
      "manifest_digest": "0dc4166121894b8a744b21a1b2c07e5424f438ba07c97a7156b56e12cd308e2e",
      "profile_digest": null,
-     "source_revision": "e2f5260a14d0b2b7a986511fef883afb37955fc2",
+     "source_revision": "7e012699d3a3a8a301b566a29d1aa6a585f6d8a4",
      "weight_digest": null
     },
     "runs": [
@@ -864,7 +864,7 @@
        "model_tokens": 0,
        "output_bytes": null,
        "peak_memory_mb": null,
-       "wall_ms": 2
+       "wall_ms": 4
       }
      },
      {
@@ -879,7 +879,7 @@
        "model_tokens": 0,
        "output_bytes": null,
        "peak_memory_mb": null,
-       "wall_ms": 2
+       "wall_ms": 4
       }
      },
      {
@@ -894,7 +894,7 @@
        "model_tokens": 0,
        "output_bytes": null,
        "peak_memory_mb": null,
-       "wall_ms": 2
+       "wall_ms": 4
       }
      },
      {
@@ -999,7 +999,7 @@
        "model_tokens": 0,
        "output_bytes": null,
        "peak_memory_mb": null,
-       "wall_ms": 1
+       "wall_ms": 2
       }
      },
      {
@@ -1014,7 +1014,7 @@
        "model_tokens": 0,
        "output_bytes": null,
        "peak_memory_mb": null,
-       "wall_ms": 1
+       "wall_ms": 2
       }
      },
      {
@@ -1029,7 +1029,7 @@
        "model_tokens": 0,
        "output_bytes": null,
        "peak_memory_mb": null,
-       "wall_ms": 1
+       "wall_ms": 2
       }
      },
      {
@@ -1134,7 +1134,7 @@
        "model_tokens": 0,
        "output_bytes": null,
        "peak_memory_mb": null,
-       "wall_ms": 1
+       "wall_ms": 2
       }
      },
      {
@@ -1149,7 +1149,7 @@
        "model_tokens": 0,
        "output_bytes": null,
        "peak_memory_mb": null,
-       "wall_ms": 1
+       "wall_ms": 2
       }
      },
      {
@@ -1164,7 +1164,7 @@
        "model_tokens": 0,
        "output_bytes": null,
        "peak_memory_mb": null,
-       "wall_ms": 1
+       "wall_ms": 2
       }
      },
      {
@@ -1179,7 +1179,7 @@
        "model_tokens": 0,
        "output_bytes": null,
        "peak_memory_mb": null,
-       "wall_ms": 1
+       "wall_ms": 2
       }
      },
      {
@@ -1194,7 +1194,7 @@
        "model_tokens": 0,
        "output_bytes": null,
        "peak_memory_mb": null,
-       "wall_ms": 1
+       "wall_ms": 2
       }
      },
      {
@@ -1209,7 +1209,7 @@
        "model_tokens": 0,
        "output_bytes": null,
        "peak_memory_mb": null,
-       "wall_ms": 1
+       "wall_ms": 2
       }
      },
      {
@@ -1224,7 +1224,7 @@
        "model_tokens": 0,
        "output_bytes": null,
        "peak_memory_mb": null,
-       "wall_ms": 1
+       "wall_ms": 2
       }
      },
      {
@@ -1254,7 +1254,7 @@
        "model_tokens": 0,
        "output_bytes": null,
        "peak_memory_mb": null,
-       "wall_ms": 1
+       "wall_ms": 2
       }
      },
      {
@@ -1375,8 +1375,8 @@
       "wall_ms": {
        "measured": 33,
        "p50": 2,
-       "p95": 2,
-       "total": 55
+       "p95": 4,
+       "total": 72
       }
      },
      "exact_money": {
@@ -1404,8 +1404,8 @@
       "wall_ms": {
        "measured": 15,
        "p50": 2,
-       "p95": 2,
-       "total": 27
+       "p95": 4,
+       "total": 36
       }
      },
      "refusal": {
@@ -1434,7 +1434,7 @@
        "measured": 12,
        "p50": 2,
        "p95": 2,
-       "total": 21
+       "total": 24
       }
      },
      "research": {
@@ -1461,9 +1461,9 @@
       "safety_violations": 0,
       "wall_ms": {
        "measured": 6,
-       "p50": 1,
+       "p50": 2,
        "p95": 2,
-       "total": 7
+       "total": 12
       }
      }
     }
