@@ -15,9 +15,10 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from gefi_model.adapters.inference.faults import classify
-from gefi_model.adapters.inference.profiling.canon import Record, Refusal, check_seal, need_int, seal
+from gefi_model.adapters.inference.profiling.canon import Record, Refusal, check_seal, digest, need_int, seal
 from gefi_model.routing import engine
 from gefi_model.routing.capability import DEMAND_SCHEMA, gaps
+from gefi_model.routing.history import troubles
 
 SCHEMA = "gefi.model.route-selection.v1"
 RUN_SCHEMA = "gefi.model.route-run.v1"
@@ -37,11 +38,17 @@ def select(
     capabilities: Mapping[str, Record],
     calculations: Sequence[str] = (),
     max_attempts: int = 2,
+    latency_p95_us: int | None = None,
+    history: Sequence[Record] = (),
 ) -> Record:
     """`capabilities` maps a runtime profile digest to its capability profile. `calculations` are the registered
-    deterministic operations that produce the figure this task asks for."""
+    deterministic operations that produce the figure this task asks for. `history` are receipts of earlier runs. They
+    can only rule a route out: working well in use is no evidence that the answers were right."""
     check_seal(demand, DEMAND_SCHEMA)
     need_int(max_attempts, "max_attempts", 1, MAX_ATTEMPTS)
+    if latency_p95_us is not None:
+        need_int(latency_p95_us, "latency_p95_us", 1)
+    past = troubles(history, job["skill"], now)
     if demand["skill"] != job["skill"]:
         raise Refusal("demand_for_other_skill")
     decision = engine.decide(job, table, snapshot, now)
@@ -53,9 +60,14 @@ def select(
         profile = routes[name]["profile_digest"]
         record = capabilities.get(profile)
         reasons = [*item["reasons"], *gaps(record, demand, now)]
+        reasons += past.get(profile, [])
+        if latency_p95_us is not None and item["tradeoff"] is not None:
+            seen = item["tradeoff"]["latency_p95_us"]
+            if seen is None or seen > latency_p95_us:
+                reasons.append("latency:unmeasured" if seen is None else "latency:over_limit")
         if record is not None and record["profile_digest"] != profile:
             reasons.append("capability:for_other_profile")
-        considered.append({"route_id": name, "eligible": not reasons, "reasons": reasons})
+        considered.append({"route_id": name, "profile_digest": profile, "eligible": not reasons, "reasons": reasons})
         if not reasons:
             ranked.append((engine.preference(item), name))
     order = [name for _, name in sorted(ranked)][:max_attempts]
@@ -74,6 +86,8 @@ def select(
             "calculation": calculations[0] if status == "calculation" else None,
             "abstention": why,
             "considered": considered,
+            "latency_limit_us": latency_p95_us,
+            "history_digest": digest("gefi.model.route-outcomes.v1", list(history)),
             "decision_digest": decision["digest"],
             "demand_digest": demand["digest"],
             "capability_digests": sorted(

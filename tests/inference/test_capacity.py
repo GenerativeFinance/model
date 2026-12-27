@@ -4,16 +4,18 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from inference.support import GIB, sha
 
-from gefi_model.adapters.inference.capacity import compare, fleet, simulate
+from gefi_model.adapters.inference.capacity import allocation, compare, fleet, reliability, simulate
 from gefi_model.adapters.inference.capacity.compare import MODELS, RATES
 from gefi_model.adapters.inference.capacity.coordinator import JOB_SCHEMA, Coordinator, WorkerClient, job
 from gefi_model.adapters.inference.capacity.coordinator import Admission as Limits
+from gefi_model.adapters.inference.capacity.health import Health
 from gefi_model.adapters.inference.capacity.placement import MAX_WAIT_MS, choose
 from gefi_model.adapters.inference.capacity.simulate import run
 from gefi_model.adapters.inference.profiling.canon import Refusal, canonical, digest
@@ -525,6 +527,202 @@ class Fleet(unittest.TestCase):
         assert all(row.get("unsafe", 0) == 0 for row in first["configurations"].values())
 
 
+class Condition(Rig):
+    RULE = Health(failures=2, rest_ms=1000, most_ms=3000, elsewhere_ms=500)
+
+    def break_down(self, worker: Any, reason: str = "runtime-failed") -> None:
+        lease = worker.claim()
+        assert lease is not None
+        worker.release(lease, reason)
+
+    def state(self, name: str = "w2") -> str:
+        return str(self.queue.health()[name]["state"])
+
+    def test_a_worker_that_keeps_failing_rests_longer_each_time(self) -> None:
+        self.build(health=self.RULE)
+        assert self.state() == "unseen"
+        worker = self.worker("w2")
+        for n in range(8):
+            self.queue.submit(inference(f"a{n}", max_attempts=10))
+        assert self.state() == "healthy"
+        self.break_down(worker)
+        assert self.state() == "failing"
+        self.break_down(worker)
+        assert self.state() == "resting"
+        with self.refused("worker_resting"):
+            worker.claim()
+        with self.refused("worker_resting"):  # a new start does not end the rest
+            self.worker("w2", "i2", 50).claim()
+        assert self.queue.next_due_ms() == 500, "the failed job may come back first"
+        self.now = 1000
+        worker = self.worker("w2", "i3", 100)
+        assert self.state() == "probation"
+        self.break_down(worker)  # one failure is enough now, and the rest is twice as long
+        self.now = 2999
+        with self.refused("worker_resting"):
+            worker.claim()
+        self.now = 3000
+        self.break_down(worker)
+        self.now = 3000 + 3000  # the longest rest, not four times the first
+        lease = worker.claim()
+        worker.complete(lease, sha("r"))
+        assert self.queue.health()["w2"] | {"silent_ms": 0} == {
+            "state": "healthy",
+            "failures": 0,
+            "rests": 0,
+            "silent_ms": 0,
+            "running": 0,
+        }
+
+    def test_probation_means_one_job(self) -> None:
+        self.build(health=Health(failures=1, rest_ms=1000, elsewhere_ms=0))
+        worker = self.worker("w1")
+        for n in range(3):
+            self.queue.submit(inference(f"a{n}"))
+        self.break_down(worker)
+        self.now = 1000
+        assert worker.claim() is not None
+        with self.refused("worker_on_probation"):
+            worker.claim(SMALL)
+
+    def test_what_is_no_fault_of_the_worker_does_not_count(self) -> None:
+        self.build(health=Health(failures=1))
+        worker = self.worker("w2")
+        for reason in ("memory-pressure", "shutdown", "cancelled"):
+            self.queue.submit(inference(reason))
+            self.break_down(worker, reason)
+        self.queue.submit(inference("stopped"))
+        lease = worker.claim()
+        self.queue.cancel(lease["manifest"]["job_id"])
+        worker.release(lease, "runtime-failed")
+        assert self.state() == "healthy"
+
+    def test_a_lost_lease_counts_as_a_failure(self) -> None:
+        self.build(health=Health(failures=1))
+        self.queue.submit(inference("a"))
+        self.worker("w2").claim()
+        self.now = 60_000
+        self.queue.expire()
+        assert self.state() == "resting"
+
+    def test_a_failed_job_goes_to_another_worker_first(self) -> None:
+        self.build(health=self.RULE)
+        one, two = self.worker("w1"), self.worker("w2")
+        self.queue.submit(inference("a"))
+        self.break_down(one)
+        assert one.claim() is None
+        assert two.claim() is not None
+
+    def test_a_failed_job_comes_back_when_nobody_else_can_take_it(self) -> None:
+        self.build(health=self.RULE)
+        one = self.worker("w1")
+        self.queue.submit(inference("a"))
+        self.break_down(one)
+        assert one.claim() is not None, "the other worker was never seen"
+        self.build(folder=tempfile.mkdtemp(dir=self.folder.name), health=self.RULE)
+        one, _ = self.worker("w1"), self.worker("w2")
+        self.queue.submit(inference("a"))
+        self.break_down(one)
+        self.now += 500
+        assert one.claim() is not None, "the other worker did not take it in time"
+
+    def test_what_failed_on_a_worker_is_the_last_that_it_tries_again(self) -> None:
+        self.build(health=self.RULE)
+        worker = self.worker("w1")
+        self.queue.submit(inference("a"))
+        self.queue.submit(inference("b"))
+        self.break_down(worker)
+        lease = worker.claim()
+        assert lease["manifest"]["job_id"] == "b"
+
+    def test_without_the_rule_nothing_changes(self) -> None:
+        worker = self.worker("w2")
+        self.queue.submit(inference("a", max_attempts=10))
+        for _ in range(9):
+            self.break_down(worker)
+        assert self.state() == "healthy"
+
+    def test_projects_of_one_tenant_take_turns(self) -> None:
+        for n in range(4):
+            self.queue.submit(inference(f"a{n}"), project="a")
+        for n in range(2):
+            self.queue.submit(inference(f"b{n}"), project="b")
+        with self.refused("job_id_reused"):
+            self.queue.submit(inference("a0"), project="b")
+        worker, order, resident = self.worker("w2"), [], None
+        while (lease := worker.claim(resident)) is not None:
+            self.now += 1
+            order.append(lease["manifest"]["job_id"])
+            worker.complete(lease, sha("r"))
+            resident = SMALL
+        assert order == ["a0", "b0", "a1", "b1", "a2", "a3"]
+        # One tenant owns both projects, so the model stays loaded.
+        assert [event["detail"] for event in self.queue.events("leased")] == ["cold", *["resident"] * 5]
+
+    def test_the_wait_is_estimated_only_from_enough_jobs(self) -> None:
+        worker, resident = self.worker("w2"), None
+        for n in range(5):
+            assert self.queue.outlook("inference")["estimated_wait_ms"] is None
+            self.queue.submit(inference(f"a{n}"))
+            lease = worker.claim(resident)
+            self.now += 1000
+            worker.complete(lease, sha("r"))
+            resident = SMALL
+        assert self.queue.outlook("inference")["estimated_wait_ms"] == 0
+        for n in range(3):
+            self.queue.submit(inference(f"b{n}"))
+        found = self.queue.outlook("inference")
+        assert (found["slots"], found["jobs_ahead"], found["estimated_wait_ms"]) == (1, 3, 3000)
+        assert self.queue.outlook("execution")["estimated_wait_ms"] is None
+        with self.refused("job_kind_unknown"):
+            self.queue.outlook("other")
+
+
+class Broken(unittest.TestCase):
+    def test_a_broken_worker_loses_tasks_without_the_rule_and_none_with_it(self) -> None:
+        for name in reliability.NAMES:
+            tasks = reliability.backlog(1, 30)
+            fault = [{**reliability.BROKEN, "at_ms": 60_000}]
+            plain, ruled = (run(reliability.build(name, tasks, health=rule, faults=fault)) for rule in (False, True))
+            assert plain["tasks"]["finished"] < 30
+            assert ruled["tasks"]["finished"] == 30, name
+            assert ruled["recovery"]["worker_rests"] > 0
+            assert ruled["safety"] == {"overlapping_runs": 0, "double_completions": 0}
+
+    def test_every_topology_survives_every_fault_with_the_rule(self) -> None:
+        for name, (_, workers, _) in compare.topologies().items():
+            faults = [
+                {"at_ms": 600_000 * (i + 1) + 1000 * j, "kind": kind, "worker_id": worker, "for_ms": 200_000}
+                for i, kind in enumerate(simulate.FAULTS)
+                for j, worker in enumerate(workers)
+            ]
+            raw = compare.build(name, seed=3, gap_ms=120_000, count=40, reviewers=4, faults=faults)
+            result = run({**raw, "health": asdict(Health())})
+            assert result["tasks"]["finished"] == 40, name
+            assert result["safety"] == {"overlapping_runs": 0, "double_completions": 0}
+
+
+class Allocation(unittest.TestCase):
+    SHAPE: ClassVar[Any] = {
+        "max_context_tokens": 32768,
+        "cache": [{"kind": "kv", "layers": 10, "kv_heads": 4, "head_dim": 64}],
+    }
+
+    def test_more_slots_only_while_enough_jobs_fit(self) -> None:
+        # 10 layers, 4 heads of 64, keys and values, 2 bytes each: 10,240 bytes for a token.
+        options: Any = {"cache_budget_bytes": 10_240 * 16_384, "scratch_per_slot_bytes": 0}
+        sizes = [3000] * 95 + [15_000] * 5
+        found = allocation.allocate(self.SHAPE, job_tokens=sizes, **options)
+        assert [row["context_tokens"] for row in found["rows"]] == [16_384, 8192, 5376, 4096]
+        assert found["proposed"] == {"slots": 4, "context_tokens": 4096, "served_milli": 950}
+        strict = allocation.allocate(self.SHAPE, job_tokens=sizes, serve_milli=960, **options)
+        assert strict["proposed"]["slots"] == 1
+        none = allocation.allocate(self.SHAPE, job_tokens=[40_000], **options)
+        assert (none["proposed"], none["reason"]) == (None, "no_division_serves_enough")
+        with pytest.raises(Refusal, match="job_sizes_missing"):
+            allocation.allocate(self.SHAPE, job_tokens=[], **options)
+
+
 class Simulation(unittest.TestCase):
     def test_same_scenario_gives_the_same_record(self) -> None:
         raw = compare.build("single-sequential", seed=1, gap_ms=300_000, count=20)
@@ -534,7 +732,7 @@ class Simulation(unittest.TestCase):
         for name, (_, workers, _) in compare.topologies().items():
             faults = [
                 {"at_ms": 600_000 * (i + 1) + 1000 * j, "kind": kind, "worker_id": worker, "for_ms": 200_000}
-                for i, kind in enumerate(simulate.FAULTS)
+                for i, kind in enumerate(f for f in simulate.FAULTS if f != "broken")  # see `Broken`
                 for j, worker in enumerate(workers)
             ]
             with self.subTest(name):

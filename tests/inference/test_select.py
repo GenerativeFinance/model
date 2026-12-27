@@ -11,7 +11,7 @@ from inference.support import NOW, sha
 from inference.test_routing import LATER, PROOFS, evidence, job, live, route, table
 
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal, check_seal, seal
-from gefi_model.routing import capability, select
+from gefi_model.routing import capability, history, select
 from gefi_model.routing.store import check_evidence
 
 ENOUGH = capability.needed_attempts()
@@ -218,3 +218,63 @@ def test_a_route_offers_private_data_only_with_a_clearance() -> None:
     body = {k: v for k, v in PROOFS.clearances[0].items() if k != "digest"}
     other = [seal({**body, "weight_digest": sha("x")})]
     refuses("route_clearance_for_other_weights", check_evidence, first, replace(PROOFS, clearances=other))
+
+
+# History and time
+
+
+def past(ended: str, *, at: str = "2026-12-24T11:00:00Z", accepted: bool | None = None, count: int = 1) -> list[Record]:
+    return [history.outcome(route("new")["profile_digest"], "typescript", at, ended, accepted)] * count
+
+
+def test_a_route_that_keeps_failing_is_left_alone_for_a_day() -> None:
+    demand = capability.demand("typescript", EASY)
+    assert pick(demand, history=past("transport_interrupted", count=2))["routes"] == ["new", "control"]
+    tired = pick(demand, history=past("transport_interrupted", count=3))
+    assert (tired["routes"], tired["considered"][1]["reasons"]) == (["control"], ["history:failing"])
+    old = past("transport_interrupted", at="2026-12-23T12:00:00Z", count=3)
+    assert pick(demand, history=old)["routes"] == ["new", "control"]
+    better = [*past("transport_interrupted", count=3), *past("completed", at="2026-12-24T11:30:00Z")]
+    assert pick(demand, history=better)["routes"] == pick(demand, history=better[::-1])["routes"] == ["new", "control"]
+    # A full host and a person's stop are not faults of the model.
+    for ended in ("host_busy", "cancelled", "budget_exhausted:calls"):
+        assert pick(demand, history=past(ended, count=9))["routes"] == ["new", "control"]
+
+
+def test_rejected_answers_count_only_when_there_are_enough() -> None:
+    demand = capability.demand("typescript", EASY)
+    assert pick(demand, history=past("completed", accepted=False, count=2))["routes"] == ["new", "control"]
+    poor = [*past("completed", accepted=False, count=10), *past("completed", accepted=True, count=5)]
+    assert pick(demand, history=poor)["considered"][1]["reasons"] == ["history:rejected"]
+
+
+def test_history_never_qualifies() -> None:
+    praise = past("completed", accepted=True, count=500)
+    result = pick(capability.demand("typescript", EASY), small=None, large=None, history=praise)
+    assert (result["status"], result["abstention"]) == ("abstain", ["capability:unmeasured"])
+    refuses("route_outcome_malformed", past, "transport_interrupted", accepted=True)
+
+
+def test_a_time_limit_rules_out_slow_and_unmeasured_routes() -> None:
+    demand = capability.demand("typescript", EASY)
+    assert pick(demand, latency_p95_us=10**6)["routes"] == ["new", "control"]
+    late = pick(demand, latency_p95_us=10**6 - 1)
+    assert (late["status"], late["abstention"]) == ("abstain", ["latency:over_limit"])
+
+
+def test_a_route_without_a_qualification_is_never_chosen() -> None:
+    new, control = two()
+    for item in (new, control):
+        item["evidence"]["typescript"]["qualification_digest"] = None
+        item["evidence"]["typescript"]["latency_p95_us"] = None
+    known = {r["profile_digest"]: shown(3, profile=r["profile_digest"]) for r in (new, control)}
+    result = select.select(
+        job(),
+        capability.demand("typescript", EASY),
+        table([new, control]),
+        live(new, control),
+        NOW,
+        capabilities=known,
+        latency_p95_us=5,
+    )
+    assert result["abstention"] == ["latency:unmeasured", "skill:no_qualification"]

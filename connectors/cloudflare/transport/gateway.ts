@@ -420,6 +420,8 @@ export class Gateway implements GatewayPort {
     const { paging } = operation;
     const binding = digest([this.#o.cursorBinding, operationId, input.target.ref, { ...input.query }]);
     if (paging.mode === "none") {
+      // `slice` opens it again. A cursor that is not valid should cost no request.
+      if (page.cursor !== undefined) this.#o.sealer.open(page.cursor, binding, this.#o.clock.now());
       const answer = await this.#readWithRetries(this.#input(operation, input, { size: 0, at: null }));
       const kept = (answer.items ?? []).flatMap((item) => project(item) ?? []);
       const { items, coverage } = this.slice(kept.map((each) => each.value), page, digest(kept.map((each) => each.key)), binding);

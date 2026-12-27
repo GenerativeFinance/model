@@ -38,6 +38,51 @@ Refusals are `GefiModelError`s with a stable code, for example `profile_not_appr
 | `faults.py` | One table that gives every refusal a kind and an action. A test compares it with the source, so a new code cannot be forgotten |
 | `recovery.py` | Reloads a failed runtime through the full gate, retries a request once, and stops after too many restarts |
 
+## Asking a specialist
+
+`gefi_model.routing.runtime.SpecialistRuntime` is the interface for all specialists. A caller never talks to a model.
+
+```python
+from gefi_model.routing import runtime, specialists
+
+specialist = bindings["typescript-engineer", "0.1"]  # from profiles/specialists.json
+asked = specialists.request(
+    specialist,
+    "Why does this fail?",
+    request_id="r1",
+    project="acme",
+    data_class="internal",
+    sources=[specialists.source("app.ts", "code", text, project="acme", data_class="internal")],
+    tools=[read_file],
+)
+result = runtime.SpecialistRuntime(bindings, choose=choose, connect=connect, now=now, receipts=receipts).run(asked)
+```
+
+| `state` | Meaning |
+|---|---|
+| `completed` | A draft: text, or claims that each name a source |
+| `proposed` | A tool call that nobody ran |
+| `calculation` | A registered calculation answers this, not a model |
+| `abstained` | `reasons` says what is missing |
+| `cancelled` | A person stopped it |
+
+- `choose` is a prepared `select.select`. `connect` lends a loaded session for one route.
+- `receipts` gives the evaluations. Each has to name the exact binding, the evaluated model profiles and the verdict
+  `passed`. A changed instruction needs a new evaluation. Without receipts every call ends in an abstention.
+- `rehearsal=True` skips the evaluations and accepts simulated sessions only.
+- A required source that does not fit into the context ends in an abstention.
+- A financial specialist passes on no figure in a draft, a tool argument or an abstention, unless a source or the person
+  gave it. An argument is compared by value: 500 stands for `$500`, and never for `5%` or a spelling with two readings.
+  Claims carry `checked: quotes_only`: that a sentence uses a figure correctly has to be read by a person.
+- `routing/dispatch.py` names the specialist for a task, `routing/evidence.py` turns results into the evidence for a
+  portfolio decision, and `routing/finance_plan.py` handles questions with several parts.
+
+```bash
+uv run gefi-model inference specialists
+```
+
+shows what each specialist still needs.
+
 ## Limits
 
 - Attaching to a llama.cpp server that someone else started is possible but labelled `attached`: we cannot prove which

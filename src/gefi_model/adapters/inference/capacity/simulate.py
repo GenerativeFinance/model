@@ -20,6 +20,7 @@ from functools import partial
 from typing import Any
 
 from gefi_model.adapters.inference.capacity.coordinator import Coordinator, WorkerClient, job
+from gefi_model.adapters.inference.capacity.health import Health
 from gefi_model.adapters.inference.profiling.canon import (
     Record,
     Refusal,
@@ -33,11 +34,14 @@ from gefi_model.adapters.inference.profiling.canon import (
 
 SCHEMA = "gefi.model.capacity-run.v1"
 SCENARIO_SCHEMA = "gefi.model.capacity-scenario.v1"
-FAULTS = ("disconnect", "crash", "slow_disk", "pressure", "duplicate_completion", "wrong_digest")
+# `broken`: every inference job fails after a few seconds, so the worker is always free for the next one.
+BROKEN_MS = 5000
+FAULTS = ("disconnect", "crash", "slow_disk", "pressure", "duplicate_completion", "wrong_digest", "broken")
 HOST = ("budget_bytes", "load_bytes_per_s", "idle_mw", "active_mw", "price_microusd", "lifetime_s")
 MODEL = ("weight_bytes", "run_bytes", "prefill_milli_tps", "decode_milli_tps")
 RATES = ("electricity_microusd_per_kwh", "review_microusd_per_hour", "delay_microusd_per_hour")
 COMMIT = "0" * 40
+RESTS = ("worker_resting", "worker_on_probation")
 Tag = tuple[str, int]  # job id and fence
 Span = tuple[str, int, str, int, int]  # job id, fence, host, start and end in ms
 
@@ -85,13 +89,14 @@ def scenario(
     lease_ms: int = 60_000,
     test_bytes: int = 4 << 30,
     fair: bool = True,
+    health: Record | None = None,
 ) -> Record:
     """`workers` is {worker_id: {host_id, kinds, slots, models}}.
 
     `batch_milli[n-1]` is the speed of each of n parallel requests on one host, in one worker or in several. A task may
-    name its `tenant`; without `fair` the queue is not told and treats all tasks alike. `contention_milli` is the
-    inference speed while tests run on the same host, and the speed of tests while inference runs there. Both in
-    thousandths.
+    name its `tenant` and `project`; without `fair` the queue is not told and treats all tasks alike.
+    `contention_milli` is the inference speed while tests run on the same host, and the speed of tests while inference
+    runs there. Both in thousandths.
     """
     for item in hosts.values():
         need_keys(item, "host", HOST)
@@ -108,7 +113,7 @@ def scenario(
         here = sum(w["slots"] for w in workers.values() if w["host_id"] == host and "inference" in w["kinds"])
         if here > len(batch):
             raise Refusal("batch_speed_missing")
-    return {
+    raw = {
         "schema": SCENARIO_SCHEMA,
         "name": name,
         "hosts": hosts,
@@ -125,13 +130,14 @@ def scenario(
         "test_bytes": test_bytes,
         "fair": fair,
     }
+    return raw if health is None else {**raw, "health": health}  # so that earlier scenarios keep their digest
 
 
 class _Worker:
     def __init__(self, sim: _Simulation, name: str, spec: Record) -> None:
         self.sim, self.name, self.spec, self.starts = sim, name, spec, 0
         self.key = sha(f"simulated key {name}").encode()
-        self.offline_until = self.slow_until = self.pressure_until = self.down_until = 0
+        self.offline_until = self.slow_until = self.pressure_until = self.down_until = self.broken_until = 0
         self.duplicate = self.wrong_digest = False
         self.seq = 1
         self.start()
@@ -161,9 +167,10 @@ class _Worker:
                     break
                 self.begin(lease)
         except Refusal as error:
-            if error.reason not in ("coordinator_unreachable", "worker_memory_pressure", "worker_slots_full"):
+            if error.reason not in ("coordinator_unreachable", "worker_memory_pressure", "worker_slots_full", *RESTS):
                 raise
-            self.sim.after(5000, self.poll)  # nothing else would wake this worker
+            if error.reason not in RESTS:  # `next_due_ms` tells when a rest ends
+                self.sim.after(5000, self.poll)  # nothing else would wake this worker
         finally:
             self.seq = self.client.seq + 1
 
@@ -187,6 +194,10 @@ class _Worker:
                 task["output_tokens"] * 10**6, model["decode_milli_tps"]
             )
             duration = load_ms + ceil_div(work * 10**6, share)
+            if sim.now < self.broken_until:
+                self.running[tag] = {"lease": lease, "from": sim.now, "kind": manifest["kind"]}
+                sim.note_start(tag, self, lease["load"])
+                return sim.after(BROKEN_MS, lambda: self.fail(tag))
         else:
             if lease["load"] == "evict":
                 self.resident = None
@@ -195,6 +206,10 @@ class _Worker:
         sim.note_start(tag, self, lease["load"])
         sim.after(duration, lambda: self.end(tag))
         sim.after(manifest["lease_ms"] // 3, lambda: self.beat(tag))
+
+    def fail(self, tag: Tag) -> None:
+        if tag in self.running:
+            self.stop(tag, "runtime-failed")
 
     def beat(self, tag: Tag) -> None:
         item = self.running.get(tag)
@@ -252,6 +267,8 @@ class _Worker:
         until = self.sim.now + for_ms
         if kind == "disconnect":
             self.offline_until = until
+        elif kind == "broken":
+            self.broken_until = until
         elif kind == "slow_disk":
             self.slow_until = until
         elif kind == "duplicate_completion":
@@ -303,6 +320,7 @@ class _Simulation:
             now_ms=lambda: self.now,
             policy=raw["policy"],
             max_queue=10**6,
+            health=Health(**raw["health"]) if "health" in raw else None,
         )
         self.workers = {name: _Worker(self, name, spec) for name, spec in raw["workers"].items()}
 
@@ -323,14 +341,14 @@ class _Simulation:
         self._watch_expiry()
 
     def _watch_expiry(self) -> None:
-        due = self.coordinator.next_expiry_ms()
-        if due is not None and (self.expiry_check is None or self.expiry_check <= self.now):
+        due = self.coordinator.next_due_ms()
+        if due is not None and (self.expiry_check is None or self.expiry_check <= self.now or due < self.expiry_check):
             at = max(due, self.now + 1)
             self.expiry_check = at
             self.after(at - self.now, self._expire)
 
     def _expire(self) -> None:
-        if self.coordinator.expire():
+        if self.coordinator.expire() or "health" in self.scenario:
             self.wake()
         self._watch_expiry()
 
@@ -375,6 +393,7 @@ class _Simulation:
                 max_attempts=5,
             ),
             tenant=task.get("tenant", "default") if self.scenario["fair"] else "default",
+            project=task.get("project", "default") if self.scenario["fair"] else "default",
         )
         self.wake()
 
@@ -421,6 +440,7 @@ class _Simulation:
         hosts, rates, jobs = self.scenario["hosts"], self.scenario["rates"], self.coordinator.jobs()
         waits: dict[str, list[int]] = {"inference": [], "execution": []}
         tenants: dict[str, list[int]] = {}
+        projects: dict[str, list[int]] = {}
         seen: set[str] = set()
         submitted = {row["job_id"]: row["submitted_ms"] for row in jobs}
         for event in self.coordinator.events("leased"):
@@ -428,8 +448,10 @@ class _Simulation:
                 seen.add(event["job_id"])
                 wait = event["at_ms"] - submitted[event["job_id"]]
                 waits[event["job_id"].rsplit(".", 1)[1]].append(wait)
-                owner = self.tasks[event["job_id"].rsplit(".", 2)[0]].get("tenant", "default")
-                tenants.setdefault(owner, []).append(wait)
+                task = self.tasks[event["job_id"].rsplit(".", 2)[0]]
+                tenants.setdefault(task.get("tenant", "default"), []).append(wait)
+                if "project" in task:
+                    projects.setdefault(task["project"], []).append(wait)
         busy = {host: _union([(a, b) for _, _, h, a, b in self.spans if h == host]) for host in hosts}
         energy = sum(
             ceil_div(item["idle_mw"] * end + (item["active_mw"] - item["idle_mw"]) * busy[host], 1000)
@@ -457,6 +479,11 @@ class _Simulation:
             "tasks": {"planned": len(self.tasks), "finished": len(self.done), "accepted": accepted},
             "queue_ms": {kind: {"p50": percentile(v, 500), "p95": percentile(v, 950)} for kind, v in waits.items()},
             "tenant_queue_p95_ms": {name: percentile(v, 950) for name, v in sorted(tenants.items())},
+            **(
+                {"project_queue_p95_ms": {name: percentile(v, 950) for name, v in sorted(projects.items())}}
+                if projects
+                else {}
+            ),
             "review_wait_ms": {"p50": percentile(self.review_waits, 500), "p95": percentile(self.review_waits, 950)},
             "task_ms": {"p50": percentile(times, 500), "p95": percentile(times, 950)},
             "accepted_per_day_milli": accepted * 86_400_000_000 // end if end else 0,
@@ -470,6 +497,7 @@ class _Simulation:
                 "failed": events.count("failed"),
                 "duplicates_ignored": events.count("duplicate"),
                 "late_completions_refused": events.count("late_completion"),
+                **({"worker_rests": events.count("worker_rests")} if "health" in self.scenario else {}),
                 "digest_mismatches": events.count("digest_mismatch"),
                 "stopped_by_worker": self.refusals.count("lease_expired_locally"),
             },

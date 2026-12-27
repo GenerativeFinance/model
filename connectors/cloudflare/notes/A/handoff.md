@@ -2,6 +2,38 @@
 
 Only mocks were used. No live call, credential, deployment or qualification.
 
+## Wave 6, state on 2026-12-27
+
+Branch `cf/w6-a-specialist-runtime`, draft pull request 128.
+
+| Work | State |
+| --- | --- |
+| Proposed reads | `registry/proposals.ts` and `registry/operations/proposals.v1.json`: Worker preview address, managed and custom bucket domains, bucket CORS. Reviewed rows with their open questions. Not registered, so no tool can call them |
+| Canary preflight | `preflight` in `transport/preflight.ts` lists what a canary still lacks. It sends nothing. The transport stays off |
+| Canary limits (#118) | The count belongs to the authorization: `transport/canary.ts` is the interface, `./canary-store` keeps it in a local SQLite file for all processes of one machine. The real network is refused without it. A person still has to authorize any live canary |
+| Cursors | A cursor that is not valid costs no provider request, also for lists that we page ourselves |
+| Schema check | The drift command also compares the proposals. No drift from `cloudflare/api-schemas` `194ec6f` |
+| Specialist runtime | `src/gefi_model/routing/`: one runtime for eight areas. See `src/gefi_model/adapters/inference/README.md` |
+| Routing evidence | `gefi.model.routing-evidence.v1`, read by session E's comparison in a test. No second decision engine |
+| Capacity | Turns for projects, rest for failing workers, waiting time, context allocation. Simulated only |
+
+Session B reviewed `25383cc`. Its five findings are fixed on this branch, each with a test, and so are three
+of session F on `82ef7ee`.
+
+Human decisions, new:
+
+1. Which permission covers the bucket domain and CORS reads. The schema names an internal scope or none, and the documented
+   `Workers R2 Storage Read` also opens the objects.
+2. Whether the preview address gets a reviewed row. Cloudflare marks that call as legacy.
+
+For the other sessions:
+
+- **E**: an evaluation receipt needs `verdict`, `binding_digest` and `profile_digests`. Your `EvaluationNeed` has them since #135.
+- **B**: `SqliteCanaryLedger.open` takes the host's own check of the approval as a function. Which of your approvals confirms a
+  canary is open.
+- **F**: `CanaryRequest` has a `reservation` and the outcome `unresolved`, and `CanaryEvidence` has `request_limit`.
+- **E**: a cost that nobody measured is null. Your comparison then says over budget, which is right.
+
 ## Wave 5, state on 2026-12-26
 
 Branch `cf/w5-a-intelligent-runtime`, pull request 112.

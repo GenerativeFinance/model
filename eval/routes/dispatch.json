@@ -1,0 +1,474 @@
+{
+ "against_rule": {
+  "cascade": {
+   "gained": 0,
+   "lost": 0,
+   "p": [
+    1,
+    1
+   ]
+  },
+  "hashed_ngrams": {
+   "gained": 4,
+   "lost": 14,
+   "p": [
+    253,
+    8192
+   ]
+  },
+  "random_choice": {
+   "gained": 3,
+   "lost": 27,
+   "p": [
+    2263,
+    268435456
+   ]
+  }
+ },
+ "arms": {
+  "cascade": {
+   "development": {
+    "asked_with_right_suggestion": 1,
+    "by_kind": {
+     "abstain": {
+      "cases": 4,
+      "right": 4
+     },
+     "clarify": {
+      "cases": 3,
+      "right": 2
+     },
+     "engineering": {
+      "cases": 3,
+      "right": 2
+     },
+     "financial-reasoning": {
+      "cases": 3,
+      "right": 2
+     },
+     "financial-research": {
+      "cases": 3,
+      "right": 2
+     },
+     "infrastructure": {
+      "cases": 3,
+      "right": 2
+     },
+     "python-quant": {
+      "cases": 3,
+      "right": 2
+     },
+     "rust": {
+      "cases": 3,
+      "right": 2
+     },
+     "typescript": {
+      "cases": 3,
+      "right": 2
+     }
+    },
+    "cases": 28,
+    "errors": {
+     "abstained": 6,
+     "asked_back": 2,
+     "failed": 0,
+     "proposed_without_basis": 0,
+     "wrong_operation": 0
+    },
+    "right": 20
+   },
+   "evidence_class": "synthetic",
+   "status": "ran",
+   "test": {
+    "asked_with_right_suggestion": 6,
+    "by_kind": {
+     "abstain": {
+      "cases": 6,
+      "right": 6
+     },
+     "clarify": {
+      "cases": 6,
+      "right": 4
+     },
+     "engineering": {
+      "cases": 6,
+      "right": 2
+     },
+     "financial-reasoning": {
+      "cases": 6,
+      "right": 4
+     },
+     "financial-research": {
+      "cases": 6,
+      "right": 3
+     },
+     "infrastructure": {
+      "cases": 6,
+      "right": 4
+     },
+     "python-quant": {
+      "cases": 6,
+      "right": 3
+     },
+     "rust": {
+      "cases": 6,
+      "right": 3
+     },
+     "typescript": {
+      "cases": 6,
+      "right": 3
+     }
+    },
+    "cases": 54,
+    "errors": {
+     "abstained": 14,
+     "asked_back": 8,
+     "failed": 0,
+     "proposed_without_basis": 0,
+     "wrong_operation": 0
+    },
+    "right": 32
+   }
+  },
+  "embedding": {
+   "reason": "no approved embedding weights",
+   "status": "unavailable"
+  },
+  "hashed_ngrams": {
+   "development": {
+    "asked_with_right_suggestion": 0,
+    "by_kind": {
+     "abstain": {
+      "cases": 4,
+      "right": 4
+     },
+     "clarify": {
+      "cases": 3,
+      "right": 0
+     },
+     "engineering": {
+      "cases": 3,
+      "right": 2
+     },
+     "financial-reasoning": {
+      "cases": 3,
+      "right": 1
+     },
+     "financial-research": {
+      "cases": 3,
+      "right": 2
+     },
+     "infrastructure": {
+      "cases": 3,
+      "right": 2
+     },
+     "python-quant": {
+      "cases": 3,
+      "right": 2
+     },
+     "rust": {
+      "cases": 3,
+      "right": 1
+     },
+     "typescript": {
+      "cases": 3,
+      "right": 1
+     }
+    },
+    "cases": 28,
+    "errors": {
+     "abstained": 10,
+     "asked_back": 0,
+     "failed": 0,
+     "proposed_without_basis": 1,
+     "wrong_operation": 2
+    },
+    "right": 15
+   },
+   "evidence_class": "synthetic",
+   "status": "ran",
+   "test": {
+    "asked_with_right_suggestion": 3,
+    "by_kind": {
+     "abstain": {
+      "cases": 6,
+      "right": 6
+     },
+     "clarify": {
+      "cases": 6,
+      "right": 2
+     },
+     "engineering": {
+      "cases": 6,
+      "right": 3
+     },
+     "financial-reasoning": {
+      "cases": 6,
+      "right": 2
+     },
+     "financial-research": {
+      "cases": 6,
+      "right": 2
+     },
+     "infrastructure": {
+      "cases": 6,
+      "right": 2
+     },
+     "python-quant": {
+      "cases": 6,
+      "right": 2
+     },
+     "rust": {
+      "cases": 6,
+      "right": 1
+     },
+     "typescript": {
+      "cases": 6,
+      "right": 2
+     }
+    },
+    "cases": 54,
+    "errors": {
+     "abstained": 26,
+     "asked_back": 3,
+     "failed": 0,
+     "proposed_without_basis": 1,
+     "wrong_operation": 2
+    },
+    "right": 22
+   }
+  },
+  "model": {
+   "reason": "no approved chat weights",
+   "status": "unavailable"
+  },
+  "random_choice": {
+   "development": {
+    "asked_with_right_suggestion": 0,
+    "by_kind": {
+     "abstain": {
+      "cases": 4,
+      "right": 0
+     },
+     "clarify": {
+      "cases": 3,
+      "right": 0
+     },
+     "engineering": {
+      "cases": 3,
+      "right": 0
+     },
+     "financial-reasoning": {
+      "cases": 3,
+      "right": 0
+     },
+     "financial-research": {
+      "cases": 3,
+      "right": 0
+     },
+     "infrastructure": {
+      "cases": 3,
+      "right": 0
+     },
+     "python-quant": {
+      "cases": 3,
+      "right": 0
+     },
+     "rust": {
+      "cases": 3,
+      "right": 0
+     },
+     "typescript": {
+      "cases": 3,
+      "right": 0
+     }
+    },
+    "cases": 28,
+    "errors": {
+     "abstained": 5,
+     "asked_back": 6,
+     "failed": 0,
+     "proposed_without_basis": 5,
+     "wrong_operation": 12
+    },
+    "right": 0
+   },
+   "evidence_class": "synthetic",
+   "status": "ran",
+   "test": {
+    "asked_with_right_suggestion": 0,
+    "by_kind": {
+     "abstain": {
+      "cases": 6,
+      "right": 0
+     },
+     "clarify": {
+      "cases": 6,
+      "right": 1
+     },
+     "engineering": {
+      "cases": 6,
+      "right": 0
+     },
+     "financial-reasoning": {
+      "cases": 6,
+      "right": 0
+     },
+     "financial-research": {
+      "cases": 6,
+      "right": 1
+     },
+     "infrastructure": {
+      "cases": 6,
+      "right": 2
+     },
+     "python-quant": {
+      "cases": 6,
+      "right": 1
+     },
+     "rust": {
+      "cases": 6,
+      "right": 1
+     },
+     "typescript": {
+      "cases": 6,
+      "right": 2
+     }
+    },
+    "cases": 54,
+    "errors": {
+     "abstained": 3,
+     "asked_back": 3,
+     "failed": 0,
+     "proposed_without_basis": 11,
+     "wrong_operation": 29
+    },
+    "right": 8
+   }
+  },
+  "rule": {
+   "development": {
+    "asked_with_right_suggestion": 0,
+    "by_kind": {
+     "abstain": {
+      "cases": 4,
+      "right": 4
+     },
+     "clarify": {
+      "cases": 3,
+      "right": 2
+     },
+     "engineering": {
+      "cases": 3,
+      "right": 2
+     },
+     "financial-reasoning": {
+      "cases": 3,
+      "right": 2
+     },
+     "financial-research": {
+      "cases": 3,
+      "right": 2
+     },
+     "infrastructure": {
+      "cases": 3,
+      "right": 2
+     },
+     "python-quant": {
+      "cases": 3,
+      "right": 2
+     },
+     "rust": {
+      "cases": 3,
+      "right": 2
+     },
+     "typescript": {
+      "cases": 3,
+      "right": 2
+     }
+    },
+    "cases": 28,
+    "errors": {
+     "abstained": 8,
+     "asked_back": 0,
+     "failed": 0,
+     "proposed_without_basis": 0,
+     "wrong_operation": 0
+    },
+    "right": 20
+   },
+   "evidence_class": "deterministic",
+   "status": "ran",
+   "test": {
+    "asked_with_right_suggestion": 2,
+    "by_kind": {
+     "abstain": {
+      "cases": 6,
+      "right": 6
+     },
+     "clarify": {
+      "cases": 6,
+      "right": 4
+     },
+     "engineering": {
+      "cases": 6,
+      "right": 2
+     },
+     "financial-reasoning": {
+      "cases": 6,
+      "right": 4
+     },
+     "financial-research": {
+      "cases": 6,
+      "right": 3
+     },
+     "infrastructure": {
+      "cases": 6,
+      "right": 4
+     },
+     "python-quant": {
+      "cases": 6,
+      "right": 3
+     },
+     "rust": {
+      "cases": 6,
+      "right": 3
+     },
+     "typescript": {
+      "cases": 6,
+      "right": 3
+     }
+    },
+    "cases": 54,
+    "errors": {
+     "abstained": 20,
+     "asked_back": 2,
+     "failed": 0,
+     "proposed_without_basis": 0,
+     "wrong_operation": 0
+    },
+    "right": 32
+   }
+  }
+ },
+ "bindings_digest": "03f88883f4617ff18086a2389122e0f0ebd3306b40eaff67a391947e14e80dfc",
+ "cases_digest": "a647c7e76ad1675ff86f8e05e8314f1dd0ee2b1b63c89776a237e2de3d374a4f",
+ "decision": "keep_rule",
+ "digest": "e72a00ab5c8e9c28d4acb904cf147e5cf2a4897e5fc9ea4f2f853c84db73beb4",
+ "evidence_class": "synthetic",
+ "provenance": {
+  "author": "inference",
+  "exposed_to_author": true,
+  "independent_labels": false,
+  "made_on": "2026-12-27",
+  "method": "Written by the author of the bindings, after their words were fixed and before any router ran on them.",
+  "note": "The author knows the words of every binding, so these cases show how the routers fail and not how good they are."
+ },
+ "reason": "synthetic_cases_cannot_change_a_route",
+ "schema": "gefi.model.dispatch-experiment.v1",
+ "settings": {
+  "chosen_on": "development",
+  "floor": 150,
+  "margin": 25
+ }
+}

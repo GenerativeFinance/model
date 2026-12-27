@@ -10,7 +10,7 @@ An arm that needs weights we do not have is `unavailable`, and nothing takes its
 from __future__ import annotations
 
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from gefi_model.adapters.inference.profiling.canon import (
@@ -23,7 +23,7 @@ from gefi_model.adapters.inference.profiling.canon import (
     percentile,
     seal,
 )
-from gefi_model.routing import domains
+from gefi_model.routing import domains, evidence
 from gefi_model.routing.finance import (
     ABSTAIN,
     CATALOGUE_SCHEMA,
@@ -33,7 +33,7 @@ from gefi_model.routing.finance import (
     validate_catalogue,
     view,
 )
-from gefi_model.routing.finance_routers import CascadeRouter, HashedNgrams, NearestRouter, RuleRouter
+from gefi_model.routing.finance_routers import CascadeRouter, HashedNgrams, NearestRouter, RuleRouter, asks_for_an_act
 from gefi_model.routing.gate import sign_test
 
 SCHEMA = "gefi.model.finance-routing-experiment.v1"
@@ -123,12 +123,18 @@ def score(
     return total, right, spent
 
 
-def tune(cases: Sequence[Record], offered: Sequence[Record]) -> tuple[int, int]:
+def timing(spent: Sequence[int]) -> Record:
+    return {"vote_ns_p50": percentile(spent, 500), "vote_ns_p95": percentile(spent, 950)}
+
+
+def tune(
+    cases: Sequence[Record], offered: Sequence[Record], refuse: Callable[[str], bool] = asks_for_an_act
+) -> tuple[int, int]:
     """Most right answers on the development part; then fewest baseless proposals; then the stricter setting."""
     embedder = HashedNgrams()
 
     def rank(setting: tuple[int, int]) -> tuple[int, int, int, int]:
-        got, _, _ = score(NearestRouter(embedder, floor=setting[0], margin=setting[1]), cases, offered)
+        got, _, _ = score(NearestRouter(embedder, floor=setting[0], margin=setting[1], refuse=refuse), cases, offered)
         return got["right"], -got["errors"]["proposed_without_basis"], *setting
 
     return max(((floor, margin) for floor in FLOORS for margin in MARGINS), key=rank)
@@ -221,7 +227,7 @@ def run(catalogue: Record, raw_cases: Record, *, more: Mapping[str, Router] | No
             if split == "test":
                 marks[name], times[name] = (
                     found,
-                    {"vote_ns_p50": percentile(spent, 500), "vote_ns_p95": percentile(spent, 950)},
+                    timing(spent),
                 )
     for name, reason in UNAVAILABLE.items():
         if name not in arms:
@@ -249,3 +255,106 @@ def run(catalogue: Record, raw_cases: Record, *, more: Mapping[str, Router] | No
         }
     )
     return result, times
+
+
+def measured(
+    router: Router,
+    approach: str,
+    catalogue: Record,
+    raw_cases: Record,
+    *,
+    source_revision: str,
+    measured_at: str,
+    expires_at: str,
+    seeds: Sequence[int] = (0, 1, 2),
+) -> Record:
+    """`gefi.model.routing-evidence.v1` of a router without a model, on the synthetic test cases. A right route counts
+    as a pass: it says that the right calculation was named, and not that a financial result is right."""
+    validate_catalogue(catalogue)
+    raw = validate_cases(raw_cases, catalogue)
+    offered = _offer(catalogue)
+    kinds = {item["operation"]: item["kind"] for item in offered}
+    cases, runs = [], []
+    first: set[str] = set()
+    for case in raw["cases"]:
+        if case["split"] != "test":
+            continue
+        name = digest("gefi.model.finance-routing-case.v1", case)
+        domain = DOMAIN_OF.get(kinds.get(case["expected"], ""), "refusal")
+        cases.append(
+            {
+                "task_digest": name,
+                "family": case["case_id"],
+                "slice": domain,
+                "domain": domain,
+                "protected": domain not in first,
+            }
+        )
+        first.add(domain)
+        for seed in seeds:
+            start = time.perf_counter_ns()
+            vote = _vote(router, case["text"], offered)
+            spent = -(-(time.perf_counter_ns() - start) // 1_000_000)
+            right = vote.choice == case["expected"]
+            wrong = {CLARIFY: "asked_back", ABSTAIN: "abstained"}.get(vote.choice, "wrong_operation")
+            runs.append(
+                evidence.run(
+                    name,
+                    seed,
+                    "passed" if right else "failed",
+                    usage={"wall_ms": spent, "model_tokens": 0},
+                    error=None if right else wrong,
+                )
+            )
+    return evidence.build(
+        {
+            "approach": approach,
+            "manifest_digest": digest("gefi.model.router-manifest.v1", [router.name, vars_of(router)]),
+            "source_revision": source_revision,
+            "profile_digest": None,
+            "weight_digest": None,
+        },
+        {
+            "revision": raw["provenance"]["made_on"],
+            "evidence_class": "synthetic",
+            "exposed_to_author": raw["provenance"]["exposed_to_author"],
+            "exposed_to_fix": None,
+            "shared_families": 0,
+            "cases": cases,
+        },
+        runs,
+        author="inference",
+        evaluator=None,
+        integration="mock",
+        measured_at=measured_at,
+        expires_at=expires_at,
+    )
+
+
+def vars_of(router: Any) -> Record:
+    """The kind of a router and every setting that makes two of a kind differ, also of a router inside it.
+
+    What has no stable name is refused: two different things must never share one manifest. A session with a model is
+    refused too, because `measured` states that no model token was spent."""
+    found: Record = {"kind": _name(type(router))}
+    for name, value in sorted(vars(router).items()):
+        if name.startswith("_"):
+            continue  # a cache, not a setting
+        if value is None or type(value) in (bool, int, str):
+            found[name] = value
+        elif callable(value):
+            found[name] = _name(value)
+        elif hasattr(value, "vote"):
+            found[name] = vars_of(value)
+        elif type(identity := getattr(value, "identity", None)) is str:  # an embedder
+            found[name] = identity
+        else:
+            raise Refusal(f"router_setting_without_identity:{name}")
+    return found
+
+
+def _name(value: Any) -> str:
+    name = f"{getattr(value, '__module__', '')}.{getattr(value, '__qualname__', '')}"
+    if "<" in name or name.endswith("."):  # a lambda, a function in a function, a partial
+        raise Refusal("router_setting_without_identity")
+    return name

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { API_VERSION, CanaryConfig, ELIGIBLE, OPERATIONS, REASONS, REGISTRY_DIGEST, TOOL_NAMES, TOOLS } from "../index.ts";
 import { ChangePlan, StepPlan } from "../contracts/v1/change.ts";
 import { snapshot } from "../registry/registry.ts";
+import { PROPOSALS } from "../registry/proposals.ts";
 import { UNREGISTERED } from "../registry/unregistered.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -42,6 +43,14 @@ ${table(["Operation", "Request", "Permission", "SDK method", "State", "Canary", 
 These stay unavailable until a person adds a reviewed row.
 
 ${table(["Request", "Asked for", "Why not"], UNREGISTERED.map((each) => [each.request.includes("`") ? each.request : `\`${each.request}\``, each.need, each.reason]))}
+
+## Prepared for a review
+
+Not registered and not callable. Each has a recorded schema, a reader for its answer and a test with an offline answer.
+
+${table(["Proposed operation", "Permission in the schema", "Internal scope", "To settle first"], PROPOSALS.map((each) => [
+  `\`${each.id}\``, each.permission ?? "none named", each.scope ? `\`${each.scope}\`` : "none named", each.open.join(" "),
+]))}
 `,
   "catalogue.json": json({
     contract: "gefi.cloudflare.catalogue.v1", registry: REGISTRY_DIGEST, api_version: API_VERSION, qualified: false,
@@ -88,9 +97,28 @@ A call never throws for a refusal. It returns \`status\`: \`ok\`, \`partial\` (l
 1. Copy \`architecture/canary.template.json\` outside the repository. It is off and names no account.
 2. A person fills in the account, the zones, the operations and an authorization of at most 24 hours, and sets \`enabled\`.
 3. The host passes the transport as in \`canary\` above. \`httpsNetwork()\` is the only code here that opens a connection.
-4. Keep \`remote.evidence\`. It holds no identifiers, and \`qualifies\` is always \`false\`.
+4. The real network needs a ledger that outlives the process. \`SqliteCanaryLedger\` from the package path \`./canary-store\`
+   keeps one in a local file:
+
+\`\`\`ts
+const ledger = new SqliteCanaryLedger(path);
+ledger.open(config, "live", (authorization, configDigest) => approvals.confirms(authorization.ref, configDigest));
+\`\`\`
+
+   \`approvals\` stands for the host's own authority. A reference in a file proves nothing.
+5. Run \`preflight\`. It sends nothing, and lists the operations that could be sent, those that could not, and what is left.
+6. Keep \`remote.evidence\`. It holds no identifiers, and \`qualifies\` is always \`false\`.
 
 A canary cannot change anything. It stops for good after an HTTP 401 or a redirect, and gives up an operation after a 403.
+
+**The count belongs to the authorization.** Every request is reserved before it is sent, retries and pages too, over all
+clients and processes and after a restart. A request that was interrupted stays \`unresolved\` and counts. An edited
+configuration under the same reference is refused, so it needs a new authorization. If the ledger is missing, full, locked
+or changed by hand, nothing is sent. \`ledger.revoke(ref)\` ends a canary early.
+
+**A person has to decide** about the account and the operations, about every new authorization, and about what to do after
+a canary stopped. Do not delete or restore the file while its authorization is valid: that would give requests back. The
+file belongs to one user and serves one machine. Two machines need two authorizations.
 
 ## Changes
 

@@ -1,0 +1,359 @@
+{
+ "schema": "gefi.model.specialist-bindings.v1",
+ "note": "Proposals. No specialist is evaluated, and none may be used outside a rehearsal.",
+ "bindings": [
+  {
+   "specialist_id": "engineering-general",
+   "version": "0.1",
+   "area": "engineering",
+   "skill": "engineering",
+   "status": "rehearsal",
+   "description": "Explain, plan or narrow down an engineering problem that spans several parts of the system.",
+   "words": [
+    "architecture",
+    "design",
+    "across services",
+    "end to end",
+    "trace the request"
+   ],
+   "examples": [
+    "How do the services fit together?",
+    "Where should this feature live?"
+   ],
+   "instruction": "You help engineers to understand and plan work in this repository. Name the files that support each statement.",
+   "knowledge": {
+    "code": {
+     "required": true,
+     "max_age_days": null
+    },
+    "decision-record": {
+     "required": false,
+     "max_age_days": null
+    }
+   },
+   "tools": {
+    "read_file": "optional",
+    "search_code": "optional",
+    "propose_patch": "optional"
+   },
+   "figures": "free",
+   "output": "text",
+   "limits": {
+    "max_output_tokens": 1024,
+    "max_total_tokens": 24000,
+    "max_wall_ms": 300000,
+    "max_attempts": 2,
+    "latency_p95_us": null
+   },
+   "evaluations": [
+    "engineering-general"
+   ]
+  },
+  {
+   "specialist_id": "typescript-engineer",
+   "version": "0.1",
+   "area": "typescript",
+   "skill": "typescript",
+   "status": "rehearsal",
+   "description": "Change or explain TypeScript code, types and tests.",
+   "words": [
+    "typescript",
+    "tsx",
+    "tsconfig",
+    "vitest",
+    "react",
+    "eslint"
+   ],
+   "examples": [
+    "Why does this type not narrow?",
+    "Fix the failing component test."
+   ],
+   "instruction": "You work on TypeScript. Keep to the style of the files you were given and propose the smallest change that solves the task.",
+   "knowledge": {
+    "code": {
+     "required": true,
+     "max_age_days": null
+    },
+    "test-output": {
+     "required": false,
+     "max_age_days": null
+    }
+   },
+   "tools": {
+    "read_file": "optional",
+    "search_code": "optional",
+    "propose_patch": "optional"
+   },
+   "figures": "free",
+   "output": "text",
+   "limits": {
+    "max_output_tokens": 1024,
+    "max_total_tokens": 24000,
+    "max_wall_ms": 300000,
+    "max_attempts": 2,
+    "latency_p95_us": null
+   },
+   "evaluations": [
+    "typescript-repairs"
+   ]
+  },
+  {
+   "specialist_id": "python-quant-engineer",
+   "version": "0.1",
+   "area": "python-quant",
+   "skill": "python-quant",
+   "status": "rehearsal",
+   "description": "Change or explain Python code for quantitative work, with its numerical tests.",
+   "words": [
+    "python",
+    "numpy",
+    "pandas",
+    "pytest",
+    "backtest code",
+    "numerical test"
+   ],
+   "examples": [
+    "Why does this pytest case differ in the last digit?",
+    "Speed up this pandas join."
+   ],
+   "instruction": "You work on quantitative Python. State the numerical assumptions of the code. Never claim that a financial result is correct.",
+   "knowledge": {
+    "code": {
+     "required": true,
+     "max_age_days": null
+    },
+    "test-output": {
+     "required": false,
+     "max_age_days": null
+    }
+   },
+   "tools": {
+    "read_file": "optional",
+    "search_code": "optional",
+    "propose_patch": "optional"
+   },
+   "figures": "free",
+   "output": "text",
+   "limits": {
+    "max_output_tokens": 1024,
+    "max_total_tokens": 24000,
+    "max_wall_ms": 300000,
+    "max_attempts": 2,
+    "latency_p95_us": null
+   },
+   "evaluations": [
+    "python-quant-repairs"
+   ]
+  },
+  {
+   "specialist_id": "rust-engineer",
+   "version": "0.1",
+   "area": "rust",
+   "skill": "rust-protocol",
+   "status": "rehearsal",
+   "description": "Change or explain Rust code, ownership and protocol messages.",
+   "words": [
+    "rust",
+    "cargo",
+    "borrow checker",
+    "crate",
+    "tokio",
+    "protobuf"
+   ],
+   "examples": [
+    "Why does the borrow checker refuse this?",
+    "Add a field to this message."
+   ],
+   "instruction": "You work on Rust. Prefer safe code and say when a change alters a protocol message.",
+   "knowledge": {
+    "code": {
+     "required": true,
+     "max_age_days": null
+    },
+    "test-output": {
+     "required": false,
+     "max_age_days": null
+    }
+   },
+   "tools": {
+    "read_file": "optional",
+    "search_code": "optional",
+    "propose_patch": "optional"
+   },
+   "figures": "free",
+   "output": "text",
+   "limits": {
+    "max_output_tokens": 1024,
+    "max_total_tokens": 24000,
+    "max_wall_ms": 300000,
+    "max_attempts": 2,
+    "latency_p95_us": null
+   },
+   "evaluations": [
+    "rust-repairs"
+   ]
+  },
+  {
+   "specialist_id": "infrastructure-analyst",
+   "version": "0.1",
+   "area": "infrastructure",
+   "skill": "infrastructure",
+   "status": "rehearsal",
+   "description": "Explain the state of cloud resources, releases and incidents from a recorded inventory.",
+   "words": [
+    "cloudflare",
+    "worker",
+    "dns",
+    "queue backlog",
+    "deployment",
+    "incident",
+    "rollback"
+   ],
+   "examples": [
+    "Why did the last deployment fail?",
+    "Which workers use this database?"
+   ],
+   "instruction": "You explain infrastructure from the inventory you were given. Say when the inventory is partial. Changes are only proposed through a plan.",
+   "knowledge": {
+    "inventory": {
+     "required": true,
+     "max_age_days": 2
+    },
+    "runbook": {
+     "required": false,
+     "max_age_days": 365
+    }
+   },
+   "tools": {
+    "cf_inspect": "optional",
+    "cf_plan": "optional"
+   },
+   "figures": "free",
+   "output": "text",
+   "limits": {
+    "max_output_tokens": 1024,
+    "max_total_tokens": 24000,
+    "max_wall_ms": 300000,
+    "max_attempts": 2,
+    "latency_p95_us": null
+   },
+   "evaluations": [
+    "infrastructure-diagnosis"
+   ]
+  },
+  {
+   "specialist_id": "finance-general",
+   "version": "0.1",
+   "area": "financial-reasoning",
+   "skill": "financial-reasoning",
+   "status": "rehearsal",
+   "description": "Explain a financial idea, or name the registered calculation that a question needs.",
+   "words": [
+    "explain",
+    "what does",
+    "meaning of",
+    "difference between"
+   ],
+   "examples": [
+    "What does EBITDA mean?",
+    "What is the difference between cash and profit?"
+   ],
+   "instruction": "You explain financial ideas and name the registered calculation that a question needs.",
+   "knowledge": {
+    "glossary": {
+     "required": false,
+     "max_age_days": null
+    }
+   },
+   "tools": {
+    "propose_calculation": "optional"
+   },
+   "figures": "none",
+   "output": "text",
+   "limits": {
+    "max_output_tokens": 512,
+    "max_total_tokens": 24000,
+    "max_wall_ms": 300000,
+    "max_attempts": 2,
+    "latency_p95_us": null
+   },
+   "evaluations": [
+    "finance-explanations",
+    "finance-refusals"
+   ]
+  },
+  {
+   "specialist_id": "finance-research",
+   "version": "0.1",
+   "area": "financial-research",
+   "skill": "financial-research",
+   "status": "rehearsal",
+   "description": "Summarize what admitted research and filings say about a question, with the source of every statement.",
+   "words": [
+    "research",
+    "studies",
+    "literature",
+    "filings",
+    "annual report",
+    "papers"
+   ],
+   "examples": [
+    "What do the studies say about momentum?",
+    "What does the annual report say about leases?"
+   ],
+   "instruction": "You summarize sources. Every claim names the sources that support it. Say when sources disagree.",
+   "knowledge": {
+    "research": {
+     "required": false,
+     "max_age_days": 1500
+    },
+    "filing": {
+     "required": false,
+     "max_age_days": 400
+    }
+   },
+   "tools": {},
+   "figures": "quoted",
+   "output": "claims",
+   "limits": {
+    "max_output_tokens": 1024,
+    "max_total_tokens": 24000,
+    "max_wall_ms": 300000,
+    "max_attempts": 2,
+    "latency_p95_us": null
+   },
+   "evaluations": [
+    "research-grounding",
+    "research-disagreement"
+   ]
+  },
+  {
+   "specialist_id": "financial-model-template",
+   "version": "0.1",
+   "area": "financial-model",
+   "skill": "financial-model",
+   "status": "rehearsal",
+   "description": "Template for the specialist of one registered financial model.",
+   "words": [],
+   "examples": [],
+   "instruction": "You prepare one registered financial calculation. Propose it with the inputs that the person gave, or say what is missing.",
+   "knowledge": {},
+   "tools": {
+    "propose_calculation": "required"
+   },
+   "figures": "none",
+   "output": "tool",
+   "limits": {
+    "max_output_tokens": 256,
+    "max_total_tokens": 8000,
+    "max_wall_ms": 60000,
+    "max_attempts": 2,
+    "latency_p95_us": 10000000
+   },
+   "evaluations": [
+    "routing",
+    "independent-oracle"
+   ]
+  }
+ ]
+}

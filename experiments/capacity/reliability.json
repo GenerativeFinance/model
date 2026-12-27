@@ -1,0 +1,139 @@
+{
+ "assumptions": {
+  "fault": {
+   "at_ms": 1800000,
+   "for_ms": 14400000,
+   "kind": "broken",
+   "worker_id": "w1"
+  },
+  "models": {
+   "coder": {
+    "decode_milli_tps": 60000,
+    "prefill_milli_tps": 500000,
+    "run_bytes": 2147483648,
+    "weight_bytes": 19327352832
+   },
+   "planner": {
+    "decode_milli_tps": 45000,
+    "prefill_milli_tps": 600000,
+    "run_bytes": 2147483648,
+    "weight_bytes": 6442450944
+   }
+  },
+  "rule": {
+   "elsewhere_ms": 60000,
+   "failures": 3,
+   "most_ms": 7200000,
+   "rest_ms": 300000
+  }
+ },
+ "broken_worker": {
+  "four-48": {
+   "broken_no_rule": {
+    "backlog_ms": 16200000,
+    "lost": 56,
+    "model_reuse_milli": 887,
+    "planned": 320,
+    "requeued": 224,
+    "rests": 0,
+    "unsafe": 0
+   },
+   "broken_with_rule": {
+    "backlog_ms": 5026455,
+    "lost": 0,
+    "model_reuse_milli": 810,
+    "planned": 320,
+    "requeued": 20,
+    "rests": 8,
+    "unsafe": 0
+   },
+   "calm": {
+    "backlog_ms": 4776691,
+    "lost": 0,
+    "model_reuse_milli": 830,
+    "planned": 320,
+    "requeued": 0,
+    "rests": 0,
+    "unsafe": 0
+   }
+  },
+  "one-48": {
+   "broken_no_rule": {
+    "backlog_ms": 16200000,
+    "lost": 224,
+    "model_reuse_milli": 907,
+    "planned": 320,
+    "requeued": 896,
+    "rests": 0,
+    "unsafe": 0
+   },
+   "broken_with_rule": {
+    "backlog_ms": 34002836,
+    "lost": 0,
+    "model_reuse_milli": 675,
+    "planned": 320,
+    "requeued": 32,
+    "rests": 24,
+    "unsafe": 0
+   },
+   "calm": {
+    "backlog_ms": 17429262,
+    "lost": 0,
+    "model_reuse_milli": 677,
+    "planned": 320,
+    "requeued": 0,
+    "rests": 0,
+    "unsafe": 0
+   }
+  }
+ },
+ "decision": {
+  "decision": "no_hardware_recommendation",
+  "reason": "simulation_only"
+ },
+ "digest": "270573b8fdd2b7e61b021b027de4ecefd8719944a57c0b3265f588a93ef15c64",
+ "evidence_class": "synthetic",
+ "limits": [
+  "declared speeds, equal for every machine",
+  "a broken worker reports its failure; one that returns wrong answers is a matter for evaluation",
+  "review never waits for a person"
+ ],
+ "projects": {
+  "four-48": {
+   "first_come": {
+    "backlog_ms": 5388402,
+    "large_project_wait_p95_ms": 1681383,
+    "model_reuse_milli": 791,
+    "small_project_wait_p95_ms": 1516966
+   },
+   "turns": {
+    "backlog_ms": 5226041,
+    "large_project_wait_p95_ms": 1906524,
+    "model_reuse_milli": 774,
+    "small_project_wait_p95_ms": 58855
+   }
+  },
+  "one-48": {
+   "first_come": {
+    "backlog_ms": 18897814,
+    "large_project_wait_p95_ms": 7637764,
+    "model_reuse_milli": 670,
+    "small_project_wait_p95_ms": 7467636
+   },
+   "turns": {
+    "backlog_ms": 18963947,
+    "large_project_wait_p95_ms": 7609672,
+    "model_reuse_milli": 630,
+    "small_project_wait_p95_ms": 520906
+   }
+  }
+ },
+ "schema": "gefi.model.reliability-comparison.v1",
+ "seeds": [
+  1,
+  2,
+  3,
+  4
+ ],
+ "tasks_per_run": 80
+}
