@@ -72,7 +72,8 @@ A screen that is refused with `conflict` looks again and uses the revision that 
 ```python
 (seen,) = shop.discover(tenant, purpose, now())
 admission = shop.admit(tenant, key, purpose, now(), shown=seen.revision, run_id=run_id)
-if admission.may_begin: ...  # a person still decides about the run
+if admission.may_begin:
+    ...  # a person still decides about the run
 ```
 
 Today the shelf is empty. There is no receipt, no approved threshold and no licence, and the code invents none. With 400

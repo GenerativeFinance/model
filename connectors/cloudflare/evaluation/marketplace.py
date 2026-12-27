@@ -263,6 +263,26 @@ class Marketplace:
         except Exception:  # noqa: BLE001 - whatever is wrong there, nothing may be offered here
             return None
 
+    @property
+    def readable(self) -> bool:
+        return self._seen() is not None
+
+    def recorded(self, run_id: str) -> bool:
+        return run_id in self._history
+
+    def about(
+        self, tenant: str, key: Key, purpose: str
+    ) -> tuple[Version, tuple[Licence, ...], QualificationReceipt | None]:
+        """The records behind a standing, for a tenant that has a licence. The receipt is the specialist's own."""
+        known = self._snapshot
+        licences = known.by_licensee.get((tenant, *key, purpose), ())
+        version = known.by_key.get(key)
+        if version is None or not licences:
+            raise GefiModelError(ReasonCode.NOT_FOUND, "no such version for this tenant")
+        own = version.release.subjects.get(Area.SPECIALIST)
+        receipts = {r.digest(): r for r in known.by_subject.get(own or "", ())}
+        return version, licences, next(iter(receipts.values())) if len(receipts) == 1 else None
+
     def _settled[T](self, answer: Callable[[], T]) -> T | None:
         """An answer during which the catalogue did not change, or None. A change in between means another try."""
         for _ in range(3):
