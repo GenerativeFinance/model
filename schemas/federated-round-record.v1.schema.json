@@ -1,0 +1,129 @@
+{
+  "$defs": {
+    "AggregationStatement": {
+      "additionalProperties": false,
+      "description": "What the backend says about its run. It is no proof, whatever it says.",
+      "properties": {
+        "backend": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Backend",
+          "type": "string"
+        },
+        "contributors": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Contributors",
+          "type": "integer"
+        },
+        "exchange": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Digest of the recorded protocol exchange, or null.",
+          "title": "Exchange"
+        },
+        "round_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Round Id",
+          "type": "string"
+        },
+        "set_commitment": {
+          "description": "Keyed digest. Useless without the key.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Set Commitment",
+          "type": "string"
+        },
+        "version": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "backend",
+        "version",
+        "round_id",
+        "set_commitment",
+        "contributors",
+        "exchange"
+      ],
+      "title": "AggregationStatement",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:federated-round-record:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "aggregation": {
+      "$ref": "#/$defs/AggregationStatement"
+    },
+    "contract": {
+      "const": "gefi.model.federated-round-record.v1",
+      "default": "gefi.model.federated-round-record.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "evidence_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Evidence Digest",
+      "type": "string"
+    },
+    "number": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Number",
+      "type": "integer"
+    },
+    "origin": {
+      "const": "synthetic",
+      "title": "Origin",
+      "type": "string"
+    },
+    "previous_evidence": {
+      "anyOf": [
+        {
+          "description": "Keyed digest. Useless without the key.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "`evidence_commitment` of the decision before this one.",
+      "title": "Previous Evidence"
+    },
+    "round_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Round Id",
+      "type": "string"
+    },
+    "study_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Study Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "origin",
+    "study_id",
+    "round_id",
+    "number",
+    "evidence_digest",
+    "previous_evidence",
+    "aggregation"
+  ],
+  "title": "RoundRecord",
+  "type": "object"
+}

@@ -71,6 +71,9 @@ Rejected experiments stay visible: `tried_before` finds the same change for the 
 They never become training data. `data.admit(refused_texts=...)` also refuses a copy of a rejected repair under another
 name.
 
+`improvement-proposal.v1` (`adaptation/proposals.py`) ties a proposed change to the lessons and the error behind it, and
+names the regression tests that must pass. It carries out nothing.
+
 ## Which approach for which task
 
 `adaptation/portfolio.py` decides for exact money, quantitative, research and refusal tasks separately. It goes from
@@ -88,8 +91,12 @@ A more complex approach is proposed only when all of these hold. Otherwise the s
 A proposal ends with its evidence. `route_at` then returns the deterministic lookup, and also when nobody has reviewed the
 proposal or checked its sources. An adapter is always `training_disabled`.
 
-Session A's `routing/domains.py` (pull request 112) compares approaches on the same cases. Its table is a measurement
-and uses the same names of approaches and domains. The `portfolio-decision.v1` record is what a reviewer signs.
+Session A's `routing/domains.py` compares approaches on the same cases. `gefi-model portfolio-decide` reads its table with
+a `comparison-supplement.v1` that says what the table does not: rights, sources, families, people's review and the
+evaluator. What neither says is a named gap, and a gap never helps a candidate. The gain is exact only when every case is
+a family of its own; otherwise it stays unmeasured. The `portfolio-decision.v1` record is what a reviewer signs.
+
+An owner may also limit the time of one attempt and the memory. Such a limit can only rule an approach out.
 
 **Today** no approach has been measured on real tasks, so deterministic lookup stays in all four domains.
 

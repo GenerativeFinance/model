@@ -16,6 +16,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from gefi_model.canonical import digest
 from gefi_model.knowledge.policy import Refused, identifier, require
 from gefi_model.knowledge.storage import Store
 
@@ -31,6 +32,19 @@ def visible(text: str) -> str:
 
 def words(text: str) -> list[str]:
     return _WORD.findall(visible(unicodedata.normalize("NFKC", text)).casefold())
+
+
+def fingerprint(text: str) -> tuple[str, frozenset[str]]:
+    """The whole text and each five-word window, after folding case and Unicode forms."""
+    found = words(text)
+    require(found, "record_empty")
+    windows = max(1, len(found) - WORDS + 1)
+    return digest(found), frozenset(digest(found[i : i + WORDS]) for i in range(windows))
+
+
+def near(left: frozenset[str], right: frozenset[str]) -> bool:
+    """Whether at least half of the smaller side's windows are shared."""
+    return len(left & right) * 10_000 >= OVERLAP_BPS * min(len(left), len(right))
 
 
 def shingles(text: str, key: bytes, size: int = WORDS) -> frozenset[str]:

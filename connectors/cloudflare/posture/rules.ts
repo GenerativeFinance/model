@@ -9,6 +9,8 @@
  *   data-localization/compatibility: KV has no jurisdiction.
  * - dns/proxy-status: one proxied A or AAAA record makes every A and AAAA record of its name proxied. A record that is
  *   not proxied shows its origin, also for proxied records with the same origin. dns/proxy-status/enforce-dns-only.
+ * - dns/manage-dns-records/troubleshooting/cname-domain-verification (2026-12-27): a CNAME that proves something about a
+ *   domain, such as `<value>._domainkey`, must not be proxied. It names a provider and no origin.
  * - api-shield/security/api-discovery: protections need an operation in the state `full`.
  * - workers/versions-and-deployments/version-urls: without `preview_urls`, an earlier setting or the default stays.
  * - workers/wrangler/environments: bindings, vars and secrets are not inherited. Most other keys are.
@@ -104,16 +106,18 @@ function shown(r: Dns, all: readonly Dns[]): boolean | null {
   return same.some((o) => o.proxied === null) ? null : true;
 }
 const WEB = ["A", "AAAA", "CNAME"];
+/** Aliases that mail and certificate providers read. Behind the proxy they stop working. */
+const isProof = (r: Dns): boolean => r.type === "CNAME" && /(?:^|\.)_(?:domainkey|acme-challenge|dmarc)\./.test(r.name);
 
 const SECRET_NAME = /(?:^|_)(?:SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY|API_KEY|CREDENTIALS?)(?:_|$)/i;
 const openTo = (include: readonly string[]): boolean => include.some((i) => i === "everyone" || i === "any_email");
 
 export const RULESET: readonly Rule[] = [
   define({
-    id: "dns-exposure", version: 2, section: "dns",
+    id: "dns-exposure", version: 3, section: "dns",
     needs: ["The origin accepts connections from Cloudflare.", "The service behind the name speaks HTTP, or stays DNS only."],
     check: (items, { expected }) => items.filter((r) => ["A", "AAAA", "CNAME"].includes(r.type)).map((r) =>
-      judge(expected.dns_only.some((h) => h === r.name) ? false : shown(r, items), {
+      judge(isProof(r) || expected.dns_only.some((h) => h === r.name) ? false : shown(r, items), {
         subject: `${r.name}#${r.type}`, ref: r.ref, severity: "high", observed: { name: r.name, type: r.type, proxied: r.proxied }, expected: "The record is proxied, or the owner lists it as DNS only.",
         fix: "Turn the proxy on for this record.", verify: "Read the record again and see that it is proxied.",
       })),

@@ -1,0 +1,89 @@
+{
+ "schema": "gefi.model.quant-tolerances.v1",
+ "status": "proposed",
+ "rule": "Declared before a run and bound by digest. Dates, revisions, identifiers, counts, statuses and money are exact. A field that is not listed is exact.",
+ "identity_limit": "1e-9",
+ "reprice_limit": "1e-9",
+ "fields": {
+  "weights": {
+   "kind": "absolute",
+   "limit": "1e-9",
+   "reason": "Iterative solver; far below one traded unit"
+  },
+  "traded": {
+   "kind": "absolute",
+   "limit": "1e-12",
+   "reason": "Sums of a few returns of order 0.01 in double precision"
+  },
+  "cost": {
+   "kind": "absolute",
+   "limit": "1e-12",
+   "reason": "Sums of a few returns of order 0.01 in double precision"
+  },
+  "gross": {
+   "kind": "absolute",
+   "limit": "1e-12",
+   "reason": "Sums of a few returns of order 0.01 in double precision"
+  },
+  "net": {
+   "kind": "absolute",
+   "limit": "1e-12",
+   "reason": "Sums of a few returns of order 0.01 in double precision"
+  },
+  "total_net": {
+   "kind": "absolute",
+   "limit": "1e-12",
+   "reason": "Sums of a few returns of order 0.01 in double precision"
+  },
+  "slope": {
+   "kind": "absolute",
+   "limit": "1e-9",
+   "reason": "Double-precision least squares on a well-conditioned design"
+  },
+  "intercept": {
+   "kind": "absolute",
+   "limit": "1e-9",
+   "reason": "Double-precision least squares on a well-conditioned design"
+  },
+  "r_squared": {
+   "kind": "absolute",
+   "limit": "1e-9",
+   "reason": "Double-precision least squares on a well-conditioned design"
+  },
+  "slope_variance": {
+   "kind": "absolute",
+   "limit": "1e-9",
+   "reason": "Double-precision least squares on a well-conditioned design"
+  },
+  "predictions": {
+   "kind": "absolute",
+   "limit": "1e-9",
+   "reason": "Double-precision least squares on a well-conditioned design"
+  },
+  "value_at_risk": {
+   "kind": "absolute",
+   "limit": "0",
+   "reason": "An order statistic is a sample value, so it is exact"
+  },
+  "expected_shortfall": {
+   "kind": "absolute",
+   "limit": "1e-9",
+   "reason": "Average of sample values"
+  },
+  "variance": {
+   "kind": "absolute",
+   "limit": "1e-9",
+   "reason": "Quadratic form at the solver's weights"
+  },
+  "price": {
+   "kind": "absolute",
+   "limit": "1e-10",
+   "reason": "Double-precision normal distribution at prices near 100"
+  },
+  "volatility": {
+   "kind": "absolute",
+   "limit": "1e-9",
+   "reason": "Bisection far from flat vega"
+  }
+ }
+}

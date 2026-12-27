@@ -7,14 +7,21 @@ import type { MigrationJournal } from "../changes/state/migrations.ts";
 import { verifyManifest } from "./manifest.ts";
 import type { Built, File, Manifest, ReleaseProfile } from "./manifest.ts";
 
+/** The `--env` that the build used, or null for the top level of the configuration. Regional siblings share a file, so it can differ by component. */
+export type Target = string | null | Readonly<Record<string, string | null>>;
+export function targetOf(target: Target, component: string): string | null {
+  if (target === null || typeof target === "string") return target;
+  if (!Object.hasOwn(target, component)) throw new Refusal("environment_missing", "a component has no build target");
+  return target[component]!;
+}
+
 export interface ReleaseInput {
   readonly manifest: Manifest;
   readonly expected: { readonly source_sha: string; readonly run_id: string; readonly run_attempt: number; readonly environment: string };
   readonly built: readonly Built[];
   readonly migrations: Readonly<Record<string, readonly File[]>>;
   readonly profile: ReleaseProfile;
-  /** The `--env` that the build used, or null for the top level of the configuration. */
-  readonly target: string | null;
+  readonly target: Target;
   /** Worker name to its reference in the inventory. */
   readonly refs: Readonly<Record<string, string>>;
   /** Database name to its reference and its reviewed migration files. */
@@ -31,7 +38,7 @@ export function composeRelease(input: ReleaseInput): readonly Pick<ChangeRequest
     return refs[worker]!;
   };
   return manifest.components.map((part, index) => {
-    const config = readWranglerConfig(new TextDecoder().decode(built.find((item) => item.component === part.component)!.config), target);
+    const config = readWranglerConfig(new TextDecoder().decode(built.find((item) => item.component === part.component)!.config), targetOf(target, part.component));
     if (config.worker !== part.worker) throw new Refusal("artifact_other_worker", "a configuration names another Worker than the manifest");
     const needs = config.databases.map(({ name }) => {
       if (!Object.hasOwn(databases, name)) throw new Refusal("migration_files_missing", "a bound database has no reviewed migration files");

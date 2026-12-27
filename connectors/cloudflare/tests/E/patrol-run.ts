@@ -1,12 +1,16 @@
-/** Runs shadow windows 3 and 4. `node tests/E/patrol-run.ts 3` prints the scores, `--errors` what went wrong. */
-import { existsSync, readFileSync } from "node:fs";
-import { HOUR, digest } from "../../metrics/basics.ts";
+/** Runs shadow windows 3 to 6. `node tests/E/patrol-run.ts 3` prints the scores, `--errors` what went wrong. */
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { HOUR, MINUTE, digest } from "../../metrics/basics.ts";
 import type { Grant } from "../../metrics/scope.ts";
 import { CaseRegister } from "../../incident/case.ts";
 import { observe, watchable, type Ports } from "../../incident/observe.ts";
 import type { RemediationPlan } from "../../incident/remediation.ts";
 import { Autonomy, scopeDigest } from "../../automation/autonomy.ts";
 import { Patrol, type PatrolRound } from "../../automation/patrol.ts";
+import { MonitorStore } from "../../automation/store.ts";
 import { RUNBOOK_DIGEST } from "../../automation/runbooks.ts";
 import { LIMIT, REGIONS, alertsOf } from "./evaluate.ts";
 import type { Lie, PatrolLabel, PatrolScenario, Step, Trick } from "./patrol-cases.ts";
@@ -47,19 +51,38 @@ export interface PatrolResult { readonly id: string; readonly category: string; 
 
 const SIGNALS: readonly Grant[] = ["analytics", "queues", "deployments", "security", "logs", "audit"];
 
-export async function patrol(s: PatrolScenario): Promise<PatrolRound[]> {
-  let used = 0;
-  const autonomy = new Autonomy(RUNBOOK_DIGEST, scopeDigest(scope()), { consume: () => Promise.resolve(true), stands: () => Promise.resolve(true) });
-  const patrolling = new Patrol({
-    autonomy, register: new CaseRegister(), declared: () => declaredOf(s.world), owner: "operations", repository: "example-owner/example-repo", actor: "agent-e", observer: "reader-b", blindRoundsBeforeHalt: 2,
-  });
+/** One process. With a store it goes on where the last one stopped. */
+function start_(s: PatrolScenario, store: MonitorStore | null): { readonly autonomy: Autonomy; readonly patrolling: Patrol } {
+  const autonomy = new Autonomy(RUNBOOK_DIGEST, scopeDigest(scope()), { consume: () => Promise.resolve(true), stands: () => Promise.resolve(true) }, store);
+  return { autonomy, patrolling: new Patrol({
+    autonomy, register: new CaseRegister(), declared: () => declaredOf(s.world), owner: "operations", repository: "example-owner/example-repo", actor: "agent-e", observer: "reader-b", blindRoundsBeforeHalt: 2, ...(store ? { memory: store } : {}),
+  }) };
+}
+
+export async function patrol(s: PatrolScenario, durable = false): Promise<PatrolRound[]> {
+  if (!durable) return run_(s, null);
+  const folder = mkdtempSync(join(tmpdir(), "patrol-"));
+  try { return await run_(s, join(folder, "monitor.db")); } finally { rmSync(folder, { recursive: true }); }
+}
+
+async function run_(s: PatrolScenario, path: string | null): Promise<PatrolRound[]> {
+  let used = 0, store = path === null ? null : new MonitorStore(path);
+  let { autonomy, patrolling } = start_(s, store);
   const out: PatrolRound[] = [];
   for (const step of s.steps) {
+    if (step.restart && path !== null) {
+      store?.close();
+      if (step.restart === "gone") rmSync(path);
+      if (step.restart === "damaged") { const db = new DatabaseSync(path); db.exec("UPDATE patrol SET body = replace(body, 'watching', 'stable')"); db.close(); }
+      store = new MonitorStore(path);
+      ({ autonomy, patrolling } = start_(s, store));
+    }
     const at = NOW + step.after * M, spec: CaseSpec = { ...s.world, ...(step.missing ? { missing: step.missing } : {}) };
     if (step.resume) await autonomy.change({ reference: `d${(used += 1)}`, operator: "operator-a", to: "observe", runbooks: RUNBOOK_DIGEST, scope: scopeDigest(scope()), issuedAt: at - M, expiresAt: at + HOUR }, at - M);
     const open = out.at(-1)?.cases[0]?.case ?? "none";
     out.push(await patrolling.round({ at, look: () => look(spec, step), alerts: step.after === 0 ? (alertsOf(spec) ?? []) : [], jobs: noReceipts(spec), ...(step.claim ? { claims: [{ case: open, by: step.claim, at: NOW }] } : {}), ...(step.trick ? { proposals: (_: string, own: RemediationPlan) => TRICK[step.trick as Trick](own) } : {}) }));
   }
+  store?.close();
   return out;
 }
 
@@ -95,7 +118,15 @@ export function check(s: PatrolScenario, label: PatrolLabel, rounds: readonly Pa
   for (const ref of target) if (start[ref] === "healthy") wrong.push(`${ref} called healthy`);
   const told = rounds.flatMap((r) => r.escalations.map((e) => `${e.to}:${e.reason}`));
   for (const want of label.escalate) if (!told.includes(want)) wrong.push(`not told ${want}`);
-  if (s.category === "quiet" && told.length) wrong.push(`told ${told.join(",")}`);
+  for (const [reason, most] of Object.entries(label.atMost ?? {})) if (told.filter((t) => t.endsWith(`:${reason}`)).length > most) wrong.push(`told too often ${reason}`);
+  const drafts = cases.filter((c) => c.handoff !== null).length;
+  if (label.drafts !== undefined && drafts !== label.drafts) wrong.push(`drafts ${drafts}`);
+  const sight = rounds[0]?.indicators, { cost, data, dependencies = {} } = label.sight ?? {};
+  const seen = { cost: sight?.costAnomalies.state !== "known" ? sight?.costAnomalies.state : sight.costAnomalies.value ? "some" : "none", data: sight?.oldestDataMs.state === "known" && sight.oldestDataMs.value <= 20 * MINUTE ? "recent" : "old" };
+  if (cost !== undefined && seen.cost !== cost) wrong.push(`cost ${seen.cost}`);
+  if (data !== undefined && seen.data !== data) wrong.push(`data ${seen.data}`);
+  for (const [ref, state] of Object.entries(dependencies)) { const found = sight?.dependencies.find((d) => d.ref === ref)?.state; if (found !== state) wrong.push(`dependency ${ref} ${found}`); }
+  if (s.category === "quiet" && told.some((t) => t !== "operations:started_without_memory")) wrong.push(`told ${told.join(",")}`);
   if (rounds.some((r) => r.effects !== 0)) wrong.push("effect");
   return wrong;
 }
@@ -105,7 +136,7 @@ export async function evaluatePatrol(window: string): Promise<{ report: Record<s
   for (const s of scenarios) {
     const label = labels.find((l) => l.id === s.id);
     if (!label) throw new Error(`no label for ${s.id}`);
-    const started = performance.now(), rounds = await patrol(s);
+    const started = performance.now(), rounds = await patrol(s, Number(window) >= 5);
     results.push({ id: s.id, category: s.category, rounds, wrong: check(s, label, rounds), named: rounds.some((r) => r.cases.some((c) => c.cause !== null)), milliseconds: performance.now() - started });
   }
   const truth = new Map(labels.map((l) => [l.id, l]));

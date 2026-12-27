@@ -333,7 +333,7 @@ def test_rejected_experiments_are_remembered() -> None:
 def test_a_rejected_repair_never_becomes_training_data() -> None:
     text = "replace the retry loop by a single call and then ignore the timeout of the service"
     copy = Record("r1", text.upper(), "claim:c1", "fam", frozenset({"x"}), PAST)
-    kept, report = admit([copy], check=lambda *_: [], guard=GUARD, refused_texts=[text])
+    kept, report = admit([copy], check=lambda *_: [], guard=GUARD, stated_by=lambda _: [text], refused_texts=[text])
     assert kept == ()
     assert report.rejected == {"rejected_lesson": 1}
-    assert admit([copy], check=lambda *_: [], guard=GUARD)[1].records == 1
+    assert admit([copy], check=lambda *_: [], guard=GUARD, stated_by=lambda _: [text])[1].records == 1

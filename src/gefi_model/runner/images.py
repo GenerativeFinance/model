@@ -21,10 +21,11 @@ from gefi_model.policy.common import SHA256, Denied, exact_keys, matching
 from gefi_model.policy.grants import parse_as
 from gefi_model.profiles.operations.release import PackageId
 from gefi_model.runner.dependencies import LockedPackage, sbom_packages
+from gefi_model.runner.installed import differences
 
 MOUNT_POINTS = ("dev", "in", "out", "tmp", "work")
 Status = Literal["approved", "synthetic_fixture"]
-Harness = Literal["python-unittest", "node-test"]
+Harness = Literal["python-unittest", "python-pytest", "node-test", "rust-libtest"]
 _MACHINES = {"x86_64": "linux/amd64", "aarch64": "linux/arm64", "arm64": "linux/arm64"}
 
 
@@ -98,6 +99,20 @@ def tree_digest(root: Path) -> str:
     return digest({"contract": "gefi.model.image-tree.v1", "entries": sorted(entries)})
 
 
+def fingerprint(root: Path) -> str:
+    """Changes when anything below `root` is written, replaced or renamed, even if it is put back afterwards.
+
+    The system sets the change time of an entry, and only somebody who can set the clock or write the disk directly
+    can choose it. Cheap, because nothing is read.
+    """
+    entries: list[list[int | str]] = []
+    for folder, folders, files in os.walk(root):
+        for path in (Path(folder), *(Path(folder, name) for name in (*folders, *files))):
+            held = path.lstat()
+            entries.append([str(path), held.st_mode, held.st_size, held.st_ctime_ns])
+    return digest(sorted(entries, key=lambda entry: str(entry[0])))
+
+
 @dataclass(frozen=True)
 class Image:
     digest: str
@@ -137,6 +152,12 @@ class ImageRegistry:
     def get(self, name: str) -> Image | None:
         return self._images.get(name)
 
+    def place(self, name: str) -> Path:
+        path = self._paths.get(name)
+        if path is None or not path.is_dir():
+            raise Denied("image_not_approved")
+        return path
+
     def verified(self, name: str) -> Path:
         """Hash the image as it is on disk now. Only a listed digest passes, and a reviewed one needs its contract."""
         image, path = self._images.get(name), self._paths.get(name)
@@ -149,4 +170,6 @@ class ImageRegistry:
             raise Denied("image_contract_mismatch")
         if not path.is_dir() or tree_digest(path) != image.digest:
             raise Denied("image_not_approved")
+        if image.contract is not None and differences(path, image.contract.packages):
+            raise Denied("image_contract_mismatch")
         return path

@@ -14,6 +14,7 @@ import type { Entry, Journal, Receipt, State } from "./journal.ts";
 import { checkReadback, identityOf } from "./manifest.ts";
 import type { Identity } from "./manifest.ts";
 import { NotAsked, Rejected } from "./provider.ts";
+import type { Fence } from "./restore.ts";
 import type { Answered, Ask, Command, LiveProvider, Provider, Step } from "./provider.ts";
 
 export interface Budget {
@@ -33,6 +34,8 @@ export interface Ports {
   readonly release: Identity | null;
   /** What each known good version answered when it was read back. */
   readonly knownGood: ReadonlyMap<string, Identity>;
+  /** For a host whose store can be put back from a backup. */
+  readonly fence?: Fence | undefined;
 }
 
 export interface Report {
@@ -116,7 +119,14 @@ type Work<T> = Generator<Ask, T, unknown>;
 function start(plan: ChangePlan, envelopes: readonly unknown[], ports: Reading, may: May): Work<Report> {
   intact(plan);
   if (ports.provider.simulated !== true) throw new Refusal("live_provider_refused", "only a simulated provider may be used");
+  enter(ports);
   return new Job(plan, envelopes, ports, may).run();
+}
+
+/** A store that was put back is not written to before somebody compared it with the world. */
+function enter({ fence }: Reading): void {
+  const closed = fence?.closed() ?? null;
+  if (closed !== null) throw new Refusal(closed, "the store was put back, and nobody has compared it yet");
 }
 
 /** What is on record about a job. It asks nobody and writes nothing. Null when the job has not begun. */
@@ -130,6 +140,7 @@ export const scopeOf = (plan: ChangePlan): string => `${plan.project} ${plan.env
 
 /** Ends a job before its next command. What was already sent cannot be called back; false means that such a command is still open. */
 export function haltJob(plan: ChangePlan, ports: Reading, reason: string): boolean {
+  enter(ports);
   const job = new Job(intact(plan), [], ports, () => null);
   if (job.receipts.length === 0) job.move("planned", "received", null, { capability: plan.approval.capability });
   if (["dispatched", "unknown_effect", "recovering"].includes(job.state)) return false;
@@ -237,6 +248,8 @@ class Job {
     const { journal, budget, clock } = this.ports;
     const now = clock();
     if (now >= this.plan.expiresAt) return this.end("failed", "plan_expired");
+    const outdated = this.ports.fence?.outdated(this.plan) ?? null;
+    if (outdated !== null) return this.end("failed", outdated);
     let problem: string | null = null;
     for (const envelope of this.envelopes) {
       const refused = this.accept(envelope, now); // Always asked, so one bad approval does not hide a good one.
@@ -332,7 +345,10 @@ class Job {
     if (stopped !== null) return this.end("halted", stopped, carried, step);
     const later = this.may(this.steps[step]!);
     if (later !== null) return later;
-    const problem = this.approvalProblem(step, now) ?? (now >= this.plan.expiresAt ? "plan_expired" : null)
+    // Closed while this call was at work: it stops here, and its receipts stay as they are.
+    const closed = this.ports.fence?.closed() ?? null;
+    if (closed !== null) return closed;
+    const problem = this.ports.fence?.outdated(this.plan) ?? this.approvalProblem(step, now) ?? (now >= this.plan.expiresAt ? "plan_expired" : null)
       ?? (this.ports.journal.holder(this.scope) === this.id ? null : "environment_taken_over");
     if (problem !== null) return this.end("failed", problem, carried, step);
     const change = this.change(step);

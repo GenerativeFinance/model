@@ -1,0 +1,472 @@
+{
+  "$defs": {
+    "Cite": {
+      "additionalProperties": false,
+      "description": "A public file of the product repository at the commit of the card.",
+      "properties": {
+        "path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "Cite",
+      "type": "object"
+    },
+    "EngineCard": {
+      "additionalProperties": false,
+      "description": "One declared version of the deterministic code that owns the numbers.",
+      "properties": {
+        "capability": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Capability"
+        },
+        "data_requirement": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null when the product does not say what data it needs.",
+          "title": "Data Requirement"
+        },
+        "declaration": {
+          "$ref": "#/$defs/Cite"
+        },
+        "definitions": {
+          "description": "Units, horizon, rounding and missing values.",
+          "items": {
+            "$ref": "#/$defs/Note"
+          },
+          "title": "Definitions",
+          "type": "array"
+        },
+        "entry": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Entry",
+          "type": "string"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shape"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limitations": {
+          "items": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "module": {
+          "$ref": "#/$defs/Cite"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shape"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/Cite"
+          },
+          "title": "Parts",
+          "type": "array"
+        },
+        "permitted_use": {
+          "items": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Permitted Use",
+          "type": "array"
+        },
+        "problems": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Problems",
+          "type": "array"
+        },
+        "prohibited_uses": {
+          "items": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Prohibited Uses",
+          "type": "array"
+        },
+        "routed": {
+          "title": "Routed",
+          "type": "boolean"
+        },
+        "version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "declaration",
+        "module",
+        "entry",
+        "capability",
+        "parts",
+        "permitted_use",
+        "prohibited_uses",
+        "limitations",
+        "definitions",
+        "input",
+        "output",
+        "data_requirement",
+        "owner",
+        "routed",
+        "problems"
+      ],
+      "title": "EngineCard",
+      "type": "object"
+    },
+    "Note": {
+      "additionalProperties": false,
+      "description": "One statement of the product, word for word. `about` is the key under which the product gives it.",
+      "properties": {
+        "about": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "About",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "about",
+        "text"
+      ],
+      "title": "Note",
+      "type": "object"
+    },
+    "Shape": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "required": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required",
+          "type": "array"
+        },
+        "sha256": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sha256",
+        "fields",
+        "required"
+      ],
+      "title": "Shape",
+      "type": "object"
+    },
+    "Study": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "experiment",
+            "reference_study",
+            "registered_study"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "outcome": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Outcome",
+          "type": "string"
+        },
+        "protocol_sha256": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Protocol Sha256"
+        },
+        "study": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Study",
+          "type": "string"
+        }
+      },
+      "required": [
+        "study",
+        "kind",
+        "outcome",
+        "protocol_sha256"
+      ],
+      "title": "Study",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:specialist-card:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What is known about one definition. A passed study is a statement of the product, not a qualification.",
+  "properties": {
+    "aliases": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "title": "Aliases",
+      "type": "array"
+    },
+    "availability": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Availability"
+    },
+    "commit": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Commit",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.specialist-card.v1",
+      "default": "gefi.model.specialist-card.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "engines": {
+      "items": {
+        "$ref": "#/$defs/EngineCard"
+      },
+      "title": "Engines",
+      "type": "array"
+    },
+    "evaluation_requirements": {
+      "items": {
+        "maxLength": 4000,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Evaluation Requirements",
+      "type": "array"
+    },
+    "evidence_state": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Evidence State",
+      "type": "string"
+    },
+    "family": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Family",
+      "type": "string"
+    },
+    "kind": {
+      "const": "original",
+      "default": "original",
+      "title": "Kind",
+      "type": "string"
+    },
+    "model_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Model Id",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "permitted_use": {
+      "description": "Of the definition itself.",
+      "items": {
+        "maxLength": 4000,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Permitted Use",
+      "type": "array"
+    },
+    "problems": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+        "type": "string"
+      },
+      "title": "Problems",
+      "type": "array"
+    },
+    "qualified": {
+      "const": false,
+      "default": false,
+      "description": "No card can say otherwise.",
+      "title": "Qualified",
+      "type": "boolean"
+    },
+    "repository": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+      "title": "Repository",
+      "type": "string"
+    },
+    "research": {
+      "description": "Public pages of the product. No right follows from the link.",
+      "items": {
+        "$ref": "#/$defs/Cite"
+      },
+      "title": "Research",
+      "type": "array"
+    },
+    "sections": {
+      "additionalProperties": {
+        "enum": [
+          "stated",
+          "partly_stated",
+          "not_stated",
+          "not_decided",
+          "contradicted"
+        ],
+        "type": "string"
+      },
+      "propertyNames": {
+        "enum": [
+          "identity",
+          "scope",
+          "concepts",
+          "inputs",
+          "outputs",
+          "datasets",
+          "research",
+          "engines",
+          "limitations",
+          "evaluations",
+          "rights",
+          "lifecycle"
+        ]
+      },
+      "title": "Sections",
+      "type": "object"
+    },
+    "studies": {
+      "items": {
+        "$ref": "#/$defs/Study"
+      },
+      "title": "Studies",
+      "type": "array"
+    },
+    "version": {
+      "description": "Digest of the definition. It changes only when the product changes it.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "model_id",
+    "aliases",
+    "name",
+    "family",
+    "kind",
+    "version",
+    "repository",
+    "commit",
+    "permitted_use",
+    "availability",
+    "engines",
+    "research",
+    "evaluation_requirements",
+    "studies",
+    "evidence_state",
+    "sections",
+    "problems",
+    "qualified"
+  ],
+  "title": "SpecialistCard",
+  "type": "object"
+}

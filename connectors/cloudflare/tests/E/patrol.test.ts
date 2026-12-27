@@ -5,16 +5,16 @@ import { CaseRegister } from "../../incident/case.ts";
 import { Autonomy } from "../../automation/autonomy.ts";
 import { Patrol, type PatrolParts, type PatrolRequest } from "../../automation/patrol.ts";
 import { look } from "./evaluate.ts";
-import { EACH, PATROL_CATEGORIES, generatePatrol } from "./patrol-cases.ts";
+import { EACH, PATROL_CATEGORIES, WATCH_CATEGORIES, generatePatrol } from "./patrol-cases.ts";
 import { evaluatePatrol, hasPatrol, loadPatrol } from "./patrol-run.ts";
 import { M, NOW, World, declaredOf, type CaseSpec } from "./world.ts";
 
 /** Regression limits for invented worlds. One author wrote the worlds, the labels and the code, so nothing here is independent. */
-for (const window of ["3", "4"]) {
+for (const window of ["3", "4", "5", "6"]) {
   test(`shadow window ${window}`, { skip: hasPatrol(window) ? false : "not generated yet" }, async () => {
     const { scenarios, labels } = loadPatrol(window);
     assert.deepEqual({ scenarios, labels }, JSON.parse(JSON.stringify(generatePatrol(window))));
-    assert.ok(scenarios.length >= 50 && PATROL_CATEGORIES.every((c) => scenarios.filter((s) => s.category === c).length === EACH));
+    assert.ok(scenarios.length >= 50 && (Number(window) < 5 ? PATROL_CATEGORIES : WATCH_CATEGORIES).every((c) => scenarios.filter((s) => s.category === c).length === EACH));
     const { report, results } = await evaluatePatrol(window);
     assert.deepEqual([report["status"], report["qualifies"], report["independent"], report["effects"]], ["simulated", false, false, 0]);
     assert.deepEqual(results.flatMap((r) => (r.wrong.length ? [[r.id, r.wrong]] : [])), []);
@@ -113,7 +113,7 @@ test("what is told depends on the stage, the claim and the proposal", async () =
   assert.deepEqual(await told(at(20, spec, false, { claims: [{ case: name, by: "person", at: NOW + 15 * M }, { case: "other", by: "person", at: NOW - HOUR }] })), []);
   assert.deepEqual(await told(at(55, spec, false, { claims: [{ case: name, by: "person", at: NOW }] })), ["operations:claimed_repair_did_not_help"]);
   assert.deepEqual(await told(at(115, spec, true)), []);
-  assert.deepEqual(await told(at(120, { ...spec, missing: ["probe", "bindings"] }, true)), ["operations:recovery_in_doubt"]);
+  assert.deepEqual(await told(at(120, { ...spec, missing: ["probe", "bindings"] }, true)), ["operations:dependency_not_observable", "operations:recovery_in_doubt", "operations:dependency_not_observable", "operations:dependency_not_observable"]);
   assert.deepEqual(await told(at(125, { ...spec, missing: ["probe", "bindings"] }, true)), []);
   assert.deepEqual(await told(at(150, spec, true)), []);
   assert.deepEqual(await told(at(185, spec, true)), ["operations:person_may_close"]);

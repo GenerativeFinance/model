@@ -28,6 +28,8 @@ from gefi_model.profiles.protocols.review import review
 from gefi_model.profiles.protocols.study import InstitutionView, StudyAuthority, StudyDecision, StudyEvidence
 from gefi_model.profiles.protocols.study_cli import configure as configure_study
 from gefi_model.profiles.protocols.study_cli import run as run_study
+from gefi_model.profiles.protocols.terms import AssuranceDecision, RoundRecord, StudyTerms
+from gefi_model.runner.configuration import review_configuration
 from gefi_model.runner.evidence import RunVerification
 from gefi_model.runner.images import ImageContract
 from gefi_model.runner.machine import MachineContract, MachineQualification
@@ -65,6 +67,16 @@ def _release(args: argparse.Namespace, _: Settings) -> int:
     return int(result.statement == "no_positive_statement")
 
 
+def _machine(args: argparse.Namespace, _: Settings) -> int:
+    """Exit code 1 means that no machine may be made like this. 0 allows nothing: a signed record is still needed."""
+    contract, findings = review_configuration(args.file.read_bytes())
+    for item in findings:
+        sys.stdout.write(f"{item.code}: {item.place}\n")
+    if contract is not None:
+        sys.stdout.write(contract.model_dump_json(indent=2) + f"\nmachine_digest: {contract.digest()}\n")
+    return int(contract is None)
+
+
 PLUGIN = Plugin(
     name="isolation",
     owner="session-4",
@@ -77,6 +89,9 @@ PLUGIN = Plugin(
         StudyEvidence,
         StudyDecision,
         InstitutionView,
+        StudyTerms,
+        RoundRecord,
+        AssuranceDecision,
         JobTrace,
         JobReview,
         ReleaseEvidence,
@@ -99,6 +114,7 @@ PLUGIN = Plugin(
         Command("study-review", "Decide what one federated round supports.", configure_study, run_study),
         Command("job-review", "Replay one recorded job trace.", _file(JobTrace.CONTRACT), _job),
         Command("release-review", "Review recorded release evidence.", _file(ReleaseEvidence.CONTRACT), _release),
+        Command("machine-review", "Check a machine configuration without a machine.", _file("neutral JSON"), _machine),
         Command("ops", "Operate local state: health, halt, cost, withdrawal, backup, restore.", configure_ops, run_ops),
     ),
 )

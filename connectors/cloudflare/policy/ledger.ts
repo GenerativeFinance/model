@@ -163,6 +163,8 @@ export type Final = "succeeded" | "failed" | "unknown" | "cancelled" | "withheld
 
 type Draft = { -readonly [K in keyof AuditEvent]: AuditEvent[K] } & { chain: string; budget: { project: string; environment: Env } | null };
 
+export type Row = Readonly<Record<string, string | number | null>>;
+
 export class Ledger {
   readonly path: string;
   readonly journal: Journal;
@@ -182,7 +184,7 @@ export class Ledger {
       this.#db.exec("BEGIN IMMEDIATE");
       if (this.#db.prepare("SELECT count(*) AS n FROM sqlite_master").get()?.n === 0) this.#db.exec(SCHEMA);
       this.#db.exec("COMMIT");
-      if (objects(this.#db) !== expectedObjects()) throw new Denied("integrity_failed");
+      if (formatOf(this.#db) !== "current") throw new Denied("integrity_failed");
       for (const chain of this.journal.chains()) this.journal.verify(chain);
     } catch (error) {
       this.#db.close();
@@ -194,16 +196,26 @@ export class Ledger {
     this.#db.close();
   }
 
+  /** Null when the clock itself says that it cannot be trusted. A halt and a withdrawal work without it. */
+  #read(): number | null {
+    try {
+      return this.#clock();
+    } catch {
+      return null;
+    }
+  }
+
   /** One audited decision. A refusal undoes every change and leaves only its event and its cost of one call. */
   #decide<T>(event: string, work: (draft: Draft, now: number) => T, options: { whileHalted?: boolean } = {}): T {
     const draft: Draft = { ...BLANK, event, outcome: "allowed", chain: HOST, budget: null };
     this.#db.exec("BEGIN IMMEDIATE");
     try {
       const control = this.status();
-      const now = Math.max(this.#clock(), control.last_time);
+      const clock = this.#read();
+      const now = Math.max(clock ?? 0, control.last_time);
       this.#db.exec("SAVEPOINT work");
       try {
-        if (this.#clock() < control.last_time && !options.whileHalted) throw new Denied("clock_moved_backwards");
+        if ((clock === null || clock < control.last_time) && !options.whileHalted) throw new Denied("clock_moved_backwards");
         this.#db.prepare("UPDATE control SET last_time = ?").run(now);
         if (control.halted && !options.whileHalted) throw new Denied("halted");
         const result = work(draft, now);
@@ -806,7 +818,7 @@ export class Ledger {
     if (!row) return null;
     const attempt = String(row.attempt);
     const { bound, lease } = this.#attempt(attempt);
-    if (!bound.stepwise || Math.max(this.#clock(), this.status().last_time) < lease + SETTLE_SECONDS) return null;
+    if (!bound.stepwise || Math.max(this.#read() ?? 0, this.status().last_time) < lease + SETTLE_SECONDS) return null;
     const planDigest = bound.plan_digest!;
     const step = this.#steps(planDigest).find((s) => s.attempt === attempt && s.state === "unknown");
     const look = stateFor(planDigest);
@@ -832,7 +844,7 @@ export class Ledger {
     const members = this.#members("release", release.release);
     return {
       // An open release may have lost its authority without anyone having asked for its next step yet.
-      release_digest: release.digest, state: release.state, reason: release.state === "open" ? this.#ended(members, Math.max(this.#clock(), this.status().last_time)) : release.reason,
+      release_digest: release.digest, state: release.state, reason: release.state === "open" ? this.#ended(members, Math.max(this.#read() ?? 0, this.status().last_time)) : release.reason,
       parts: members.map((m) => ({
         plan_digest: m.plan_digest, resource_key: m.resource_key, approval_id: m.bound.approval_id!, reviewer: m.bound.reviewer!, approval_digest: m.bound.approval_digest!,
         expires: Math.min(m.bound.plan_expires!, m.bound.approval_expires!), principal: m.bound.principal, steps: m.steps,
@@ -960,7 +972,7 @@ export class Ledger {
    * With `resourceKey`, only the attempts on that resource. */
   recover(all = false, resourceKey: string | null = null): { cancelled: number; unknown: number; failed: number } {
     const out = { cancelled: 0, unknown: 0, failed: 0 };
-    const now = Math.max(this.#clock(), this.status().last_time);
+    const now = Math.max(this.#read() ?? 0, this.status().last_time);
     for (const row of this.#db.prepare("SELECT attempt, state, change FROM attempts WHERE state IN ('reserved','dispatched') AND lease_until < ? AND (? IS NULL OR resource_key = ?)").all(all ? Number.MAX_SAFE_INTEGER : now, resourceKey, resourceKey)) {
       try {
         if (row.state === "reserved") {
@@ -1039,6 +1051,21 @@ export class Ledger {
     return this.#db.prepare("SELECT attempt, project, state FROM attempts ORDER BY rowid").all().map((r) => ({ attempt: String(r.attempt), project: String(r.project), state: String(r.state) }));
   }
 
+  /** The rows that a decision is read from, to compare them with the audit chain. */
+  rows(): Record<"approvals" | "plans" | "steps" | "releases" | "claims" | "attempts" | "profiles" | "usage", Row[]> {
+    const read = (query: string): Row[] => this.#db.prepare(query).all() as unknown as Row[];
+    return {
+      approvals: read("SELECT project, approval_id, digest, body, used_by FROM approvals"),
+      plans: read("SELECT r.project, s.plan_digest, json_extract(s.bound, '$.approval_id') AS approval_id FROM sequences s JOIN releases r ON r.release = s.release"),
+      steps: read("SELECT s.release, t.plan_digest, t.step, t.state, t.attempt FROM steps t JOIN sequences s ON s.plan_digest = t.plan_digest"),
+      releases: read("SELECT release, project, environment, digest, state, repairs FROM releases"),
+      claims: read("SELECT state, count(*) AS n FROM claims GROUP BY state"),
+      attempts: read("SELECT project, environment, attempt, state FROM attempts"),
+      profiles: read("SELECT project, environment, digest, body, epoch FROM profiles"),
+      usage: read("SELECT project, environment, day, calls FROM usage"),
+    };
+  }
+
   profileStates(): { project: string; environment: Env; digest: string; active: boolean }[] {
     const epoch = this.status().epoch;
     return this.#db.prepare("SELECT project, environment, digest, epoch FROM profiles ORDER BY project, environment").all().map((r) => ({
@@ -1087,13 +1114,29 @@ function refusal(p: Profile, who: Principal, rule: Rule): Reason | null {
 function objects(db: DatabaseSync): string {
   return canonical(db.prepare("SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name").all().map((r) => [String(r.name), String(r.sql)]));
 }
-let expected: string | undefined;
-function expectedObjects(): string {
-  if (expected === undefined) {
+const made = new Map<string, string>();
+function objectsOf(schema: string): string {
+  let known = made.get(schema);
+  if (known === undefined) {
     const db = new DatabaseSync(":memory:");
-    db.exec(SCHEMA);
-    expected = objects(db);
+    db.exec(schema);
+    known = objects(db);
     db.close();
+    made.set(schema, known);
   }
-  return expected;
+  return known;
 }
+/** Tables of the versions before this one that `migrate` can read, by the wave that made them. */
+const EARLIER: Readonly<Record<string, string>> = { "wave-4": SCHEMA.replace("newest TEXT, beside TEXT,", "newest TEXT,") };
+export type LedgerFormat = "current" | "wave-4" | "unknown";
+/**
+ * What the tables of a file say about the version that made it. It says nothing about whether the content is sound, and
+ * `unknown` can be an older version, a newer one, or damage.
+ */
+export function formatOf(db: DatabaseSync): LedgerFormat {
+  const mine = objects(db);
+  if (mine === objectsOf(SCHEMA)) return "current";
+  return (Object.keys(EARLIER).find((name) => mine === objectsOf(EARLIER[name]!)) as LedgerFormat | undefined) ?? "unknown";
+}
+/** An empty file with the present tables, for `migrate` alone. */
+export const createTables = (db: DatabaseSync): void => db.exec(SCHEMA);

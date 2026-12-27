@@ -1,0 +1,7 @@
+{
+  // Synthetic. It needs the two Workers before it.
+  "name": "demo-api-staging", "main": "index.js", "compatibility_date": "2025-12-01",
+  "d1_databases": [{ "binding": "DB", "database_name": "demo-api", "database_id": "synthetic" }],
+  "services": [{ "binding": "AUTH", "service": "demo-auth-staging" }, { "binding": "COMPLIANCE", "service": "demo-compliance-staging" }],
+  "queues": { "producers": [{ "binding": "JOBS", "queue": "demo-jobs" }] }
+}

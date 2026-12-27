@@ -110,12 +110,41 @@ workspace, so that field is null and must not be read as shared.
 - Reported and never repaired: lookalike IDs, repeated or conflicting rows, sources that disagree, unknown parents,
   extension cycles, unclear versions and withdrawn parents. Records with the same title become proposals for a person.
 - `reconcile` compares the claimed 92 originals, 168 proposals and 140 extensions with a complete export. Without one,
-  the count is null and the state is `unavailable`. **This is the present state**: no export has been read.
+  the count is null and the state is `unavailable`. An export says which kinds it covers. **Present state:** the
+  product's own list agrees with the 92 originals. No register of proposals or extensions has been read.
 - `eligibility` is computed at each call. A profile has no field that could enable it. Anything not proven disables:
   identity, source rights, engine, datasets, contracts, tools, and an independent evaluation that is current and real.
+  Its receipt must say that it passed, and name the exact runtime binding and the runtime profiles that were evaluated.
+  This side cannot compare those digests with a running specialist. The runtime of session A does that.
   Every source behind the identity counts, also one that the profile does not cite.
 - `knowledge/offer.py` answers for one tenant, model, version and purpose. `changes` names the later times at which an
   answer can change by itself, and `revision` changes with every write. An empty list grants nothing.
+- Each version needs `version-terms.v1` from a rights officer who is not its author: licence, tenants, purposes and end.
+  Without them the answer is `version_terms_missing`. `offer.evidence` collects the facts for a marketplace review. It
+  cannot say approved or published. `users_of` names what depends on a dataset that was withdrawn.
+
+### Specialist library
+
+`knowledge/library.py` turns the product's records into one card for each definition. Run it again whenever the product
+or a register changes:
+
+```bash
+uv run gefi-model map models --repo ../gefi > /tmp/map.json
+```
+
+```bash
+uv run gefi-model specialist-library --map /tmp/map.json --repo ../gefi --previous experiments/adaptation/specialist-library.json
+```
+
+It prints counts and digests only. The cards, readable pages and the catalogue go to `<state dir>/library`, private to
+the user. Add `--registers list.json` when a person who may read a register has exported it.
+
+A card gives twelve sections, and each is stated, partly stated, not stated, not decided or contradicted. **What nobody
+stated stays empty.** `qualified` is always false. `experiments/adaptation/specialist-library.json` has the counts for
+one product commit: 92 definitions, 21 without an engine, no concepts and no rights for any.
+
+`knowledge/assembly.py` puts one specialist together from admitted claims, declared engines and evaluation needs. It
+names everything that is missing, and a withdrawn source, a changed engine or an expired right shows at the next call.
 
 ## Financial datasets
 
@@ -142,6 +171,27 @@ workspace, so that field is null and must not be read as shared.
 - Withdrawal, an expired right, a changed permission or incomplete evidence each refuse the view when it is opened.
 
 `dataset`, `view` and `profile` contracts are not in `schemas/` yet. That needs the workspace session's agreement.
+
+### Data products
+
+`knowledge/products.py` has seven kinds with a small standard table each: time series, statements, corporate finance,
+market observations, scenario assumptions, research results and model evaluations. `data-product-terms.v1` fixes the uses,
+the fields that need a clearance, the greatest age and how long a delivery is kept.
+
+- The narrower of the owner's terms and the source's rights wins. Evaluation data never serves training or retrieval, and
+  assumptions never serve training.
+- Data made from other data names the views it came from, and a withdrawal reaches it. It inherits their restrictions.
+- `history` shows each value with its corrections. `quality` counts without showing values. `dependents` names the views
+  and datasets behind which a delivery stands.
+
+```bash
+uv run gefi-model data-quality-drill
+```
+
+The drill plants known defects in invented tables. The checks set aside every wrong row of 12 kinds and no row of good
+data. **Two kinds pass unseen:** a whole table in thousands instead of units, and a corrected closing price that breaks
+its bounds when the high was not corrected with it. A person has to look for these. One author wrote the checks and the
+defects, so this qualifies nothing. The result is in `experiments/adaptation/data-quality-drill.json`.
 
 ## Audit
 

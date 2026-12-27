@@ -25,7 +25,7 @@ from gefi_model.runner.boundary import GUARANTEES, Backend, Boundary, GuestLimit
 from gefi_model.runner.catalogue import HARNESSES, Catalogue, Command
 from gefi_model.runner.dependencies import LOCKS, check_locks
 from gefi_model.runner.evidence import RECEIPT, REPORT
-from gefi_model.runner.images import Image, ImageRegistry
+from gefi_model.runner.images import Image, ImageRegistry, fingerprint
 from gefi_model.runner.journal import Journal, RunKey
 from gefi_model.runner.trees import materialize
 
@@ -54,6 +54,7 @@ class Checked:
     command: Command
     root: Path
     image: Image
+    seen: str  # the image as it was just before it was hashed
 
 
 class Supervisor:
@@ -139,6 +140,8 @@ class Supervisor:
                 run = self._ledger.redeem_ticket(ticket_id, command_digest=self._catalogue.digest)
                 checked = self._check(run, manifest)
                 result = self._execute(run_id, checked, budget or run.grant.budget)
+                if fingerprint(checked.root) != checked.seen:
+                    raise Denied("image_not_approved")  # Nobody knows which bytes the guest had.
                 record = self._record(run_id, key, checked, result, proven, started)
             except Denied as error:
                 record = RunRecord(self._receipt(run_id, key.request_digest, "refused", error.code, started=started))
@@ -170,7 +173,9 @@ class Supervisor:
         if image.contract is not None and image.contract.harness != command.harness:
             raise Denied("image_contract_mismatch")
         self._check_dependencies(run, image)
-        return Checked(run, parsed, command, self._images.verified(command.image), image)
+        place = self._images.place(command.image)
+        seen = fingerprint(place)
+        return Checked(run, parsed, command, self._images.verified(command.image), image, seen)
 
     def _check_dependencies(self, run: RedeemedRun, image: Image) -> None:
         """The image has to hold what the candidate's lock files ask for. A guest cannot install anything."""

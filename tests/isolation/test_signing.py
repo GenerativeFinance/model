@@ -54,11 +54,11 @@ SMALL_ORDER = [
 
 
 def _usable() -> bool:
-    try:
-        OpenSsl(OPENSSL)
-    except Denied:
+    """Asks the program and not our own check of it. A fault in that check has to fail the tests, not skip them."""
+    if not OPENSSL.exists():
         return False
-    return True
+    said = subprocess.run([str(OPENSSL), "version"], check=False, capture_output=True, text=True).stdout.split()
+    return said[:1] == ["OpenSSL"] and int(said[1].split(".")[0]) >= 3
 
 
 pytestmark = pytest.mark.skipif(not _usable(), reason="needs OpenSSL 3 at /usr/bin/openssl")
@@ -124,7 +124,9 @@ def test_control_openssl_alone_accepts_such_a_key(tool: OpenSsl) -> None:
     assert tool.verify(bytes.fromhex(SMALL_ORDER[0]), b"any document", forged)
 
 
-@pytest.mark.parametrize("raw", [b"", b"\x09" * 31, b"\x09" * 33, (2**255 - 19 + 9).to_bytes(32, "little")])
+@pytest.mark.parametrize(
+    "raw", [b"", b"\x09" * 31, b"\x09" * 33, *((2**255 - 19 + n).to_bytes(32, "little") for n in (0, 9))]
+)
 def test_a_key_with_another_length_or_encoding_is_refused(tool: OpenSsl, raw: bytes) -> None:
     refused("signature_invalid", Keyring, {"k": PublicKey("a", "issuer", raw)}, verifier=tool)
 

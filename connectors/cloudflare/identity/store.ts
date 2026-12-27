@@ -39,10 +39,7 @@ type Item = Of<typeof ITEM>;
 export type Stored = Omit<Item, "secret" | "contract">;
 
 const SCHEMA = `CREATE TABLE credentials (handle TEXT NOT NULL, generation INTEGER NOT NULL, sealed BLOB NOT NULL, PRIMARY KEY (handle, generation)) STRICT;`;
-/**
- * A request that is under way while its token is replaced may finish. The next request of the same change is refused with
- * `credential_changed`, because the plan was admitted with the old generation. So rotate when no change is running.
- */
+/** How long a replaced token may finish the changes that began with it. Nothing new starts with it. */
 export const MAX_OVERLAP_SECONDS = 3600;
 
 export class LocalVault implements Vault {
@@ -185,6 +182,9 @@ export class LocalVault implements Vault {
 
   async describe(handle: string): Promise<CredentialRecord | null> {
     return this.#items(handle).find((i) => i.state === "current")?.record ?? null;
+  }
+  async finishing(handle: string, generation: number): Promise<CredentialRecord | null> {
+    return this.#items(handle).find((i) => i.record.generation === generation && i.state === "retiring" && this.#clock() < i.until!)?.record ?? null;
   }
   async open(handle: string, generation: number): Promise<Secret | null> {
     const item = this.#items(handle).find((i) => i.record.generation === generation);

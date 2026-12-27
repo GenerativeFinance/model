@@ -140,7 +140,7 @@ class Keyring:
         for key in keys.values():
             if isinstance(key, PublicKey):
                 held = key.raw
-                if not _usable(held):
+                if not usable_key(held):
                     raise Denied("signature_invalid")
                 if verifier is None:
                     raise Denied("signature_tool_unavailable")
@@ -181,7 +181,7 @@ class Keyring:
         return _SIGNATURE.fullmatch(mac) is not None and self._verifier.verify(key.raw, message, bytes.fromhex(mac))
 
 
-def _usable(raw: bytes) -> bool:
+def usable_key(raw: bytes) -> bool:
     """32 bytes, the one encoding of its point, and not of small order."""
     y = int.from_bytes(raw, "little") & (2**255 - 1)
     return len(raw) == 32 and y < _FIELD and y not in _SMALL_ORDER

@@ -43,6 +43,9 @@ export function compareGrant(record: CredentialRecord, found: Discovery | null):
   if (record.permissions.some((p) => !found.permissions.includes(p)) || record.zones.some((z) => !zones.includes(z))) throw new Denied("permission_missing");
 }
 
+/** Longer than any attempt may last: `deadline_ms` in `policy/documents.ts` ends at 30 seconds. */
+export const ROTATION_OVERLAP_SECONDS = 60;
+
 export interface LifecycleParts {
   readonly vault: LocalVault;
   readonly verifier: TokenVerifier;
@@ -87,6 +90,15 @@ export class Lifecycle {
     } finally {
       secret.destroy();
     }
+  }
+  /**
+   * Replace the current credential while changes may be running. A change that began with the old one finishes with it,
+   * and everything that is admitted from now on gets the new one. No attempt lives longer than the overlap, so there is
+   * no need to know what is running, and nothing can slip in between a look and the change. A withdrawal ends the old
+   * one at once, whatever is running.
+   */
+  rotate(record: Omit<CredentialRecord, "generation">, raw: string): Promise<CredentialRecord> {
+    return this.admit(record, raw, ROTATION_OVERLAP_SECONDS);
   }
   /** Only the staged generation. The current one keeps working when its successor is refused. */
   #discard({ handle, generation }: CredentialRecord): void {

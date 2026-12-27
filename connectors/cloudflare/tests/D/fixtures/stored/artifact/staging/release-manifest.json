@@ -1,0 +1,33 @@
+{
+  "schema": "gefi.cloudflare-release-manifest/v1",
+  "source_sha": "cccccccccccccccccccccccccccccccccccccccc",
+  "run_id": "77",
+  "run_attempt": 2,
+  "environment": "staging",
+  "wrangler": "0.0.0-synthetic",
+  "components": [
+    {
+      "component": "auth",
+      "worker": "demo-auth-staging",
+      "bundle_sha256": "ab0e3b6bab41ebcb03cb07856875304d0ab0dea4a12cd038db60e5347bafbed6",
+      "config_sha256": "e6cb8956deb274c38edb0a0c380e2ba61e917519c0194d596c7fc2bdb8ab8943"
+    },
+    {
+      "component": "compliance",
+      "worker": "demo-compliance-staging",
+      "bundle_sha256": "a71ffb18d02104e6dca456e5d0c971e00d8267ffbeca1a45c9e19dc8cfbbecaa",
+      "config_sha256": "b39d6530c3e6b2dd9e51a527abdabd992fe9c8cc7ea05a4a589c2550aaa0efc3"
+    },
+    {
+      "component": "api",
+      "worker": "demo-api-staging",
+      "bundle_sha256": "d91445050b6c9c04717f3f5736263d29066f2a3b270184079c6e15193c30860b",
+      "config_sha256": "1a9e0e8f0c7512525f1ff45f7e6abd9e918bcf80a5326a896dfd0c5f5957417c"
+    }
+  ],
+  "d1_migrations": {
+    "demo-api-staging/DB": "1659e93a953bc1b631a9ad0aea7bacdadcb910c31cfb1462296bf1006443ffe9",
+    "demo-compliance-staging/DB": "ba56ecce745e60401ebd7986baf725b6e75dee33ee0d83ecbcaabd868d905683"
+  },
+  "manifest_digest": "097231053bdc2873fa2cf0078f6dc1baae8cd92b06e7c9561a0744ce0ea1f07d"
+}

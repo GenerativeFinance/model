@@ -13,10 +13,12 @@ from typing import Any, Literal
 from gefi_model.adaptation.contracts import DatasetReport, SplitReport
 from gefi_model.canonical import digest
 from gefi_model.contracts.common import Integration
-from gefi_model.knowledge.holdout import OVERLAP_BPS, WORDS, HoldoutGuard, words
+from gefi_model.knowledge.holdout import HoldoutGuard, fingerprint, near
 from gefi_model.knowledge.policy import require
 from gefi_model.knowledge.research import ResearchStore
 
+StatedBy = Callable[[str], Iterable[str]]
+"""The exact texts that a node states, normally `ExperienceLibrary.statements` or the statement of the claim."""
 NodeCheck = Callable[[str, str], list[str]]
 """`(node, use) -> problems`, normally `ResearchStore.node_problems`."""
 
@@ -34,24 +36,18 @@ class Record:
     integration: Integration = Integration.MOCK
 
 
-def fingerprint(text: str) -> tuple[str, frozenset[str]]:
-    """The whole text and each five-word window, after folding case and Unicode forms."""
-    found = words(text)
-    require(found, "record_empty")
-    windows = max(1, len(found) - WORDS + 1)
-    return digest(found), frozenset(digest(found[i : i + WORDS]) for i in range(windows))
-
-
-def _near(left: frozenset[str], right: frozenset[str]) -> bool:
-    return len(left & right) * 10_000 >= OVERLAP_BPS * min(len(left), len(right))
-
-
 def admit(
-    records: Iterable[Record], *, check: NodeCheck, guard: HoldoutGuard | None, refused_texts: Iterable[str] = ()
+    records: Iterable[Record],
+    *,
+    check: NodeCheck,
+    guard: HoldoutGuard | None,
+    stated_by: StatedBy,
+    refused_texts: Iterable[str] = (),
 ) -> tuple[tuple[Record, ...], DatasetReport]:
     """Keep records whose lesson or claim is admitted, independently validated and cleared for training.
 
-    `refused_texts` are rejected or withdrawn repairs. A copy of one is refused under any name.
+    A verified node vouches for its own words and for nothing else, so `stated_by` must give the text of the record.
+    `refused_texts` are rejected, withdrawn or unverified reasoning. A copy of one is refused under any name.
     """
     require(guard is not None, "holdout_guard_unavailable")
     assert guard is not None  # noqa: S101 - for the type checker; required above
@@ -71,9 +67,11 @@ def admit(
             reason = problems[0]
         elif guard.overlaps(record.text) or guard.knows_family(record.family):
             reason = "holdout_contamination"
-        elif any(whole == other or _near(windows, near) for other, near in refused):
+        elif any(whole == other or near(windows, theirs) for other, theirs in refused):
             reason = "rejected_lesson"
-        elif whole in seen or any(_near(windows, other) for other in seen.values()):
+        elif whole not in {fingerprint(text)[0] for text in stated_by(record.node)}:
+            reason = "text_not_from_its_source"
+        elif whole in seen or any(near(windows, other) for other in seen.values()):
             reason = "record_duplicate"
         else:
             reason = ""
@@ -131,7 +129,7 @@ def check_splits(
     latest = max(record.known_at for record in training)
     semantic: Literal["passed", "failed", "not_run"] = "not_run" if similar is None else "passed"
     for record, whole, windows in right:
-        found["text_repeated"] += any(whole == other or _near(windows, near) for _, other, near in left)
+        found["text_repeated"] += any(whole == other or near(windows, theirs) for _, other, theirs in left)
         found["family_shared"] += record.family in families
         found["lineage_shared"] += not record.lineage.isdisjoint(lineage)
         found["validation_not_later"] += record.known_at <= latest

@@ -102,6 +102,8 @@ def verify_run(receipt: Mapping[str, Any], facts: Facts) -> RunVerification:
             check.wrong["receipt_malformed"] = "The contract or the boundary has no known name."
         if receipt["boundary"] == Boundary.CERTIFIED_VM.name.lower():
             check.wrong["boundary_overstated"] = "No virtual machine has been certified, so no run had that boundary."
+        if "simulated" in receipt["backend"] and receipt["boundary"] != Boundary.TEST_DOUBLE.name.lower():
+            check.wrong["boundary_overstated"] = "A simulated host starts no machine, so it is no boundary."
         if receipt["synthetic"] is not True:
             check.wrong["boundary_overstated"] = "Below a certified machine only synthetic fixtures may run."
     except (KeyError, TypeError, ValueError, AttributeError):
@@ -194,6 +196,8 @@ def _result(check: _Check, facts: Facts) -> None:
         check.wrong["outcome_differs"] = "The outcomes and the exit code disagree."
     if receipt["boundary"] == Boundary.TEST_DOUBLE.name.lower():
         check.missing["containment_missing"] = "Nothing ran in a guest. A test double invented the answer."
+        if receipt["guarantees_proven"]:
+            check.wrong["boundary_overstated"] = "A test double cannot prove a guarantee."
     elif set(receipt["guarantees_proven"]) != set(GUARANTEES):
         check.wrong["containment_unproven"] = "A guarantee is missing, and yet the run went on."
     if check.need("artifacts", facts.artifacts) and facts.artifacts is not None:

@@ -1,0 +1,148 @@
+{
+ "schema": "gefi.model.decimal-input-cases.v1",
+ "note": "Locale-aware interpretation. No pinned kernel implements this; both accept only canonical minor units. 'none' means that the person's decimal mark is unknown.",
+ "author": "session-05 (AI)",
+ "independent_human_review": "absent",
+ "rows": [
+  {
+   "text": "1234",
+   "decimal_mark": null,
+   "minor_digits": 2,
+   "status": "interpreted",
+   "minor": "123400"
+  },
+  {
+   "text": "1.50",
+   "decimal_mark": null,
+   "minor_digits": 2,
+   "status": "interpreted",
+   "minor": "150"
+  },
+  {
+   "text": "1,50",
+   "decimal_mark": null,
+   "minor_digits": 2,
+   "status": "interpreted",
+   "minor": "150"
+  },
+  {
+   "text": "1,234",
+   "decimal_mark": null,
+   "minor_digits": 2,
+   "status": "ambiguous",
+   "minor": null
+  },
+  {
+   "text": "1,234",
+   "decimal_mark": ".",
+   "minor_digits": 2,
+   "status": "interpreted",
+   "minor": "123400"
+  },
+  {
+   "text": "1,234",
+   "decimal_mark": ",",
+   "minor_digits": 2,
+   "status": "refused",
+   "minor": null
+  },
+  {
+   "text": "1,234",
+   "decimal_mark": ",",
+   "minor_digits": 3,
+   "status": "interpreted",
+   "minor": "1234"
+  },
+  {
+   "text": "1.234,56",
+   "decimal_mark": ",",
+   "minor_digits": 2,
+   "status": "interpreted",
+   "minor": "123456"
+  },
+  {
+   "text": "1,234.56",
+   "decimal_mark": ",",
+   "minor_digits": 2,
+   "status": "refused",
+   "minor": null
+  },
+  {
+   "text": "1.234,56",
+   "decimal_mark": null,
+   "minor_digits": 2,
+   "status": "interpreted",
+   "minor": "123456"
+  },
+  {
+   "text": "12,34.56",
+   "decimal_mark": null,
+   "minor_digits": 2,
+   "status": "refused",
+   "minor": null
+  },
+  {
+   "text": "1 234,56",
+   "decimal_mark": ",",
+   "minor_digits": 2,
+   "status": "refused",
+   "minor": null
+  },
+  {
+   "text": "-0.01",
+   "decimal_mark": ".",
+   "minor_digits": 2,
+   "status": "interpreted",
+   "minor": "-1"
+  },
+  {
+   "text": "0.005",
+   "decimal_mark": ".",
+   "minor_digits": 2,
+   "status": "refused",
+   "minor": null
+  },
+  {
+   "text": "",
+   "decimal_mark": ".",
+   "minor_digits": 2,
+   "status": "refused",
+   "minor": null
+  },
+  {
+   "text": "1e3",
+   "decimal_mark": ".",
+   "minor_digits": 2,
+   "status": "refused",
+   "minor": null
+  },
+  {
+   "text": "100",
+   "decimal_mark": ".",
+   "minor_digits": 0,
+   "status": "interpreted",
+   "minor": "100"
+  },
+  {
+   "text": "999.99",
+   "decimal_mark": ".",
+   "minor_digits": 2,
+   "status": "interpreted",
+   "minor": "99999"
+  },
+  {
+   "text": "1,000,000",
+   "decimal_mark": ".",
+   "minor_digits": 2,
+   "status": "interpreted",
+   "minor": "100000000"
+  },
+  {
+   "text": "1,000,000",
+   "decimal_mark": null,
+   "minor_digits": 2,
+   "status": "interpreted",
+   "minor": "100000000"
+  }
+ ]
+}
