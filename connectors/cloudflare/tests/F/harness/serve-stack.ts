@@ -27,7 +27,7 @@ blockNetwork();
 const s = await realStack({ scenario, who: who as 'agent' | 'auditor' });
 const facts = option('facts');
 if (facts) {
-  const [approved] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 86_400, deliveryDelaySeconds: 5 }));
+  const [approved] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 691_200, deliveryDelaySeconds: 5 }));
   const [waiting] = s.publish(s.setting('kv-a', { name: 'cache-b' }));
   const assess = s.assessable();
   writeFileSync(facts, JSON.stringify({ refs: s.refs, foreign: s.foreign, approved: { planDigest: approved!.planDigest, approvalRef: s.approve(approved!) }, waiting: { planDigest: waiting!.planDigest },
