@@ -133,7 +133,7 @@ export class Patrol {
     try { this.#recall(parts.memory?.load() ?? null); } catch {
       // Whatever it followed is lost. A person has to know that before it starts from nothing.
       this.#lost = true;
-      parts.autonomy.halt("ledger", 0);
+      parts.autonomy.halt("ledger", null);
     }
     this.#new = parts.memory !== undefined && this.#last === null;
   }
@@ -208,6 +208,7 @@ export class Patrol {
     const conclude = (services: PatrolRound["services"], cases: readonly PatrolCase[], indicators: Indicators | null): PatrolRound => {
       const halted = autonomy.mode === "halted";
       if (halted) tell("operations", "automation", `halted_${autonomy.haltedBy ?? "internal"}`);
+      if (!autonomy.haltKept) tell("operations", "automation", "halt_not_stored");
       const body = {
         at: ask.at, state: halted ? "halted" : "observed", cause: halted ? autonomy.haltedBy : null, services, cases,
         escalations: escalations.sort((a, b) => byText(a.to, b.to) || byText(a.subject, b.subject) || byText(a.reason, b.reason)), indicators, effects: 0,

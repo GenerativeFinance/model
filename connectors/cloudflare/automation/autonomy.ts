@@ -30,9 +30,15 @@ export interface DecisionPort {
 
 /** Keeps a halt beyond the end of the process. Both calls are done when they return. */
 export interface HaltMemory {
-  halted(): { readonly cause: HaltCause; readonly at: number } | null;
+  halted(): Halt | null;
   /** The first halt stays until null removes it. */
-  remember(halt: { readonly cause: HaltCause; readonly at: number } | null): void;
+  remember(halt: Halt | null): void;
+}
+
+export interface Halt {
+  readonly cause: HaltCause;
+  /** Null when nobody knows when it began, for example because a memory was found damaged. */
+  readonly at: number | null;
 }
 
 /** What the phase gate needs before `enabled`. Simulated evidence can never open it. */
@@ -72,7 +78,8 @@ const NEXT: Readonly<Record<Mode, readonly Mode[]>> = {
  */
 export class Autonomy {
   #mode: Mode = "observe";
-  #halt: { cause: HaltCause; at: number } | null = null;
+  #halt: Halt | null = null;
+  #kept = true;
   #decision: OperatorDecision | null = null;
   readonly #runbooks: string;
   readonly #scope: string;
@@ -84,7 +91,7 @@ export class Autonomy {
     this.#scope = scope;
     this.#decisions = decisions;
     this.#memory = memory;
-    try { this.#halt = memory?.halted() ?? null; } catch { this.#halt = { cause: "ledger", at: 0 }; }
+    try { this.#halt = memory?.halted() ?? null; } catch { this.#halt = { cause: "ledger", at: null }; this.#kept = false; }
     if (this.#halt) this.#mode = "halted";
   }
 
@@ -94,22 +101,34 @@ export class Autonomy {
   get decidedAt(): number | null { return this.#decision?.issuedAt ?? null; }
   get decision(): string | null { return this.#decision?.reference ?? null; }
 
-  halt(cause: HaltCause, at: number): void {
+  /** False while a halt is only in this process, so that a restart could lose it. */
+  get haltKept(): boolean { return this.#kept; }
+
+  #keep(): void {
+    try { this.#memory?.remember(this.#halt); this.#kept = true; } catch { this.#kept = false; }
+  }
+
+  /** A halt without a time counts from the first moment at which somebody looks, so only a decision after that ends it. */
+  #look(now: number): void {
+    if (this.#halt?.at === null) { this.#halt = { ...this.#halt, at: now }; this.#keep(); } else if (this.#halt && !this.#kept) this.#keep();
+  }
+
+  halt(cause: HaltCause, at: number | null): void {
     // The first cause is kept. It says what went wrong before everything that followed.
     this.#halt ??= { cause, at };
     this.#mode = "halted";
     this.#decision = null;
-    // It is halted here in any case. What could not be stored is halted again by the next failure to store.
-    try { this.#memory?.remember(this.#halt); } catch { /* See above. */ }
+    this.#keep();
   }
 
   async change(decision: OperatorDecision, now: number, evidence: PhaseEvidence | null = null): Promise<void> {
+    this.#look(now);
     const from = this.#mode, halted = this.#halt;
     if (decision.to === "halted") { this.halt("operator", now); return; }
     if (!NEXT[from].includes(decision.to)) throw new SignalError("denied", "transition_not_allowed");
     if (decision.runbooks !== this.#runbooks || decision.scope !== this.#scope) throw new SignalError("denied", "decision_for_other_scope");
     if (now < decision.issuedAt || now >= decision.expiresAt) throw new SignalError("denied", "decision_expired");
-    if (halted && decision.issuedAt <= halted.at) throw new SignalError("denied", "decision_older_than_halt");
+    if (halted && (halted.at === null || decision.issuedAt <= halted.at)) throw new SignalError("denied", "decision_older_than_halt");
     if (decision.to === "enabled") {
       const [problem] = gateProblems(evidence);
       if (problem) throw new SignalError("denied", problem);
@@ -121,12 +140,14 @@ export class Autonomy {
       try { this.#memory?.remember(null); } catch { throw new SignalError("unavailable", "halt_not_cleared"); }
     }
     this.#halt = null;
+    this.#kept = true;
     this.#mode = decision.to;
     this.#decision = decision;
   }
 
   /** Falls back to `observe` when the decision has run out, and halts when it was withdrawn. */
   async current(now: number): Promise<Mode> {
+    this.#look(now);
     const decision = this.#decision;
     if (this.#mode === "halted" || this.#mode === "observe" || !decision) return this.#mode;
     if (now >= decision.expiresAt) { this.#mode = "observe"; this.#decision = null; return this.#mode; }

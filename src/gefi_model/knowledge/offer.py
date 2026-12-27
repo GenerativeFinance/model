@@ -29,7 +29,7 @@ from gefi_model.contracts.common import (
 )
 from gefi_model.knowledge.catalogue import Catalogue, Checks, SpecialistProfile, eligibility
 from gefi_model.knowledge.datasets import DatasetStore
-from gefi_model.knowledge.policy import require, same
+from gefi_model.knowledge.policy import Refused, require, same
 
 TOLERANCE = timedelta(minutes=1)
 Version = tuple[str, str]
@@ -140,7 +140,10 @@ class Offer:
         self._knowledge = dict(knowledge or {})
 
     def problems(self, tenant: str, model_id: str, version: str, purpose: str, now: str) -> list[str]:
-        """Rights are only known for the present, so a question about another time is a problem and not an answer."""
+        """Rights are only known for the present, so a question about another time is a problem and not an answer.
+
+        A version for which nobody can ask about the knowledge has the problem `knowledge_not_checked`.
+        """
         profile = self._profiles.get((model_id, version))
         if profile is None:
             return ["profile_unknown"]
@@ -157,13 +160,21 @@ class Offer:
         at = max(now, clock)
         held = self._terms.get((model_id, version))
         found = held.problems(tenant, purpose, at) if held else ["version_terms_missing"]
-        found += self._knowledge.get((model_id, version), list)()
+        ask = self._knowledge.get((model_id, version))
+        found += ask() if ask else ["knowledge_not_checked"]
         found += eligibility(profile, self._catalogue, checks, now=at, profiles=self._current).problems
         return list(dict.fromkeys(found))
 
     def evidence(self, tenant: str, model_id: str, version: str, purpose: str, now: str) -> OfferEvidence:
         """The same answer with its licence, history and end, for whoever reviews an offer."""
-        problems = self.problems(tenant, model_id, version, purpose, now)
+        for _ in range(3):
+            revision = self.revision()
+            problems = self.problems(tenant, model_id, version, purpose, now)
+            until = next((t for t in self.changes() if t > now), None)
+            if self.revision() == revision:
+                break
+        else:  # An answer from before a write must not carry the revision from after it.
+            raise Refused("offer_changed_meanwhile")
         # A tenant that may not have a version does not learn its licence or history either. This looks at the terms
         # themselves, because `problems` can end before it comes to the tenant.
         mine = {v for (m, v), t in self._terms.items() if m == model_id and tenant in t.tenants}
@@ -193,9 +204,9 @@ class Offer:
             limitations=held.limitations if held else (),
             evaluations=tuple(history),
             not_checked=tuple(unseen),
-            revision=self.revision(),
+            revision=revision,
             asked_at=now,
-            until=next((t for t in self.changes() if t > now), None),
+            until=until,
         )
 
     def users_of(self, tenant: str, dataset_id: str) -> tuple[Version, ...]:

@@ -31,17 +31,19 @@ const patrol = new Patrol({ ...parts, autonomy, register: new CaseRegister(), me
 ```
 
 - A restart ends no halt, forgets no case and repeats no message or draft. After a restart, read `patrol.last`: that round may not have been delivered.
-- A damaged file halts with `ledger` and is left as it is until a person decides. A missing file is reported as `started_without_memory`.
-- A receipt that was changed, removed or moved is found by its chain. Someone who may write the file can also make a new one that fits, so the chain is no signature.
+- A damaged file halts with `ledger` and is left as it is until a person decides. Only a decision made after the damage was noticed counts. A halt that could not be stored is told as `halt_not_stored` and stored again at the next look. A missing file is reported as `started_without_memory`.
+- A receipt, halt, lease or patrol record that was changed or removed by hand is found. Someone who may write the file can also make a new one that fits, so this is no signature.
 - `prune` keeps at least two days, and every start without an end that nobody has judged since.
 - At most 200 cases are followed. A stable case makes room, an open one never does, and then people are told `too_many_cases`.
 - Good windows do not count across a pause of more than two hours (`rounds_missed`). A third relapse gives `keeps_coming_back`.
 
 **A weak point found and repaired:** a run that crashed was forgotten after one day, because the engine only read the receipts of that day. Now it blocks the next run until a person decides, however old it is. The test for it fails without the repair.
 
+**Read by sessions B and F** (agents, no independent acceptance). All seven findings held and are repaired with tests: an old decision could end a halt after damage, a halt that was not stored went unnoticed, a removed halt was not found, a licence could be read by asking about another time, evidence could carry a newer revision, objections did not change the revision, and unchecked knowledge was not a problem.
+
 **Repairs stay disabled.** Nothing here can change anything outside its own file, and `effects` is always 0.
 
-**For other sessions.** Session F: seven new schemas need names in `ownership.toml` (`specialist-card`, `specialist-assembly`, `data-product-terms`, `comparison-supplement`, `version-terms`, `offer-evidence`, `improvement-proposal`), and `Offer` now answers `version_terms_missing` until a rights officer has decided about a version. Session A: `portfolio-decide` reads the comparison table as it is, and the supplement carries what the table lacks.
+**For other sessions.** Session F: seven new schemas need names in `ownership.toml` (`specialist-card`, `specialist-assembly`, `data-product-terms`, `comparison-supplement`, `version-terms`, `offer-evidence`, `improvement-proposal`), and `Offer` now answers `version_terms_missing` until a rights officer has decided about a version, and `knowledge_not_checked` until something answers for its knowledge. Session A: `portfolio-decide` reads the comparison table as it is, and the supplement carries what the table lacks.
 
 ## Wave 5
 

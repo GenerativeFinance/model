@@ -15,6 +15,7 @@ import type { Receipt } from "../../automation/engine.ts";
 import { look } from "./evaluate.ts";
 import { M, NOW, World, declaredOf, type CaseSpec } from "./world.ts";
 
+const PORT = { consume: () => Promise.resolve(true), stands: () => Promise.resolve(true) };
 const reason = (text: string) => (e: unknown): boolean => e instanceof SignalError && e.reason === text;
 const inFolder = async (work: (path: string) => Promise<void>): Promise<void> => {
   const folder = mkdtempSync(join(tmpdir(), "store-"));
@@ -55,7 +56,6 @@ test("a receipt that was changed, removed or moved is found, and none is read af
     store.close();
     edit(path, sql);
     const next = new MonitorStore(path);
-    // An anchor that is gone is made again when the file is opened, and then it does not fit the receipts.
     assert.throws(() => next.verify(), reason("memory_damaged"), sql);
     await assert.rejects(next.past("a", "retry_inventory_read", "worker-a", 0), reason("memory_damaged"), sql);
     next.close();
@@ -106,9 +106,55 @@ test("a halt outlives the process, keeps its first cause, and ends only with a n
   store.close();
   const broken = { halted: () => { throw new Error("disk"); }, remember: () => { throw new Error("disk"); } }, dark = new Autonomy("r", "s", port, broken);
   assert.deepEqual([dark.mode, dark.haltedBy], ["halted", "ledger"]);
+  assert.deepEqual([await dark.current(NOW), dark.haltKept], ["halted", false]);
   await assert.rejects(dark.change({ ...decision, issuedAt: NOW + MINUTE }, NOW + HOUR), reason("halt_not_cleared"));
   assert.equal(dark.mode, "halted");
 }));
+
+test("a halt, a lease or the patrol that was removed or changed by hand is found", async () => {
+  for (const sql of ["DELETE FROM halts", "UPDATE halts SET at = 0", "INSERT INTO halts (cause, at) VALUES (NULL, NULL)", "DELETE FROM leases", "UPDATE leases SET fence = 9", "DELETE FROM patrol", "UPDATE patrol SET body = 'x'", "DELETE FROM anchor"]) await inFolder(async (path) => {
+    const store = new MonitorStore(path);
+    store.remember({ cause: "false_action", at: NOW });
+    await acquire(store, "k", "w", NOW, MINUTE);
+    store.save("body");
+    store.verify();
+    store.close();
+    edit(path, sql);
+    const next = new MonitorStore(path);
+    assert.throws(() => next.verify(), reason("memory_damaged"), sql);
+    if (sql.includes("halts") || sql.includes("anchor")) assert.deepEqual([new Autonomy("r", "s", PORT, next).haltedBy], ["ledger"], sql);
+    if (sql.includes("leases")) await assert.rejects(acquire(next, "k", "w2", NOW + HOUR, MINUTE), reason("memory_damaged"), sql);
+    next.close();
+  });
+});
+
+test("after damage only a decision made since then ends the halt, also after more restarts", () => inFolder(async (path) => {
+  let store = new MonitorStore(path);
+  await start(store).round(0);
+  store.close();
+  edit(path, "UPDATE patrol SET body = 'x'");
+  const decide = (issuedAt: number) => ({ reference: "d", operator: "operator-a", to: "observe" as const, runbooks: "r", scope: "s", issuedAt, expiresAt: issuedAt + DAY });
+  const open = (): Autonomy => { const autonomy = new Autonomy("r", "s", PORT, store); start(store, { autonomy }); return autonomy; };
+  store = new MonitorStore(path);
+  await assert.rejects(open().change(decide(NOW - 20 * HOUR), NOW), reason("decision_older_than_halt"));
+  store.close(); store = new MonitorStore(path);
+  const again = open();
+  await assert.rejects(again.change(decide(NOW), NOW + HOUR), reason("decision_older_than_halt"));
+  await again.change(decide(NOW + MINUTE), NOW + HOUR);
+  assert.equal(again.mode, "observe");
+  store.close();
+}));
+
+test("a halt that could not be stored is told, and stored as soon as that works", async () => {
+  let down = true, kept: unknown = null;
+  const memory = { halted: () => null, remember: (halt: unknown) => { if (down) throw new Error("disk"); kept = halt; } };
+  const autonomy = new Autonomy("r", "s", PORT, memory), { round } = start({ load: () => null, save: () => undefined }, { autonomy });
+  autonomy.halt("false_action", NOW - 1);
+  assert.ok((await round(0)).escalations.some((e) => e.reason === "halt_not_stored"));
+  down = false;
+  await round(10);
+  assert.deepEqual([autonomy.haltKept, kept], [true, { cause: "false_action", at: NOW - 1 }]);
+});
 
 test("maps, sets and large integers come back as they were, and other things are refused", () => {
   const value = { a: new Map([["x", new Set([1, 2])]]), b: [10n ** 20n, null], c: "text" };

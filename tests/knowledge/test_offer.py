@@ -16,6 +16,7 @@ from gefi_model.knowledge.offer import Offer, OfferEvidence, VersionTerms
 OTHER = DatasetNeed(contract="syn.other.v1", use="computation", point_in_time=True)
 NOW, SOON, WHO = "2026-01-20T00:00:00Z", "2026-02-01T00:00:00Z", ("tenant-a", "SYN-1", "v1", "credit_review")
 
+KNOWN: dict[tuple[str, str], Any] = {("SYN-1", "v1"): list}
 ALLOWED: dict[str, Any] = {"tools": frozenset({"ratio_reader"}), "engines": frozenset({H("engine")})}
 
 
@@ -46,6 +47,7 @@ def offer(desk: Desk, **over: Any) -> Offer:
         "terms": [terms()],
         "tools": frozenset({"ratio_reader"}),
         "engines": frozenset({H("engine")}),
+        "knowledge": KNOWN,
         **over,
     }
     return Offer(ONE, [profile(ONE)], desk.data, **fields)
@@ -113,7 +115,9 @@ def test_the_evidence_names_licence_history_and_end_and_approves_nothing(desk: D
     for claim in ("approved", "published"):
         with pytest.raises(ValueError, match=claim):
             OfferEvidence.model_validate({**found.model_dump(), claim: True})
-    assert offer(desk).evidence(*WHO, NOW).not_checked == ("knowledge_not_checked",)
+    unasked = offer(desk, knowledge=None)
+    assert unasked.problems(*WHO, NOW) == ["knowledge_not_checked"]
+    assert unasked.evidence(*WHO, NOW).not_checked == ("knowledge_not_checked",)
     # Another tenant does not learn what was agreed for this version.
     closed = offer(desk, terms=[terms(tenants=("tenant-b",))]).evidence(*WHO, NOW)
     assert (closed.licence_id, closed.limitations, closed.evaluations) == (None, (), ())
@@ -133,8 +137,15 @@ def test_a_revoked_dataset_stops_every_specialist_that_depends_on_it(desk: Desk)
         profile(whole, model_id="SYN-3", datasets=(OTHER,)),
     ]
     held = [terms(model_id=p.model_id) for p in listed]
+    asked: dict[tuple[str, str], Any] = {(p.model_id, p.version): list for p in listed}
     ready = Offer(
-        whole, listed, desk.data, tools=frozenset({"ratio_reader"}), engines=frozenset({H("engine")}), terms=held
+        whole,
+        listed,
+        desk.data,
+        knowledge=asked,
+        tools=frozenset({"ratio_reader"}),
+        engines=frozenset({H("engine")}),
+        terms=held,
     )
     assert ready.users_of("tenant-a", "balances") == (("SYN-1", "v1"), ("SYN-2", "v1"))
     refuses("dataset_unknown", ready.users_of, "tenant-b", "balances")
@@ -175,3 +186,23 @@ def test_a_new_objection_changes_the_revision_without_a_write(desk: Desk) -> Non
     assert ready.revision() == before
     objections.append("engine_or_its_terms_changed")
     assert ready.revision() != before
+
+
+def test_evidence_and_its_revision_belong_together(desk: Desk) -> None:
+    """A write while the answer is made leads to a new answer. When it never settles, there is none."""
+    calls = 0
+
+    def writes_once() -> list[str]:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            desk.research.revoke("source:product", actor="rights-officer", reason="withdrawn")
+        return []
+
+    ready = offer(desk, knowledge={("SYN-1", "v1"): writes_once})
+    found = ready.evidence(*WHO, NOW)
+    assert "source_revoked" in found.problems
+    assert found.revision == ready.revision()
+    restless = iter(range(1_000))
+    never = offer(desk, knowledge={("SYN-1", "v1"): lambda: [f"objection_{next(restless)}"]})
+    refuses("offer_changed_meanwhile", never.evidence, *WHO, NOW)

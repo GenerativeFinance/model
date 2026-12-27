@@ -9,7 +9,7 @@
 import { chmodSync, closeSync, openSync } from "node:fs";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { DAY, SignalError, digest } from "../metrics/basics.ts";
-import type { HaltCause, HaltMemory } from "./autonomy.ts";
+import type { Halt, HaltCause, HaltMemory } from "./autonomy.ts";
 import type { Receipt, ReceiptPort } from "./engine.ts";
 import type { Lease, LeaseStore } from "./lease.ts";
 import type { PatrolMemory } from "./patrol.ts";
@@ -21,11 +21,11 @@ CREATE TABLE IF NOT EXISTS receipts (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS receipts_by_target ON receipts (runbook, target, at);
 CREATE INDEX IF NOT EXISTS receipts_by_id ON receipts (id);
-CREATE TABLE IF NOT EXISTS anchor (one INTEGER PRIMARY KEY CHECK (one = 1), chain TEXT NOT NULL, dropped INTEGER NOT NULL, head TEXT NOT NULL, kept INTEGER NOT NULL) STRICT;
-INSERT OR IGNORE INTO anchor VALUES (1, 'start', 0, 'start', 0);
+CREATE TABLE IF NOT EXISTS anchor (one INTEGER PRIMARY KEY CHECK (one = 1), chain TEXT NOT NULL, dropped INTEGER NOT NULL, head TEXT NOT NULL, kept INTEGER NOT NULL,
+  halts TEXT NOT NULL, leases TEXT NOT NULL, patrol TEXT) STRICT;
 CREATE TABLE IF NOT EXISTS leases (key TEXT PRIMARY KEY, owner TEXT NOT NULL, fence INTEGER NOT NULL, expires_at INTEGER NOT NULL) STRICT;
-CREATE TABLE IF NOT EXISTS halt (one INTEGER PRIMARY KEY CHECK (one = 1), cause TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
-CREATE TABLE IF NOT EXISTS patrol (one INTEGER PRIMARY KEY CHECK (one = 1), body TEXT NOT NULL, digest TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS halts (seq INTEGER PRIMARY KEY, cause TEXT, at INTEGER) STRICT;
+CREATE TABLE IF NOT EXISTS patrol (one INTEGER PRIMARY KEY CHECK (one = 1), body TEXT NOT NULL) STRICT;
 `;
 /** The limits of the engine look back one day. Nothing younger than this may go. */
 const KEEP = 2 * DAY;
@@ -46,8 +46,20 @@ export class MonitorStore implements ReceiptPort, LeaseStore, HaltMemory, Patrol
     }
     this.#db = new DatabaseSync(path, { timeout: 5_000 });
     this.#db.exec("PRAGMA journal_mode = DELETE; PRAGMA synchronous = FULL;");
-    this.#db.exec(SCHEMA);
+    this.#atomic(() => {
+      // The anchor is made with the tables and never later. If it is missing then, something was removed.
+      const fresh = this.#db.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get() === undefined;
+      this.#db.exec(SCHEMA);
+      if (fresh) this.#db.prepare("INSERT INTO anchor VALUES (1, 'start', 0, 'start', 0, ?, ?, NULL)").run(this.#sum("halts"), this.#sum("leases"));
+    });
   }
+
+  /** Digest of a small table. The anchor holds it, so a row that was removed or changed by hand is found. */
+  #sum(table: "halts" | "leases"): string {
+    return digest(this.#db.prepare(table === "halts" ? "SELECT * FROM halts ORDER BY seq" : "SELECT * FROM leases ORDER BY key").all().map((row) => ({ ...row })));
+  }
+
+  #whole(table: "halts" | "leases"): void { if (this.#sum(table) !== this.#anchor()[table]) throw damaged(); }
 
   close(): void { this.#db.close(); }
 
@@ -94,8 +106,9 @@ export class MonitorStore implements ReceiptPort, LeaseStore, HaltMemory, Patrol
     return { ...body, digest: String(row["digest"]) };
   }
 
-  /** Follows the chain over all receipts. A receipt that was removed, changed or put elsewhere breaks it. */
+  /** Checks everything: the chain over all receipts, the halts, the leases and the patrol. */
   verify(): { readonly receipts: number; readonly dropped: number } {
+    this.#whole("halts"); this.#whole("leases"); this.load();
     const anchor = this.#anchor();
     let chain = String(anchor["chain"]), count = 0;
     for (const row of this.#db.prepare("SELECT * FROM receipts ORDER BY seq").all()) {
@@ -132,45 +145,59 @@ export class MonitorStore implements ReceiptPort, LeaseStore, HaltMemory, Patrol
   // Leases
 
   async read(key: string): Promise<Lease | null> {
+    this.#whole("leases");
     const row = this.#db.prepare("SELECT * FROM leases WHERE key = ?").get(key);
     return row ? { key, owner: String(row["owner"]), fence: Number(row["fence"]), expiresAt: Number(row["expires_at"]) } : null;
   }
 
   async swap(key: string, expected: number, next: Lease): Promise<boolean> {
     return this.#atomic(() => {
+      this.#whole("leases");
       const held = this.#db.prepare("SELECT fence FROM leases WHERE key = ?").get(key);
       if (Number(held?.["fence"] ?? 0) !== expected || next.key !== key || next.fence < expected) return false;
       this.#db.prepare("INSERT INTO leases VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET owner = excluded.owner, fence = excluded.fence, expires_at = excluded.expires_at")
         .run(key, next.owner, next.fence, next.expiresAt);
+      this.#db.prepare("UPDATE anchor SET leases = ?").run(this.#sum("leases"));
       return true;
     });
   }
 
   // Halt
 
-  halted(): { readonly cause: HaltCause; readonly at: number } | null {
-    const row = this.#db.prepare("SELECT * FROM halt").get();
-    return row ? { cause: String(row["cause"]) as HaltCause, at: Number(row["at"]) } : null;
+  /** Each halt and each end of one is a row that stays. The last one counts, and a row without a cause is an end. */
+  halted(): Halt | null {
+    this.#whole("halts");
+    const row = this.#db.prepare("SELECT * FROM halts ORDER BY seq DESC LIMIT 1").get();
+    return row && row["cause"] !== null ? { cause: String(row["cause"]) as HaltCause, at: row["at"] === null ? null : Number(row["at"]) } : null;
   }
 
-  remember(halt: { readonly cause: HaltCause; readonly at: number } | null): void {
-    if (halt) this.#db.prepare("INSERT OR IGNORE INTO halt VALUES (1, ?, ?)").run(halt.cause, halt.at);
-    else this.#db.exec("DELETE FROM halt");
+  remember(halt: Halt | null): void {
+    this.#atomic(() => {
+      const known = this.halted();
+      // The first halt stays. Only its time may still be filled in.
+      if (known === null ? halt === null : halt !== null && (known.at !== null || halt.at === null)) return;
+      this.#db.prepare("INSERT INTO halts (cause, at) VALUES (?, ?)").run(halt === null ? null : (known?.cause ?? halt.cause), halt?.at ?? null);
+      this.#db.prepare("UPDATE anchor SET halts = ?").run(this.#sum("halts"));
+    });
   }
 
   // Patrol
 
   load(): string | null {
     const row = this.#db.prepare("SELECT * FROM patrol").get();
-    if (!row) return null;
-    const body = String(row["body"]);
-    if (digest(body) !== row["digest"]) throw damaged();
+    const stated = this.#anchor()["patrol"];
+    if (!row && stated === null) return null;
+    const body = String(row?.["body"]);
+    if (!row || digest(body) !== stated) throw damaged();
     return body;
   }
 
   save(body: string): void {
     if (Buffer.byteLength(body) > MOST_BYTES) throw new SignalError("unavailable", "memory_full");
-    this.#db.prepare("INSERT INTO patrol VALUES (1, ?, ?) ON CONFLICT (one) DO UPDATE SET body = excluded.body, digest = excluded.digest").run(body, digest(body));
+    this.#atomic(() => {
+      this.#db.prepare("INSERT INTO patrol VALUES (1, ?) ON CONFLICT (one) DO UPDATE SET body = excluded.body").run(body);
+      this.#db.prepare("UPDATE anchor SET patrol = ?").run(digest(body));
+    });
   }
 }
 
