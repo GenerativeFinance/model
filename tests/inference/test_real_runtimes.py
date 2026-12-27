@@ -14,6 +14,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -23,10 +24,12 @@ from inference import support as s
 from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
 from gefi_model.adapters.inference.mlx import MlxBackend
 from gefi_model.adapters.inference.profiling import measure, memory
-from gefi_model.adapters.inference.profiling.canon import Refusal
+from gefi_model.adapters.inference.profiling.canon import Refusal, strict_loads
 from gefi_model.adapters.inference.profiling.hardware import binary_identity, probe, sample_pressure, sha256_file
+from gefi_model.routing import runtime, specialists
 from gefi_model.routing.finance_routers import ModelRouter
 
+ROOT = Path(__file__).parents[2]
 MODELS, LLAMA, MLX = (os.environ.get(name, "") for name in ("GEFI_TINY_MODELS", "GEFI_LLAMA_SERVER", "GEFI_MLX_PYTHON"))
 ARCHITECTURE = {
     "total_params": 10**6,
@@ -196,6 +199,54 @@ class Conformance(unittest.TestCase):
         with pytest.raises(Refusal) as caught:
             router.vote("How long does our cash last?", offered)
         assert caught.value.reason.startswith("tool_")
+
+    def test_one_specialist_runtime_serves_text_and_proposals(self) -> None:
+        """The same code on both runtimes. The receipt is invented, so `qualified` says nothing about this model."""
+        raw = specialists.validate_set(strict_loads((ROOT / "profiles/specialists.json").read_bytes()))
+        item = raw["typescript-engineer", "0.1"]
+        small = {**item, "limits": {**item["limits"], "max_output_tokens": 64}}
+        receipt = {
+            "receipt_digest": "0" * 64,
+            "evaluator": "x",
+            "integration": "integrated",
+            "expires_at": "2099-01-01T00:00:00Z",
+        }
+
+        def answer(script: str, receipts: Any) -> Any:
+            session = self.open(script, context=4096)
+            route = {"route_id": "tiny", "profile_digest": session.profile["digest"], "eligible": True}
+            plan = {"status": "model", "routes": ["tiny"], "considered": [route], "abstention": [], "digest": "0" * 64}
+            found = runtime.SpecialistRuntime(
+                {("typescript-engineer", "0.1"): small},
+                choose=lambda *_: plan,
+                connect=lambda _: nullcontext(session),
+                now=lambda: s.NOW,
+                receipts=lambda *_: receipts,
+            ).run(
+                specialists.request(
+                    small,
+                    "read it",
+                    request_id="r1",
+                    project="acme",
+                    data_class="internal",
+                    sources=[specialists.source("a.ts", "code", "x", project="acme", data_class="internal")],
+                    tools=[s.READ_FILE],
+                )
+            )
+            session.unload()
+            return found
+
+        full = {"typescript-repairs": receipt}
+        text, tool, waiting = answer("text", full), answer("tool", full), answer("text", {})
+        assert (text["state"], text["output"]["text"]) == ("completed", "Hello from a scripted model.")
+        assert (tool["state"], tool["output"]["arguments"], tool["executed"]) == (
+            "proposed",
+            {"path": "src/a.py"},
+            False,
+        )
+        assert text["usage"]["peak_memory_bytes"] > 0
+        assert text["integration"] == "integrated"
+        assert (waiting["state"], waiting["qualified"]) == ("abstained", False)
 
     def test_context_limit(self) -> None:
         self.refuses("context_exceeded", self.open("text").generate, s.ask("x" * 1000, max_output_tokens=512))

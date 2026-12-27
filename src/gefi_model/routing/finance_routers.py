@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from gefi_model.adapters.inference.contract import request
@@ -32,10 +32,15 @@ def asks_for_an_act(text: str) -> bool:
 
 
 class RuleRouter:
+    """`refuse` ends a question before any word is looked up."""
+
     name, evidence_class = "rule", "deterministic"
 
+    def __init__(self, refuse: Callable[[str], bool] = asks_for_an_act) -> None:
+        self.refuse = refuse
+
     def vote(self, text: str, offered: Sequence[Record]) -> Vote:
-        if asks_for_an_act(text):
+        if self.refuse(text):
             return Vote(ABSTAIN, "act_requested")
         plain = " " + " ".join(re.findall(r"[a-z0-9]+", text.lower())) + " "
         hits = {(word, item["operation"]) for item in offered for word in item["words"] if f" {word} " in plain}
@@ -81,7 +86,16 @@ def _closeness(a: Sequence[int], b: Sequence[int]) -> int:
 class NearestRouter:
     """`floor` is the least closeness for any answer, `margin` the least lead over the next operation."""
 
-    def __init__(self, embedder: Embedder, *, floor: int, margin: int, name: str = "nearest") -> None:
+    def __init__(
+        self,
+        embedder: Embedder,
+        *,
+        floor: int,
+        margin: int,
+        name: str = "nearest",
+        refuse: Callable[[str], bool] = asks_for_an_act,
+    ) -> None:
+        self.refuse = refuse
         self.embedder, self.name, self.evidence_class = embedder, name, embedder.evidence_class
         self.floor, self.margin = need_int(floor, "floor", 0, 1000), need_int(margin, "margin", 0, 1000)
         self._known: dict[str, list[int]] = {}
@@ -93,7 +107,7 @@ class NearestRouter:
         return [self._known[text] for text in texts]
 
     def vote(self, text: str, offered: Sequence[Record]) -> Vote:
-        if asks_for_an_act(text):
+        if self.refuse(text):
             return Vote(ABSTAIN, "act_requested")
         mine = self.embedder.embed_query(text)
         scores = []
@@ -139,12 +153,21 @@ class ModelRouter:
 
     name = "model"
 
-    def __init__(self, session: Any, *, data_class: str | None = None, max_output_tokens: int = 64) -> None:
+    def __init__(
+        self,
+        session: Any,
+        *,
+        data_class: str | None = None,
+        max_output_tokens: int = 64,
+        instruction: str = INSTRUCTION,
+        refuse: Callable[[str], bool] = asks_for_an_act,
+    ) -> None:
+        self.instruction, self.refuse = instruction, refuse
         self.session, self.data_class, self.max_output_tokens = session, data_class, max_output_tokens
         self.evidence_class = "measured" if session.backend.measurement == "measured" else "synthetic"
 
     def vote(self, text: str, offered: Sequence[Record]) -> Vote:
-        if asks_for_an_act(text):  # not left to the model
+        if self.refuse(text):  # not left to the model
             return Vote(ABSTAIN, "act_requested")
         names = [item["operation"] for item in offered]
         listing = "\n".join(f"- {item['operation']} ({item['kind']}): {item['description']}" for item in offered)
@@ -166,7 +189,7 @@ class ModelRouter:
         result = self.session.generate(
             request(
                 [
-                    {"role": "system", "content": f"{INSTRUCTION}\nOperations:\n{listing}"},
+                    {"role": "system", "content": f"{self.instruction}\nOperations:\n{listing}"},
                     {"role": "user", "content": text},
                 ],
                 max_output_tokens=self.max_output_tokens,

@@ -10,7 +10,7 @@ An arm that needs weights we do not have is `unavailable`, and nothing takes its
 from __future__ import annotations
 
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from gefi_model.adapters.inference.profiling.canon import (
@@ -33,7 +33,7 @@ from gefi_model.routing.finance import (
     validate_catalogue,
     view,
 )
-from gefi_model.routing.finance_routers import CascadeRouter, HashedNgrams, NearestRouter, RuleRouter
+from gefi_model.routing.finance_routers import CascadeRouter, HashedNgrams, NearestRouter, RuleRouter, asks_for_an_act
 from gefi_model.routing.gate import sign_test
 
 SCHEMA = "gefi.model.finance-routing-experiment.v1"
@@ -123,12 +123,18 @@ def score(
     return total, right, spent
 
 
-def tune(cases: Sequence[Record], offered: Sequence[Record]) -> tuple[int, int]:
+def timing(spent: Sequence[int]) -> Record:
+    return {"vote_ns_p50": percentile(spent, 500), "vote_ns_p95": percentile(spent, 950)}
+
+
+def tune(
+    cases: Sequence[Record], offered: Sequence[Record], refuse: Callable[[str], bool] = asks_for_an_act
+) -> tuple[int, int]:
     """Most right answers on the development part; then fewest baseless proposals; then the stricter setting."""
     embedder = HashedNgrams()
 
     def rank(setting: tuple[int, int]) -> tuple[int, int, int, int]:
-        got, _, _ = score(NearestRouter(embedder, floor=setting[0], margin=setting[1]), cases, offered)
+        got, _, _ = score(NearestRouter(embedder, floor=setting[0], margin=setting[1], refuse=refuse), cases, offered)
         return got["right"], -got["errors"]["proposed_without_basis"], *setting
 
     return max(((floor, margin) for floor in FLOORS for margin in MARGINS), key=rank)
@@ -221,7 +227,7 @@ def run(catalogue: Record, raw_cases: Record, *, more: Mapping[str, Router] | No
             if split == "test":
                 marks[name], times[name] = (
                     found,
-                    {"vote_ns_p50": percentile(spent, 500), "vote_ns_p95": percentile(spent, 950)},
+                    timing(spent),
                 )
     for name, reason in UNAVAILABLE.items():
         if name not in arms:

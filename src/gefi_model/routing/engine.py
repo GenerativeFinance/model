@@ -48,6 +48,11 @@ SKILLS = {
     "documentation": ("chat", False),
     "code-review": ("chat", False),
     "root-cause": ("chat", True),
+    "engineering": ("chat", True),
+    "infrastructure": ("chat", True),
+    "financial-reasoning": ("chat", True),
+    "financial-research": ("chat", False),
+    "financial-model": ("chat", True),
     "embedding": ("embedding", False),
     "reranking": ("reranking", False),
 }
@@ -229,6 +234,8 @@ def _reasons(route: Record, job: Record, table: Record, now: str, snapshot: Reco
         reasons.append(f"skill:evidence_{evidence['evidence_class']}")
     if table["controls"].get(skill) != route["route_id"] and evidence["assessment_digest"] is None:
         reasons.append("skill:not_compared_with_control")
+    if evidence["qualification_digest"] is None:
+        reasons.append("skill:no_qualification")
     if evidence["accepted"] == 0:
         reasons.append("skill:no_accepted_task")
     if SKILLS[skill][1] and (
@@ -248,11 +255,12 @@ def _reasons(route: Record, job: Record, table: Record, now: str, snapshot: Reco
     return reasons
 
 
-def preference(item: Record) -> tuple[bool, int, int, str]:
+def preference(item: Record) -> tuple[bool, int, bool, int, str]:
     """Order among eligible entries of `considered`: cheaper first, then faster, then by name."""
     cost = item["tradeoff"]["microusd_per_accepted_task"]
     # An unmeasured cost sorts last: unknown is not cheap.
-    return cost is None, cost or 0, item["tradeoff"]["latency_p95_us"], item["route_id"]
+    late = item["tradeoff"]["latency_p95_us"]
+    return cost is None, cost or 0, late is None, late or 0, item["route_id"]
 
 
 def decide(job: Record, table: Record, snapshot: Record, now: str) -> Record:

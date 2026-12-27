@@ -1,0 +1,66 @@
+"""Numbers in text that a model wrote.
+
+`invented` compares them with the sources that the model names. A figure counts as quoted only when it stands there in
+the same form, with the same sign, unit and scale: 5 is not -5, 5% is not 5 and 1.2 million is not 1.2. A model that
+rewrites a correct figure is therefore refused too. That a sentence uses a quoted figure wrongly, such as "fell" for
+"rose", cannot be found this way. A person has to read it.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections.abc import Iterable
+
+WORDS = re.compile(
+    r"\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen"
+    r"|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundreds?|thousands?|(?:m|b|tr)illions?|dozens?|half|halves|quarters?"
+    r"|thirds?|double[ds]?|doubling|twice|triple[ds]?|tripling|per\s?cent|percentage|bps|basis\s+points?)\b",
+    re.IGNORECASE,
+)
+_SCALE = (
+    r"percent|per cent|percentage points?|basis points?|bps|bp|thousand|million|billion|trillion|bn|mn|tn|[kmbx%\u2030]"
+)
+_NUMBER = re.compile(
+    rf"(?P<open>\()?(?P<sign>[-+]\s?)?(?P<money>[$\u20ac\u00a3\u00a5]|\b[A-Z]{{3}}\s)?\s?(?P<sign2>[-+])?"
+    rf"(?P<digits>\d+(?:[.,]\d+)*)\s?(?P<scale>(?i:{_SCALE})(?![A-Za-z]))?(?P<close>\s?\))?"
+)
+_DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d"), "-")
+
+
+def _plain(text: str) -> str:
+    return unicodedata.normalize("NFKC", text).translate(_DASHES)
+
+
+def numbers(text: str) -> set[str]:
+    """Every figure as written, in one spelling: sign, currency, digits, scale. `(5)` is a negative number."""
+    found = set()
+    plain = _plain(text)
+    for hit in _NUMBER.finditer(plain):
+        sign = "-" if "-" in ((hit["sign"] or "") + (hit["sign2"] or "")) else ""
+        # A hyphen inside a word or a date joins two parts: 2026-12, Q3-2026, COVID-19.
+        if sign and hit["sign"] and hit.start("sign") > 0 and plain[hit.start("sign") - 1].isalnum():
+            sign = ""
+        if hit["open"] and hit["close"]:
+            sign = "-"
+        money = (hit["money"] or "").strip().upper()
+        found.add(f"{sign}{money}{hit['digits']}{(hit['scale'] or '').lower().replace(' ', '')}")
+    # A numeral that is not made of digits, such as a Roman one or a fraction, is a figure as well.
+    found |= {char for char in text if char.isnumeric() and not char.isdecimal()}
+    return found
+
+
+def number_words(text: str) -> set[str]:
+    return {" ".join(hit.group().lower().split()) for hit in WORDS.finditer(_plain(text))}
+
+
+def states_figure(text: str) -> bool:
+    return bool(numbers(text) or number_words(text))
+
+
+def invented(text: str, sources: Iterable[str]) -> bool:
+    """True if the text holds a figure or a number word that none of these sources holds in the same form."""
+    known = list(sources)
+    figures = set().union(*map(numbers, known))
+    words = set().union(*map(number_words, known))
+    return bool(numbers(text) - figures or number_words(text) - words)
