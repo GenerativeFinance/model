@@ -39,7 +39,7 @@ not named. Only a target inside a granted zone can be `missing`. A `pages.dev` n
 | A | The four reads in `PROPOSED_OPERATIONS` are your proposals and stay closed. A test fails if the paths differ. Once a person accepts one, add its transport entry, and the host names it in `confirmedOperations`. R2 answers for the default jurisdiction only |
 | B | `from-inventory.ts` can fill `preview_urls`, `dev_url`, `custom_domains`, `cors`, `hsts`, `hosts` and `target` from the table above. Please decide what each means for a finding. An absent field must stay `null`, and `within` does not protect a whole host |
 | D | `evidenceRecord` is unchanged. [The synthetic crosswalk](../../../../tests/repo/data/register-crosswalk.mock.json) shows the form of a real one |
-| E | `Shelf` in `kept.py` takes a callable that returns your `gefi.model.rights-state.v1` ([PR 144](https://github.com/GenerativeFinance/model/pull/144)). It refuses on `denied`, on `unavailable` and on a stale answer. The crosswalk joins experiments to versions; skip rows with `ambiguous` |
+| E | `Shelf` in `kept.py` takes a callable that returns your `gefi.model.rights-state.v1` ([PR 144](https://github.com/GenerativeFinance/model/pull/144)). It refuses on `denied`, on `unavailable`, on a stale answer and for a reader without a needed clearance. The view behind a brief has to be frozen for `retrieval`. The crosswalk joins experiments to versions; skip rows with `ambiguous` |
 | F | The simulator has no zone setting `security_header`, so `hsts` is off unless asked for. After it is added, pass `hsts: true` in `mcp/handlers.ts` |
 
 ## Rollback
@@ -54,7 +54,7 @@ change shows `points_to` links as added, although the records did not change.
 - `test_two_processes_make_one_result_twenty_five_times` fails now and then, also with the code of `main`: 8 of 40 runs. In
   `ops/publish.py` the process that wins the lock may not be the one that made the file, and then nobody removes it.
 - `not_run`: reads of a real account, the four proposed reads against the provider, real research sources, independent review.
-- `not_run`: the kept briefs in one process with Session E's store. It was tried once against `242ea92` in a temporary copy.
+- `not_run`: the kept briefs in one process with Session E's store. It was tried by hand against `27ab581` in a temporary merge.
 - A rule expression with `not`, `ne`, `xor`, two conditions on the host or a raw string is `unknown`.
 - Compaction names what it cannot erase. It says nothing about storage media.
 
