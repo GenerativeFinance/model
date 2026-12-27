@@ -10,6 +10,7 @@ empty on purpose, so the runner refuses every real task today. The parts below w
 | `apple-silicon-vm` | The intended boundary: a disposable Linux VM on Apple Silicon. **Not built or tested. Always refuses** | Nothing |
 | `linux-namespaces-shared-kernel-prototype` | Real containment on Linux x86_64, but with the host's kernel | Synthetic fixtures |
 | `machine-prototype:<launcher>` | Interface to a virtual machine: contract, signed record, launcher. **No launcher for a real machine exists, and none has run** | Synthetic fixtures at most |
+| `machine-prototype:simulated-host` | The same interface over a host that starts no machine. Its boundary is `test_double` | Interface tests |
 | `test-double` | Runs nothing and invents an answer | Interface tests |
 
 A backend below the VM reports `integration: mock`, so nothing built on it can qualify.
@@ -35,27 +36,45 @@ An approved image needs a contract, `gefi.model.image-contract.v1`. It binds the
 packages, the component list, the platform and the harness, and it names the builder and another person as reviewer. The
 approval of a command binds the contract too.
 
+Before a run the host also looks for the packages inside the image (`runner/installed.py`): Python metadata, npm
+`package.json` files and vendored crates. A package that the contract does not list, one that is missing, and one that
+cannot be read are refused. Only vendored crates carry the digest of the lock, so only their bytes are compared.
+
 If the contract names lock files, each run compares the candidate's versions of them with the image, without a network
-(`runner/dependencies.py`). It reads `uv.lock` 1, `package-lock.json` 2 and 3 and `pnpm-lock.yaml` 9.0. A missing digest,
-another source than the registry, a package that pnpm patches, a package that the image lacks or holds in other bytes, and a package that runs code
-while it installs are refused. A candidate that changes a lock file which the contract does not name is refused as well.
+(`runner/dependencies.py`). It reads `uv.lock` 1, `package-lock.json` 2 and 3, `pnpm-lock.yaml` 9.0 and `Cargo.lock` 3
+and 4. A missing digest, another source than the registry, a package that pnpm or cargo patches or replaces, a package
+that the image lacks or holds in other bytes, and a package that runs code while it installs are refused. A candidate
+that changes a lock file which the contract does not name is refused as well.
+
+`Cargo.lock` shows name, version, source and checksum. It does not show which crates have a build script or a procedural
+macro, and both run code during the build. They run in the guest, with the limits and rights of the tests.
 
 ## Harnesses
 
 | Harness | Tests | Name of a test |
 |---|---|---|
 | `python-unittest` (`harness.py`) | `unittest` | `package.module.Class.test` |
+| `python-pytest` (`harness_pytest.py`) | `pytest`, which the image must hold | `path/test_file.py::test`, with the parameter if there is one |
 | `node-test` (`harness.mjs`) | `node:test`, also in TypeScript that Node can strip | `file::suite > test` |
+| `rust-libtest` (`harness_rust.py`) | Library, program and integration tests of one Cargo workspace | `package:lib::path::test`, `package:bin/name::test`, `package:test/name::test` |
 
 Each named test gets a process of its own. Ending early is not a pass. Neither is an error after
 the test, for example in an `after` hook or in a promise that nobody waited for. A test that is absent, or whose name
-occurs twice, is `not_run`. In Node a top-level name also starts tests of the same name inside a suite, but their result is not used.
+occurs twice, is `not_run`. In Node a top-level name also starts tests of the same name inside a suite, but their result
+is not used.
+
+The Rust harness builds offline and with the lock as it is (`--offline --locked`), and counts a test only by libtest's
+complete summary for one test. A build that fails has run nothing. The image needs Python, cargo, rustc and a linker, and
+its `/.cargo/config.toml` names the folder of the vendored crates. A `.cargo` folder in the candidate is not read. Doc
+tests, examples, benches and targets with a harness of their own are not supported. libtest does not notice a panic in a
+thread that nobody waits for. In pytest a test that is marked `xfail` counts as skipped.
 
 ## Evidence
 
 - The run journal is a hash chain. An edited, reopened or removed run stops the supervisor. Only a head that was noted
-  elsewhere shows a cut end or a journal that was written anew, so note `journal.head()` outside this host. A journal
-  from before the chain is taken over once, and its links say `adopted`.
+  elsewhere shows a cut end or a journal that was written anew, so note `journal.head()` outside this host. Runs that
+  no chain names stop the supervisor too. `Journal(folder, adopt=True)` takes them over, and the links say `adopted`. That
+  is an operator's decision about a journal from before the chain, because a removed chain looks the same.
 - `ArtifactStore` keeps artifacts by digest and compares them again when they are read.
 - `verify_run` compares a receipt with the grant, ticket, candidate, tests, image contract, artifacts, log and journal.
   It answers `verified`, `contradicted` or `incomplete`. A fact that nobody supplied never counts as agreement.
@@ -92,17 +111,33 @@ the boundary.
 - The harness runs as the same user as the code under test. Hostile code can lie about its own tests. The host rejects a
   report that is incomplete or disagrees with the exit code, and protects the test files. An independent replay and a
   reviewer remain necessary. Code that merely ends the process early, even with status 0, counts as failed.
-- The harnesses cover Python `unittest` and `node:test`. GeFi's Vitest, Rust and pytest suites need one of their own, and
-  every suite needs an approved image.
+- GeFi's Vitest suites need a harness of their own, and every suite needs an approved image. The Rust harness has run
+  only small invented crates without dependencies, never GeFi's.
+- In a Rust build a build script or a macro can change any test program before it runs. The harness compares the programs
+  between tests. That finds an accident and stops no attacker.
 - `pnpm-lock.yaml` 9.0 does not say which packages run code while they install. There the check relies on the contract's
   statement that install scripts were disabled.
-- The lock check trusts the package list in the contract. It does not look for the packages inside the image.
-- The image is hashed before each run. A local administrator could change it between the hash and the start.
+- For Python and npm the check of the image finds names and versions, not whether the files are the ones of the registry.
+  Code that was copied in without metadata, for example inside a bundle, is not found.
+- The image is hashed before each run, and compared by change times afterwards. A run during which it changed gives no
+  result. An administrator who sets the clock or writes the disk directly could still hide a change.
 - Patches that delete, rename, or change the mode of a file are refused.
 - `/proc` is not mounted, so tools that need it fail.
 
+## The simulated host
+
+`runner/simulated.py` exercises everything around a machine without one: a fresh machine per run, shares, limits, a
+wrong kernel or disk, damaged output (`runner/transfer.py`), and a kill at each of nine steps with recovery by the next
+supervisor. Its guest is a Python function that follows the rules only through the object it is given, so it contains
+nothing. `synthetic` is fixed, no guarantee is ever proven on it, and `verify_run` answers at most `incomplete`.
+
+`gefi-model machine-review <file>` checks a machine configuration as text (`runner/configuration.py`). It refuses network
+devices, port forwards, host sockets, devices, writable or wide shares, open control channels, saved state, missing
+limits, files without a digest, unclear paths and every unknown field. Exit code 0 allows nothing by itself.
+
 ## Before the VM may run anything
 
+[vm-qualification.md](vm-qualification.md) is the operator's checklist, with the steps, the evidence and who may sign.
 Each item needs evidence from the intended Mac and a reviewer who did not write the runner.
 
 - [ ] A named VM product and version, with its own kernel per run and no shared folder that is writable
@@ -113,8 +148,8 @@ Each item needs evidence from the intended Mac and a reviewer who did not write 
 - [ ] A dependency image built from locked sources, with an SBOM, a digest and an approval in `images.v1.json`
 - [ ] Numerical parity between arm64 and x86_64 for any test that compares floating-point results
 
-`runner/machine.py` states what a launcher has to satisfy: a machine contract with fixed kernel and disk digests, no
-network device and no writable shared folder, a record that a reviewer signed for that contract, host and launcher, a
+`runner/machine.py` states what a launcher has to satisfy: a machine contract with fixed kernel, ramdisk and disk digests
+and fixed kernel arguments, no network device and no writable shared folder, a record that a reviewer signed for that contract, host and launcher, a
 look at the real machine before each start, and a check that it is gone afterwards. Its strongest boundary is
 `uncertified_vm`, which still runs only synthetic fixtures. It was tested with a launcher that starts nothing. A run in
 a real machine is `unavailable`: this work had no hypervisor.
@@ -129,7 +164,7 @@ uv run pytest tests/isolation/test_runner.py
 ```
 
 ```bash
-uv run pytest tests/isolation/test_containment.py tests/isolation/test_cleanup.py tests/isolation/test_interruption.py tests/isolation/test_node.py
+uv run pytest tests/isolation/test_containment.py tests/isolation/test_cleanup.py tests/isolation/test_interruption.py tests/isolation/test_node.py tests/isolation/test_languages.py
 ```
 
 The second needs Linux x86_64, root and version 1 control groups. Elsewhere it is skipped, and a skip is not a pass.
@@ -138,5 +173,5 @@ GitHub's hosted runners skip it.
 ## Recovery and withdrawal
 
 Starting a supervisor ends whatever an earlier one left running and closes those runs as `run_interrupted`. Their tickets
-stay spent. This was tested by killing the supervisor at eight points of a run, and during its proofs. To withdraw the runner, engage the halt and remove entries from `commands.v1.json`: a changed entry voids its
-approvals.
+stay spent. This was tested by killing the supervisor at eight points of a run, and during its proofs. To withdraw the
+runner, engage the halt and remove entries from `commands.v1.json`: a changed entry voids its approvals.
