@@ -65,11 +65,16 @@ test("a step belongs to a running attempt of a release", (t) => {
 test("a release that still runs cannot be named as the one to repair", (t) => {
   const x = start(t);
   const m = x.single([50, 100]);
-  admit(x, m);
+  const { attempt } = admit(x, m);
   const [plan] = x.release([x.draft("worker-a", "demo-gefi", "deploy", [100])], { recovers: m.plan.release.digest });
   assert.throws(() => admit(x, { plan, approval: x.approve(plan!) }), { code: "resource_busy" });
   const [beside] = x.release([x.draft("worker-b", "demo-gefi", "deploy", [100])], { recovers: m.plan.release.digest });
   assert.throws(() => admit(x, { plan: beside, approval: x.approve(beside!) }), { code: "environment_busy" });
+  // Also between two of its steps, when no attempt is at work.
+  send(x, attempt, m);
+  x.w.ledger.closeStep(digest(m.plan), 0, "done", "v");
+  x.w.ledger.finish(attempt, "succeeded");
+  for (const p of [plan, beside]) assert.throws(() => admit(x, { plan: p, approval: x.approve(p!) }), { code: "environment_busy" });
   assert.equal(x.w.ledger.releaseStatus(digest(m.plan)).state, "open");
 });
 

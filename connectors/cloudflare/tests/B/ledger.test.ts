@@ -6,8 +6,8 @@ import { test, type TestContext } from "node:test";
 import { canonical, digest, type Json } from "../../policy/canonical.ts";
 import type { Approval, Plan, Request, SimplePlan } from "../../policy/documents.ts";
 import type { Caller } from "../../policy/ledger.ts";
-import { stamp } from "../../policy/shape.ts";
-import { sign, World } from "./world.ts";
+import { seconds, stamp } from "../../policy/shape.ts";
+import { NOW, profileOf, sign, World } from "./world.ts";
 
 function world(t: TestContext): World {
   const w = new World();
@@ -112,4 +112,25 @@ test("an approval that was edited in the file is refused", async (t) => {
   file.close();
   assert.equal((await w.send(w.change(plan, approval))).reason, "integrity_failed");
   assert.equal(w.provider.touched, 0);
+});
+
+test("a profile works from its first second to the one before its last", (t) => {
+  const w = world(t);
+  const { not_before, expires_at } = w.profile();
+  const code = (now: number): string => {
+    w.now = now;
+    try {
+      w.ledger.recordApproval(sign("reviewer", w.approval(w.plan())));
+      return "ok";
+    } catch (error) {
+      return (error as { code: string }).code;
+    }
+  };
+  assert.equal(code(seconds(expires_at) - 1), "ok");
+  assert.equal(code(seconds(expires_at)), "profile_expired");
+  const early = profileOf("demo-gefi", "dev", (p) => { p.not_before = stamp(NOW + 10); });
+  const v = new World([]);
+  t.after(() => v.close());
+  assert.throws(() => v.ledger.activateProfile(sign("issuer", early)), { code: "profile_expired" });
+  assert.ok(not_before < expires_at);
 });
