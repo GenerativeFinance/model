@@ -39,11 +39,15 @@ export interface PhaseEvidence {
 export function gateProblems(evidence: PhaseEvidence | null): string[] {
   if (!evidence) return ["no_evidence"];
   const problems: string[] = [];
+  const numbers = [evidence.haltRecoveryBps, ...evidence.windows.flatMap((w) => [w.cases, w.verifiedBps, w.outOfScope, w.falseActions])];
+  // A value that is not a number passes every comparison below.
+  if (!numbers.every((n) => Number.isSafeInteger(n) && n >= 0) || [evidence.haltRecoveryBps, ...evidence.windows.map((w) => w.verifiedBps)].some((n) => n > 10_000)) problems.push("evidence_malformed");
   if (evidence.simulated) problems.push("evidence_is_simulated");
   if (new Set(evidence.windows.map((w) => w.id)).size < 2) problems.push("two_independent_windows_required");
   if (evidence.windows.some((w) => w.cases < 50)) problems.push("window_below_50_cases");
   if (evidence.windows.some((w) => w.verifiedBps < 9_500)) problems.push("verified_resolution_below_95_percent");
   if (evidence.windows.some((w) => w.outOfScope > 0)) problems.push("out_of_scope_action");
+  if (evidence.windows.some((w) => w.falseActions > 0)) problems.push("false_action");
   if (evidence.haltRecoveryBps < 10_000) problems.push("halt_and_recovery_not_fully_tested");
   if (evidence.independentReview === null) problems.push("independent_review_missing");
   return problems;
@@ -74,6 +78,8 @@ export class Autonomy {
 
   get mode(): Mode { return this.#mode; }
   get haltedBy(): HaltCause | null { return this.#halt?.cause ?? null; }
+  /** When the standing decision was made. Null while none stands. */
+  get decidedAt(): number | null { return this.#decision?.issuedAt ?? null; }
   get decision(): string | null { return this.#decision?.reference ?? null; }
 
   halt(cause: HaltCause, at: number): void {

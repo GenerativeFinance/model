@@ -1,0 +1,144 @@
+{
+  "$defs": {
+    "Change": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "After",
+          "type": "string"
+        },
+        "before": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Before",
+          "type": "string"
+        },
+        "component": {
+          "enum": [
+            "prompt",
+            "retrieval_settings",
+            "knowledge",
+            "repository_index",
+            "retry_policy",
+            "tool_grants"
+          ],
+          "title": "Component",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "before",
+        "after"
+      ],
+      "title": "Change",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:improvement-experiment:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "author": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Author",
+      "type": "string"
+    },
+    "changes": {
+      "description": "One at a time, because two changes at once explain nothing.",
+      "items": {
+        "$ref": "#/$defs/Change"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "title": "Changes",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.improvement-experiment.v1",
+      "default": "gefi.model.improvement-experiment.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "error_family": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Error Family",
+      "type": "string"
+    },
+    "experiment_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "hypothesis": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Hypothesis",
+      "type": "string"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "lessons": {
+      "default": [],
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Lessons",
+      "type": "array"
+    },
+    "plan_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Plan Digest",
+      "type": "string"
+    },
+    "registered_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Registered At",
+      "type": "string"
+    },
+    "remedy": {
+      "description": "From the residual analysis of this family.",
+      "enum": [
+        "none",
+        "restore_service",
+        "measure_first",
+        "improve_prompt",
+        "improve_retrieval",
+        "add_retry_or_check",
+        "consider_adaptation"
+      ],
+      "title": "Remedy",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "experiment_id",
+    "author",
+    "error_family",
+    "remedy",
+    "hypothesis",
+    "lessons",
+    "plan_digest",
+    "changes",
+    "integration",
+    "registered_at"
+  ],
+  "title": "ImprovementExperiment",
+  "type": "object"
+}

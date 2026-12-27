@@ -191,6 +191,8 @@ test("the supervisor halts for its own reasons, holds for open releases, and has
   assert.deepEqual(run({ coverage: [none, ...calm.coverage] }), ["continue", null, "observe", "operations:not_observable"]);
   assert.deepEqual(run({ releases: [{ ...release, open: true, state: "dispatched" }] })[0], "hold_changes");
   assert.deepEqual(run({ releases: [{ ...release, unresolved: ["a:upload"] }] })[3], "release_owner:release_effect_unknown");
+  assert.equal(run({ coverage: [] })[1], "missing_signals");
+  assert.deepEqual(run({ unrecorded: null }), ["hold_changes", null, "observe", "release_owner:deployment_origin_unknown"]);
   assert.deepEqual(run({ unrecorded: ["a"] }), ["hold_changes", null, "observe", "release_owner:deployment_without_receipt"]);
   const owner = async (p: JobPorts, s = spec()): Promise<string | undefined> => run({ jobs: [await superviseJob(s, p)] })[3] as string;
   assert.deepEqual([

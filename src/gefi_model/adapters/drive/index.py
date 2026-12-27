@@ -475,6 +475,52 @@ class DriveIndex(Store):
         require(row, "import_unknown")
         return ImportManifest.model_validate_json(row["manifest"])
 
+    def purge_withdrawn(self) -> list[tuple[str, str]]:
+        """Erase text that may no longer be stored or indexed, without waiting for an import. Returns `(alias, file)`.
+
+        A file that is only stale keeps its text, because the next import may confirm it. The title of a purged file
+        leaves the manifest as well.
+        """
+        gone: dict[tuple[str, str], str] = {}
+        with self.transaction():
+            for table in ("documents", "staged"):
+                names = f"SELECT alias, file_id, revision FROM {table}"  # noqa: S608 - fixed names
+                for alias, file_id, revision in self.db.execute(names).fetchall():
+                    problems = self._research.source_problems(file_id, revision, "index")
+                    lasting = [p for p in problems if p == "source_revoked" or p.startswith("right_")]
+                    if lasting:
+                        gone[(alias, file_id)] = lasting[0]
+            for alias, file_id in gone:
+                pieces = "SELECT chunk_id FROM chunks WHERE alias = ? AND file_id = ?"
+                self.db.execute(
+                    f"DELETE FROM chunk_text WHERE alias = ? AND chunk_id IN ({pieces})",  # noqa: S608 - fixed text
+                    (alias, alias, file_id),
+                )
+                for table in ("documents", "staged"):
+                    self.db.execute(f"DELETE FROM {table} WHERE alias = ? AND file_id = ?", (alias, file_id))  # noqa: S608
+            for row in self.db.execute("SELECT alias, manifest FROM imports").fetchall():
+                self._forget(row["alias"], ImportManifest.model_validate_json(row["manifest"]))
+            for (alias, file_id), reason in sorted(gone.items()):
+                self._audit(self._actor, "file_purged", f"{alias}:{file_id}", {"because": reason})
+        return sorted(gone)
+
+    def _forget(self, alias: str, manifest: ImportManifest) -> None:
+        """Drop the titles of revoked files, also of files that were never read."""
+        items = []
+        for item in manifest.items:
+            known = item.file_id and item.revision
+            problems = self._research.source_problems(item.file_id or "", item.revision or "", "index") if known else []
+            held = self.row("SELECT 1 FROM documents WHERE alias = ? AND file_id = ?", alias, item.file_id)
+            if item.title and ("source_revoked" in problems or (item.status == "published" and held is None)):
+                item = item.model_copy(
+                    update={"title": None, "status": "withdrawn", "reason": "text_purged", "chunks": 0}
+                )
+            items.append(item)
+        if tuple(items) != manifest.items:
+            changed = ImportManifest(**{**dict(manifest), "items": tuple(items)})
+            self.db.execute("UPDATE imports SET manifest = ? WHERE alias = ?", (changed.canonical().decode(), alias))
+            self._audit(self._actor, "manifest_reduced", alias, {"manifest": changed.digest()})
+
     # Review of quarantined text
 
     def _cleared(self, sha256: str) -> bool:

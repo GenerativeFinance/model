@@ -1,5 +1,5 @@
 import { DAY, HOUR, SignalError, closed, count, record, type Window } from "../metrics/basics.ts";
-import type { CostReport } from "./charges.ts";
+import type { AllocationRule, CostReport } from "./charges.ts";
 import { fromMicro, plus, scale, type Money } from "./money.ts";
 
 export type UnitCost =
@@ -119,3 +119,20 @@ export function capacity(daily: readonly Sample[], limit: number | null): Capaci
 }
 
 export const HOURLY: AnomalyRule = Object.freeze({ seasonMs: DAY, minimumBaselines: 5, ratioPercent: 300, minimumIncrease: 1_000, bucketMs: HOUR });
+
+export type SharedRule =
+  | { readonly state: "known"; readonly rule: AllocationRule }
+  | { readonly state: "unavailable"; readonly reason: "usage_not_measured" | "nothing_used" | "no_projects"; readonly projects: readonly string[] };
+
+/**
+ * A rule for a shared bill from measured use. One project without a measurement blocks it: leaving that project out would
+ * move its cost to the others. A measured zero is fine and pays nothing.
+ */
+export function ruleFromUsage(id: string, service: string, used: ReadonlyMap<string, number | null>): SharedRule {
+  if (used.size === 0) return { state: "unavailable", reason: "no_projects", projects: [] };
+  const open = [...used].filter(([, value]) => value === null).map(([name]) => name).sort();
+  if (open.length) return { state: "unavailable", reason: "usage_not_measured", projects: open };
+  const weights = new Map([...used].map(([name, value]) => [name, count(value)]));
+  if ([...weights.values()].every((w) => w === 0)) return { state: "unavailable", reason: "nothing_used", projects: [...weights.keys()].sort() };
+  return { state: "known", rule: { id, service, weights } };
+}

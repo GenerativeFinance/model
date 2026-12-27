@@ -579,9 +579,9 @@ class ResearchStore(Store):
     def revoke(self, node: str, *, actor: str, reason: str, purge: bool = False) -> dict[str, Any]:
         """Revoke a source, a source revision, a claim or a derivative, with everything built on it.
 
-        `node` is `source:<id>` for a whole source. `purge` also erases the text of affected claims. The tombstone
-        keeps only the digest, the cause and the time. Anyone with a role may revoke a derivative, because that can
-        only take something away; sources and claims need a reviewer or a rights officer.
+        `node` is `source:<id>` for a whole source. `purge` also erases the text of affected claims, and the title of
+        a whole source. The tombstone keeps only the digest, the cause and the time. Anyone with a role may revoke a
+        derivative, because that can only take something away; sources and claims need a reviewer or a rights officer.
         """
         identifier(reason, "reason_invalid")
         kind, _, identity = node.partition(":")
@@ -600,6 +600,8 @@ class ResearchStore(Store):
                 require(closed or (purge and known), "node_not_active")
                 rows = self.db.execute("SELECT revision FROM revisions WHERE source_id = ?", (identity,)).fetchall()
                 roots = [f"source:{identity}@{row['revision']}" for row in rows]
+                if purge:
+                    self.db.execute("UPDATE sources SET alias = 'withdrawn' WHERE source_id = ?", (identity,))
             changed: dict[str, str | None] = {}
             before = self.db.total_changes
             for root in roots:

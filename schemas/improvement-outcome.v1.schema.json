@@ -1,0 +1,92 @@
+{
+  "$defs": {
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:improvement-outcome:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "contract": {
+      "const": "gefi.model.improvement-outcome.v1",
+      "default": "gefi.model.improvement-outcome.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "decided_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Decided At",
+      "type": "string"
+    },
+    "decision": {
+      "enum": [
+        "keep",
+        "roll_back"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "experiment_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Experiment Digest",
+      "type": "string"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "reasons": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+        "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+    },
+    "result_digest": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Result Digest"
+    },
+    "rollback_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Rollback Digest",
+      "type": "string"
+    },
+    "training_use": {
+      "const": false,
+      "default": false,
+      "title": "Training Use",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "contract",
+    "experiment_digest",
+    "decision",
+    "reasons",
+    "result_digest",
+    "rollback_digest",
+    "training_use",
+    "integration",
+    "decided_at"
+  ],
+  "title": "ImprovementOutcome",
+  "type": "object"
+}
