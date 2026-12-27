@@ -25,8 +25,15 @@ import { addResult, fingerprint, outcomeDigest, readResults, type Result } from 
 /** From quick to slow. The first one that fails ends the search. */
 const STAGES = [
   ["compat", "limits", "profile", "ledger", "reserve", "refusals", "ambiguous", "lifecycle"], ["chains", "writers", "inventory", "gate", "isolation", "assurance", "credentials", "archive", "durable"], ["review", "posture", "connector"], ["release", "recovery", "step-recovery", "tools"],
-  ["attacks-steps", "attacks-approval"], ["attacks-release", "attacks-tools", "adversarial", "concurrency"],
+  ["attacks-steps", "attacks-approval"], ["attacks-release", "attacks-tools", "adversarial", "concurrency", "property"],
 ]; // prettier-ignore
+/** The tests that are about a file are asked before all others. As with a hint, a bad guess costs time and changes no outcome. */
+const ABOUT: Record<string, readonly string[]> = {
+  "audit/archive.ts": ["archive"], "audit/lines.ts": ["archive"], "audit/migrate.ts": ["compat", "archive"], "audit/checkpoint.ts": ["chains"], "audit/journal.ts": ["chains"], "audit/register.ts": ["durable", "lifecycle"], "audit/recovery.ts": ["recovery", "chains"], "audit/receipt.ts": ["limits", "chains"], "audit/review.ts": ["review", "assurance"], "audit/redact.ts": ["adversarial"],
+  "identity/credentials.ts": ["credentials"], "identity/rotation.ts": ["credentials", "limits"], "identity/store.ts": ["credentials", "durable"], "identity/profile.ts": ["profile"],
+  "policy/clock.ts": ["limits", "archive"], "policy/connector.ts": ["connector", "gate"], "policy/gate.ts": ["gate"], "policy/ledger.ts": ["ledger", "limits"], "policy/state.ts": ["release", "step-recovery"], "policy/keyring.ts": ["profile", "ledger"], "policy/signer.ts": ["assurance", "compat"], "policy/documents.ts": ["ledger", "refusals"], "policy/canonical.ts": ["compat"], "policy/shape.ts": ["compat", "ledger"], "policy/cursor.ts": ["inventory", "gate"],
+  "posture/assess.ts": ["posture"], "posture/rules.ts": ["posture"], "posture/review.ts": ["review"], "posture/unavailable.ts": ["inventory"], "posture/from-inventory.ts": ["inventory"],
+}; // prettier-ignore
 const CLASSES = ["equivalent", "redundant", "unproven"] as const;
 const [KNOWN, REPORT] = ["safeguards.json", "safeguards.results.json"].map((n) => join(import.meta.dirname, n)) as [string, string];
 
@@ -47,20 +54,24 @@ function run(folder: string, names: readonly string[]): Promise<Ran> {
     const { NODE_TEST_CONTEXT: _, ...env } = process.env;
     const child = spawn(process.execPath, ["--test", "--test-reporter=tap", "--disable-warning=ExperimentalWarning", ...names.map((n) => join(folder, `tests/B/${n}.test.ts`))], { stdio: ["ignore", "pipe", "ignore"], env, detached: true });
     let text = "";
-    let hung = false;
-    child.stdout.setEncoding("utf8").on("data", (part: string) => void (text += part));
+    let [hung, stopped] = [false, false];
+    const kill = (): void => { try { process.kill(-child.pid!, "SIGKILL"); } catch { /* it has just ended */ } };
+    const culprit = (): string | null => names.find((n) => new RegExp(`location: '[^']*tests/B/${n}\\.test\\.ts`).test(text)) ?? null;
+    child.stdout.setEncoding("utf8").on("data", (part: string) => {
+      text += part;
+      if (!stopped && /^not ok/m.test(text) && culprit()) { stopped = true; kill(); } // One is enough.
+    });
     // The whole group, or the processes of the single files would go on.
-    const timer = setTimeout(() => { hung = true; try { process.kill(-child.pid!, "SIGKILL"); } catch { /* it has just ended */ } }, 180_000);
+    const timer = setTimeout(() => { hung = true; kill(); }, 180_000);
     child.on("close", (code) => {
       clearTimeout(timer);
       if (code === 0) return resolve({ outcome: "quiet", by: null });
-      const by = names.find((n) => text.includes(`tests/B/${n}.test.ts`) && new RegExp(`location: '[^']*tests/B/${n}\\.test\\.ts`).test(text)) ?? null;
-      resolve({ outcome: hung && !/^not ok/m.test(text) ? "hung" : "noticed", by });
+      resolve({ outcome: hung && !/^not ok/m.test(text) ? "hung" : "noticed", by: culprit() });
     });
   });
 }
-async function attempt(folder: string, hint: string | undefined): Promise<Ran> {
-  for (const stage of [...(hint ? [[hint]] : []), ...STAGES]) {
+async function attempt(folder: string, first: readonly string[]): Promise<Ran> {
+  for (const stage of [...first.map((n) => [n]), ...STAGES]) {
     let ran = await run(folder, stage);
     // A busy machine can stop a test for once. Only what happens twice counts.
     if (ran.outcome === "hung") ran = await run(folder, stage);
@@ -109,7 +120,7 @@ async function main(): Promise<number> {
         // Without this, tests that fail anyway would look as if they noticed everything.
         whole ??= (async () => {
           if (done.get("none")?.outcome === "quiet") return;
-          const ran = await attempt(folder, undefined);
+          const ran = await attempt(folder, []);
           if (ran.outcome !== "quiet") throw new Error(`the tests fail with every safeguard in place: ${ran.by}`);
           addResult(path, { key: "none", ...ran });
         })();
@@ -122,7 +133,7 @@ async function main(): Promise<number> {
             writeFileSync(join(folder, file), text);
           }
           const hint = last[keyOf(job)];
-          const ran = await attempt(folder, hint && STAGES.flat().includes(hint) ? hint : undefined);
+          const ran = await attempt(folder, hint && STAGES.flat().includes(hint) ? [hint] : touched.flatMap((f) => ABOUT[f] ?? []));
           for (const file of touched) cpSync(join(ROOT, file), join(folder, file));
           addResult(path, { key: keyOf(job), ...ran });
         }
