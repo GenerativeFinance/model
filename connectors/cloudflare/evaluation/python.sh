@@ -12,7 +12,7 @@ export GEFI_INFERENCE_TREE="$PWD" GEFI_MODEL_SRC="$PWD/src"
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 running=
-for name in clients agent decisions marketplace; do
+for name in clients agent decisions marketplace offer; do
   uv run python -B "$own/tests/F/${name}_test.py" >"$logs/$name" 2>&1 &
   running="$running $name:$!"
 done

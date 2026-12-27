@@ -250,3 +250,9 @@ def test_a_rehearsal_stops_at_the_human_decision(tmp_path: Path, name: str) -> N
         "create_branch": 1, "commit": 1 + revised, "open_draft": 1, **({"comment": 1} if revised else {})
     }  # fmt: skip
     assert (report["main_unchanged"], report["independent_approvals"]) == (True, 0)
+
+
+def test_a_missing_case_folder_is_a_refusal_and_not_a_crash(tmp_path: Path) -> None:
+    with pytest.raises(GefiModelError) as refused:
+        load(tmp_path / "absent")
+    assert refused.value.code == "not_found"

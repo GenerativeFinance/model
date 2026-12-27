@@ -1,6 +1,6 @@
 """The Python side against the full connector: controller contracts and local inference. integration: mock
 
-Set GEFI_INFERENCE_TREE to a checkout of the inference branch (PR 33) to drive its session and its `LocalInference` port
+Set GEFI_INFERENCE_TREE to a checkout of this repository to drive its session and its `LocalInference` port
 with scripted replies. Without it those tests are skipped, not passed. No model runs here: every reply is written below.
 """
 
@@ -354,7 +354,7 @@ class ControllerTest(Stack):
 
 @unittest.skipUnless(TREE, "GEFI_INFERENCE_TREE is not set")
 class InferenceTest(Stack):
-    """The real session, budget, receipts and port of the inference branch over its scripted backend."""
+    """The real session, budget, receipts and port of `gefi_model` over its scripted backend."""
 
     def play(
         self, *script: Any, change: Callable[[Any], None] = lambda _: None, **options: Any

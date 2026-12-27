@@ -35,6 +35,13 @@
       "sha": "846913d7fa0476a57ff7f66bbaac0b113f2d224e",
       "reviewed_sha": "846913d7fa0476a57ff7f66bbaac0b113f2d224e",
       "review": "Diff read by an agent of Session F, the last commit by Session F itself. An AI session read this commit before it ran. Not an independent acceptance."
+    },
+    {
+      "session": "F",
+      "branch": "cf/w5-f-engineering-integration",
+      "sha": "58a9ffdeacb69a7fdf854ae67099df03086cc5b6",
+      "reviewed_sha": "58a9ffdeacb69a7fdf854ae67099df03086cc5b6",
+      "review": "Session F wrote it. No second reader. Later commits on the branch change documents only."
     }
   ]
 }

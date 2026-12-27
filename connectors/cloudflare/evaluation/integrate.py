@@ -249,9 +249,14 @@ def main() -> int:
             python = options.python.absolute() if options.python else None
             if python:
                 given |= {"KNOWLEDGE_PYTHON": str(python), "GEFI_MODEL_PYTHON": str(python)}
+                # A test looks for the interpreter inside the tree. PYTHONPATH makes it load the tree's own source.
+                if python.parent.parent.name == ".venv":
+                    (tree / ".venv").symlink_to(python.parent.parent)
+                    given["GEFI_MODEL_TREES"] = str(tree)
+                given["PYTHONPATH"] = str(tree / "src")
             if options.gefi:
                 given["GEFI_REPO"] = str(options.gefi.resolve())
-            given |= {"GEFI_MODEL_TREES": str(tree), "GEFI_MODEL_SRC": str(tree / "src")}
+            given["GEFI_MODEL_SRC"] = str(tree / "src")
             jobs: dict[tuple[str, str], Job] = {
                 ("typecheck", ""): (["node", "node_modules/typescript/bin/tsc", "-p", config.name], work, {})
             }

@@ -38,7 +38,7 @@ from gefi_model.controller import Controller, Journal, Provenance
 from gefi_model.controller.attention import attention
 from gefi_model.controller.publication import PublicationDesk, Published
 from gefi_model.controller.states import State
-from gefi_model.errors import GefiModelError, ReasonCode
+from gefi_model.errors import ContractError, GefiModelError, ReasonCode
 from gefi_model.pilots.components import PilotExecutor, PilotReplay, expected_failures, failing
 from gefi_model.pilots.sandbox import Sandbox
 from gefi_model.pilots.spec import SuiteFile
@@ -70,7 +70,13 @@ class Cases(Model):
 
 
 def load(directory: Path) -> Cases:
-    return Cases.model_validate_json(canonical_bytes(strict_loads((directory / "cases.json").read_bytes())))
+    try:
+        raw = (directory / "cases.json").read_bytes()
+    except OSError as error:
+        raise ContractError(
+            ReasonCode.NOT_FOUND, f"no rehearsal cases in {directory}: {type(error).__name__}. Use --dir"
+        ) from None
+    return Cases.model_validate_json(canonical_bytes(strict_loads(raw)))
 
 
 def make_product(directory: Path, target: Path) -> str:

@@ -1,8 +1,22 @@
 # Review of the engineering pull requests
 
-## Open pull requests, 2026-12-25
+## Drafts of wave 5, 2026-12-27
 
-Session F read them. **This is not an approval.** An agent wrote it, and Session F is the author of PR 33.
+An agent read them. **This is not an approval.** The heads and test results are in [report.md](report.md).
+
+| PR | Session | Read for the reviewer: begin here |
+| --- | --- | --- |
+| [108](https://github.com/GenerativeFinance/model/pull/108) | C | One escaping error in a schema query. Small and complete. Also contained in 113 |
+| [109](https://github.com/GenerativeFinance/model/pull/109) | D | `evaluation/replay.py` and `synthetic.py`, where two ways to a false pass were reproduced. `changes/state/` for the queue rule |
+| [110](https://github.com/GenerativeFinance/model/pull/110) | E | `knowledge/datasets.py`, where `check()` ignores the tenant |
+| [111](https://github.com/GenerativeFinance/model/pull/111) | F | `controller/publication.py` (can it send twice?), `controller/patch.py`, `evaluation/marketplace.py` (can an unqualified model appear?) |
+| [112](https://github.com/GenerativeFinance/model/pull/112) | A | `routing/finance.py` for figures in a draft, `adapters/inference` for private data |
+| [113](https://github.com/GenerativeFinance/model/pull/113) | C | `inventory/archive.ts` for history over a restart, `retrieval/research.py` for citations |
+| [114](https://github.com/GenerativeFinance/model/pull/114) | B | `policy/connector.ts` and `policy/ledger.ts`. It changes the ledger file's format |
+
+## Pull requests of wave 4, kept as a record
+
+State on 2026-12-25. All are merged since. An agent wrote this, and Session F is the author of PR 33.
 
 | PR | Head | Content | State |
 | --- | --- | --- | --- |
@@ -15,7 +29,7 @@ Session F read them. **This is not an approval.** An agent wrote it, and Session
 
 ## Wave 2, kept as a record
 
-The text below describes 2026-12-24. Those pull requests are merged, except 33.
+The text below describes 2026-12-24. Those pull requests are merged.
 
 Session F read these pull requests, their descriptions and the parts that the connector touches, on 2026-12-24. **This is
 not an approval.** An agent wrote it, and Session F is also the author of PR 33. None of the pull requests has an
