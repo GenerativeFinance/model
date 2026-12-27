@@ -71,7 +71,7 @@
       "type": "string"
     },
     "max_writes": {
-      "description": "Write requests that one forge may send.",
+      "description": "Write requests that one forge object may send. A restart counts anew.",
       "maximum": 500,
       "minimum": 1,
       "title": "Max Writes",
@@ -93,6 +93,18 @@
       "minimum": 1,
       "title": "Repository Id",
       "type": "integer"
+    },
+    "reviewers": {
+      "default": [],
+      "description": "Logins of the people whose reviews count. Nobody else can ask for a revision or approve.",
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Reviewers",
+      "type": "array"
     }
   },
   "required": [
@@ -103,6 +115,7 @@
     "account",
     "base_branch",
     "max_writes",
+    "reviewers",
     "granted_by",
     "identity_assurance",
     "granted_at",

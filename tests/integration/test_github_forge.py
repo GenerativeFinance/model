@@ -20,7 +20,7 @@ from gefi_model.adapters.github.forge import ROUTES, GitHubForge, HttpsSender, _
 from gefi_model.controller.attention import attention
 from gefi_model.controller.publication import branch_of
 from gefi_model.errors import GefiModelError
-from gefi_model.ports import CheckRun
+from gefi_model.ports import CheckRun, PullReview
 
 SHA = "a" * 40
 
@@ -46,6 +46,7 @@ def again(flow: Workflow, **changes: object) -> GitHubForge:
         {"base_branch": "gefi/task"},
         {"base_branch": "a..b"},
         {"max_writes": 0},
+        {"reviewers": ("GEFI-workflow",)},
     ],
 )
 def test_a_grant_is_narrow_or_it_is_none(changes: dict[str, object]) -> None:
@@ -76,6 +77,7 @@ def test_requests_without_a_route_are_never_sent(flow: Workflow, method: str, pa
         ("POST", "git/refs", {"ref": "refs/heads/main", "sha": SHA}),
         ("POST", "git/refs", {"ref": "refs/tags/v1", "sha": SHA}),
         ("POST", "pulls", {"title": "t", "head": "gefi/x", "base": "main", "draft": False}),
+        ("POST", "pulls", {"title": "t", "head": "stranger:gefi/x", "base": "main", "draft": True}),
     ],
 )
 def test_a_body_cannot_do_more_than_its_route(flow: Workflow, method: str, path: str, body: dict[str, Any]) -> None:
@@ -146,6 +148,43 @@ def test_a_branch_that_moves_during_the_commit_is_not_overwritten(flow: Workflow
 
     flow.forge.fault = fault
     refused("conflict", flow.port.commit, SANDBOX, "gefi/x", flow.base, flow.base, diff(), "m")
+
+
+def test_a_grant_that_ends_during_a_commit_moves_no_branch(flow: Workflow) -> None:
+    flow.port.create_branch(SANDBOX, "gefi/x", flow.base)
+
+    def fail(method: str, path: str) -> Response | None:
+        if path.endswith("git/blobs") and method == "POST":
+            flow.h.clock.advance(7 * 86_400)
+        return None
+
+    flow.github.fail = fail
+    refused("expired", flow.port.commit, SANDBOX, "gefi/x", flow.base, flow.base, diff(), "m")
+    assert flow.forge.head(SANDBOX, "gefi/x") == flow.base
+
+
+@pytest.mark.parametrize(
+    "path", [".github/workflows/x.yml", ".GitHub/actions/a.yml", ".gitmodules", "docs/.gitattributes"]
+)
+def test_a_patch_cannot_change_what_the_repository_runs(flow: Workflow, path: str) -> None:
+    patch = f"diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+x\n"
+    flow.port.create_branch(SANDBOX, "gefi/x", flow.base)
+    refused("path_denied", flow.port.commit, SANDBOX, "gefi/x", flow.base, flow.base, patch.encode(), "m")
+    assert flow.forge.head(SANDBOX, "gefi/x") == flow.base
+
+
+def test_comments_go_only_to_the_workflows_own_draft(flow: Workflow) -> None:
+    done = flow.publish(flow.ready())
+    refused("comment_denied", flow.port.comment, SANDBOX, 999, "x")
+    flow.port.comment(SANDBOX, done.number, "x")
+    assert flow.forge.calls.count("comment") == 1
+
+
+def test_only_a_named_person_reviews(flow: Workflow) -> None:
+    done = flow.publish(flow.ready())
+    for author in ("reader", "stranger", "Reader[bot]"):
+        flow.forge.simulate_review(done.number, PullReview(author, "approved", done.head_sha))
+    assert [review.named for review in flow.port.reviews(SANDBOX, done.number)] == [True, False, False]
 
 
 def test_a_write_is_sent_once_and_reads_are_repeated(flow: Workflow) -> None:

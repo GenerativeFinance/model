@@ -63,6 +63,11 @@ class Version:
     def key(self) -> Key:
         return self.model_id, self.version
 
+    @property
+    def offer(self) -> str:
+        """What a release approval is about: these configurations under this name, for these purposes, by this owner."""
+        return digest([*self.key, self.owner.id, sorted(self.purposes), self.release.digest])
+
 
 @dataclass(frozen=True)
 class Licence:
@@ -79,7 +84,7 @@ class Licence:
 
 @dataclass(frozen=True)
 class Approval:
-    """What a person decided about one digest: the suite whose thresholds hold, or the release that may go out."""
+    """What a person decided about one digest: the suite whose thresholds hold, or a `Version.offer`."""
 
     kind: Literal["thresholds", "release"]
     subject: str
@@ -402,8 +407,8 @@ class Marketplace:
         )
 
     def _released(self, version: Version, now: str, problems: list[str]) -> str:
-        subject = version.release.digest
-        if subject in self._snapshot.withdrawn:
+        subject = version.offer
+        if self._snapshot.withdrawn & {subject, version.release.digest}:
             problems.append("release_withdrawn")
             return "withdrawn"
         if self._approved("release", subject, version, now):

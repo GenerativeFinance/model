@@ -43,6 +43,9 @@ MAX_GRANT = timedelta(days=7)
 MAX_FILE_BYTES = 4 * 1024 * 1024
 MAX_LOG_BYTES = 64 * 1024
 
+GUARDED = (".github", ".gitmodules", ".gitattributes")
+"""A workflow file on a branch already runs with the repository's rights. No draft of this workflow brings one."""
+
 _STATES: dict[str, Literal["pending", "passed", "failed"]] = {"success": "passed", "pending": "pending"}
 
 _SHA = r"[0-9a-f]{40}"
@@ -79,7 +82,13 @@ class ForgeGrant(Contract):
     )
     account: ShortText = Field(description="The login that writes. The token must belong to it.")
     base_branch: ShortText
-    max_writes: Annotated[int, Field(ge=1, le=500)] = Field(description="Write requests that one forge may send.")
+    max_writes: Annotated[int, Field(ge=1, le=500)] = Field(
+        description="Write requests that one forge object may send. A restart counts anew."
+    )
+    reviewers: Annotated[tuple[ShortText, ...], Field(max_length=20)] = Field(
+        default=(),
+        description="Logins of the people whose reviews count. Nobody else can ask for a revision or approve.",
+    )
     granted_by: Principal
     identity_assurance: Literal["claimed"] = "claimed"
     granted_at: Timestamp
@@ -92,6 +101,8 @@ class ForgeGrant(Contract):
             raise inconsistent("a grant lasts at most seven days")
         if self.granted_by.kind != "human" or self.granted_by.id.casefold() == self.account.casefold():
             raise inconsistent("a person other than the writing account grants it")
+        if self.account.casefold() in {login.casefold() for login in self.reviewers}:
+            raise inconsistent("the writing account does not review")
         if self.repo.casefold() in NEVER:
             raise inconsistent("this repository can never be a test repository")
         if self.base_branch.startswith(PREFIX) or not re.fullmatch(_ANY_BRANCH, self.base_branch):
@@ -157,8 +168,11 @@ class _Guard:
             raise PolicyError("route_denied", "a branch only moves forward")
         if path == "git/refs" and not re.fullmatch(rf"refs/heads/{_OURS}", str((body or {}).get("ref"))):
             raise PolicyError("route_denied", "only branches of this workflow are made")
-        if (method, path) == ("POST", "pulls") and (body or {}).get("draft") is not True:
-            raise PolicyError("route_denied", "only drafts are opened")
+        if (method, path) == ("POST", "pulls"):
+            if (body or {}).get("draft") is not True:
+                raise PolicyError("route_denied", "only drafts are opened")
+            if not re.fullmatch(_OURS, str((body or {}).get("head"))):
+                raise PolicyError("route_denied", "a draft comes from a branch of this workflow")
         return self.sender.send(method, f"/repos/{self.repo}/{path}".rstrip("/"), query or {}, body)
 
     def get(self, path: str, query: Mapping[str, str]) -> Response:
@@ -271,7 +285,7 @@ class GitHubForge:
         return tuple(
             PullReview(
                 _login(item, "user"), verdicts.get(_text(item, "state"), "commented"), item.get("commit_id") or "",
-                item.get("body") or "",
+                item.get("body") or "", self._named(item.get("user")),
             )
             for item in self._list(f"pulls/{number}/reviews")
         )  # fmt: skip
@@ -288,6 +302,8 @@ class GitHubForge:
         """Blobs, a tree and a commit change nothing that anybody sees. Only the last request moves the branch."""
         if self.head(repo, branch) != parent:
             raise PolicyError(ReasonCode.CONFLICT, "the branch has moved")
+        if any(part in GUARDED for path in changed_paths(patch) for part in path.casefold().split("/")):
+            raise PolicyError("path_denied", "the patch changes how the repository runs or reads its files")
         root = _text(self._get(f"commits/{base_sha}"), "commit", "tree", "sha")
         entries = []
         for path, (mode, content) in self._patched(root, patch).items():
@@ -323,6 +339,8 @@ class GitHubForge:
 
     def comment(self, repo: str, number: int, body: str) -> None:
         self._open(repo)
+        if not any(self._made(item) and item.get("number") == number for item in self._list("pulls")):
+            raise PolicyError("comment_denied", "this is no open draft of this workflow")
         self._write("POST", f"issues/{number}/comments", {"body": body})
 
     # Internals ---------------------------------------------------------------------------------------------------
@@ -331,9 +349,7 @@ class GitHubForge:
         """The grant is checked on every call. The repository behind the name is checked once."""
         if repo.casefold() != self._grant.repo.casefold():
             raise PolicyError(ReasonCode.REPOSITORY_DENIED, "the grant names another repository")
-        now = self._now()
-        if not parse_timestamp(self._grant.granted_at) <= now < parse_timestamp(self._grant.expires_at):
-            raise PolicyError(ReasonCode.EXPIRED, "the grant is not valid now")
+        self._in_time()
         if self._checked:
             return
         found = self._get("")
@@ -343,6 +359,22 @@ class GitHubForge:
         if found.get("archived") is not False:
             raise PolicyError(ReasonCode.REPOSITORY_DENIED, "the repository is archived")
         self._checked = True
+
+    def _in_time(self) -> None:
+        if not parse_timestamp(self._grant.granted_at) <= self._now() < parse_timestamp(self._grant.expires_at):
+            raise PolicyError(ReasonCode.EXPIRED, "the grant is not valid now")
+
+    def _named(self, user: Any) -> bool:
+        who = user if isinstance(user, dict) else {}
+        return who.get("type") == "User" and str(who.get("login")).casefold() in {
+            login.casefold() for login in self._grant.reviewers
+        }
+
+    def _made(self, item: dict[str, Any]) -> bool:
+        """Whether this open pull request comes from the workflow's account and from a branch of its own here."""
+        head = item.get("head") or {}
+        here = (head.get("repo") or {}).get("id") == self._grant.repository_id
+        return here and str(head.get("ref")).startswith(PREFIX) and _login(item, "user") == self.identity
 
     def _get(self, path: str) -> dict[str, Any]:
         value = self._reader.get(self._grant.repo, path)
@@ -369,6 +401,7 @@ class GitHubForge:
 
     def _write(self, method: str, path: str, body: Mapping[str, Any], conflict: str = "") -> dict[str, Any]:
         """Sent once and never repeated here. `PublicationDesk` asks what happened before it tries again."""
+        self._in_time()  # A commit takes several requests, and the grant may end between two of them.
         if self._left <= 0:
             raise PolicyError(ReasonCode.BUDGET_EXCEEDED, "the grant allows no more writes")
         self._left -= 1

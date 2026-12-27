@@ -116,7 +116,7 @@ def test_feedback_leads_to_a_revision_of_the_same_pull_request(flow: Workflow) -
 @pytest.mark.parametrize("moment", ["before", "after"])
 def test_a_notice_is_never_sent_twice(flow: Workflow, moment: str) -> None:
     first = flow.publish(flow.ready())
-    flow.forge.simulate_review(first.number, PullReview("reader", "changes_requested", first.head_sha))
+    flow.forge.simulate_review(first.number, PullReview("reader", "changes_requested", first.head_sha, named=True))
     digest, _ = flow.desk.intake("task-1")
     lease = flow.h.controller.acquire("task-1", factories.WRITER)
     flow.desk.revise(digest, lease)
@@ -141,10 +141,13 @@ def test_only_independent_opinions_on_the_current_commit_count(flow: Workflow) -
     assert flow.desk.intake("task-1")[1].outcome == "waiting"  # No check has run, which is not a pass.
     flow.forge.simulate_checks(done.head_sha, CheckRun("unit", "passed"))
     for author, commit in ((factories.WRITER.id, done.head_sha), (flow.forge.identity, done.head_sha), ("x", "0" * 40)):
-        flow.forge.simulate_review(done.number, PullReview(author, "approved", commit))
+        flow.forge.simulate_review(done.number, PullReview(author, "approved", commit, named=True))
+    # Anybody can review in a public repository.
+    flow.forge.simulate_review(done.number, PullReview("stranger", "changes_requested", done.head_sha))
+    flow.forge.simulate_review(done.number, PullReview("another-app[bot]", "approved", done.head_sha))
     _, feedback = flow.desk.intake("task-1")
     assert (feedback.outcome, feedback.independent_approvals) == ("person_decides", 0)
-    flow.forge.simulate_review(done.number, PullReview("reader", "approved", done.head_sha))
+    flow.forge.simulate_review(done.number, PullReview("reader", "approved", done.head_sha, named=True))
     _, feedback = flow.desk.intake("task-1")
     assert (feedback.outcome, feedback.independent_approvals) == ("person_decides", 1)
     assert flow.h.controller.view("task-1").state is State.AWAITING_HUMAN  # An approval there decides nothing here.

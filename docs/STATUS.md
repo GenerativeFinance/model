@@ -33,7 +33,7 @@ PR 97 brought 28 to 32 and 86 to 90 into `main`. Session 5's evaluation code (is
 | [135](https://github.com/GenerativeFinance/model/pull/135) | E | Specialist library, terms of data products | Monitoring that survives a restart |
 | [137](https://github.com/GenerativeFinance/model/pull/137) | F | Nine specialist agents, TypeScript pipeline, GitHub forge (off), documents of the other sessions | Evidence of CI runs, phases, MCP with all tools |
 
-They merge together, except the newest commit of 109 with 136, which contains the older one. Exact commits, results and findings are in the
+They merge together without a conflict. Exact commits, results and findings are in the
 [integration report](../connectors/cloudflare/notes/F/report.md).
 The [walkthrough](../connectors/cloudflare/notes/F/walkthrough.md) follows one question through all of them.
 

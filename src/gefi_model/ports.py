@@ -199,6 +199,8 @@ class PullReview:
     commit_sha: str
     text: str = ""
     """Untrusted words of a reviewer."""
+    named: bool = False
+    """Whether an owner named this person as a reviewer. Anybody can review in a public repository, and so can a bot."""
 
 
 class Forge(Component, Protocol):

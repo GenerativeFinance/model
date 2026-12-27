@@ -115,7 +115,7 @@ class FakeGitHub:
     def _reviews(self, number: str) -> tuple[int, Any]:
         return 200, [
             {
-                "user": {"login": review.author},
+                "user": {"login": review.author, "type": "Bot" if review.author.endswith("[bot]") else "User"},
                 "state": review.verdict.upper(),
                 "commit_id": review.commit_sha,
                 "body": review.text,

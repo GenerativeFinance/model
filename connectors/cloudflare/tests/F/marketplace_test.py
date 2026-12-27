@@ -66,6 +66,10 @@ def parts(key: tuple[str, str]) -> Release:
     return Release({a: digest([*key, a.value]) for a in Area}, {})
 
 
+def offer(key: tuple[str, str]) -> str:
+    return Version(*key, parts(key), frozenset({USE}), shared.OWNER).offer
+
+
 def receipts(key: tuple[str, str], **changes: Any) -> tuple[QualificationReceipt, ...]:
     release = parts(key)
     found = []
@@ -79,10 +83,11 @@ def receipts(key: tuple[str, str], **changes: Any) -> tuple[QualificationReceipt
 
 def snapshot(keys: tuple[tuple[str, str], ...] = (KEY,), **changes: Any) -> Snapshot:
     made = changes.pop("receipts", tuple(r for k in keys for r in receipts(k)))
-    approvals = [Approval("release", parts(k).digest, BOARD, *VALID) for k in keys]
+    versions = changes.get("versions") or tuple(Version(*k, parts(k), frozenset({USE}), shared.OWNER) for k in keys)
+    approvals = [Approval("release", v.offer, BOARD, *VALID) for v in versions]
     approvals += [Approval("thresholds", d, BOARD, *VALID) for d in sorted({r.suite_digest for r in made})]
     base: dict[str, Any] = {
-        "versions": tuple(Version(*k, parts(k), frozenset({USE}), shared.OWNER) for k in keys),
+        "versions": versions,
         "licences": tuple(Licence(NORTH, *k, USE, *VALID) for k in keys),
         "receipts": made,
         "reviews": tuple(shared.review(r) for r in made),
@@ -130,8 +135,8 @@ class MarketplaceTest(unittest.TestCase):
         mock = {"integration": Integration.MOCK, "evidence_class": EvidenceClass.SYNTHETIC_BENCHMARK}
         mocked = receipts(KEY, outcome="inconclusive", blockers=blocked, **mock)
         own = shared.review(specialist, reviewer=shared.person("JUDGE"))
-        by_agent = Approval("release", parts(KEY).digest, shared.agent("board"), *VALID)
-        by_owner = Approval("release", parts(KEY).digest, shared.person("Writer"), *VALID)
+        by_agent = Approval("release", offer(KEY), shared.agent("board"), *VALID)
+        by_owner = Approval("release", offer(KEY), shared.person("Writer"), *VALID)
         thresholds = tuple(a for a in good.approvals if a.kind == "thresholds")
         released = tuple(a for a in good.approvals if a.kind == "release")
         late = Licence(NORTH, *KEY, USE, "2025-01-01T00:00:00Z", NOW)
@@ -165,13 +170,31 @@ class MarketplaceTest(unittest.TestCase):
                 self.assertEqual((found.label, found.actions), ("not available", ("read_reasons", "appeal")))
                 self.refused("capability_denied", shop.admit, NORTH, KEY, USE, NOW, shown=shop.revision, run_id="run")
 
+    def test_an_approval_does_not_cover_another_purpose_name_or_owner(self) -> None:
+        """The configurations are the same in each case, and so is every receipt."""
+        good = snapshot()
+        self.assertEqual(problems(good), ())
+        changes: tuple[dict[str, Any], ...] = (
+            {"purposes": frozenset({USE, "credit_decision"})},
+            {"model_id": "credit-scoring"},
+            {"version": "9.0.0"},
+            {"owner": shared.person("another-owner")},
+        )
+        for change in changes:
+            with self.subTest(change):
+                version = dataclasses.replace(good.versions[0], **change)
+                licence = dataclasses.replace(good.licences[0], model_id=version.model_id, version=version.version)
+                state = dataclasses.replace(good, versions=(version,), licences=(licence,))
+                found = market(state).standing(NORTH, version.key, USE, NOW)
+                self.assertIn("release_not_authorized", found.problems)
+
     def test_good_tool_use_is_not_financial_validity(self) -> None:
         release = Release(
             {a: digest([*KEY, a.value]) for a in Area if a is not Area.SPECIALIST}, {Area.SPECIALIST: "x"}
         )
         state = snapshot()
         version = dataclasses.replace(state.versions[0], release=release)
-        approvals = (*state.approvals, Approval("release", release.digest, BOARD, *VALID))
+        approvals = (*state.approvals, Approval("release", version.offer, BOARD, *VALID))
         found = market(snapshot(versions=(version,), approvals=approvals)).standing(NORTH, KEY, USE, NOW)
         self.assertEqual(found.problems, ("specialist_not_named",))
         self.assertEqual((found.engineering, found.financial_validity), ("supported", "not_used"))

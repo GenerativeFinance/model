@@ -186,11 +186,13 @@ class PublicationDesk:
         checks = forge.checks(repo, commit)
         failed = tuple(self._explain(check) for check in checks if check.status == "failed")
         pending = tuple(_line(check.name) for check in checks if check.status == "pending")
-        # A writer's or the workflow's own opinion does not count, and neither does one about an older commit.
+        # Only people whom the owner named count: a stranger could otherwise use up the attempts. A writer's or the
+        # workflow's own opinion does not count, and neither does one about an older commit.
         own = {forge.identity.casefold(), packet.proposal.proposer.id.casefold()}
         verdicts: dict[str, str] = {}
         for review in forge.reviews(repo, pull.number):
-            if review.commit_sha == commit and review.author.casefold() not in own and review.verdict != "commented":
+            counts = review.named and review.commit_sha == commit and review.author.casefold() not in own
+            if counts and review.verdict != "commented":
                 verdicts[review.author] = review.verdict
         asked = tuple(sorted(_line(who) for who, verdict in verdicts.items() if verdict == "changes_requested"))
         with c._journal.transaction() as tx:

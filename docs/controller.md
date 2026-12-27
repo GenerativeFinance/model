@@ -74,15 +74,20 @@ so it never replaces a decision there. See [ADR 0004](adr/0004-infrastructure-ca
 ## The GitHub forge
 
 It needs a `forge-grant` of an owner: one repository with GitHub's own number, one account, one base branch, a number of
-writes and at most seven days. The product and this repository can never be granted. The person who runs it writes a small
+writes, the people whose reviews count, and at most seven days. The product and this repository can never be granted. The person who runs it writes a small
 program that passes a token and the grant. The adapter then sends only what is in its closed list of routes:
 
 | Can | Cannot, because no route or body for it passes |
 |---|---|
 | Read branches, commits, files, pull requests, reviews and checks | Read secrets, settings or another repository |
 | Make a branch under `gefi/`, and move it forward | Touch another branch, force or delete |
-| Open a draft and add a comment | Mark it ready, review, approve or merge |
+| Open a draft and add a comment to it | Mark it ready, review, approve or merge, or comment elsewhere |
+| Add, change and delete ordinary files | Touch `.github`, `.gitmodules` or `.gitattributes` |
 
+- The grant's end is checked before every write, also in the middle of a commit. The number of writes counts for one running
+  program: a restart counts anew.
+- Only a review by a person whom the grant names can ask for a revision or count as an approval. A grant without reviewers is
+  valid, and then only checks count.
 - A write is sent once. If the answer is lost, `publish` asks what happened before it sends anything again.
 - The branch name comes from the task, and GitHub makes a branch only once. So two controllers cannot open two drafts for one
   task. Leases on paths exist only inside one journal.
