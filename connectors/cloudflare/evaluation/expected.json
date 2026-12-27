@@ -5,7 +5,7 @@
   "connector_python/agent": 20,
   "connector_python/clients": 14,
   "connector_python/decisions": 33,
-  "connector_python/evidence": 13,
+  "connector_python/evidence": 14,
   "connector_python/marketplace": 20,
   "connector_python/offer": 3,
   "connector_python/shelf": 11,
@@ -30,6 +30,9 @@
   ],
   "tests/drive/test_parsers.py": [
    "optional_package_missing"
+  ],
+  "tests/evaluation/test_other_sessions.py": [
+   "host_cannot"
   ],
   "tests/evaluation/test_with_gefi.py": [
    "optional_package_missing",
@@ -71,6 +74,9 @@
   "tests/isolation/test_jobs.py": [
    "optional_service_missing",
    "product_clone_missing"
+  ],
+  "tests/isolation/test_languages.py": [
+   "host_cannot"
   ],
   "tests/isolation/test_node.py": [
    "host_cannot"

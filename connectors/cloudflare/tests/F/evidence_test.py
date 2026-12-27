@@ -130,6 +130,19 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(self.asked(*both, later, later), [])
         self.assertEqual(self.asked(*both, later), ["repository_python/tests_later: 1 tests passed, and 2 have to"])
 
+    def test_parts_of_one_run_are_read_together_and_no_suite_twice(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            parts = [Path(folder, name) for name in ("unit.xml", "repo.xml", "again.xml", "gone.xml")]
+            for part, suite in zip(parts, ("unit", "repo", "unit"), strict=False):
+                part.write_text(junit((f"tests/{suite}/test_a.py", "pass")), encoding="utf-8")
+            page = Path(folder, "summary.md")
+            self.assertEqual(main(["ci", "--pytest", *map(str, parts), "--summary", str(page)]), 1)
+            text = page.read_text(encoding="utf-8")
+        self.assertIn("repository_python/tests_unit: in two reports", text)
+        self.assertNotIn("repository_python/tests_repo: in two reports", text)
+        self.assertIn("repository_python/tests_repo | 1 | 1", text)
+        self.assertIn("repository_python/: there is no report", text)
+
     def test_the_command_fails_without_a_report_and_names_what_is_unmeasured(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             page = Path(folder, "summary.md")

@@ -15,7 +15,7 @@ import json
 import re
 import sys
 import xml.etree.ElementTree as ET
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -40,6 +40,8 @@ REASONS: tuple[tuple[str, str], ...] = (
         r"not_run: |is not in this tree|is not merged here|is not here$|_(?:TREES?|SRC) is not set|_PYTHON",
     ),
 )  # fmt: skip
+
+Reader = Callable[[str], dict[str, "Suite"]]
 
 
 def reason_code(text: str) -> str:
@@ -258,7 +260,7 @@ def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     kinds = parser.add_subparsers(dest="kind", required=True)
     ci = kinds.add_parser("ci")
-    ci.add_argument("--pytest", type=Path)
+    ci.add_argument("--pytest", type=Path, nargs="+", default=[])
     ci.add_argument("--node", type=Path)
     ci.add_argument("--python", type=Path)
     ci.add_argument("--summary", type=Path)
@@ -274,16 +276,19 @@ def main(arguments: list[str] | None = None) -> int:
     suites: dict[str, Suite] = {}
     places = []
     problems = []
-    for path, place, read in (
-        (options.pytest, "repository_python/", read_pytest),
+    reports: list[tuple[Path | None, str, Reader]] = [
+        *((path, "repository_python/", read_pytest) for path in options.pytest),
         (options.node, "connector/", lambda text: {"connector/all": read_node(text, "all")}),
         (options.python, "connector_python/", read_python_sh),
-    ):
+    ]
+    for path, place, read in reports:
         if path is None:
             continue
         places.append(place)
         if path.is_file():
-            suites |= read(path.read_text(encoding="utf-8"))
+            found = read(path.read_text(encoding="utf-8"))
+            problems += [f"{name}: in two reports" for name in sorted(set(found) & set(suites))]
+            suites |= found
         else:
             problems.append(f"{place}: there is no report")
     if not places:

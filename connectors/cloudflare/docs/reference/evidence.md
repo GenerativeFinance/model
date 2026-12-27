@@ -17,6 +17,14 @@ skipped tests of each suite, and the reasons. The step fails if
 Lowering a number or adding a skip is a change of `expected.json`, so a reviewer sees it. The numbers are the lower of two
 hosts, because GitHub's runners allow no unprivileged namespaces.
 
+A strong computer runs the tests that need such a guest, so it does not notice that GitHub would skip them. Before a push, this runs the
+Python suites without the rights that a guest needs, and judges them in the same way. It needs root and `setpriv`, and about three
+minutes:
+
+```bash
+./connectors/cloudflare/evaluation/like-github.sh
+```
+
 | Reason | Meaning |
 |---|---|
 | `product_clone_missing` | Needs a clone of the read-only product repository |
