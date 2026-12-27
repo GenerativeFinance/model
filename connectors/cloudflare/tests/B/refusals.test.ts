@@ -6,7 +6,7 @@ import { digest } from "../../policy/canonical.ts";
 import { asksOnlyFor, inside } from "../../policy/connector.ts";
 import { besideOf, DEPLOYMENT, outgoingOf, resourceDigest, servingOf } from "../../policy/state.ts";
 import { DOCUMENTS } from "../../transport/providers/graphql.ts";
-import { Releases } from "./release.ts";
+import { Releases, why } from "./release.ts";
 
 const ACCOUNT = "a".repeat(32);
 const API = "https://api.cloudflare.com/client/v4";
@@ -28,6 +28,7 @@ test("a state with an empty name or a broken number counts as not seen", () => {
   const queue = (name: unknown, delay: unknown) => resourceDigest("queues.edit", { queue_name: name, settings: { delivery_delay: delay, message_retention_period: 60 } } as Json);
   assert.notEqual(queue("jobs", 5), null);
   for (const [name, delay] of [["", 5], ["jobs", 5.5], ["jobs", 2 ** 53], ["jobs", "5"]]) assert.equal(queue(name, delay), null, `${name} ${delay}`);
+  assert.equal(resourceDigest("queues.delete", null), null, "a resource that is not there has no state");
   for (const nothing of [null, "text", []] as Json[]) assert.equal(besideOf("queues.edit", nothing), null);
 });
 
@@ -50,9 +51,11 @@ test("an analytics query must be one of the known shape, with its values in vari
   const mine = { tag: ACCOUNT, scriptName: "shop" };
   assert.ok(ask(q, mine));
   assert.equal(ask(5, mine), false, "a query that is no text");
+  assert.equal(asksOnlyFor({ operationId: "x", audience: "graphql", method: "POST", url: `${API}/graphql`, headers: {}, body: Buffer.from("5") }, ACCOUNT, null, "shop"), false, "a body that is no object");
   for (const none of [null, "text", 5, undefined]) assert.equal(ask(q, none), false, "variables that are none");
   assert.equal(ask(q.replace("viewer {", "viewer { x } viewer {"), mine), false, "asked twice");
   assert.equal(ask(q.replace("viewer {", "viewer { zones { x }"), mine), false, "a second scope without a filter");
+  assert.equal(ask(q.replace("dimensions {", "accounts { x } dimensions {"), mine), false, "and after the first one");
   assert.equal(ask(q.replace("accountTag: $tag", "accountTag: $scriptName"), mine), false, "the scope takes another variable");
   assert.equal(ask(q.replace("accountTag: $tag", "accountTag_neq: $tag"), mine), false, "every account but this one");
   const events = DOCUMENTS["graphql.zones.firewall_events"]!.text;
@@ -169,4 +172,12 @@ test("a form that is not exactly the one that Session A writes cannot be compare
   };
   for (const [name, text] of Object.entries(bad)) assert.equal(read(text), null, name);
   for (const other of [undefined, "text/plain", "multipart/form-data; boundary=x", `${type}; charset=utf-8`]) assert.equal(outgoingOf(Buffer.from(good), other), null, String(other));
+});
+
+test("a reviewer who was withdrawn makes the approval invalid, and the caller hears that", async (t) => {
+  const x = start(t);
+  const m = x.single([100]);
+  x.w.withdraw("principal", "reviewer-one");
+  assert.equal(why(await x.step(m)), "approval_mismatch");
+  assert.equal(x.cloud.effects.length, 0);
 });

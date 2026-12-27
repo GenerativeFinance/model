@@ -129,3 +129,24 @@ test("an attempt moves only forward: each call works in its own states and in no
   assert.equal(ledger.stateOf(attempt), "unknown");
   assert.throws(() => ledger.stopRelease(caller(), digest("invented")), { code: "attempt_unknown" });
 });
+
+test("an operator's finding is not overwritten by a look that began before it", (t) => {
+  const x = start(t);
+  const m = x.single([100]);
+  const { ledger } = x.w;
+  const { attempt } = admit(x, m);
+  send(x, attempt, m);
+  ledger.closeStep(digest(m.plan), 0, "done", "v");
+  send(x, attempt, m, 1);
+  ledger.finish(attempt, "unknown");
+  x.w.now += 200;
+  const { grant } = ledger.stepsOf(digest(m.plan))[1]!;
+  // Another process of the host records the finding while this one is still looking.
+  const look = () => {
+    ledger.resolve(sign("operator", { contract: "gefi.cloudflare.resolution.v1", attempt, finding: "not_applied" }));
+    return { state: grant.after_digest, newest: "n", beside: null };
+  };
+  assert.throws(() => ledger.settleUnknown(m.plan.resource_key, look), { code: "attempt_unknown" });
+  assert.equal(ledger.stateOf(attempt), "failed");
+  assert.equal(ledger.stepsOf(digest(m.plan))[1]!.state, "failed");
+});
