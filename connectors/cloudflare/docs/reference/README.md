@@ -10,6 +10,7 @@ and says `integration: "mock"`. There is no login, no token and no way to reach 
 | [permissions.md](permissions.md) | Who may do what, account isolation, and which deployment owns which target |
 | [releases.md](releases.md) | Versions, deprecation, upgrade, downgrade and rollback |
 | [decisions.md](decisions.md) | Five separate decisions: engineering, connector, finance, review and release. What a marketplace may show |
+| [phases.md](phases.md) | How far a candidate has come through the five phases of #48, and what old reviews are still good for |
 | [http-transport.md](http-transport.md) | Specification of an optional HTTP transport. Not implemented |
 | [Runbooks](../runbooks/README.md) | What to do when something goes wrong |
 

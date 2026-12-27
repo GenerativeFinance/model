@@ -7,6 +7,7 @@ document leaves this file. Nothing here says anything about a real model.
 from __future__ import annotations
 
 import dataclasses
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -14,7 +15,17 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "evaluation"))
-from decisions import Area, Release, connector_receipt, decide, eligibility  # noqa: E402
+from decisions import (  # noqa: E402
+    CONNECTOR_GATES,
+    PHASES,
+    Area,
+    Release,
+    connector_receipt,
+    decide,
+    eligibility,
+    phase_problems,
+    principal,
+)
 from scientific import (  # noqa: E402
     PROPOSED,
     Binding,
@@ -34,7 +45,7 @@ from scientific import (  # noqa: E402
     stability,
 )
 
-from gefi_model.canonical import digest  # noqa: E402
+from gefi_model.canonical import canonical_bytes, digest  # noqa: E402
 from gefi_model.contracts.common import EvidenceClass, FailureReason, Integration, Principal  # noqa: E402
 from gefi_model.contracts.receipts import (  # noqa: E402
     CandidateBinding,
@@ -429,18 +440,69 @@ class DecisionTest(unittest.TestCase):
         }
         found = connector_receipt(report, **about)
         self.assertEqual((found.outcome, found.integration), ("not_qualified", Integration.MOCK))
-        self.assertEqual(codes(found), {"mock_integration", *(f"gate_{n}" for n in names)})
+        self.assertEqual(codes(found), {"mock_integration", "phases_absent"})
         live = {
             "integration": "live",
             "cards": [{**card, "integration": "live"}],
             "gates": {n: {"state": "qualified"} for n in names},
         }
+        # Good single gates are not a history.
+        self.assertEqual(codes(connector_receipt(live, **about)), {"phases_absent"})
+        shared = json.loads((ROOT / "evaluation" / "phases.json").read_text(encoding="utf-8"))
+        live["phases"] = next(c["report"] for c in shared["cases"] if c["reached"] == "bounded_autonomy")
+        self.assertEqual(codes(connector_receipt(live, **about)), {"phases_of_another_candidate"})
+        about["subject"] = live["phases"]["candidate"]
         self.assertEqual(connector_receipt(live, **about).outcome, "qualified")
         self.assertEqual(codes(connector_receipt({**live, "cards": []}, **about)), {"nothing_measured"})
         self.assertEqual(codes(connector_receipt(live, **about, needed=())), {"gate_none"})
         failed = {**live, "cards": [{**card, "integration": "live", "good": 1, "status": "failed"}]}
         self.assertEqual(codes(connector_receipt(failed, **about)), {"card_not_passed"})
         self.assertIn("mock_integration", codes(connector_receipt({**live, "cards": [card]}, **about)))
+
+
+class PhasesTest(unittest.TestCase):
+    """The cases that `phases.test.ts` makes. Both languages have to give the same answers."""
+
+    shared: dict[str, Any] = json.loads((ROOT / "evaluation" / "phases.json").read_text(encoding="utf-8"))
+
+    def test_names_and_digests_are_the_same_in_both_languages(self) -> None:
+        for row in self.shared["principals"]:
+            self.assertEqual(principal(row["id"]), row["canonical"], repr(row["id"]))
+        for row in self.shared["records"]:
+            body = row["body"]
+            ordered = sorted(body["evidence"], key=canonical_bytes)
+            self.assertEqual(digest({**body, "evidence": ordered}), row["digest"])
+
+    def test_a_receipt_needs_every_phase_up_to_the_one_it_is_for(self) -> None:
+        for case in self.shared["cases"]:
+            done = PHASES[: PHASES.index(case["reached"]) + 1] if case["reached"] else ()
+            candidate = case["report"]["candidate"]
+            with self.subTest(case["name"]):
+                expected = {f"phase_{name}" for name in CONNECTOR_GATES if name not in done}
+                self.assertEqual(set(phase_problems(case["report"], candidate)), expected)
+
+    def test_a_report_that_was_edited_is_seen(self) -> None:
+        whole = self.shared["cases"][0]["report"]
+        candidate = whole["candidate"]
+
+        def edited(at: int, **changes: Any) -> dict[str, Any]:
+            rows = [dict(r) for r in whole["phases"]]
+            rows[at] |= changes
+            return {**whole, "phases": rows}
+
+        self.assertEqual(phase_problems(whole, candidate), [])
+        for changes in ({"complete": False}, {"review": "none"}, {"problems": ["withdrawn"]}, {"complete": "yes"}):
+            self.assertIn("phases_contradict_themselves", phase_problems(edited(1, **changes), candidate), changes)
+        self.assertIn("phases_contradict_themselves", phase_problems({**whole, "reached": None}, candidate))
+        for bad in (
+            {**whole, "authorizes": True},
+            {**whole, "phases": whole["phases"][1:]},
+            {**whole, "phases": [1]},
+            {**whole, "contract": "x"},
+        ):
+            self.assertEqual(phase_problems(bad, candidate), ["phases_unreadable"])
+        self.assertIn("phases_have_problems", phase_problems({**whole, "problems": ["unreadable_record"]}, candidate))
+        self.assertEqual(phase_problems(None, candidate), ["phases_absent"])
 
 
 if __name__ == "__main__":
