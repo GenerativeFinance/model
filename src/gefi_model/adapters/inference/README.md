@@ -89,6 +89,7 @@ shows what each specialist still needs.
   binding, the project and data class, the tools, the exact model with its runtime and limits, the selection and the
   evaluations. An answer that names another model is refused, and so is a selection that was made for another task.
 - Evaluations, the binding and the selection are read again before every attempt. What was withdrawn in between counts.
+  Evaluations and binding are read once more after the answer, so an approval that ended meanwhile withholds it.
 - `within={"max_wall_ms": ..., "max_total_tokens": ..., "max_attempts": ...}` narrows the limits for one request. It can
   never widen them.
 - `retries` (0 to 2, default 0) asks the same route again, only after its runtime broke and only while it still

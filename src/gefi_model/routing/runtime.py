@@ -428,9 +428,25 @@ class _Run:
             before = session.budget.spent["tokens"]
             try:
                 with self._watched(session):
-                    return self._ask(session, left)
+                    answer = self._ask(session, left)
+                self._standing(session)  # an answer takes minutes, and what was withdrawn meanwhile counts
+                return answer
             finally:
                 self.tokens += session.budget.spent["tokens"] - before
+
+    def _standing(self, session: Session) -> None:
+        """Whether the specialist and its evaluations still hold now, or a refusal."""
+        runtime, binding = self.runtime, self.binding
+        current = runtime.bindings.get((binding["specialist_id"], binding["version"]))
+        if current is None or specialists.binding_digest(current) != specialists.binding_digest(binding):
+            raise Refusal("specialist_changed")
+        if not runtime.rehearsal:
+            self.receipts = runtime._receipts(self.asked)
+            self.waiting = specialists.open_evaluations(binding, self.receipts, runtime.now())
+            if self.waiting:
+                raise Refusal(self.waiting[0])
+            if not specialists.evaluated(binding, self.receipts, session.profile["digest"]):
+                raise Refusal("profile_not_evaluated_with_specialist")
 
     def _authorize(self, route_id: str, session: Session) -> Record:
         """The record of what this attempt may use, or a refusal. Whatever can be withdrawn is read again."""
@@ -440,16 +456,7 @@ class _Run:
             raise Refusal("clearance_rehearsal_needs_simulated_session")
         if self.selection is None or profile["digest"] not in self._profiles(route_id):
             raise Refusal("profile_of_other_route")
-        current = runtime.bindings.get((binding["specialist_id"], binding["version"]))
-        if current is None or specialists.binding_digest(current) != specialists.binding_digest(binding):
-            raise Refusal("specialist_changed")
-        if not runtime.rehearsal:
-            self.receipts = runtime._receipts(asked)
-            self.waiting = specialists.open_evaluations(binding, self.receipts, runtime.now())
-            if self.waiting:
-                raise Refusal(self.waiting[0])
-            if not specialists.evaluated(binding, self.receipts, profile["digest"]):
-                raise Refusal("profile_not_evaluated_with_specialist")
+        self._standing(session)
         names = [] if runtime.rehearsal else binding["evaluations"]
         return seal(
             {

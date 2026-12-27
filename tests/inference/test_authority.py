@@ -260,6 +260,35 @@ def test_a_specialist_that_changes_between_two_attempts_ends_the_run(tmp_path: P
     assert outcomes(world.run(ask())) == ["response_empty", "specialist_changed"]
 
 
+@pytest.mark.parametrize("what", ["evaluation", "profile", "specialist"])
+def test_what_is_withdrawn_while_the_model_answers_counts(tmp_path: Path, what: str) -> None:
+    world = World(tmp_path, [{"text": "fine"}], rehearsal=False)
+    name, session = TS["evaluations"][0], world.sessions["first"]
+    given = {name: receipt(TS, session.profile["digest"])}
+    world.runtime.receipts = lambda *_: dict(given)
+    begin = session.stream
+
+    def stream(*args: Any, **options: Any) -> Any:
+        yield from begin(*args, **options)
+        if what == "evaluation":
+            given.clear()
+        elif what == "profile":
+            given[name] = receipt(TS, sha("other"))
+        else:
+            world.runtime.bindings = {KEY: {**TS, "instruction": "Another one."}}
+
+    session.stream = stream
+    result = world.run(ask())
+    reason = {
+        "evaluation": f"evaluation_missing:{name}",
+        "profile": "profile_not_evaluated_with_specialist",
+        "specialist": "specialist_changed",
+    }[what]
+    assert (result["state"], result["qualified"], result["output"]) == ("abstained", False, None)
+    assert outcomes(result)[0] == reason
+    assert result["usage"]["model_tokens"] > 0, "the answer was paid for although nobody gets it"
+
+
 def test_the_accounts_add_up_over_all_attempts(tmp_path: Path) -> None:
     result = World(tmp_path, [BROKEN], [{"text": "fine"}]).run(ask())
     first, second = result["attempts"]
