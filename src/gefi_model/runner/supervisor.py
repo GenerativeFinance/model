@@ -259,6 +259,7 @@ class Supervisor:
             "guarantees_proven": sorted(proven),
             "exit_code": result.exit_code,
             "tests": _outcomes(checked.manifest.test_ids, result),
+            "tests_reported_by": "guest",
             "log": {
                 "sha256": sha256_hex(result.log),
                 "bytes": len(result.log),
@@ -308,6 +309,7 @@ def _outcomes(test_ids: Sequence[str], result: GuestResult) -> list[dict[str, st
         claimed = None
     if (
         result.state != "exited"
+        or result.exit_code not in (0, 1)  # A harness that failed did not write the report that is there.
         or not isinstance(claimed, dict)
         or set(claimed) != set(test_ids)
         or not all(value in allowed for value in claimed.values() if isinstance(value, str))

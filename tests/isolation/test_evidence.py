@@ -305,6 +305,10 @@ def _drop(name: str) -> Callable[[Json], None]:
     return lambda receipt: receipt.pop(name)
 
 
+def _harness_failed(receipt: Json) -> None:
+    receipt["exit_code"], receipt["tests"][0]["outcome"] = 3, "failed"
+
+
 X = "e" * 64
 FORGERIES: list[tuple[str, Callable[[Json], None], str]] = [
     ("grant", _set("grant_digest", X), "grant_differs"),
@@ -320,6 +324,8 @@ FORGERIES: list[tuple[str, Callable[[Json], None], str]] = [
     ("outcome", _set("tests.0.outcome", "skipped"), "outcome_differs"),
     ("failed", _set("tests.0.outcome", "failed"), "outcome_differs"),
     ("exit code", _set("exit_code", 1), "outcome_differs"),
+    ("exit code of no harness", _harness_failed, "outcome_differs"),
+    ("other witness", _set("tests_reported_by", "supervisor"), "witness_overstated"),
     ("image", _set("image_digest", X), "image_differs"),
     ("image contract", _set("image_contract_digest", None), "image_differs"),
     ("harness", _set("harness", "node-test"), "image_differs"),
@@ -355,6 +361,13 @@ def test_a_forged_receipt_is_contradicted_even_without_the_journal(
     assert (verdict, {code, "receipt_not_in_journal"} - codes) == ("contradicted", set())
     if code != "receipt_not_in_journal":
         assert code in case.verdict(forged, journal=None)[1]
+
+
+@pytest.mark.parametrize("name", ["wall_ms", "cpu_ms", "peak_memory_bytes"])
+def test_a_use_that_nobody_measured_is_not_below_its_limit(case: Case, name: str) -> None:
+    receipt = copy.deepcopy(case.record.receipt)
+    receipt["usage"][name] = None
+    assert case.verdict(receipt, journal=None) == ("incomplete", {"journal_missing", "usage_missing"})
 
 
 def test_changed_facts_are_noticed_too(case: Case) -> None:

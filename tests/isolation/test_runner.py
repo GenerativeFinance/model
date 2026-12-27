@@ -94,6 +94,7 @@ def test_a_run_passes_exactly_the_granted_files_and_the_candidate(bench: Bench, 
     assert record.receipt["state"] == "exited"
     assert record.receipt["tests"] == [{"test_id": TEST_ID, "outcome": "passed"}]
     assert record.receipt["reviewer"] == "reviewer-1"
+    assert record.receipt["tests_reported_by"] == "guest", "nobody else saw the tests"
     assert (record.receipt["boundary"], record.receipt["guarantees_proven"]) == ("test_double", [])
     assert bench.left_behind() == []
     assert bench.repository_state() == before
@@ -284,6 +285,9 @@ def test_two_supervisors_cannot_share_a_journal(bench: Bench) -> None:
         ({TEST_ID: ["passed"]}, 0),
         ({TEST_ID: "passed"}, 1),
         ({TEST_ID: "failed"}, 0),
+        ({TEST_ID: "failed"}, 3),  # the harness itself failed, so a test wrote this
+        ({TEST_ID: "failed"}, -9),
+        (b"[" * 60_000, 1),
     ],
 )
 def test_an_incomplete_or_contradictory_report_counts_as_not_run(

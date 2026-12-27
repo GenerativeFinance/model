@@ -19,6 +19,7 @@ from gefi_model.runner import harness
         ("self.skipTest('x')", harness.SKIPPED),
         ("import os; os._exit(0)", 0),
         ("import sys; sys.exit(0)", harness.FAILED),
+        ("import unittest; raise unittest.SkipTest('x')", harness.SKIPPED),
     ],
 )
 def test_only_a_test_that_ran_to_its_end_passes(tmp_path: Path, body: str, expected: int) -> None:
@@ -29,6 +30,20 @@ def test_only_a_test_that_ran_to_its_end_passes(tmp_path: Path, body: str, expec
     code += "raise SystemExit(harness.one('probe.T.test_it'))"
     done = subprocess.run([sys.executable, "-c", code, str(tmp_path)], capture_output=True, check=False)
     assert done.returncode == expected
+
+
+def test_a_test_that_was_expected_to_fail_is_no_pass(tmp_path: Path) -> None:
+    text = (
+        "import unittest\nclass T(unittest.TestCase):\n    @unittest.expectedFailure\n    def test_it(self):\n        "
+    )
+    code = "import sys; from gefi_model.runner import harness; sys.path.insert(0, sys.argv[1])\n"
+    code += "raise SystemExit(harness.one('probe.T.test_it'))"
+    for number, (body, expected) in enumerate({"self.fail()": harness.SKIPPED, "pass": harness.FAILED}.items()):
+        folder = tmp_path / str(number)
+        folder.mkdir()
+        (folder / "probe.py").write_text(text + body + "\n")
+        done = subprocess.run([sys.executable, "-c", code, str(folder)], capture_output=True, check=False)
+        assert done.returncode == expected, body
 
 
 def test_an_early_exit_is_no_known_outcome() -> None:
