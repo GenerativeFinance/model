@@ -180,6 +180,9 @@ def test_nothing_is_ready_without_receipts() -> None:
         ({"expires_at": NOW}, "expired"),
         ({"receipt_digest": None}, "missing"),
         ({"verdict": "failed"}, "not_passed"),
+        ({"expires_at": None}, "unreadable"),
+        ({"note": "x"}, "unreadable"),
+        ({"profile_digests": "abc"}, "unreadable"),
         ({"binding_digest": None}, "unbound"),
         ({"profile_digests": None}, "unbound"),
         ({"binding_digest": specialists.binding_digest({**TS, "instruction": "Other."})}, "of_other_binding"),
@@ -450,6 +453,29 @@ def test_a_proposed_input_comes_from_a_source_or_the_person(tmp_path: Path, cash
     assert result["state"] == ("proposed" if ok else "abstained")
     if not ok:
         assert {a["outcome"] for a in result["attempts"]} == {"tool_argument_figure_not_given"}
+
+
+@pytest.mark.parametrize(
+    ("said", "cash", "ok"),
+    [
+        ("How long does $500 last?", 500, True),
+        ("How long do EUR 500 last?", 500, True),
+        ("We hold 1,200,000.", 1_200_000, True),
+        ("We hold 1.2 million.", 1_200_000, True),
+        ("We hold $1.2m.", 1_200_000, True),
+        ("We hold 1.2 million.", 1, False),
+        ("We owe -500.", 500, False),
+        ("We grow 5%.", 5, False),  # the unit is gone
+        ("We hold 1.200,5.", 1200, False),  # two readings
+        ("We hold 12,5.", 125, False),
+        ("We hold 1.2 billion.", 1_200_000, False),
+    ],
+)
+def test_a_bare_number_stands_for_the_amount_that_was_given(tmp_path: Path, said: str, cash: int, ok: bool) -> None:
+    ledger = specialists.source("ledger", "demo-ledger", "Costs.", project="acme", data_class="internal", as_of=NOW)
+    script = [{"calls": [{"name": INPUTS["name"], "arguments": {"operation": "model_3", "cash": cash, "note": ""}}]}]
+    result = World(tmp_path, script, script).run(ask(RUNWAY, said, sources=[ledger], tools=[INPUTS]))
+    assert result["state"] == ("proposed" if ok else "abstained")
 
 
 def test_an_abstention_carries_no_figure_either() -> None:

@@ -15,9 +15,9 @@ from gefi_model.adaptation.contracts import Comparison, ExperimentPlan, PairedRe
 from gefi_model.adaptation.portfolio import Candidate, Domain, Effort, Limits, decide_portfolio
 from gefi_model.adapters.inference.profiling.canon import Record, seal, strict_loads
 from gefi_model.contracts.common import Integration, ResourceBudget, ResourceUsage
-from gefi_model.routing import evidence, finance_eval
+from gefi_model.routing import dispatch, evidence, finance_eval
 from gefi_model.routing.domains import DOMAINS
-from gefi_model.routing.finance_routers import HashedNgrams, NearestRouter, RuleRouter
+from gefi_model.routing.finance_routers import CascadeRouter, HashedNgrams, ModelRouter, NearestRouter, RuleRouter
 
 ROOT = Path(__file__).parents[2]
 LATER = "2027-06-01T00:00:00Z"
@@ -302,3 +302,33 @@ def test_the_routers_of_this_package_deliver_the_record() -> None:
     assert old["dataset_digest"] == new["dataset_digest"]
     assert old["summary"]["all"]["model_tokens"] == 0, "no model took part, which is known"
     assert all(kept == "deterministic_lookup" for kept, _ in decide(old, new).values())
+
+
+def test_routers_that_differ_inside_have_different_manifests() -> None:
+    def near(floor: int, **options: Any) -> NearestRouter:
+        return NearestRouter(HashedNgrams(), floor=floor, margin=1, **options)
+
+    rule = RuleRouter()
+    kinds = [
+        rule,
+        near(1),
+        near(2),
+        CascadeRouter(rule, near(1)),
+        CascadeRouter(rule, near(2)),
+        CascadeRouter(rule, rule),
+    ]
+    kinds.append(RuleRouter(refuse=dispatch.never))
+    found = [finance_eval.vars_of(router) for router in kinds]
+    assert all(a != b for n, a in enumerate(found) for b in found[n + 1 :])
+    used = near(1)
+    used._known["x"] = [1]
+    assert finance_eval.vars_of(used) == found[1], "a cache is no setting"
+    refuses("router_setting_without_identity", finance_eval.vars_of, RuleRouter(refuse=lambda _: False))
+
+    class Session:
+        class backend:
+            measurement = "simulated"
+
+    refuses(
+        "router_setting_without_identity:session", finance_eval.vars_of, CascadeRouter(rule, ModelRouter(Session()))
+    )

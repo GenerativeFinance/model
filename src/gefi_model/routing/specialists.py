@@ -348,9 +348,16 @@ def open_evaluations(binding: Record, receipts: Mapping[str, Record], now: str) 
         if any(item.get(field) is None for field in ("verdict", "binding_digest", "profile_digests")):
             problems.append(f"evaluation_unbound:{name}")
             continue
-        need_keys(item, "evaluation_receipt", RECEIPT)
-        need_str(item["receipt_digest"], "receipt_digest", HEX64)
-        need_str(item["evaluator"], "evaluator", IDENT)
+        try:
+            need_keys(item, "evaluation_receipt", RECEIPT)
+            need_str(item["receipt_digest"], "receipt_digest", HEX64)
+            need_str(item["evaluator"], "evaluator", IDENT)
+            when(item["expires_at"])
+            if not isinstance(item["profile_digests"], list):
+                raise Refusal("profile_digests_invalid")
+        except Refusal:  # another store wrote it; one that cannot be read confirms nothing
+            problems.append(f"evaluation_unreadable:{name}")
+            continue
         if item["integration"] != "integrated":
             problems.append(f"evaluation_is_mock:{name}")
         elif when(item["expires_at"]) <= when(now):

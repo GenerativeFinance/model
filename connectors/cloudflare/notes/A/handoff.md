@@ -15,7 +15,8 @@ Branch `cf/w6-a-specialist-runtime`, draft pull request 128.
 | Routing evidence | `gefi.model.routing-evidence.v1`, read by session E's comparison in a test. No second decision engine |
 | Capacity | Turns for projects, rest for failing workers, waiting time, context allocation. Simulated only |
 
-Session B reviewed `25383cc`. Its five findings are fixed on this branch, each with a test.
+Session B reviewed `25383cc`. Its five findings are fixed on this branch, each with a test, and so are three
+of session F on `82ef7ee`.
 
 Human decisions, new:
 

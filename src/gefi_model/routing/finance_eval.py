@@ -331,6 +331,30 @@ def measured(
     )
 
 
-def vars_of(router: Router) -> Record:
-    """The settings that make two routers of one kind differ."""
-    return {name: value for name, value in sorted(vars(router).items()) if type(value) in (int, str)}
+def vars_of(router: Any) -> Record:
+    """The kind of a router and every setting that makes two of a kind differ, also of a router inside it.
+
+    What has no stable name is refused: two different things must never share one manifest. A session with a model is
+    refused too, because `measured` states that no model token was spent."""
+    found: Record = {"kind": _name(type(router))}
+    for name, value in sorted(vars(router).items()):
+        if name.startswith("_"):
+            continue  # a cache, not a setting
+        if value is None or type(value) in (bool, int, str):
+            found[name] = value
+        elif callable(value):
+            found[name] = _name(value)
+        elif hasattr(value, "vote"):
+            found[name] = vars_of(value)
+        elif type(identity := getattr(value, "identity", None)) is str:  # an embedder
+            found[name] = identity
+        else:
+            raise Refusal(f"router_setting_without_identity:{name}")
+    return found
+
+
+def _name(value: Any) -> str:
+    name = f"{getattr(value, '__module__', '')}.{getattr(value, '__qualname__', '')}"
+    if "<" in name or name.endswith("."):  # a lambda, a function in a function, a partial
+        raise Refusal("router_setting_without_identity")
+    return name

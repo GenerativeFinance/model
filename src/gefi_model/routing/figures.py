@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Iterable
+from decimal import Decimal
 
 WORDS = re.compile(
     r"\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen"
@@ -35,8 +36,37 @@ _NUMBER = re.compile(
 _DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d"), "-")
 
 
+_TIMES = {
+    **dict.fromkeys(("thousand", "k"), 10**3),
+    **dict.fromkeys(("million", "mn", "m"), 10**6),
+    **dict.fromkeys(("billion", "bn", "b"), 10**9),
+    **dict.fromkeys(("trillion", "tn"), 10**12),
+}
+_GROUPED = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
+
+
 def _plain(text: str) -> str:
     return unicodedata.normalize("NFKC", text).translate(_DASHES)
+
+
+def _sign(hit: re.Match[str], plain: str) -> str:
+    # A hyphen inside a word or a date joins two parts: 2026-12, Q3-2026, COVID-19.
+    joins = hit["sign"] and hit.start("sign") > 0 and plain[hit.start("sign") - 1].isalnum()
+    minus = "-" in ("" if joins else hit["sign"] or "") or "-" in (hit["sign2"] or "")
+    return "-" if minus or (hit["open"] and hit["close"]) else ""
+
+
+def amounts(text: str) -> set[Decimal]:
+    """The figures as plain numbers: `$1,200` is 1200 and `1.2 million` is 1200000.
+
+    A percentage or basis points give nothing, because the bare number would have lost its unit. Nor does a spelling
+    with two readings, such as `1.200,5` or `12,5`."""
+    found, plain = set(), _plain(text)
+    for hit in _NUMBER.finditer(plain):
+        times = _TIMES.get((hit["scale"] or "").lower(), 0 if hit["scale"] else 1)
+        if times and _GROUPED.fullmatch(hit["digits"]):
+            found.add(Decimal(_sign(hit, plain) + hit["digits"].replace(",", "")) * times)
+    return found
 
 
 def numbers(text: str) -> set[str]:
@@ -44,12 +74,7 @@ def numbers(text: str) -> set[str]:
     found = set()
     plain = _plain(text)
     for hit in _NUMBER.finditer(plain):
-        sign = "-" if "-" in ((hit["sign"] or "") + (hit["sign2"] or "")) else ""
-        # A hyphen inside a word or a date joins two parts: 2026-12, Q3-2026, COVID-19.
-        if sign and hit["sign"] and hit.start("sign") > 0 and plain[hit.start("sign") - 1].isalnum():
-            sign = ""
-        if hit["open"] and hit["close"]:
-            sign = "-"
+        sign = _sign(hit, plain)
         money = (hit["money"] or "").strip().upper()
         found.add(f"{sign}{money}{hit['digits']}{(hit['scale'] or '').lower().replace(' ', '')}")
     # A numeral that is not made of digits, such as a Roman one or a fraction, is a figure as well.

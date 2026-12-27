@@ -15,10 +15,12 @@ on a simulated session only, so it can never answer a real question with an unqu
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from collections.abc import Callable, Generator, Mapping
 from contextlib import AbstractContextManager, closing
+from decimal import Decimal
 from typing import Any, Protocol
 
 from gefi_model.adapters.inference.clearance import highest
@@ -29,7 +31,7 @@ from gefi_model.adapters.inference.profiling.canon import Record, Refusal, diges
 from gefi_model.errors import GefiModelError
 from gefi_model.routing import engine, select, specialists
 from gefi_model.routing.capability import demand as estimate
-from gefi_model.routing.figures import invented, states_figure
+from gefi_model.routing.figures import amounts, invented, states_figure
 
 SCHEMA = "gefi.model.specialist-result.v1"
 STATES = ("completed", "proposed", "calculation", "abstained", "cancelled")
@@ -58,6 +60,7 @@ CLAIMS = {
         }
     },
 }
+BARE = re.compile(r"-?[0-9]{1,30}(?:\.[0-9]{1,30})?")
 RULES = {
     "free": "",
     "quoted": " Copy figures exactly as they stand in a source that you name. An empty list means that the sources do "
@@ -306,11 +309,18 @@ class _Run:
         return {item["source_id"]: item["text"] for item in self.asked["sources"] if item["source_id"] in kept}
 
     def _check_arguments(self, proposal: Record) -> None:
-        """A financial specialist passes on only figures that a source or the person gave."""
+        """A financial specialist passes on only figures that a source or the person gave.
+
+        An argument is a bare number, so it is compared by its value: 500 stands for `$500`. Whether the currency is
+        right is for the engine that gets the proposal; it states its unit."""
         schema = next(tool["parameters"] for tool in self.tools if tool["name"] == proposal["tool"])
         known = [self.asked["text"], *self._shown().values()]
-        if any(invented(text, known) for text in _written(proposal["arguments"], schema)):
-            raise Refusal("tool_argument_figure_not_given")
+        values = set().union(*map(amounts, known))
+        for text in _written(proposal["arguments"], schema):
+            if BARE.fullmatch(text) and Decimal(text) in values:
+                continue
+            if invented(text, known):
+                raise Refusal("tool_argument_figure_not_given")
 
     def _judge(self, result: Record) -> Record:
         """What the specialist's own rules say about an answer that already has the right form."""

@@ -72,7 +72,8 @@ result = runtime.SpecialistRuntime(bindings, choose=choose, connect=connect, now
 - `rehearsal=True` skips the evaluations and accepts simulated sessions only.
 - A required source that does not fit into the context ends in an abstention.
 - A financial specialist passes on no figure in a draft, a tool argument or an abstention, unless a source or the person
-  gave it. Claims carry `checked: quotes_only`: that a sentence uses a figure correctly has to be read by a person.
+  gave it. An argument is compared by value: 500 stands for `$500`, and never for `5%` or a spelling with two readings.
+  Claims carry `checked: quotes_only`: that a sentence uses a figure correctly has to be read by a person.
 - `routing/dispatch.py` names the specialist for a task, `routing/evidence.py` turns results into the evidence for a
   portfolio decision, and `routing/finance_plan.py` handles questions with several parts.
 
