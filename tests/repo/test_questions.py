@@ -205,7 +205,7 @@ def test_an_unclear_question_is_not_answered(desk: Desk) -> None:
         "Which tests cover the frobnicator?": "subject_unknown",
         "Which tests cover `frobnicator`?": "target_unknown",
         "Which tests cover `cashRunway` and `round`?": "subject_ambiguous",
-        "Which tests cover GF-M01 or GF-M02?": "subject_unknown",
+        "Which tests cover GF-M01 or GF-M02?": "subject_ambiguous",
     }.items():
         found = desk.ask(question)
         assert (found["status"], found["reason"]) == ("abstained", reason)

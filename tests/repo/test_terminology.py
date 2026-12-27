@@ -1,0 +1,216 @@
+"""Financial names, formulas, units, admission by the owner, and revisions. Synthetic, integration: mock."""
+
+from __future__ import annotations
+
+import hashlib
+from typing import Any
+
+import pytest
+from repo import finance_cases, frozen_cases
+from repo.research_cases import NOW
+
+from gefi_model.errors import GefiModelError
+from gefi_model.retrieval.evaluate import research
+from gefi_model.retrieval.research import Library, Relation, ResearchError, Scope, model_links, render
+from gefi_model.retrieval.terminology import CONCEPTS, common_unit, concepts, formula_lines, read
+
+DESK = Scope("desk", NOW, NOW)
+
+
+class Owner:
+    """What `release_terms` of the knowledge store answers. A test changes it between two calls."""
+
+    def __init__(self, document: dict[str, Any]) -> None:
+        self.rows = {
+            (r["source_id"], r["revision"]): {
+                **{k: r[k] for k in ("source_id", "revision", "sha256", "known_at", "fresh_until", "read_until")},
+                "workspace": None, "withdrawn_at": None, "problems": [],
+            }
+            for r in document["revisions"]
+        }  # fmt: skip
+
+    def __call__(self, source_id: str, revision: str) -> dict[str, Any]:
+        if (source_id, revision) not in self.rows:
+            raise GefiModelError("source_unknown", source_id)
+        return self.rows[source_id, revision]
+
+
+@pytest.fixture
+def document() -> dict[str, Any]:
+    return finance_cases.library_document()
+
+
+@pytest.fixture
+def library() -> Library:
+    return finance_cases.library()
+
+
+def test_names_for_one_thing_meet_and_neighbours_stay_apart() -> None:
+    assert concepts("The CVaR, or expected-shortfall") == ["conceptexpectedshortfall"] * 2
+    assert concepts("conditional value at risk") == ["conceptexpectedshortfall"]  # not value at risk
+    assert concepts("Value at risk") == ["conceptvalueatrisk"]
+    assert concepts("variance of pdf files, EBITDA") == ["conceptebitda"]
+    names = [n for group in CONCEPTS.values() for n in group]
+    assert len(names) == len(set(names))
+    assert read("implied \u03c3").split() == ["implied", "sigma"]
+
+
+@pytest.mark.parametrize(
+    ("line", "formula"),
+    [
+        ("EL = PD * LGD * EAD", True),
+        ("$$ x + y $$", True),
+        ("C = S * N(d1)", True),
+        ("Set mode = fast before you start.", False),
+        ("a == b", False),
+        ("We assume x >= 3.", False),
+    ],
+)
+def test_only_mathematics_counts_as_a_formula(line: str, formula: bool) -> None:
+    assert formula_lines(f"# Title\n{line}") == ([1] if formula else [])
+
+
+def test_display_mathematics_over_several_lines() -> None:
+    assert formula_lines("text\n$$\na = b\n$$\nmore") == [2]
+
+
+@pytest.mark.parametrize(
+    ("one", "two", "same"),
+    [
+        (("1.2", "billion EUR"), ("1,200", "million EUR"), True),
+        (("150", "basis points"), ("1.50", "percent"), True),
+        (("1.2", "billion EUR"), ("1.2", "billion USD"), False),
+        (("3", "years"), ("36", "months"), False),
+        (("0.1", "million EUR"), ("100", "thousand EUR"), True),
+    ],
+)
+def test_units_are_compared_only_by_exact_scale(one: tuple[str, str], two: tuple[str, str], same: bool) -> None:
+    assert (common_unit(*one) == common_unit(*two)) is same
+
+
+def test_an_equal_figure_in_another_unit_is_no_conflict(library: Library) -> None:
+    fees = library.brief("By how much did management fees lower the net return a year?", DESK)
+    assert fees["conflicts"] == []
+    revenue = library.brief("What was Orchid revenue for fiscal 2025?", DESK)
+    (conflict,) = revenue["conflicts"]
+    assert {p["value"] for p in conflict["positions"]} == {"1.2", "1,200", "1,340"}
+
+
+def test_a_copy_is_no_second_support(library: Library) -> None:
+    brief = library.brief("By how much did management fees lower the net return a year?", DESK)
+    copies = {s["citation"]["source_id"]: s.get("same_text_as") for s in brief["source_statements"]}
+    assert copies == {"fee-paper": None, "fee-paper-mirror": "fee-paper", "fee-review": None}
+
+
+def test_a_replaced_source_is_marked_and_makes_no_conflict(library: Library) -> None:
+    brief = library.brief("How much capex did Orchid have?", DESK)
+    marks = {s["citation"]["source_id"]: s.get("replaced_by") for s in brief["source_statements"]}
+    assert marks == {"orchid-filing": None, "orchid-old-model": ["orchid-filing"]}
+    assert brief["conflicts"] == []
+    assert any("orchid-filing replaces orchid-old-model" in x for x in brief["limitations"])
+
+
+def test_a_formula_is_quoted_exactly_or_not_at_all(library: Library) -> None:
+    brief = library.brief("What is the formula for the weighted average cost of capital?", DESK)
+    (statement,) = brief["source_statements"]
+    assert statement["formulas"] == [{"line": 7, "text": "$$ WACC = E/V * r_e + D/V * r_d * (1 - t) $$"}]
+    assert library.verify(brief, DESK) == 1
+    none = library.brief("What is the formula for the Sharpe ratio?", DESK)
+    assert none["status"] == "abstained"
+    # Two names in one text: whose formula it is stays open, so the text gives none for either.
+    text = "# Two measures\n## Words\nVaR and CVaR are compared.\n## Form\nm = a * b\n"
+    row = {**finance_cases.library_document()["revisions"][0], "source_id": "two", "text": text, "models": []}
+    row["sha256"] = hashlib.sha256(text.encode()).hexdigest()
+    two = Library.load({"contract": "gefi.model.research-library.draft", "revisions": [row]})
+    assert two.brief("What is the formula for CVaR?", DESK)["status"] == "abstained"
+
+
+def test_a_question_about_an_amount_needs_an_amount(library: Library) -> None:
+    assert library.brief("How high was the probability of default of unsecured loans?", DESK)["status"] == "abstained"
+
+
+def test_revisions_show_what_changed(library: Library) -> None:
+    found = library.history("duration-memo", DESK)
+    (step,) = found["changes"]
+    assert (step["from"], step["to"], step["sections_added"]) == ("r1", "r2", ["Convexity"])
+    assert step["figures_changed"][0]["from"] == "6.1 years"
+    assert step["figures_changed"][0]["to"] == "5.8 years"
+    then = Scope("desk", "2026-03-01T00:00:00Z", NOW)
+    assert library.history("duration-memo", then)["revisions"] == ["r1"]
+    old = library.brief("What was the modified duration of the sample?", then)
+    assert any("has a newer revision" in x for x in old["limitations"])
+    with pytest.raises(ResearchError, match="source_not_available"):
+        library.history("nowhere", DESK)
+
+
+def test_only_what_the_owner_admits_enters_the_library(document: dict[str, Any]) -> None:
+    owner = Owner(document)
+    owner.rows["var-study", "r1"]["problems"] = ["right_missing:rag"]
+    owner.rows["vol-note", "r1"]["read_until"] = None
+    owner.rows["npv-note", "r1"]["sha256"] = "0" * 64
+    del owner.rows["wacc-guide", "r1"]
+    items = [dict(r) for r in document["revisions"]]
+    next(i for i in items if i["source_id"] == "option-paper")["workspace"] = None
+    links = [Relation("supports", "var-study", "cvar-study")]
+    library, refused = Library.admitted(items, owner, relations=links)
+    assert {r["source_id"]: r["problems"] for r in refused} == {
+        "wacc-guide": ["source_unknown"],
+        "var-study": ["right_missing:rag"],
+        "vol-note": ["right_to_read_missing"],
+        "npv-note": ["source_digest_mismatch"],
+        "option-paper": ["workspace_not_named"],
+    }
+    assert library.relations == ()  # one end is not admitted
+    assert library.brief("How high was VaR at the 99 percent level?", DESK)["status"] == "abstained"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"withdrawn_at": "2026-12-01T00:00:00Z"},
+        {"read_until": "2026-12-01T00:00:00Z"},
+        {"problems": ["claim_revoked"]},
+        {"sha256": "0" * 64},
+    ],
+)
+def test_the_owner_is_asked_again_before_anything_is_shown(document: dict[str, Any], change: dict[str, Any]) -> None:
+    owner = Owner(document)
+    library, refused = Library.admitted(document["revisions"], owner)
+    assert refused == []
+    question = "How high was CVaR at the 97.5 percent level?"
+    brief = library.brief(question, DESK)
+    assert "6.4" in render(library, brief, DESK)
+    owner.rows["cvar-study", "r1"].update(change)
+    with pytest.raises(ResearchError, match="citation_not_current"):
+        render(library, brief, DESK)
+    again = library.brief(question, DESK)  # the same library object, without a rebuild
+    assert again["status"] == "abstained"
+    assert "6.4" not in str(again)
+    assert any("cvar-study is not used" in x for x in again["limitations"])
+
+
+def test_an_owner_that_answers_for_another_source_admits_nothing(document: dict[str, Any]) -> None:
+    other = {**Owner(document).rows["npv-note", "r1"]}
+    _, refused = Library.admitted(document["revisions"][:1], lambda *_: other)
+    assert refused[0]["problems"] == ["terms_of_another_source"]
+    _, refused = Library.admitted(document["revisions"][:1], lambda *_: {"problems": []})
+    assert refused[0]["problems"] == ["terms_malformed"]
+
+
+def test_models_are_put_beside_the_sources_that_name_them(library: Library) -> None:
+    brief = library.brief("What does WACC blend?", DESK)
+    row = {"status": "integrated", "missing": ["owner"], "calculations": [
+        {"path": "a.py", "symbol": "f", "found": True}, {"path": "b.py", "symbol": "g", "found": False}]}  # fmt: skip
+    (link,) = model_links(brief, {"model-dcf": row}.get)
+    assert (link["status"], link["calculations"], link["relation"]) == ("integrated", ["a.py#f"], "named_by_source")
+    assert model_links(brief, lambda _: None)[0]["status"] == "not_in_repository"
+
+
+@pytest.mark.parametrize(("cases", "recall"), [(finance_cases, 950), (frozen_cases, 900)])
+def test_development_questions(cases: Any, recall: int) -> None:
+    arm = research(cases.library(), cases.QUESTIONS)["arms"]["text"]
+    assert arm["false_support"] == []
+    assert arm["wrong_line"] == []
+    assert arm["all"]["recall_per_mille"] >= recall
+    assert arm["all"]["conflicts_invented"] == 0
+    assert arm["all"]["conflicts_shown"] == arm["all"]["conflicts_expected"] == 1

@@ -112,6 +112,7 @@ ASKS_FORMULA = re.compile(
     r"|how (?:is|are|do you|does one|to) .{0,80}?\b(?:comput|calculat|defin|estimat|deriv)\w*)\b",
     re.IGNORECASE,
 )
+NAMES_FORMULA = re.compile(r"\b(?:formulas?|formulae|equations?|closed[ -]form)\b", re.IGNORECASE)
 FORMULA_WORDS = re.compile(
     r"\b(?:formulas?|formulae|equations?|closed[ -]form|mathematically|derivation|comput(?:e|ed|es|ing)"
     r"|calculat(?:e|ed|es|ing)|defined?|estimat(?:e|ed|ing)|derived?)\b",

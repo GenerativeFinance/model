@@ -126,8 +126,11 @@ class Desk:
         if len(quoted) > 1:
             return abstain("subject_ambiguous", "name one subject in backticks")
         subject = quoted[0] if quoted else self.model(question)
-        if subject is None and (named := re.search(r"\bGF-M\d+\b", question)):
-            return abstain("target_unknown", f"{named[0]} is not in the model definitions of this commit")
+        if subject is None and (named := sorted(set(re.findall(r"\bGF-M\d+\b", question)))):
+            known = {m.get("experimentId") for m in self.models()}
+            if unknown := [n for n in named if n not in known]:
+                return abstain("target_unknown", f"{unknown[0]} is not in the model definitions of this commit")
+            return abstain("subject_ambiguous", "name one model")
         if subject is None:
             return abstain("subject_unknown", "name a model, or a path, symbol, table or route in backticks")
         try:

@@ -31,6 +31,7 @@ from gefi_model.retrieval.terminology import (
     ASKS_FORMULA,
     FILLER,
     FORMULA_WORDS,
+    NAMES_FORMULA,
     common_unit,
     concepts,
     formula_lines,
@@ -732,7 +733,8 @@ class _Ranking:
             for n in ranked
             if covered[n] / mass >= MIN_COVERAGE
         ]
-        if math_wanted and any(formula_lines(h.section.text) for h in hits):
+        # "How is it computed" can be answered in words. Who asks for the formula gets one or no answer.
+        if math_wanted and (NAMES_FORMULA.search(question) or any(formula_lines(h.section.text) for h in hits)):
             hits = [h for h in hits if formula_lines(h.section.text)]
         hits = hits[:limit]
         if not expand or not hits:
@@ -757,6 +759,31 @@ def terms_all(text: str) -> list[str]:
     """Every occurrence of a search term. `terms` keeps one of each, which is right for a question only."""
     allowed = set(terms(text))
     return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w in allowed]
+
+
+def model_links(brief: Mapping[str, Any], lookup: Callable[[str], Mapping[str, Any] | None]) -> list[dict[str, Any]]:
+    """The financial models that the cited sources name, with what the repository holds for each.
+
+    `lookup` returns the graph row of a model id, or None. That a source names a model does not say that the model
+    implements it, so the two are only put side by side.
+    """
+    named: dict[str, list[str]] = {}
+    for item in brief["source_statements"]:
+        for model in item["models"]:
+            named.setdefault(model, []).append(item["citation"]["source_id"])
+    out = []
+    for model, cited in sorted(named.items()):
+        row = lookup(model)
+        found = [f"{c['path']}#{c['symbol']}" for c in row["calculations"] if c["found"]] if row else []
+        out.append(
+            {
+                "model_id": model, "named_by": sorted(set(cited)), "relation": "named_by_source",
+                "status": row["status"] if row else "not_in_repository",
+                "missing": list(row["missing"]) if row else [],
+                "calculations": found,
+            }
+        )  # fmt: skip
+    return out
 
 
 def render(library: Library, brief: Mapping[str, Any], scope: Scope) -> str:
