@@ -21,7 +21,7 @@ from gefi_model.adapters.repo.git import Git
 from gefi_model.adapters.repo.overlay import OWNERSHIP, Overlay, is_test, withheld
 from gefi_model.adapters.repo.upstream.reconcile import adr_status
 
-VERSION = "gefi-model-index/2"
+VERSION = "gefi-model-index/3"
 # Import roots that GeFi's own CI puts on PYTHONPATH. Without them upstream reports these imports as unresolved.
 PYTHON_ROOTS = (
     "platform/services/quant-engine",
@@ -107,6 +107,7 @@ class Builder:
         self.members, self.member_state = members.load() if use_members else (None, "off")
         self.http: list[tuple[str, extract.Link]] = []
         self.links: list[tuple[str, extract.Link]] = []
+        self.named: list[tuple[str, extract.Link]] = []
         self.mapped: list[tuple[str, extract.Link]] = []
         self.adr_mentions: list[tuple[str, int, str]] = []
         self.unit_id = 0
@@ -145,7 +146,7 @@ class Builder:
                     *self.answer["graph"]["limitations"],
                     *self.answer["routes"]["limitations"],
                     *self.answer["migrations"]["limitations"],
-                    "HTTP, document, workflow and table-name links are text matches (status `lexical`)",
+                    "HTTP, document, workflow, table, file and module links are text matches (status `lexical`)",
                     "Source text of credentials, sealed evaluation files and evidence JSON is not indexed",
                 ]
             ),
@@ -206,10 +207,13 @@ class Builder:
                 sections = code_units(symbols, lines or 0)
                 self.mapped += [(path, link) for link in extract.table_links(text)]
                 self.http += [(path, link) for link in extract.http_links(text)]
+                self.named += [(path, link) for link in extract.literal_links(text)]
             else:
                 sections = extract.sections(path, text)
                 if language in ("markdown", "yaml", "shell"):
                     self.links += [(path, link) for link in extract.path_links(text)]
+            if record is not None or language in ("yaml", "shell"):
+                self.named += [(path, link) for link in extract.module_links(text)]
             self.adr_mentions += [
                 (path, n, m[1])
                 for n, line in enumerate(text.split("\n"), 1)
@@ -359,6 +363,17 @@ class Builder:
             state = "lexical" if found_path else "unresolved"
             kind = "workflow-ref" if path.startswith(".github/") else "doc-ref"
             yield (kind, state, path, link.line, None, found_path, None, link.target, None, rule)
+        known = extract.modules(self.paths)
+        loaded = {(e["from"], e["line"], e.get("to")) for e in self.answer["graph"]["edges"] if e["kind"] != "call"}
+        for path, link in self.named:
+            rule = "only_match"
+            if link.kind == "module-ref":
+                found_path = extract.resolve_module(link.target, known)
+            else:
+                found_path, rule = extract.resolve_path(path, link.target, self.paths, folders, {})
+            # Most strings that look like a path or a module name nothing here, so an open one is no finding.
+            if found_path and rule != "folder" and found_path != path and (path, link.line, found_path) not in loaded:
+                yield (link.kind, "lexical", path, link.line, None, found_path, None, link.target, None, rule)
         decisions = dict(self.db.execute("SELECT id, path FROM decisions"))
         for path, line, number in self.adr_mentions:
             file = decisions.get(number.zfill(4))

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import posixpath
 import re
 from typing import Any
 
 from gefi_model.adapters.repo.git import Git
+from gefi_model.adapters.repo.overlay import withheld
 from gefi_model.adapters.repo.query import Index
 from gefi_model.contracts.evidence import GitLocator
 
@@ -118,6 +120,36 @@ def compare(git: Git, old: Index, new: Index) -> dict[str, Any]:
     }
 
 
+MAX_ADDED = 400
+
+
+def _places(rows: list[bytes], wanted: list[bytes]) -> list[int]:
+    size = len(wanted)
+    return [n for n in range(len(rows) - size + 1) if rows[n] == wanted[0] and rows[n : n + size] == wanted]
+
+
+def _carried_over(git: Git, cited: GitLocator, tree: dict[str, tuple[str, str]]) -> dict[str, Any] | None:
+    """The cited lines in a file that is new since then, for a file that was renamed and edited at once.
+
+    Only when the exact lines stand at one place in one added file of the same type, and say enough to be told apart.
+    """
+    if cited.line_start is None or cited.line_end is None:
+        return None
+    wanted = git.blobs([cited.blob_sha])[cited.blob_sha].split(b"\n")[cited.line_start - 1 : cited.line_end]
+    if len(b"".join(b"".join(wanted).split())) < 20:
+        return None
+    before, ending = git.ls_tree(cited.commit_sha), posixpath.splitext(cited.path)[1]
+    added = sorted(p for p in tree if p not in before and posixpath.splitext(p)[1] == ending and not withheld(p))
+    if len(added) > MAX_ADDED:
+        return None
+    blobs = git.blobs(tree[p][1] for p in added)
+    found = [(p, n) for p in added for n in _places(blobs[tree[p][1]].split(b"\n"), wanted)]
+    if len(found) != 1:
+        return None
+    path, at = found[0]
+    return {"status": "moved", "path": path, "line_start": at + 1, "line_end": at + len(wanted)}
+
+
 def check_citation(git: Git, cited: GitLocator, commit: str) -> dict[str, Any]:
     """Does a citation still hold at `commit`? `current`, `moved` (with the new place) or `stale`."""
     tree, path = git.ls_tree(git.commit(commit)), cited.path
@@ -131,7 +163,7 @@ def check_citation(git: Git, cited: GitLocator, commit: str) -> dict[str, Any]:
     if len(same) == 1:
         return {"status": "moved", "path": same[0], "line_start": cited.line_start, "line_end": cited.line_end}
     if entry is None:
-        return {"status": "stale", "reason": "path_removed"}
+        return _carried_over(git, cited, tree) or {"status": "stale", "reason": "path_removed"}
     if cited.line_start is None or cited.line_end is None:
         return {"status": "stale", "reason": "file_changed"}
     blobs = git.blobs([cited.blob_sha, entry[1]])
@@ -139,7 +171,7 @@ def check_citation(git: Git, cited: GitLocator, commit: str) -> dict[str, Any]:
     rows, size = blobs[entry[1]].split(b"\n"), cited.line_end - cited.line_start + 1
     if not wanted or not b"".join(wanted).strip():
         return {"status": "stale", "reason": "file_changed"}
-    places = [n for n in range(len(rows) - size + 1) if rows[n] == wanted[0] and rows[n : n + size] == wanted]
+    places = _places(rows, wanted)
     if len(places) == 1:
         found = {"path": path, "line_start": places[0] + 1, "line_end": places[0] + size}
         return {"status": "current" if places[0] + 1 == cited.line_start else "moved", **found}

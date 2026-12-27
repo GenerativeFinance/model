@@ -155,6 +155,48 @@ def path_links(text: str) -> list[Link]:
     return [Link("path-ref", number, target) for number, target in sorted(found)]
 
 
+_LITERAL = re.compile(rf"([\"'`])((?:{_SEGMENT}/)+{_SEGMENT}\.(?:json|jsonc|sql|py|sh|ya?ml|toml|csv|rs|ts|mjs))\1")
+_MODULE = re.compile(
+    r"\bimport_module\(\s*[\"']([A-Za-z_][\w.]*)[\"']"  # importlib
+    r"|[\"']-m[\"']\s*,\s*[\"']([A-Za-z_][\w.]*)[\"']"  # an argument list
+    r"|\bpython3?(?:\s+-[A-Za-z]+)*\s+-m\s+([A-Za-z_][\w.]*)"  # a command line
+)
+
+
+def literal_links(text: str) -> list[Link]:
+    """Files that code names in a string, such as a schema it reads or a script it starts."""
+    rows = [(n, line) for n, line in enumerate(text.split("\n"), 1) if "/" in line and len(line) <= 4000]
+    return [Link("file-ref", *found) for found in sorted({(n, m[2]) for n, x in rows for m in _LITERAL.finditer(x)})]
+
+
+def module_links(text: str) -> list[Link]:
+    """Python modules that are loaded or started by a name in a string or a command."""
+    if "-m" not in text and "import_module" not in text:
+        return []
+    found = {(text.count("\n", 0, m.start()) + 1, m[1] or m[2] or m[3]) for m in _MODULE.finditer(text)}
+    return [Link("module-ref", *item) for item in sorted(found)]
+
+
+def modules(paths: Iterable[str]) -> dict[str, list[str]]:
+    """{last name of a module: its files}, for `resolve_module`."""
+    out: dict[str, list[str]] = {}
+    for path in sorted(p for p in paths if p.endswith(".py")):
+        parts = path.removesuffix(".py").split("/")
+        last = parts[-2] if parts[-1] in ("__init__", "__main__") and len(parts) > 1 else parts[-1]
+        out.setdefault(last, []).append(path)
+    return out
+
+
+def resolve_module(name: str, known: dict[str, list[str]]) -> str | None:
+    """The only file that such a module can be. A name with several candidates stays open."""
+    inner = "/" + name.replace(".", "/")
+    files = known.get(name.rsplit(".", 1)[-1], ())
+    for end in (".py", "/__main__.py", "/__init__.py"):
+        if found := [p for p in files if ("/" + p).endswith(inner + end)]:
+            return found[0] if len(found) == 1 else None
+    return None
+
+
 def suffixes(paths: Iterable[str]) -> dict[str, str | None]:
     """{last two segments: the only path that ends with them, or None when several do}."""
     out: dict[str, str | None] = {}

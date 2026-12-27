@@ -66,6 +66,26 @@ A shallow clone cannot show where a file came from. The answer then has `complet
 - The reported **92 originals are confirmed** by four lists that agree. The reported **168 proposals and 140 extensions
   are not verifiable** in the product repository: it holds no list of them.
 
+## Links that no import states
+
+Format `gefi-model-index/3` adds two kinds of `lexical` edge. `file-ref` is a text in code that names exactly one file of
+the commit, from the place of the code or from a folder above it. `module-ref` is a module started by name, as in
+`python -m a.b` or `import_module("a.b")`. Two files that fit give no edge. Both make an impact `likely`, never `proven`.
+
+Uses are also followed through a renamed re-export, a default export, `export * as`, a Python star import and a grouped
+Rust `use a as b`. A citation follows a file that was renamed and edited only if the cited text stands in one place.
+
+GeFi at `61d787a315a1883012273075efe56de12951be94`, 2026-12-27, one build on four shared cores:
+
+- 2,287 `file-ref` edges, 1,211 of them from tests, and 17 `module-ref` edges. The author read a random 14 and all 17
+  against the source, and each named the intended file.
+- Clean build 75 s. The next commit, `1ed6cbe`, built on it in 53 s. All consistency rules hold for both.
+- 27 of 27 engineering questions right, 33 to 53 ms at the median and 1.1 to 1.9 s at the 95th percentile. The slow ones read
+  the whole model register. It was 0.6 s before the register was part of an answer.
+- Two sets of invented multi-file cases. Before the repairs the first found 7 of 13 uses and none wrong. The second was scored
+  once after that repair: 9 of 12 uses, and 1 of 6 non-uses named wrongly. Both are complete now, so they are regression
+  tests and no longer a measure. The author of the code wrote both.
+
 ## Generations
 
 A build goes to a private directory, is checked, and is published by one rename of `CURRENT`. A crash leaves the old
