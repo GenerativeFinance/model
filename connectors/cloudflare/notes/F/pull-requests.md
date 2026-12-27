@@ -6,13 +6,13 @@ AI agents read them. **This is not an approval.** Commits and results are in [re
 
 | Branch | Session | Read for the reviewer: begin here |
 | --- | --- | --- |
-| [115](https://github.com/GenerativeFinance/model/pull/115) | A | Two lines of documentation |
+| [115](https://github.com/GenerativeFinance/model/pull/115), merged | A | Two lines of documentation |
 | [128](https://github.com/GenerativeFinance/model/pull/128) | A | `routing/runtime.py`: can a figure without a source leave it? `transport/preflight.ts` |
 | [138](https://github.com/GenerativeFinance/model/pull/138), merged | B | `audit/review.ts` and `policy/ledger.ts`: does the comparison notice each table? `runner/` for the simulated host |
 | [139](https://github.com/GenerativeFinance/model/pull/139) | B | `ops/publish.py`: can a run delete or replace what another one made? |
 | `cf/w6-c-financial-knowledge-graph` | C | `retrieval/context.py`: is a gap ever silent? `inventory/` for the archive without a revoked resource |
 | [136](https://github.com/GenerativeFinance/model/pull/136), contains 109, merged | D | `release/restore.ts`: can an environment open while something is unexplained? `evaluation/specialist/studies.py` |
-| [135](https://github.com/GenerativeFinance/model/pull/135) | E | `knowledge/offer.py` for a tenant's rights, `automation/store.ts` for damage to the file |
+| [135](https://github.com/GenerativeFinance/model/pull/135), merged | E | `knowledge/offer.py` for a tenant's rights, `automation/store.ts` for damage to the file |
 | [137](https://github.com/GenerativeFinance/model/pull/137) | F | `controller/peers.py` and `trace.py`, `adapters/github/forge.py`, `evaluation/marketplace.py`, `mcp/evidence.ts` |
 
 ## Pull requests of wave 5, merged
