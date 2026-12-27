@@ -32,10 +32,25 @@ _PROTECTED = {
         "src/gefi_model/ports.py", "src/gefi_model/contracts", "src/gefi_model/controller",
         "src/gefi_model/evaluation", "src/gefi_model/ops", "src/gefi_model/policy", "src/gefi_model/runner",
         "tests/contract", "tests/evaluation", "tests/isolation", "tests/security",
+        *(f"connectors/cloudflare/{name}" for name in (
+            "policy", "audit", "identity", "tests", "contracts", "package.json", "package-lock.json",
+        )),
     ),
     PRODUCT_REPO: (".github", "security", "infrastructure", "platform/ci", "platform/evaluation"),
 }  # fmt: skip
-_PROTECTED_NAMES = (".gitmodules", ".gitattributes", "codeowners")
+_PROTECTED_NAMES = {".gitmodules", ".gitattributes", "codeowners", ".mcp.json", "agents.md", "claude.md"}
+_PROTECTED_FOLDERS = {".claude", ".cursor", ".husky", ".vscode"}  # They start programs or instruct an agent.
+
+# Files that decide which tests run, how, and with which dependencies. A grant for a folder does not reach them.
+_STEERING = re.compile(
+    r"conftest\.py|\.?pytest\.(ini|toml)|setup\.(cfg|py)|tox\.ini|noxfile\.py|pyproject\.toml|uv\.lock|uv\.toml"
+    r"|(site|user)customize\.py|[^/]*\.pth|requirements[^/]*\.(txt|in)|\.python-version|\.coveragerc"
+    r"|(vitest|vite|jest|playwright|babel|cypress)\.(config|workspace|setup)\.[^/]+|\.(mocharc|babelrc|swcrc|nycrc)[^/]*"
+    r"|package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-(lock|workspace)\.yaml|\.pnpmfile\.c?js"
+    r"|\.npmrc|\.yarnrc[^/]*|\.nvmrc|\.node-version|tsconfig[^/]*\.json|turbo\.json|nx\.json|deno\.jsonc?|bunfig\.toml"
+    r"|cargo\.(toml|lock)|build\.rs|rust-toolchain(\.toml)?|nextest\.toml"
+    r"|(gnu)?makefile|justfile|\.env[^/]*"
+)
 
 _SECRETS = re.compile(
     rb"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{36,}"
@@ -86,7 +101,18 @@ def in_scope(path: str, scopes: Iterable[str]) -> bool:
 
 def is_protected(path: str, repo: str) -> bool:
     folded = path.casefold()
-    return folded.rsplit("/", 1)[-1] in _PROTECTED_NAMES or in_scope(folded, _PROTECTED[repo])
+    *folders, name = folded.split("/")
+    return (
+        name in _PROTECTED_NAMES
+        or not _PROTECTED_FOLDERS.isdisjoint((*folders, name))
+        or in_scope(folded, _PROTECTED[repo])
+    )
+
+
+def steers_tests(path: str) -> bool:
+    """True for a file that a grant has to name itself, because a change of it can turn tests off."""
+    *folders, name = path.casefold().split("/")
+    return _STEERING.fullmatch(name) is not None or ".cargo" in folders
 
 
 def covers_protected(scope: str, repo: str) -> bool:

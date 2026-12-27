@@ -97,16 +97,19 @@ class Ledger:
 
     @contextmanager
     def decision(
-        self, operation: str, *, actor: str | None = None, require_running: bool = True
+        self, operation: str, *, actor: str | None = None, require_running: bool = True, stops: bool = False
     ) -> Iterator[Transaction]:
-        """One audited decision. On Denied, state changes roll back and only the denial row (and charge) remain."""
+        """One audited decision. On Denied, state changes roll back and only the denial row (and charge) remain.
+
+        `stops` is for decisions that only take permission away. They also work while the clock is behind.
+        """
         with self.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             tx = Transaction(conn, operation, actor)
             try:
                 conn.execute("SAVEPOINT work")
                 try:
-                    tx.now = self._tick(conn)
+                    tx.now = self._tick(conn, stops)
                     if require_running and conn.execute("SELECT halted FROM control").fetchone()[0]:
                         raise Denied("emergency_halt")
                     yield tx
@@ -122,9 +125,12 @@ class Ledger:
                     conn.execute("ROLLBACK")
                 raise
 
-    def _tick(self, conn: sqlite3.Connection) -> int:
+    def _tick(self, conn: sqlite3.Connection, stops: bool) -> int:
+        last = int(conn.execute("SELECT last_time FROM control").fetchone()[0])
         now = int(self._clock())
-        if now < conn.execute("SELECT last_time FROM control").fetchone()[0]:
+        if now < last:
+            if stops:
+                return last
             raise Denied("clock_moved_backwards")
         conn.execute("UPDATE control SET last_time = ?", (now,))
         return now
@@ -178,11 +184,12 @@ class Ledger:
                     min(seconds(approval.expires_at), seconds(grant.expires_at)),
                 ),
             )
+            tx.binds = _approved(reviewer, approval.to_wire())
         return approval.approval_id
 
     def revoke_grant(self, envelope: object) -> None:
         """Works during a halt. Revocation is never undone; a new grant is needed."""
-        with self.decision("revoke_grant", require_running=False) as tx:
+        with self.decision("revoke_grant", require_running=False, stops=True) as tx:
             tx.actor, body = self._keyring.verify(envelope, "operator")
             exact_keys(body, ("contract", "grant_digest"), "request_malformed")
             if body["contract"] != GRANT_REVOCATION:
@@ -193,7 +200,7 @@ class Ledger:
 
     def block_grants(self, identities: Iterable[str]) -> int:
         """Revoke known grants again after a restore. Unsigned, like the halt: it can only take permission away."""
-        with self.decision("block_grants", require_running=False) as tx:
+        with self.decision("block_grants", require_running=False, stops=True) as tx:
             known = [(matching(identity, SHA256),) for identity in identities]
             return tx.conn.executemany("UPDATE grants SET revoked = 1 WHERE digest = ? AND revoked = 0", known).rowcount
 
@@ -203,7 +210,8 @@ class Ledger:
         A restore passes `minimum_epoch` from outside the backup. The next release then moves past every epoch that
         was ever in use, so grants revoked after the backup was taken cannot be registered again.
         """
-        with self.decision("engage_halt", require_running=False) as tx:
+        with self.decision("engage_halt", require_running=False, stops=True) as tx:
+            tx.amount = minimum_epoch
             tx.conn.execute(
                 "UPDATE control SET halt_seq = halt_seq + (halted = 0), halted = 1, epoch = max(epoch, ?)",
                 (minimum_epoch,),
@@ -243,18 +251,22 @@ class Ledger:
             if digest(manifest) != ticket["candidate_digest"]:
                 raise Denied("candidate_changed")
             tx.conn.execute("UPDATE tickets SET redeemed = 1 WHERE ticket_id = ?", (ticket_id,))
-            tx.resource = ticket["command"]
+            tx.resource, tx.binds = ticket["command"], digest(ticket)
             proposed = tx.conn.execute("SELECT path, content FROM proposals WHERE grant_digest = ?", (row[0],))
             return RedeemedRun(ticket, grant, row[0], manifest, {path: bytes(content) for path, content in proposed})
 
     def still_authorized(self, grant_digest: str) -> str | None:
         """For a supervisor polling during a run. Returns None, or the reason the run must stop."""
         with self.connect() as conn:
+            conn.execute("BEGIN")
             tx = Transaction(conn, "poll", None)
-            tx.now = int(self._clock())
+            halted, last = conn.execute("SELECT halted, last_time FROM control").fetchone()
+            tx.now = int(self._clock())  # After the read, or a decision in between would look like a clock gone back.
             try:
-                if conn.execute("SELECT halted FROM control").fetchone()[0]:
+                if halted:
                     raise Denied("emergency_halt")
+                if tx.now < last:
+                    raise Denied("clock_moved_backwards")
                 tx.live_grant(grant_digest)
             except Denied as error:
                 return error.code
@@ -317,46 +329,111 @@ class Ledger:
 def _agrees(conn: sqlite3.Connection, events: list[dict[str, Any]]) -> bool:
     """Whether the tables say what the chain says. Every chain is whole after somebody set an approval back to unused.
 
-    A row names no approval or ticket, so they are counted for each grant. What a grant has spent is checked for its
-    calls only, and only for the least that it can be. Grants that `block_grants` revoked are in the trust register.
+    What a grant has spent may be more than its events show, never less. Events from before `binds` and `amount` name no
+    approval, ticket or number of bytes. For those the rows are counted. Grants that `block_grants` revoked are in the
+    trust register.
     """
-    stopped, stops, releases = True, 1, 0  # A new ledger begins halted.
+    stopped, stops, epoch, last = True, 1, 1, 0  # A new ledger begins halted.
     counts: Counter[tuple[str, str]] = Counter()
+    named: dict[tuple[str, str], list[str]] = {}
+    spent: Counter[tuple[str, str]] = Counter()
     for event in events:
+        operation, grant = event["operation"], event["grant_digest"]
         if event["outcome"] != "allowed":
+            if grant is not None and operation in _CHARGED and event["reason"] not in _BEFORE_THE_CHARGE:
+                spent["calls", grant] += 1
             continue
-        operation = event["operation"]
+        last = max(last, event["at"])
+        amount = event.get("amount") or 0
         if operation == "engage_halt":
-            stopped, stops = True, stops + (not stopped)
+            stopped, stops, epoch = True, stops + (not stopped), max(epoch, amount)
         elif operation == "release_halt":
-            stopped, releases = False, releases + 1
-        elif event["grant_digest"] is not None:
-            counts[operation, event["grant_digest"]] += 1
-    halted, sequence, epoch = conn.execute("SELECT halted, halt_seq, epoch FROM control").fetchone()
-    if (bool(halted), sequence) != (stopped, stops) or epoch < 1 + releases:
+            stopped, epoch = False, epoch + 1
+        elif grant is not None:
+            counts[operation, grant] += 1
+            spent["calls", grant] += operation in _CHARGED
+            spent["read" if operation == "repo_read" else "proposal", grant] += amount
+            if event.get("binds"):
+                named.setdefault((operation, grant), []).append(event["binds"])
+    halted, sequence, now_epoch, time = conn.execute(
+        "SELECT halted, halt_seq, epoch, last_time FROM control"
+    ).fetchone()
+    if (bool(halted), sequence) != (stopped, stops) or now_epoch < epoch or time < last:
         return False
-    known = {row[0]: row[1:] for row in conn.execute(_GRANT_ROWS)}
+    known = {
+        row[0]: row[1:] for row in conn.execute("SELECT digest, revoked, calls, read_bytes, proposal_bytes FROM grants")
+    }
     if known.keys() != {grant for operation, grant in counts if operation == "register_grant"}:
         return False
-    for grant, (revoked, calls, approvals, consumed, tickets, redeemed) in known.items():
-        runs = counts["test_execute", grant]
-        if (
-            (counts["revoke_grant", grant] and not revoked)
-            or approvals != counts["record_approval", grant]
-            or not consumed == tickets == runs
-            or redeemed != counts["redeem_ticket", grant]
-            or calls < sum(counts[operation, grant] for operation in _SPENDS_A_CALL)
+    for grant, (revoked, *columns) in known.items():
+        least = [spent[kind, grant] for kind in ("calls", "read", "proposal")]
+        if (counts["revoke_grant", grant] and not revoked) or any(
+            column < number for column, number in zip(columns, least, strict=True)
         ):
             return False
+        approvals, used = _approvals(conn, grant)
+        tickets, redeemed, released = _tickets(conn, grant)
+        if used != released:  # Each ticket spent one approval, and nothing else spends one.
+            return False
+        for operation, rows in (
+            ("record_approval", approvals),
+            ("test_execute", tickets),
+            ("redeem_ticket", redeemed),
+        ):
+            names = named.get((operation, grant), [])
+            if len(rows) != counts[operation, grant] or Counter(names) - Counter(rows):
+                return False
     return True
 
 
-_SPENDS_A_CALL = ("repo_read", "patch_propose", "test_execute", "candidate", "replace_candidate")
-_GRANT_ROWS = """SELECT digest, revoked, calls,
-  (SELECT count(*) FROM approvals WHERE grant_digest = digest),
-  (SELECT count(*) FROM approvals WHERE grant_digest = digest AND consumed = 1),
-  (SELECT count(*) FROM tickets WHERE grant_digest = digest),
-  (SELECT count(*) FROM tickets WHERE grant_digest = digest AND redeemed = 1) FROM grants"""
+def _approved(reviewer: str, approval: dict[str, Any]) -> str:
+    return digest({"reviewer": reviewer, "approval": approval})
+
+
+def _approvals(conn: sqlite3.Connection, grant: str) -> tuple[list[str], list[str]]:
+    """The digest of every approval of a grant, and the names of those that are spent."""
+    found: list[str] = []
+    used: list[str] = []
+    rows = conn.execute(
+        "SELECT a.approval_id, a.subject_digest, a.reviewer, a.body, a.expires_at, a.consumed, g.body FROM approvals a"
+        " JOIN grants g ON g.digest = a.grant_digest WHERE a.grant_digest = ?",
+        (grant,),
+    )
+    for name, subject, reviewer, raw, expires, consumed, about in rows:
+        body, limits = json.loads(raw), json.loads(about)
+        until = min(seconds(body["expires_at"]), seconds(limits["expires_at"]))
+        if (name, grant, subject, expires) != (
+            body["approval_id"], body["grant_digest"], body["subject_digest"], until,
+        ):  # fmt: skip
+            return ["not whole"], used
+        found.append(_approved(reviewer, body))
+        if consumed:
+            used.append(name)
+    return found, sorted(used)
+
+
+def _tickets(conn: sqlite3.Connection, grant: str) -> tuple[list[str], list[str], list[str]]:
+    """The digest of every ticket of a grant, of those that were redeemed, and the approvals that they spent."""
+    found: list[str] = []
+    redeemed: list[str] = []
+    released: list[str] = []
+    rows = conn.execute("SELECT ticket_id, body, expires_at, redeemed FROM tickets WHERE grant_digest = ?", (grant,))
+    for name, raw, expires, taken in rows:
+        body = json.loads(raw)
+        if (name, grant, expires) != (body["ticket_id"], body["grant_digest"], body["expires_at"]):
+            return ["not whole"], redeemed, released
+        found.append(digest(body))
+        released.append(body["approval_id"])
+        if taken:
+            redeemed.append(found[-1])
+    return found, redeemed, sorted(released)
+
+
+_CHARGED = {"invoke", "repo_read", "patch_propose", "test_execute", "candidate", "replace_candidate"}
+_BEFORE_THE_CHARGE = {
+    "grant_revoked", "grant_stale_epoch", "grant_not_yet_valid", "grant_expired", "principal_mismatch",
+    "call_budget_exhausted",
+}  # fmt: skip
 
 
 class Transaction:
@@ -367,6 +444,8 @@ class Transaction:
         self.task: str | None = None
         self.grant_digest: str | None = None
         self.charge: str | None = None  # grant whose call budget a denial also spends
+        self.binds: str | None = None  # digest of the approval or ticket that this decision made or used
+        self.amount: int | None = None  # bytes read or proposed, or the least epoch that a halt asked for
 
     def epoch(self) -> int:
         return int(self.conn.execute("SELECT epoch FROM control").fetchone()[0])
@@ -413,9 +492,11 @@ class Transaction:
 
     def new_ticket(self, body: dict[str, Any], expires_at: int) -> str:
         ticket_id = secrets.token_hex(32)
+        body = {**body, "ticket_id": ticket_id}
+        self.binds = digest(body)
         self.conn.execute(
             "INSERT INTO tickets (ticket_id, grant_digest, body, expires_at) VALUES (?, ?, ?, ?)",
-            (ticket_id, body["grant_digest"], canonical_bytes({**body, "ticket_id": ticket_id}), expires_at),
+            (ticket_id, body["grant_digest"], canonical_bytes(body), expires_at),
         )
         return ticket_id
 
@@ -430,6 +511,7 @@ class Transaction:
 
     def append(self, outcome: str, reason: str | None) -> None:
         last = self.conn.execute("SELECT seq, digest FROM audit ORDER BY seq DESC LIMIT 1").fetchone() or (0, None)
+        allowed = outcome == "allowed"
         body = {
             "contract": AUDIT,
             "seq": last[0] + 1,
@@ -442,6 +524,8 @@ class Transaction:
             "resource": self.resource,
             "outcome": outcome,
             "reason": reason,
+            "binds": self.binds if allowed else None,
+            "amount": self.amount if allowed else None,
         }
         self.conn.execute("INSERT INTO audit VALUES (?, ?, ?)", (body["seq"], digest(body), canonical_bytes(body)))
 
