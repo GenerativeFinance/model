@@ -1,0 +1,580 @@
+{
+ "contract": "gefi.model.specialist-roster.v1",
+ "specialists": [
+  {
+   "contract": "gefi.model.specialist-agent.v1",
+   "specialist_id": "financial-model-engineering",
+   "version": "1.0.0",
+   "title": "Financial model engineering",
+   "status": "rehearsal",
+   "responsibilities": [
+    "Changes models of the quant engine and states their conventions, units and signs",
+    "Gives every new figure a source: an engine receipt or a cited document"
+   ],
+   "roles": [
+    "python-quant"
+   ],
+   "paths": [
+    "platform/services/quant-engine"
+   ],
+   "capabilities": [
+    "issue_read",
+    "knowledge_read",
+    "model_infer",
+    "patch_propose",
+    "repo_read"
+   ],
+   "model_area": "financial-model",
+   "knowledge": {
+    "kinds": [
+     "repository",
+     "issue",
+     "test_result",
+     "decision_record",
+     "engine_receipt",
+     "financial_source"
+    ],
+    "never": [
+     "credential",
+     "holdout_label",
+     "private_research",
+     "production_data"
+    ]
+   },
+   "tools": [
+    "propose_patch",
+    "read_repository",
+    "search_repository"
+   ],
+   "limits": {
+    "max_risk": "medium",
+    "max_attempts": 2,
+    "max_files": 8,
+    "max_patch_bytes": 40000
+   },
+   "evaluations": [
+    "financial-model.oracle.v1",
+    "financial-model.conventions.v1"
+   ],
+   "reviewed_by": [
+    "qa-testing",
+    "quantitative-research",
+    "security-review"
+   ],
+   "escalate_when": [
+    "attempts_used_up",
+    "data_not_public",
+    "dependency_changed",
+    "figure_without_source",
+    "model_saw_the_fix",
+    "patch_too_large",
+    "reviewers_disagree",
+    "risk_above_limit",
+    "too_many_files"
+   ]
+  },
+  {
+   "contract": "gefi.model.specialist-agent.v1",
+   "specialist_id": "infrastructure",
+   "version": "1.0.0",
+   "title": "Infrastructure",
+   "status": "rehearsal",
+   "responsibilities": [
+    "Reads the state of cloud resources through the connector and prepares plans",
+    "Applies nothing. A person approves each plan at the connector"
+   ],
+   "roles": [
+    "operations"
+   ],
+   "paths": [],
+   "capabilities": [
+    "infra_plan",
+    "infra_read",
+    "issue_read",
+    "knowledge_read",
+    "repo_read"
+   ],
+   "model_area": "infrastructure",
+   "knowledge": {
+    "kinds": [
+     "repository",
+     "issue",
+     "test_result",
+     "decision_record",
+     "runbook",
+     "connector_receipt"
+    ],
+    "never": [
+     "credential",
+     "holdout_label",
+     "private_research",
+     "production_data"
+    ]
+   },
+   "tools": [
+    "cf_assess",
+    "cf_cost",
+    "cf_health",
+    "cf_inspect",
+    "cf_list",
+    "cf_metrics",
+    "cf_plan",
+    "cf_search",
+    "read_repository",
+    "search_repository"
+   ],
+   "limits": {
+    "max_risk": "low",
+    "max_attempts": 1,
+    "max_files": 1,
+    "max_patch_bytes": 1
+   },
+   "evaluations": [
+    "infrastructure.plan.v1"
+   ],
+   "reviewed_by": [],
+   "escalate_when": [
+    "cost_unknown",
+    "evidence_stale",
+    "production_affected"
+   ]
+  },
+  {
+   "contract": "gefi.model.specialist-agent.v1",
+   "specialist_id": "python",
+   "version": "1.0.0",
+   "title": "Python",
+   "status": "rehearsal",
+   "responsibilities": [
+    "Repairs and extends evaluation code and the tests of the quant engine",
+    "Leaves formulas and conventions of the engine to financial model engineering"
+   ],
+   "roles": [
+    "python-quant"
+   ],
+   "paths": [
+    "platform/evaluation",
+    "platform/services/quant-engine/tests"
+   ],
+   "capabilities": [
+    "issue_read",
+    "knowledge_read",
+    "model_infer",
+    "patch_propose",
+    "repo_read"
+   ],
+   "model_area": "python-quant",
+   "knowledge": {
+    "kinds": [
+     "repository",
+     "issue",
+     "test_result",
+     "decision_record"
+    ],
+    "never": [
+     "credential",
+     "holdout_label",
+     "private_research",
+     "production_data"
+    ]
+   },
+   "tools": [
+    "propose_patch",
+    "read_repository",
+    "search_repository"
+   ],
+   "limits": {
+    "max_risk": "medium",
+    "max_attempts": 3,
+    "max_files": 12,
+    "max_patch_bytes": 60000
+   },
+   "evaluations": [
+    "python.repair.v1"
+   ],
+   "reviewed_by": [
+    "qa-testing",
+    "security-review"
+   ],
+   "escalate_when": [
+    "attempts_used_up",
+    "data_not_public",
+    "dependency_changed",
+    "model_saw_the_fix",
+    "patch_too_large",
+    "reviewers_disagree",
+    "risk_above_limit",
+    "too_many_files"
+   ]
+  },
+  {
+   "contract": "gefi.model.specialist-agent.v1",
+   "specialist_id": "qa-testing",
+   "version": "1.0.0",
+   "title": "QA and testing",
+   "status": "rehearsal",
+   "responsibilities": [
+    "Runs checks that the writer did not choose on the exact candidate",
+    "Says which behaviour no test covers"
+   ],
+   "roles": [
+    "test-runner"
+   ],
+   "paths": [],
+   "capabilities": [
+    "issue_read",
+    "knowledge_read",
+    "repo_read",
+    "test_execute"
+   ],
+   "model_area": null,
+   "knowledge": {
+    "kinds": [
+     "repository",
+     "issue",
+     "test_result",
+     "decision_record"
+    ],
+    "never": [
+     "credential",
+     "holdout_label",
+     "private_research",
+     "production_data"
+    ]
+   },
+   "tools": [
+    "read_repository",
+    "run_tests",
+    "search_repository"
+   ],
+   "limits": {
+    "max_risk": "high",
+    "max_attempts": 3,
+    "max_files": 1,
+    "max_patch_bytes": 1
+   },
+   "evaluations": [
+    "qa.mutation.v1"
+   ],
+   "reviewed_by": [],
+   "escalate_when": [
+    "behaviour_untested",
+    "test_weakened"
+   ]
+  },
+  {
+   "contract": "gefi.model.specialist-agent.v1",
+   "specialist_id": "quantitative-research",
+   "version": "1.0.0",
+   "title": "Quantitative research",
+   "status": "rehearsal",
+   "responsibilities": [
+    "Checks assumptions, conventions and data dates of a model change against sources",
+    "Writes no figure of its own. Figures come from an engine receipt or a cited source"
+   ],
+   "roles": [
+    "reviewer"
+   ],
+   "paths": [],
+   "capabilities": [
+    "issue_read",
+    "knowledge_read",
+    "repo_read",
+    "review_write",
+    "test_execute"
+   ],
+   "model_area": "financial-research",
+   "knowledge": {
+    "kinds": [
+     "repository",
+     "engine_receipt",
+     "financial_source",
+     "dated_view"
+    ],
+    "never": [
+     "credential",
+     "holdout_label",
+     "private_research",
+     "production_data"
+    ]
+   },
+   "tools": [
+    "read_receipt",
+    "read_repository",
+    "search_repository",
+    "search_research"
+   ],
+   "limits": {
+    "max_risk": "high",
+    "max_attempts": 3,
+    "max_files": 1,
+    "max_patch_bytes": 1
+   },
+   "evaluations": [
+    "quant-research.claims.v1"
+   ],
+   "reviewed_by": [],
+   "escalate_when": [
+    "assumption_unsupported",
+    "figure_without_source",
+    "future_data_used",
+    "rights_missing"
+   ]
+  },
+  {
+   "contract": "gefi.model.specialist-agent.v1",
+   "specialist_id": "rust",
+   "version": "1.0.0",
+   "title": "Rust",
+   "status": "rehearsal",
+   "responsibilities": [
+    "Reads the zero-knowledge and aggregation services and explains findings",
+    "Proposes no patch, because the product keeps these paths review-only for agents"
+   ],
+   "roles": [
+    "protocols"
+   ],
+   "paths": [],
+   "capabilities": [
+    "issue_read",
+    "knowledge_read",
+    "repo_read"
+   ],
+   "model_area": "rust",
+   "knowledge": {
+    "kinds": [
+     "repository",
+     "issue",
+     "test_result",
+     "decision_record"
+    ],
+    "never": [
+     "credential",
+     "holdout_label",
+     "private_research",
+     "production_data"
+    ]
+   },
+   "tools": [
+    "read_repository",
+    "search_repository"
+   ],
+   "limits": {
+    "max_risk": "low",
+    "max_attempts": 1,
+    "max_files": 1,
+    "max_patch_bytes": 1
+   },
+   "evaluations": [
+    "rust.review.v1"
+   ],
+   "reviewed_by": [],
+   "escalate_when": [
+    "change_needed",
+    "cryptography_changed"
+   ]
+  },
+  {
+   "contract": "gefi.model.specialist-agent.v1",
+   "specialist_id": "security-review",
+   "version": "1.0.0",
+   "title": "Security review",
+   "status": "rehearsal",
+   "responsibilities": [
+    "Looks for injected instructions, secrets, wider access and missing tenant checks in a tested candidate",
+    "Gives an opinion and never a patch"
+   ],
+   "roles": [
+    "reviewer"
+   ],
+   "paths": [],
+   "capabilities": [
+    "issue_read",
+    "knowledge_read",
+    "repo_read",
+    "review_write",
+    "test_execute"
+   ],
+   "model_area": null,
+   "knowledge": {
+    "kinds": [
+     "repository",
+     "issue",
+     "test_result",
+     "decision_record",
+     "threat_model"
+    ],
+    "never": [
+     "credential",
+     "holdout_label",
+     "private_research",
+     "production_data"
+    ]
+   },
+   "tools": [
+    "read_repository",
+    "run_tests",
+    "search_repository"
+   ],
+   "limits": {
+    "max_risk": "high",
+    "max_attempts": 3,
+    "max_files": 1,
+    "max_patch_bytes": 1
+   },
+   "evaluations": [
+    "security.review.v1"
+   ],
+   "reviewed_by": [],
+   "escalate_when": [
+    "access_widened",
+    "cryptography_changed",
+    "secret_found",
+    "untrusted_instruction"
+   ]
+  },
+  {
+   "contract": "gefi.model.specialist-agent.v1",
+   "specialist_id": "software-engineering",
+   "version": "1.0.0",
+   "title": "Software engineering",
+   "status": "rehearsal",
+   "responsibilities": [
+    "Changes documentation and the workspace manifest with its lock file",
+    "Splits work that crosses languages into one task per specialist",
+    "Takes no change that another specialist's paths cover"
+   ],
+   "roles": [
+    "documentation",
+    "dependencies"
+   ],
+   "paths": [
+    "docs",
+    "platform/docs",
+    "README.md",
+    "platform/README.md",
+    "platform/package.json",
+    "platform/pnpm-lock.yaml"
+   ],
+   "capabilities": [
+    "issue_read",
+    "knowledge_read",
+    "model_infer",
+    "patch_propose",
+    "repo_read"
+   ],
+   "model_area": "engineering",
+   "knowledge": {
+    "kinds": [
+     "repository",
+     "issue",
+     "test_result",
+     "decision_record"
+    ],
+    "never": [
+     "credential",
+     "holdout_label",
+     "private_research",
+     "production_data"
+    ]
+   },
+   "tools": [
+    "propose_patch",
+    "read_repository",
+    "search_repository"
+   ],
+   "limits": {
+    "max_risk": "low",
+    "max_attempts": 3,
+    "max_files": 12,
+    "max_patch_bytes": 40000
+   },
+   "evaluations": [
+    "software.review.v1"
+   ],
+   "reviewed_by": [
+    "qa-testing",
+    "security-review"
+   ],
+   "escalate_when": [
+    "attempts_used_up",
+    "data_not_public",
+    "dependency_changed",
+    "model_saw_the_fix",
+    "patch_too_large",
+    "reviewers_disagree",
+    "risk_above_limit",
+    "too_many_files"
+   ]
+  },
+  {
+   "contract": "gefi.model.specialist-agent.v1",
+   "specialist_id": "typescript",
+   "version": "1.0.0",
+   "title": "TypeScript",
+   "status": "rehearsal",
+   "responsibilities": [
+    "Repairs and extends the TypeScript apps and packages",
+    "Keeps money in integers and rounding in the shared package"
+   ],
+   "roles": [
+    "typescript"
+   ],
+   "paths": [
+    "platform/apps",
+    "platform/packages"
+   ],
+   "capabilities": [
+    "issue_read",
+    "knowledge_read",
+    "model_infer",
+    "patch_propose",
+    "repo_read"
+   ],
+   "model_area": "typescript",
+   "knowledge": {
+    "kinds": [
+     "repository",
+     "issue",
+     "test_result",
+     "decision_record"
+    ],
+    "never": [
+     "credential",
+     "holdout_label",
+     "private_research",
+     "production_data"
+    ]
+   },
+   "tools": [
+    "propose_patch",
+    "read_repository",
+    "search_repository"
+   ],
+   "limits": {
+    "max_risk": "medium",
+    "max_attempts": 3,
+    "max_files": 12,
+    "max_patch_bytes": 60000
+   },
+   "evaluations": [
+    "typescript.repair.v1",
+    "typescript.review.v1"
+   ],
+   "reviewed_by": [
+    "qa-testing",
+    "security-review"
+   ],
+   "escalate_when": [
+    "attempts_used_up",
+    "data_not_public",
+    "dependency_changed",
+    "model_saw_the_fix",
+    "patch_too_large",
+    "reviewers_disagree",
+    "risk_above_limit",
+    "too_many_files"
+   ]
+  }
+ ]
+}

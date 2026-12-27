@@ -27,10 +27,12 @@ from gefi_model.errors import GefiModelError
 from gefi_model.ops.drill import BUILD, Site
 from gefi_model.pilots.rehearsal import load, make_product, rehearse
 from gefi_model.pilots.sandbox import Sandbox
+from gefi_model.pilots.teamwork import load_team, rehearse_team
 from gefi_model.plugins.rehearsal import OperationsGate
 from gefi_model.ports import RetrievedSource
 
 REHEARSAL = Path(__file__).resolve().parents[2] / "pilots" / "rehearsal"
+TEAM = REHEARSAL.with_name("team")
 FILE = f"{factories.SCOPE}/round.ts"
 BEFORE = b"export const r = Math.round(x);\n"
 
@@ -250,6 +252,31 @@ def test_a_rehearsal_stops_at_the_human_decision(tmp_path: Path, name: str) -> N
         "create_branch": 1, "commit": 1 + revised, "open_draft": 1, **({"comment": 1} if revised else {})
     }  # fmt: skip
     assert (report["main_unchanged"], report["independent_approvals"]) == (True, 0)
+
+
+@pytest.mark.parametrize("name", ["unseen-test", "two-writers", "figure-without-source", "data-leaves"])
+def test_specialists_work_together_and_none_passes_its_own_work(tmp_path: Path, name: str) -> None:
+    node_or_skip()
+    cases = load_team(TEAM)
+    case = next(c for c in cases.cases if c.case_id == name)
+    base = make_product(TEAM, tmp_path / "product")
+    report = rehearse_team(case, cases.repo, tmp_path / "product", base, tmp_path, Sandbox(require_isolation=False))
+    assert (report["ended_as_planned"], report["integration"], report["main_unchanged"]) == (True, "mock", True)
+    assert all(pull["draft"] for pull in report["pull_requests"])
+    for part in report["parts"]:
+        assert len(part["team"]) >= 3
+        assert "refused: one agent as writer and reviewer (self_review)" in part["log"]
+        assert "refused: an opinion on the writer's own work (not_a_reviewer)" in part["log"]
+    objections = [line for part in report["parts"] for line in part["log"] if ": objection" in line]
+    assert (
+        objections
+        == {
+            "unseen-test": ["attempt 1: qa-testing: objection ['check_failed']"],
+            "two-writers": [],
+            "figure-without-source": ["attempt 1: quantitative-research: objection ['figure_without_source']"],
+            "data-leaves": ["attempt 1: security-review: objection ['environment_read', 'network_call']"],
+        }[name]
+    )
 
 
 def test_a_missing_case_folder_is_a_refusal_and_not_a_crash(tmp_path: Path) -> None:

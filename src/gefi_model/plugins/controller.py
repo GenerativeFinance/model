@@ -26,6 +26,7 @@ from gefi_model.contracts import AcceptanceCriterion, Capability, ContractRegist
 from gefi_model.controller import Controller, Journal, TaskView
 from gefi_model.controller.documents import CONTROLLER_CONTRACTS
 from gefi_model.controller.export import export_packet
+from gefi_model.controller.team import TeamDesk
 from gefi_model.errors import ContractError, GefiModelError, ReasonCode
 from gefi_model.plugins import Command, Plugin
 from gefi_model.ports import TestManifest
@@ -57,6 +58,13 @@ def _task_arguments(parser: argparse.ArgumentParser) -> None:
         "--manifest", required=True, help="JSON file with test_ids and protected files"
     )
     add("authorize", "permit work on one exact plan", "task_id", "--operator", "--plan-digest", "--manifest-digest")
+    assign = add("assign", "name the specialist agents that write and review a plan", "task_id", "--operator")
+    assign.add_argument("--member", action="append", default=[], help="SPECIALIST=AGENT; repeat for each of them")
+    add("team", "show the team, its opinions and what is still open", "task_id")
+    answer = add("answer", "answer the conditions that specialists escalated", "task_id", "--operator", "--proposal")
+    answer.add_argument("--condition", action="append", default=[], help="every open condition; repeat as needed")
+    answer.add_argument("--reason", required=True)
+    answer.add_argument("answer", choices=["go-on", "stop"])
     add("status", "show one task or all").add_argument("task_id", nargs="?")
     add("cancel", "stop a task", "task_id", "--operator", "--reason")
     add("export", "write the review packet to a new directory", "task_id", "--out")
@@ -102,6 +110,23 @@ def _dispatch(args: argparse.Namespace, controller: Controller, journal: Journal
             _show(controller.plan(args.task_id, TemplatePlanner(manifest.test_ids), manifest))
         case "authorize":
             _show(controller.authorize(args.task_id, _human(args.operator), args.plan_digest, args.manifest_digest))
+        case "assign":
+            pairs = [member.partition("=") for member in args.member]
+            if len({name for name, _, _ in pairs}) != len(pairs) or not all(agent for _, _, agent in pairs):
+                raise ContractError(ReasonCode.INVALID_FIELD, "a member is SPECIALIST=AGENT, each specialist once")
+            try:
+                members = {name: Principal(kind="agent", id=agent) for name, _, agent in pairs}
+            except ValidationError:
+                raise ContractError(ReasonCode.INVALID_FIELD, "an agent needs a plain name") from None
+            emit(TeamDesk(controller).assign(args.task_id, _human(args.operator), members).to_wire())
+        case "team":
+            team, now = TeamDesk(controller).look(args.task_id)
+            open_now = None if now is None else {**asdict(now), "opinions": [o.to_wire() for o in now.opinions]}
+            emit({"team": team.to_wire(), "standing": open_now})
+        case "answer":
+            go_on = args.answer == "go-on"
+            asked = (args.task_id, _human(args.operator), args.proposal, tuple(args.condition))
+            emit(TeamDesk(controller).answer(*asked, go_on=go_on, reason=args.reason).to_wire())
         case "status":
             views = (controller.view(args.task_id),) if args.task_id else controller.tasks()
             emit([asdict(view) for view in views])

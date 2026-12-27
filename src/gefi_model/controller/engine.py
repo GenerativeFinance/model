@@ -56,6 +56,7 @@ from gefi_model.controller.journal import Journal, Transaction
 from gefi_model.controller.patch import check_patch
 from gefi_model.controller.roles import check_roles, select_writer
 from gefi_model.controller.states import ACTIVE, Event, State, next_state
+from gefi_model.controller.team import require_clear, require_writer
 from gefi_model.errors import GefiModelError, PolicyError, ReasonCode
 from gefi_model.paths import any_overlap
 from gefi_model.policy.checks import check_plan, check_request, check_result, check_review, check_task
@@ -257,6 +258,7 @@ class Controller:
             row = self._begin(tx, task_id)
             if State(row["state"]) not in _LEASABLE:
                 raise PolicyError(ReasonCode.CONFLICT, f"a task that is {row['state']} cannot be leased")
+            require_writer(tx, row, holder)
             paths = self._writing_step(self._load(tx, Plan, row["plan_digest"])).paths
             for other in tx.sql.execute("SELECT * FROM leases WHERE repo = ?", (row["repo"],)):
                 held = other["paths"].split("\n")
@@ -471,6 +473,7 @@ class Controller:
             if self._repeated(tx, row, Event.HAND_OFF, SERVICE, [row["review_digest"]]):
                 return self._view(row)
             next_state(State(row["state"]), Event.HAND_OFF, SERVICE)
+            require_clear(tx, row)
             review = self._load(tx, ReviewReceipt, row["review_digest"])
             if tx.moment >= parse_timestamp(review.expires_at):
                 raise PolicyError(ReasonCode.EXPIRED, "the review has expired; revise and review again")

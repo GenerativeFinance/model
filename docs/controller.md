@@ -92,6 +92,41 @@ program that passes a token and the grant. The adapter then sends only what is i
 Its tests run the whole path to a draft, with every crash and lost answer, against an imitation of GitHub's API over a local
 repository. Whether the real API answers the same is `not_run`. For that an owner names a test repository.
 
+## Specialists that work together
+
+A specialist agent is a configuration, not a program. [specialists.json](../src/gefi_model/controller/specialists.json)
+holds nine of them, and all use the one controller, journal, sandbox and forge.
+
+| Specialist | Writes | Gives an opinion on others' work | Reviewed by |
+|---|---|---|---|
+| `software-engineering` | documents, workspace manifest and lock file | no | QA, security |
+| `typescript` | apps and packages | no | QA, security |
+| `python` | evaluation code, tests of the quant engine | no | QA, security |
+| `financial-model-engineering` | quant engine | no | QA, security, quantitative research |
+| `rust`, `infrastructure` | nothing | only if an operator adds it to a team | |
+| `qa-testing`, `security-review`, `quantitative-research` | nothing | yes | |
+
+Each entry declares its responsibilities, the kinds of knowledge it may and may never be given, its tools, its limits,
+the evaluations that have to exist, and the conditions under which it stops for a person. A roster is refused if an entry
+has more than its controller role allows, writes without a reviewer, or is reviewed by somebody who can write. `rust`
+only reads because the product keeps those paths review-only for agents. `model_area` names the area of session A's model
+binding by its name. Nothing here loads it, and no field can say that a specialist is qualified.
+
+An operator assigns a team to a plan before the first attempt. From then on the controller enforces, also after a restart:
+
+- only the assigned writer gets the lease, and an infrastructure grant names only tools of an assigned specialist;
+- every reviewer gives one opinion on the exact tested proposal. A new candidate needs new opinions;
+- a missing opinion, an objection or an unanswered escalation keeps the packet back;
+- some conditions follow from the documents, such as the last attempt, a changed lock file or a patch above its limit.
+  No specialist can leave those out;
+- a new plan needs a new assignment, and every member and the operator are different identities.
+
+An opinion is not an approval. The independent replay and the human decision on the packet stay as they were. An answer of
+an operator lets one proposal go on to that decision. `stop` ends the proposal, and the writer needs a new candidate.
+
+A task without a team works as before. The kinds of knowledge are a declaration for the code that builds a request: the
+controller stores no sources of its own, so it cannot check them.
+
 ## Rehearsal
 
 ```bash
@@ -102,6 +137,9 @@ It takes three invented tasks, a dependency upgrade, a documentation change and 
 forge, with one failed CI run and one revision. A `simulated-operator` stands in for the person who authorizes the plan and
 permits the draft. Nobody stands in for the reviewer or for the final decision, so each run stops there. Everything is marked
 `mock`, the candidate patches come from the case file, and no result says how well a model repairs code.
+
+`uv run gefi-model rehearse --team` runs four more tasks from [pilots/team](../pilots/team/README.md), each with three or
+four specialists.
 
 ## Commands
 

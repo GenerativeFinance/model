@@ -10,6 +10,7 @@ from gefi_model.contracts import Plan, Task
 from gefi_model.controller.engine import Controller
 from gefi_model.controller.publication import branch_of
 from gefi_model.controller.states import ACTIVE, State
+from gefi_model.controller.team import assigned, standing
 from gefi_model.paths import any_overlap
 from gefi_model.ports import Pull
 
@@ -23,6 +24,7 @@ Kind = Literal[
     "orphaned_pull",  # Our pull request belongs to a task that has ended without acceptance.
     "attempts_used_up",
     "waits_for_person",
+    "escalated",  # A specialist raised a condition that only an operator can answer.
 ]
 # States in which the next step belongs to a person, so waiting is not abandonment.
 _PERSON = frozenset({State.PLANNED, State.AWAITING_HUMAN})
@@ -70,6 +72,9 @@ def attention(
                 if state is not State.ACCEPTED:
                     found += [Attention("orphaned_pull", name, str(p.number)) for p in pulls if p.branch == branch]
                 continue
+            if state in (State.TESTED, State.REVIEWED) and (team := assigned(tx, name)):
+                asked = standing(tx, row, team).open_conditions
+                found += [Attention("escalated", name, ", ".join(asked))] if asked else []
             if state in _PERSON:
                 found.append(Attention("waits_for_person", name, str(state)))
             elif event == "lease_expired":
