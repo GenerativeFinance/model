@@ -45,6 +45,30 @@
       "title": "Contract",
       "type": "string"
     },
+    "initial_ramdisk_digest": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Initial Ramdisk Digest"
+    },
+    "kernel_arguments": {
+      "description": "In order. They choose the first program and the root disk, so they belong to what was reviewed.",
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Kernel Arguments",
+      "type": "array"
+    },
     "kernel_digest": {
       "description": "SHA-256, lower-case hex.",
       "pattern": "^[0-9a-f]{64}$(?!\\n)",
@@ -126,6 +150,8 @@
     "product_version",
     "architecture",
     "kernel_digest",
+    "kernel_arguments",
+    "initial_ramdisk_digest",
     "root_disk_digest",
     "root_disk_read_only",
     "network_devices",
