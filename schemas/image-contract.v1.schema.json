@@ -6,7 +6,8 @@
         "ecosystem": {
           "enum": [
             "pypi",
-            "npm"
+            "npm",
+            "cargo"
           ],
           "title": "Ecosystem",
           "type": "string"
@@ -58,7 +59,9 @@
     "harness": {
       "enum": [
         "python-unittest",
-        "node-test"
+        "python-pytest",
+        "node-test",
+        "rust-libtest"
       ],
       "title": "Harness",
       "type": "string"

@@ -21,13 +21,14 @@ from gefi_model.contracts.common import Model
 from gefi_model.errors import ContractError
 from gefi_model.profiles.operations.release import PackageId, pnpm_packages
 
-Ecosystem = Literal["pypi", "npm"]
+Ecosystem = Literal["pypi", "npm", "cargo"]
 Integrity = Annotated[str, Field(pattern=r"^(?:sha256:[0-9a-f]{64}|sha512-[A-Za-z0-9+/]{86}==)$(?!\n)")]
-LOCKS = ("uv.lock", "package-lock.json", "pnpm-lock.yaml")
+LOCKS = ("uv.lock", "package-lock.json", "pnpm-lock.yaml", "Cargo.lock")
 MAX_LOCK = 8 * 1024 * 1024
 
 _INTEGRITY = re.compile(r"sha256:[0-9a-f]{64}|sha512-[A-Za-z0-9+/]{86}==")
 _PYPI, _FILES, _NPM = "https://pypi.org/simple", "https://files.pythonhosted.org/", "https://registry.npmjs.org/"
+_CRATES = "registry+https://github.com/rust-lang/crates.io-index"
 _SECTION = re.compile(r"^([a-zA-Z]+):", re.MULTILINE)
 _ENTRY = re.compile(r"^  '?([^\s'][^']*?)'?:(?: \{\})?$", re.MULTILINE)
 # Sections of pnpm-lock.yaml that do not change which bytes are installed, or that are read below.
@@ -61,6 +62,7 @@ class _Reader:
         self.path = path
         self.packages: list[Wanted] = []
         self.findings: list[DependencyFinding] = []
+        self.local = 0  # packages of the tree itself
 
     def note(self, code: str, detail: str) -> None:
         self.findings.append(DependencyFinding(code, f"{self.path}: {detail}"[:500]))
@@ -139,6 +141,27 @@ class _Reader:
                 read = pnpm_packages(f"  '{name}':\n{resolution[0]}\n")
                 self.add("npm", name, (item.integrity for item in read), optional=used.get(name, False))
 
+    def cargo(self, text: str) -> None:
+        """Checksums and sources only. The lock does not say which crates run code while they are built.
+
+        A build script or a procedural macro runs in the guest, with the rights of the code under test. A package
+        without a source is part of the tree, or at a path that the guest does not have, and then the build fails.
+        """
+        lock = tomllib.loads(text)
+        if lock.get("version") not in (3, 4) or lock.keys() - {"version", "package", "patch"}:
+            self.note("lock_unsupported", "Only versions 3 and 4 of Cargo.lock are understood.")
+            return
+        if "patch" in lock:
+            self.note("source_forbidden", "The lock names a patch that no package uses, so what was meant is unclear.")
+        for entry in lock["package"]:
+            name, source = f"{entry['name']}@{entry['version']}", entry.get("source")
+            if source is None and "checksum" not in entry and "replace" not in entry:
+                self.local += 1
+            elif source != _CRATES or "replace" in entry:
+                self.note("source_forbidden", f"{name} does not come from the registry.")
+            else:
+                self.add("cargo", name, [f"sha256:{entry.get('checksum')}"])
+
 
 def _strange(section: str) -> bool:
     """Whether a line could be an entry that `_ENTRY` does not see. YAML allows far more than this reader."""
@@ -157,7 +180,7 @@ def _entries(section: str) -> list[tuple[str, str]]:
 def read_lock(path: str, raw: bytes) -> tuple[list[Wanted], list[DependencyFinding]]:
     """What a lock file asks for. A file that cannot be read completely gives a finding, never a shorter list."""
     reader, name = _Reader(path), posixpath.basename(path)
-    readers: dict[str, Any] = dict(zip(LOCKS, (reader.uv, reader.npm, reader.pnpm), strict=True))
+    readers: dict[str, Any] = dict(zip(LOCKS, (reader.uv, reader.npm, reader.pnpm, reader.cargo), strict=True))
     if name not in readers or len(raw) > MAX_LOCK:
         reader.note("lock_unsupported", "This is no lock file of a known kind and size.")
         return [], reader.findings
@@ -165,7 +188,7 @@ def read_lock(path: str, raw: bytes) -> tuple[list[Wanted], list[DependencyFindi
         readers[name](raw.decode("utf-8"))
     except (ValueError, KeyError, TypeError, AttributeError, ContractError, RecursionError):
         reader.note("lock_unreadable", "The file does not have the documented form.")
-    if not reader.packages and not reader.findings:
+    if not reader.packages and not reader.findings and not reader.local:
         reader.note("lock_unreadable", "The file names no package.")
     return reader.packages, reader.findings
 
@@ -207,7 +230,7 @@ def sbom_packages(raw: bytes) -> set[tuple[str, str]] | None:
         if body["bomFormat"] != "CycloneDX":
             return None
         for component in body["components"]:
-            match = re.fullmatch(r"pkg:(pypi|npm)/(.+?)@([^@?#]+)", component["purl"])
+            match = re.fullmatch(r"pkg:(pypi|npm|cargo)/(.+?)@([^@?#]+)", component["purl"])
             if match is None:
                 return None
             found.add((match[1], f"{match[2].replace('%40', '@')}@{match[3]}"))

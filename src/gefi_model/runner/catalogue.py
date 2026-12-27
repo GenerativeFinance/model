@@ -13,7 +13,9 @@ from gefi_model.runner.images import Harness, ImageRegistry
 
 HARNESSES: Mapping[Harness, Path] = {
     "python-unittest": Path(__file__).with_name("harness.py"),
+    "python-pytest": Path(__file__).with_name("harness_pytest.py"),
     "node-test": Path(__file__).with_name("harness.mjs"),
+    "rust-libtest": Path(__file__).with_name("harness_rust.py"),
 }
 HARNESS = HARNESSES["python-unittest"]
 _ENVIRONMENT = {"PATH", "HOME", "LANG", "TZ", "CI", "NODE_ENV", "PYTHONHASHSEED", "SOURCE_DATE_EPOCH"}
@@ -21,7 +23,7 @@ _ENVIRONMENT = {"PATH", "HOME", "LANG", "TZ", "CI", "NODE_ENV", "PYTHONHASHSEED"
 
 @dataclass(frozen=True)
 class Command:
-    """`argv` is absolute and complete. /in holds tests.json and the harness: harness.py or harness.mjs."""
+    """`argv` is absolute and complete. /in holds tests.json and the file of the harness."""
 
     argv: tuple[str, ...]
     image: str
