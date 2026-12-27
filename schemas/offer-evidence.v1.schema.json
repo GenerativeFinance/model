@@ -39,7 +39,9 @@
             "current",
             "expired",
             "not_done",
-            "mock"
+            "mock",
+            "unbound",
+            "not_passed"
           ],
           "title": "Standing",
           "type": "string"

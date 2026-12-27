@@ -82,7 +82,7 @@ class PastEvaluation(Model):
     requirement: Identifier
     receipt_sha256: Digest | None = Field(description="Null when it was only required and never done.")
     expires_at: Timestamp | None
-    standing: Literal["current", "expired", "not_done", "mock"]
+    standing: Literal["current", "expired", "not_done", "mock", "unbound", "not_passed"]
 
 
 class OfferEvidence(Contract):
@@ -168,6 +168,8 @@ class Offer:
             PastEvaluation(
                 version=v, requirement=n.requirement, receipt_sha256=n.receipt_digest, expires_at=n.expires_at,
                 standing="not_done" if n.receipt_digest is None or n.expires_at is None
+                else "unbound" if not n.bound
+                else "not_passed" if n.verdict != "passed"
                 else "mock" if n.integration is Integration.MOCK
                 else "expired" if n.expires_at <= now else "current",
             )

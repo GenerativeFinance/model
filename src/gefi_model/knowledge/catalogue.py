@@ -77,9 +77,22 @@ class EvaluationNeed(Model):
     evaluator: Identifier | None = None
     integration: Integration = Integration.MOCK
     expires_at: Timestamp | None = None
+    verdict: Literal["passed", "failed", "inconclusive"] | None = None
+    binding_digest: Digest | None = Field(default=None, description="The exact runtime binding that was evaluated.")
+    profile_digests: Annotated[tuple[Digest, ...], Field(max_length=64)] | None = Field(
+        default=None, description="The runtime profiles that were evaluated."
+    )
+
+    @property
+    def bound(self) -> bool:
+        """Whether the receipt says what was evaluated and how it ended. Otherwise it speaks for nothing."""
+        return None not in (self.verdict, self.binding_digest) and bool(self.profile_digests)
 
     @model_validator(mode="after")
     def _whole(self) -> Self:
+        if self.receipt_digest is None and (self.verdict, self.binding_digest, self.profile_digests) != (None,) * 3:
+            raise inconsistent("a verdict and what it is about come with a receipt")
+        require_unique(self.profile_digests or (), "evaluated profile")
         given = [self.receipt_digest is not None, self.evaluator is not None, self.expires_at is not None]
         if len(set(given)) != 1:
             raise inconsistent("a receipt comes with its evaluator and its end")
@@ -512,6 +525,10 @@ def _evaluation_problems(profile: SpecialistProfile, now: str) -> list[str]:
     for need in profile.evaluations:
         if need.receipt_digest is None or need.evaluator is None or need.expires_at is None:
             problems.append("evaluation_missing")
+        elif not need.bound:
+            problems.append("evaluation_unbound")
+        elif need.verdict != "passed":
+            problems.append("evaluation_not_passed")
         elif need.evaluator.casefold() in insiders:
             problems.append("evaluation_not_independent")
         elif need.integration is Integration.MOCK:

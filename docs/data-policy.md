@@ -114,6 +114,8 @@ workspace, so that field is null and must not be read as shared.
   product's own list agrees with the 92 originals. No register of proposals or extensions has been read.
 - `eligibility` is computed at each call. A profile has no field that could enable it. Anything not proven disables:
   identity, source rights, engine, datasets, contracts, tools, and an independent evaluation that is current and real.
+  Its receipt must say that it passed, and name the exact runtime binding and the runtime profiles that were evaluated.
+  This side cannot compare those digests with a running specialist. The runtime of session A does that.
   Every source behind the identity counts, also one that the profile does not cite.
 - `knowledge/offer.py` answers for one tenant, model, version and purpose. `changes` names the later times at which an
   answer can change by itself, and `revision` changes with every write. An empty list grants nothing.

@@ -230,7 +230,8 @@ def test_a_changed_file_names_everything_that_uses_it() -> None:
 NEED = DatasetNeed(contract="syn.balance.v1", use="computation", point_in_time=True)
 TESTED = EvaluationNeed(
     requirement="numeric", oracle="hand_worked_cases", receipt_digest=H("receipt"), evaluator="outsider",
-    integration=Integration.INTEGRATED, expires_at=FAR,
+    integration=Integration.INTEGRATED, expires_at=FAR, verdict="passed",
+    binding_digest=H("binding"), profile_digests=(H("runtime profile"),),
 )  # fmt: skip
 
 

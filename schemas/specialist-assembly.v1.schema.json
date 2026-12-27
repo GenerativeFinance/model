@@ -34,6 +34,21 @@
     "EvaluationNeed": {
       "additionalProperties": false,
       "properties": {
+        "binding_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The exact runtime binding that was evaluated.",
+          "title": "Binding Digest"
+        },
         "evaluator": {
           "anyOf": [
             {
@@ -70,6 +85,25 @@
           "title": "Oracle",
           "type": "string"
         },
+        "profile_digests": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "SHA-256, lower-case hex.",
+                "pattern": "^[0-9a-f]{64}$(?!\\n)",
+                "type": "string"
+              },
+              "maxItems": 64,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The runtime profiles that were evaluated.",
+          "title": "Profile Digests"
+        },
         "receipt_digest": {
           "anyOf": [
             {
@@ -88,6 +122,23 @@
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
           "title": "Requirement",
           "type": "string"
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "enum": [
+                "passed",
+                "failed",
+                "inconclusive"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verdict"
         }
       },
       "required": [
@@ -96,7 +147,10 @@
         "receipt_digest",
         "evaluator",
         "integration",
-        "expires_at"
+        "expires_at",
+        "verdict",
+        "binding_digest",
+        "profile_digests"
       ],
       "title": "EvaluationNeed",
       "type": "object"
