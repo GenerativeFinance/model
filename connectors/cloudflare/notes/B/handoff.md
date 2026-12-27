@@ -99,7 +99,9 @@ Read only, by an agent. **None is an independent human acceptance.** Every point
 
 | Work | At | Points | State |
 |---|---|---|---|
-| Session D, PR 109: release gates, plans | `c0b887ff4083fcb744ce0608c99cd30ea6dce56f` | 12, five of them high | Sent. Open: up to `20b3e44b` the branch only merged `main`. |
+| Session D, PR 109: release gates, plans | `c0b887ff4083fcb744ce0608c99cd30ea6dce56f` | 12, five of them high | Sent. The same reproductions still give the same output at `e05dd9cbf` (PR 136). |
+| Session F: GitHub drafts, publication, MCP server | `47c90a77f` | 6, three of them medium | Sent. A grant that ends during a commit still moves the branch; the forge accepts workflow files; a stranger's review uses up an attempt. No defect found in the MCP server or `peers.py`. |
+| Session D, PR 136: release manifest of a specialist | `e05dd9cbf` | 6, four of them medium | Sent. All ten prerequisites count as met with every stage at 0 of 20, with decisions that say "rejected", with a rehearsal of no pack, or with signals last seen in 1999. A release stays disabled in every case. |
 | Session A, PR 128: specialist runtime | `25383cca` | 6 | All six addressed at `b39c35db6d0a820bc0e609ec907b8cfabeac58df`: 97 of its tests and 17 own probes ran there. The list of number words stays incomplete, as it says itself. |
 | Session F, marketplace, on `main` | `62b8ed222e34e6b6835021e58d0012f0e10aa366` | 2 | Sent. An approval names no model, version or purpose. `admit` returns an old record after a withdrawal. |
 | Session E, PR 135: monitoring memory, specialist library | `cff42d6baccad18763ec81d2d968b17434d439fe` | 5 | Addressed at `0cf81d984`. The reproduction for a halt that an old decision could end is refused there. The rest was read, not run. |
