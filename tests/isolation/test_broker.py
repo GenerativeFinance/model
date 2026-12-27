@@ -392,3 +392,43 @@ def test_git_bytes_that_do_not_match_their_identity_are_refused(repo: Repo, monk
     )
     refused("source_integrity_failed", source.read, "a1.md", 100)
     refused("source_integrity_failed", source.tree, ("a1.md",), 100)
+
+
+def test_a_table_that_says_something_else_than_the_chain_is_refused(world: World) -> None:
+    """The chain stays whole and every trigger is put back. Without the comparison, each edit gives something back."""
+    grant, other = world.register(), world.register(world.grant_body() | {"grant_id": "grant-2", "task_id": "task-2"})
+    world.invoke(grant, "patch_propose", path="app/main.py", content="x")
+    candidate = world.candidate(grant)
+    world.approve(world.approval_body(grant, candidate))
+    ticket = world.invoke(grant, "test_execute", command="unit-tests", candidate_digest=candidate)["ticket_id"]
+    world.ledger.redeem_ticket(ticket, command_digest=world.commands.get)
+    world.revoke(other)
+    sequence = world.ledger.status()["halt_seq"]
+    world.ledger.engage_halt(minimum_epoch=7)
+    world.open()
+    whole = world.path.read_bytes()
+    for change in (
+        "UPDATE control SET halted = 0",
+        f"UPDATE control SET halted = 0, halt_seq = {sequence}",  # noqa: S608
+        "UPDATE control SET halt_seq = halt_seq + 1",
+        "UPDATE control SET epoch = 1",
+        "UPDATE approvals SET consumed = 0",
+        "DELETE FROM approvals",
+        "UPDATE tickets SET redeemed = 0",
+        "DELETE FROM tickets",
+        "UPDATE grants SET revoked = 0",
+        "UPDATE grants SET calls = calls - 1",
+        "DELETE FROM grants WHERE grant_id = 'grant-2'",
+        "INSERT INTO grants (digest, grant_id, issuer, body) VALUES ('x', 'x', 'x', 'x')",
+    ):
+        with closing(sqlite3.connect(world.path)) as conn:
+            triggers = conn.execute("SELECT name, sql FROM sqlite_master WHERE type = 'trigger'").fetchall()
+            for name, _ in triggers:
+                conn.execute(f"DROP TRIGGER {name}")
+            assert conn.execute(change).rowcount > 0, change
+            for _, made in triggers:
+                conn.execute(made)
+            conn.commit()
+        refused("ledger_integrity_failed", world.open)
+        world.path.write_bytes(whole)
+        world.open()
