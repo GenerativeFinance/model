@@ -357,6 +357,7 @@ def test_rust_reaches_no_network_or_file_from_a_test_or_a_build_script(bench: Be
 
 def test_a_process_that_a_build_script_left_does_not_see_the_tests(bench: Bench) -> None:
     """It could otherwise change a test program after the harness has hashed it."""
+    bench.edits = {**bench.edits, "write_paths": ["app", "app/calc/build.rs"]}
     build = """use std::{env, fs, process::{Command, Stdio}, thread::sleep, time::Duration};
     fn main() {
         if env::args().count() > 1 {
