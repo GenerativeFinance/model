@@ -30,27 +30,64 @@ Use a place that none of the six sessions, their connectors or a shared link can
 read is not enough. Do not paste a task into a chat with any session, and do not commit one here: this repository is
 public.
 
-## Commit to the answers
+## Practise first
 
-A commitment proves later that an answer was not changed. Do this on your own computer, in a clone of this repository.
+`eval/practice/tasks.v1.json` holds twelve easy tasks. An AI session wrote them, and their questions, answers, reasons and
+key are public. They exist to try the steps. A result on them says nothing about a model, and the tools refuse them for a
+protected slot.
+
+```bash
+uv run gefi-model eval custody practice
+```
+
+## Seal the tasks
+
+Sealing proves later that no question and no answer was changed. Do this on your own computer. Keep the tasks and the key
+in a folder that is not inside any git checkout. The tools refuse such a folder, but they cannot see whether a folder is
+shared or synchronised.
+
+Write one file `tasks.json` with the fields `set_id` and `tasks`. Each task has the same fields as in the practice file.
 Make one key, once, and keep it with the tasks:
 
 ```bash
 python3 -c "import secrets,pathlib; pathlib.Path('custody.key').open('xb').write(secrets.token_bytes(32))"
 ```
 
-Run this from the folder that holds the key, once per answer file:
+Look for tasks that are public already. The answer names slots and reasons, so keep it to yourself:
 
 ```bash
-uv run --project /path/to/model python -c "import sys,pathlib; from gefi_model.evaluation.contamination import commit; print(sys.argv[1], commit(pathlib.Path('custody.key').read_bytes(), sys.argv[1], pathlib.Path(sys.argv[2]).read_bytes()))" ci-diagnosis-p1 answer.txt
+uv run --project /path/to/model gefi-model eval custody exposure --tasks tasks.json
+```
+
+A clean result covers only the public tasks of this repository. Whether a defect is in a public pull request is for you
+to check.
+
+Then seal the set:
+
+```bash
+uv run --project /path/to/model gefi-model eval custody seal --tasks tasks.json --key custody.key > sealed.json
 ```
 
 ## What to publish
 
-Only the slot names with their commitments, and the totals for language, difficulty and "cannot be decided". Do not say
-which slot is which: that would give away part of an answer.
+Only `sealed.json`. It has the slot names with their commitments, and totals for family, language, difficulty and "cannot
+be decided". Do not say which slot is which: that would give away part of an answer.
 
 ## When a model is ready
 
 Someone other than the model's author runs it on the tasks in a closed environment, and two judges score the results. A
 task that has been shown to a model provider or a session is used up. Replace it before the next candidate.
+
+The order protects the result:
+
+1. Whoever runs the model binds its answers to your `sealed.json` with `custody.bind`. From then on they are fixed.
+2. You open the set for these answers:
+
+```bash
+uv run --project /path/to/model gefi-model eval custody score --tasks tasks.json --key custody.key --sealed sealed.json --bound bound.json --custodian your-id
+```
+
+3. Name every subject that the set was opened for before with `--used`. The result is then blocked.
+
+This compares exact answers. A repair or a review in free words needs the judges. The result shows how many answers were
+right, not which. It names no threshold, because nobody has approved one, and it always says `qualified: false`.

@@ -15,12 +15,13 @@ from typing import Any
 import pytest
 from evaluation.support import PLAN
 
-from gefi_model.evaluation import GEFI_PIN, catalogue, navigation, qualification, stats
+from gefi_model.evaluation import GEFI_PIN, catalogue, navigation, qualification, release, stats
 from gefi_model.evaluation.canonical import EvalError, load
 from gefi_model.evaluation.corporate import arithmetic, product_suite, runner, sweep
 from gefi_model.evaluation.forecast import harness, methods, scenarios
 from gefi_model.evaluation.forecast.data import generate
 from gefi_model.evaluation.historical import git, replay_all
+from gefi_model.evaluation.plan import ROOT
 from gefi_model.evaluation.quant import control, reference
 from gefi_model.evaluation.specialist import pack, rehearsal, runway, studies
 from gefi_model.evaluation.venture import engines
@@ -338,6 +339,13 @@ def test_evidence_is_bound_to_the_commit_that_holds_the_kernels(product: Path) -
     assert held["source"]["commit"] == GEFI_PIN
     with pytest.raises(EvalError, match="product_blob_unavailable"):
         catalogue.evidence(product, "0" * 40)
+
+
+def test_the_committed_dossier_replays_from_the_product(product: Path) -> None:
+    held = load(ROOT / "eval" / "evidence" / "gf-m38-dossier.v1.json")
+    path = "platform/docs/financial/model-evidence-register.json"
+    view = studies.read_register(engines.blob(product, GEFI_PIN, path), commit=GEFI_PIN)
+    assert release.dossier(product, view, at="2026-12-27T00:00:00Z") == held
 
 
 def test_three_futures_of_one_company(product: Path) -> None:

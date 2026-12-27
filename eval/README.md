@@ -60,6 +60,12 @@ uv run gefi-model eval venture reference
 ```
 
 ```bash
+uv run gefi-model eval custody practice
+```
+
+`eval custody` also has the steps of the [custodian](CUSTODIAN.md) of the blinded tasks.
+
+```bash
 uv run gefi-model eval specialist stories
 ```
 
@@ -145,6 +151,16 @@ uv run gefi-model eval studies report
 ```bash
 uv run gefi-model eval studies runway
 ```
+
+```bash
+uv run gefi-model eval studies reconcile
+```
+
+```bash
+uv run gefi-model eval studies dossier
+```
+
+The last two end with 1 while anything is open. See the [dossier of GF-M38](GF-M38-DOSSIER.md).
 
 `eval studies` reads the register of the pinned commit. `--commit SHA` takes another one, if the clone holds it.
 

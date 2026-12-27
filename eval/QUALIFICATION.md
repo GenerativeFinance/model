@@ -215,11 +215,32 @@ dependencies, scientific result, security, data rights, independent review, appr
 | Real releases for the forecast study | `unavailable` | A licence |
 | GF-M04 | `not_run` | A harness |
 
+### All records about one model, side by side
+
+`uv run gefi-model eval studies reconcile` puts the product's register, the calculation evidence and the receipts next to
+each other, at the pinned commit. It decides nothing.
+
+| Model | Calculation on invented cases | Open |
+|---|---|---|
+| GF-M31, GF-M32, GF-M79 | `verified_synthetic` | No receipt |
+| GF-M38, GF-M47 | `verified_synthetic` | Dependencies incomplete in the register, no receipt |
+| GF-M19 | `verified_synthetic` | Dependencies not pinned, no receipt |
+| GF-M49 | `verified_synthetic` | One version name on two files, dependencies incomplete, a failed study with another question, no receipt |
+| GF-M02 | `verified_synthetic` | No registered experiment, only reference studies, dependencies incomplete, no receipt |
+| GF-M64 | missing | Experiment failed and two studies with other questions passed, no receipt |
+| GF-M80, GF-M92 | missing | A failed study with another question, no receipt |
+
+A receipt that is a mock, expired, withdrawn, incomplete or not yet valid never counts. A receipt that says no is not
+outvoted by another one.
+
 ### Development cases and blinded cases
 
 All cases in `cases/` are public and were written together with the code they judge. They find faults in instruments. They
 cannot support a claim about a model, because a model may have read them. Only the 24 protected slots can, and their
 tasks do not exist yet. There is no private holdout result of any kind.
+
+`eval/practice` has twelve public tasks to try the steps of sealing and scoring. They are labelled as practice in the file
+and in every result, and the tools refuse them for a protected slot.
 
 ## Decisions made by the user on 2026-12-24
 
@@ -240,9 +261,9 @@ tasks do not exist yet. There is no private holdout result of any kind.
 
 | Issue | Done | Still open |
 |---|---|---|
-| [#6](https://github.com/GenerativeFinance/model/issues/6) | Every slot has its parts or a named blocker. All required tests exist | Protected slots, arms, judges, human acceptance |
+| [#6](https://github.com/GenerativeFinance/model/issues/6) | Every slot has its parts or a named blocker. All required tests exist. Tools to seal and score blinded tasks | Protected slots, arms, judges, human acceptance |
 | [#17](https://github.com/GenerativeFinance/model/issues/17) | Exact comparison, fault detection, proposed tests, receipts | A reviewing model, the TypeScript error code, human acceptance |
 | [#40](https://github.com/GenerativeFinance/model/issues/40) | Composition, comparison, faults and replay on invented companies | Review by a person in finance, real records, a model |
 | [#41](https://github.com/GenerativeFinance/model/issues/41) | Baselines, future audit, scenario checks, diagnostics, sampling inside runs (#134) | GF-M04, licensed real data, independent review |
-| [#46](https://github.com/GenerativeFinance/model/issues/46) | Rehearsal of release, rollback and interruption, release manifest, pack of GF-M38 (#123) | Every scientific, security, rights and human approval. The specialist stays disabled |
+| [#46](https://github.com/GenerativeFinance/model/issues/46) | Rehearsal of release, rollback and interruption, release manifest, pack of GF-M38 (#123), [dossier of GF-M38](GF-M38-DOSSIER.md) | Every scientific, security, rights and human approval. The specialist stays disabled |
 | [#18](https://github.com/GenerativeFinance/model/issues/18) | Time leakage, lineage, tolerances, seeded faults, replay by seed | A reviewing model, a real GeFi study, the tie rule, human acceptance |
