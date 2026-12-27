@@ -289,18 +289,31 @@ def test_a_bounded_context_feeds_the_runtime_and_the_controller_checks_both(tmp_
     h = write(tmp_path, real(tmp_path, given))
     assert AFTER.encode() in h.controller.packet("task-1")[1]
     # An owner's record that this task may not read, and one that says of itself that it cannot be used.
+    end = "2026-01-01T01:00:00Z"
     for text, data_class, code in (
         ("plain", "restricted", "context_not_permitted:restricted"),
         (json.dumps({"usable": False}), "internal", "context_inventory_unusable"),
     ):
         sha = hashlib.sha256(text.encode()).hexdigest()
-        end = "2099-01-01T00:00:00Z"  # An inventory without an end is refused.
         record = contexts.Outside(
             "inv-1", "inventory", text, sha, "2026-01-01T00:00:00Z", data_class, "mock", {}, valid_until=end
         )
-        helper = contexts.Assembler(desk, inventory=lambda *_, record=record: [record])
-        found = helper.package("cloudflare", "Look at the Worker", [FILE])
+        helper = contexts.Assembler(desk, inventory=lambda _task, _now, record=record: [record])
+        found = helper.package("cloudflare", "Look at the Worker", [FILE], now="2026-01-01T00:30:00Z")
+        assert any(entry["id"] == "inv-1" for entry in found["items"])
         assert code in context_problems(found, commit=commit, allowed=("public", "internal"))
+
+    text = json.dumps({"usable": True})
+    sha = hashlib.sha256(text.encode()).hexdigest()
+    for expiry, gap in ((end, "evidence_expired"), (None, "inventory_without_end")):
+        record = contexts.Outside(
+            "inv-1", "inventory", text, sha, "2026-01-01T00:00:00Z", "internal", "mock", {}, valid_until=expiry
+        )
+        helper = contexts.Assembler(desk, inventory=lambda _task, _now, record=record: [record])
+        found = helper.package("cloudflare", "Look at the Worker", [FILE], now=end)
+        assert all(entry["id"] != "inv-1" for entry in found["items"])
+        assert gap in {entry["code"] for entry in found["missing"]}
+        assert "context_incomplete" in context_problems(found, commit=commit, allowed=("public", "internal"))
 
 
 @pytest.mark.skipif(
