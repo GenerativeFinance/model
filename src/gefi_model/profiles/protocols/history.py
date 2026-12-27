@@ -97,13 +97,12 @@ class History:
     def attempts(self, study_id: str | None = None) -> list[Json]:
         return [i for i in self.entries if i["contract"] == ATTEMPT and study_id in (None, i["study_id"])]
 
-    def others(self, study_id: str, evidence: str, number: int | None) -> list[Json]:
-        """What was spent or may have been, without this very evidence and without attempts at later rounds."""
+    def spending(self, study_id: str, number: int | None) -> list[Json]:
+        """What was spent or may have been. An attempt at a later round of this study counts once that is reached."""
         attempts = [
             item
             for item in self.attempts()
-            if item["evidence"] != evidence
-            and not (item["study_id"] == study_id and number is not None and (item["number"] or 0) > number)
+            if not (item["study_id"] == study_id and number is not None and (item["number"] or 0) > number)
         ]
         return [*self.rounds(), *attempts]
 

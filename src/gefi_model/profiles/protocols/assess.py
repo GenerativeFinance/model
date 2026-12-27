@@ -280,9 +280,9 @@ def _exposures(
     here = (study, evidence.round_id, frozenset(people))
     now = {item.exposure_id: float(item.noise_multiplier) for item in receipt.exposures}
     own = {item.exposure_id for item in receipt.exposures if item.round_id == evidence.round_id}
-    others = history.others(study, commitment(key, "evidence", evidence.to_wire()), number)
-    known = {here} | {place(item) for item in others if item["accounted"]}
-    for item in others:
+    spending = history.spending(study, number)
+    known = {here} | {place(item) for item in spending if item["accounted"]}
+    for item in spending:
         if item["study_id"] != study and item["scope"] != budget.protected_scope:
             continue
         if not item["accounted"] and (item["contract"] == ROUND or place(item) not in known):

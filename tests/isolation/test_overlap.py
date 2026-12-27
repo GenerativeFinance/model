@@ -96,7 +96,9 @@ def test_the_search_ends_and_says_that_it_did(monkeypatch: pytest.MonkeyPatch) -
     draw = random.Random(7)  # noqa: S311
     names = [f"p{n}" for n in range(200)]
     rounds = [{name: name for name in names if draw.random() < 0.5} for _ in range(24)]
-    assert exposes_few(rounds, 12, 12) is None
     assert exposes_few(rounds, 3, 3) is False
+    enough = overlap.MOST_WORK
     monkeypatch.setattr(overlap, "MOST_WORK", 24**2 * 200)
     assert exposes_few(rounds, 3, 3) is None
+    monkeypatch.setattr(overlap, "MOST_WORK", enough)
+    assert exposes_few(rounds, 12, 12) is None
