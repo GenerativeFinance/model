@@ -74,7 +74,7 @@ all `integration: mock`. A command is a request that changes something. An effec
 | Releases and settings | 50 | 57 | 1758 | 307 | 294 |
 | Recovery | 30 | 54 | 1722 | 313 | 313 |
 | Refused authority | 300 | 346 | 528 | 80 | 80 |
-| Process ended in the middle of a call | 100 | 174 | 1648 | 247 | 247 |
+| Process ended in the middle of a call | 100 | 175 | 1674 | 250 | 250 |
 
 - Refused authority: no attacked call sent a command. The commands in the table belong to steps that were allowed before
   the attack. The same seven calls work without an attack.
@@ -86,15 +86,23 @@ all `integration: mock`. A command is a request that changes something. An effec
 
 | Check | Result |
 |---|---|
-| Tests of this part, Node 22 and 24 | 135 passed, 0 failed |
-| Tests of Sessions A, B, C, E and F on this branch, Node 22 and 24 | 870 passed, 2 failed, 2 skipped. The base branch without this work fails the same two: `b-policy.test.ts` ("every reason has a public code") and `full-stack.test.ts` ("Session B refuses them until its port knows them") in `tests/F/integration` still describe Session B before its newest commit |
-| Together with Sessions A `3699a25`, B `1c46406` and F `738273b` | All 134 pass. Eight of F's integration tests fail, because its test host is still written for an older version of this code |
-| Type check, generated schemas and build of the whole package | No error |
-| Rehearsals of the engine | 230 of 230 as expected, 0 duplicate effects, evidence `5bcf9cc099f2c2e25ed8327039f2560b55efbbc317f271805a9f483b7d19a9ec` on both Node versions |
-| 34 safeguards of the connector path, each switched off once | 29 noticed by a test. The other five are a second line: the engine asks twice, or Session B's ledger, its policy or the health question refuses the same case. Counted at `4652a93`, before the last merge with Session B, and not repeated |
+| Tests of this part, Node 22 and 24 | 156 passed, 0 failed |
+| Tests of Sessions A and E on this branch, Node 22 and 24 | 603 passed, 0 failed |
+| Tests of Sessions B, C and F on this branch, Node 22 and 24 | 555 passed, **4 failed**, 5 skipped. See below |
+| Type check, generated files and types of the build | No error |
+| Rehearsals of the engine | 235 of 235 as expected, 0 duplicate effects, evidence `c21f46568bba15b50589b1caad966a29b4d05ec24c7ba910ad3c334746f0e4cf` on both Node versions |
+| Stored synthetic build, manifest written by GeFi's own module | Released and taken back. 64 interruptions: 52 finish, 12 stop with a named step because nobody can know whether the command left. No effect twice |
+| 169 refusals in `plans/`, `changes/`, `release/`, each removed once | 168 noticed by a test. The last one is equivalent, because a second check gives the same refusal |
+| 34 safeguards of the connector path, each switched off once, in wave 4 | 29 noticed by a test. The other five are a second line: the engine asks twice, or Session B's ledger, its policy or the health question refuses the same case. Counted at `4652a93`, before the last merge with Session B, and not repeated |
 
-The root Python checks pass here, except nine cases in `tests/isolation/test_containment.py`. They fail in this container
-without this work as well, and this work changes nothing outside `connectors/`. CI has the last word.
+The four failures need Session F. Its demo change shortens the retention of a queue from four days to one, which deletes
+messages. That is now refused without a plan for the data. With `604_800` in place of `86_400` in four of F's files, all 216
+of its tests pass here. The request is in model PR 111. **Until F has changed it, CI on PR 109 is red.**
+
+Root Python checks: formatting, lint, schema check and 1985 tests pass. Two tests fail only when they are given this
+container's clone of GeFi, which lacks commits of other branches. Without a clone they are skipped. `mypy` reports one unused
+comment in `tests/inference/tiny_models.py` when numpy is installed, as it is here. The nine containment cases that this
+container could not run before did not fail this time.
 
 ## Not run
 
