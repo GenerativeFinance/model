@@ -1,0 +1,141 @@
+{
+  "$defs": {
+    "SharedFolder": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "enum": [
+            "image",
+            "work",
+            "in"
+          ],
+          "title": "Name",
+          "type": "string"
+        },
+        "read_only": {
+          "const": true,
+          "title": "Read Only",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "read_only"
+      ],
+      "title": "SharedFolder",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:machine-contract:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What the machine is. Most fields have one value, because no other one is acceptable.",
+  "properties": {
+    "architecture": {
+      "enum": [
+        "arm64",
+        "amd64"
+      ],
+      "title": "Architecture",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.machine-contract.v1",
+      "default": "gefi.model.machine-contract.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "kernel_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Kernel Digest",
+      "type": "string"
+    },
+    "memory_mb": {
+      "maximum": 65536,
+      "minimum": 128,
+      "title": "Memory Mb",
+      "type": "integer"
+    },
+    "network_devices": {
+      "description": "No device at all, and not a device that is configured to be idle.",
+      "maximum": 0,
+      "minimum": 0,
+      "title": "Network Devices",
+      "type": "integer"
+    },
+    "one_machine_per_run": {
+      "const": true,
+      "title": "One Machine Per Run",
+      "type": "boolean"
+    },
+    "processors": {
+      "maximum": 64,
+      "minimum": 1,
+      "title": "Processors",
+      "type": "integer"
+    },
+    "product": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Product",
+      "type": "string"
+    },
+    "product_version": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Product Version",
+      "type": "string"
+    },
+    "root_disk_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Root Disk Digest",
+      "type": "string"
+    },
+    "root_disk_read_only": {
+      "const": true,
+      "title": "Root Disk Read Only",
+      "type": "boolean"
+    },
+    "scratch_mb": {
+      "maximum": 65536,
+      "minimum": 1,
+      "title": "Scratch Mb",
+      "type": "integer"
+    },
+    "shared_folders": {
+      "items": {
+        "$ref": "#/$defs/SharedFolder"
+      },
+      "maxItems": 3,
+      "title": "Shared Folders",
+      "type": "array"
+    },
+    "vsock": {
+      "description": "`control_only` is one port, opened by the host, that the command under test cannot reach.",
+      "enum": [
+        "absent",
+        "control_only"
+      ],
+      "title": "Vsock",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "product",
+    "product_version",
+    "architecture",
+    "kernel_digest",
+    "root_disk_digest",
+    "root_disk_read_only",
+    "network_devices",
+    "shared_folders",
+    "vsock",
+    "one_machine_per_run",
+    "memory_mb",
+    "processors",
+    "scratch_mb"
+  ],
+  "title": "MachineContract",
+  "type": "object"
+}

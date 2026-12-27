@@ -4,60 +4,24 @@ The host needs root, x86_64 and version 1 control groups. Elsewhere these tests 
 What passes here is a shared-kernel prototype. It is evidence for a review, not a certified boundary.
 """
 
-import os
-import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import textwrap
 import threading
 import time
 from collections.abc import Iterator
-from dataclasses import replace
 from pathlib import Path
-from typing import Any
 
 import pytest
 from isolation import image
 from isolation.bench import FIXED, SKIPPED_ID, TEST_ID, Bench
+from isolation.guests import MIB, guest, leftovers
 
 from gefi_model.policy.common import Denied
-from gefi_model.runner.boundary import GUARANTEES, GuestLimits, GuestResult, GuestSpec
+from gefi_model.runner.boundary import GUARANTEES
 from gefi_model.runner.namespaces import CGROUPS, NamespaceBackend
 from gefi_model.runner.supervisor import RunRecord
-
-MIB = 1024 * 1024
-
-
-@pytest.fixture(scope="session")
-def root() -> Iterator[Path]:
-    folder = Path(tempfile.mkdtemp(prefix="gefi-image-", dir="/tmp"))
-    folder.chmod(0o755)
-    try:
-        yield image.build(folder)
-    finally:
-        shutil.rmtree(folder)
-
-
-@pytest.fixture(scope="session")
-def backend(root: Path) -> NamespaceBackend:
-    made = NamespaceBackend(root, image.python())
-    try:
-        made.prove()
-    except Denied as error:
-        if made.setup_failure:
-            raise
-        pytest.skip(f"{error.code}: this host cannot run the shared-kernel prototype")
-    return made
-
-
-@pytest.fixture
-def folder() -> Iterator[Path]:
-    made = Path(tempfile.mkdtemp(prefix="gefi-test-", dir="/tmp"))
-    made.chmod(0o711)
-    yield made
-    shutil.rmtree(made)
 
 
 @pytest.fixture
@@ -67,27 +31,6 @@ def bench(folder: Path, root: Path, backend: NamespaceBackend) -> Iterator[Bench
     yield made
     made.supervisor.close()
     assert leftovers() == []
-
-
-def leftovers() -> list[str]:
-    return [path.name for path in (CGROUPS / "pids").glob("gefi-run-*") if not path.name.startswith("gefi-run-proof")]
-
-
-BASE = GuestLimits(
-    wall_seconds=10, cpu_seconds=5, memory_bytes=128 * MIB, processes=16, storage_bytes=8 * MIB,
-    output_bytes=65536, artifact_bytes=1000, artifact_files=3,
-)  # fmt: skip
-
-
-def guest(backend: NamespaceBackend, folder: Path, program: str, **limits: Any) -> GuestResult:
-    """Run one program straight on the backend."""
-    name = f"t{os.urandom(8).hex()}"
-    work, inputs = folder / name, folder / f"{name}-in"
-    for path in (work, inputs):
-        path.mkdir()
-    (work / "main.py").write_text(textwrap.dedent(program))
-    argv = (image.python(), "-I", "-B", "/work/main.py")
-    return backend.run(GuestSpec(name, backend._image, work, inputs, argv, {}, replace(BASE, **limits)), lambda: None)
 
 
 # Guarantees

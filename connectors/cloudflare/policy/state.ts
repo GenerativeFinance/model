@@ -90,6 +90,51 @@ export function stateFrom(operation: string, body: Json): string | null {
   const covered = new Set(settings?.fields.map(([, path]) => JSON.stringify(path)));
   return settings && leaves(body).every((path) => covered.has(path)) ? resourceDigest(operation, body) : null;
 }
+/**
+ * Updates that the provider documents as a replacement of the whole resource (PUT). Whatever their body leaves out may
+ * be lost at every level. The other ones are PATCH requests, whose top level keeps what it is not told.
+ */
+const REPLACES: ReadonlySet<string> = new Set(["kv.namespaces.update", "workers.routes.update"]);
+/** What an answer says about a resource without being a setting of it. Anything unknown counts as a setting. */
+const NOT_SETTINGS: ReadonlySet<string> = new Set(["id", "created_on", "modified_on", "etag", "supports_url_encoding"]);
+const isSet = (value: Json): boolean => value !== null && !(isRecord(value) && !Object.values(value).some(isSet)) && !(Array.isArray(value) && value.length === 0);
+
+/**
+ * Settings that are there now and that an update would not mention, although it sets something beside them. The
+ * documentation does not say whether they survive, so the update is ambiguous and must not be sent. An unset one
+ * (`null` or empty) has nothing to lose.
+ */
+export function leftOut(operation: string, mine: Json): string[] {
+  const settings = Object.hasOwn(SETTINGS, operation) ? SETTINGS[operation] : undefined;
+  if (!settings) return [];
+  const covered = settings.fields.map(([, path]) => path);
+  const walk = (at: Json, path: readonly string[]): string[] =>
+    !isRecord(at) ? [] : Object.entries(at).flatMap(([key, value]) => {
+      const here = [...path, key];
+      const inside = covered.filter((c) => here.every((k, i) => c[i] === k));
+      if (inside.some((c) => c.length === here.length)) return [];
+      if (inside.length > 0) return walk(value, here);
+      const exposed = path.length > 0 || (REPLACES.has(operation) && !NOT_SETTINGS.has(key));
+      return exposed && isSet(value) ? [here.join(".")] : [];
+    });
+  return walk(mine, []).sort();
+}
+
+const ordered = (value: Json): Json =>
+  Array.isArray(value) ? value.map((v: Json) => ordered(v)) : isRecord(value) ? Object.fromEntries(Object.keys(value).sort().map((k) => [k, ordered(value[k]!)])) : value;
+/** Digest of everything set that an update of settings does not cover, to see afterwards that it touched nothing else. */
+export function besideOf(operation: string, mine: Json): string | null {
+  const settings = Object.hasOwn(SETTINGS, operation) ? SETTINGS[operation] : undefined;
+  if (!settings || !isRecord(mine)) return null;
+  const covered = new Set(settings.fields.map(([, path]) => JSON.stringify(path)));
+  const strip = (at: { readonly [key: string]: Json }, path: readonly string[]): Json =>
+    Object.fromEntries(Object.entries(at).flatMap(([key, value]) => {
+      const here = [...path, key];
+      if (covered.has(JSON.stringify(here)) || (path.length === 0 && NOT_SETTINGS.has(key)) || !isSet(value)) return [];
+      return [[key, isRecord(value) ? strip(value, here) : value]];
+    }));
+  return sha256(JSON.stringify(ordered(strip(mine, []))));
+}
 /** Whether a step is done only when its state was read back. For any other one, the provider's own yes must do. */
 export const readBack = (operation: string): boolean => operation === DEPLOYMENT || Object.hasOwn(SETTINGS, operation);
 export const settingDigest = (kind: string, state: Json): string => digest({ kind, state });

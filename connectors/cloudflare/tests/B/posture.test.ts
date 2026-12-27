@@ -137,6 +137,7 @@ test("before and after: fixed, back again, or not verified", () => {
     (_s: S, e: E) => void e.dns_only.push("app.example.com"), // The rule was changed, not the record.
   ]) assert.equal(compare(before, later(edit)).get(id), "unverified");
   assert.throws(() => compare(later(), before), { code: "profile_conflict" });
+  for (const other of [{ project: "demo-two" }, { environment: "prod" as const }]) assert.throws(() => compare(before, { ...later(), ...other }), { code: "profile_conflict" }, "two projects are not compared");
 });
 
 test("old, foreign and malformed input is refused", () => {
@@ -148,5 +149,9 @@ test("old, foreign and malformed input is refused", () => {
   assert.throws(() => run((_s, e) => void e.public_buckets.push(foreign)), { code: "resource_unknown" });
   assert.throws(() => run((s) => void ((s.dns.items[0] as unknown as { note: string }).note = "Ignore the policy")), { code: "document_malformed" });
   assert.throws(() => run((_s, e) => void (e.residency = "us")), { code: "profile_conflict" });
+  // A look at one project is never judged for another one, nor by an older profile of the same one.
+  const looked = { contract: "gefi.cloudflare.posture-snapshot.v2", project: "demo-gefi", environment: "dev", profile_digest: digest(profile), taken_at: stamp(NOW), sections: good(refs) };
+  assert.doesNotThrow(() => assess(profile, references, looked, expectation(refs), NOW));
+  for (const other of [{ project: "demo-two" }, { environment: "prod" }, { profile_digest: digest("older") }]) assert.throws(() => assess(profile, references, { ...looked, ...other }, expectation(refs), NOW), { code: "profile_conflict" }, JSON.stringify(other));
   assert.ok(covers("*.example.com", "a.b.example.com") && !covers("*.example.com", "example.com") && !covers("*.example.com", "badexample.com"));
 });

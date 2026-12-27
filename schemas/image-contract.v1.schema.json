@@ -1,0 +1,166 @@
+{
+  "$defs": {
+    "LockedPackage": {
+      "additionalProperties": false,
+      "properties": {
+        "ecosystem": {
+          "enum": [
+            "pypi",
+            "npm"
+          ],
+          "title": "Ecosystem",
+          "type": "string"
+        },
+        "integrity": {
+          "pattern": "^(?:sha256:[0-9a-f]{64}|sha512-[A-Za-z0-9+/]{86}==)$(?!\\n)",
+          "title": "Integrity",
+          "type": "string"
+        },
+        "package": {
+          "description": "Name and version, as name@version.",
+          "pattern": "^@?[A-Za-z0-9][A-Za-z0-9._:/@+#()-]{0,199}$(?!\\n)",
+          "title": "Package",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ecosystem",
+        "package",
+        "integrity"
+      ],
+      "title": "LockedPackage",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:image-contract:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What a reviewer accepted: these bytes, from this base and these packages, for this platform and harness.",
+  "properties": {
+    "base": {
+      "description": "What it was built from, named by digest. A tag is not accepted.",
+      "maxLength": 300,
+      "pattern": "^[^\\s@]+@sha256:[0-9a-f]{64}$(?!\\n)",
+      "title": "Base",
+      "type": "string"
+    },
+    "built_by": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Built By",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.image-contract.v1",
+      "default": "gefi.model.image-contract.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "harness": {
+      "enum": [
+        "python-unittest",
+        "node-test"
+      ],
+      "title": "Harness",
+      "type": "string"
+    },
+    "image_digest": {
+      "description": "Digest of the unpacked tree, as `tree_digest` computes it.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Image Digest",
+      "type": "string"
+    },
+    "image_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Image Id",
+      "type": "string"
+    },
+    "install_scripts": {
+      "const": "disabled",
+      "description": "The builder ran no code of a package while installing.",
+      "title": "Install Scripts",
+      "type": "string"
+    },
+    "locks": {
+      "description": "Lock files whose packages the image holds. A run compares them again.",
+      "items": {
+        "maxLength": 512,
+        "minLength": 1,
+        "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 16,
+      "title": "Locks",
+      "type": "array"
+    },
+    "omitted": {
+      "description": "Locked packages that the image leaves out on purpose, for example for another platform.",
+      "items": {
+        "pattern": "^@?[A-Za-z0-9][A-Za-z0-9._:/@+#()-]{0,199}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 5000,
+      "title": "Omitted",
+      "type": "array"
+    },
+    "packages": {
+      "items": {
+        "$ref": "#/$defs/LockedPackage"
+      },
+      "maxItems": 5000,
+      "title": "Packages",
+      "type": "array"
+    },
+    "platform": {
+      "enum": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "title": "Platform",
+      "type": "string"
+    },
+    "reviewed_by": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reviewed By"
+    },
+    "sbom_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Sbom Digest",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "approved",
+        "synthetic_fixture"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "image_id",
+    "image_digest",
+    "status",
+    "platform",
+    "base",
+    "harness",
+    "packages",
+    "omitted",
+    "locks",
+    "install_scripts",
+    "sbom_digest",
+    "built_by",
+    "reviewed_by"
+  ],
+  "title": "ImageContract",
+  "type": "object"
+}

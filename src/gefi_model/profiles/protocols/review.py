@@ -112,7 +112,7 @@ def _trust(call: ProtocolExchange, body: Any) -> list[ProtocolFinding]:
     return found
 
 
-def _bounds(sigmas: list[float], delta: float, orders: list[float]) -> tuple[float, float]:
+def gaussian_bounds(sigmas: list[float], delta: float, orders: list[float]) -> tuple[float, float]:
     """Exact epsilon of the composed Gaussian release, and the classical RDP bound. A sound result lies between."""
     if not sigmas:
         return 0.0, 0.0
@@ -135,7 +135,7 @@ def _accounting_holds(asked: Json, body: Json) -> bool:
     unique = {item["exposure_id"]: item for item in asked["exposures"]}
     sigmas = [float(item["policy"]["noise_multiplier"]) for item in unique.values()]
     delta, epsilon = float(asked["delta"]), body.get("epsilon")
-    low, high = _bounds(sigmas, delta, [float(order) for order in body.get("orders", [])] or [2.0])
+    low, high = gaussian_bounds(sigmas, delta, [float(order) for order in body.get("orders", [])] or [2.0])
     return (
         type(epsilon) is not bool
         and epsilon is not None

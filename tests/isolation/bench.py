@@ -18,7 +18,7 @@ from gefi_model.ports import ProtectedFile, TestManifest
 from gefi_model.runner.boundary import Backend
 from gefi_model.runner.catalogue import Catalogue, Command
 from gefi_model.runner.executor import IsolatedExecutor
-from gefi_model.runner.images import Image, ImageRegistry
+from gefi_model.runner.images import Harness, Image, ImageRegistry
 from gefi_model.runner.journal import RunKey
 from gefi_model.runner.supervisor import RunRecord, Supervisor
 
@@ -50,10 +50,12 @@ def git(folder: Path, *arguments: str) -> str:
 class Bench:
     """`folder` must be reachable by an unprivileged user when a real backend runs."""
 
-    def __init__(self, folder: Path, backend: Backend, root: Path, *, synthetic: bool = True, **files: str) -> None:
+    def __init__(
+        self, folder: Path, backend: Backend, root: Path, *, synthetic: bool = True, files: Json | None = None
+    ) -> None:
         self.folder, self.backend, self.root, self.synthetic = folder, backend, root, synthetic
         self.repository = folder / "repository"
-        for path, text in {**FILES, **UNGRANTED, **files}.items():
+        for path, text in {**FILES, **UNGRANTED, **(files or {})}.items():
             place = self.repository / path
             place.parent.mkdir(parents=True, exist_ok=True)
             place.write_text(text)
@@ -65,6 +67,7 @@ class Bench:
         self.scratch.mkdir()
         self.image = Image(image_digest(root), "synthetic_fixture", None)
         self.argv: tuple[str, ...] = (image.python(), "-I", "-B", "/in/harness.py")
+        self.harness: Harness = "python-unittest"
         self.world = World(folder)
         self.world.start()
         self.edits: Json = {}
@@ -73,7 +76,8 @@ class Bench:
 
     def supervise(self) -> Supervisor:
         registry = ImageRegistry({"fixture": self.image}, {"fixture": self.root})
-        self.catalogue = Catalogue({"unit-tests": Command(self.argv, "fixture", {"PATH": "/usr/bin"})}, registry)
+        command = Command(self.argv, "fixture", {"PATH": "/usr/bin"}, self.harness)
+        self.catalogue = Catalogue({"unit-tests": command}, registry)
         self.source = GitSource("GenerativeFinance/model", self.repository, self.base_sha)
         self.world.source = self.source
         self.world.broker = Broker(self.world.ledger, self.source, command_digest=self.catalogue.digest)
