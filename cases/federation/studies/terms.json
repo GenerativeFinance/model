@@ -1,0 +1,129 @@
+{
+  "contract": "gefi.model.federated-terms.v1",
+  "origin": "synthetic",
+  "study_id": "study-1",
+  "authority_commitment": "6358861c803d29f2cd045f34adfbd70d6fa31d8b038bd0a5f3082420bea10b2a",
+  "consent_text_version": "text-3",
+  "retention_days": 30,
+  "backends": [
+    {
+      "backend": "public-simulation",
+      "version": "a81d26931d59006789e1157a0260df00c39da205"
+    }
+  ],
+  "institutions": [
+    {
+      "policy_id": "institution-policy-0",
+      "institution": "i_e498cd86c2f30e217ba5c5d1e2731a8e",
+      "purposes": [
+        "cash-forecast-research"
+      ],
+      "data_scopes": [
+        "synthetic-cash-flows"
+      ],
+      "backends": [
+        {
+          "backend": "public-simulation",
+          "version": "a81d26931d59006789e1157a0260df00c39da205"
+        }
+      ],
+      "minimum_contributors": 4,
+      "minimum_institutions": 3,
+      "epsilon": "3",
+      "delta": "0.00001",
+      "maximum_retention_days": 90,
+      "not_before": "2026-12-01T00:00:00Z",
+      "expires_at": "2027-02-01T00:00:00Z",
+      "attestation": "597b50aa238cd9542be0d6a68faf256f3849dd2c2b9c9c540fa6f3511c6f2315"
+    },
+    {
+      "policy_id": "institution-policy-1",
+      "institution": "i_da3235ed4f25ec6fe3c94c0974d5d71e",
+      "purposes": [
+        "cash-forecast-research"
+      ],
+      "data_scopes": [
+        "synthetic-cash-flows"
+      ],
+      "backends": [
+        {
+          "backend": "public-simulation",
+          "version": "a81d26931d59006789e1157a0260df00c39da205"
+        }
+      ],
+      "minimum_contributors": 4,
+      "minimum_institutions": 3,
+      "epsilon": "3",
+      "delta": "0.00001",
+      "maximum_retention_days": 90,
+      "not_before": "2026-12-01T00:00:00Z",
+      "expires_at": "2027-02-01T00:00:00Z",
+      "attestation": "3aba55463f72228064dc2e64f1a3610e52976a1d44ac7b86ed036847f333bee9"
+    },
+    {
+      "policy_id": "institution-policy-2",
+      "institution": "i_d2783ac12221d97793d5f71bbd941ffb",
+      "purposes": [
+        "cash-forecast-research"
+      ],
+      "data_scopes": [
+        "synthetic-cash-flows"
+      ],
+      "backends": [
+        {
+          "backend": "public-simulation",
+          "version": "a81d26931d59006789e1157a0260df00c39da205"
+        }
+      ],
+      "minimum_contributors": 4,
+      "minimum_institutions": 3,
+      "epsilon": "3",
+      "delta": "0.00001",
+      "maximum_retention_days": 90,
+      "not_before": "2026-12-01T00:00:00Z",
+      "expires_at": "2027-02-01T00:00:00Z",
+      "attestation": "b9f18fa18d33d5983b628b10b79031d5613171580322a3b053a13b18cbae4719"
+    }
+  ],
+  "consents": [
+    {
+      "consent_id": "consent-0",
+      "text_version": "text-3",
+      "record_version": 1
+    },
+    {
+      "consent_id": "consent-1",
+      "text_version": "text-3",
+      "record_version": 1
+    },
+    {
+      "consent_id": "consent-2",
+      "text_version": "text-3",
+      "record_version": 1
+    },
+    {
+      "consent_id": "consent-3",
+      "text_version": "text-3",
+      "record_version": 1
+    },
+    {
+      "consent_id": "consent-4",
+      "text_version": "text-3",
+      "record_version": 1
+    },
+    {
+      "consent_id": "consent-5",
+      "text_version": "text-3",
+      "record_version": 1
+    }
+  ],
+  "rounds": [
+    {
+      "round_id": "round-7",
+      "number": 1,
+      "previous_round": null,
+      "set_commitment": "f3d118fae9128771a36b821789fac173d6998f09a38caa8c444906b804663ab2",
+      "abandoned": false
+    }
+  ]
+}

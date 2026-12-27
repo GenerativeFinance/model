@@ -28,6 +28,7 @@ from gefi_model.profiles.protocols.review import review
 from gefi_model.profiles.protocols.study import InstitutionView, StudyAuthority, StudyDecision, StudyEvidence
 from gefi_model.profiles.protocols.study_cli import configure as configure_study
 from gefi_model.profiles.protocols.study_cli import run as run_study
+from gefi_model.profiles.protocols.terms import AssuranceDecision, RoundRecord, StudyTerms
 from gefi_model.runner.evidence import RunVerification
 from gefi_model.runner.images import ImageContract
 from gefi_model.runner.machine import MachineContract, MachineQualification
@@ -77,6 +78,9 @@ PLUGIN = Plugin(
         StudyEvidence,
         StudyDecision,
         InstitutionView,
+        StudyTerms,
+        RoundRecord,
+        AssuranceDecision,
         JobTrace,
         JobReview,
         ReleaseEvidence,
