@@ -72,6 +72,7 @@
           "type": "null"
         }
       ],
+      "description": "The data store. Null when it could not be read.",
       "title": "Data Head"
     },
     "evaluated_at": {
@@ -81,6 +82,15 @@
     },
     "integration": {
       "$ref": "#/$defs/Integration"
+    },
+    "needed_clearances": {
+      "description": "What a reader must hold besides tenant and purpose. Empty unless the state is allowed.",
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "title": "Needed Clearances",
+      "type": "array"
     },
     "next_change": {
       "anyOf": [
@@ -119,7 +129,7 @@
           "type": "null"
         }
       ],
-      "description": "Null when the store could not be read, or was never written.",
+      "description": "The knowledge stores, their policy and their guard. Null when unread.",
       "title": "Research Head"
     },
     "state": {
@@ -164,6 +174,7 @@
     "data_head",
     "evaluated_at",
     "next_change",
+    "needed_clearances",
     "integration"
   ],
   "title": "RightsState",

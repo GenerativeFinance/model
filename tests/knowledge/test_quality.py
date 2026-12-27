@@ -11,7 +11,7 @@ from gefi_model.canonical import sha256_hex
 from gefi_model.knowledge.drill import beside_history
 from gefi_model.knowledge.products import standard_table
 from gefi_model.knowledge.quality import HOLDS, inspect
-from gefi_model.knowledge.tabular import FieldRule, Observation, TableRule
+from gefi_model.knowledge.tabular import FieldRule, Observation, TableRule, TotalRule
 
 RULE = TableRule(contract="syn.x.v1", fields=(FieldRule(name="cash", unit="EUR"), FieldRule(name="debt", unit="EUR")))
 QUARTERS = ("2025-03-31", "2025-06-30", "2025-09-30", "2025-12-31")
@@ -107,17 +107,54 @@ def test_a_correction_is_checked_against_what_it_leaves_unchanged() -> None:
     assert codes([seen(day, None, name="high", known=later)], first, rule=rule) == {"restated": 1}
 
 
+def test_a_late_correction_is_checked_against_what_was_reported_after_it() -> None:
+    """Issue #151. Each report fits, but the late loans stay in force beside newer values that do not fit them."""
+    total = TotalRule(total="assets", parts=("cash", "loans"))
+    fields = tuple(FieldRule(name=n, unit="EUR") for n in ("assets", "cash", "loans"))
+    rule = TableRule(contract="syn.x.v1", fields=fields, totals=(total,))
+
+    def at(day: int, **values: str) -> list[Observation]:
+        return [seen("2025-12-31", v, name=n, known=f"2026-01-0{day}T00:00:00Z") for n, v in values.items()]
+
+    past = [*at(1, assets="30", cash="10", loans="20"), *at(5, assets="40", cash="20")]
+    late = at(3, assets="35", loans="25")
+    assert codes(late, past, rule=rule)["correction_breaks_total"] == 2
+    assert codes(at(3, assets="35", cash="15"), past, rule=rule).get("correction_breaks_total") is None
+    assert codes(at(6, assets="45", loans="25"), past, rule=rule) == {"restated": 2}
+    # What was already wrong is not the fault of an unrelated late row.
+    wrong = [*past[:3], *at(5, assets="99")]
+    assert "correction_breaks_total" not in codes(at(3, cash="10"), wrong[:3], rule=rule)
+    assert codes(at(2, loans="20"), wrong, rule=rule) == {}
+
+
+def test_a_currency_that_the_origin_view_did_not_take_is_no_origin() -> None:
+    """Issue #151. The origin's file holds dollars and euros, and the view took only dollars."""
+    world = World()
+    rule = TableRule(
+        contract="syn.raw.v1", fields=(FieldRule(name="cash", unit="USD"), FieldRule(name="debt", unit="EUR"))
+    )
+    world.data.define("raw", tenant="tenant-a", rule=rule, purposes=frozenset({PURPOSE}), owner="writer")
+    world.dataset("made", "score", derived=True)
+    raw = rows(("r1", "bank-a", "cash", DAY1, "10"), ("r2", "bank-a", "debt", DAY1, "10"))
+    world.file("raw", "file-1", raw.replace(b"10,EUR", b"10,USD", 1), at=EARLY)
+    for number, (fields, holds) in enumerate(((("cash",), {"currency_not_in_origin": 1}), (("cash", "debt"), {})), 2):
+        view = world.view("raw", *fields, entities=("bank-a",))
+        delivery = candidate(world, f"file-{number}", rows((f"s{number}", "bank-a", "score", DAY1, "7")),
+                             dataset="made", made_from=(view,))  # fmt: skip
+        assert world.data.inspect(A, delivery).counts() == holds
+
+
 def test_the_order_of_the_rows_does_not_matter() -> None:
     rows_ = [seen("2026-03-31", "0.1"), seen("2026-09-30", "0.1"), seen("2026-06-30", "105")]
     assert inspect(rows_, PAST, RULE, received_at=NOW) == inspect(rows_[::-1], PAST[::-1], RULE, received_at=NOW)
 
 
-def candidate(world: World, name: str, raw: bytes) -> str:
-    world.clock.now = LATE
+def candidate(world: World, name: str, raw: bytes, dataset: str = "in", made_from: tuple[str, ...] = ()) -> str:
+    world.clock.now = max(world.clock.now, LATE)
     world.research.register_source(source(name, content_sha256=sha256_hex(raw)))
     for kind in RIGHTS:
         world.research.decide_right(right(kind, name))
-    return world.data.load(A, "in", name, "r1", raw).delivery_id
+    return world.data.load(A, dataset, name, "r1", raw, made_from=made_from).delivery_id
 
 
 def test_a_reviewer_names_the_findings_and_nothing_admitted_changes() -> None:

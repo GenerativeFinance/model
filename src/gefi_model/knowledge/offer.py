@@ -244,11 +244,7 @@ class Offer:
 
         What `knowledge` says is asked each time, since it can change without a write to these stores.
         """
-        heads = [
-            store.db.execute("SELECT digest FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
-            for store in (self._data.research, self._data)
-        ]
-        return digest({"fixed": self.fixed(), "stores": [row[0] if row else None for row in heads]})
+        return digest({"fixed": self.fixed(), "stores": [self._data.research.revision(), self._data.audit_head()]})
 
     def fixed(self) -> str:
         """The part of the revision that no store holds: catalogue, profiles, terms, tools, engines and knowledge."""
