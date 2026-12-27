@@ -137,6 +137,8 @@ class Supervisor:
         record: RunRecord | None = None
         try:
             try:
+                if self.journal.cancelled(run_id):  # before a ticket is spent
+                    raise Denied("run_cancelled")
                 proven = self.check_boundary()
                 run = self._ledger.redeem_ticket(ticket_id, command_digest=self._catalogue.digest)
                 checked = self._check(run, manifest)
@@ -229,10 +231,17 @@ class Supervisor:
             ),
         )
 
+        newest = self._clock()
+
         def stop() -> str | None:
-            return (
-                "run_cancelled" if self.journal.cancelled(run_id) else self._ledger.still_authorized(run.grant_digest)
-            )
+            nonlocal newest
+            now = self._clock()
+            if now < newest:
+                return "clock_moved_backwards"  # The end of the grant would otherwise move away.
+            newest = now
+            if self.journal.cancelled(run_id):
+                return "run_cancelled"
+            return self._ledger.still_authorized(run.grant_digest)
 
         if reason := stop():
             raise Denied(reason)

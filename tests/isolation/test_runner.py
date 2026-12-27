@@ -291,6 +291,33 @@ def test_a_cancel_that_arrives_before_the_start_prevents_it(
     assert refusal(bench, script, bench.run()) == "run_cancelled"
 
 
+def test_a_cancel_that_overtakes_its_run_is_remembered_once(bench: Bench, script: Script) -> None:
+    """The caller may cancel while the request is still on its way through the broker."""
+    manifest = bench.manifest()
+    ticket = bench.ticket({"app/calc.py": FIXED}, manifest)
+    bench.supervisor.cancel("request-1")
+    bench.restart()
+    assert refusal(bench, script, bench.supervisor.run(bench.key(), ticket, manifest)) == "run_cancelled"
+    record = bench.supervisor.run(bench.key("request-2"), ticket, manifest)
+    assert record.receipt["state"] == "exited", "the ticket was not spent, and no other request was cancelled"
+    bench.supervisor.cancel("request-2")  # too late, so it changes nothing
+    assert bench.supervisor.run(bench.key("request-2"), ticket, manifest).receipt == record.receipt
+    again = bench.supervisor.run(bench.key("request-1", 2), ticket, manifest)
+    assert again.receipt["reason"] == "ticket_consumed", "one cancel ends one run"
+
+
+def test_a_clock_that_is_set_back_ends_the_run(bench: Bench, script: Script) -> None:
+    """Otherwise the grant would last longer than its reviewer allowed."""
+
+    def back() -> None:
+        bench.world.now -= 1
+
+    script.during = back
+    record = bench.run()
+    assert (record.receipt["state"], record.tests[0].outcome) == ("clock_moved_backwards", "not_run")
+    assert bench.left_behind() == []
+
+
 def test_an_unforeseen_error_still_ends_the_run(bench: Bench, script: Script) -> None:
     def fail() -> None:
         raise MemoryError
