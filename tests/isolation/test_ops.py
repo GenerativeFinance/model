@@ -879,10 +879,11 @@ def test_a_killed_restore_leaves_nothing_and_can_be_repeated(site: Site, ops: Op
         child.kill()
         assert child.wait() == -signal.SIGKILL
     assert not site.folder.exists()
-    assert (site.root / ".state.restoring").exists()  # never the state itself, and replaced by the next try
+    (left,) = site.root.glob(".state.restoring-*")  # never the state itself
     assert restored(site, backed_up, head).withdrawals_replayed == 1
     assert site.knowledge.served() == ["lesson-b"]
-    assert not (site.root / ".state.restoring").exists()
+    assert list(site.root.glob(".state.restoring-*")) == [left]  # evidence for a person, and not in the way
+    assert file_of(left, "research").exists()
 
 
 # Command line
