@@ -1,7 +1,8 @@
 """Durable job queue for independent workers: authenticated messages, expiring leases, fencing and one completion.
 
 Admission pushes back before the queue is full: it closes at a high mark and opens again at a low one, and each tenant
-has its own share. A job that nobody started in time expires instead of running for no one. Tenants take turns. A
+has its own share. A job that nobody started in time expires instead of running for no one. Tenants take turns, and so
+do the projects of one tenant. With `Health`, a worker that keeps failing rests, and a failed job goes elsewhere. A
 worker runs jobs of one tenant at a time, and a loaded model that served another tenant is loaded afresh (`clean`),
 because its cache may hold that tenant's text.
 
@@ -25,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from gefi_model.adapters.inference.capacity.health import NO_FAULT, Health, state
 from gefi_model.adapters.inference.capacity.placement import choose
 from gefi_model.adapters.inference.profiling.canon import (
     HEX64,
@@ -80,6 +82,13 @@ _ADDED = (
     ("workers", "resident_tenant", "TEXT"),
     ("jobs", "tenant", "TEXT NOT NULL DEFAULT 'default'"),
     ("jobs", "start_by_ms", "INTEGER"),
+    ("jobs", "project", "TEXT NOT NULL DEFAULT 'default'"),
+    ("jobs", "failed_on", "TEXT"),
+    ("jobs", "failed_ms", "INTEGER"),
+    ("workers", "failures", "INTEGER NOT NULL DEFAULT 0"),
+    ("workers", "rests", "INTEGER NOT NULL DEFAULT 0"),
+    ("workers", "rest_until_ms", "INTEGER NOT NULL DEFAULT 0"),
+    ("workers", "seen_ms", "INTEGER"),
 )
 
 
@@ -182,6 +191,7 @@ class Coordinator:
         policy: str = "locality",
         max_queue: int = 1000,
         admission: Admission | None = None,
+        health: Health | None = None,
     ) -> None:
         for worker_id, item in workers.items():
             need_str(worker_id, "worker_id", IDENT)
@@ -193,6 +203,7 @@ class Coordinator:
             need_int(item["slots"], "slots", 1, 64)
         self.hosts, self.workers, self.now_ms, self.policy = hosts, workers, now_ms, policy
         self.admission = admission or Admission(max_queue=max_queue)
+        self.rules = health
         self.db = sqlite3.connect(path, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(_TABLES)
@@ -205,19 +216,31 @@ class Coordinator:
 
     # Operator side
 
-    def submit(self, manifest: Record, *, tenant: str = "default", start_within_ms: int | None = None) -> str:
+    def submit(
+        self,
+        manifest: Record,
+        *,
+        tenant: str = "default",
+        project: str = "default",
+        start_within_ms: int | None = None,
+    ) -> str:
         """Queue a job once. The same manifest again is a no-op; the same id with other content is refused.
 
-        The service that calls this states the tenant. A worker never does."""
+        The service that calls this states the tenant and the project. A worker never does."""
         validate_job(manifest)
         need_str(tenant, "tenant", IDENT)
+        need_str(project, "project", IDENT)
         if start_within_ms is not None:
             need_int(start_within_ms, "start_within_ms", 1)
         with self._transaction():
             self._expire()
             known = self._job(manifest["job_id"])
             if known:
-                if known["digest"] != digest(JOB_SCHEMA, manifest) or known["tenant"] != tenant:
+                if (known["digest"], known["tenant"], known["project"]) != (
+                    digest(JOB_SCHEMA, manifest),
+                    tenant,
+                    project,
+                ):
                     raise Refusal("job_id_reused")
                 return "known"
             able = [
@@ -233,14 +256,15 @@ class Coordinator:
             self._admit(tenant)
             now = self.now_ms()
             self.db.execute(
-                "INSERT INTO jobs (job_id, manifest, digest, state, submitted_ms, tenant, start_by_ms) "
-                "VALUES (?, ?, ?, 'queued', ?, ?, ?)",
+                "INSERT INTO jobs (job_id, manifest, digest, state, submitted_ms, tenant, project, start_by_ms) "
+                "VALUES (?, ?, ?, 'queued', ?, ?, ?, ?)",
                 (
                     manifest["job_id"],
                     canonical(manifest).decode(),
                     digest(JOB_SCHEMA, manifest),
                     now,
                     tenant,
+                    project,
                     None if start_within_ms is None else now + start_within_ms,
                 ),
             )
@@ -289,6 +313,57 @@ class Coordinator:
                 "oldest_wait_ms": 0 if oldest is None else self.now_ms() - oldest,
             }
 
+    def outlook(self, kind: str, *, last: int = 50) -> Record:
+        """How long a new job of this kind would wait, from the last finished ones. An estimate for a caller who may
+        still decide not to queue. It ignores turns, models and sizes, and it is null when too little is known."""
+        if kind not in KINDS:
+            raise Refusal("job_kind_unknown")
+        with self._transaction():
+            self._expire()
+            jobs = [row for row in self.db.execute("SELECT * FROM jobs") if json.loads(row["manifest"])["kind"] == kind]
+        spent = sorted(
+            row["finished_ms"] - row["started_ms"]
+            for row in sorted((r for r in jobs if r["state"] == "done"), key=lambda r: r["finished_ms"])[-last:]
+        )
+        states = {name: item["state"] for name, item in self.health().items()}
+        slots = sum(
+            1 if states[name] == "probation" else w["slots"]
+            for name, w in self.workers.items()
+            if kind in w["kinds"] and states[name] not in ("resting", "unseen")
+        )
+        ahead = sum(row["state"] in ("queued", "leased") for row in jobs)
+        typical = spent[len(spent) // 2] if len(spent) >= 5 else None
+        wait = None if typical is None or not slots else max(0, ahead - slots + 1) * typical // slots
+        return {
+            "kind": kind,
+            "samples": len(spent),
+            "service_ms_p50": typical,
+            "slots": slots,
+            "jobs_ahead": ahead,
+            "estimated_wait_ms": wait,
+        }
+
+    def health(self) -> Record:
+        """Each worker as the coordinator sees it: `unseen`, `healthy`, `failing`, `resting` or `probation`."""
+        now, known = self.now_ms(), {row["worker_id"]: row for row in self.db.execute("SELECT * FROM workers")}
+        busy = {
+            row["worker_id"]: row["n"]
+            for row in self.db.execute(
+                "SELECT worker_id, COUNT(*) AS n FROM jobs WHERE state = 'leased' GROUP BY worker_id"
+            )
+        }
+        found = {}
+        for name in sorted(self.workers):
+            row = known.get(name)
+            found[name] = {
+                "state": state(row["failures"], row["rests"], row["rest_until_ms"], now) if row else "unseen",
+                "failures": row["failures"] if row else 0,
+                "rests": row["rests"] if row else 0,
+                "silent_ms": now - row["seen_ms"] if row and row["seen_ms"] is not None else None,
+                "running": busy.get(name, 0),
+            }
+        return found
+
     def cancel(self, job_id: str) -> str:
         """A queued job ends now. A running one ends when its worker stops or its lease expires. Neither is retried."""
         with self._transaction():
@@ -319,6 +394,21 @@ class Coordinator:
     def next_expiry_ms(self) -> int | None:
         due: int | None = self.db.execute("SELECT MIN(expires_ms) FROM jobs WHERE state = 'leased'").fetchone()[0]
         return due
+
+    def next_due_ms(self) -> int | None:
+        """When a worker should ask again although nothing happened: a lease, a rest or a wait for others ends."""
+        times = [self.next_expiry_ms()]
+        if self.rules is not None:
+            now = self.now_ms()
+            times.append(
+                self.db.execute("SELECT MIN(rest_until_ms) FROM workers WHERE rest_until_ms > ?", (now,)).fetchone()[0]
+            )
+            held = self.db.execute(
+                "SELECT MIN(failed_ms) FROM jobs WHERE state = 'queued' AND failed_ms > ?",
+                (now - self.rules.elsewhere_ms,),
+            ).fetchone()[0]
+            times.append(None if held is None else held + self.rules.elsewhere_ms)
+        return min((at for at in times if at is not None), default=None)
 
     def expire(self) -> int:
         with self._transaction():
@@ -371,19 +461,23 @@ class Coordinator:
             if body["action"] != "register" and (row is None or row["instance"] != body["instance"]):
                 raise Refusal("worker_instance_not_registered")
             if row:
-                self.db.execute("UPDATE workers SET seq = ? WHERE worker_id = ?", (body["seq"], body["worker_id"]))
+                self.db.execute(
+                    "UPDATE workers SET seq = ?, seen_ms = ? WHERE worker_id = ?",
+                    (body["seq"], self.now_ms(), body["worker_id"]),
+                )
         with self._transaction():
             self._expire()
             return actions[body["action"]](body, worker)
 
     def _register(self, body: Record, worker: Record) -> Record:
-        """A new instance starts with nothing loaded. Leases of the previous instance stay until they expire."""
+        """A new instance starts with nothing loaded. Leases of the previous instance stay until they expire, and so
+        does its rest: a worker cannot leave a rest by starting again."""
         need_keys(body["data"], "register", ())
         self.db.execute(
-            "INSERT INTO workers (worker_id, instance, seq) VALUES (?, ?, ?) ON CONFLICT (worker_id) "
+            "INSERT INTO workers (worker_id, instance, seq, seen_ms) VALUES (?, ?, ?, ?) ON CONFLICT (worker_id) "
             "DO UPDATE SET instance = excluded.instance, "
             "seq = excluded.seq, resident = NULL, resident_bytes = 0, resident_tenant = NULL",
-            (body["worker_id"], body["instance"], body["seq"]),
+            (body["worker_id"], body["instance"], body["seq"], self.now_ms()),
         )
         self._event("registered", None, body["worker_id"], None, body["instance"])
         return {"status": "registered"}
@@ -412,17 +506,38 @@ class Coordinator:
             self._resident(body["worker_id"], None, 0, None)
         if len(mine) >= worker["slots"]:
             raise Refusal("worker_slots_full")
+        if self.rules is not None:
+            condition = self.health()[body["worker_id"]]["state"]
+            if condition == "resting":
+                raise Refusal("worker_resting")
+            if condition == "probation" and mine:
+                raise Refusal("worker_on_probation")
         running: dict[str, int] = {}
+        within: dict[tuple[str, str], int] = {}
         for row, _ in leases:
             running[row["tenant"]] = running.get(row["tenant"], 0) + 1
+            within[row["tenant"], row["project"]] = within.get((row["tenant"], row["project"]), 0) + 1
         most = self.admission.tenant_running
         queued = [
-            {"manifest": json.loads(row["manifest"]), "submitted_ms": row["submitted_ms"], "tenant": row["tenant"]}
-            for row in self.db.execute(
-                "SELECT manifest, submitted_ms, tenant FROM jobs WHERE state = 'queued' ORDER BY position"
-            )
-            if most is None or running.get(row["tenant"], 0) < most
+            {
+                "manifest": json.loads(row["manifest"]),
+                "submitted_ms": row["submitted_ms"],
+                "tenant": row["tenant"],
+                "project": row["project"],
+                "failed_here": self.rules is not None and row["failed_on"] == body["worker_id"],
+            }
+            for row in self.db.execute("SELECT * FROM jobs WHERE state = 'queued' ORDER BY position").fetchall()
+            if (most is None or running.get(row["tenant"], 0) < most) and not self._kept(row, body["worker_id"])
         ]
+        # What failed here comes last, or one job would spend all its attempts on one broken worker.
+        queued.sort(key=lambda item: item["failed_here"])
+        served_within = {
+            (row["tenant"], row["project"]): row["at"]
+            for row in self.db.execute(
+                "SELECT tenant, project, MAX(started_ms) AS at FROM jobs GROUP BY tenant, project"
+            )
+            if row["at"] is not None
+        }
         served = {
             row["tenant"]: row["at"]
             for row in self.db.execute("SELECT tenant, MAX(started_ms) AS at FROM jobs GROUP BY tenant")
@@ -441,6 +556,10 @@ class Coordinator:
             resident_tenant=known["resident_tenant"] if resident else None,
             own_tenants={row["tenant"] for row, _ in leases if row["worker_id"] == body["worker_id"]},
             turns={name: (running.get(name, 0), served.get(name, -1)) for name in {q["tenant"] for q in queued}},
+            project_turns={
+                key: (within.get(key, 0), served_within.get(key, -1))
+                for key in {(q["tenant"], q["project"]) for q in queued}
+            },
         )
         if picked is None:
             return {"status": "empty"}
@@ -464,6 +583,40 @@ class Coordinator:
             "lease_ms": manifest["lease_ms"],
             "load": load,
         }
+
+    def _kept(self, row: Any, worker_id: str) -> bool:
+        """True while a job that failed here waits for another worker that could take it."""
+        if self.rules is None or row["failed_on"] != worker_id:
+            return False
+        if self.now_ms() >= row["failed_ms"] + self.rules.elsewhere_ms:
+            return False
+        manifest, states = json.loads(row["manifest"]), self.health()
+        return any(
+            name != worker_id
+            and states[name]["state"] not in ("resting", "unseen")
+            and manifest["kind"] in item["kinds"]
+            and manifest["profile_digest"] in (None, *item["profiles"])
+            and manifest["weight_bytes"] + manifest["run_bytes"] <= self.hosts[item["host_id"]]
+            for name, item in self.workers.items()
+        )
+
+    def _failed(self, row: Any, reason: str) -> None:
+        if self.rules is None or reason in NO_FAULT or row["cancel"]:
+            return
+        now = self.now_ms()
+        self.db.execute(
+            "UPDATE jobs SET failed_on = ?, failed_ms = ? WHERE job_id = ?", (row["worker_id"], now, row["job_id"])
+        )
+        known = self.db.execute("SELECT * FROM workers WHERE worker_id = ?", (row["worker_id"],)).fetchone()
+        if now < known["rest_until_ms"]:
+            return  # a job that it had begun before; it rests already
+        failures, rests, until = self.rules.after_failure(known["failures"], known["rests"], now)
+        self.db.execute(
+            "UPDATE workers SET failures = ?, rests = ?, rest_until_ms = ? WHERE worker_id = ?",
+            (failures, rests, until, row["worker_id"]),
+        )
+        if until:
+            self._event("worker_rests", row["job_id"], row["worker_id"], row["fence"], str(until - now))
 
     def _others(self, worker_id: str, worker: Record, leases: list[Any]) -> int:
         """Memory that other workers use on this host: running jobs plus each model once, whether idle or in use."""
@@ -531,6 +684,9 @@ class Coordinator:
             raise Refusal("job_cancelled")
         self.db.execute("UPDATE jobs SET result_digest = ? WHERE job_id = ?", (data["result_digest"], row["job_id"]))
         self._finish(row, "done")
+        self.db.execute(
+            "UPDATE workers SET failures = 0, rests = 0, rest_until_ms = 0 WHERE worker_id = ?", (body["worker_id"],)
+        )
         return {"status": "done"}
 
     def _release(self, body: Record, worker: Record) -> Record:
@@ -570,6 +726,7 @@ class Coordinator:
         self._event(state, row["job_id"], row["worker_id"], row["fence"], detail)
 
     def _requeue(self, row: Record, reason: str) -> None:
+        self._failed(row, reason)
         if row["cancel"]:
             self._finish(row, "cancelled", reason)
             return

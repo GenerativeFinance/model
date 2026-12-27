@@ -119,6 +119,18 @@ test("a migration settles what was running, and refuses every file that it does 
     assert.throws(() => migrate(made(name, edit), target, w.keyring, w.clock), { code: "integrity_failed" }, name);
     assert.ok(!existsSync(target) && !existsSync(`${target}.migrating`), `${name}: nothing is left`);
   }
+  // One damaged byte in an index. The rows can all be read, and only SQLite's own check sees it.
+  const bent = made("bent index");
+  const db = new DatabaseSync(bent, { readOnly: true });
+  const { root, size } = db.prepare("SELECT rootpage AS root, (SELECT page_size FROM pragma_page_size) AS size FROM sqlite_master WHERE name = 'sqlite_autoindex_approvals_2'").get() as { root: number; size: number };
+  const id = String(db.prepare("SELECT digest FROM approvals").get()!.digest);
+  db.close();
+  const raw = readFileSync(bent);
+  const at = raw.indexOf(id, (root - 1) * size);
+  assert.ok(at > 0 && at < root * size, "the index holds the approval");
+  raw[at] = raw[at]! === 0x61 ? 0x62 : 0x61;
+  writeFileSync(bent, raw);
+  assert.throws(() => migrate(bent, join(w.dir, "never"), w.keyring, w.clock), { code: "integrity_failed" }, "a bent index");
   const junk = join(w.dir, "junk");
   writeFileSync(junk, "no database");
   for (const path of [junk, join(w.dir, "none")]) assert.throws(() => migrate(path, join(w.dir, "never"), w.keyring, w.clock), { code: "integrity_failed" }, path);

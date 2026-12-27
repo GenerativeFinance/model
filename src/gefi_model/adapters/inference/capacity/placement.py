@@ -4,7 +4,8 @@ Policies: `fifo` takes the oldest job that fits. `locality` prefers jobs for the
 job has waited `MAX_WAIT_MS`; from then on age wins, so a busy model cannot starve the others.
 
 With several tenants the turn comes first: the tenant with the fewest running jobs, then the one served longest ago. The
-policy then picks among that tenant's jobs. A tenant that queues a thousand jobs gets no more turns by that.
+policy then picks among that tenant's jobs. A tenant that queues a thousand jobs gets no more turns by that. Projects of
+one tenant take turns in the same way. They share a loaded model without a reload, because one tenant owns them all.
 """
 
 from __future__ import annotations
@@ -58,6 +59,7 @@ def choose(
     resident_tenant: str | None,
     own_tenants: set[str],
     turns: dict[str, tuple[int, int]],
+    project_turns: dict[tuple[str, str], tuple[int, int]] | None = None,
 ) -> tuple[Record, str, str] | None:
     """`queued` is oldest first. Returns (manifest, load, tenant) or None.
 
@@ -97,6 +99,9 @@ def choose(
         return None
     first = min({item["tenant"] for item, _ in options}, key=lambda name: (turns[name], name))
     options = [option for option in options if option[0]["tenant"] == first]
+    if project_turns:
+        mine = min({item["project"] for item, _ in options}, key=lambda name: (project_turns[first, name], name))
+        options = [option for option in options if option[0]["project"] == mine]
     oldest = options[0]
     if policy == "locality" and now_ms - oldest[0]["submitted_ms"] < MAX_WAIT_MS:
         near = [option for option in options if option[1] in ("resident", "none")]

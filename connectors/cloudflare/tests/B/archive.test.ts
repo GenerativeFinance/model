@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { checkArchive, checkArchives, continues, exportHead, makeArchive } from "../../audit/archive.ts";
@@ -11,10 +11,11 @@ import { append, dropUnfinished } from "../../audit/lines.ts";
 import { backUp, readManifest, restore } from "../../audit/recovery.ts";
 import { OperatorActions, readRegister, Register } from "../../audit/register.ts";
 import { canonical, digest, sha256, strictParse } from "../../policy/canonical.ts";
+import { parseProfile } from "../../identity/profile.ts";
 import { Ledger } from "../../policy/ledger.ts";
 import { HostKeys, HostSigner } from "../../policy/signer.ts";
 import { readCheckpoints } from "../../audit/checkpoint.ts";
-import { World } from "./world.ts";
+import { profileOf, World } from "./world.ts";
 
 const MODEL = join(import.meta.dirname, "../../../../src/gefi_model/policy/archive.py");
 /** The independent reader needs Python 3.12 with this repository's package. Elsewhere it is not run. */
@@ -95,8 +96,19 @@ async function damaged(t: TestContext, second: boolean): Promise<void> {
     ["signed again, with a wrong number of events", (at) => refit(at, (a) => void a.chains.find((c: any) => c.chain === "demo-gefi").events++), ["chain demo-gefi"]],
     ["signed again, without a chain", (at) => { rmSync(join(at, events)); refitWithout(at); }, ["cut demo-gefi"]],
     ["signed again, with fewer checkpoints", (at) => { writeFileSync(join(at, "checkpoints.jsonl"), `${readFileSync(join(at, "checkpoints.jsonl"), "utf8").split("\n")[0]}\n`); refit(at); }, ["checkpoints checkpoints.jsonl"]],
+    ["signed again, with another number of checkpoints", (at) => refit(at, (a) => void a.checkpoints.count++), ["checkpoints checkpoints.jsonl"]],
+    ["signed again, with a chain under another name", (at) => refitAs(at, "demo-other"), ["chain demo-other", "cut demo-gefi"]],
     ["signed again, with a file that is not listed", (at) => refit(at, (a) => void a.files.pop()), ["manifest files"]],
   ];
+  function refitAs(at: string, chain: string): void {
+    const body = structuredClone(whole.archive) as any;
+    const name = `chain-${chain}.jsonl`;
+    renameSync(join(at, events), join(at, name));
+    body.chains.find((c: any) => c.chain === "demo-gefi").chain = chain;
+    body.files.find((f: any) => f.name === events).name = name;
+    for (const [list, key] of [[body.chains, "chain"], [body.files, "name"]]) list.sort((a: any, b: any) => (a[key] < b[key] ? -1 : 1));
+    writeFileSync(join(at, "manifest.json"), canonical(x.signer.sign(body)));
+  }
   function refitWithout(at: string): void {
     const body = structuredClone(whole.archive) as any;
     body.chains = body.chains.filter((c: any) => c.chain !== "demo-gefi");
@@ -162,6 +174,8 @@ test("a row of archives shows a missing one, a changed past and a restore", asyn
   const manifest = backUp(x.w.ledger, join(x.w.dir, "backup"), register.entries(), x.w.now);
   await x.w.send(x.w.read());
   await x.w.send(x.w.read());
+  // This chain begins after the backup, so the restore removes it as a whole.
+  x.w.activate(parseProfile(profileOf("demo-ten")));
   x.record();
   const four = x.make("four", three.noted);
   const target = join(x.w.dir, "restored.sqlite");
@@ -173,6 +187,8 @@ test("a row of archives shows a missing one, a changed past and a restore", asyn
   x.record(readManifest(join(x.w.dir, "backup"), manifest));
   const five = x.make("five", four.noted);
   assert.deepEqual(kinds([...row, four.folder, five.folder], five.noted), []);
+  const chains = (folder: string) => checkArchive(folder, x.keys).archive!.chains.map((c) => c.chain);
+  assert.deepEqual([chains(four.folder).includes("demo-ten"), chains(five.folder).includes("demo-ten")], [true, false]);
 });
 
 test("a head that somebody else keeps shows whether the checkpoints still continue it", async (t) => {

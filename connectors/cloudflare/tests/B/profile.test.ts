@@ -13,6 +13,7 @@ const parse = (edit: (p: Draft) => void, issuer?: string) => () => parseProfile(
 
 test("a profile that is contradictory in one place is no profile", () => {
   assert.doesNotThrow(parse(() => undefined, "issuer-one"));
+  assert.doesNotThrow(parse((p) => { p.expires_at = stamp(NOW - 3600 + 90 * 86_400); }, "issuer-one"), "it lasts as long as it may");
   const resource = (p: Draft, alias: string) => p.resources.find((r) => r.alias === alias)!;
   const cases: [string, string, (p: Draft) => void][] = [
     ["it ends when it begins", "document_malformed", (p) => { p.expires_at = p.not_before; }],

@@ -111,8 +111,19 @@ These stay unavailable until a person adds a reviewed row.
 | `DELETE /accounts/{account_id}/workers/domains/{domain_id}` | Remove a custom domain | It changes resources and has no row in the operation matrix of issue #60. |
 | `GET /accounts/{account_id}/workers/workers/{worker_id}/versions` | Successor of the version list, which Cloudflare marks as legacy | Its answer and its Worker identifier differ from the reviewed operation. |
 | `POST /accounts/{account_id}/workers/workers/{worker_id}/versions` | Successor of the version upload, which Cloudflare marks as legacy | It changes resources and has no row in the operation matrix of issue #60. |
-| `GET /accounts/{account_id}/workers/scripts/{script_name}/subdomain` | Whether a Worker has a public preview address | Not reviewed. The schema accepts `Workers Scripts Read`, so a row is possible. |
-| `GET /accounts/{account_id}/r2/buckets/{bucket_name}/domains/managed` | Whether a bucket has a public address | The published schema names no permission for it. |
-| `GET /accounts/{account_id}/r2/buckets/{bucket_name}/domains/custom` | Custom domains of a bucket. `/custom_domains` is deprecated | The published schema names no permission for it. |
-| `GET /accounts/{account_id}/r2/buckets/{bucket_name}/cors` | Which sites may read a bucket from a browser | The published schema names no permission for it. |
+| `GET /accounts/{account_id}/workers/scripts/{script_name}/subdomain` | Whether a Worker has a public preview address | Not reviewed. The schema accepts `Workers Metadata Read-Only` and marks the endpoint as legacy. Prepared in `registry/proposals.ts`. |
+| `GET /accounts/{account_id}/r2/buckets/{bucket_name}/domains/managed` | Whether a bucket has a public address | The published schema names an internal scope and no token permission that grants it. Prepared in `registry/proposals.ts`. |
+| `GET /accounts/{account_id}/r2/buckets/{bucket_name}/domains/custom` | Custom domains of a bucket. `/custom_domains` is deprecated | The published schema names an internal scope and no token permission that grants it. Prepared in `registry/proposals.ts`. |
+| `GET /accounts/{account_id}/r2/buckets/{bucket_name}/cors` | Which sites may read a bucket from a browser | The published schema names no permission for it. Prepared in `registry/proposals.ts`. |
 | Durable Object `migrations` or `exports` in an upload | Create, rename or delete a Durable Object class | A version upload cannot carry it, and no earlier version can be restored across it. |
+
+## Prepared for a review
+
+Not registered and not callable. Each has a recorded schema, a reader for its answer and a test with an offline answer.
+
+| Proposed operation | Permission in the schema | Internal scope | To settle first |
+| --- | --- | --- | --- |
+| `workers.subdomain.get` | Workers Metadata Read-Only | none named | Cloudflare marks this endpoint as legacy for its clients. Is the newer `workers/workers/{worker_id}` to be reviewed instead? |
+| `r2.domains.managed.get` | none named | `com.cloudflare.edge.r2.bucket.read` | Which token permission grants it? The schema names none, and the documentation lists only `Workers R2 Storage Read`, which also opens the objects. A bucket in a jurisdiction needs the header `cf-r2-jurisdiction`. Without it the answer may be about no bucket or another one. |
+| `r2.domains.custom.list` | none named | `com.cloudflare.edge.r2.bucket.read` | Which token permission grants it? The schema names none, and the documentation lists only `Workers R2 Storage Read`, which also opens the objects. A bucket in a jurisdiction needs the header `cf-r2-jurisdiction`. Without it the answer may be about no bucket or another one. The schema has no paging. Is the list always complete? |
+| `r2.cors.get` | none named | none named | Which token permission grants it? The schema names none, and the documentation lists only `Workers R2 Storage Read`, which also opens the objects. A bucket in a jurisdiction needs the header `cf-r2-jurisdiction`. Without it the answer may be about no bucket or another one. What does a bucket without rules answer? The schema does not require `rules`, so an answer without it is refused here. |

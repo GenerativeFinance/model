@@ -309,6 +309,9 @@ test("an application that also guards something that cannot be shown makes no fa
   assert.deepEqual(found(assessment), []);
   assert.equal(state(assessment, "access-policy"), "not_assessed");
   assert.deepEqual([snapshot.sections.access.coverage, snapshot.sections.access.items.length, source.omitted.map((o) => `${o.section} ${o.count}`)], ["partial", 1, ["access 1"]]);
+  // Without any host nobody can say what it guards.
+  const none = await run((c) => { const a = app(c); a["self_hosted_domains"] = []; delete a["domain"]; });
+  assert.deepEqual([none.snapshot.sections.access.coverage, none.snapshot.sections.access.items.length, none.source.omitted.map((o) => `${o.section} ${o.count}`)], ["partial", 0, ["access 1"]]);
 });
 
 test("evidence that nobody could give is named, with what it may hide and where the provider has it", async () => {

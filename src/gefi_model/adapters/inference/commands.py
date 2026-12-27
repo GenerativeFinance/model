@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from gefi_model.adapters.inference.capacity import compare, fleet
+from gefi_model.adapters.inference.capacity import compare, fleet, reliability
 from gefi_model.adapters.inference.clearance import DATA_CLASSES
 from gefi_model.adapters.inference.contract import request
 from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
@@ -23,7 +23,7 @@ from gefi_model.adapters.inference.profiling.canon import Record, Refusal, stric
 from gefi_model.adapters.inference.session import Backend, Budget, InferenceSession
 from gefi_model.config import Settings
 from gefi_model.contracts.common import format_timestamp
-from gefi_model.routing import finance_eval, retrieval
+from gefi_model.routing import dispatch, finance_eval, retrieval, specialists
 
 DAY_US = 86_400 * 10**6
 
@@ -164,7 +164,13 @@ def configure(parser: argparse.ArgumentParser) -> None:
     choice = add("finance-domains", "Compare the approaches to financial questions domain by domain. Decides nothing.")
     choice.add_argument("--catalogue", type=Path, default=Path("eval/routes/finance-catalogue.json"))
     choice.add_argument("--cases", type=Path, default=Path("eval/routes/finance-cases.json"))
+    team = add("specialists", "List what each specialist still needs before it may be used outside a rehearsal.")
+    team.add_argument("--bindings", type=Path, default=Path("profiles/specialists.json"))
+    who = add("dispatch", "Compare ways to give a task to a specialist, on synthetic cases. Loads no model.")
+    who.add_argument("--bindings", type=Path, default=Path("profiles/specialists.json"))
+    who.add_argument("--cases", type=Path, default=Path("eval/routes/dispatch-cases.json"))
     add("capacity", "Simulate the host topologies. Declared assumptions, no hardware claims.")
+    add("reliability", "Simulate a broken worker and a busy project on one and on four Macs. Declared assumptions.")
     add("fleet", "Simulate one to four Macs against a single worker. Declared assumptions, no hardware claims.")
 
 
@@ -202,6 +208,14 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
         return 3 if any(found.values()) else 0
     elif args.action == "finance-domains":
         value = finance_eval.compare(_read(args.catalogue), _read(args.cases))
+    elif args.action == "specialists":
+        # This package holds no receipts: they belong to the evaluators, and none exists yet.
+        value = specialists.readiness(specialists.validate_set(_read(args.bindings)).values(), {}, _now())
+    elif args.action == "dispatch":
+        value, timing = dispatch.experiment(_read(args.bindings), _read(args.cases))
+        sys.stderr.write(json.dumps({"timing_on_this_machine": timing}) + "\n")
+    elif args.action == "reliability":
+        value = reliability.compare()
     elif args.action == "fleet":
         value = fleet.compare()
     else:

@@ -41,6 +41,16 @@ def test_retrieval_is_a_published_baseline(pin: str) -> None:
     }
 
 
+def test_a_broken_worker_loses_no_task_under_the_rule() -> None:
+    result = read("experiments/capacity/reliability.json")
+    check_seal(result, "gefi.model.reliability-comparison.v1")
+    for arms in result["broken_worker"].values():
+        assert (arms["calm"]["lost"], arms["broken_with_rule"]["lost"]) == (0, 0)
+        assert arms["broken_no_rule"]["lost"] > 0
+        assert not any(arm["unsafe"] for arm in arms.values())
+    assert result["decision"]["reason"] == "simulation_only"
+
+
 def test_capacity_result_changes_nothing() -> None:
     result = read("experiments/capacity/simulated.json")
     check_seal(result, result["schema"])
