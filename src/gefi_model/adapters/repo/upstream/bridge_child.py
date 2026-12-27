@@ -10,14 +10,23 @@ import json
 import sys
 
 JAVASCRIPT = (".js", ".mjs", ".cjs", ".jsx")
+CODE = (".py", ".ts", ".tsx", ".mts", ".cts", ".rs", ".sql", *JAVASCRIPT)
 
 
 def share_blobs(source):
-    """Let every GitTree in this process reuse blobs that one of them has already read and re-hashed."""
+    """Let every GitTree in this process reuse blobs that one of them has already read and re-hashed.
+
+    Upstream reads one file per Git process, thousands of times. The first such read fetches all code files in one
+    batch instead, through upstream's own reader, which checks each blob against its id.
+    """
     seen, read, read_many = {}, source.GitTree.read, source.GitTree.read_many
+    fetched = set()
 
     def shared_read(self, path):
         entry = self.entries.get(path)
+        if entry and entry.blob not in seen and path.endswith(CODE) and self.commit not in fetched:
+            fetched.add(self.commit)
+            shared_read_many(self, [p for p, e in self.entries.items() if p.endswith(CODE) and e.blob not in seen])
         return seen[entry.blob] if entry and entry.blob in seen else read(self, path)
 
     def shared_read_many(self, paths):
@@ -29,7 +38,12 @@ def share_blobs(source):
 
 
 def index(request):
+    import gc
+
     from intelligence.repo_index import source
+
+    # The syntax trees hold no reference cycles worth collecting, and the process ends after one answer.
+    gc.disable()
 
     share_blobs(source)
     from intelligence.repo_index import graph as G

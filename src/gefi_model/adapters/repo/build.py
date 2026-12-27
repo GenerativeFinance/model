@@ -12,6 +12,7 @@ import json
 import re
 import sqlite3
 from collections.abc import Iterable, Iterator
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -64,14 +65,15 @@ _CAMEL = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 
 def split_terms(text: str) -> str:
     """Identifiers as written plus their camel-case parts: `openRunway` gives `openRunway open Runway`."""
-    out = []
-    for word in _WORD.findall(text):
-        out.append(word)
-        if not (word.islower() or word.isupper() or word[1:].islower()):
-            parts = _CAMEL.findall(word)
-            if len(parts) > 1:
-                out += parts
-    return " ".join(out)
+    return " ".join(map(_expand, _WORD.findall(text)))
+
+
+@lru_cache(maxsize=200_000)  # code repeats its words, so most of them are split once
+def _expand(word: str) -> str:
+    if word.islower() or word.isupper() or word[1:].islower():
+        return word
+    parts = _CAMEL.findall(word)
+    return " ".join([word, *parts]) if len(parts) > 1 else word
 
 
 def code_units(symbols: list[dict[str, Any]], total: int) -> list[extract.Section]:
