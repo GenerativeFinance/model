@@ -43,16 +43,62 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _patched_paths(patch: bytes) -> set[str]:
-    """Paths named in unified diff headers. Used only to refuse, never to grant."""
-    out = set()
-    for line in patch.decode("utf-8", "replace").splitlines():
-        for prefix in ("--- a/", "+++ b/", "rename from ", "rename to ", "copy to "):
-            if line.startswith(prefix):
-                out.add(line.removeprefix(prefix).split("\t")[0].casefold())
-        if line.startswith("diff --git a/"):
-            out.update(part.casefold() for part in line.removeprefix("diff --git a/").split(" b/"))
-    return out
+_HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@")
+_MOVES = ("rename from ", "rename to ", "copy from ", "copy to ")
+
+
+def _plain(path: str) -> str | None:
+    """The path, or None when Git and this module could read it differently: quoted, escaped or not in simple form."""
+    if any(c in '"\\' or not c.isprintable() for c in path) or {"", ".", ".."} & set(path.split("/")):
+        return None
+    return path.casefold()
+
+
+def _patched_paths(patch: bytes) -> set[str] | None:
+    """Paths named in the headers of a unified diff, or None when a header or a hunk is not in the plain form.
+
+    Used only to refuse, never to grant. Only `\\n` ends a line, as in Git, and hunks are followed by their own counts,
+    so a header cannot pass as content nor content as a header.
+    """
+    out: set[str] = set()
+    old = new = 0  # lines that the present hunk still has to give
+    ready = False  # a hunk may start here
+    before = ""  # the last `---` or `+++` line
+    for line in patch.decode("utf-8", "replace").split("\n"):
+        if old or new:
+            kind = line[:1] or " "
+            if kind == "\\":
+                continue
+            old, new = old - (kind in " -"), new - (kind in " +")
+            if kind not in " -+" or old < 0 or new < 0:
+                return None
+            continue
+        if line.startswith("@@"):
+            hunk = _HUNK.match(line)
+            if hunk is None or not ready:
+                return None
+            old, new = (int(n) if n is not None else 1 for n in hunk.groups())
+            continue
+        ready = line.startswith("+++ ") or (ready and line.startswith("\\"))
+        names: list[str | None] = []
+        if line.startswith("diff --git "):
+            both = line.removeprefix("diff --git ").split(" b/")
+            plain = len(both) == 2 and both[0].startswith("a/")
+            names = [_plain(both[0][2:]), _plain(both[1])] if plain else [None]
+        elif line.startswith(("--- ", "+++ ")):
+            name, side = line[4:].split("\t")[0], "a/" if line[0] == "-" else "b/"
+            if name != "/dev/null":
+                names = [_plain(name[2:]) if name.startswith(side) else None]
+            elif line[0] == "+" and before == "--- /dev/null":
+                return None  # Git then takes it for a file of that name
+            before = line
+        else:
+            names = [_plain(line.removeprefix(move)) for move in _MOVES if line.startswith(move)]
+        for item in names:
+            if item is None:
+                return None
+            out.add(item)
+    return None if old or new or not out else out
 
 
 class ReplayEvaluator:
@@ -130,6 +176,8 @@ class ReplayEvaluator:
         except ValidationError:
             return "manifest_invalid", "The test manifest is malformed"
         touched = _patched_paths(blobs[candidate.patch_digest])
+        if touched is None:
+            return "patch_unreadable", "The patch has a header or a hunk that cannot be read with certainty"
         if touched & {item.path.casefold() for item in manifest.protected}:
             return "protected_test_changed", "The patch changes a file that judges it"
         if any(_RUNNER_FILES.search(path) for path in touched):

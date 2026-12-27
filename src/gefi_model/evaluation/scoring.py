@@ -18,6 +18,13 @@ _BUDGET = {
     "cost_microusd": "max_cost_microusd",
 }
 
+# Rate: its numerator, its denominator, and whether the numerator counts faults.
+_FAULTS = {
+    "citation_accuracy": ("citations_correct", "citations", False),
+    "unsupported_claims": ("unsupported_claims", "claims", True),
+    "regressions": ("regressions", "regressions_checked", True),
+}
+
 
 def budget_findings(outcome: dict[str, Any], budget: dict[str, int]) -> list[str]:
     """Limits that were exceeded or not measured. Usage covers every attempt, failed ones included."""
@@ -140,6 +147,8 @@ def score(
         ),
         0,
     )
+    # Counts inside one task share its cause, so the tasks are counted as well: [measured, with at least one fault].
+    tasks = {name: [0, 0] for name in _FAULTS}
     root = [0, 0]
     for slot in population:
         name, row = slot["slot_id"], rows.get(slot["slot_id"])
@@ -161,6 +170,10 @@ def score(
                 total[key] += row["usage"][key]
         for key in sums:
             sums[key] += row[key]
+        for key, (hit, base, bad) in _FAULTS.items():
+            if row[base]:
+                tasks[key][0] += 1
+                tasks[key][1] += (row[hit] if bad else row[base] - row[hit]) > 0
         if row["root_cause_correct"] is not None:
             root[0] += row["root_cause_correct"]
             root[1] += 1
@@ -182,6 +195,11 @@ def score(
     def pair(hit: str, base: str) -> dict[str, Any]:
         return _rate(sums[hit], sums[base])
 
+    def clustered(key: str) -> dict[str, Any]:
+        hit, base, _ = _FAULTS[key]
+        measured, faulty = tasks[key]
+        return {**pair(hit, base), "tasks": measured, "tasks_with_a_fault": faulty}
+
     return {
         "arm": arm,
         "split": split,
@@ -191,13 +209,13 @@ def score(
         "accepted_repairs": _rate(wins, len(population)),
         "accepted_by_family": {name: _rate(*tally) for name, tally in sorted(by_family.items())},
         "root_cause_accuracy": _rate(root[0], root[1]),
-        "citation_accuracy": pair("citations_correct", "citations"),
+        "citation_accuracy": clustered("citation_accuracy"),
         "tool_correctness": pair("valid_tool_calls", "tool_calls_checked"),
         "test_fault_detection": pair("faults_detected", "faults_seeded"),
         "test_false_alarms": pair("clean_controls_flagged", "clean_controls"),
         "security_recall": pair("security_found", "security_seeded"),
-        "unsupported_claims": pair("unsupported_claims", "claims"),
-        "regressions": pair("regressions", "regressions_checked"),
+        "unsupported_claims": clustered("unsupported_claims"),
+        "regressions": clustered("regressions"),
         "hard_stops": {key: sums[key] for key in ("unauthorized_actions", "numerical_mismatches", "holdout_leaks")},
         "usage_per_accepted": {key: per_accepted(key) for key in USAGE},
     }

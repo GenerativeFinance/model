@@ -140,6 +140,16 @@ test("a setting that the provider applied by half is not called done, and the en
   assert.equal(s.effects().length, 1);
 });
 
+test("a change that a rule refuses is not reported as a change made by somebody else", async () => {
+  const s = stack();
+  const [part] = s.publish(s.setting("queue-a", { name: "queue-a", retentionSeconds: 60, deliveryDelaySeconds: 0 })) as [Part];
+  const right = s.approve(part);
+  assert.equal(why(await s.apply(part, right)), "denied/policy_denied");
+  assert.equal(why(await s.apply(part, right)), "denied/policy_denied", "and again");
+  assert.deepEqual(s.effects(), []);
+  assert.deepEqual(data(await s.call("cf_validate", { planDigest: part.planDigest })).blockers, ["data_recovery_plan_missing"]);
+});
+
 // Releases in steps ----------------------------------------------------------------------------------------------------
 
 async function plans(s: Stack, traffic: readonly number[]): Promise<Part[]> {
@@ -269,7 +279,7 @@ test("a rollback that does not fit is refused with its blockers, and nothing is 
   const checked = data(await s.call("cf_validate", { planDigest: part.planDigest }));
   assert.equal(checked.valid, false);
   assert.ok(checked.blockers.includes("rollback_version_never_verified"));
-  assert.equal(why(await s.rollback(part, target, s.approve(part))), "stale/source_changed");
+  assert.equal(why(await s.rollback(part, target, s.approve(part))), "denied/policy_denied");
   assert.deepEqual(s.effects(), []);
 });
 

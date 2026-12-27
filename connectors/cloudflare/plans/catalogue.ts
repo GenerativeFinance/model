@@ -171,7 +171,10 @@ export function classify(item: Entry, environment: Environment, before: Json, af
 }
 
 const STOPS = ["block", "challenge", "managed_challenge"];
-/** True when a rule that stops requests is gone, off, softer or about other requests, or when a new rule skips others. */
+/**
+ * True when a rule that stops requests is gone, off, softer or about other requests, when a new rule skips others, or
+ * when a known one that skips now comes before a stopping rule that used to come first.
+ */
 function weaker(old: readonly JsonObject[], next: readonly JsonObject[]): boolean {
   const lost = old.some((rule) => {
     if (rule["enabled"] !== true || !STOPS.includes(String(rule["action"]))) return false;
@@ -179,7 +182,12 @@ function weaker(old: readonly JsonObject[], next: readonly JsonObject[]): boolea
     return now === undefined || now["enabled"] !== true || now["expression"] !== rule["expression"] || (now["action"] !== rule["action"] && now["action"] !== "block");
   });
   const skips = (rules: readonly JsonObject[]): string[] => rules.filter((rule) => rule["enabled"] === true && rule["action"] === "skip").map((rule) => `${String(rule["id"])} ${String(rule["expression"])}`);
-  return lost || skips(next).some((rule) => !skips(old).includes(rule));
+  /** Each stopping rule that a skipping rule comes before, as "skip stop". */
+  const spared = (rules: readonly JsonObject[]): string[] => rules.flatMap((rule, i) => (rule["enabled"] !== true || rule["action"] !== "skip" ? [] :
+    rules.slice(i + 1).filter((item) => item["enabled"] === true && STOPS.includes(String(item["action"]))).map((item) => `${String(rule["id"])} ${String(item["id"])}`)));
+  const stopped = new Set(old.filter((rule) => rule["enabled"] === true && STOPS.includes(String(rule["action"]))).map((rule) => String(rule["id"])));
+  const before = spared(old);
+  return lost || skips(next).some((rule) => !skips(old).includes(rule)) || spared(next).some((pair) => !before.includes(pair) && stopped.has(pair.split(" ")[1]!));
 }
 
 function samePart(a: JsonObject, b: JsonObject | null, key: string): boolean {

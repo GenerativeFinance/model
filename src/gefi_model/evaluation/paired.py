@@ -85,12 +85,14 @@ def compare(
 
 
 def adjust(comparisons: list[dict[str, Any]], alpha: Fraction = ALPHA) -> list[dict[str, Any]]:
-    """Holm correction across every comparison that was run. Leaving one out is a protocol violation."""
+    """Holm correction across the comparisons given here. It cannot see one that was run and left out, so the caller
+    has to name them all: `comparisons_corrected` says how many it was."""
     keep = holm([Fraction(c["exact_p"]) for c in comparisons], alpha)
     return [
         {
             **c,
             "holm_significant": ok,
+            "comparisons_corrected": len(comparisons),
             "reading": c["reading"] if ok or c["reading"] != "improvement_for_review" else "inconclusive",
         }
         for c, ok in zip(comparisons, keep, strict=True)

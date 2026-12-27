@@ -9,6 +9,9 @@ author of the harness also ran it. No independent person has reviewed it.
 Product: `GenerativeFinance/gefi@a81d26931d59006789e1157a0260df00c39da205`. Retained record:
 [evidence/2026-12-24.json](evidence/2026-12-24.json). Commands: [README.md](README.md).
 
+That record names commit `c57a568c`, which is on the older branch and not in the history of this one. It was made before
+the forecast, venture and specialist code existed and covers none of it.
+
 ## Measured
 
 | What | Result | Limit |
@@ -98,6 +101,26 @@ also wrote the code that is checked against it, except where a product engine is
 | Is a specialist ready | No. 20 gates of the product register are `not_run`, 26 blockers are listed, state `disabled` | Needs the scientific stages S0 to S5, security, rights and human approval |
 
 GF-M04 has no harness: `not_run`.
+
+### Faults in the instruments, found by review
+
+Session F had an agent read this code at `a2cf6b6`. That is no independent acceptance. All points held, and each fix has a
+test that fails on the old code, except for the two marked with a star.
+
+| Fault | Now |
+|---|---|
+| A patch with quoted or unusual headers hid that it changed `conftest.py` | Any header or hunk that is not in the plain form is refused. In 7,500 random patches Git never touched a file that this reader missed, apart from the name `dev/null` that Git makes up for odd deletions * |
+| A subject that ended the process with 0 while loading counted as passed | The runner must report every named test. A subject that prints a false report is still not stopped: that needs the isolated executor |
+| No receipt could be built for the protected split | The custodian passes the expected abstentions. Such a receipt can reveal them, so it stays with the custodian |
+| An assessment took any score with any receipt, and never saw a mock or an exposed benchmark | It takes the receipt itself. A mock, a demonstration, exposure or a missing exposure check supports no level |
+| `Writer-1` could approve the work of `writer-1` | Names are compared without case, width or outer spaces, and with the names in the assessment |
+| `eval compare` read receipts without checking them, and a regression ended with 0 | Both receipts are recomputed first. Only an improvement for review ends with 0 |
+| A price of `nan` ended the evaluation | It is a finding. Also found: a volatility of `inf` never ended, and a text such as `1e400000000` could do the same |
+| A cited "None" passed for a missing value, and `$5M` or `25bp` was not seen as a number | Both are findings. Numbers written as words are still not seen |
+| Claims and citations of one task counted as independent | A rate supports a level only when the share of tasks with any fault clears the limit too |
+| The interval for forecasts treated quarters as independent * | Runs of four quarters are drawn together. The three conclusions did not change |
+
+An export to a qualification receipt now carries the blockers `benchmark_exposed` and `exposure_not_checked`.
 
 ### Development cases and blinded cases
 

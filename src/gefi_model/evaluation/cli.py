@@ -27,9 +27,12 @@ def configure(parser: argparse.ArgumentParser) -> None:
     score = parts.add_parser("verify", help="recompute a receipt from its retained outcomes")
     score.add_argument("receipt", type=Path)
     score.add_argument("outcomes", type=Path)
-    pair = parts.add_parser("compare", help="compare two receipts of the same split")
-    pair.add_argument("baseline", type=Path)
-    pair.add_argument("candidate", type=Path)
+    score.add_argument("--abstentions", type=Path, help="the custodian's expectations for protected slots")
+    pair = parts.add_parser("compare", help="verify and compare two receipts of the same split")
+    for name in ("baseline", "candidate"):
+        pair.add_argument(name, type=Path)
+        pair.add_argument(f"--{name}-outcomes", type=Path, required=True, help="the outcomes that receipt was made of")
+    pair.add_argument("--abstentions", type=Path, help="the custodian's expectations for protected slots")
     pair.add_argument("--seed", type=int, required=True)
     cash = parts.add_parser("cash", help="GF-M38 and GF-M49 against hand values and the reference (needs the product)")
     cash.add_argument("mode", choices=("compare", "faults", "sweep", "product-tests", "arithmetic"))
@@ -67,13 +70,11 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
     if args.part == "replay":
         return _replay(_product(settings), args.slot)
     if args.part == "verify":
-        problems = receipts.verify(load(args.receipt), load_plan(), load(args.outcomes))
+        expected = load(args.abstentions) if args.abstentions else None
+        problems = receipts.verify(load(args.receipt), load_plan(), load(args.outcomes), expected)
         return {"problems": problems, "state": "failed" if problems else "passed"}
     if args.part == "compare":
-        left, right = load(args.baseline), load(args.candidate)
-        if left["plan_digest"] != right["plan_digest"] or left["plan_digest"] != plan_digest(load_plan()):
-            raise EvalError("plan_digest_mismatch")
-        return adjust([compare(load_plan(), left["score"], right["score"], seed=args.seed)])[0]
+        return _compare(args)
     if args.part == "cash":
         from .corporate import arithmetic, product_suite, runner, sweep
 
@@ -97,6 +98,23 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
     if args.mode == "control":
         return checks.evaluate(control.answer, tolerance_digest=declared)
     return checks.kill_matrix(declared)
+
+
+def _compare(args: argparse.Namespace) -> dict[str, Any]:
+    """Only receipts that reproduce are compared. A regression fails, and an unclear result is not a pass."""
+    plan, expected = load_plan(), load(args.abstentions) if args.abstentions else None
+    left, right = load(args.baseline), load(args.candidate)
+    sides = {"baseline": (left, args.baseline_outcomes), "candidate": (right, args.candidate_outcomes)}
+    problems = {
+        name: found
+        for name, (receipt, path) in sides.items()
+        if (found := receipts.verify(receipt, plan, load(path), expected))
+    }
+    if problems:
+        return {"problems": problems, "state": "failed"}
+    result = adjust([compare(plan, left["score"], right["score"], seed=args.seed)])[0]
+    states = {"regression": "failed", "improvement_for_review": "passed"}
+    return {**result, "state": states.get(result["reading"], "inconclusive")}
 
 
 def _venture(mode: str, settings: Settings) -> dict[str, Any]:

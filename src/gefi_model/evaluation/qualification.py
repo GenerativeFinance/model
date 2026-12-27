@@ -7,12 +7,13 @@ separately authenticated human decision, and this module can lower it but never 
 
 from __future__ import annotations
 
+import unicodedata
 from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
 from .canonical import EvalError, digest, load
-from .plan import PROTOCOL_DIR, instant
+from .plan import PROTOCOL_DIR, instant, plan_digest
 from .stats import clopper_pearson_bps, minimum_perfect_trials
 
 LEVELS = PROTOCOL_DIR / "levels.json"
@@ -21,6 +22,21 @@ LEVELS = PROTOCOL_DIR / "levels.json"
 def policy() -> dict[str, Any]:
     out: dict[str, Any] = load(LEVELS)
     return out
+
+
+_BY_TASK = {
+    "regression": "regressions",
+    "unsupported_claims": "unsupported_claims",
+    "evidence_linked": "citation_accuracy",
+}
+
+
+def _holds_by_task(rate: dict[str, Any], limit: int, minimum: bool) -> bool:
+    """Claims, citations and checks inside one task are not independent trials. The limit must therefore also hold for
+    the share of tasks with any fault, which is a harder test on fewer trials."""
+    measured, faulty = rate["tasks"], rate["tasks_with_a_fault"]
+    interval = clopper_pearson_bps(measured - faulty if minimum else faulty, measured)
+    return interval is not None and (interval[0] >= limit if minimum else interval[1] <= limit)
 
 
 def level_findings(
@@ -63,7 +79,9 @@ def level_findings(
                 findings.append(f"not_measured:{name}")
             elif (hit * 10_000 < limit * total) if minimum else (hit * 10_000 > limit * total):
                 findings.append(f"criterion_not_met:{name}")
-            elif interval[0] < limit if minimum else interval[1] > limit:
+            elif (interval[0] < limit if minimum else interval[1] > limit) or (
+                name in _BY_TASK and not _holds_by_task(result[_BY_TASK[name]], limit, minimum)
+            ):
                 weak.append(name)
         out.append(
             {
@@ -89,15 +107,30 @@ def sample_requirements(rules: dict[str, Any] | None = None) -> list[dict[str, A
     ]
 
 
-def assessment(
-    plan: dict[str, Any],
-    result: dict[str, Any],
-    *,
-    subject_digest: str,
-    receipt_digest: str,
-    issued_at: str,
-    expires_at: str,
-) -> dict[str, Any]:
+def _evidence_blockers(receipt: dict[str, Any]) -> list[str]:
+    """Why this receipt can support no level, whatever its score is."""
+    seen = receipt["contamination"]
+    facts = {
+        "split_not_protected": receipt["split"] != "protected",
+        "integration_mock": receipt["integration"] != "integrated",
+        "evidence_class_not_supported": receipt["evidence_class"] not in ("synthetic_benchmark", "reproduced"),
+        "benchmark_exposed": bool(seen["exposed"]),
+        "exposure_not_checked": bool(seen["not_scanned"]),
+    }
+    return [name for name, holds in facts.items() if holds]
+
+
+def assessment(plan: dict[str, Any], receipt: dict[str, Any], *, issued_at: str, expires_at: str) -> dict[str, Any]:
+    """Assess one receipt. Run `receipts.verify` first: only that recomputes the score from the retained outcomes."""
+    if digest({k: v for k, v in receipt.items() if k != "receipt_digest"}) != receipt.get("receipt_digest"):
+        raise EvalError("receipt_digest_mismatch")
+    if receipt["plan_digest"] != plan_digest(plan):
+        raise EvalError("plan_digest_mismatch")
+    if receipt["subject_digest"] != digest(receipt["subject"]):
+        raise EvalError("subject_digest_mismatch")
+    result = receipt["score"]
+    if result["split"] != receipt["split"] or result["arm"] != receipt["subject"]["arm"]:
+        raise EvalError("score_of_other_run")
     if instant(expires_at) <= instant(issued_at):
         raise EvalError("validity_window_invalid")
     levels = level_findings(plan, result)
@@ -106,18 +139,28 @@ def assessment(
         if row["state"] != "met_and_supported":
             break
         best = row["level"]
+    blockers = _evidence_blockers(receipt)
     body = {
         "schema": "gefi.model.level-assessment.v1",
-        "subject_digest": subject_digest,
-        "receipt_digest": receipt_digest,
+        "subject_digest": receipt["subject_digest"],
+        "receipt_digest": receipt["receipt_digest"],
+        "evaluator": receipt["evaluator"],
+        "subject_owner": receipt["subject_owner"],
         "split": result["split"],
         "levels": levels,
-        "highest_reviewable": best if result["split"] == "protected" else None,
+        "blockers": blockers,
+        "highest_reviewable": None if blockers else best,
         "issued_at": issued_at,
         "expires_at": expires_at,
         "promotion_authorized": False,
     }
     return {**body, "digest": digest(body)}
+
+
+def _same(a: str, b: str) -> bool:
+    """Two spellings of one name are one person: letter case, width and outer spaces do not make a second."""
+    left, right = (unicodedata.normalize("NFKC", name).casefold().strip() for name in (a, b))
+    return left == right
 
 
 def status(
@@ -154,6 +197,8 @@ def status(
             if item["subject_digest"] != subject_digest:
                 ignored.append("assessment_for_other_configuration")
                 continue
+            if item["blockers"] and item["highest_reviewable"] is not None:
+                raise EvalError("assessment_contradicts_itself")
             if {item["digest"], item["receipt_digest"]} & revoked:
                 current, suspended = None, "evidence_revoked"
                 continue
@@ -166,7 +211,7 @@ def status(
                 ignored.append("decision_not_for_newest_assessment")
             elif current["highest_reviewable"] is None or event["level"] > current["highest_reviewable"]:
                 ignored.append("decision_exceeds_evidence")
-            elif event["approver"] in (event["evaluator"], event["subject_owner"]):
+            elif any(_same(event["approver"], current[role]) for role in ("evaluator", "subject_owner")):
                 ignored.append("approver_not_independent")
             elif suspended:
                 ignored.append("new_assessment_required")

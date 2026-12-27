@@ -52,6 +52,8 @@ def check_study(study: Json) -> None:
         raise EvalError("baseline_unknown")
     if study["resampling"]["unit"] != "target_period":
         raise EvalError("resampling_unit_unsupported", "horizons of one target share its outcome")
+    if type(study["resampling"].get("block_quarters")) is not int or study["resampling"]["block_quarters"] < 2:
+        raise EvalError("resampling_block_undeclared", "neighbouring quarters are not independent")
     if len(set(study["target_periods"])) != len(study["target_periods"]):
         raise EvalError("target_period_duplicate")
     if set(study["exclusions"]) - set(study["target_periods"]):
@@ -202,7 +204,14 @@ def _paired(study: Json, model: list[Json], naive: list[Json]) -> Json:
         return {**out, "conclusion": "inconclusive", "why": "fewer_than_eight_targets"}
     rng = random.Random(study["resampling"]["seed"])  # noqa: S311 - reproducible resampling
     values, count = [d for _, d in sorted(pairs)], study["resampling"]["resamples"]
-    means = sorted(sum(rng.choices(values, k=len(values)), Fraction(0)) / len(values) for _ in range(count))
+    # Errors of neighbouring quarters move together, so whole runs of quarters are drawn. The series closes in a circle.
+    length = study["resampling"]["block_quarters"]
+
+    def drawn() -> list[Fraction]:
+        starts = [rng.randrange(len(values)) for _ in range(ceil(len(values) / length))]
+        return [values[(start + k) % len(values)] for start in starts for k in range(length)][: len(values)]
+
+    means = sorted(sum(drawn(), Fraction(0)) / len(values) for _ in range(count))
     # Several horizons are several chances, so each interval is wider: Bonferroni.
     tail = Fraction(1, 40) / len(study["horizons"])
     cut = int(tail * count)

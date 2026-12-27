@@ -92,6 +92,19 @@ test("a softer firewall and a wider circle of people are named as critical befor
     (state: any) => (state.rules[2].expression = "false"), (state: any) => state.rules.push({ ...mine, action: "skip" }),
   ]) assert.equal(firewall(edit), "critical");
   assert.equal(firewall((state) => (state.rules[2].action = "block")), "high");
+  // The same skipping rule after the challenge spares nobody. Before it, it does.
+  const moved = (from: number, to: number) => {
+    const world = new World();
+    const state = copy(world.cloud.observe("ref-rules")!.state) as any;
+    state.rules.splice(from, 0, { ...mine, action: "skip" });
+    world.cloud.meddle("ref-rules", { state });
+    const desired = copy(state);
+    desired.rules.splice(to, 0, ...desired.rules.splice(from, 1));
+    return world.plan([{ ref: "ref-rules", kind: "ruleset", action: "update", desired }]).risk;
+  };
+  assert.equal(moved(3, 2), "critical");
+  assert.equal(moved(2, 3), "high");
+  assert.equal(moved(2, 1), "critical", "it now comes before the block of rule 2");
   assert.equal(firewall((state) => state.rules.push(mine)), "high");
   // Rule 1 only writes a log line, so nothing gets softer without it.
   assert.equal(firewall((state) => state.rules.splice(0, 1)), "high");

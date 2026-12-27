@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -16,6 +17,8 @@ from datetime import timedelta
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
+
+from gefi_model.errors import GefiModelError
 
 from ..canonical import EvalError, digest, load
 from ..plan import ROOT, instant
@@ -48,14 +51,30 @@ def from_source(text: str) -> Candidate:
     return answer
 
 
+def _costly(value: Any) -> bool:
+    """Exact arithmetic writes 1e400000000 out in full, so a short text could stop the evaluation."""
+    if isinstance(value, dict | list):
+        return any(_costly(item) for item in (value.values() if isinstance(value, dict) else value))
+    return isinstance(value, str) and (len(value) > 1000 or re.search(r"\de[+-]?0*[1-9]\d{2}", value, re.I) is not None)
+
+
 def guarded(candidate: Candidate) -> Candidate:
     """A crash is an observation about the candidate, not a failure of the evaluation."""
 
     def call(operation: str, value: dict[str, Any]) -> dict[str, Any]:
         try:
-            return candidate(operation, value)
+            answer = candidate(operation, value)
         except Exception as error:  # noqa: BLE001
             return {"error": f"CRASH:{type(error).__name__}"}
+        if not isinstance(answer, dict) or not (set(answer) == {"value"} or set(answer) == {"error"}):
+            return {"error": "ANSWER_SHAPE"}
+        try:
+            digest(answer)
+        except (GefiModelError, TypeError, ValueError):
+            return {"error": "ANSWER_NOT_CANONICAL"}
+        if _costly(answer):
+            return {"error": "ANSWER_NUMBER_TOO_LARGE"}
+        return answer
 
     return call
 
@@ -253,7 +272,10 @@ def balances(operation: str, config: dict[str, Any], value: dict[str, Any], poli
     elif operation == "implied_volatility":
         from decimal import Decimal
 
-        again = Fraction(reference.option_price(config, Decimal(value["volatility"])))
+        found = Decimal(value["volatility"])
+        if not 0 <= found <= Decimal(config["max_volatility"]):  # an infinite one would never be priced
+            return ["volatility_outside_range"]
+        again = Fraction(reference.option_price(config, found))
         if abs(again - Fraction(config["price"])) > Fraction(policy["reprice_limit"]):
             out.append("volatility_does_not_reprice")
     return out
@@ -289,6 +311,14 @@ def _shorten(findings: list[str], most: int = 5) -> list[str]:
     return [item for group in kept.values() for item in group[:most]]
 
 
+def _readable(kind: str, check: Callable[..., list[str]], *given: Any) -> list[str]:
+    """An answer that a check cannot read, such as a price of "nan", is a finding and never ends the evaluation."""
+    try:
+        return [f"{kind}:{item}" for item in check(*given)]
+    except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError) as error:
+        return [f"{kind}:unreadable:{type(error).__name__}"]
+
+
 def evaluate(candidate: Candidate, *, tolerance_digest: str, seed: int = 20261224) -> dict[str, Any]:
     """Run every case. `tolerance_digest` is the value declared before the run, and it must still match the file."""
     candidate, policy = guarded(candidate), tolerances()
@@ -317,9 +347,9 @@ def evaluate(candidate: Candidate, *, tolerance_digest: str, seed: int = 2026122
                     if expected["value"]
                 ]
         if "value" in answer:
-            findings += [f"balance:{x}" for x in balances(operation, value, answer["value"], policy)]
+            findings += _readable("balance", balances, operation, value, answer["value"], policy)
             if operation == "study":
-                findings += [f"vintage:{x}" for x in vintage_audit(value, answer["value"])]
+                findings += _readable("vintage", vintage_audit, value, answer["value"])
         leak = invariance(candidate, value) if operation == "study" and case.get("invariance") else None
         if leak and leak["state"] != "invariant":
             findings.append(f"invariance:{leak['state']}")

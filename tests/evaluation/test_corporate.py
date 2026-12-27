@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import shutil
 from typing import Any
 
+import pytest
+
 from gefi_model.evaluation.corporate import reference, runner
-from gefi_model.evaluation.synthetic import judge_patch, judge_review, judge_test, source, tasks
+from gefi_model.evaluation.synthetic import judge_patch, judge_review, judge_test, source, tasks, verdict
 
 
 def test_reference_meets_every_hand_value() -> None:
@@ -37,3 +40,33 @@ def test_synthetic_judges_reject_wrong_work() -> None:
     assert judge_test(task, test)["accepted"] is True
     assert judge_test(task, "def test_nothing() -> None:\n    assert True\n")["accepted"] is False
     assert judge_review(task, [])["accepted"] is False
+
+
+def test_a_run_that_was_cut_short_is_not_a_pass() -> None:
+    """The process ends with 0 before the runner can say anything."""
+    test = source(tasks()["py-path-scope"], "test")
+    assert verdict("python", "import os\nos._exit(0)\n", test) == "broken"
+    assert verdict("python", "import os\nos._exit(1)\n", test) == "broken"
+    early = "import os\ndef a():\n    os._exit(0)\n"
+    two = "import subject\ndef test_one():\n    assert True\ndef test_two():\n    subject.a()\n"
+    assert verdict("python", early, two) == "broken"
+    skipped = "import pytest\n@pytest.mark.skip\ndef test_one():\n    assert False\n"
+    assert verdict("python", "", skipped) == "broken"
+    several = "import pytest\n@pytest.mark.parametrize('n', [1, 2])\ndef test_one(n):\n    assert n\n"
+    assert verdict("python", "", several) == "passed"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_a_typescript_run_that_was_cut_short_is_not_a_pass() -> None:
+    test = 'import { test } from "node:test";\nimport { a } from "./subject.ts";\n'
+    test += 'test("one", () => {});\ntest("two", () => { a(); });\n'
+    assert verdict("typescript", "export const a = () => {};\n", test) == "passed"
+    assert verdict("typescript", "export const a = () => {};\nprocess.exit(0);\n", test) == "broken"
+    assert verdict("typescript", "export const a = () => process.exit(0);\n", test) == "broken"
+
+
+@pytest.mark.skipif(shutil.which("rustc") is None, reason="rustc is not installed")
+def test_a_rust_run_that_was_cut_short_is_not_a_pass() -> None:
+    test = "#[test]\nfn one() { subject::a(); }\n#[test]\n#[should_panic]\nfn two() { panic!(); }\n"
+    assert verdict("rust", "pub fn a() {}\n", test) == "passed"
+    assert verdict("rust", "pub fn a() { std::process::exit(0) }\n", test) == "broken"

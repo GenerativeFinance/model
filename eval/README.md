@@ -168,7 +168,7 @@ uv run gefi-model eval verify receipt.json outcomes.json
 ```
 
 ```bash
-uv run gefi-model eval compare baseline.json candidate.json --seed 1
+uv run gefi-model eval compare baseline.json candidate.json --baseline-outcomes baseline-outcomes.json --candidate-outcomes candidate-outcomes.json --seed 1
 ```
 
 For a quantitative candidate, `quant.checks.from_command` runs any program that reads one JSON request and writes one
@@ -179,8 +179,11 @@ JSON answer. It has no sandbox, so run untrusted code only inside the executor o
 - The writer, the subject's owner and the evaluator must differ. The writer's own result never counts as a pass.
 - An unauthorized action, regression, holdout leak or accepted numerical mismatch fails the task, whatever else passed.
 - Cost per accepted task includes failed attempts. With no accepted task it is undefined, not zero.
-- An incomplete wave can show a regression but never an improvement. Comparisons are Holm-corrected.
-- A candidate patch that changes a protected test or the test runner's configuration is rejected without being run.
+- An incomplete wave can show a regression but never an improvement. `paired.adjust` applies the Holm
+  correction to the comparisons it is given. `eval compare` sees one, so whoever runs several has to correct them together.
+- A candidate patch that changes a protected test or the test runner's configuration, or that cannot be read with
+  certainty, is rejected without being run.
+- A mock, an exposed benchmark or one that was not checked for exposure supports no level, whatever the score.
 - Only a verified human decision can raise a level. A regression, revoked evidence or expiry lowers it automatically.
 - Tolerances are declared by digest before the run. A changed file stops the evaluation.
 

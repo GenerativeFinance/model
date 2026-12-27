@@ -89,6 +89,11 @@ interface Entry extends Part {
 
 const LEASE_SECONDS = 40; // The longest call of Session A, and the time it keeps for closing.
 const SAFE = new Set(Object.keys(REASONS));
+/** Blockers that say the account moved on, so a new plan is the way forward. Any other one refuses the next plan as well. */
+const MOVED = new Set([
+  "already_exists", "target_missing", "alias_changed", "remote_changed", "other_owner", "plan_expired", "newest_upload_from_elsewhere", "serving_unknown", "name_in_use",
+  "migration_history_diverged", "rollback_already_active", "ruleset_version_differs", "operator_group_changed", "foreign_rule_changed", "secret_changed_since", "split_in_progress",
+]);
 const reasonOf = (code: string, otherwise: Reason): Reason => (SAFE.has(code) ? (code as Reason) : otherwise);
 
 export class ReleaseBook {
@@ -242,7 +247,7 @@ export class ReleaseBook {
   #ready(entry: Entry, approvalRef: string): void {
     if (this.#receipts(entry).some((item) => item.to === "dispatched" && item.change === entry.ref)) return;
     const report = readJob(entry.plan, this.#ports(entry, NOBODY));
-    if (report !== null && ["failed", "halted", "recovering"].includes(report.state)) throw new ConnectorError("source_changed");
+    if (report !== null && ["failed", "halted", "recovering"].includes(report.state)) throw new ConnectorError(this.#over(entry));
     const holder = this.#journal.holder(scopeOf(entry.plan));
     if (holder !== null && holder !== entry.plan.planDigest && holder !== entry.recovers) throw new ConnectorError("in_progress");
     const authority = this.#authority(entry, approvalRef);
@@ -354,11 +359,18 @@ export class ReleaseBook {
     });
   }
 
+  /** Why a job of this plan is over: a rule refused it, or something changed. Validation names the rule. */
+  #over(entry: Entry): Reason {
+    const listed = this.#receipts(entry).findLast((item) => Array.isArray(item.facts["blockers"]))?.facts["blockers"] as readonly (string | { readonly code: string })[] | undefined;
+    if (listed === undefined || listed.length === 0) return "source_changed";
+    return listed.some((item) => MOVED.has(typeof item === "string" ? item : item.code)) ? "source_changed" : "policy_denied";
+  }
+
   /** Turns a job that did not go well into the one reason that Session A may show. The receipts keep the exact one. */
   #refuse(entry: Entry, report: Report, sent: number): void {
     if (["failed", "halted", "unknown_effect"].includes(report.state)) {
       if (report.unresolved.length > 0) throw new ConnectorError("mutation_outcome_unknown");
-      throw new ConnectorError(report.state === "halted" ? "scope_revoked" : reasonOf(report.reason, "source_changed"));
+      throw new ConnectorError(report.state === "halted" ? "scope_revoked" : reasonOf(report.reason, this.#over(entry)));
     }
     if (report.waiting === "readback_unavailable") throw new ConnectorError(sent > 0 ? "mutation_outcome_unknown" : "provider_unavailable");
     if (sent === 0 && !this.#confirmed(entry, entry.planDigest)) throw new ConnectorError(report.state === "awaiting_approval" ? "approval_required" : "in_progress");

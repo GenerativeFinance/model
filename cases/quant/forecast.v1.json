@@ -59,7 +59,8 @@
       "resampling": {
         "unit": "target_period",
         "seed": 11,
-        "resamples": 2000
+        "resamples": 2000,
+        "block_quarters": 4
       },
       "exclusions": []
     }

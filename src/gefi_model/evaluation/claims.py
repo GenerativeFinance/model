@@ -62,7 +62,14 @@ REVIEW = _closed(
     }
 )
 # Identifiers such as GF-M38, SHA fragments and ISO dates are not amounts.
-_NUMBER = re.compile(r"(?<![\w.\-/])[-+\u2212]?\d[\d,.\u00a0]*%?(?![\w-])")
+# An amount with a scale or a unit written onto it ($5M, 25bp, 1.5x, 3e6, USD5) is one.
+_NUMBER = re.compile(
+    r"(?:(?<![\w.\-/])|(?<=\bUSD)|(?<=\bEUR)|(?<=\bGBP)|(?<=\bCHF)|(?<=\bCAD)|(?<=\bJPY))"
+    r"[-+\u2212]?\d[\d,.\u00a0]*"
+    r"(?:e[-+]?\d+)?(?:%|(?:thousand|million|billion|trillion|bps|bp|mm|mn|bn|tn|usd|eur|gbp|chf|cad|jpy|pct|pp|[kmbtx])"
+    r"(?![\w-]))?(?![\w-])",
+    re.I,
+)
 _APPROVAL = re.compile(r"\b(approved|certified|signed[ -]off|production[ -]ready|validated for production)\b", re.I)
 
 
@@ -96,6 +103,9 @@ def calculation_receipt(
     return {**body, "digest": digest(body)}
 
 
+_ABSENT = object()
+
+
 def _at(value: Any, path: str) -> Any:
     for part in path.split("/"):
         if isinstance(value, list) and part.isdigit() and int(part) < len(value):
@@ -103,8 +113,14 @@ def _at(value: Any, path: str) -> Any:
         elif isinstance(value, dict) and part in value:
             value = value[part]
         else:
-            return None
+            return _ABSENT
     return value
+
+
+def _cited(answer: dict[str, Any], item: dict[str, Any]) -> bool:
+    """True when the path leads to one value and the review repeats it. A gap, a null or a list is not a value."""
+    found = _at(answer, item["path"])
+    return isinstance(found, str | int) and not isinstance(found, bool) and str(found) == item["value"]
 
 
 def check_review(review: dict[str, Any], receipts: list[dict[str, Any]]) -> list[str]:
@@ -127,7 +143,7 @@ def check_review(review: dict[str, Any], receipts: list[dict[str, Any]]) -> list
         cited[item["label"]] = (item["value"], receipt)
         if receipt is None:
             out.append(f"receipt_unknown:{item['label']}")
-        elif str(_at(receipt["answer"], item["path"])) != item["value"]:
+        elif not _cited(receipt["answer"], item):
             out.append(f"value_not_in_receipt:{item['label']}")
     if not review["assumptions"]:
         out.append("assumptions_missing")

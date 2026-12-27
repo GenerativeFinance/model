@@ -190,6 +190,49 @@ def test_a_patch_may_not_touch_the_files_that_judge_it(patch: bytes) -> None:
     assert executor.calls == 0
 
 
+HEAD = b"diff --git a/src/a.py b/src/a.py\n--- a/src/a.py\n+++ b/src/a.py\n"
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        # Git reads each of these, or refuses it. None of them names its files plainly.
+        b'diff --git "a/conftest.py" "b/conftest.py"\nnew file mode 100644\n'
+        b'--- /dev/null\n+++ "b/conftest.py"\n@@ -0,0 +1 @@\n+x\n',
+        b"diff --git c/conftest.py w/conftest.py\n--- c/conftest.py\n+++ w/conftest.py\n@@ -1 +1 @@\n-x\n+y\n",
+        b"diff --git a/x b/y b/x b/y\ndeleted file mode 100644\n",
+        PATCH.replace(b"src/a.py", b"src//conftest.py"),
+        PATCH.replace(b"src/a.py", b"src/../conftest.py"),
+        PATCH.replace(b"src/a.py", b"conftest.py\r"),
+        # A header hidden as content: by a hunk that no file has, a wrong count, or a line end that Git does not know.
+        b"@@ -1,2 +1,2 @@\n--- a/conftest.py\n+++ b/conftest.py\n@@ -1 +1 @@\n-x\n+y\n",
+        HEAD + b"@@ -1,9 +1,9 @@\n-x\n+y\n--- a/conftest.py\n+++ b/conftest.py\n@@ -1 +1 @@\n-x\n+y\n",
+        HEAD + b"@@ -1 +1 @@\n-x = 1\n",
+        HEAD + b"@@ what @@\n",
+        PATCH + b"--- /dev/null\n+++ /dev/null\n@@ -0,0 +1 @@\n+x\n",
+        b"nothing to see\n",
+    ],
+)
+def test_a_patch_that_can_be_read_in_two_ways_is_refused(patch: bytes) -> None:
+    executor = Scripted()
+    assert verdict(executor, patch) == ("rejected", "patch_unreadable")
+    assert executor.calls == 0
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        PATCH + b"diff --git a/img.png b/img.png\nindex 1..2 100644\nBinary files a/img.png and b/img.png differ\n",
+        # Lines that look like headers are content here, and the last line has no line end.
+        HEAD + b"@@ -1,2 +1,2 @@ def f():\n--- a/conftest.py\n+++ b/conftest.py\n x\n\\ No newline at end of file\n",
+        HEAD + b"@@ -1 +1 @@\n-a\n+b\n@@ -9,0 +10,2 @@\n+c\x0c--- a/conftest.py\n+\n",
+        b"diff --git a/old.py b/new.py\nsimilarity index 100%\nrename from old.py\nrename to new.py\n",
+    ],
+)
+def test_ordinary_patches_are_still_replayed(patch: bytes) -> None:
+    assert verdict(Scripted(), patch) == ("approved", None)
+
+
 @pytest.mark.parametrize(
     "path", ["src/conftest.py", "app/Pytest.ini", "web/vitest.config.ts", "package.json", "crates/x/build.rs"]
 )

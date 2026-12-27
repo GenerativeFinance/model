@@ -214,6 +214,11 @@ def test_an_edit_is_an_arm_of_its_own_and_has_a_time() -> None:
         ({"target_vintage": "latest"}, "target_vintage_undeclared"),
         ({"primary_baseline": "none"}, "baseline_unknown"),
         ({"resampling": {**STUDY["resampling"], "unit": "fold"}}, "resampling_unit_unsupported"),
+        ({"resampling": {**STUDY["resampling"], "block_quarters": 1}}, "resampling_block_undeclared"),
+        (
+            {"resampling": {k: v for k, v in STUDY["resampling"].items() if k != "block_quarters"}},
+            "resampling_block_undeclared",
+        ),
         ({"exclusions": ["2030Q1"]}, "exclusion_unknown"),
         ({"note": "x"}, "study_fields"),
     ],

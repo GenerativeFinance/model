@@ -72,6 +72,8 @@ What a caller sees:
 
 - `partial` with the gap `health_awaited`: the step is in effect, and its health is not known yet.
 - `unknown_effect`: something may have changed. Reading settles it later. Nobody else gets the environment until then.
+- A plan that validation refuses arrives as `denied/policy_denied`, and as `stale/source_changed` only when the account
+  moved on and a new plan can help. `cf_validate` lists the blockers.
 - Most refusals of the ledger, such as a reservation that is missing or an environment in use, arrive as `denied/policy_denied`.
 - An idempotency key is used up by a refused call as well. The next attempt needs a new one.
 

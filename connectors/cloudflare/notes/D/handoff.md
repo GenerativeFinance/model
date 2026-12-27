@@ -9,7 +9,7 @@ credential was used. Nothing is qualified.**
 
 | What | Commit |
 |---|---|
-| `main` in this branch | `e1d5568`. It holds model PR 99 and PR 103, the first two parts of this work |
+| `main` in this branch | `3a1b415`. It holds model PR 99 and PR 103, the first two parts of this work |
 | Wave 5, `cf/w5-d-release-and-quant` | model PR 109, a draft |
 | Recovered evaluation branch `claude/relaxed-edison-4cvwfi` | `9859e47455bcc415bbc27652bba82b3a6db5c4a0`, its eleven commits cherry-picked with `-x` |
 | GeFi, read only | `a81d26931d59006789e1157a0260df00c39da205` |
@@ -29,6 +29,18 @@ Also new: the inventory of Session C is joined with our records of each upload (
 be rehearsed offline (`release/certification/build.ts`). A release can name a build target for each component, which GeFi's
 regional siblings need. Changes that destroy messages, break serving code, take a whole zone, or soften a firewall or an
 Access policy are refused or shown as critical.
+
+## Changed after reviews of PR 109
+
+Session F had an agent read the diff at `a2cf6b6`, and Session B joined it with its own branch. Neither is an acceptance.
+
+- A change that a rule refuses is now reported as `denied/policy_denied`. Before, the caller heard `stale/source_changed`
+  and was sent to plan the same change again. `cf_validate` names the rule. Blockers that say the account moved on, such
+  as `remote_changed` or `newest_upload_from_elsewhere`, still give `source_changed`.
+- Moving an existing rule that skips checks to a place before a rule that blocks is now critical (`weakens_firewall`).
+- Session B's branch `cf/w5-b-security-assurance` will refuse a settings change that leaves out a nested setting that is
+  set, and its ledger file has to be created again. Session B reports that our tests pass with it. `not_run` here.
+- The findings about the evaluation are answered in `eval/QUALIFICATION.md`.
 
 ## Decision
 
@@ -86,21 +98,22 @@ all `integration: mock`. A command is a request that changes something. An effec
 
 | Check | Result |
 |---|---|
-| Tests of this part, Node 22 and 24 | 156 passed, 0 failed |
+| Tests of this part, Node 22 and 24 | 157 passed, 0 failed |
 | Tests of Sessions A and E on this branch, Node 22 and 24 | 603 passed, 0 failed |
 | Tests of Sessions B, C and F on this branch, Node 22 and 24 | 555 passed, **4 failed**, 5 skipped. See below |
 | Type check, generated files and types of the build | No error |
 | Rehearsals of the engine | 235 of 235 as expected, 0 duplicate effects, evidence `c21f46568bba15b50589b1caad966a29b4d05ec24c7ba910ad3c334746f0e4cf` on both Node versions |
 | Stored synthetic build, manifest written by GeFi's own module | Released and taken back. 64 interruptions: 52 finish, 12 stop with a named step because nobody can know whether the command left. No effect twice |
-| 169 refusals in `plans/`, `changes/`, `release/`, each removed once | 168 noticed by a test. The last one is equivalent, because a second check gives the same refusal |
+| 169 refusals in `plans/`, `changes/`, `release/`, each removed once | 168 noticed by a test. The last one is equivalent, because a second check gives the same refusal. Counted at `b094b04` and not repeated for the review fixes |
 | 34 safeguards of the connector path, each switched off once, in wave 4 | 29 noticed by a test. The other five are a second line: the engine asks twice, or Session B's ledger, its policy or the health question refuses the same case. Counted at `4652a93`, before the last merge with Session B, and not repeated |
 
 The four failures need Session F. Its demo change shortens the retention of a queue from four days to one, which deletes
 messages. That is now refused without a plan for the data. With `604_800` in place of `86_400` in four of F's files, all 216
 of its tests pass here. The request is in model PR 111. **Until F has changed it, CI on PR 109 is red.**
 
-Root Python checks: formatting, lint, schema check and 1985 tests pass. Two tests fail only when they are given this
-container's clone of GeFi, which lacks commits of other branches. Without a clone they are skipped. `mypy` reports one unused
+Root Python checks: formatting, lint and schema check pass, and 1924 tests pass without a clone of GeFi. With the clone, the 17
+evaluation tests that need it pass too. The other tests that need it were last run before the review fixes: two failed,
+because this container's clone lacks commits of other branches. `mypy` reports one unused
 comment in `tests/inference/tiny_models.py` when numpy is installed, as it is here. The nine containment cases that this
 container could not run before did not fail this time.
 

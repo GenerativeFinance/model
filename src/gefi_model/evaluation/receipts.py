@@ -77,7 +77,10 @@ def build(
     started_at: str,
     finished_at: str,
     seed: int,
+    abstentions: dict[str, bool] | None = None,
 ) -> dict[str, Any]:
+    """`abstentions` is the custodian's expectation for each protected slot. The receipt does not store it, but the
+    reasons in its score can reveal it: a receipt for the protected split stays with the custodian."""
     if instant(finished_at) < instant(started_at):
         raise EvalError("receipt_time_order")
     if evidence_class not in ("synthetic_benchmark", "reproduced", "demo"):
@@ -91,7 +94,15 @@ def build(
     known = {slot["slot_id"] for slot in plan["slots"]}
     if any(report["slot_id"] not in known for report in contamination):
         raise EvalError("slot_unknown", "contamination report")
-    result = score(plan, outcomes, arm=identity["arm"], evaluator=evaluator, subject_owner=subject_owner, split=split)
+    result = score(
+        plan,
+        outcomes,
+        arm=identity["arm"],
+        evaluator=evaluator,
+        subject_owner=subject_owner,
+        split=split,
+        abstentions=abstentions,
+    )
     scanned = {report["slot_id"] for report in contamination}
     exposed = sorted(r["slot_id"] for r in contamination if r["state"] != "no_exposure_found")
     unscanned = sorted(o["slot_id"] for o in outcomes if o["slot_id"] not in scanned)
@@ -125,7 +136,12 @@ def build(
     return {**body, "receipt_digest": digest(body)}
 
 
-def verify(receipt: dict[str, Any], plan: dict[str, Any], outcomes: list[dict[str, Any]]) -> list[str]:
+def verify(
+    receipt: dict[str, Any],
+    plan: dict[str, Any],
+    outcomes: list[dict[str, Any]],
+    abstentions: dict[str, bool] | None = None,
+) -> list[str]:
     """Recompute everything that can be recomputed. An empty list means the receipt reproduces."""
     problems = []
     body = {k: v for k, v in receipt.items() if k != "receipt_digest"}
@@ -149,6 +165,7 @@ def verify(receipt: dict[str, Any], plan: dict[str, Any], outcomes: list[dict[st
             evaluator=receipt["evaluator"],
             subject_owner=receipt["subject_owner"],
             split=receipt["split"],
+            abstentions=abstentions,
         )
     except EvalError as error:
         return [f"score_not_reproducible:{error.code}"]
@@ -158,7 +175,12 @@ def verify(receipt: dict[str, Any], plan: dict[str, Any], outcomes: list[dict[st
 def to_qualification_receipt(receipt: dict[str, Any], *, valid_until: str) -> dict[str, Any]:
     """Export in the shape of gefi.model.qualification-receipt.v1 (issue #2). The outcome is never `qualified`:
     only a verified human decision can produce that, and this function has none."""
-    marks = receipt["score"]
+    marks, seen = receipt["score"], receipt["contamination"]
+    blockers = [("independent_human_acceptance_absent", "No authenticated human decision is bound to this receipt.")]
+    if seen["exposed"]:
+        blockers.append(("benchmark_exposed", "The subject could have seen the answer to at least one task."))
+    if seen["not_scanned"]:
+        blockers.append(("exposure_not_checked", "At least one task was not checked for earlier exposure."))
     metrics = [
         {"name": name, "numerator": marks[name]["numerator"], "denominator": marks[name]["denominator"]}
         for name in (
@@ -186,13 +208,7 @@ def to_qualification_receipt(receipt: dict[str, Any], *, valid_until: str) -> di
         "suite_digest": receipt["plan_digest"],
         "outcome": "inconclusive",
         "metrics": metrics,
-        "blockers": [
-            {
-                "code": "independent_human_acceptance_absent",
-                "retryable": False,
-                "message": "No authenticated human decision is bound to this receipt.",
-            }
-        ],
+        "blockers": [{"code": code, "retryable": False, "message": message} for code, message in blockers],
         "limits": [
             f"split={receipt['split']}",
             "Synthetic or public development material is not production validation.",

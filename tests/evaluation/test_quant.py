@@ -250,6 +250,73 @@ def test_every_reported_number_needs_a_receipt() -> None:
     assert codes(moved, [failed]) == {"supported_by_unverified_receipt"}
 
 
+@pytest.mark.parametrize("text", ["$5M", "25bp", "1.5x", "USD5", "3e6", "7bn", "12%", "\u20ac4k"])
+def test_an_amount_with_its_unit_written_on_is_still_an_amount(text: str) -> None:
+    assert codes(conclusion(text=f"The loss is {text} here.")) == {"uncited_number"}
+
+
+@pytest.mark.parametrize("text", ["GF-M38", "2026-12-24", "form 10-K", "v2 of it", "a 3D view", "0a1b2c3d"])
+def test_names_are_not_amounts(text: str) -> None:
+    assert codes(conclusion(text=f"See {text}, value 9.")) == set()
+
+
+@pytest.mark.parametrize(
+    ("path", "value"), [("value/none", "None"), ("value/empty", "None"), ("value/yes", "True"), ("value/all", "['9']")]
+)
+def test_only_a_value_that_is_there_can_be_cited(path: str, value: str) -> None:
+    held = claims.calculation_receipt(
+        engine="control",
+        version="1",
+        source_digest="1" * 64,
+        operation="tail",
+        value={"losses": ["9"]},
+        answer={"value": {"empty": None, "yes": True, "all": ["9"]}},
+        state="passed",
+    )
+    item = {**review()["values"][0], "receipt_digest": held["digest"], "path": path, "value": value}
+    said = {**review()["conclusions"][0], "text": "It holds."}
+    assert codes(review(values=[item], conclusions=[said]), [held]) == {"value_not_in_receipt"}
+
+
+@pytest.mark.parametrize("bad", ["nan", "inf", "", "1/0", None, [], {}])
+def test_an_unreadable_answer_is_a_finding_and_not_the_end(monkeypatch: pytest.MonkeyPatch, bad: Any) -> None:
+    few = [c for c in checks.cases() if c["operation"] in ("black76", "tail")]
+    monkeypatch.setattr(checks, "cases", lambda: few)
+
+    def broken(operation: str, value: dict[str, Any]) -> dict[str, Any]:
+        found = control.answer(operation, value)
+        return {"value": dict.fromkeys(found["value"], bad)} if "value" in found else found
+
+    result = checks.evaluate(broken, tolerance_digest=TOLERANCE)
+    assert result["state"] == "failed"
+    assert any(f.startswith("balance:unreadable") for row in result["rows"] for f in row["findings"])
+
+
+@pytest.mark.parametrize("bad", ["inf", "1e30", "-1"])
+def test_a_volatility_that_cannot_be_priced_does_not_stop_the_check(bad: str) -> None:
+    case = next(c for c in checks.cases() if c["operation"] == "implied_volatility" and "error" not in c["expected"])
+    found = checks.balances("implied_volatility", case["input"], {"volatility": bad}, checks.tolerances())
+    assert found == ["volatility_outside_range"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        None,
+        {},
+        {"value": 1, "error": "X"},
+        {"value": float("nan")},
+        {"value": {"price": "1e400000000"}},
+        {"value": {"price": ["1E-0400000000"]}},
+        {"value": {"price": "9" * 1001}},
+    ],
+)
+def test_an_answer_without_the_agreed_shape_is_a_finding(monkeypatch: pytest.MonkeyPatch, answer: Any) -> None:
+    few = checks.cases()[:3]
+    monkeypatch.setattr(checks, "cases", lambda: few)
+    assert checks.evaluate(lambda *_: answer, tolerance_digest=TOLERANCE)["state"] == "failed"
+
+
 def test_a_model_cannot_supply_an_expected_value() -> None:
     test = {"title": "x", "input": None, "expected_from": "reference"}
     assert codes(review(proposed_tests=[test])) == set()
