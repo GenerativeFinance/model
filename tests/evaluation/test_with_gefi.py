@@ -273,6 +273,14 @@ def test_product_nowcast_equals_the_independent_regression_and_never_looks_ahead
     )
 
 
+def test_product_and_reference_answer_every_shock_alike(product: Path) -> None:
+    from gefi_model.evaluation.forecast import stress
+
+    found, own = stress.run(product), stress.run()
+    assert (found["state"], found["judged"], found["problems"]) == ("passed", "product", [])
+    assert (found["rows"], found["break_even"]) == (own["rows"], own["break_even"])
+
+
 def test_product_scenarios_meet_hand_values(product: Path) -> None:
     result = scenarios.run(product)
     assert (result["state"], result["judged"]) == ("passed", "product")

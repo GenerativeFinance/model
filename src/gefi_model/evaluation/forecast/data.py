@@ -7,6 +7,8 @@ Values are decimal text, or null for a release that said nothing.
 from __future__ import annotations
 
 import random
+import re
+from datetime import datetime
 from typing import Any
 
 from ..canonical import EvalError
@@ -78,6 +80,47 @@ def generate(kind: str, seed: int, quarters: int) -> list[Row]:
 
 def _row(series: str, period: str, value: str | None, published: str, vintage: int) -> Row:
     return {"series": series, "period": period, "value": value, "published_at": published, "vintage": vintage}
+
+
+_STAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+_NUMBER = re.compile(r"-?[0-9]{1,18}(\.[0-9]{1,18})?")
+_PERIOD = {TARGET: re.compile(r"[0-9]{4}Q[1-4]"), INDICATOR: re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])")}
+
+
+def _moment(value: object) -> bool:
+    if not isinstance(value, str) or not _STAMP.fullmatch(value):
+        return False
+    try:
+        datetime.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def check_rows(rows: list[Row]) -> None:
+    """Before anything is compared. Publication times are ordered as text, which is right for one spelling only: a time
+    in another zone or without a day would sort into the past and hand the future to a method."""
+    held: dict[tuple[str, str], dict[int, str]] = {}
+    for row in rows:
+        if set(row) != {"series", "period", "value", "published_at", "vintage"} or row["series"] not in _PERIOD:
+            raise EvalError("row_fields")
+        name = f"{row['series']} {row['period']}"
+        if not isinstance(row["period"], str) or not _PERIOD[row["series"]].fullmatch(row["period"]):
+            raise EvalError("row_period_unreadable", name)
+        if row["value"] is not None and not (isinstance(row["value"], str) and _NUMBER.fullmatch(row["value"])):
+            raise EvalError("row_value_unreadable", name)
+        if not _moment(row["published_at"]):
+            raise EvalError("row_time_unreadable", f"{name}: UTC to the second")
+        if type(row["vintage"]) is not int or row["vintage"] < 1:
+            raise EvalError("row_vintage", name)
+        vintages = held.setdefault((row["series"], row["period"]), {})
+        if row["vintage"] in vintages:
+            raise EvalError("row_duplicate", f"{name} vintage {row['vintage']}")
+        vintages[row["vintage"]] = row["published_at"]
+    for (series, period), vintages in held.items():
+        times = [vintages[v] for v in sorted(vintages)]
+        if times != sorted(times):
+            raise EvalError("row_vintage_order", f"{series} {period}: a later vintage was published earlier")
 
 
 def visible(rows: list[Row], origin: str) -> list[Row]:
