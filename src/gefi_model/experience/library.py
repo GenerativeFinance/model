@@ -21,7 +21,7 @@ from gefi_model.contracts.evidence import ReceiptLocator
 from gefi_model.experience.contracts import Lesson
 from gefi_model.experience.receipts import Repair, Replay, read_repair, read_replay
 from gefi_model.knowledge.contracts import AdmissionDecision
-from gefi_model.knowledge.holdout import HoldoutGuard, check
+from gefi_model.knowledge.holdout import HoldoutGuard, check, fingerprint, near
 from gefi_model.knowledge.policy import ROLES, Refused, digest_of, identifier, require, same
 from gefi_model.knowledge.research import ResearchStore
 from gefi_model.knowledge.storage import Clock, Store, utc_now
@@ -47,6 +47,12 @@ CREATE TABLE negatives (
 CREATE TABLE revoked_evidence (digest TEXT PRIMARY KEY, reason TEXT NOT NULL, at TEXT NOT NULL) STRICT;
 CREATE TABLE notes (
   note_id TEXT PRIMARY KEY, node TEXT NOT NULL, body TEXT NOT NULL, lessons TEXT NOT NULL, at TEXT NOT NULL
+) STRICT;
+"""
+REGRESSIONS = """
+CREATE TABLE regressions (
+  digest TEXT PRIMARY KEY, lesson_id TEXT NOT NULL REFERENCES lessons, revision TEXT NOT NULL,
+  outcome TEXT NOT NULL CHECK (outcome IN ('passed', 'failed')), recorded_by TEXT NOT NULL, at TEXT NOT NULL
 ) STRICT;
 """
 
@@ -88,7 +94,7 @@ def _words(text: str) -> set[str]:
 
 class ExperienceLibrary(Store):
     system = "experience"
-    migrations = (SCHEMA,)
+    migrations = (SCHEMA, REGRESSIONS)
 
     def __init__(
         self, path: Path | str, research: ResearchStore, *, guard: HoldoutGuard | None, clock: Clock = utc_now
@@ -142,6 +148,9 @@ class ExperienceLibrary(Store):
             )
             if twin:
                 raise Refused("lesson_duplicate", of=twin["lesson_id"])
+            for row in self.db.execute("SELECT lesson_id, body FROM lessons WHERE state = 'rejected'").fetchall():
+                if _substance(Lesson.model_validate_json(row["body"])) == _substance(lesson):
+                    raise Refused("lesson_rejected_before", of=row["lesson_id"])
             self.db.execute(
                 "INSERT INTO lessons VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'candidate', NULL)",
                 (
@@ -276,9 +285,38 @@ class ExperienceLibrary(Store):
 
     # Review
 
+    def similar(self, lesson_id: str) -> dict[str, tuple[str, ...]]:
+        """Other lessons with the same change or nearly the same reasoning, with their state. Refused ones count too.
+
+        Each looks new by its receipt. Together they would count one finding twice, or bring a refused one back.
+        """
+        mine = self._lesson(lesson_id)[1]
+        changes, text = _changes(mine), fingerprint(_reasoning(mine))[1]
+        found = {}
+        for row in self.db.execute("SELECT lesson_id, state, body FROM lessons ORDER BY lesson_id").fetchall():
+            other = Lesson.model_validate_json(row["body"])
+            why = {
+                "same_change": bool(changes & _changes(other)),
+                "same_reasoning": near(text, fingerprint(_reasoning(other))[1]),
+            }
+            if row["lesson_id"] != lesson_id and any(why.values()):
+                found[row["lesson_id"]] = (row["state"], *(name for name, hit in why.items() if hit))
+        return found
+
+    def similar_digest(self, lesson_id: str) -> str | None:
+        found = self.similar(lesson_id)
+        return digest([[name, *why] for name, why in found.items()]) if found else None
+
     def decide(
-        self, lesson_id: str, *, reviewer: str, decision: Literal["admit", "reject"], reason: str
+        self,
+        lesson_id: str,
+        *,
+        reviewer: str,
+        decision: Literal["admit", "reject"],
+        reason: str,
+        similar_digest: str | None = None,
     ) -> AdmissionDecision:
+        """Whoever admits a lesson that resembles others names exactly the set that they looked at."""
         self.policy.check("reviewers", reviewer)
         with self.transaction():
             row, lesson, repair = self._lesson(lesson_id)
@@ -294,6 +332,7 @@ class ExperienceLibrary(Store):
                 problems = missing + self._content_problems(row, lesson, repair, "rag")
                 if problems:
                     raise Refused(problems[0])
+                require(self.similar_digest(lesson_id) == similar_digest, "similar_lessons_not_acknowledged")
                 self._research.register_derivative(
                     lesson_id, kind="lesson", use="rag", parents=_parents(lesson), actor=reviewer
                 )
@@ -479,6 +518,87 @@ class ExperienceLibrary(Store):
         if self._research.node_problems(node)[:1] not in (["derivative_unknown"], ["derivative_revoked"]):
             self._research.revoke(node, actor=actor, reason=reason)
 
+    @property
+    def research(self) -> ResearchStore:
+        return self._research
+
+    def lesson(self, lesson_id: str) -> Lesson:
+        """An admitted lesson that may be used now."""
+        problems = self.problems(lesson_id)
+        if problems:
+            raise Refused("lesson_unusable", because=problems[0])
+        return self._lesson(lesson_id)[1]
+
+    # What may be learned
+
+    def statements(self, node: str) -> tuple[str, ...]:
+        """The words that a lesson stands for, for `adaptation.data.admit`. A lesson that may not be used states none.
+
+        A failed approach is left out: it was shown not to work.
+        """
+        lesson_id = node.removeprefix("lesson:")
+        if node == lesson_id or self.row("SELECT 1 FROM lessons WHERE lesson_id = ?", lesson_id) is None:
+            return ()
+        if self.problems(lesson_id, "training"):
+            return ()
+        lesson = self._lesson(lesson_id)[1]
+        parts = (lesson.symptom, lesson.conditions, lesson.cause.explanation, lesson.repair, lesson.counterexample)
+        return (*parts, "\n".join(parts))
+
+    def refused_texts(self) -> tuple[str, ...]:
+        """All reasoning that nobody has verified or that was refused. None of it may be learned under any name."""
+        found = []
+        for row in self.db.execute("SELECT lesson_id, body FROM lessons ORDER BY lesson_id").fetchall():
+            lesson = Lesson.model_validate_json(row["body"])
+            if self.problems(row["lesson_id"]):
+                found += [lesson.cause.explanation, lesson.repair]
+            found += [item.approach for item in lesson.failed_approaches]
+        found += [row["note"] for row in self.db.execute("SELECT note FROM negatives ORDER BY digest")]
+        return tuple(dict.fromkeys(found))
+
+    # Regression links
+
+    def record_regression(self, lesson_id: str, receipt: Any, *, verifier: str) -> Literal["passed", "failed"]:
+        """A later run of the regression test on another revision. A failure says that the defect is back.
+
+        It does not refute the lesson, which is about its own two revisions.
+        """
+        self.policy.check("verifiers", verifier)
+        run = read_replay(receipt)
+        with self.transaction():
+            row, lesson, repair = self._lesson(lesson_id)
+            require(row["state"] == "admitted", "lesson_not_admitted")
+            require(run.revision not in (lesson.failing_revision, lesson.fixing_revision), "regression_not_later")
+            require(run.comparable[:2] == repair.before.comparable[:2], "replay_not_comparable")
+            require(run.state != "incomplete", "replay_incomplete")
+            outcome: Literal["passed", "failed"] = "passed" if run.state == "passed" else "failed"
+            values = (digest([lesson_id, run.digest]), lesson_id, run.revision, outcome, verifier, self.now)
+            if self.db.execute("INSERT OR IGNORE INTO regressions VALUES (?, ?, ?, ?, ?, ?)", values).rowcount:
+                self._audit(verifier, f"regression_{outcome}", lesson_id, {"run": run.digest, "revision": run.revision})
+        return outcome
+
+    def regressions(self) -> dict[str, dict[str, Any]]:
+        """For each admitted lesson, its test and what later runs said. No run is `not_run`, and never a pass."""
+        found = {}
+        for row in self.db.execute("SELECT lesson_id FROM lessons WHERE state = 'admitted' ORDER BY lesson_id"):
+            lesson = self._lesson(row["lesson_id"])[1]
+            runs = self.db.execute(
+                "SELECT revision, outcome FROM regressions WHERE lesson_id = ? ORDER BY at, rowid", (row["lesson_id"],)
+            ).fetchall()
+            latest: dict[str, set[str]] = {}
+            for run in runs:
+                latest.setdefault(run["revision"], set()).add(run["outcome"])
+            last = latest[runs[-1]["revision"]] if runs else set()
+            state = "not_run" if not runs else "unstable" if len(last) > 1 else next(iter(last))
+            found[row["lesson_id"]] = {
+                "test": lesson.regression_test,
+                "issue": f"{lesson.issue.repo}#{lesson.issue.number}",
+                "revisions": len(latest),
+                "failed_revisions": sum("failed" in outcomes for outcomes in latest.values()),
+                "state": state,
+            }
+        return found
+
     # Documentation proposals
 
     def propose_note(self, note_id: str, lesson_ids: list[str], *, actor: str) -> str:
@@ -569,3 +689,18 @@ def _texts(lesson: Lesson) -> list[str]:
     """Each free text on its own, because a match must not be diluted by the text around it."""
     failed = [item.approach for item in lesson.failed_approaches]
     return [lesson.symptom, lesson.conditions, lesson.cause.explanation, lesson.counterexample, lesson.repair, *failed]
+
+
+def _reasoning(lesson: Lesson) -> str:
+    return f"{lesson.cause.explanation}\n{lesson.repair}"
+
+
+def _changes(lesson: Lesson) -> set[tuple[str, str, str, str]]:
+    changed = [a for a in lesson.affected if a.defective_sha256 != a.repaired_sha256]
+    return {(a.path, a.symbol, a.defective_sha256, a.repaired_sha256) for a in changed}
+
+
+def _substance(lesson: Lesson) -> str:
+    """What a lesson says, without who says it, when, and under which name."""
+    named = {"lesson_id", "author", "origin", "family", "issue", "known_at", "valid_from", "expires_at", "integration"}
+    return digest(lesson.model_dump(mode="json", exclude=named))

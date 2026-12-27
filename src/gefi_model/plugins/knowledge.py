@@ -7,6 +7,7 @@ from gefi_model.adaptation.contracts import CONTRACTS as STUDY
 from gefi_model.adaptation.evidence import ComparisonSupplement
 from gefi_model.adaptation.improvement import ImprovementExperiment, ImprovementOutcome, RollbackManifest
 from gefi_model.adaptation.portfolio import PortfolioDecision
+from gefi_model.adaptation.proposals import ImprovementProposal
 from gefi_model.adapters.drive.cli import COMMANDS as DRIVE
 from gefi_model.experience.contracts import Lesson
 from gefi_model.knowledge.assembly import SpecialistAssembly
@@ -27,7 +28,15 @@ WAVE_5 = (
     ImprovementOutcome,
     RollbackManifest,
 )
-WAVE_6 = (SpecialistCard, SpecialistAssembly, ProductTerms, ComparisonSupplement, VersionTerms, OfferEvidence)
+WAVE_6 = (
+    SpecialistCard,
+    SpecialistAssembly,
+    ProductTerms,
+    ComparisonSupplement,
+    VersionTerms,
+    OfferEvidence,
+    ImprovementProposal,
+)
 PLUGIN = Plugin(
     name="knowledge",
     owner="knowledge",
