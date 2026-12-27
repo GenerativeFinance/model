@@ -173,7 +173,8 @@ test("a context is made by the host and cannot be copied or used from inside the
   for (const fake of [{ ...real }, structuredClone(real), JSON.parse(JSON.stringify(real))]) assert.equal((await w.send(w.read(), fake)).reason, "context_not_host_made");
   let inner = "";
   w.provider.reply = async () => {
-    inner = String((await w.send(w.read(), real)).reason);
+    // Once only, or a gate without the check would never end.
+    if (w.provider.calls.length === 1) inner = String((await w.send(w.read(), real)).reason);
     return ok({});
   };
   await w.send(w.read(), real);

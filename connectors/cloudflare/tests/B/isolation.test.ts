@@ -202,3 +202,8 @@ test("one project's environments have unrelated references, also for the account
   const refs = [...dev!, ...staging!].map((x) => x.ref);
   assert.equal(new Set(refs).size, refs.length);
 });
+
+test("an empty field stays empty and is not counted as dropped", () => {
+  const { data, redaction } = redact({ fields: { a: "int", b: "label" } }, { a: null, b: null }, () => null);
+  assert.deepEqual([{ ...(data as object) }, redaction.dropped], [{ a: null, b: null }, 0]);
+});

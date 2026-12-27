@@ -146,7 +146,8 @@ uv run gefi-model ops restore ~/gefi-model-backups/2026-12-24 ~/gefi-model/state
 
 It checks identity, bytes, database integrity and audit chains, halts the copy, moves its epoch past every noted one,
 and replays all withdrawals. Then it asks each store whether it still serves a withdrawn item. Only then does the folder
-appear. After a refusal, a crash or a kill there is no target folder, and you can run it again.
+appear. After a refusal, a crash or a kill there is no target folder, and you can run it again. `publication_uncertain`
+is the exception, see below.
 
 | Refusal | What to do |
 |---|---|
@@ -154,7 +155,26 @@ appear. After a refusal, a crash or a kill there is no target folder, and you ca
 | `head_missing` | The register is incomplete. Find a newer copy of it. **Do not** use an older head to get past this |
 | `backup_withdrawn` | Use another backup |
 | `restore_blocked` with `store_without_adapter` | No adapter can question that knowledge store. Leave it out with `--omit NAME` and rebuild it from its sources |
-| `target_not_empty` | Choose another target |
+| `target_not_empty` | Choose another target. Look at the one that is there before you move it |
+| `target_busy` | Another run writes the same target, or something other than a file is called `.TARGET.lock`. Wait, or choose another target |
+| `publication_unsupported` | The file system cannot rename without replacing. Use a local disk with APFS, ext4, xfs, btrfs or tmpfs |
+| `publication_uncertain` | The folder **is** in place, only the last write to disk was not confirmed. Inspect it as below. Do not delete it |
+
+### Leftovers and uncertain results
+
+Backup and restore work in a private folder beside the target, such as `.b1.partial-x7k2` or `.state-2.restoring-x7k2`.
+A run deletes only its own. After a kill its folder and an empty `.TARGET.lock` stay. Neither blocks the next run, and
+nothing deletes them by itself, because they may be evidence.
+
+1. Make sure that no backup or restore is running.
+2. After `publication_uncertain`: note the `manifest_digest` from the message. For a backup, restore it into a trial folder
+   with that digest. For a restore, run `ops status`: it must be halted. If either check fails, use the last verified
+   backup and a new target.
+3. Move leftovers to a folder of your own and note where they came from. They can hold unpublished text and withdrawn
+   items, so keep them on the same encrypted disk. Delete them when nobody needs them any more.
+
+The guarantee is that of the system: `renameat2` on Linux and `renamex_np` on macOS, which refuse an existing target, and
+`flock`, which ends with its process. The macOS part was not run. Network file systems are not covered.
 
 If the register is lost for good, nobody can say what was withdrawn. Start with empty knowledge stores, admit every source
 again, and issue new grants.

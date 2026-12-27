@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import shutil
 import sqlite3
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -36,6 +35,7 @@ from gefi_model.ops.contracts import (
     Withdrawn,
 )
 from gefi_model.ops.events import EventLedger
+from gefi_model.ops.publish import staged
 from gefi_model.ops.trust import NoStore, WithdrawalTarget, highest_epoch, problems, reconcile, withdrawals
 from gefi_model.policy.ledger import Ledger
 from gefi_model.policy.signing import Keyring
@@ -104,10 +104,8 @@ def back_up(
     destination = outside_git(destination)
     if destination.exists():
         raise Refused("target_not_empty")
-    partial = destination.with_name(f".{destination.name}.partial")
-    shutil.rmtree(partial, ignore_errors=True)
-    partial.mkdir(mode=0o700, parents=True)
-    try:
+    with staged(destination, "partial") as staging:
+        partial = staging.folder
         with ExitStack() as held:
             # A write lock on every file before the first copy. No other program can then commit to one but not another.
             for name in sorted(state):
@@ -137,10 +135,7 @@ def back_up(
         )
         _write(partial / MANIFEST, manifest.canonical())
         sync(partial)
-        partial.rename(destination)
-        sync(destination.parent)
-    finally:
-        shutil.rmtree(partial, ignore_errors=True)
+        staging.publish(manifest_digest=manifest.digest())
     return manifest.digest()
 
 
@@ -216,10 +211,8 @@ def restore(
     heads = {None, *(entry.digest() for entry in request.trust)}
     if len(request.trust) < manifest.trust_entries or manifest.trust_head not in heads:
         raise Refused("head_missing", file="trust")
-    staging = target.with_name(f".{target.name}.restoring")
-    shutil.rmtree(staging, ignore_errors=True)
-    staging.mkdir(mode=0o700, parents=True)
-    try:
+    with staged(target, "restoring") as place:
+        staging = place.folder
         kept = [component for component in manifest.components if component.name not in request.omit]
         for component in kept:
             copy = file_of(staging, component.name)
@@ -245,10 +238,7 @@ def restore(
         for path in staging.iterdir():
             sync(path)
         sync(staging)
-        staging.rename(target)
-        sync(target.parent)
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
+        place.publish(manifest_digest=request.noted_manifest)
     now = int(clock())
     return RestoreReceipt(
         manifest_digest=request.noted_manifest,
