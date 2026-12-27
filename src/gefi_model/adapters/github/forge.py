@@ -52,6 +52,9 @@ _STATES: dict[str, Literal["pending", "passed", "failed"]] = {"success": "passed
 _SHA = r"[0-9a-f]{40}"
 _OURS = r"gefi/[A-Za-z0-9][A-Za-z0-9._-]{0,100}"
 _ANY_BRANCH = r"(?!.*(?:\.\.|//|@\{))[A-Za-z0-9][A-Za-z0-9._/-]{0,200}"
+WHO = "(token)"
+"""Asks who the token belongs to: the one question outside the repository. No branch or path has this name."""
+
 ROUTES: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (method, re.compile(path))
     for method, path in (
@@ -178,6 +181,8 @@ class _Guard:
 
     def get(self, path: str, query: Mapping[str, str]) -> Response:
         """`client.Transport`, so that reads share the reader's paging, limits and retries."""
+        if path == f"/repos/{self.repo}/{WHO}":
+            return self.sender.send("GET", "/user", {}, None)
         return self.send("GET", path.removeprefix(f"/repos/{self.repo}/").removeprefix(f"/repos/{self.repo}"), query)
 
 
@@ -384,7 +389,13 @@ class GitHubForge:
             raise PolicyError(ReasonCode.IDENTITY_MISMATCH, "this is not the repository that was granted")
         if found.get("archived") is not False:
             raise PolicyError(ReasonCode.REPOSITORY_DENIED, "the repository is archived")
+        self._token_is_ours()
         self._checked = True
+
+    def _token_is_ours(self) -> None:
+        """GitHub writes under the token's account, whatever the grant says."""
+        if _text(self._get(WHO), "login").casefold() != self._grant.account.casefold():
+            raise PolicyError(ReasonCode.IDENTITY_MISMATCH, "the token does not belong to the granted account")
 
     def _in_time(self) -> None:
         if not parse_timestamp(self._grant.granted_at) <= self._now() < parse_timestamp(self._grant.expires_at):

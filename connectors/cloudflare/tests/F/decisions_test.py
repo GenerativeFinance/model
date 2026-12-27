@@ -638,6 +638,8 @@ class DecisionTest(unittest.TestCase):
         about: dict[str, Any] = {
             "receipt_id": "c-1",
             "subject": digest("connector"),
+            "project": "another",
+            "criteria": "0" * 64,
             "owner": OWNER,
             "evaluator": JUDGE,
             "valid": VALID,
@@ -654,14 +656,39 @@ class DecisionTest(unittest.TestCase):
         self.assertEqual(codes(connector_receipt(live, **about)), {"phases_absent"})
         shared = json.loads((ROOT / "evaluation" / "phases.json").read_text(encoding="utf-8"))
         live["phases"] = next(c["report"] for c in shared["cases"] if c["reached"] == "bounded_autonomy")
-        self.assertEqual(codes(connector_receipt(live, **about)), {"phases_of_another_candidate"})
-        about["subject"] = live["phases"]["candidate"]
+        self.assertEqual(
+            codes(connector_receipt(live, **about)),
+            {
+                "phases_of_another_candidate",
+                "phases_of_another_project",
+                "phases_of_other_criteria",
+                "phases_of_another_time",
+            },
+        )
+        about |= {"subject": live["phases"]["candidate"], **asked_for(live["phases"])}
         self.assertEqual(connector_receipt(live, **about).outcome, "qualified")
+        # The report of another project, of other thresholds or of another time says nothing here.
+        began, ends = about["valid"]
+        for changes, code in (
+            ({"project": "project-9"}, "phases_of_another_project"),
+            ({"criteria": "9" * 64}, "phases_of_other_criteria"),
+            ({"valid": ("2020-01-01T00:00:00Z", ends)}, "phases_of_another_time"),
+            ({"valid": (began, "2099-01-01T00:00:00Z")}, "phases_of_another_time"),
+        ):
+            with self.subTest(code):
+                self.assertEqual(codes(connector_receipt(live, **about | changes)), {code})
         self.assertEqual(codes(connector_receipt({**live, "cards": []}, **about)), {"nothing_measured"})
         self.assertEqual(codes(connector_receipt(live, **about, needed=())), {"gate_none"})
         failed = {**live, "cards": [{**card, "integration": "live", "good": 1, "status": "failed"}]}
         self.assertEqual(codes(connector_receipt(failed, **about)), {"card_not_passed"})
         self.assertIn("mock_integration", codes(connector_receipt({**live, "cards": [card]}, **about)))
+
+
+def asked_for(phases: dict[str, Any], needed: tuple[str, ...] = CONNECTOR_GATES) -> dict[str, Any]:
+    """What a caller has to know for the invented cases, taken from the cases themselves."""
+    ends = [p["until"] for p in phases["phases"] if p["gate"] in needed and p["complete"]]
+    end = min(ends, default="2030-01-01T00:00:00Z")
+    return {"project": phases["project"], "criteria": phases["criteria"], "valid": (phases["asked"], end)}
 
 
 class PhasesTest(unittest.TestCase):
@@ -683,30 +710,34 @@ class PhasesTest(unittest.TestCase):
             candidate = case["report"]["candidate"]
             with self.subTest(case["name"]):
                 expected = {f"phase_{name}" for name in CONNECTOR_GATES if name not in done}
-                self.assertEqual(set(phase_problems(case["report"], candidate)), expected)
+                self.assertEqual(set(phase_problems(case["report"], candidate, **asked_for(case["report"]))), expected)
 
     def test_a_report_that_was_edited_is_seen(self) -> None:
         whole = self.shared["cases"][0]["report"]
-        candidate = whole["candidate"]
+        candidate, about = whole["candidate"], asked_for(whole)
 
         def edited(at: int, **changes: Any) -> dict[str, Any]:
             rows = [dict(r) for r in whole["phases"]]
             rows[at] |= changes
             return {**whole, "phases": rows}
 
-        self.assertEqual(phase_problems(whole, candidate), [])
+        self.assertEqual(phase_problems(whole, candidate, **about), [])
         for changes in ({"complete": False}, {"review": "none"}, {"problems": ["withdrawn"]}, {"complete": "yes"}):
-            self.assertIn("phases_contradict_themselves", phase_problems(edited(1, **changes), candidate), changes)
-        self.assertIn("phases_contradict_themselves", phase_problems({**whole, "reached": None}, candidate))
+            self.assertIn(
+                "phases_contradict_themselves", phase_problems(edited(1, **changes), candidate, **about), changes
+            )
+        self.assertIn("phases_contradict_themselves", phase_problems({**whole, "reached": None}, candidate, **about))
         for bad in (
             {**whole, "authorizes": True},
             {**whole, "phases": whole["phases"][1:]},
             {**whole, "phases": [1]},
             {**whole, "contract": "x"},
         ):
-            self.assertEqual(phase_problems(bad, candidate), ["phases_unreadable"])
-        self.assertIn("phases_have_problems", phase_problems({**whole, "problems": ["unreadable_record"]}, candidate))
-        self.assertEqual(phase_problems(None, candidate), ["phases_absent"])
+            self.assertEqual(phase_problems(bad, candidate, **about), ["phases_unreadable"])
+        self.assertIn(
+            "phases_have_problems", phase_problems({**whole, "problems": ["unreadable_record"]}, candidate, **about)
+        )
+        self.assertEqual(phase_problems(None, candidate, **about), ["phases_absent"])
 
 
 if __name__ == "__main__":

@@ -46,6 +46,9 @@ class Authorization(Contract):
     plan_digest: Digest
     test_manifest_digest: Digest
     base_sha: GitSha
+    model: ModelIdentity | None = Field(
+        default=None, description="The one model whose patches are allowed. Without it, no real model may propose."
+    )
     authorized_by: Principal
     identity_assurance: Literal["claimed"] = "claimed"
     authorized_at: Timestamp

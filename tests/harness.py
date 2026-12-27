@@ -11,8 +11,9 @@ import factories
 
 from gefi_model.adapters.mocks import ScriptedEvaluator, ScriptedExecutor, TemplatePlanner
 from gefi_model.config import Settings
-from gefi_model.contracts import Capability, Integration, Task, parse_timestamp
+from gefi_model.contracts import Capability, Integration, ModelIdentity, Task, parse_timestamp
 from gefi_model.controller import Controller, Journal, Lease, Provenance, TaskView
+from gefi_model.controller.documents import SpecialistRoster
 from gefi_model.controller.states import State
 from gefi_model.errors import GefiModelError
 from gefi_model.ports import ProtectedFile, TestManifest
@@ -62,13 +63,18 @@ class Harness:
         self.evaluator: ScriptedEvaluator = ScriptedEvaluator(clock=self.clock)
         self.settings = settings or Settings(lease_seconds=900)
         self.crash_at: str | None = None
+        self.specialists: SpecialistRoster | None = None
         self.open()
 
     def open(self) -> None:
         """Open the journal again, as a restarted process would."""
         self.journal = Journal(self.path, self.clock)
         self.controller = Controller(
-            self.journal, self.settings, operators=frozenset({factories.HUMAN.id}), fault=self._fault
+            self.journal,
+            self.settings,
+            operators=frozenset({factories.HUMAN.id}),
+            fault=self._fault,
+            specialists=self.specialists,
         )
 
     def restart(self) -> None:
@@ -86,11 +92,13 @@ class Harness:
         self.controller.scope(task.task_id)
         return self.controller.plan(task.task_id, TemplatePlanner(MANIFEST.test_ids, self.clock), MANIFEST)
 
-    def authorize(self, task_id: str = "task-1", seconds: int = 7200) -> TaskView:
+    def authorize(self, task_id: str = "task-1", seconds: int = 7200, model: ModelIdentity | None = None) -> TaskView:
         view = self.controller.view(task_id)
         assert view.plan_digest is not None
         assert view.manifest_digest is not None
-        return self.controller.authorize(task_id, factories.HUMAN, view.plan_digest, view.manifest_digest, seconds)
+        return self.controller.authorize(
+            task_id, factories.HUMAN, view.plan_digest, view.manifest_digest, seconds, model
+        )
 
     def to_authorized(self, task: Task | None = None) -> Lease:
         view = self.to_planned(task)

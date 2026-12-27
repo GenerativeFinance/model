@@ -148,14 +148,27 @@ def current(tx: Transaction, row: sqlite3.Row) -> TeamAssignment | None:
     return team
 
 
-def require_writer(tx: Transaction, row: sqlite3.Row, holder: Principal) -> None:
+def serving(tx: Transaction, row: sqlite3.Row, among: SpecialistRoster) -> TeamAssignment | None:
+    """The team, if every member still serves. The assignment keeps what a specialist was, not that it was withdrawn."""
     team = current(tx, row)
+    if team is not None:
+        able = {s.specialist_id for s in among.specialists if s.status == "rehearsal"}
+        members = {m.specialist.specialist_id for m in (team.writer, *team.reviewers)}
+        if gone := sorted(members - able):
+            raise PolicyError("specialist_withdrawn", "a specialist was withdrawn", detail={"specialists": gone})
+    return team
+
+
+def require_writer(tx: Transaction, row: sqlite3.Row, holder: Principal, among: SpecialistRoster) -> None:
+    team = serving(tx, row, among)
     if team is not None and team.writer.principal != holder:
         raise PolicyError("not_the_writer", "another specialist writes this task")
 
 
-def require_tools(tx: Transaction, row: sqlite3.Row, holder: Principal, tools: Iterable[str]) -> None:
-    team = current(tx, row)
+def require_tools(
+    tx: Transaction, row: sqlite3.Row, holder: Principal, tools: Iterable[str], among: SpecialistRoster
+) -> None:
+    team = serving(tx, row, among)
     if team is None:
         return
     member = next((m for m in (team.writer, *team.reviewers) if m.principal == holder), None)
@@ -163,8 +176,8 @@ def require_tools(tx: Transaction, row: sqlite3.Row, holder: Principal, tools: I
         raise PolicyError(ReasonCode.CAPABILITY_DENIED, "this specialist does not have these tools")
 
 
-def require_clear(tx: Transaction, row: sqlite3.Row) -> None:
-    team = current(tx, row)
+def require_clear(tx: Transaction, row: sqlite3.Row, among: SpecialistRoster) -> None:
+    team = serving(tx, row, among)
     if team is None:
         return
     now = standing(tx, row, team)
@@ -214,8 +227,8 @@ def _all[C: Contract](tx: Transaction, row: sqlite3.Row, kind: str, what: type[C
 class TeamDesk:
     """Assign a team, take its opinions and answer its escalations. Every document goes to the controller's journal."""
 
-    def __init__(self, controller: Controller, among: SpecialistRoster | None = None) -> None:
-        self._c, self._roster = controller, among or roster()
+    def __init__(self, controller: Controller) -> None:
+        self._c, self._roster = controller, controller._specialists
 
     def assign(self, task_id: str, operator: Principal, members: Mapping[str, Principal]) -> TeamAssignment:
         """`members` names the principal of each specialist. The writer follows from the paths of the plan."""
@@ -274,7 +287,7 @@ class TeamDesk:
                 raise PolicyError(ReasonCode.CONFLICT, "opinions are given on a tested proposal, before the packet")
             if proposal_digest != row["proposal_digest"]:
                 raise PolicyError(ReasonCode.IDENTITY_MISMATCH, "the proposal changed since it was read")
-            team = current(tx, row)
+            team = serving(tx, row, self._roster)
             member = next((m for m in team.reviewers if m.principal == reviewer), None) if team else None
             if member is None:
                 raise PolicyError("not_a_reviewer", "this principal does not review the task")

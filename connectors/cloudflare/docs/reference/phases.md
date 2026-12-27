@@ -35,7 +35,11 @@ else, and both end. A withdrawal has the same effect.
 
 A document that does not parse stops the whole answer with `unreadable_record`, because it could be a rejection.
 
-Each phase shows four things apart: `observed` (the scores), `missing`, `review` and `complete`.
+Each phase shows four things apart: `observed` (the scores), `missing`, `review` and `complete`. `until` says when a complete
+phase ends, because its record or an acceptance of it ends.
+
+`connector_receipt` takes the expected project and criteria as arguments and compares them. A receipt begins at the moment
+the report was made (`asked`) and ends no later than the `until` of every phase that it needs.
 
 ## Old and new forms
 

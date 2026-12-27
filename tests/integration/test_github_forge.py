@@ -111,6 +111,15 @@ def test_another_repository_behind_the_name_is_refused(flow: Workflow, facts: di
     assert flow.forge.calls == []
 
 
+@pytest.mark.parametrize(("login", "code"), [("other-account", "identity_mismatch"), ("", "unexpected_response")])
+def test_a_token_of_another_account_writes_nothing(flow: Workflow, login: str, code: str) -> None:
+    flow.github.login = login
+    if not login:  # GitHub does not say who it is.
+        flow.github.fail = lambda method, path: Response(403) if path == "/user" else None
+    refused(code, flow.port.create_branch, SANDBOX, "gefi/x", flow.base)
+    assert flow.forge.calls == []
+
+
 def test_writes_are_counted_and_other_bases_refused(flow: Workflow) -> None:
     port = again(flow, max_writes=1)
     refused("base_denied", port.open_draft, SANDBOX, "gefi/x", "release", "t", "b")
@@ -211,7 +220,7 @@ def test_a_write_is_sent_once_and_reads_are_repeated(flow: Workflow) -> None:
 
     flow.github.fail = fail
     refused("forge_error", flow.port.create_branch, SANDBOX, "gefi/x", flow.base)
-    assert seen == ["GET workflow-sandbox", "GET workflow-sandbox", "POST refs"]
+    assert seen == ["GET workflow-sandbox", "GET workflow-sandbox", "GET user", "GET user", "POST refs"]
 
 
 def test_skipped_checks_prove_nothing_and_statuses_count(flow: Workflow) -> None:
