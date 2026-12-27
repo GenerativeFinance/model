@@ -1,6 +1,6 @@
-# The 103 open issues
+# The 104 open issues
 
-State on 2026-12-27: issues 1 to 26, 34 to 85, 116 to 127, 129 to 134, 146, 150 to 153, 158 and 161 of `GenerativeFinance/model`, `main` at
+State on 2026-12-27: issues 1 to 26, 34 to 85, 116 to 127, 129 to 134, 146, 150 to 153, 158, 161 and 162 of `GenerativeFinance/model`, `main` at
 `4c9f476`, and the open branches of waves 6 and 7. A number that is missing is a pull request.
 
 **Recommendation: close none.** Every issue's definition of done wants a named independent reviewer and a decision. No merged
@@ -157,7 +157,8 @@ in the combination. It does not mean that every box of the issue is met.
 | #152 Withdrawn sources and stale inventory | C | Repaired in 160, and checked again by F |
 | #153 Quarters dropped through the data | D | Repaired in 143, and checked again by F |
 | #158 Output fields without a meaning | D | Open. The owner of the product states what six fields mean. One of them moves one minor unit between creditors |
-| #161 A test of the shared canary limit fails now and then | A | Open. The limit itself held in 66 repeats |
+| #161 Two tests of the shared canary limit fail now and then | A | One is repaired in 159. The other is open. The limit itself held in 66 repeats |
+| #162 A list of file names cannot keep a patch from steering its own tests | F, B | Open. The known gaps are closed in 137. The runner still has to take its settings from the base commit |
 
 ## Ready for a person
 
@@ -195,7 +196,7 @@ These need the least. Each still needs a named person who did not write the code
 
 | Open | Session | Revision that was read |
 | --- | --- | --- |
-| [159](https://github.com/GenerativeFinance/model/pull/159), `cf/w7-a-qualification` | A | `643834180082fbf57768ef8d8d66fa9bcda2709a` |
+| [159](https://github.com/GenerativeFinance/model/pull/159), `cf/w7-a-qualification` | A | `190c581feb4f5ceec668793094384af8a7ab92cc` |
 | [156](https://github.com/GenerativeFinance/model/pull/156), `claude/dreamy-turing-y2ohjj` | B | `a22b7063a4c44be8c6cc035a173340be210c41bb` |
 | [160](https://github.com/GenerativeFinance/model/pull/160), `cf/w7-c-product-intelligence` | C | `917e50ac22c08498a433e30e1ac2a83a63478572` |
 | [143](https://github.com/GenerativeFinance/model/pull/143), `cf/w7-d-forecast-reliability` | D | `27df1a5886c97ea82fc3c3b4390144225afeb719` |

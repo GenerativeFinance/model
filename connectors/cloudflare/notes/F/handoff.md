@@ -5,7 +5,7 @@ Refs #12, #14, #16, #39, #42, #43, #45, #46, #52, #59, #79 to #83, #116, #129, #
 | Read | For |
 | --- | --- |
 | [report.md](report.md) | Revisions, test matrix, skips, findings and the recommended order |
-| [issues.md](issues.md) | All 103 open issues: code, merge, criteria and what is missing |
+| [issues.md](issues.md) | All 104 open issues: code, merge, criteria and what is missing |
 | [walkthrough.md](walkthrough.md) | One question through all six sessions, and every way it is refused (#116) |
 | [evidence/59.md](evidence/59.md) | For the reviewer of the tool contract |
 | [pull-requests.md](pull-requests.md) | Where a reviewer begins in each open branch, and older ones as a record |
@@ -75,6 +75,8 @@ The whole matrix is in [report.md](report.md#test-matrix).
 1. Read the difference to the old pin. Search it for input, output, processes and network.
 2. Set `sha`, `reviewed_sha` and `review` in `evaluation/pins.json`. `foreign` names older commits of Session F that a branch carries.
 3. Run `integrate.py` with `--own` and your commit, fix only files of Session F, and report the rest to its owner.
+   A run that is stopped midway leaves control groups named `gefi-run-*` and a mounted folder behind. B's tests of clean ends then
+   fail in every later run on that computer, until you remove them.
 4. Run `node docs/reference/generate.ts` if the contract, register or a handler changed.
 
 ## Next
