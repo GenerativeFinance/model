@@ -42,6 +42,22 @@ include it.
 - **#134.** Forecast blocks no longer cross a missing quarter. See `cases/quant/FORECAST-SAMPLING.md`.
 - **#46.** A release manifest of a specialist with ten prerequisites. Session F's S0 to S5 result is one of them.
 
+Checks of wave 6, at `00514c9` (only this section changed after it):
+
+| Check | Result |
+|---|---|
+| All connector tests, Node 22 | 1523 passed, 0 failed, 4 skipped |
+| Tests of this part, Node 22 and 24 | 177 passed, 0 failed |
+| Rehearsals of the engine | 235 of 235, the same evidence digest as in wave 5 |
+| Restore cases | 211 of 211: 25 accepted, 156 held, 30 denied. No effect twice |
+| Format, lint, types, schema check, generated files, build | No error |
+| Root Python tests | Passed. In the shared run, 1 test of cancellation and 1 of the time limit in `tests/isolation` failed while two other suites used the same four cores. Alone, isolation and security pass: 1230 passed, 5 skipped |
+| Evaluation tests with a clone of GeFi | 30 passed |
+| Other tests that need a clone, install of the wheel | `not_run` |
+
+In that failure, a control group was still there right after the time limit, and the next test took it for its own run.
+The tests belong to another session and were not changed.
+
 What other sessions need to know:
 
 | Session | Point |
