@@ -5,6 +5,7 @@ import { Autonomy, PROHIBITED, gateProblems, scopeDigest, type DecisionPort, typ
 import { Engine, type ActionRequest, type EngineParts, type Receipt, type ReceiptPort } from "../../automation/engine.ts";
 import { acquire, holds, type Lease, type LeaseStore } from "../../automation/lease.ts";
 import { Monitor, controllerMode, shadowAgreement } from "../../automation/monitor.ts";
+import { MonitorStore } from "../../automation/store.ts";
 import { RUNBOOK_DIGEST, runbook } from "../../automation/runbooks.ts";
 import { BudgetGuard } from "../../cost/budget.ts";
 import { money } from "../../cost/money.ts";
@@ -357,6 +358,19 @@ test("the limits hold for a new engine as well", async () => {
   bad.clock.add(HOUR);
   await new Engine(bad.parts).handle(ask());
   assert.equal(bad.autonomy.haltedBy, "repeated_failure");
+});
+
+test("a run without an end stops the next one also days later, from the store on disk", async () => {
+  const store = new MonitorStore(":memory:"), s = await setup("enabled", { receipts: store });
+  const dying: ReceiptPort = { past: (...of) => store.past(...of), write: (r) => (r.result === "started" ? store.write(r) : Promise.reject(new Error("killed"))) };
+  await new Engine({ ...s.parts, receipts: dying }).handle(ask()).catch(() => undefined);
+  // One long decision, made before the start, and nobody has looked at the crash.
+  const autonomy = new Autonomy(RUNBOOK_DIGEST, SCOPE, new Decisions());
+  for (const step of ["propose", "shadow", "enabled"] as const) await autonomy.change(decide(step, NOW, { expiresAt: NOW + 9 * DAY }), NOW, PRETEND);
+  const later = await setup("enabled", { receipts: store, autonomy });
+  later.clock.add(3 * DAY);
+  assert.equal((await later.engine.handle(ask())).reason, "previous_run_unfinished");
+  assert.deepEqual([autonomy.haltedBy, later.runs], ["internal", []]);
 });
 
 test("a run that never ended stops the next one until a person decides again", async () => {

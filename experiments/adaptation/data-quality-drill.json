@@ -1,0 +1,194 @@
+{
+  "defects": {
+    "all_values_in_thousands": {
+      "found": 0,
+      "good_rows_set_aside": 0,
+      "groups": 35,
+      "missed": 110,
+      "reasons": [],
+      "wrong_rows": 110
+    },
+    "close_above_high": {
+      "found": 5,
+      "good_rows_set_aside": 10,
+      "groups": 5,
+      "missed": 0,
+      "reasons": [
+        "order_inconsistent"
+      ],
+      "wrong_rows": 5
+    },
+    "formula": {
+      "found": 35,
+      "good_rows_set_aside": 0,
+      "groups": 35,
+      "missed": 0,
+      "reasons": [
+        "formula_cell"
+      ],
+      "wrong_rows": 35
+    },
+    "impossible_date": {
+      "found": 35,
+      "good_rows_set_aside": 0,
+      "groups": 35,
+      "missed": 0,
+      "reasons": [
+        "date_invalid"
+      ],
+      "wrong_rows": 35
+    },
+    "known_before_period": {
+      "found": 20,
+      "good_rows_set_aside": 0,
+      "groups": 20,
+      "missed": 0,
+      "reasons": [
+        "known_before_period"
+      ],
+      "wrong_rows": 20
+    },
+    "known_in_the_future": {
+      "found": 35,
+      "good_rows_set_aside": 0,
+      "groups": 35,
+      "missed": 0,
+      "reasons": [
+        "known_after_receipt"
+      ],
+      "wrong_rows": 35
+    },
+    "no_defect": {
+      "found": 0,
+      "good_rows_set_aside": 0,
+      "groups": 280,
+      "missed": 0,
+      "reasons": [],
+      "wrong_rows": 0
+    },
+    "only_the_close_corrected": {
+      "found": 0,
+      "good_rows_set_aside": 0,
+      "groups": 5,
+      "missed": 5,
+      "reasons": [],
+      "wrong_rows": 5
+    },
+    "only_the_total_corrected": {
+      "found": 10,
+      "good_rows_set_aside": 0,
+      "groups": 10,
+      "missed": 0,
+      "reasons": [
+        "total_not_checkable"
+      ],
+      "wrong_rows": 10
+    },
+    "other_unit": {
+      "found": 35,
+      "good_rows_set_aside": 0,
+      "groups": 35,
+      "missed": 0,
+      "reasons": [
+        "unit_unexpected"
+      ],
+      "wrong_rows": 35
+    },
+    "part_does_not_add_up": {
+      "found": 10,
+      "good_rows_set_aside": 25,
+      "groups": 10,
+      "missed": 0,
+      "reasons": [
+        "total_inconsistent"
+      ],
+      "wrong_rows": 10
+    },
+    "row_repeated": {
+      "found": 35,
+      "good_rows_set_aside": 0,
+      "groups": 35,
+      "missed": 0,
+      "reasons": [
+        "duplicate_record"
+      ],
+      "wrong_rows": 35
+    },
+    "thousands_separator": {
+      "found": 35,
+      "good_rows_set_aside": 0,
+      "groups": 35,
+      "missed": 0,
+      "reasons": [
+        "amount_invalid"
+      ],
+      "wrong_rows": 35
+    },
+    "two_values_at_once": {
+      "found": 35,
+      "good_rows_set_aside": 35,
+      "groups": 35,
+      "missed": 0,
+      "reasons": [
+        "conflicting_values"
+      ],
+      "wrong_rows": 35
+    },
+    "value_absent": {
+      "found": 35,
+      "good_rows_set_aside": 0,
+      "groups": 35,
+      "missed": 0,
+      "reasons": [
+        "value_missing"
+      ],
+      "wrong_rows": 35
+    },
+    "whole_correction": {
+      "found": 0,
+      "good_rows_set_aside": 0,
+      "groups": 35,
+      "missed": 0,
+      "reasons": [],
+      "wrong_rows": 0
+    }
+  },
+  "independent": false,
+  "not_seen_by_any_rule": [
+    "all_values_in_thousands",
+    "only_the_close_corrected"
+  ],
+  "qualifies": false,
+  "seed": 1,
+  "status": "simulated",
+  "tables": {
+    "corporate_finance": {
+      "rows": 455,
+      "sha256": "d6a471ac118cd861f729a6318172c00eb4a89803689091a2e7a5f4bb8e4222ed"
+    },
+    "financial_statements": {
+      "rows": 455,
+      "sha256": "9320ddef48bbd09fa790395787a7817f5fb6e1d79fa728914b25e508d675be9f"
+    },
+    "market_observations": {
+      "rows": 565,
+      "sha256": "e737b82edd335c095d01eb574734cd35c3d781f3a7dc5e7dd655d7c67d2b04ff"
+    },
+    "model_evaluation": {
+      "rows": 200,
+      "sha256": "0ba7913bb046041fa89219187ccfc32dad2b761cf41c7056e1fd15e27b6b0dda"
+    },
+    "research_derived": {
+      "rows": 200,
+      "sha256": "6784a327fa853d60bdb8b99448acbcb64cec81db3e450fae91b000dbc33a2902"
+    },
+    "scenario_assumptions": {
+      "rows": 390,
+      "sha256": "0dcfd04dd53f8e671dbc9c4624b6701f2ecdb01697a0769b6e452ef975f49802"
+    },
+    "time_series": {
+      "rows": 110,
+      "sha256": "9aa7c4857cd143ba4a07be28a74cdad196b2444e48d9bb96dbb8c4ea4bb416dc"
+    }
+  }
+}

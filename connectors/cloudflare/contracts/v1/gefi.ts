@@ -2,8 +2,8 @@
  * How this connector fits GeFi's engineering contracts (`gefi.model.tool-request.v1` and `gefi.model.tool-result.v1`,
  * proposed in GenerativeFinance/model pull requests 27 and 28). Pure functions; no controller code is copied here.
  *
- * The controller cannot send these requests yet: its capability list has no Cloudflare entry, on purpose. The host must
- * name the capability it accepts, and without that every request is refused.
+ * The controller has the capabilities `infra_read` and `infra_plan`, and on purpose none for a change (decision record 0004).
+ * The host must still name the capability it accepts for each tool, and without that every request is refused.
  */
 import { canonical, digest, plainCopy, sha256 } from "./canonical.ts";
 import type { Json } from "./canonical.ts";

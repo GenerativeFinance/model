@@ -53,8 +53,8 @@ export interface ReceiptPort {
   /** Must be durable before it returns. Without a receipt there is no action. */
   write(receipt: Receipt): Promise<void>;
   /**
-   * All receipts of this request, and those of this runbook at this target since a time. The limits come from here, so they
-   * hold for a new process as well.
+   * All receipts of this request, those of this runbook at this target since a time, and every start of it without an end,
+   * however old. The limits come from here, so they hold for a new process as well.
    */
   past(request: string, runbook: string, target: string, since: number): Promise<readonly Receipt[]>;
 }
@@ -111,7 +111,9 @@ export class Engine {
     const runs = mine.filter((r) => r.result === "started" || r.result === "would_run");
     const since = this.#parts.autonomy.decidedAt ?? -Infinity;
     // Only the holder of the lease can tell a crash from a run that is still going on.
-    if (leased && runs.some((r) => r.result === "started" && r.at >= since && !mine.some((e) => e.id === r.id && ENDED.includes(e.result)))) return "previous_run_unfinished";
+    // A crash does not become harmless with time, so its age does not matter.
+    const all = past.filter((r) => r.runbook === book.id && r.target === request.target);
+    if (leased && all.some((r) => r.result === "started" && r.at >= since && !all.some((e) => e.id === r.id && ENDED.includes(e.result)))) return "previous_run_unfinished";
     if (runs.some((r) => now - r.at < book.cooldownMs)) return "cooldown";
     return runs.length >= book.mostPerDay ? "daily_limit" : null;
   }

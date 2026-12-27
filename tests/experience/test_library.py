@@ -128,7 +128,10 @@ class Lab:
         self.library.probe_cause(lesson_id, replay(PROBE, ok=False), verifier="checker", patch_digest=H("probe"))
 
     def admit(self, lesson_id: str = "l1") -> None:
-        self.library.decide(lesson_id, reviewer="reviewer", decision="admit", reason="Rerun and probe agree.")
+        seen = self.library.similar_digest(lesson_id)
+        self.library.decide(
+            lesson_id, reviewer="reviewer", decision="admit", reason="Rerun and probe agree.", similar_digest=seen
+        )
 
     def admitted(self, receipt: Any = None, lesson_id: str = "l1", **over: Any) -> str:
         self.candidate(receipt, lesson_id, **over)
@@ -241,7 +244,7 @@ def test_the_same_repair_is_stored_once(lab: Lab) -> None:
     refuses("lesson_duplicate", lab.candidate, None, "l2")
     refuses("lesson_id_conflict", lab.candidate, None, "l1", symptom="Something else.")
     lab.library.decide("l1", reviewer="reviewer", decision="reject", reason="Badly worded.")
-    assert lab.candidate(None, "l2") == "l2"
+    assert lab.candidate(None, "l2", symptom="The worker stops when its queue has no limit.") == "l2"
 
 
 def test_two_supported_causes_for_one_failure_withhold_both(lab: Lab) -> None:
