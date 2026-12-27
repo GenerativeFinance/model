@@ -15,13 +15,14 @@ from node_support import node_or_skip
 from repo.conftest import make_world
 
 from gefi_model.adapters.repo.query import Index
+from gefi_model.canonical import sha256_hex
 from gefi_model.contracts import DataClass, Integration, ModelIdentity, Principal, ResourceBudget
 from gefi_model.errors import GefiModelError
 from gefi_model.pilots.sandbox import Sandbox
 from gefi_model.plugins.typescript import IndexRelations
 from gefi_model.ports import InferenceRequest, InferenceResponse
 from gefi_model.profiles.typescript import SourceSet
-from gefi_model.profiles.typescript.assisted import AssistedReview, Reviewers, batches, review_with_models
+from gefi_model.profiles.typescript.assisted import AssistedReview, Reviewers, batches, recheck, review_with_models
 from gefi_model.profiles.typescript.assisted_evaluate import EvaluationPlan, evaluate_assisted, suite_digest
 from gefi_model.profiles.typescript.context import understand
 from gefi_model.profiles.typescript.evaluate import Case, expected_line, load_cases
@@ -181,6 +182,47 @@ def test_a_model_cannot_be_its_own_independent_challenger() -> None:
     assert "No independent model challenged the claims" in report.not_checked
     with pytest.raises(ValueError, match="own independent challenger"):
         AssistedReview.model_validate(report.model_dump() | {"independent_challenge": True})
+
+
+def test_real_models_of_unknown_weights_are_not_independent() -> None:
+    report = run(Script(lambda _: [CLAIM]), Script(lambda _: UPHELD, "scripted-challenger"))
+    assert report.independent_challenge
+    with pytest.raises(ValueError, match="own independent challenger"):
+        AssistedReview.model_validate(report.model_dump() | {"integration": Integration.INTEGRATED})
+
+
+def test_a_test_that_depends_on_chance_reproduces_nothing(replay: SandboxReplay) -> None:
+    class Flaky(SandboxReplay):
+        def __init__(self) -> None:
+            super().__init__(Sandbox(require_isolation=False))
+            self.left = ["failed", "passed", "passed", "passed"]
+
+        def _outcome(self, files: Any, beside: str, test: str) -> Any:
+            return self.left.pop(0)
+
+    (claim,) = run(Script(lambda _: [CLAIM]), None, Flaky()).claims
+    assert (claim.replay.standing, claim.finding.confidence) == ("not_run", "low")
+    assert "ran again" in claim.replay.reason
+
+
+def test_a_stored_report_can_be_checked_without_a_model(replay: SandboxReplay) -> None:
+    old, new = sources(BEFORE, "a"), sources(AFTER, "b")
+    stored = AssistedReview.model_validate_json(run(Script(lambda _: [CLAIM]), None, replay).model_dump_json())
+    assert recheck(stored, old, new, replay=replay) == ()
+    assert [r.code for r in recheck(stored, old, new)] == ["replay_not_run"]
+    with pytest.raises(GefiModelError, match="other versions"):
+        recheck(stored, old, sources(AFTER, "c"), replay=replay)
+    changed = recheck(stored, old, sources(BEFORE + "// x\n", "b"), replay=replay)
+    assert [r.code for r in changed] == ["context_changed", "notes_changed", "citation_changed"]
+    (claim,) = stored.claims
+    other = claim.model_copy(update={"replay": claim.replay.model_copy(update={"test": TEST + "// changed"})})
+    assert [r.code for r in recheck(stored.model_copy(update={"claims": (other,)}), old, new, replay=replay)] == [
+        "test_changed"
+    ]
+    made_up = claim.replay.model_copy(update={"test": TEST.replace("null)", "undefined)")})
+    made_up = made_up.model_copy(update={"test_sha256": sha256_hex((made_up.test or "").encode())})
+    lies = stored.model_copy(update={"claims": (claim.model_copy(update={"replay": made_up}),)})
+    assert [r.code for r in recheck(lies, old, new, replay=replay)] == ["replay_differs"]
 
 
 def test_the_budget_holds_across_parts() -> None:

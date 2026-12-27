@@ -59,8 +59,8 @@ change -> context -> proposals -> citation check -> replay on both versions -> c
 |---|---|---|
 | Context | Old and new code of each changed function or handler, removed checks, rule leads, guards that sibling handlers call, callers, callees and tests from the repository index (#9) | What did not fit is listed as omitted |
 | Proposal | One model names a class, exact lines, a quote, an effect and a Node test | Its prose. The wrong shape, an unknown class or a wrong quote is dropped and listed |
-| Replay | The test runs in the pilot's sandbox on both versions | The test. It may import only the reviewed code and `node:assert`. The sandbox is not a qualified executor |
-| Challenge | A second model tries to refute the claim. It does not see the proposer's reasons | The same weights under another name do not count as independent |
+| Replay | The test runs in the pilot's sandbox on both versions, and once more if they differ. A second result that is not the same counts as `not_run` | The test. It may import only the reviewed code and `node:assert`. The sandbox is not a qualified executor |
+| Challenge | A second model tries to refute the claim. It does not see the proposer's reasons | The same weights under another name do not count as independent. Neither do real models whose weights have no digest |
 | Report | `gefi.model.assisted-review.v1`. Refuted claims and the deterministic notes stay in it | Nothing in it approves a change |
 
 A claim is `reproduced` if its test passes on the old code and fails on the new with an assertion. That shows that the
@@ -71,6 +71,10 @@ uv run gefi-model ts-context BASE_SHA HEAD_SHA --clone /path/to/gefi --index IND
 ```
 
 This prints what a model would be shown, and the size and digest of each prompt. It sends nothing.
+
+`recheck(report, base, head, relations=…, replay=…)` checks a stored report without a model. It compares the versions, the
+context, the notes and the cited files, and runs every test again. It lists what came out differently. An empty list says that the
+report can be repeated, not that a claim is right.
 
 ### To measure a real model
 

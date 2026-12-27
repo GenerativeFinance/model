@@ -159,6 +159,10 @@ class LocalForge:
     def simulate_review(self, number: int, review: PullReview) -> None:
         self._reviews[number].append(review)
 
+    def simulate_ready(self, number: int) -> None:
+        """A person marks the draft ready. The workflow cannot."""
+        self._pulls[number] = replace(self._pulls[number], draft=False)
+
     def simulate_close(self, number: int) -> None:
         del self._pulls[number]
 

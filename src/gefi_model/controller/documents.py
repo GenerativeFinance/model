@@ -402,6 +402,43 @@ class SpecialistReply(Contract):
         return self
 
 
+Stage = Literal["research", "planning", "coding", "testing", "security", "review"]
+
+
+class Handoff(Contract):
+    """One agent passes its part of a task to the next. It carries evidence and open points, and no permission: what the
+    receiver may do follows from the task, the plan, the team and the lease, as before."""
+
+    CONTRACT: ClassVar[str] = "gefi.model.agent-handoff.v1"
+    contract: Literal["gefi.model.agent-handoff.v1"] = "gefi.model.agent-handoff.v1"
+
+    task_id: Identifier
+    task_digest: Digest
+    plan_digest: Digest | None
+    proposal_digest: Digest | None
+    """The proposal that stood when the work was passed on. Another one makes the handoff outdated."""
+    previous: Digest | None
+    """The handoff with which the giver got the work. None for the first one of a task."""
+    from_stage: Stage
+    to_stage: Stage
+    given_by: Principal
+    given_to: Principal
+    paths: Annotated[tuple[RepoPath, ...], Field(max_length=64)]
+    evidence: Annotated[tuple[Digest, ...], Field(min_length=1, max_length=64)]
+    """Documents of this task in the controller's journal."""
+    open_points: Annotated[tuple[FailureReason, ...], Field(max_length=50)]
+    given_at: Timestamp
+
+    @model_validator(mode="after")
+    def _between_two(self) -> Self:
+        if self.given_by.id.casefold() == self.given_to.id.casefold():
+            raise ValueError("nobody hands work to themselves")
+        if self.from_stage == self.to_stage:
+            raise ValueError("a handoff leads to another stage")
+        require_unique(list(self.evidence), "evidence")
+        return self
+
+
 CONTROLLER_CONTRACTS: tuple[type[Contract], ...] = (
     Authorization,
     Proposal,
@@ -418,4 +455,5 @@ CONTROLLER_CONTRACTS: tuple[type[Contract], ...] = (
     ConsultationPermit,
     SpecialistQuestion,
     SpecialistReply,
+    Handoff,
 )

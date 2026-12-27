@@ -24,6 +24,7 @@ from pydantic import ValidationError
 from gefi_model.contracts import Capability, Contract, FailureReason, Integration, Principal, Task
 from gefi_model.controller.documents import (
     EscalationAnswer,
+    Handoff,
     Opinion,
     Proposal,
     SpecialistAgent,
@@ -179,7 +180,8 @@ def require_clear(tx: Transaction, row: sqlite3.Row) -> None:
 
 
 def require_settled(tx: Transaction, row: sqlite3.Row) -> None:
-    """A packet does not go to a person while a question to a specialist is open or its answer is disputed."""
+    """What keeps a packet from a person besides the team: an open question to a specialist, a disputed answer, and
+    work on this proposal that was passed on and that nobody took."""
     found = tx.sql.execute(
         "SELECT key FROM effects WHERE task_id = ? AND kind = 'consultation' AND status NOT IN ('done', 'closed')"
         " ORDER BY key",
@@ -187,6 +189,17 @@ def require_settled(tx: Transaction, row: sqlite3.Row) -> None:
     ).fetchall()
     if found:
         raise PolicyError("consultation_open", "a question is not settled", detail={"open": [f["key"] for f in found]})
+    waiting = [
+        given["digest"]
+        for given in tx.sql.execute(
+            "SELECT digest FROM permits WHERE task_id = ? AND kind = 'handoff' AND calls = 0 AND withdrawn = 0"
+            " ORDER BY rowid",
+            (row["task_id"],),
+        ).fetchall()
+        if _read(tx, Handoff, given["digest"]).proposal_digest == row["proposal_digest"]
+    ]
+    if waiting:
+        raise PolicyError("handoff_open", "somebody has not taken over their part", detail={"open": waiting})
 
 
 def drop_questions(tx: Transaction, task_id: str) -> None:

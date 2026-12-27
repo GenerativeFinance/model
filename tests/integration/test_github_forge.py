@@ -10,13 +10,14 @@ from typing import Any
 
 import factories
 import pytest
-from harness import diff
+from harness import Crash, diff
 from publication_support import SANDBOX, SOURCE, Workflow, forge_grant, refused
 from pydantic import ValidationError
 
 from gefi_model.adapters.github import forge as module
 from gefi_model.adapters.github.client import Response
-from gefi_model.adapters.github.forge import ROUTES, GitHubForge, HttpsSender, _Guard
+from gefi_model.adapters.github.forge import ROUTES, GitHubForge, HttpsSender, NamedReviewer, _Guard
+from gefi_model.adapters.mocks.github_api import REPOSITORY_ID
 from gefi_model.controller.attention import attention
 from gefi_model.controller.publication import branch_of
 from gefi_model.errors import GefiModelError
@@ -46,7 +47,8 @@ def again(flow: Workflow, **changes: object) -> GitHubForge:
         {"base_branch": "gefi/task"},
         {"base_branch": "a..b"},
         {"max_writes": 0},
-        {"reviewers": ("GEFI-workflow",)},
+        {"reviewers": (NamedReviewer(login="GEFI-workflow", account_id=5),)},
+        {"reviewers": tuple(NamedReviewer(login=name, account_id=5) for name in ("a", "b"))},
     ],
 )
 def test_a_grant_is_narrow_or_it_is_none(changes: dict[str, object]) -> None:
@@ -109,6 +111,53 @@ def test_another_repository_behind_the_name_is_refused(flow: Workflow, facts: di
     flow.github.facts = facts
     refused(code, flow.port.create_branch, SANDBOX, "gefi/x", flow.base)
     assert flow.forge.calls == []
+
+
+def test_a_repository_that_is_replaced_during_a_task_gets_nothing_more(flow: Workflow) -> None:
+    flow.port.create_branch(SANDBOX, "gefi/x", flow.base)
+
+    def replaced(method: str, path: str) -> Response | None:
+        if path.endswith("git/commits") and method == "POST":
+            flow.github.facts = {"id": 1}
+        return None
+
+    flow.github.fail = replaced
+    refused("identity_mismatch", flow.port.commit, SANDBOX, "gefi/x", flow.base, flow.base, diff(), "m")
+    assert flow.forge.head(SANDBOX, "gefi/x") == flow.base
+    for write, arguments in (
+        (flow.port.create_branch, ("gefi/y", flow.base)),
+        (flow.port.open_draft, ("gefi/x", "main", "t", "b")),
+        (flow.port.comment, (1, "b")),
+    ):
+        refused("identity_mismatch", write, SANDBOX, *arguments)
+    assert flow.forge.calls == ["create_branch"]
+
+
+@pytest.mark.parametrize("change", [{"base": {"repo": {"id": 1}}}, {"draft": False}])
+def test_a_pull_request_that_is_not_the_asked_draft_goes_to_a_person(flow: Workflow, change: dict[str, Any]) -> None:
+    packet = flow.ready()
+    permit = flow.permit(packet)
+
+    def odd(method: str, path: str) -> Response | None:
+        if method == "POST" and path.endswith("/pulls"):
+            made = {"number": 1, "draft": True, "base": {"repo": {"id": REPOSITORY_ID}}}
+            return Response(201, {}, json.dumps(made | change).encode())
+        return None
+
+    flow.github.fail = odd
+    refused("unexpected_response", flow.desk.publish, permit)
+    assert ("effect_in_doubt", "pull") in [(a.kind, a.detail) for a in attention(flow.h.controller)]
+
+
+def test_a_pull_request_that_is_no_draft_is_not_taken_for_one(flow: Workflow) -> None:
+    permit = flow.permit(flow.ready())
+    flow.h.crash_at = "pull:sent"
+    with pytest.raises(Crash):
+        flow.desk.publish(permit)
+    flow.h.restart()
+    flow.h.clock.advance(121)
+    flow.forge.simulate_ready(1)
+    refused("pull_not_draft", flow.desk.publish, permit)
 
 
 def test_writes_are_counted_and_other_bases_refused(flow: Workflow) -> None:
@@ -185,6 +234,10 @@ def test_only_a_named_person_reviews(flow: Workflow) -> None:
     for author in ("reader", "stranger", "Reader[bot]"):
         flow.forge.simulate_review(done.number, PullReview(author, "approved", done.head_sha))
     assert [review.named for review in flow.port.reviews(SANDBOX, done.number)] == [True, False, False]
+    flow.github.accounts = {"reader": 42}
+    assert not any(
+        review.named for review in flow.port.reviews(SANDBOX, done.number)
+    )  # Somebody else has the login now.
 
 
 def test_a_write_is_sent_once_and_reads_are_repeated(flow: Workflow) -> None:
@@ -237,7 +290,7 @@ def test_a_forks_branch_of_the_same_name_is_not_ours(flow: Workflow) -> None:
 @pytest.mark.parametrize("answer", [b"[]", b"nonsense", b'{"object": {"sha": 5}}'])
 def test_an_answer_of_another_shape_is_an_error(flow: Workflow, answer: bytes) -> None:
     flow.port.branches(SANDBOX)
-    flow.github.fail = lambda method, path: Response(200, {}, answer)
+    flow.github.fail = lambda method, path: None if path.endswith(SANDBOX) else Response(200, {}, answer)
     refused("unexpected_response", flow.port.head, SANDBOX, "main")
     refused("unexpected_response", flow.port.create_branch, SANDBOX, "gefi/x", flow.base)
 

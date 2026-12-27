@@ -1,0 +1,204 @@
+{
+  "$defs": {
+    "FailureReason": {
+      "additionalProperties": false,
+      "description": "Explicit reason for any result that is not a success.",
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "title": "FailureReason",
+      "type": "object"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:agent-handoff:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One agent passes its part of a task to the next. It carries evidence and open points, and no permission: what the\nreceiver may do follows from the task, the plan, the team and the lease, as before.",
+  "properties": {
+    "contract": {
+      "const": "gefi.model.agent-handoff.v1",
+      "default": "gefi.model.agent-handoff.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "evidence": {
+      "items": {
+        "description": "SHA-256, lower-case hex.",
+        "pattern": "^[0-9a-f]{64}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Evidence",
+      "type": "array"
+    },
+    "from_stage": {
+      "enum": [
+        "research",
+        "planning",
+        "coding",
+        "testing",
+        "security",
+        "review"
+      ],
+      "title": "From Stage",
+      "type": "string"
+    },
+    "given_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Given At",
+      "type": "string"
+    },
+    "given_by": {
+      "$ref": "#/$defs/Principal"
+    },
+    "given_to": {
+      "$ref": "#/$defs/Principal"
+    },
+    "open_points": {
+      "items": {
+        "$ref": "#/$defs/FailureReason"
+      },
+      "maxItems": 50,
+      "title": "Open Points",
+      "type": "array"
+    },
+    "paths": {
+      "items": {
+        "maxLength": 512,
+        "minLength": 1,
+        "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Paths",
+      "type": "array"
+    },
+    "plan_digest": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Plan Digest"
+    },
+    "previous": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Previous"
+    },
+    "proposal_digest": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Proposal Digest"
+    },
+    "task_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Task Digest",
+      "type": "string"
+    },
+    "task_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "to_stage": {
+      "enum": [
+        "research",
+        "planning",
+        "coding",
+        "testing",
+        "security",
+        "review"
+      ],
+      "title": "To Stage",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "task_id",
+    "task_digest",
+    "plan_digest",
+    "proposal_digest",
+    "previous",
+    "from_stage",
+    "to_stage",
+    "given_by",
+    "given_to",
+    "paths",
+    "evidence",
+    "open_points",
+    "given_at"
+  ],
+  "title": "Handoff",
+  "type": "object"
+}

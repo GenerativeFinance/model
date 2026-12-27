@@ -86,6 +86,10 @@ program that passes a token and the grant. The adapter then sends only what is i
 
 - The grant's end is checked before every write, also in the middle of a commit. The number of writes counts for one running
   program: a restart counts anew.
+- The repository's number is read again before every write that somebody can see. If the name now leads to another repository, the
+  write is refused.
+- A new pull request that is no draft, or that lies in another repository, stops the publication. A person has to look.
+- The grant names each reviewer by login and by the number of the account. A login that somebody else took over does not count.
 - Only a review by a person whom the grant names can ask for a revision or count as an approval. A grant without reviewers is
   valid, and then only checks count.
 - A write is sent once. If the answer is lost, `publish` asks what happened before it sends anything again.
@@ -131,6 +135,22 @@ an operator lets one proposal go on to that decision. `stop` ends the proposal, 
 
 A task without a team works as before. The kinds of knowledge are a declaration for the code that builds a request: the
 controller stores no sources of its own, so it cannot check them.
+
+## Handoffs between agents
+
+`controller/handoff.py` records how agents pass work to each other in one task: research, planning, coding, testing, security and
+review. `HandoffDesk.give` writes a `gefi.model.agent-handoff.v1`, and `take` accepts it.
+
+- A handoff holds the digests of the task, the plan and the proposal, the two agents, the paths, the open points and evidence. The
+  evidence must be a document of this very task in the journal, and the paths must lie in the task's scope.
+- Only the receiver can take it, and only what somebody took can be passed on. So the handoffs form one chain without gaps.
+- Who codes in a task never tests or reviews it, and the other way round. The author of the proposal judges nothing. If an operator
+  assigned a team, the parts of the team hold.
+- Another plan or proposal makes a handoff outdated. It can then no longer be taken.
+- A packet does not go to a person while a handoff about the current proposal waits for its receiver. An operator can withdraw it.
+
+A handoff permits nothing. The lease, the team and the human review decide as before. The names of the agents are claimed, as
+everywhere in the controller.
 
 ## Questions to a specialist runtime
 
@@ -190,6 +210,9 @@ It takes three invented tasks, a dependency upgrade, a documentation change and 
 forge, with one failed CI run and one revision. A `simulated-operator` stands in for the person who authorizes the plan and
 permits the draft. Nobody stands in for the reviewer or for the final decision, so each run stops there. Everything is marked
 `mock`, the candidate patches come from the case file, and no result says how well a model repairs code.
+
+`uv run gefi-model rehearse --dir pilots/families` runs five repairs of different [kinds of faults](../pilots/families/README.md).
+In each one the first candidate looks right and passes the frozen tests, and a check that only CI runs refutes it.
 
 `uv run gefi-model rehearse --team` runs four more tasks from [pilots/team](../pilots/team/README.md), each with three or
 four specialists.

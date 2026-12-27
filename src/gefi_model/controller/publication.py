@@ -141,6 +141,8 @@ class PublicationDesk:
 
         def find_pull() -> str | None:
             pull = self._own_pull(repo, name, task.digest())
+            if pull is not None and not pull.draft and earlier is None:
+                raise PolicyError("pull_not_draft", "the new pull request is no draft; a person has to look")
             return None if pull is None else str(pull.number)
 
         def open_pull() -> str:

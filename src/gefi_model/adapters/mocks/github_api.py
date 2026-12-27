@@ -31,6 +31,7 @@ class FakeGitHub:
     fail: Callable[[str, str], Response | None] = lambda method, path: None
     requests: list[tuple[str, str]] = field(default_factory=list)
     facts: dict[str, Any] = field(default_factory=dict)
+    accounts: dict[str, int] = field(default_factory=lambda: {"reader": 41, "Reader": 41, "Reader[bot]": 41})
     """Overrides of the repository's own description."""
     statuses: dict[str, list[dict[str, str]]] = field(default_factory=dict)
     integration = Integration.MOCK
@@ -100,7 +101,7 @@ class FakeGitHub:
             {
                 "number": pull.number,
                 "head": {"ref": pull.branch, "sha": pull.head_sha, "repo": {"id": REPOSITORY_ID}},
-                "base": {"ref": pull.base},
+                "base": {"ref": pull.base, "repo": {"id": REPOSITORY_ID}},
                 "user": {"login": pull.author},
                 "body": pull.body,
                 "draft": pull.draft,
@@ -115,7 +116,11 @@ class FakeGitHub:
     def _reviews(self, number: str) -> tuple[int, Any]:
         return 200, [
             {
-                "user": {"login": review.author, "type": "Bot" if review.author.endswith("[bot]") else "User"},
+                "user": {
+                    "login": review.author,
+                    "id": self.accounts.get(review.author, 999),
+                    "type": "Bot" if review.author.endswith("[bot]") else "User",
+                },
                 "state": review.verdict.upper(),
                 "commit_id": review.commit_sha,
                 "body": review.text,
@@ -189,7 +194,7 @@ class FakeGitHub:
             number = self.local._open(
                 body["head"], body["base"], self.local.identity, body["body"], draft=body["draft"]
             )
-        return 201, {"number": number, "draft": body["draft"]}
+        return 201, {"number": number, "draft": body["draft"], "base": {"repo": {"id": REPOSITORY_ID}}}
 
     def _new_comment(self, number: str, body: Mapping[str, Any]) -> tuple[int, Any]:
         self.local.comment(self.local.repo, int(number), body["body"])
