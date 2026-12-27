@@ -13,7 +13,7 @@ from publication_support import SECOND, SOURCE, Workflow, refused
 from gefi_model.adapters.mocks.forge import LocalForge
 from gefi_model.contracts import FailureReason, Integration, Principal
 from gefi_model.controller.attention import attention
-from gefi_model.controller.publication import PublicationDesk, branch_of
+from gefi_model.controller.publication import PublicationDesk, Published, branch_of
 from gefi_model.controller.states import State
 from gefi_model.errors import GefiModelError, PolicyError
 from gefi_model.ports import CheckRun, Forge, PullReview
@@ -199,6 +199,78 @@ def test_a_closed_pull_request_is_not_opened_again(flow: Workflow) -> None:
     assert flow.forge.pulls(flow.task.repo) == ()
 
 
+def test_a_commit_with_our_name_and_other_content_is_not_adopted(flow: Workflow) -> None:
+    """After a lost answer the commit is looked up. Its author and message are text that others can write too."""
+    permit = flow.permit(flow.ready())
+
+    def fault(point: str) -> None:
+        if point == "commit:after":
+            raise TimeoutError
+
+    flow.forge.fault = fault
+    refused("forge_error", flow.desk.publish, permit)
+    flow.forge.fault = lambda point: None
+    branch = branch_of(flow.task.digest())
+    head = flow.forge.head(flow.task.repo, branch)
+    assert head is not None
+    message = flow.forge.commit_info(flow.task.repo, head).message
+    subprocess.run(
+        ["git", "-C", flow.forge.repository, "update-ref", f"refs/heads/{branch}", flow.base, head], check=True
+    )
+    flow.forge.simulate_push(branch, diff(new="Math.floor(x)"), flow.forge.identity, message.strip())
+    refused("foreign_commit", flow.desk.publish, permit)
+    assert flow.forge.pulls(flow.task.repo) == ()
+
+
+def revised(flow: Workflow) -> tuple[Published, str]:
+    first = flow.publish(flow.ready())
+    flow.forge.simulate_checks(first.head_sha, CheckRun("unit", "failed"))
+    lease = flow.h.controller.acquire("task-1", factories.WRITER)
+    flow.desk.revise(flow.desk.intake("task-1")[0], lease)
+    return first, flow.permit(flow.write(lease, SECOND))
+
+
+@pytest.mark.parametrize("what", ["ready", "retargeted", "closed"])
+def test_a_pull_request_that_a_person_took_over_gets_no_new_commit(flow: Workflow, what: str) -> None:
+    first, permit = revised(flow)
+    if what == "ready":
+        flow.forge.simulate_ready(first.number)
+    elif what == "retargeted":
+        flow.forge.create_branch(flow.task.repo, "release", flow.base)
+        flow.forge.simulate_retarget(first.number, "release")
+    else:
+        flow.forge.simulate_close(first.number)
+    code = {"ready": "pull_not_draft", "retargeted": "base_changed", "closed": "pull_closed"}[what]
+    refused(code, flow.desk.publish, permit)
+    assert flow.forge.head(flow.task.repo, first.branch) == first.head_sha
+
+
+def test_a_permit_withdrawn_during_the_commit_moves_no_branch(flow: Workflow) -> None:
+    permit = flow.permit(flow.ready())
+
+    def fault(point: str) -> None:
+        if point == "commit:built":
+            flow.desk.withdraw(permit, factories.HUMAN)
+
+    def fail(method: str, path: str) -> None:
+        if (method, path.rsplit("/", 1)[-1]) == ("POST", "blobs"):
+            fault("commit:built")
+
+    if flow.port is flow.forge:
+        flow.forge.fault = fault
+    else:
+        flow.github.fail = fail
+    refused("permit_withdrawn", flow.desk.publish, permit)
+    assert flow.forge.head(flow.task.repo, branch_of(flow.task.digest())) == flow.base
+
+
+def test_a_permit_for_another_base_writes_nothing(flow: Workflow) -> None:
+    packet = flow.ready()
+    permit = flow.desk.permit("task-1", factories.HUMAN, packet_digest=packet, base_branch="release")
+    refused("base_denied", flow.desk.publish, permit)
+    assert flow.forge.calls == []
+
+
 def test_an_analyst_that_fails_hides_no_failure(flow: Workflow) -> None:
     done = flow.publish(flow.ready())
     flow.forge.simulate_checks(done.head_sha, CheckRun("unit @team <b>\n# x", "failed"))
@@ -239,7 +311,7 @@ def test_the_port_offers_no_way_to_decide() -> None:
 
     names = {name for name in vars(Forge) if not name.startswith("_")}
     assert names == {
-        "identity", "head", "branches", "commit_info", "pulls", "comments", "checks", "reviews",
-        "create_branch", "commit", "open_draft", "comment",
+        "identity", "base_branch", "head", "branches", "commit_info", "contains", "pulls", "comments", "checks",
+        "reviews", "create_branch", "commit", "open_draft", "comment",
     }  # fmt: skip
     assert issubclass(PolicyError, GefiModelError)

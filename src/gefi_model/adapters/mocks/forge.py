@@ -51,6 +51,7 @@ class LocalForge:
     repository: Path
     identity: str = "gefi-workflow"
     fault: Callable[[str], None] = lambda point: None
+    base_branch: str = "main"
     calls: list[str] = field(default_factory=list)
     integration = Integration.MOCK
 
@@ -94,6 +95,12 @@ class LocalForge:
         ).split("\0", 2)  # fmt: skip
         return CommitInfo(author, parents, message)
 
+    def contains(self, repo: str, commit_sha: str, base_sha: str, patch: bytes) -> bool:
+        self._mine(repo)
+        with tempfile.TemporaryDirectory(prefix="gefi-forge-") as folder:
+            wanted = self._tree(Path(folder) / "index", base_sha, patch)
+        return _git(self.repository, "rev-parse", f"{commit_sha}^{{tree}}").strip() == wanted
+
     def pulls(self, repo: str) -> tuple[Pull, ...]:
         self._mine(repo)
         return tuple(self._as_now(pull) for pull in self._pulls.values())
@@ -116,11 +123,22 @@ class LocalForge:
                 raise PolicyError(ReasonCode.CONFLICT, "the branch exists")
             _git(self.repository, "update-ref", f"refs/heads/{branch}", commit_sha, _ZERO)
 
-    def commit(self, repo: str, branch: str, parent: str, base_sha: str, patch: bytes, message: str) -> str:
+    def commit(
+        self,
+        repo: str,
+        branch: str,
+        parent: str,
+        base_sha: str,
+        patch: bytes,
+        message: str,
+        still_allowed: Callable[[], object] = lambda: None,
+    ) -> str:
         with self._write(repo, "commit"), tempfile.TemporaryDirectory(prefix="gefi-forge-") as folder:
             if self.head(repo, branch) != parent:
                 raise PolicyError(ReasonCode.CONFLICT, "the branch has moved")
             new = self._build(Path(folder) / "index", parent, base_sha, patch, message, self.identity)
+            self.fault("commit:built")
+            still_allowed()
             _git(self.repository, "update-ref", f"refs/heads/{branch}", new, parent)
             return new
 
@@ -145,11 +163,11 @@ class LocalForge:
         _git(self.repository, "update-ref", f"refs/heads/{branch}", new, _ZERO)
         return self._open(branch, base, author, body, draft=False)
 
-    def simulate_push(self, branch: str, patch: bytes, author: str) -> str:
+    def simulate_push(self, branch: str, patch: bytes, author: str, message: str = "Pushed by hand") -> str:
         parent = self.head(self.repo, branch)
         assert parent is not None  # noqa: S101
         with tempfile.TemporaryDirectory(prefix="gefi-forge-") as folder:
-            new = self._build(Path(folder) / "index", parent, parent, patch, "Pushed by hand", author)
+            new = self._build(Path(folder) / "index", parent, parent, patch, message, author)
         _git(self.repository, "update-ref", f"refs/heads/{branch}", new, parent)
         return new
 
@@ -158,6 +176,14 @@ class LocalForge:
 
     def simulate_review(self, number: int, review: PullReview) -> None:
         self._reviews[number].append(review)
+
+    def simulate_ready(self, number: int) -> None:
+        """A person marks the draft ready. The workflow cannot."""
+        self._pulls[number] = replace(self._pulls[number], draft=False)
+
+    def simulate_retarget(self, number: int, base: str) -> None:
+        """A person points the pull request at another branch."""
+        self._pulls[number] = replace(self._pulls[number], base=base)
 
     def simulate_close(self, number: int) -> None:
         del self._pulls[number]
@@ -184,14 +210,17 @@ class LocalForge:
         return replace(pull, head_sha=head, paths=tuple(filter(None, listed)))
 
     def _build(self, index: Path, parent: str, base: str, patch: bytes, message: str, author: str) -> str:
+        tree = self._tree(index, base, patch)
+        identity = ("-c", f"user.name={author}", "-c", f"user.email={author}@example.invalid")
+        return _git(self.repository, *identity, "commit-tree", tree, "-p", parent, "-m", message).strip()
+
+    def _tree(self, index: Path, base: str, patch: bytes) -> str:
         _git(self.repository, "read-tree", base, index=index)
         try:
             _git(self.repository, "apply", "--cached", "--whitespace=nowarn", "-", stdin=patch, index=index)
         except GefiModelError:
             raise PolicyError("patch_does_not_apply", "the patch does not apply to the base") from None
-        tree = _git(self.repository, "write-tree", index=index).strip()
-        identity = ("-c", f"user.name={author}", "-c", f"user.email={author}@example.invalid")
-        return _git(self.repository, *identity, "commit-tree", tree, "-p", parent, "-m", message).strip()
+        return _git(self.repository, "write-tree", index=index).strip()
 
 
 class _Write:

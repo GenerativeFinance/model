@@ -138,6 +138,21 @@ def test_a_commit_can_add_and_delete_files_and_touches_no_other(flow: Workflow) 
     refused("patch_does_not_apply", flow.port.commit, SANDBOX, "gefi/x", new, flow.base, diff(old="other"), "m")
 
 
+def test_a_folder_inside_a_repository_changes_nothing_about_a_patch(
+    flow: Workflow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Git skips a file without a word when it finds a repository around it."""
+    around = tmp_path / "checkout"
+    subprocess.run(["git", "init", "--quiet", str(around)], check=True)
+    monkeypatch.setattr("tempfile.tempdir", str(around))
+    flow.port.create_branch(SANDBOX, "gefi/x", flow.base)
+    new = flow.port.commit(SANDBOX, "gefi/x", flow.base, flow.base, diff(), "m")
+    assert flow.file(new) == "export const r = halfEven(x);\n"
+    assert flow.port.contains(SANDBOX, new, flow.base, diff())
+    assert not flow.port.contains(SANDBOX, new, flow.base, diff(new="other"))
+    assert not flow.port.contains(SANDBOX, flow.base, flow.base, diff())
+
+
 def test_a_branch_that_moves_during_the_commit_is_not_overwritten(flow: Workflow) -> None:
     flow.port.create_branch(SANDBOX, "gefi/x", flow.base)
 

@@ -6,7 +6,7 @@ receipts, so work done against a mock can never be mistaken for integrated quali
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Annotated, Literal, Protocol, runtime_checkable
 
@@ -212,6 +212,11 @@ class Forge(Component, Protocol):
         """The name under which this forge writes."""
         ...
 
+    @property
+    def base_branch(self) -> str:
+        """The only branch that a draft of this forge may ask to join."""
+        ...
+
     def head(self, repo: str, branch: str) -> str | None: ...
 
     def branches(self, repo: str) -> tuple[tuple[str, str], ...]:
@@ -219,6 +224,11 @@ class Forge(Component, Protocol):
         ...
 
     def commit_info(self, repo: str, commit_sha: str) -> CommitInfo: ...
+
+    def contains(self, repo: str, commit_sha: str, base_sha: str, patch: bytes) -> bool:
+        """Whether the files of this commit are exactly those of `base_sha` with `patch`. Author and message are text
+        that others can write too."""
+        ...
 
     def pulls(self, repo: str) -> tuple[Pull, ...]:
         """Every open pull request, or an error. A partial list could hide a duplicate."""
@@ -236,8 +246,19 @@ class Forge(Component, Protocol):
         """Refuse if the branch exists."""
         ...
 
-    def commit(self, repo: str, branch: str, parent: str, base_sha: str, patch: bytes, message: str) -> str:
-        """Add one commit whose files are `base_sha` with `patch`, only if the branch still points to `parent`."""
+    def commit(
+        self,
+        repo: str,
+        branch: str,
+        parent: str,
+        base_sha: str,
+        patch: bytes,
+        message: str,
+        still_allowed: Callable[[], object] = lambda: None,
+    ) -> str:
+        """Add one commit whose files are `base_sha` with `patch`, only if the branch still points to `parent`.
+
+        `still_allowed` is called right before the branch moves and raises if the permission ended meanwhile."""
         ...
 
     def open_draft(self, repo: str, branch: str, base: str, title: str, body: str) -> int:
