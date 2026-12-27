@@ -1,0 +1,99 @@
+{
+ "schema": "gefi.model.venture-scenario-cases.v1",
+ "gefi_pin": "a81d26931d59006789e1157a0260df00c39da205",
+ "author": "session-5 (AI), by hand from the inputs, before the first run",
+ "split": "development",
+ "blinded": false,
+ "independent_human_review": "absent",
+ "base": "venture.v1.json",
+ "scenarios": [
+  {
+   "id": "base",
+   "rationale": "The committed company, unchanged.",
+   "startup": {},
+   "valuation": {},
+   "funding": null,
+   "hires": null
+  },
+  {
+   "id": "downside",
+   "rationale": "Half the conversion, the round five weeks late, a lower multiple.",
+   "startup": {
+    "periods.0.conversionPpm": 50000,
+    "periods.1.conversionPpm": 50000,
+    "periods.2.conversionPpm": 50000
+   },
+   "valuation": {
+    "exitMultiplePpm": 3000000
+   },
+   "funding": [
+    {
+     "id": "seed",
+     "date": "2026-03-20",
+     "amountMinor": "500000"
+    }
+   ],
+   "hires": null
+  },
+  {
+   "id": "upside",
+   "rationale": "Twice the conversion.",
+   "startup": {
+    "periods.0.conversionPpm": 200000,
+    "periods.1.conversionPpm": 200000,
+    "periods.2.conversionPpm": 200000
+   },
+   "valuation": {},
+   "funding": null,
+   "hires": null
+  }
+ ],
+ "expected": {
+  "base": {
+   "state": "reconciled",
+   "figures": {
+    "closing_cash": "488000",
+    "runway_closing_cash": "488000",
+    "zero_cash_date": null,
+    "pre_money": "3500000",
+    "post_money": "4000000"
+   },
+   "funding": {
+    "seed": "in_time"
+   }
+  },
+  "downside": {
+   "state": "reconciled",
+   "figures": {
+    "closing_cash": "438000",
+    "runway_closing_cash": "438000",
+    "zero_cash_date": "2026-02-28",
+    "lowest_funding_need": "128000",
+    "pre_money": "1900000",
+    "post_money": "2400000"
+   },
+   "funding": {
+    "seed": "after_cash_ran_out"
+   }
+  },
+  "upside": {
+   "state": "reconciled",
+   "figures": {
+    "closing_cash": "580000",
+    "runway_closing_cash": "580000",
+    "zero_cash_date": null,
+    "lowest_funding_need": "0",
+    "pre_money": "3500000",
+    "post_money": "4000000"
+   },
+   "funding": {
+    "seed": "in_time"
+   }
+  }
+ },
+ "derivation": {
+  "base": "Customers 15, 18, 21. Revenue 150000, 180000, 210000, of which a fifth is cost. January 400000 + 50000 - 30000 - 200000 = 220000. February + 500000 - 36000 - 200000 - 28000 = 456000. March + 150000 + 180000 - 42000 - 200000 - 56000 = 488000. 10000000 x 5 x 0.8 / 10 = 4000000 after the money, less 500000.",
+  "downside": "50 leads at 5% are 2.5, so 2 new customers. 10 + 2 = 12. Then 9 + 2 + 2 = 13, and 8 + 2 + 2 + 2 = 14. Revenue 120000, 130000, 140000, cost 24000, 26000, 28000. January 400000 + 50000 - 24000 - 200000 = 226000. February without the round: 226000 - 26000 - 200000 - 28000 = -28000, below zero on the 28th. The limit is 100000, so 128000 are missing. March - 28000 + 120000 + 500000 + 130000 - 28000 - 200000 - 56000 = 438000. 10000000 x 3 x 0.8 / 10 = 2400000.",
+  "upside": "10 new customers a month: 20, then 9 + 9 + 10 = 28, then 8 + 8 + 9 + 10 = 35. Cost 40000, 56000, 70000. January 210000. February 210000 + 500000 - 56000 - 200000 - 28000 = 426000. March + 200000 + 280000 - 70000 - 200000 - 56000 = 580000."
+ }
+}

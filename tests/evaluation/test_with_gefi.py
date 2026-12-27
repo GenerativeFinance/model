@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from evaluation.support import PLAN
 
-from gefi_model.evaluation import GEFI_PIN, navigation, qualification, stats
+from gefi_model.evaluation import GEFI_PIN, catalogue, navigation, qualification, stats
 from gefi_model.evaluation.canonical import load
 from gefi_model.evaluation.corporate import arithmetic, product_suite, runner, sweep
 from gefi_model.evaluation.forecast import harness, methods, scenarios
@@ -24,6 +24,7 @@ from gefi_model.evaluation.quant import control, reference
 from gefi_model.evaluation.specialist import pack, rehearsal
 from gefi_model.evaluation.venture import engines
 from gefi_model.evaluation.venture import runner as venture
+from gefi_model.evaluation.venture import scenarios as futures
 
 pytestmark = pytest.mark.requires_gefi
 
@@ -268,3 +269,36 @@ def test_a_specialist_stays_disabled_under_the_product_register(product: Path) -
     assert {g["result"] for g in found["gates"]} == {"not_run"}
     assert set(pack.REHEARSED) <= {g["id"] for g in found["gates"]}
     assert found["state"] == "disabled"
+
+
+def test_registered_models_through_the_shared_evaluation(product: Path) -> None:
+    engine = catalogue.PinnedProduct(product)
+    try:
+        out = catalogue.run(engine, sweep=40)
+    finally:
+        engine.close()
+    assert (out["state"], out["authority"], out["qualified"]) == ("passed", "product_kernel", False)
+    assert sum(len(r["cases"]) for r in out["reports"]) > 300
+
+
+@pytest.mark.parametrize("name", sorted(venture.FAULTS))
+def test_the_shared_evaluation_sees_seeded_product_faults(product: Path, name: str) -> None:
+    engine = catalogue.PinnedProduct(product, (venture.FAULTS[name],))
+    try:
+        out = catalogue.run(engine, sweep=20)
+    finally:
+        engine.close()
+    assert (out["state"], out["authority"]) == ("failed", "unpinned")
+
+
+def test_three_futures_of_one_company(product: Path) -> None:
+    book, manifest = futures.book(), venture.load_cases()["manifest"]
+    engine = engines.ProductEngine(product)
+    space = manifest["workspace"]
+    try:
+        report = futures.run(manifest, book["scenarios"], engine, workspace=space)
+        assert futures.judge(report, book["expected"]) == []
+        assert futures.verify(report, manifest, book["scenarios"], engine, workspace=space) == []
+    finally:
+        engine.close()
+    assert (report["authority"], report["state"], report["qualified"]) == ("product_kernel", "reconciled", False)

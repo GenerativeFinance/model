@@ -30,7 +30,7 @@ FILES = {
 
 def load_cases() -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
-    for name in ("runway", "working-capital"):
+    for name in ("runway", "working-capital", "liquidity"):
         out += load(CASES / f"{name}.v1.json")["cases"]
     out += boundary_cases(out)
     if len({c["case_id"] for c in out}) != len(out):

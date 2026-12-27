@@ -36,8 +36,12 @@ def configure(parser: argparse.ArgumentParser) -> None:
     pair.add_argument("--seed", type=int, required=True)
     cash = parts.add_parser("cash", help="GF-M38 and GF-M49 against hand values and the reference (needs the product)")
     cash.add_argument("mode", choices=("compare", "faults", "sweep", "product-tests", "arithmetic"))
+    model = parts.add_parser("capability", help="every registered financial model through the shared evaluation")
+    model.add_argument("mode", choices=("list", "reference", "product"))
+    model.add_argument("--only", help="one capability, as `list` shows it")
+    model.add_argument("--sweep", type=int, default=0, help="generated inputs next to the committed cases")
     venture = parts.add_parser("venture", help="GF-M31, GF-M32 and GF-M38 for one company (needs the product)")
-    venture.add_argument("mode", choices=("compare", "reference", "faults", "benchmark"))
+    venture.add_argument("mode", choices=("compare", "reference", "faults", "benchmark", "scenarios"))
     ahead = parts.add_parser("forecast", help="time-aware study and scenarios on synthetic data")
     ahead.add_argument("mode", choices=("reference", "nowcast", "scenarios"))
     release = parts.add_parser("specialist", help="rehearsal of a specialist release that stays disabled")
@@ -86,6 +90,8 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
         if args.mode == "faults":
             return runner.kill_matrix(product)
         return sweep.run(product) if args.mode == "sweep" else product_suite.run(product)
+    if args.part == "capability":
+        return _capability(args, settings)
     if args.part == "venture":
         return _venture(args.mode, settings)
     if args.part == "forecast":
@@ -117,6 +123,25 @@ def _compare(args: argparse.Namespace) -> dict[str, Any]:
     return {**result, "state": states.get(result["reading"], "inconclusive")}
 
 
+def _capability(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
+    from . import catalogue
+
+    known = catalogue.registry()
+    if args.mode == "list":
+        return {"capabilities": {c.key: c.identity() for c in catalogue.CAPABILITIES}}
+    if args.only is not None and args.only not in known.names():
+        raise EvalError("capability_unknown", args.only)
+    if not 0 <= args.sweep <= 1000:
+        raise EvalError("sweep_out_of_range", "0 to 1000")
+    if args.mode == "reference":
+        return catalogue.run(catalogue.ReferenceEngine(), args.only, sweep=args.sweep)
+    engine = catalogue.PinnedProduct(_product(settings))
+    try:
+        return catalogue.run(engine, args.only, sweep=args.sweep)
+    finally:
+        engine.close()
+
+
 def _venture(mode: str, settings: Settings) -> dict[str, Any]:
     from .venture import engines, runner
 
@@ -126,9 +151,22 @@ def _venture(mode: str, settings: Settings) -> dict[str, Any]:
         return runner.faults(_product(settings))
     engine = engines.ProductEngine(_product(settings))
     try:
+        if mode == "scenarios":
+            return _scenarios(engine)
         return runner.run(engine) if mode == "compare" else runner.benchmark(engine)
     finally:
         engine.close()
+
+
+def _scenarios(engine: Any) -> dict[str, Any]:
+    from .venture import runner, scenarios
+
+    book, manifest = scenarios.book(), runner.load_cases()["manifest"]
+    space = manifest["workspace"]
+    report = scenarios.run(manifest, book["scenarios"], engine, workspace=space)
+    wrong = scenarios.judge(report, book["expected"])
+    wrong += scenarios.verify(report, manifest, book["scenarios"], engine, workspace=space)
+    return {**report, "problems": wrong, "reconciliation": report["state"], "state": "failed" if wrong else "passed"}
 
 
 def _forecast(mode: str, settings: Settings) -> dict[str, Any]:

@@ -7,8 +7,18 @@ sys.path.insert(0, sys.argv[1])
 from gefi_quant.runway import plan_runway  # type: ignore[import-not-found]
 from gefi_quant.startup import startup_model  # type: ignore[import-not-found]
 from gefi_quant.vc_valuation import vc_valuation  # type: ignore[import-not-found]
+from gefi_quant.working_capital import (  # type: ignore[import-not-found]
+    forecast_working_capital,
+    schedule_collections,
+    working_capital_period,
+)
 
 CALLS = {"GF-M31": startup_model, "GF-M32": vc_valuation, "GF-M38": plan_runway}
+CALLS |= {
+    "GF-M49/period": working_capital_period,
+    "GF-M49/forecast": forecast_working_capital,
+    "GF-M49/collections": schedule_collections,
+}
 answers = []
 for request in json.load(sys.stdin):
     try:
