@@ -14,7 +14,7 @@ from repo.support import Repo
 
 from gefi_model.adapters.repo import register as reg
 from gefi_model.adapters.repo.git import Git, GitError
-from gefi_model.adapters.repo.register import RegisterError, compare, read, render
+from gefi_model.adapters.repo.register import RegisterError, compare, crosswalk, read, render
 from gefi_model.cli import main
 
 SRC = f"{reg.ENGINE}gefi_quant/"
@@ -270,6 +270,39 @@ def test_four_hundred_models(repo: Repo) -> None:
     assert (found["changed_model_records"], found["summary"]) == (1, {"model_changed": 1})
 
 
+CROSSWALK = Path(__file__).parent / "data" / "register-crosswalk.mock.json"
+
+
+def crossed(repo: Repo) -> dict[str, Any]:
+    """One version in the API, one that is only declared, one tag for two declarations, one model without versions."""
+    twin = declared("fund", "fund-1.0.0", "model-fund", "__init__", "money", function="flows", note="second")
+    fund = row("fund", ("fund-1.0.0", FUND))
+    fund["declaredVersions"].append({**fund["declaredVersions"][0], "file": "fund-1.0.0-b.json", "sha256": sha(twin)})
+    models = [row("lease", ("lease-1.0.0", LEASE), ("lease-1.1.0", LATER), routed=["lease-1_0_0"]), fund, row("bond")]
+    files = {f"{reg.DECLARATIONS}lease-1.1.0.json": LATER, f"{reg.DECLARATIONS}fund-1.0.0-b.json": twin}
+    return crosswalk(view(repo, product(models, {**files})))
+
+
+def test_the_crosswalk_for_other_lanes_is_the_committed_one(repo: Repo) -> None:
+    found = {"integration": "mock", **crossed(repo), "commit": "0" * 40}
+    assert found == json.loads(CROSSWALK.read_text(encoding="utf-8"))
+
+
+def test_a_crosswalk_shows_doubt_and_approves_nothing(repo: Repo) -> None:
+    found = crossed(repo)
+    rows = {(r["version"], r["declaration_sha256"]): r for r in found["rows"]}
+    assert len(rows) == 4
+    assert rows[("lease-1.0.0", sha(LEASE))]["api_version"] == "lease-1_0_0"
+    assert rows[("lease-1.1.0", sha(LATER))]["api_version"] is None
+    twins = [r for r in found["rows"] if r["version"] == "fund-1.0.0"]
+    assert [(r["ambiguous"], r["states"]["available"]) for r in twins] == [(True, "no")] * 2
+    assert found["models_without_versions"] == ["model-bond"]
+    assert {r["states"]["qualified"] for r in found["rows"]} == {"no_record"}
+    repo.commit("unrelated", {"README.md": "x"})
+    later = crosswalk(read(Git(repo.path), repo.git("rev-parse", "HEAD").strip()))
+    assert (later["commit"] != found["commit"], later["rows_sha256"]) == (True, found["rows_sha256"])
+
+
 def test_the_command(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     old, new = _pair(repo)
     base = ["register", "--repo", str(repo.path), "--old", old["commit"]]
@@ -279,6 +312,8 @@ def test_the_command(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     assert json.loads(capsys.readouterr().out)["summary"]["version_added"] == 1
     assert main([*base, "--new", new["commit"], "--text"]) == 0
     assert "version_added lease-1.1.0" in capsys.readouterr().out
+    assert main([*base, "--new", new["commit"], "--crosswalk"]) == 0
+    assert json.loads(capsys.readouterr().out)["commit"] == new["commit"]
 
 
 GEFI = os.environ.get("GEFI_MODEL_PRODUCT_REPO", "")

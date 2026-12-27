@@ -385,10 +385,16 @@ def _register_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--new", help="full commit id; without it only the old commit is read")
     parser.add_argument("--lock", type=Path, default=LOCK)
     parser.add_argument("--text", action="store_true", help="a short list for a person, only with --new")
+    parser.add_argument("--crosswalk", action="store_true", help="only the names and states of each version")
 
 
 def _register(args: argparse.Namespace, settings: Settings) -> int:
     git = product(args, settings)
+    if args.crosswalk:
+        emit(
+            register.crosswalk(register.read(git, args.new or args.old or reconcile.load(args.lock)["base"]["commit"]))
+        )
+        return 0
     old = register.read(git, args.old or reconcile.load(args.lock)["base"]["commit"])
     if args.new is None:
         emit(old)

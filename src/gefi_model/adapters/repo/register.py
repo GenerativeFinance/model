@@ -583,6 +583,38 @@ def read(git: Git, commit: str) -> dict[str, Any]:
     }
 
 
+def crosswalk(found: Mapping[str, Any]) -> dict[str, Any]:
+    """The names of each version in the product, for lanes that only join records and never read the product.
+
+    `rows_sha256` is the evidence digest: it depends on the rows and not on the commit they were read at.
+    """
+    routed = {(m, r["id"]) for m, held in found["models"].items() for r in held["routed"]}
+    rows = [
+        {
+            "definition_id": model,
+            "experiment_id": held["experiment_id"],
+            "version": version["version"],
+            "normalized": version["normalized"],
+            "api_version": version["normalized"] if (model, version["normalized"]) in routed else None,
+            "declaration_sha256": version["declaration"]["sha256"],
+            "ambiguous": "version_ambiguous" in version["problems"],
+            "states": {k: v for k, v in version["states"].items() if k != "unavailable_because"},
+        }
+        for model, held in sorted(found["models"].items())
+        for version in held["versions"].values()
+    ]
+    return {
+        "contract": "gefi.model.register-crosswalk.draft",
+        "repository": found["repository"],
+        "commit": found["commit"],
+        "agreement": found["agreement"]["state"],
+        "models_without_versions": sorted(m for m, held in found["models"].items() if not held["versions"]),
+        "rows": rows,
+        "rows_sha256": digest(rows),
+        "standing": "names and states of records; no row says that a version is approved or in use",
+    }
+
+
 def _plain(value: Any) -> Any:
     """A record without the order of its lists: every list of records here is a set with keys."""
     if isinstance(value, dict):

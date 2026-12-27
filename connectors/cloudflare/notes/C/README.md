@@ -11,6 +11,7 @@ Read-only inventory of the Cloudflare resources assigned to one project. Refs #6
 | [transcripts.md](transcripts.md), [transcripts-provenance.md](transcripts-provenance.md) | One success and one denied control for each issue |
 | [gefi-reconciliation.md](gefi-reconciliation.md) | What the product repository declares, and where it disagrees with itself |
 | [gefi-estate.md](gefi-estate.md), [gefi-estate-table.md](gefi-estate-table.md) | Services, stores, catalogue, evidence, queues and specialists of the product |
+| [repository-graph.md](repository-graph.md) | The product as a graph: figures, digests, findings and how to make it again |
 | [evaluation.md](evaluation.md) | 10,000 and 50,000 resources: completeness, latency, memory, leakage |
 
 ## How it fits together

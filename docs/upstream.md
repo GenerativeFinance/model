@@ -40,6 +40,7 @@ review the diff. To withdraw a pin, revert that commit: the lock is derived data
 ```bash
 gefi-model register --repo <gefi clone> --new <full commit id> --text   # lock against another commit
 gefi-model register --repo <gefi clone> --old <id> --new <id>           # the same as JSON
+gefi-model register --repo <gefi clone> --new <id> --crosswalk          # names and states for other lanes
 ```
 
 It reads Git objects only: no checkout, no index, and no product code runs. It needs no network.
@@ -53,7 +54,10 @@ It reads Git objects only: no checkout, no index, and no product code runs. It n
 | `problems_new`, `problems_gone` | Ambiguous tags, aliases, orphans |
 | `stated_totals` | The register's own totals beside a new count of its rows |
 
-A record that is listed twice, an ambiguous alias or an unknown schema gives a reason and no output. The comparison never
+The crosswalk lists each version once with its names, declaration digest and states. `rows_sha256` is its evidence
+digest. A synthetic example is `tests/repo/data/register-crosswalk.mock.json`.
+
+A record that is listed twice, an ambiguous alias or an unknown schema gives a reason and no output. It never
 changes the lock. To go back, compare with the old commit: the lock still names it.
 
 ## Pull requests
