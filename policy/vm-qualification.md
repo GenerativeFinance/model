@@ -128,8 +128,8 @@ command, not absent. The reviewer decides how that is shown and records it.
 - A credential or customer data turns up anywhere in the guest, the log or the output.
 - The authorization has ended, or the work needs something that it does not name.
 
-Then: engage the halt (`uv run gefi-model ops halt --state <folder>`), end the machines, keep the disks and logs for the reviewer, and sign nothing. The record of a
-stopped qualification says `rejected`. It is not left out.
+Then: engage the halt (`uv run gefi-model ops halt --state <folder>`), end the machines, keep the disks and logs for the
+reviewer, and sign nothing. The record of a stopped qualification says `rejected`. It is not left out.
 
 ## The decision
 

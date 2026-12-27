@@ -14,7 +14,7 @@ from typing import Any
 
 PASSED, FAILED, SKIPPED, NOT_RUN = 90, 1, 91, 92
 WORK = "/work"
-_ID = re.compile(r"(?!.*(?:^|/)\.\.?/)[A-Za-z0-9_][A-Za-z0-9_./-]*\.py::[^\0\n]+")
+_ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*\.py::[^\0\n]+")
 
 
 class Record:

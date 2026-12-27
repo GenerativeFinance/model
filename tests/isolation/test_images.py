@@ -117,12 +117,13 @@ def test_an_approved_image_needs_a_contract_for_exactly_it(root: Path, monkeypat
 def test_an_image_that_changes_during_a_run_makes_the_run_worthless(tmp_path: Path, root: Path) -> None:
     program = root / "app/program"
     program.write_text("reviewed")
+    times = (program.stat().st_atime_ns, program.stat().st_mtime_ns)
 
     def edited(spec: GuestSpec, stop: StopReason) -> GuestResult:
         """Another program for the length of the run, and the reviewed one again before anybody looks."""
         program.write_text("replaced")
         program.write_text("reviewed")
-        os.utime(program, ns=(1, 1))
+        os.utime(program, ns=times)
         return GuestResult("exited", 0)
 
     def swapped(spec: GuestSpec, stop: StopReason) -> GuestResult:

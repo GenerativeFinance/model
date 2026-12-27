@@ -229,6 +229,18 @@ def test_a_machine_that_differs_from_its_contract_never_starts(launcher: Synthet
     assert (launcher.log, launcher.machines) == (["create", "destroy"], set())
 
 
+def test_what_boots_comes_from_the_contract(launcher: SyntheticLauncher) -> None:
+    for change in ({"kernel_arguments": ["ro"]}, {"initial_ramdisk_digest": A}):
+        other = machine(**change)
+        made = backend(launcher, signed(machine_digest=other.digest()), machine=other)
+        launcher.observed = SEEN
+        refused("machine_mismatch", made.run, SPEC, lambda: None)
+        launcher.observed = replace(
+            SEEN, kernel_arguments=other.kernel_arguments, initial_ramdisk_digest=other.initial_ramdisk_digest
+        )
+        assert made.run(SPEC, lambda: None).state == "exited"
+
+
 def test_every_end_destroys_the_machine_and_looks_again(launcher: SyntheticLauncher) -> None:
     made = backend(launcher, signed())
 

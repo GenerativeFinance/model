@@ -170,7 +170,10 @@ def _swallows(guest: Guest) -> int:
     ],
 )
 def test_a_limit_ends_the_machine_and_the_result(lab: Lab, program: Program, state: str) -> None:
+    seen: list[Guest] = []
+
     def reports_first(guest: Guest) -> int:
+        seen.append(guest)
         suite(guest)
         return program(guest)
 
@@ -178,6 +181,11 @@ def test_a_limit_ends_the_machine_and_the_result(lab: Lab, program: Program, sta
     record = lab.run()
     assert end(record) == (state, None, ["not_run"])
     assert (record.receipt["exit_code"], record.artifacts) == (None, {})
+    (guest,) = seen
+    limits = guest.spec.limits
+    assert guest.memory <= limits.memory_bytes + 2**26, "stopped by the first step over the limit"
+    assert len(guest.log) <= limits.output_bytes + 1000
+    assert record.receipt["log"]["bytes"] <= limits.output_bytes
 
 
 def test_processes_storage_and_files_are_limited_too(lab: Lab) -> None:
@@ -237,6 +245,16 @@ def test_a_machine_that_was_built_differently_is_never_started(lab: Lab, defects
 @pytest.mark.parametrize("name", ["kernel", "disk"])
 def test_another_kernel_or_disk_is_never_started(lab: Lab, name: str) -> None:
     (lab.folder / name).write_bytes(b"another one")
+    assert end(lab.run()) == ("refused", "machine_mismatch", [])
+
+
+@pytest.mark.parametrize("name", ["kernel", "root_disk"])
+def test_a_copy_that_differs_from_its_source_is_never_started(lab: Lab, name: str) -> None:
+    def spoil(step: str, machine: Path) -> None:
+        if step == "disk copied":
+            (machine / name).write_bytes(b"x")
+
+    lab.at = spoil
     assert end(lab.run()) == ("refused", "machine_mismatch", [])
 
 
@@ -326,10 +344,10 @@ def test_the_block_carries_exactly_one_result() -> None:
         refused("artifact_integrity_failed", unpack, pack("run1", code, b"", {}), "run1", LIMITS)  # type: ignore[arg-type]
 
 
-def sealed(header: Json, body: bytes = b"") -> bytes:
+def sealed(header: Json, body: bytes = b"", mark: bytes = b"GEFIOUT1") -> bytes:
     """A block whose seal is right, as a hostile guest would make it."""
     raw = canonical_bytes(header)
-    block = b"GEFIOUT1" + len(raw).to_bytes(4, "big") + raw + body
+    block = mark + len(raw).to_bytes(4, "big") + raw + body
     return block + hashlib.sha256(block).digest()
 
 
@@ -348,12 +366,15 @@ HEADER: Json = {"run_id": "run1", "exit_code": 0, "log": [1, sha256_hex(b"x")], 
         (HEADER | {"artifacts": [["a", 0, sha256_hex(b"")]] * 2}, b"x"),
         (HEADER | {"artifacts": [["a", 1, sha256_hex(b"y")]]}, b"xz"),
         (HEADER | {"artifacts": 1}, b"x"),
+        # A negative length steps back, so that one byte would count twice.
+        (HEADER | {"artifacts": [["a", -1, sha256_hex(b"")], ["b", 1, sha256_hex(b"x")]]}, b"x"),
         ({"run_id": "run1"}, b""),
     ],
 )
 def test_a_wrong_block_with_a_right_seal_is_refused(header: Json, body: bytes) -> None:
     assert unpack(sealed(HEADER, b"x"), "run1", LIMITS).log == b"x"
     refused("artifact_integrity_failed", unpack, sealed(header, body), "run1", LIMITS)
+    refused("artifact_integrity_failed", unpack, sealed(HEADER, b"x", b"GEFIOUT2"), "run1", LIMITS)
 
 
 # Killed and started again

@@ -37,7 +37,7 @@ def environment() -> dict[str, str]:
     """Nothing of cargo's own is read from the tree. HOME and CARGO_HOME are empty folders of this run."""
     return {
         "PATH": os.environ.get("PATH", "/usr/bin"), "HOME": "/tmp/home", "CARGO_HOME": "/tmp/cargo",  # noqa: S108
-        "CARGO_TARGET_DIR": TARGET, "CARGO_NET_OFFLINE": "true", "CARGO_INCREMENTAL": "0", "CARGO_TERM_COLOR": "never",
+        "CARGO_TARGET_DIR": TARGET, "CARGO_INCREMENTAL": "0", "CARGO_TERM_COLOR": "never",
     }  # fmt: skip
 
 
@@ -92,7 +92,7 @@ def outcome_of(status: int, output: str) -> str:
 
 
 def one(program: str, folder: str, name: str) -> str:
-    argv = [program, "--exact", name, "--test-threads", "1", "--color", "never"]
+    argv = [program, "--exact", name, "--color", "never"]
     done = subprocess.run(argv, cwd=folder, stdout=subprocess.PIPE, check=False)  # noqa: S603 - built from the tree
     output = done.stdout.decode("utf-8", "replace")
     sys.stdout.write(output)

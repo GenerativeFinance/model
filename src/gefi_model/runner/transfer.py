@@ -10,13 +10,12 @@ import hashlib
 from collections.abc import Mapping
 from typing import Any
 
-from gefi_model.canonical import canonical_bytes, sha256_hex, strict_loads
+from gefi_model.canonical import MAX_DOCUMENT_BYTES, canonical_bytes, sha256_hex, strict_loads
 from gefi_model.errors import ContractError
 from gefi_model.policy.common import Denied, path_key
 from gefi_model.runner.boundary import GuestLimits, GuestResult
 
 _MARK, _SEAL = b"GEFIOUT1", 32
-_HEADER = 1024 * 1024
 _KEYS = {"run_id", "exit_code", "log", "artifacts"}
 
 
@@ -32,7 +31,7 @@ def pack(run_id: str, exit_code: int, log: bytes, artifacts: Mapping[str, bytes]
 
 def largest(limits: GuestLimits) -> int:
     """More bytes than this cannot be a block that the limits allow, so nobody needs to read them."""
-    return len(_MARK) + 4 + _HEADER + limits.output_bytes + limits.artifact_bytes + _SEAL
+    return len(_MARK) + 4 + MAX_DOCUMENT_BYTES + limits.output_bytes + limits.artifact_bytes + _SEAL
 
 
 def unpack(raw: bytes, run_id: str, limits: GuestLimits) -> GuestResult:
@@ -48,7 +47,7 @@ def _unpack(raw: bytes, run_id: str, limits: GuestLimits) -> GuestResult:
     start = len(_MARK) + 4
     block, seal = raw[:-_SEAL], raw[-_SEAL:]
     size = int.from_bytes(raw[len(_MARK) : start], "big")
-    if raw[: len(_MARK)] != _MARK or size > _HEADER or hashlib.sha256(block).digest() != seal:
+    if raw[: len(_MARK)] != _MARK or hashlib.sha256(block).digest() != seal:
         raise ValueError
     header: dict[str, Any] = strict_loads(block[start : start + size])
     code = header["exit_code"]
@@ -59,7 +58,7 @@ def _unpack(raw: bytes, run_id: str, limits: GuestLimits) -> GuestResult:
     place = start + size
     parts: list[bytes] = []
     for length, value in (header["log"], *(item[1:] for item in header["artifacts"])):
-        if type(length) is not int or length < 0:
+        if type(length) is not int:
             raise ValueError
         part = block[place : place + length]
         if len(part) != length or sha256_hex(part) != value:

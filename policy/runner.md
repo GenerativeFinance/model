@@ -26,9 +26,9 @@ A backend below the VM reports `integration: mock`, so nothing built on it can q
 6. Everything the guest started is killed, files are collected, and the folder is removed.
 7. The receipt is written to the journal, outside the guest.
 
-**There is no `git worktree`.** Adding one writes into the original repository's `.git`, and a checkout runs filters that
-a repository can configure. Each run gets its own plain copy with no Git data, and the original stays byte for byte the
-same. That gives the isolation the issue asks of a worktree without those two effects.
+**There is no `git worktree`.** Adding one writes into the original repository's `.git`, and a checkout runs filters
+that a repository can configure. Each run gets its own plain copy with no Git data, and the original stays byte for byte
+the same. That gives the isolation the issue asks of a worktree without those two effects.
 
 ## Images and dependencies
 
@@ -64,16 +64,16 @@ occurs twice, is `not_run`. In Node a top-level name also starts tests of the sa
 is not used.
 
 The Rust harness builds offline and with the lock as it is (`--offline --locked`), and counts a test only by libtest's
-complete summary for one test. A build that fails has run nothing. The image needs Python, cargo, rustc and a linker, and
-its `/.cargo/config.toml` names the folder of the vendored crates. A `.cargo` folder in the candidate is not read. Doc
-tests, examples, benches and targets with a harness of their own are not supported. libtest does not notice a panic in a
-thread that nobody waits for. In pytest a test that is marked `xfail` counts as skipped.
+complete summary for one test. A build that fails has run nothing. The image needs Python, cargo, rustc and a linker,
+and its `/.cargo/config.toml` names the folder of the vendored crates. A `.cargo` folder in the candidate is not read.
+Doc tests, examples, benches and targets with a harness of their own are not supported. libtest does not notice a panic
+in a thread that nobody waits for. In pytest a test that is marked `xfail` counts as skipped.
 
 ## Evidence
 
 - The run journal is a hash chain. An edited, reopened or removed run stops the supervisor. Only a head that was noted
-  elsewhere shows a cut end or a journal that was written anew, so note `journal.head()` outside this host. Runs that
-  no chain names stop the supervisor too. `Journal(folder, adopt=True)` takes them over, and the links say `adopted`. That
+  elsewhere shows a cut end or a journal that was written anew, so note `journal.head()` outside this host. Runs that no
+  chain names stop the supervisor too. `Journal(folder, adopt=True)` takes them over, and the links say `adopted`. That
   is an operator's decision about a journal from before the chain, because a removed chain looks the same.
 - `ArtifactStore` keeps artifacts by digest and compares them again when they are read.
 - `verify_run` compares a receipt with the grant, ticket, candidate, tests, image contract, artifacts, log and journal.
@@ -100,10 +100,10 @@ The tests switch each control off in turn and require the refusal.
 
 ## Compared with GeFi pull request 1997
 
-I reproduced its escape check at `febe4429d732435a0947e9a6a73a0f5075d68393`: state `contained`, 19 attempts failed inside
-and 10 worked outside. It is unmerged, and it states its own limits: shared kernel, no system-call filter, no process
-limit, and `/usr` readable. This prototype closes the last three. **The shared kernel remains**, so neither can certify
-the boundary.
+I reproduced its escape check at `febe4429d732435a0947e9a6a73a0f5075d68393`: state `contained`, 19 attempts failed
+inside and 10 worked outside. It is unmerged, and it states its own limits: shared kernel, no system-call filter, no
+process limit, and `/usr` readable. This prototype closes the last three. **The shared kernel remains**, so neither can
+certify the boundary.
 
 ## Limits
 
@@ -113,12 +113,12 @@ the boundary.
   reviewer remain necessary. Code that merely ends the process early, even with status 0, counts as failed.
 - GeFi's Vitest suites need a harness of their own, and every suite needs an approved image. The Rust harness has run
   only small invented crates without dependencies, never GeFi's.
-- In a Rust build a build script or a macro can change any test program before it runs. The harness compares the programs
-  between tests. That finds an accident and stops no attacker.
+- In a Rust build a build script or a macro can change any test program before it runs. The harness compares the
+  programs between tests. That finds an accident and stops no attacker.
 - `pnpm-lock.yaml` 9.0 does not say which packages run code while they install. There the check relies on the contract's
   statement that install scripts were disabled.
-- For Python and npm the check of the image finds names and versions, not whether the files are the ones of the registry.
-  Code that was copied in without metadata, for example inside a bundle, is not found.
+- For Python and npm the check of the image finds names and versions, not whether the files are the ones of the
+  registry. Code that was copied in without metadata, for example inside a bundle, is not found.
 - The image is hashed before each run, and compared by change times afterwards. A run during which it changed gives no
   result. An administrator who sets the clock or writes the disk directly could still hide a change.
 - Patches that delete, rename, or change the mode of a file are refused.
@@ -131,9 +131,9 @@ wrong kernel or disk, damaged output (`runner/transfer.py`), and a kill at each 
 supervisor. Its guest is a Python function that follows the rules only through the object it is given, so it contains
 nothing. `synthetic` is fixed, no guarantee is ever proven on it, and `verify_run` answers at most `incomplete`.
 
-`gefi-model machine-review <file>` checks a machine configuration as text (`runner/configuration.py`). It refuses network
-devices, port forwards, host sockets, devices, writable or wide shares, open control channels, saved state, missing
-limits, files without a digest, unclear paths and every unknown field. Exit code 0 allows nothing by itself.
+`gefi-model machine-review <file>` checks a machine configuration as text (`runner/configuration.py`). It refuses
+network devices, port forwards, host sockets, devices, writable or wide shares, open control channels, saved state,
+missing limits, files without a digest, unclear paths and every unknown field. Exit code 0 allows nothing by itself.
 
 ## Before the VM may run anything
 
@@ -148,11 +148,11 @@ Each item needs evidence from the intended Mac and a reviewer who did not write 
 - [ ] A dependency image built from locked sources, with an SBOM, a digest and an approval in `images.v1.json`
 - [ ] Numerical parity between arm64 and x86_64 for any test that compares floating-point results
 
-`runner/machine.py` states what a launcher has to satisfy: a machine contract with fixed kernel, ramdisk and disk digests
-and fixed kernel arguments, no network device and no writable shared folder, a record that a reviewer signed for that contract, host and launcher, a
-look at the real machine before each start, and a check that it is gone afterwards. Its strongest boundary is
-`uncertified_vm`, which still runs only synthetic fixtures. It was tested with a launcher that starts nothing. A run in
-a real machine is `unavailable`: this work had no hypervisor.
+`runner/machine.py` states what a launcher has to satisfy: a machine contract with fixed kernel, ramdisk and disk
+digests and fixed kernel arguments, no network device and no writable shared folder, a record that a reviewer signed for
+that contract, host and launcher, a look at the real machine before each start, and a check that it is gone afterwards.
+Its strongest boundary is `uncertified_vm`, which still runs only synthetic fixtures. It was tested with a launcher that
+starts nothing. A run in a real machine is `unavailable`: this work had no hypervisor.
 
 Until then `AppleVirtualMachine` raises `isolation_unavailable`. I found no primary source confirming the options needed
 to switch networking off or drop root in Apple's `container` tool, so no command line is proposed here.
@@ -172,6 +172,6 @@ GitHub's hosted runners skip it.
 
 ## Recovery and withdrawal
 
-Starting a supervisor ends whatever an earlier one left running and closes those runs as `run_interrupted`. Their tickets
-stay spent. This was tested by killing the supervisor at eight points of a run, and during its proofs. To withdraw the
-runner, engage the halt and remove entries from `commands.v1.json`: a changed entry voids its approvals.
+Starting a supervisor ends whatever an earlier one left running and closes those runs as `run_interrupted`. Their
+tickets stay spent. This was tested by killing the supervisor at eight points of a run, and during its proofs. To
+withdraw the runner, engage the halt and remove entries from `commands.v1.json`: a changed entry voids its approvals.

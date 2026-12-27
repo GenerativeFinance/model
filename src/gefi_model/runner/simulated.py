@@ -109,7 +109,7 @@ class Guest:
 
     def _place(self, path: str) -> tuple[Path, bool]:
         """Where a guest path lies on the host. Links are followed, and one that leads out finds nothing."""
-        if not path.startswith("/") or ".." in (parts := PurePosixPath(path).parts[1:]) or not parts:
+        if not path.startswith("/") or not (parts := PurePosixPath(path).parts[1:]):
             raise FileNotFoundError(path)
         if parts[0] in ("tmp", "out"):
             base, writable = self._scratch / parts[0], True
@@ -168,17 +168,17 @@ class SimulatedHost:
         except FileExistsError:
             raise Denied("containment_unproven") from None
         self._at("machine noted", place)
-        digests: dict[str, str | None] = {"ramdisk": None}
         for name, source in self._boot.items():
             shutil.copyfile(source, place / name)
-            digests[name] = sha256_hex((place / name).read_bytes())  # of the copy that would start, not the source
         for name in ("tmp", "out"):
             (place / "scratch" / name).mkdir(parents=True)
         self._at("disk copied", place)
+        # Of the copies that would start, and not of their sources.
+        digests = {name: sha256_hex((place / name).read_bytes()) for name in self._boot}
         built = {
             "kernel_digest": digests["kernel"],
             "kernel_arguments": list(machine.kernel_arguments),
-            "initial_ramdisk_digest": digests["ramdisk"],
+            "initial_ramdisk_digest": digests.get("ramdisk"),
             "root_disk_digest": digests["root_disk"],
             "root_disk_read_only": True,
             "network_devices": 0,

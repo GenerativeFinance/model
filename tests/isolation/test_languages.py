@@ -139,6 +139,7 @@ def test_rust_success_needs_every_test(tmp_path: Path) -> None:
     "changes",
     [
         {"calc/src/lib.rs": "broken"},
+        {"calc/tests/api.rs": "broken"},  # the library builds, and still nothing counts
         {"calc/Cargo.lock": 'version = 4\n\n[[package]]\nname = "calc"\nversion = "0.2.0"\n'},  # --locked
         {"calc/Cargo.toml": CARGO + '[dependencies]\nserde = "1"\n'},  # neither locked nor in the image
     ],
@@ -255,6 +256,20 @@ def test_pytest_success_needs_every_test_and_a_clean_end(tmp_path: Path) -> None
     )  # fmt: skip
     after = "import pytest\n@pytest.fixture(scope='session', autouse=True)\ndef s():\n    yield\n    assert False\n"
     assert on_host(tmp_path, "python-pytest", {"conftest.py": after}, ids[:1])[:2] == (1, {ids[0]: "failed"})
+
+
+@pytest.mark.parametrize(
+    "conftest",
+    [
+        "def pytest_sessionfinish(session): session.exitstatus = 3\n",
+        "from _pytest.runner import call_and_report\n"
+        "def pytest_runtest_protocol(item):\n    call_and_report(item, 'setup')\n    return True\n",
+    ],
+)
+def test_a_pytest_run_that_is_not_complete_is_no_pass(tmp_path: Path, conftest: str) -> None:
+    files = {"test_a.py": "def test_ok(): pass\n", "conftest.py": conftest}
+    ids = ["test_a.py::test_ok"]
+    assert on_host(tmp_path, "python-pytest", files, ids)[:2] == (1, {ids[0]: "failed"})
 
 
 # In a guest

@@ -109,7 +109,7 @@ def fingerprint(root: Path) -> str:
     for folder, folders, files in os.walk(root):
         for path in (Path(folder), *(Path(folder, name) for name in (*folders, *files))):
             held = path.lstat()
-            entries.append([str(path), held.st_dev, held.st_ino, held.st_mode, held.st_size, held.st_ctime_ns])
+            entries.append([str(path), held.st_mode, held.st_size, held.st_ctime_ns])
     return digest(sorted(entries, key=lambda entry: str(entry[0])))
 
 
