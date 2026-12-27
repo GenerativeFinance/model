@@ -15,8 +15,11 @@ __all__ = ["apply_patch", "check_protected", "git", "make_patch", "materialise",
 _ENVIRONMENT = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0"}
 
 
-def git(directory: Path, *arguments: str, stdin: bytes = b"") -> bytes:
+def git(directory: Path, *arguments: str, stdin: bytes = b"", outside: bool = False) -> bytes:
+    """`outside`: the directory is no clone, and a repository around it must not be found."""
     environment = _ENVIRONMENT | {"PATH": os.environ.get("PATH", os.defpath), "HOME": os.environ.get("HOME", "/")}
+    if outside:
+        environment["GIT_CEILING_DIRECTORIES"] = str(directory.resolve().parent)
     done = subprocess.run(  # noqa: S603
         ["git", "--no-optional-locks", "-C", str(directory), *arguments],  # noqa: S607
         input=stdin,
@@ -61,8 +64,9 @@ def materialise(clone: Path, commit: str, load: tuple[str, ...], target: Path) -
 
 
 def apply_patch(tree: Path, patch: bytes) -> None:
+    """Inside a repository Git would skip every file that it does not find there, and report success."""
     try:
-        git(tree, "apply", "--whitespace=nowarn", "-", stdin=patch)
+        git(tree, "apply", "--whitespace=nowarn", "-", stdin=patch, outside=True)
     except GefiModelError:
         raise PolicyError("patch_does_not_apply", "the patch does not apply to the base") from None
 

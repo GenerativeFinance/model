@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import http.client
 import json
 import re
@@ -226,6 +227,10 @@ class GitHubForge:
     def integration(self) -> Integration:
         return self._guard.sender.integration
 
+    @property
+    def base_branch(self) -> str:
+        return self._grant.base_branch
+
     # Reading -----------------------------------------------------------------------------------------------------
 
     def head(self, repo: str, branch: str) -> str | None:
@@ -252,6 +257,17 @@ class GitHubForge:
         return CommitInfo(
             author if author == _login(found, "committer") else "", " ".join(parents), _text(found, "commit", "message")
         )
+
+    def contains(self, repo: str, commit_sha: str, base_sha: str, patch: bytes) -> bool:
+        self._open(repo)
+        root, tree = (_text(self._get(f"commits/{sha}"), "commit", "tree", "sha") for sha in (base_sha, commit_sha))
+        wanted = {
+            path: None if content is None else _Entry(mode, _blob_name(content))
+            for path, (mode, content) in self._patched(root, patch).items()
+        }
+        found: dict[str, _Entry | None] = {}
+        self._differences(root, tree, "", found, len(wanted))
+        return found == wanted
 
     def pulls(self, repo: str) -> tuple[Pull, ...]:
         self._open(repo)
@@ -315,7 +331,16 @@ class GitHubForge:
         if _text(made, "object", "sha") != commit_sha:
             raise _unexpected("the new branch points elsewhere")
 
-    def commit(self, repo: str, branch: str, parent: str, base_sha: str, patch: bytes, message: str) -> str:
+    def commit(
+        self,
+        repo: str,
+        branch: str,
+        parent: str,
+        base_sha: str,
+        patch: bytes,
+        message: str,
+        still_allowed: Callable[[], object] = lambda: None,
+    ) -> str:
         """Blobs, a tree and a commit change nothing that anybody sees. Only the last request moves the branch."""
         self._open(repo, again=True)
         if self.head(repo, branch) != parent:
@@ -334,6 +359,7 @@ class GitHubForge:
         described = {"message": message, "tree": tree, "parents": [parent]}
         new = _text(self._write("POST", "git/commits", described), "sha")
         self._open(repo, again=True)
+        still_allowed()
         # GitHub refuses a move that is not forward. The commit's only parent is `parent`, so nobody's work is lost.
         moved = self._write(
             "PATCH", f"git/refs/heads/{branch}", {"sha": new, "force": False}, "the branch has moved"
@@ -444,6 +470,7 @@ class GitHubForge:
         """Apply the patch to the base's own files in an empty folder. Returns mode and content; None is a deletion."""
         paths = changed_paths(patch)
         out: dict[str, tuple[str, bytes | None]] = {}
+        before: dict[str, bytes] = {}
         with tempfile.TemporaryDirectory(prefix="gefi-forge-") as name:
             folder = Path(name)
             for path in paths:
@@ -453,25 +480,46 @@ class GitHubForge:
                 if entry.mode != "100644":
                     raise PolicyError("patch_does_not_apply", "the base holds something other than a plain file")
                 (folder / path).parent.mkdir(parents=True, exist_ok=True)
-                (folder / path).write_bytes(self._blob(entry.sha))
+                before[path] = self._blob(entry.sha)
+                (folder / path).write_bytes(before[path])
             apply_patch(folder, patch)
             for path in paths:
                 file = folder / path
                 out[path] = ("100644", file.read_bytes() if file.is_file() else None)
+                if out[path][1] == before.get(path):
+                    raise PolicyError("patch_does_not_apply", "the patch left a file as it was", detail={"path": path})
         return out
+
+    def _differences(
+        self, old: str | None, new: str | None, prefix: str, found: dict[str, _Entry | None], most: int
+    ) -> None:
+        """What differs between two folders, by path. It stops after `most`, because more is an answer already."""
+        before, after = (self._folder(sha) if sha else {} for sha in (old, new))
+        for name in sorted(before.keys() | after.keys()):
+            was, now = before.get(name), after.get(name)
+            if was == now or len(found) > most:
+                continue
+            old_folder, new_folder = (e.sha if e and e.mode == "040000" else None for e in (was, now))
+            if old_folder or new_folder:
+                self._differences(old_folder, new_folder, f"{prefix}{name}/", found, most)
+            if (was and not old_folder) or (now and not new_folder):
+                found[prefix + name] = None if new_folder else now
+
+    def _folder(self, sha: str) -> dict[str, _Entry]:
+        tree = self._get(f"git/trees/{sha}")
+        if tree.get("truncated") is not False:
+            raise _unexpected("GitHub sent a shortened folder")
+        return {_text(i, "path"): _Entry(_text(i, "mode"), _text(i, "sha")) for i in _of(tree, list, "tree")}
 
     def _entry(self, root: str, path: str) -> _Entry | None:
         entry = _Entry("040000", root)
         for part in normalize_path(path).split("/"):
             if entry.mode != "040000":
                 return None
-            tree = self._get(f"git/trees/{entry.sha}")
-            if tree.get("truncated") is not False:
-                raise _unexpected("GitHub sent a shortened folder")
-            found = [item for item in _of(tree, list, "tree") if item.get("path") == part]
-            if not found:
+            found = self._folder(entry.sha).get(part)
+            if found is None:
                 return None
-            entry = _Entry(_text(found[0], "mode"), _text(found[0], "sha"))
+            entry = found
         return entry
 
     def _blob(self, sha: str) -> bytes:
@@ -483,6 +531,11 @@ class GitHubForge:
         if found.get("encoding") != "base64" or len(content) != found.get("size") or len(content) > MAX_FILE_BYTES:
             raise _unexpected("GitHub sent an incomplete file")
         return content
+
+
+def _blob_name(content: bytes) -> str:
+    """The name that Git gives to a file with this content."""
+    return hashlib.sha1(b"blob %d\0" % len(content) + content, usedforsecurity=False).hexdigest()
 
 
 def _unexpected(message: str) -> GefiModelError:
