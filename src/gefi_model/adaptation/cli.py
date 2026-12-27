@@ -70,7 +70,9 @@ def _configure_import(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("records", type=Path, nargs="+", help="gefi.model.routing-evidence.v1, one file for each route")
     parser.add_argument("--statement", type=Path, required=True, help="gefi.model.routing-import.v1")
     parser.add_argument("--limits", type=Path, required=True, help="the owner's limits, set before the results")
-    parser.add_argument("--problems", type=Path, help="JSON: digest of a manifest or approval to its owner's codes")
+    parser.add_argument(
+        "--problems", type=Path, help="JSON: digest of a manifest or of the limits to its owner's codes"
+    )
     parser.add_argument("--actor", required=True, help="who imports")
     parser.add_argument("--record", action="store_true", help="write a new decision into the private ledger")
 
@@ -104,15 +106,16 @@ def _import(args: argparse.Namespace, settings: Settings) -> int:
 
 
 def _configure_withdraw(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("evidence", help="the `evidence` digest that routing-import printed")
+    parser.add_argument("evidence", help="the `evidence` or `record` digest that routing-import printed")
+    parser.add_argument("--unseen", action="store_true", help="also when no recorded decision used this evidence")
     parser.add_argument("--actor", required=True)
     parser.add_argument("--reason", required=True, help="a code, not a sentence")
 
 
 def _withdraw(args: argparse.Namespace, settings: Settings) -> int:
     with _ledger(settings, create=True) as ledger:
-        new = ledger.withdraw(args.evidence, actor=args.actor, reason=args.reason)
-    sys.stdout.write(json.dumps({"evidence": args.evidence, "withdrawn": True, "new": new}, sort_keys=True) + "\n")
+        new = ledger.withdraw(args.evidence, actor=args.actor, reason=args.reason, unseen=args.unseen)
+    sys.stdout.write(json.dumps({"asked": args.evidence, "withdrawn": True, "new": new}, sort_keys=True) + "\n")
     return 0
 
 

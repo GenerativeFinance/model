@@ -163,7 +163,9 @@ class Measured:
     """One record that is whole."""
 
     identity: str
-    """Of the route, the tasks and every run. New dates or a new statement do not make old evidence new."""
+    """Of the runs alone. New dates, another statement, route or approach do not make old runs new evidence."""
+    measurement: str
+    """Of the route, the tasks and the runs. Two records of one measurement are one record."""
     record_digest: str
     route: _Route
     dataset: _Dataset
@@ -231,7 +233,8 @@ def read_record(raw: object) -> Measured:
     listed = sorted(raw["runs"], key=lambda r: (r["task_digest"], r["seed"]))
     named = sorted(raw["dataset"]["cases"], key=lambda c: c["task_digest"])
     return Measured(
-        identity=digest([raw["model"], named, listed]),
+        identity=digest(listed),
+        measurement=digest([raw["model"], named, listed]),
         record_digest=record.digest,
         route=record.model,
         dataset=record.dataset,
@@ -264,6 +267,11 @@ def _agrees_with_summary(summary: Mapping[str, Any], runs: Mapping[Domain, Seque
 
 
 # From records to candidates
+
+
+def limits_digest(limits: Limits) -> str:
+    """What the owner of the limits answers for: their exact values and the approval that they name."""
+    return digest(limits.model_dump(mode="json"))
 
 
 def _effort(item: Measured, domain: Domain, stated: ArmStatement) -> Effort:
@@ -347,16 +355,20 @@ def import_records(
     now: str,
     withdrawn: Rights = lambda _: (),
 ) -> Imported:
-    """The decision that these records support. `rights` answers for a manifest and for the owner's approval of the
-    limits, and `withdrawn` for the identity of evidence. An empty answer means that all is in order now."""
+    """The decision that these records support.
+
+    `rights` answers for a manifest and for `limits_digest`, and `withdrawn` for the identity of evidence. An empty
+    answer means that all is in order now. An owner approves exact limits, so higher limits need another answer.
+    """
     arms, rejected, inputs = _arms(
-        records, statement, lambda i: [*rights(i.route.manifest_digest), *withdrawn(i.identity)]
+        records, statement, lambda i: [*rights(i.route.manifest_digest), *withdrawn(i.identity)], now
     )
+    asked = limits_digest(limits)
     base = [arm for arm in arms if arm.item.route.approach == APPROACHES[0]]
     if len(base) != 1:
         raise Refused("baseline_missing_or_repeated", rejected=len(rejected))
     control = base[0]
-    if limits.approval is not None and list(rights(limits.approval)):
+    if limits.approval is not None and list(rights(asked)):
         limits = limits.model_copy(update={"approval": None})
     unusable = [*control.weak]
     unusable += ["evidence_expired"] if min(control.item.expires_at, statement.expires_at) <= now else []
@@ -378,6 +390,7 @@ def import_records(
     decision = decide_portfolio(baseline, made, limits, decision_id=decision_id, now=now)
     kept = [control, *(arm for arm, _ in others)]
     report = {
+        "limits": asked,
         "control_problems": sorted(set(unusable)),
         "rejected": sorted(rejected, key=lambda r: (r["record"] or "", r["reasons"])),
         "arms": {
@@ -391,7 +404,7 @@ def import_records(
         },
         "leads": leads([arm.item for arm in kept], decision),
     }
-    bound = digest([inputs, statement.digest(), digest(limits.model_dump(mode="json"))])
+    bound = digest([inputs, statement.digest(), limits_digest(limits)])
     return Imported(decision, (baseline, *made), tuple(arm.item for arm in kept), report, bound)
 
 
@@ -400,7 +413,7 @@ def _row(item: Measured, reasons: list[str]) -> dict[str, Any]:
 
 
 def _arms(
-    records: Iterable[object], statement: RoutingImport, owners: Owners
+    records: Iterable[object], statement: RoutingImport, owners: Owners, now: str
 ) -> tuple[list[_Arm], list[dict[str, Any]], list[str]]:
     """Whole records with a statement, from simple to complex, and everything else with its reason."""
     found: dict[str, Measured] = {}
@@ -411,13 +424,13 @@ def _arms(
         except Refused as error:
             rejected.append({"record": None, "approach": None, "reasons": [error.code]})
             continue
-        if item.identity in found:
+        if item.measurement in found:
             # The same runs with other dates or names are the same evidence. The order must not decide which one stays.
-            both = sorted((found[item.identity], item), key=lambda i: (i.expires_at, i.record_digest))
-            found[item.identity] = both[0]
+            both = sorted((found[item.measurement], item), key=lambda i: (i.expires_at, i.record_digest))
+            found[item.measurement] = both[0]
             rejected.append(_row(both[1], ["evidence_repeated"]))
             continue
-        found[item.identity] = item
+        found[item.measurement] = item
     count = Counter(item.route.approach for item in found.values())
     arms = []
     for item in sorted(found.values(), key=lambda i: APPROACHES.index(i.route.approach)):
@@ -425,6 +438,8 @@ def _arms(
         reasons = []
         if stated is None:
             reasons.append("not_in_statement")
+        if item.measured_at > now:
+            reasons.append("measured_in_the_future")
         if count[item.route.approach] > 1:
             reasons.append("approach_repeated")
         if all(run.outcome == "unavailable" for part in item.runs.values() for run in part):
@@ -432,7 +447,10 @@ def _arms(
         if reasons or stated is None:
             rejected.append(_row(item, reasons))
             continue
-        arms.append(_Arm(item, stated, _weaknesses(item, stated, owners)))
+        weak = _weaknesses(item, stated, owners)
+        if same(statement.reviewer, item.author):
+            weak.append("reviewer_is_author")
+        arms.append(_Arm(item, stated, weak))
     return arms, rejected, sorted(found)
 
 
