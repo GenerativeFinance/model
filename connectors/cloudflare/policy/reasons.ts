@@ -64,7 +64,7 @@ export const REASONS = {
   // running and recording
   halted: "All work is stopped until an operator resumes it.",
   halt_release_invalid: "The release does not name the current halt.",
-  clock_moved_backwards: "The clock is earlier than the last recorded decision.",
+  clock_moved_backwards: "The clock does not fit the last recorded decision or the time that has passed.",
   attempt_unknown: "There is no such attempt in this state.",
   settle_time_not_reached: "The provider may still apply the change. Ask again later.",
   integrity_failed: "Stored records do not match their digests, schema or noted head.",

@@ -1,161 +1,156 @@
 /**
- * Removes one safeguard at a time from a copy of this session's code and expects the tests to notice.
+ * Takes one safeguard at a time out of a copy of this session's code and expects the tests to notice.
  *
- *   node tests/B/safeguards.ts [--jobs 4] [--only policy/ledger.ts] [--shard 1/4] [--list] [--pairs]
+ *   node tests/B/safeguards.ts [--jobs 4] [--minutes 30] [--shard 1/4] [--only policy/ledger.ts] [--id X] [--list] [--report]
  *
- * The list is made from the source, so nobody chooses what is tried: every refusal that stands on its own
- * (`if (…) throw …`), and every part of a condition that ends in one. What the tests do not notice has to be explained
- * in `safeguards.json`, with the control that stands behind it. `--pairs` removes both together, and then the tests have
- * to notice. An entry without a control says why the removal changes nothing.
+ * It can be stopped at any time: call it again and it goes on. Several processes or shards may share the work. Results
+ * are kept in `.gefi-model/safeguards/`, one file for each state of the source (`results.ts`). `--report` runs nothing
+ * and writes `safeguards.results.json`, which is refused while a result is missing.
+ *
+ * What the tests do not notice has to be explained in `safeguards.json`, with one of these classes:
+ *
+ * - `equivalent`: taking it out changes nothing that anyone could see.
+ * - `redundant`: another control refuses the same thing. `behind` names it when it is on the list too. Then both are
+ *   taken out together, and the tests have to notice that.
+ * - `unproven`: no test shows it, and the reason says why. It is a gap.
  */
-import { spawn } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { sha256 } from "../../policy/canonical.ts";
+import { FILES, type Removal, removals, ROOT } from "./removals.ts";
+import { addResult, fingerprint, outcomeDigest, readResults, type Result } from "./results.ts";
 
-const ROOT = join(import.meta.dirname, "../..");
-const FILES = [
-  "policy/ledger.ts", "policy/connector.ts", "policy/state.ts", "policy/gate.ts", "policy/keyring.ts", "policy/documents.ts", "policy/cursor.ts", "policy/signer.ts",
-  "identity/profile.ts", "identity/credentials.ts", "identity/store.ts", "identity/rotation.ts", "audit/receipt.ts", "audit/checkpoint.ts", "audit/lines.ts", "audit/journal.ts", "audit/recovery.ts", "audit/register.ts", "audit/review.ts", "posture/assess.ts", "posture/from-inventory.ts", "posture/review.ts",
-]; // prettier-ignore
 /** From quick to slow. The first one that fails ends the search. */
 const STAGES = [
-  ["compat", "profile", "ledger", "reserve", "refusals", "ambiguous", "lifecycle"], ["chains", "writers", "inventory", "gate", "isolation", "assurance", "credentials"], ["review", "posture", "connector"], ["release", "recovery", "step-recovery", "tools"],
+  ["compat", "profile", "ledger", "reserve", "refusals", "ambiguous", "lifecycle"], ["chains", "writers", "inventory", "gate", "isolation", "assurance", "credentials", "archive", "durable"], ["review", "posture", "connector"], ["release", "recovery", "step-recovery", "tools"],
   ["attacks-steps", "attacks-approval"], ["attacks-release", "attacks-tools", "adversarial", "concurrency"],
 ]; // prettier-ignore
-
-export interface Removal {
-  readonly id: string;
-  readonly file: string;
-  readonly line: number;
-  readonly what: string;
-  readonly from: number;
-  readonly to: number;
-  readonly put: string;
-}
-
-/** The source with every string, regular expression and comment blanked out, position by position. */
-function masked(text: string): string {
-  return text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|(?<=[(,=:!&|?[]\s*)\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[a-z]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`/g, (m) => "_".repeat(m.length));
-}
-/** The position behind the bracket that closes the one at `open`, in masked source. */
-function closing(text: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < text.length; i++) {
-    if ("([{".includes(text[i]!)) depth++;
-    else if (")]}".includes(text[i]!) && --depth === 0) return i + 1;
-  }
-  throw new Error("unbalanced");
-}
-/** The parts of a condition around `||`, or around `&&` when there is no `||`, with their positions. */
-function parts(text: string, from: number, to: number): { readonly by: string; readonly at: readonly [number, number][] } {
-  for (const by of ["||", "&&"]) {
-    const at: [number, number][] = [];
-    let start = from;
-    for (let i = from; i < to; i++) {
-      if ("([{".includes(text[i]!)) i = closing(text, i) - 1;
-      else if (text.startsWith(by, i)) { at.push([start, i]); start = i + 2; i++; }
-    }
-    if (at.length > 0) return { by, at: [...at, [start, to]] };
-  }
-  return { by: "", at: [] };
-}
-
-const REFUSES = /^\s*(?:throw new Denied\(|bad\(\)|return bad\(\)|return false|return null|return "[a-z_]+";)/;
-export function removals(file: string): Removal[] {
-  const text = readFileSync(join(ROOT, file), "utf8");
-  const bare = masked(text);
-  const out: Removal[] = [];
-  const add = (from: number, to: number, put: string): void => {
-    const what = text.slice(from, to).replace(/\s+/g, " ").trim();
-    const line = text.slice(0, from).split("\n").length;
-    const same = out.filter((r) => r.what === what).length;
-    out.push({ id: sha256(`${file} ${what} ${same}`).slice(0, 12), file, line, what, from, to, put });
-  };
-  for (const found of bare.matchAll(/(?<=[\s{])if \(/g)) {
-    const open = found.index + 3;
-    const end = closing(bare, open);
-    if (!REFUSES.test(text.slice(end))) continue;
-    const [from, to] = [open + 1, end - 1];
-    add(from, to, "false");
-    const { by, at } = parts(bare, from, to);
-    // Without one part of an "or", that part no longer refuses. Without one part of an "and", more is refused: no hole.
-    if (by === "||") for (const [a, b] of at) add(a, b, " false ");
-  }
-  return out;
-}
+const CLASSES = ["equivalent", "redundant", "unproven"] as const;
+const [KNOWN, REPORT] = ["safeguards.json", "safeguards.results.json"].map((n) => join(import.meta.dirname, n)) as [string, string];
 
 interface Known {
   readonly id: string;
+  readonly class: (typeof CLASSES)[number];
   readonly what: string;
   /** Ids of the controls that refuse the same thing. Without this one and all of them, the tests must fail. */
   readonly behind?: readonly string[];
   readonly why: string;
 }
+type Job = readonly Removal[];
+const keyOf = (job: Job): string => job.map((r) => r.id).join("+");
 
-function run(folder: string, names: readonly string[]): Promise<boolean> {
+type Ran = { readonly outcome: Result["outcome"]; readonly by: string | null };
+function run(folder: string, names: readonly string[]): Promise<Ran> {
   return new Promise((resolve) => {
     const { NODE_TEST_CONTEXT: _, ...env } = process.env;
-    const child = spawn(process.execPath, ["--test", "--disable-warning=ExperimentalWarning", ...names.map((n) => join(folder, `tests/B/${n}.test.ts`))], { stdio: "ignore", env });
-    const timer = setTimeout(() => child.kill("SIGKILL"), 120_000);
-    child.on("exit", (code) => { clearTimeout(timer); resolve(code === 0); });
+    const child = spawn(process.execPath, ["--test", "--test-reporter=tap", "--disable-warning=ExperimentalWarning", ...names.map((n) => join(folder, `tests/B/${n}.test.ts`))], { stdio: ["ignore", "pipe", "ignore"], env, detached: true });
+    let text = "";
+    let hung = false;
+    child.stdout.setEncoding("utf8").on("data", (part: string) => void (text += part));
+    // The whole group, or the processes of the single files would go on.
+    const timer = setTimeout(() => { hung = true; try { process.kill(-child.pid!, "SIGKILL"); } catch { /* it has just ended */ } }, 180_000);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0) return resolve({ outcome: "quiet", by: null });
+      const by = names.find((n) => text.includes(`tests/B/${n}.test.ts`) && new RegExp(`location: '[^']*tests/B/${n}\\.test\\.ts`).test(text)) ?? null;
+      resolve({ outcome: hung && !/^not ok/m.test(text) ? "hung" : "noticed", by });
+    });
   });
 }
+async function attempt(folder: string, hint: string | undefined): Promise<Ran> {
+  for (const stage of [...(hint ? [[hint]] : []), ...STAGES]) {
+    let ran = await run(folder, stage);
+    // A busy machine can stop a test for once. Only what happens twice counts.
+    if (ran.outcome === "hung") ran = await run(folder, stage);
+    if (ran.outcome !== "quiet") return ran;
+  }
+  return { outcome: "quiet", by: null };
+}
+
+const git = (...args: string[]): string => execFileSync("git", ["-C", ROOT, ...args], { encoding: "utf8" }).trim();
 
 async function main(): Promise<number> {
-  const { values: o } = parseArgs({ options: { jobs: { type: "string", default: "4" }, only: { type: "string" }, shard: { type: "string", default: "1/1" }, list: { type: "boolean" }, pairs: { type: "boolean" }, id: { type: "string", multiple: true } } });
+  const { values: o } = parseArgs({ options: { jobs: { type: "string", default: "4" }, minutes: { type: "string", default: "100000" }, only: { type: "string" }, shard: { type: "string", default: "1/1" }, list: { type: "boolean" }, report: { type: "boolean" }, id: { type: "string", multiple: true } } });
   const all = FILES.flatMap(removals);
-  const known = new Map((JSON.parse(readFileSync(join(import.meta.dirname, "safeguards.json"), "utf8")) as Known[]).map((k) => [k.id, k]));
   const by = new Map(all.map((r) => [r.id, r]));
-  const gone = [...known.values()].filter((k) => !by.has(k.id) || k.behind?.some((b) => !by.has(b)));
-  for (const k of gone) console.log(`explained, but no longer in the source: ${k.id} ${k.what}`);
-  if (o.list) for (const r of all) console.log(`${r.id} ${r.file}:${r.line} ${r.what.slice(0, 140)}`);
+  const entries = JSON.parse(readFileSync(KNOWN, "utf8")) as Known[];
+  const known = new Map(entries.map((k) => [k.id, k]));
+  if (o.list) {
+    for (const r of all) console.log(`${r.id} ${r.file}:${r.line} ${r.kind} ${r.what.slice(0, 140)}`);
+    return 0;
+  }
+  const wrong = entries.filter((k) => !by.has(k.id) || k.behind?.some((b) => !by.has(b)) || !CLASSES.includes(k.class) || (k.behind && k.class !== "redundant") || known.get(k.id) !== k);
+  for (const k of wrong) console.log(`WRONG ENTRY: ${k.id} ${k.what}`);
+
+  const print = fingerprint(ROOT);
+  const path = join(ROOT, ".gefi-model/safeguards", `${print.slice(0, 16)}.jsonl`);
+  const singles = all.map((r): Job => [r]);
+  const pairs = entries.filter((k) => k.behind && !wrong.includes(k)).map((k): Job => [k.id, ...k.behind!].map((id) => by.get(id)!));
+  const jobs = [...singles, ...pairs];
   const [shard, of] = o.shard.split("/").map(Number) as [number, number];
-  const jobs: (readonly Removal[])[] = o.list ? [] : o.pairs
-    ? [...known.values()].filter((k) => k.behind && by.has(k.id)).map((k) => [k.id, ...k.behind!].map((id) => by.get(id)!))
-    : all.filter((r, i) => (!o.only || r.file === o.only) && (!o.id || o.id.includes(r.id)) && i % of === shard - 1).map((r) => [r]);
-  const total = jobs.length;
-  let noticed = 0;
-  let checked = false;
-  const open: string[] = [];
-  const work = async (): Promise<void> => {
-    const folder = mkdtempSync(join(tmpdir(), "gefi-safeguards-"));
-    try {
-      cpSync(ROOT, folder, { recursive: true, filter: (from) => !/node_modules|\/dist(\/|$)/.test(from.slice(ROOT.length)) });
-      symlinkSync(join(ROOT, "node_modules"), join(folder, "node_modules"));
-      // Without this, a runner that runs nothing would look like tests that notice nothing, or everything.
-      if (!checked) {
-        checked = true;
-        const [probe] = STAGES[0]!;
-        const whole = await run(folder, [probe!]);
-        writeFileSync(join(folder, "policy/state.ts"), "throw new Error('broken on purpose');");
-        const broken = await run(folder, [probe!]);
-        cpSync(join(ROOT, "policy/state.ts"), join(folder, "policy/state.ts"));
-        if (!whole || broken) throw new Error("the runner cannot tell a whole copy from a broken one");
-      }
-      for (let job = jobs.shift(); job; job = jobs.shift()) {
-        const touched = [...new Set(job.map((r) => r.file))];
-        for (const file of touched) {
-          let text = readFileSync(join(ROOT, file), "utf8");
-          for (const r of job.filter((x) => x.file === file).sort((a, b) => b.from - a.from)) text = text.slice(0, r.from) + r.put + text.slice(r.to);
-          writeFileSync(join(folder, file), text);
+  const chosen = jobs.filter((job, i) => (!o.only || job[0]!.file === o.only) && (!o.id || o.id.includes(job[0]!.id)) && i % of === shard - 1);
+
+  if (!o.report) {
+    const done = readResults(path);
+    const left = chosen.filter((job) => !done.has(keyOf(job)));
+    console.log(`source ${print.slice(0, 16)}: ${chosen.length} removals, ${chosen.length - left.length} of them done before`);
+    // The test that noticed a removal last time is asked first. A wrong hint costs time and changes no outcome.
+    const last = existsSync(REPORT) ? ((JSON.parse(readFileSync(REPORT, "utf8")) as { noticed_by: Record<string, string> }).noticed_by) : {};
+    const until = Date.now() + Number(o.minutes) * 60_000;
+    let whole: Promise<void> | undefined;
+    const work = async (): Promise<void> => {
+      const folder = mkdtempSync(join(tmpdir(), "gefi-safeguards-"));
+      try {
+        cpSync(ROOT, folder, { recursive: true, filter: (from) => !/\/(?:node_modules|dist|\.gefi-model)(\/|$)/.test(from.slice(ROOT.length)) });
+        symlinkSync(join(ROOT, "node_modules"), join(folder, "node_modules"));
+        // Without this, tests that fail anyway would look as if they noticed everything.
+        whole ??= (async () => {
+          if (done.get("none")?.outcome === "quiet") return;
+          const ran = await attempt(folder, undefined);
+          if (ran.outcome !== "quiet") throw new Error(`the tests fail with every safeguard in place: ${ran.by}`);
+          addResult(path, { key: "none", ...ran });
+        })();
+        await whole;
+        for (let job = left.shift(); job && Date.now() < until; job = left.shift()) {
+          const touched = [...new Set(job.map((r) => r.file))];
+          for (const file of touched) {
+            let text = readFileSync(join(ROOT, file), "utf8");
+            for (const r of job.filter((x) => x.file === file).sort((a, b) => b.from - a.from)) text = text.slice(0, r.from) + r.put + text.slice(r.to);
+            writeFileSync(join(folder, file), text);
+          }
+          const hint = last[keyOf(job)];
+          const ran = await attempt(folder, hint && STAGES.flat().includes(hint) ? hint : undefined);
+          for (const file of touched) cpSync(join(ROOT, file), join(folder, file));
+          addResult(path, { key: keyOf(job), ...ran });
         }
-        let quiet = true;
-        for (const stage of STAGES) if (quiet) quiet = await run(folder, stage);
-        for (const file of touched) cpSync(join(ROOT, file), join(folder, file));
-        const [first] = job;
-        if (!quiet) noticed++;
-        else if (!o.pairs && known.has(first!.id)) console.log(`explained: ${first!.id} ${first!.file}:${first!.line} ${known.get(first!.id)!.why}`);
-        else { open.push(first!.id); console.log(`NOT NOTICED: ${job.map((r) => `${r.id} ${r.file}:${r.line} ${r.what.slice(0, 160)}`).join(" with ")}`); }
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
       }
-    } finally {
-      rmSync(folder, { recursive: true, force: true });
-    }
-  };
-  await Promise.all(Array.from({ length: Number(o.jobs) }, work));
-  if (!o.list) console.log(`${noticed} of ${total} noticed, ${total - noticed - open.length} explained, ${open.length} open`);
-  return open.length + gone.length > 0 ? 1 : 0;
+    };
+    await Promise.all(Array.from({ length: Number(o.jobs) }, work));
+    if (fingerprint(ROOT) !== print) throw new Error("the source changed while it was tested: these results describe neither state");
+  }
+
+  const results = readResults(path);
+  const missing = chosen.filter((job) => !results.has(keyOf(job)));
+  const quiet = chosen.filter((job) => results.get(keyOf(job))?.outcome === "quiet");
+  const open = quiet.filter((job) => job.length > 1 || !known.has(job[0]!.id));
+  const hung = chosen.filter((job) => results.get(keyOf(job))?.outcome === "hung");
+  // An explanation for something that the tests do notice is out of date.
+  const stale = chosen.filter((job) => job.length === 1 && known.has(job[0]!.id) && results.get(keyOf(job))?.outcome === "noticed");
+  for (const [name, list] of [["NOT NOTICED", open], ["HUNG", hung], ["EXPLAINED BUT NOTICED", stale]] as const) for (const job of list) console.log(`${name}: ${job.map((r) => `${r.id} ${r.file}:${r.line} ${r.what.slice(0, 160)}`).join(" with ")}`);
+  const count = Object.fromEntries(CLASSES.map((c) => [c, quiet.filter((job) => job.length === 1 && known.get(job[0]!.id)?.class === c).length]));
+  const totals = { removals: chosen.length, noticed: chosen.length - missing.length - quiet.length - hung.length, ...count, open: open.length, hung: hung.length, missing: missing.length };
+  console.log(JSON.stringify(totals));
+  if (o.report) {
+    if (missing.length > 0 || chosen.length !== jobs.length) throw new Error("not every removal has a result for this source");
+    const kept = jobs.map((job) => results.get(keyOf(job))!);
+    const dirty = git("status", "--porcelain", "--", ".") !== "";
+    const noticed_by = Object.fromEntries(kept.filter((r) => r.by).map((r) => [r.key, r.by]));
+    writeFileSync(REPORT, `${JSON.stringify({ integration: "mock", commit: git("rev-parse", "HEAD"), uncommitted_changes: dirty, source: print, node: process.version, totals, outcomes: outcomeDigest(kept), quiet: quiet.map(keyOf).sort(), noticed_by }, null, 1)}\n`);
+  }
+  return open.length + hung.length + stale.length + wrong.length + missing.length > 0 ? 1 : 0;
 }
 if (import.meta.main) process.exitCode = await main();
