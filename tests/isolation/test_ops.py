@@ -832,6 +832,24 @@ def test_a_withdrawn_backup_is_not_restored(site: Site, ops: Operations, backed_
     refused("backup_withdrawn", lambda: restored(site, backed_up, head))
 
 
+@pytest.mark.parametrize("note", ["older", "newest"])
+def test_a_withdrawal_that_arrives_during_a_restore_is_applied_before_anything_is_served(
+    site: Site, ops: Operations, backed_up: str, note: str
+) -> None:
+    before = ops.noted_trust_head
+    request = site.restore_request("b1", backed_up, before)  # It has read the register now.
+    newest = ops.trust.note(knowledge_item("lesson-a"), actor="op", reason="rights")
+    ops.trust.note(grant_item(D1), actor="op", reason="cancelled")
+    receipt = restore(request, open_ledger=site.ledger, open_targets=site.targets, clock=site.clock)
+    assert receipt.trust_entries_after_backup == 0
+    assert site.ledger(ops.ledger.path).status()["halted"]
+    # Whoever starts work on the restored state brings a note. Also an older one makes the whole register count.
+    again = site.operations(before if note == "older" else newest)
+    assert site.knowledge.served() == ["lesson-b"]
+    assert again.ledger.grant_states().get(D1, True)
+    assert again.health().mode == "read_only"  # It is halted, and only an operator ends that.
+
+
 def test_a_register_older_than_the_backup_is_refused(site: Site, ops: Operations, tmp_path: Path) -> None:
     old = ops.trust.path.read_bytes()
     old_head = ops.noted_trust_head
