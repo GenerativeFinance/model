@@ -189,6 +189,5 @@ These need the least. Each still needs a named person who did not write the code
 | [115](https://github.com/GenerativeFinance/model/pull/115), `cf/w5-a-intelligent-runtime` | A | `5c3b99b53b9e54cca641b54a8debc5aec60be77a` |
 | no pull request yet, `cf/w6-b-trusted-execution` | B | `2f13199e807d5261c5294483e8099f4beed04523` |
 | no pull request yet, `cf/w6-c-financial-knowledge-graph` | C | `4227a34a9ca69b60ed5aa81d7dda88ea4ccb1455` |
-| [109](https://github.com/GenerativeFinance/model/pull/109), `cf/w5-d-release-and-quant` | D | `20b3e44b5295eb059dd10837ad0ba03af20f5afb` |
 | [136](https://github.com/GenerativeFinance/model/pull/136), `cf/w6-d-evaluation-and-release` | D | `e05dd9cbfff3357b1365ccad2b5ff8d59a70cbb8` |
 | [135](https://github.com/GenerativeFinance/model/pull/135), `cf/w6-e-specialist-library` | E | `0cf81d984e3eb643b56fe9f3f95cc47f478d28ad` |

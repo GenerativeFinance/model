@@ -1,363 +1,592 @@
 {
-  "contract": "cf.integration.report.v1",
+  "contract": "cf.integration.report.v2",
   "integration": "mock",
-  "base": "3a1b4150090506d118f0789d69a2911cb4631b96",
+  "mode": "composite",
+  "on_main": true,
+  "base": "862463b16c0d1efc61406a0e97e96f60c8fbd441",
   "sessions": {
     "A": {
-      "sha": "43f1c90c46368702672e49a3108d563ccd0a9d1c",
-      "review": "Diff read by an agent of Session F, the last commits by Session F itself, except its longest test files. An AI session read this commit before it ran. Not an independent acceptance.",
-      "files": 89,
-      "outside_owned_paths": [
-        "connectors/cloudflare/docs/reference/tools.md"
-      ],
-      "status": "combined",
-      "tests": {
-        "status": "passed",
-        "pass": 496,
-        "fail": 0,
-        "cancelled": 0,
-        "skipped": 0,
-        "seconds": 11
-      }
+      "session": "A",
+      "sha": "238c06cf89931a888e481f54620e170f94d4186a",
+      "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance.",
+      "files": 56,
+      "outside_owned_paths": [],
+      "status": "combined"
+    },
+    "A5": {
+      "session": "A",
+      "sha": "5c3b99b53b9e54cca641b54a8debc5aec60be77a",
+      "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance.",
+      "files": 1,
+      "outside_owned_paths": [],
+      "status": "combined"
     },
     "B": {
-      "sha": "ee560764b801020146b694623d05c6daae39e627",
-      "review": "Diff read by an agent of Session F, the last commits by Session F itself. An AI session read this commit before it ran. Not an independent acceptance.",
-      "files": 98,
+      "session": "B",
+      "sha": "2f13199e807d5261c5294483e8099f4beed04523",
+      "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance.",
+      "files": 118,
       "outside_owned_paths": [],
-      "status": "combined",
-      "tests": {
-        "status": "passed",
-        "pass": 203,
-        "fail": 0,
-        "cancelled": 0,
-        "skipped": 0,
-        "seconds": 99
-      }
+      "status": "combined"
     },
     "C": {
-      "sha": "435a38548f0ab3db6bdad662d8279782abc7fe91",
-      "review": "Session F read most of the code and searched the rest for input, output, processes and network. An AI session read this commit before it ran. Not an independent acceptance.",
-      "files": 27,
+      "session": "C",
+      "sha": "4227a34a9ca69b60ed5aa81d7dda88ea4ccb1455",
+      "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance.",
+      "files": 43,
       "outside_owned_paths": [],
-      "status": "combined",
-      "tests": {
-        "status": "passed",
-        "pass": 235,
-        "fail": 0,
-        "cancelled": 0,
-        "skipped": 0,
-        "seconds": 97
-      }
+      "status": "combined"
     },
     "D": {
-      "sha": "c0b887ff4083fcb744ce0608c99cd30ea6dce56f",
-      "review": "Diff read by an agent of Session F. The branch also holds the older evaluation work of session 5. An AI session read this commit before it ran. Not an independent acceptance.",
-      "files": 145,
+      "session": "D",
+      "sha": "e05dd9cbfff3357b1365ccad2b5ff8d59a70cbb8",
+      "review": "An AI agent of Session F read the release, specialist, venture and command code before it ran, and searched the rest for processes, files, connections and deletions. Forecast and capability code was only searched. Not an independent acceptance. It contains pull request 109 up to 20b3e44.",
+      "files": 173,
       "outside_owned_paths": [],
-      "status": "combined",
-      "tests": {
-        "status": "passed",
-        "pass": 157,
-        "fail": 0,
-        "cancelled": 0,
-        "skipped": 0,
-        "seconds": 95
-      }
+      "status": "combined"
     },
     "E": {
-      "sha": "b54dbb4d91d9bbff464c32b345af8590f2a08ff3",
-      "review": "Diff read by an agent of Session F, the last commits by Session F itself. An AI session read this commit before it ran. Not an independent acceptance.",
-      "files": 54,
+      "session": "E",
+      "sha": "0cf81d984e3eb643b56fe9f3f95cc47f478d28ad",
+      "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance.",
+      "files": 61,
       "outside_owned_paths": [],
-      "status": "combined",
-      "tests": {
-        "status": "passed",
-        "pass": 192,
-        "fail": 0,
-        "cancelled": 0,
-        "skipped": 0,
-        "seconds": 76
-      }
+      "status": "combined"
     },
     "F": {
-      "sha": "65bf011c361badde7bba40733128ca12dee67609",
-      "review": "Session F wrote it. No second reader. Later commits on the branch change documents only.",
-      "files": 260,
+      "session": "F",
+      "sha": "75d97cce042a5066264ef1108c47a1ac17595a6c",
+      "review": "its author",
+      "files": 142,
       "outside_owned_paths": [],
-      "status": "combined",
-      "tests": {
-        "status": "passed",
-        "pass": 44,
-        "fail": 0,
-        "cancelled": 0,
-        "skipped": 0,
-        "seconds": 8
-      }
+      "status": "combined"
     }
   },
-  "problems": [
-    "A: files outside its paths"
-  ],
+  "problems": [],
+  "inputs": {
+    "tree": "5a480da61d310d11a5e13cef5eab8e7c849529ec",
+    "locks": {
+      "uv.lock": "8093ae55364db3ff654fd490269f6265d1a9d0e2aa260d76333cdf892166dac1",
+      "connectors/cloudflare/package-lock.json": "b718ec17d6cfe82d97992d0d6e64e43a288b0944325fefe516b53e75bf17a4fb"
+    },
+    "product": "a81d26931d59006789e1157a0260df00c39da205",
+    "tools": {
+      "git": "git version 2.43.0",
+      "node": "v22.24.0",
+      "typescript": "7.1.2",
+      "ruff": "ruff 0.17.8",
+      "mypy": "mypy 1.20.2 (compiled: yes)",
+      "pytest": "pytest 8.4.2",
+      "python": "Python 3.12.3"
+    }
+  },
+  "connector": {
+    "A": {
+      "status": "passed",
+      "selected": 535,
+      "passed": 535,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "skips": {},
+      "seconds": 9,
+      "command": "c200872085597ad89e9189e6f9acbdf97838255d82d7da3f8209eb4796b7bc2c"
+    },
+    "B": {
+      "status": "passed",
+      "selected": 239,
+      "passed": 239,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "skips": {},
+      "seconds": 78,
+      "command": "b402292ab602695b593bfab3209ebb93ae885e08991f55435cd1ebc0d4dcbabd"
+    },
+    "C": {
+      "status": "passed",
+      "selected": 244,
+      "passed": 244,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "skips": {},
+      "seconds": 70,
+      "command": "ca1d344746aa456f1afea2b1f92096596a562f739247ebc515fdfff3337b64ed"
+    },
+    "D": {
+      "status": "passed",
+      "selected": 177,
+      "passed": 177,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "skips": {},
+      "seconds": 84,
+      "command": "588b1d5eb8a274f1b1d1c1573f33fe1cedda18b61c27744535a09266654f1885"
+    },
+    "E": {
+      "status": "passed",
+      "selected": 207,
+      "passed": 207,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "skips": {},
+      "seconds": 51,
+      "command": "8ff0dcc5ae732c31c4c9da7f180a9a033eb5fd6eacb67bf37eb770868fb00b82"
+    },
+    "F": {
+      "status": "passed",
+      "selected": 88,
+      "passed": 88,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "skips": {},
+      "seconds": 8,
+      "command": "efc34f9d8a2d31a9b3db7f8573c83fc98b5c9909dc9e2a30338e0758ce9bd106"
+    }
+  },
   "typecheck": {
     "status": "passed",
-    "seconds": 5
+    "seconds": 3,
+    "command": "1aaa67df352be5c0f561acf0ab4337ce97430c70e3510bbf17960579c45633a7"
   },
   "generated_contracts": {
     "status": "passed",
-    "seconds": 1
+    "seconds": 0,
+    "command": "4d975dd7ec5683af5acc63d65d797b0c1052162cb06d2bade5841b4fbef699b3"
   },
   "generated_architecture": {
     "status": "passed",
-    "seconds": 1
+    "seconds": 0,
+    "command": "3faa0629ceae37124bc6745e0b1a2e225703b7cdfa7c239f5e9f38f1cc380685"
   },
   "cross_session": {
     "a-core": {
       "status": "passed",
-      "pass": 114,
-      "fail": 0,
+      "selected": 114,
+      "passed": 114,
+      "failed": 0,
       "cancelled": 0,
       "skipped": 0,
-      "seconds": 3
+      "skips": {},
+      "seconds": 4,
+      "command": "cb3ec72ad5adc2a31820d708eada64818683d4876f2315c4495113da0559f3b4"
     },
     "b-policy": {
       "status": "passed",
-      "pass": 5,
-      "fail": 0,
+      "selected": 5,
+      "passed": 5,
+      "failed": 0,
       "cancelled": 0,
       "skipped": 0,
-      "seconds": 0
+      "skips": {},
+      "seconds": 1,
+      "command": "5aeb05f6045e413ad7fdc1374fd3c953ae52c027a46ed95aa03ee52785a36136"
     },
     "c-discovery": {
       "status": "passed",
-      "pass": 10,
-      "fail": 0,
+      "selected": 10,
+      "passed": 10,
+      "failed": 0,
       "cancelled": 0,
       "skipped": 0,
-      "seconds": 8
+      "skips": {},
+      "seconds": 8,
+      "command": "ffab8364dc6184b379d389a32b93ed44973150e5e8be1c7798ff9d775b64c111"
     },
     "core-suite": {
       "status": "passed",
-      "pass": 3,
-      "fail": 0,
+      "selected": 3,
+      "passed": 3,
+      "failed": 0,
       "cancelled": 0,
       "skipped": 0,
-      "seconds": 1
+      "skips": {},
+      "seconds": 1,
+      "command": "16eeb0402d7486b64918fccb6e6d0b9f1d172f96bda36fe04be77a1ee99cf225"
     },
     "d-operations": {
       "status": "passed",
-      "pass": 2,
-      "fail": 0,
+      "selected": 2,
+      "passed": 2,
+      "failed": 0,
       "cancelled": 0,
       "skipped": 0,
-      "seconds": 0
+      "skips": {},
+      "seconds": 1,
+      "command": "d1d1bf8ba90f790669e6f9b38a38bf4cc1f3165ff17ca39056acedec3a4a9655"
     },
     "e-monitoring": {
       "status": "passed",
-      "pass": 5,
-      "fail": 0,
+      "selected": 5,
+      "passed": 5,
+      "failed": 0,
       "cancelled": 0,
       "skipped": 0,
-      "seconds": 5
+      "skips": {},
+      "seconds": 5,
+      "command": "e04547a3dc9823d20373557be03c1fdb470631b466bc6044bd5d721c298a26d8"
     },
     "evidence": {
       "status": "passed",
-      "pass": 8,
-      "fail": 0,
+      "selected": 8,
+      "passed": 8,
+      "failed": 0,
       "cancelled": 0,
       "skipped": 0,
-      "seconds": 1
+      "skips": {},
+      "seconds": 2,
+      "command": "d55f94d8263de786760cbf982b7389c0f9bb8a5594dac8186b994409656cd5f5"
     },
     "full-stack": {
       "status": "passed",
-      "pass": 13,
-      "fail": 0,
+      "selected": 13,
+      "passed": 13,
+      "failed": 0,
       "cancelled": 0,
       "skipped": 0,
-      "seconds": 6
+      "skips": {},
+      "seconds": 6,
+      "command": "2030fb525260172ef11f805047be925e851d70795d2705dd545b8e2f87d2724c"
     },
     "journeys": {
       "status": "passed",
-      "pass": 19,
-      "fail": 0,
+      "selected": 19,
+      "passed": 19,
+      "failed": 0,
       "cancelled": 0,
       "skipped": 0,
-      "seconds": 4
+      "skips": {},
+      "seconds": 4,
+      "command": "0490fc2aa46aa9a295bc8c7ed74f17161d7d42fdbfb3fd693920159e3c198a99"
     },
     "stack-suite": {
       "status": "passed",
-      "pass": 1,
-      "fail": 0,
+      "selected": 1,
+      "passed": 1,
+      "failed": 0,
       "cancelled": 0,
       "skipped": 0,
-      "seconds": 29
+      "skips": {},
+      "seconds": 27,
+      "command": "0c385605361c7cfc5865c2637f97fdd054cff59531c6e5b996833cc0ba1f84b8"
+    },
+    "tools": {
+      "status": "passed",
+      "selected": 4,
+      "passed": 4,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "skips": {},
+      "seconds": 1,
+      "command": "a536aa8f408e8357d83b815502c3e62e74881c36caf42bd74ae3fc1b74c4ca4e"
+    },
+    "walkthrough": {
+      "status": "passed",
+      "selected": 2,
+      "passed": 2,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "skips": {},
+      "seconds": 2,
+      "command": "4746910d74c415df5b67bf1b1aa3694052cf5095246ba426f75d92e5401f39ab"
     }
   },
   "connector_python": {
     "lint": {
       "status": "passed",
-      "seconds": 1
+      "seconds": 0,
+      "command": "70650267a30fdf150411367d167bad9064657d00d19d8e6ac462a8c8496655ab"
     },
     "format": {
       "status": "passed",
-      "seconds": 1
+      "seconds": 0,
+      "command": "6a2700cd8243014ed41955e0aaa3a71b58a568b74b195d94a37d0343461f682a"
     },
     "types": {
       "status": "passed",
-      "seconds": 4
+      "seconds": 2,
+      "command": "f22491ebb000b9dbac3102c065d22c9a5d7604b93beb08546f18aa352647c56b"
     },
     "agent": {
       "status": "passed",
-      "pass": 20,
-      "fail": 0,
+      "selected": 20,
+      "passed": 20,
+      "failed": 0,
+      "cancelled": 0,
       "skipped": 0,
-      "seconds": 36
+      "skips": {},
+      "seconds": 28,
+      "command": "e7f5e5d71b6f8bfb65da50be988292d9502928df9b6f3ea34a2f0da4b5b03d68"
     },
     "clients": {
       "status": "passed",
-      "pass": 14,
-      "fail": 0,
+      "selected": 15,
+      "passed": 15,
+      "failed": 0,
+      "cancelled": 0,
       "skipped": 0,
-      "seconds": 5
+      "skips": {},
+      "seconds": 5,
+      "command": "9efb0bd7fb676d5171b0c0d57ab87e543460b1b678875f97e8c29d11cc223b8f"
     },
     "decisions": {
       "status": "passed",
-      "pass": 22,
-      "fail": 0,
+      "selected": 33,
+      "passed": 33,
+      "failed": 0,
+      "cancelled": 0,
       "skipped": 0,
-      "seconds": 1
+      "skips": {},
+      "seconds": 1,
+      "command": "17a5b929eada158ece880b9cfbf08b3455152d0b9ad433639a81c58538019ef7"
+    },
+    "evidence": {
+      "status": "passed",
+      "selected": 12,
+      "passed": 12,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "skips": {},
+      "seconds": 1,
+      "command": "fbd70f73b4e6d4b40c82a63b8c9f596b034b7b6640198b891a608651911a2e8b"
     },
     "marketplace": {
       "status": "passed",
-      "pass": 13,
-      "fail": 0,
+      "selected": 19,
+      "passed": 19,
+      "failed": 0,
+      "cancelled": 0,
       "skipped": 0,
-      "seconds": 2
+      "skips": {},
+      "seconds": 2,
+      "command": "a0fe5b181756b65c24a68cc5d6b7f2c7aae89526f049293b8b0a9051ff0b2dc7"
     },
     "offer": {
       "status": "passed",
-      "pass": 3,
-      "fail": 0,
+      "selected": 3,
+      "passed": 3,
+      "failed": 0,
+      "cancelled": 0,
       "skipped": 0,
-      "seconds": 1
+      "skips": {},
+      "seconds": 0,
+      "command": "3b05938f5ab22d1b06cc3b04ebb4fb7715f52c9fa03181cd8262ee28321eb458"
+    },
+    "shelf": {
+      "status": "passed",
+      "selected": 11,
+      "passed": 11,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "skips": {},
+      "seconds": 0,
+      "command": "dd6542949b7a7d0a821946ed61fae67d68d9275966dd684ca5b28f13aca28c58"
     }
   },
   "repository_python": {
     "lint": {
       "status": "passed",
-      "seconds": 0
+      "seconds": 0,
+      "command": "4dc5e218e60b7f893fe3fced9f51eb8b1f672450f6e03958d6f7ef17561b6258"
     },
     "format": {
       "status": "passed",
-      "seconds": 0
+      "seconds": 0,
+      "command": "ffee846ee5d12814071d693de23f7bb207cedd2dfd247b7fe0f8a59148cc2b5b"
     },
     "types": {
       "status": "passed",
-      "seconds": 12
+      "seconds": 10,
+      "command": "02fae86ad7c9361d20e5bd4620fdc6f1d0e22bc70dfc9e6248534984bb00154d"
     },
     "schemas": {
       "status": "passed",
-      "seconds": 1
+      "seconds": 1,
+      "command": "91bca5ef474c12a034dd82bcdff21471a7e563aacae7831c262665bf793ffae6"
     },
     "tests_adaptation": {
       "status": "passed",
-      "pass": 126,
-      "fail": 0,
+      "selected": 147,
+      "passed": 147,
+      "failed": 0,
+      "cancelled": 0,
       "skipped": 0,
-      "seconds": 8
+      "skips": {},
+      "seconds": 6,
+      "command": "0af187ec98dee6af5481377868341d08b67df7d5c9ccabb5de408486ec017b95"
     },
     "tests_contract": {
       "status": "passed",
-      "pass": 75,
-      "fail": 0,
-      "skipped": 2,
+      "selected": 75,
+      "passed": 75,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "skips": {},
       "seconds": 1,
-      "skips": {
-        "no schema to select": 2
-      }
+      "command": "ea31c2c316056d533c952c0cf25c8795f2bc6bddf09e0e2ebaac4a508c96100f"
     },
     "tests_drive": {
       "status": "passed",
-      "pass": 113,
-      "fail": 0,
+      "selected": 114,
+      "passed": 113,
+      "failed": 0,
+      "cancelled": 0,
       "skipped": 1,
-      "seconds": 4,
       "skips": {
+        "optional_package_missing": 1
+      },
+      "skip_reasons": {
         "could not import 'pypdf': No module named 'pypdf'": 1
+      },
+      "seconds": 5,
+      "command": "22f3249f713bffe6008ca81a9769fcd0dc9cac3505cfb87b93a89e1805d8f1f3",
+      "skipped_in": {
+        "tests/drive/test_parsers.py": [
+          "optional_package_missing"
+        ]
       }
     },
     "tests_evaluation": {
       "status": "passed",
-      "pass": 263,
-      "fail": 0,
-      "skipped": 3,
-      "seconds": 163,
+      "selected": 491,
+      "passed": 487,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 4,
       "skips": {
+        "optional_package_missing": 3,
+        "product_clone_missing": 1
+      },
+      "skip_reasons": {
+        "the checkout does not hold 61d787a315a1": 1,
         "the product oracle needs numpy; run with `uv run --with numpy`": 3
+      },
+      "seconds": 148,
+      "command": "4ed9be3ef1d71c2fff4eaabdaffb929ec8f198e7a91451dba94dbe87de3be33a",
+      "skipped_in": {
+        "tests/evaluation/test_with_gefi.py": [
+          "optional_package_missing",
+          "product_clone_missing"
+        ]
       }
     },
     "tests_experience": {
       "status": "passed",
-      "pass": 88,
-      "fail": 0,
+      "selected": 98,
+      "passed": 98,
+      "failed": 0,
+      "cancelled": 0,
       "skipped": 0,
-      "seconds": 2
+      "skips": {},
+      "seconds": 1,
+      "command": "897ea482f95cf40d67868eff6e5746561f987da7d80501a34da89c34070003a7"
     },
     "tests_inference": {
       "status": "passed",
-      "pass": 317,
-      "fail": 0,
-      "skipped": 15,
-      "seconds": 34,
+      "selected": 495,
+      "passed": 478,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 17,
       "skips": {
-        "GEFI_TINY_MODELS and GEFI_LLAMA_SERVER are not set": 8,
-        "GEFI_TINY_MODELS and GEFI_MLX_PYTHON are not set": 7
+        "model_runtime_missing": 17
+      },
+      "skip_reasons": {
+        "GEFI_TINY_MODELS and GEFI_LLAMA_SERVER are not set": 9,
+        "GEFI_TINY_MODELS and GEFI_MLX_PYTHON are not set": 8
+      },
+      "seconds": 35,
+      "command": "88575c6b5e3e86c5d5698af5fcbbbf9cef43a4cf91b1f9096d1e153dba0f03d3",
+      "skipped_in": {
+        "tests/inference/test_real_runtimes.py": [
+          "model_runtime_missing"
+        ]
       }
     },
     "tests_integration": {
       "status": "passed",
-      "pass": 136,
-      "fail": 0,
+      "selected": 276,
+      "passed": 276,
+      "failed": 0,
+      "cancelled": 0,
       "skipped": 0,
-      "seconds": 54
+      "skips": {},
+      "seconds": 61,
+      "command": "d6c45a3980cd9c1f9d65ef9b51cc3f28bdce223adfe44660e14da7d87cbd742a"
     },
     "tests_isolation": {
       "status": "passed",
-      "pass": 1127,
-      "fail": 0,
+      "selected": 1536,
+      "passed": 1535,
+      "failed": 0,
+      "cancelled": 0,
       "skipped": 1,
-      "seconds": 87,
       "skips": {
+        "optional_service_missing": 1
+      },
+      "skip_reasons": {
         "random traces need capture.mts and a local PostgreSQL": 1
+      },
+      "seconds": 96,
+      "command": "ef8430fefce96271b8ec34d1b0acc206e1b7717b4f56f8eee45caaa76d3f347c",
+      "skipped_in": {
+        "tests/isolation/test_jobs.py": [
+          "optional_service_missing"
+        ]
       }
     },
     "tests_knowledge": {
       "status": "passed",
-      "pass": 197,
-      "fail": 0,
+      "selected": 270,
+      "passed": 270,
+      "failed": 0,
+      "cancelled": 0,
       "skipped": 0,
-      "seconds": 3
+      "skips": {},
+      "seconds": 3,
+      "command": "70b15e64a451370fc68d688b037b3333601cf073490c028526d8c3529138471a"
     },
     "tests_repo": {
       "status": "passed",
-      "pass": 365,
-      "fail": 0,
+      "selected": 534,
+      "passed": 534,
+      "failed": 0,
+      "cancelled": 0,
       "skipped": 0,
-      "seconds": 135
+      "skips": {},
+      "seconds": 111,
+      "command": "913f0f73bd1bc7e9f6c58641e39e28bbfc3d2dc67af56421ca2e18958f710966"
     },
     "tests_security": {
       "status": "passed",
-      "pass": 107,
-      "fail": 0,
+      "selected": 107,
+      "passed": 107,
+      "failed": 0,
+      "cancelled": 0,
       "skipped": 0,
-      "seconds": 2
+      "skips": {},
+      "seconds": 2,
+      "command": "cb9315e9ebbe386b16bdb50ee4289b31f1c5b4736cbd2e2cc158942fdf987bd7"
     },
     "tests_unit": {
       "status": "passed",
-      "pass": 87,
-      "fail": 0,
+      "selected": 114,
+      "passed": 114,
+      "failed": 0,
+      "cancelled": 0,
       "skipped": 0,
-      "seconds": 3
+      "skips": {},
+      "seconds": 4,
+      "command": "9d367177aa76402270b95219ac93f61159edefb94c9b08d4abf6c46343e8aaba"
     }
   },
   "missing_sessions": []
