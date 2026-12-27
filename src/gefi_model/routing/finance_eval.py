@@ -23,7 +23,7 @@ from gefi_model.adapters.inference.profiling.canon import (
     percentile,
     seal,
 )
-from gefi_model.routing import domains
+from gefi_model.routing import domains, evidence
 from gefi_model.routing.finance import (
     ABSTAIN,
     CATALOGUE_SCHEMA,
@@ -255,3 +255,82 @@ def run(catalogue: Record, raw_cases: Record, *, more: Mapping[str, Router] | No
         }
     )
     return result, times
+
+
+def measured(
+    router: Router,
+    approach: str,
+    catalogue: Record,
+    raw_cases: Record,
+    *,
+    source_revision: str,
+    measured_at: str,
+    expires_at: str,
+    seeds: Sequence[int] = (0, 1, 2),
+) -> Record:
+    """`gefi.model.routing-evidence.v1` of a router without a model, on the synthetic test cases. A right route counts
+    as a pass: it says that the right calculation was named, and not that a financial result is right."""
+    validate_catalogue(catalogue)
+    raw = validate_cases(raw_cases, catalogue)
+    offered = _offer(catalogue)
+    kinds = {item["operation"]: item["kind"] for item in offered}
+    cases, runs = [], []
+    first: set[str] = set()
+    for case in raw["cases"]:
+        if case["split"] != "test":
+            continue
+        name = digest("gefi.model.finance-routing-case.v1", case)
+        domain = DOMAIN_OF.get(kinds.get(case["expected"], ""), "refusal")
+        cases.append(
+            {
+                "task_digest": name,
+                "family": case["case_id"],
+                "slice": domain,
+                "domain": domain,
+                "protected": domain not in first,
+            }
+        )
+        first.add(domain)
+        for seed in seeds:
+            start = time.perf_counter_ns()
+            vote = _vote(router, case["text"], offered)
+            spent = -(-(time.perf_counter_ns() - start) // 1_000_000)
+            right = vote.choice == case["expected"]
+            wrong = {CLARIFY: "asked_back", ABSTAIN: "abstained"}.get(vote.choice, "wrong_operation")
+            runs.append(
+                evidence.run(
+                    name,
+                    seed,
+                    "passed" if right else "failed",
+                    usage={"wall_ms": spent, "model_tokens": 0},
+                    error=None if right else wrong,
+                )
+            )
+    return evidence.build(
+        {
+            "approach": approach,
+            "manifest_digest": digest("gefi.model.router-manifest.v1", [router.name, vars_of(router)]),
+            "source_revision": source_revision,
+            "profile_digest": None,
+            "weight_digest": None,
+        },
+        {
+            "revision": raw["provenance"]["made_on"],
+            "evidence_class": "synthetic",
+            "exposed_to_author": raw["provenance"]["exposed_to_author"],
+            "exposed_to_fix": None,
+            "shared_families": 0,
+            "cases": cases,
+        },
+        runs,
+        author="inference",
+        evaluator=None,
+        integration="mock",
+        measured_at=measured_at,
+        expires_at=expires_at,
+    )
+
+
+def vars_of(router: Router) -> Record:
+    """The settings that make two routers of one kind differ."""
+    return {name: value for name, value in sorted(vars(router).items()) if type(value) in (int, str)}

@@ -197,7 +197,7 @@ def dimension(unit: str) -> str | None:
 # Checks in code
 
 
-def _allowed(entry: Record, asked: Record, grants: Grants) -> bool:
+def permitted(entry: Record, asked: Record, grants: Grants) -> bool:
     if entry["status"] != "rehearsal":
         return False
     who = asked["query"]["project"], asked["query"]["principal"]
@@ -284,7 +284,7 @@ def route(
     need_str(proposed_by, "proposed_by", LABEL)
     if when(expires_at) <= when(now):
         raise Refusal("proposal_window_invalid")
-    entries = {e["operation"]: e for e in catalogue["entries"] if _allowed(e, asked, grants)}
+    entries = {e["operation"]: e for e in catalogue["entries"] if permitted(e, asked, grants)}
 
     def answer(state: str, vote: Vote | None, reasons: Sequence[str] = (), **more: Any) -> Record:
         entry = entries.get(vote.choice) if vote else None
