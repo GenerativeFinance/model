@@ -263,6 +263,24 @@ class ClientsTest(unittest.TestCase):
             McpClient(SERVER, {"CLOUDFLARE_API_TOKEN": "synthetic"})
         self.assertEqual(caught.exception.code, "server_closed")
 
+    def test_a_server_that_answers_badly_gives_a_code_and_never_a_crash(self) -> None:
+        """Each answer is what a broken server could say to the first request."""
+        answers = {
+            "server_output_malformed": ["[]", "1", "null", "{nope", '{"id":1}', '{"id":1,"result":[]}', "[" * 5000],
+            "protocol_version_unsupported": ['{"id":1,"result":{}}'],
+            "protocol_error": ['{"id":1,"error":{"code":-32001}}'],
+            "server_closed": [""],
+        }
+        script = (
+            "import sys; sys.stdin.readline(); line = sys.argv[1]\n"
+            "if line: print(line, flush=True); sys.stdin.read()"
+        )
+        for code, lines in answers.items():
+            for line in lines:
+                with self.subTest(line=line[:30]), self.assertRaises(ConnectorError) as caught:
+                    McpClient([sys.executable, "-c", script, line], {}, timeout=5)
+                self.assertEqual(caught.exception.code, code)
+
     def test_a_silent_server_times_out(self) -> None:
         with self.assertRaises(ConnectorError) as caught:
             McpClient([sys.executable, "-c", "import sys; sys.stdin.read()"], {}, timeout=0.3)
