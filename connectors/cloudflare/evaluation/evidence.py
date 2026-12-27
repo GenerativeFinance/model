@@ -32,7 +32,10 @@ REASONS: tuple[tuple[str, str], ...] = (
     ("model_runtime_missing", r"GEFI_TINY_MODELS|GEFI_LLAMA_SERVER|GEFI_MLX_PYTHON"),
     ("human_evaluation_missing", r"human (?:label|evaluation|review)|independent (?:label|review)er"),
     ("optional_service_missing", r"PostgreSQL|wrangler"),
-    ("host_cannot", r"this host|unprivileged namespaces|shared-kernel|Linux names|OpenSSL 3|\broot\b"),
+    (
+        "host_cannot",
+        r"this host|unprivileged namespaces|shared-kernel|Linux names|OpenSSL 3|\broot\b|another user cannot",
+    ),
     ("optional_program_missing", r"[Nn]eeds Node|[Nn]ode is not installed|\brustc\b|\bcargo\b"),
     ("optional_package_missing", r"could not import|No module named|needs numpy"),
     (

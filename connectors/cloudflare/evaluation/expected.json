@@ -41,6 +41,9 @@
   "tests/experience/test_receipts.py": [
    "product_clone_missing"
   ],
+  "tests/inference/test_finance_scenarios.py": [
+   "product_clone_missing"
+  ],
   "tests/inference/test_real_runtimes.py": [
    "model_runtime_missing"
   ],
@@ -68,6 +71,9 @@
   "tests/isolation/test_evidence.py": [
    "host_cannot"
   ],
+  "tests/isolation/test_forgery.py": [
+   "host_cannot"
+  ],
   "tests/isolation/test_interruption.py": [
    "host_cannot"
   ],
@@ -84,10 +90,22 @@
   "tests/isolation/test_protocols.py": [
    "product_clone_missing"
   ],
+  "tests/isolation/test_readiness.py": [
+   "host_cannot"
+  ],
   "tests/repo/test_answers.py": [
    "product_clone_missing"
   ],
+  "tests/repo/test_causes.py": [
+   "product_clone_missing"
+  ],
   "tests/repo/test_ci.py": [
+   "product_clone_missing"
+  ],
+  "tests/repo/test_consistency.py": [
+   "product_clone_missing"
+  ],
+  "tests/repo/test_context.py": [
    "product_clone_missing"
   ],
   "tests/repo/test_diagnosis.py": [
@@ -99,7 +117,16 @@
   "tests/repo/test_index.py": [
    "product_clone_missing"
   ],
+  "tests/repo/test_links.py": [
+   "product_clone_missing"
+  ],
+  "tests/repo/test_questions.py": [
+   "product_clone_missing"
+  ],
   "tests/repo/test_reconcile.py": [
+   "product_clone_missing"
+  ],
+  "tests/repo/test_register.py": [
    "product_clone_missing"
   ]
  },
