@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { Admission, Listing, Shelf, listingPanel, read, routes, shelfPanel, type Caller, type Marketplace } from "../../evaluation/product/consumer.ts";
 
 const examples = JSON.parse(readFileSync(new URL("../../evaluation/product/examples.json", import.meta.url), "utf8")) as Record<string, Record<string, unknown>>;
+const NOW = "2026-01-20T00:00:00Z";
 const sample = (name: string) => structuredClone(examples[name]!);
 /** Not an example that is kept: no honest document of a mock is available. */
 const available = () => ({
@@ -18,7 +19,7 @@ test("every example parses, and the closed states have their own words", () => {
   const titles = new Set([
     shelfPanel(read(200, sample("shelf_empty"), Shelf)), shelfPanel(read(200, sample("shelf_unavailable"), Shelf)),
     shelfPanel(read(401, null, Shelf)), shelfPanel(read(403, null, Shelf)), shelfPanel(read(404, null, Shelf)), shelfPanel(read(200, {}, Shelf)),
-    listingPanel(read(200, sample("listing_unavailable"), Listing)), listingPanel(read(200, sample("listing_withdrawn"), Listing)),
+    listingPanel(read(200, sample("listing_unavailable"), Listing), NOW), listingPanel(read(200, sample("listing_withdrawn"), Listing), NOW),
   ].map((panel) => { assert.equal(panel.canRequest, false); return panel.title; }));
   assert.equal(titles.size, 8);
   assert.ok(Admission.parse(sample("admission_refused")).explanations.length);
@@ -30,7 +31,7 @@ test("a document that contradicts itself is not shown", () => {
   assert.equal(read(200, good, Listing).kind, "ok");
   for (const change of [{ integration: "mock" }, { evaluation: null }, { explanations: sample("listing_unavailable")["explanations"] },
     { actions: ["read_evidence"] }, { approved: true }, { licence: { purpose: "x", valid_until: null, restrictions: [] } }]) {
-    assert.equal(listingPanel(read(200, { ...good, ...change }, Listing)).canRequest, false, JSON.stringify(change));
+    assert.equal(listingPanel(read(200, { ...good, ...change }, Listing), NOW).canRequest, false, JSON.stringify(change));
     assert.equal(read(200, { ...good, ...change }, Listing).kind, "malformed");
   }
 });
@@ -38,9 +39,9 @@ test("a document that contradicts itself is not shown", () => {
 test("an available version shows both numbers and waits for a fitting dataset", () => {
   const chosen = (compatible: boolean) => [{ need_id: "cash", snapshot_id: "s", compatible,
     problems: compatible ? [] : [{ code: "dataset_field_unit", text: "Another unit.", resolved_by: "you" }] }];
-  assert.equal(listingPanel(read(200, available(), Listing)).canRequest, false, "no dataset was chosen");
-  assert.equal(listingPanel(read(200, { ...available(), fits: chosen(false) }, Listing)).canRequest, false);
-  const panel = listingPanel(read(200, { ...available(), fits: chosen(true) }, Listing));
+  assert.equal(listingPanel(read(200, available(), Listing), NOW).canRequest, false, "no dataset was chosen");
+  assert.equal(listingPanel(read(200, { ...available(), fits: chosen(false) }, Listing), NOW).canRequest, false);
+  const panel = listingPanel(read(200, { ...available(), fits: chosen(true) }, Listing), NOW);
   assert.equal(panel.canRequest, true);
   assert.ok(panel.lines.includes("exact: 19 of 20"));
   assert.ok(panel.lines.includes("none: not measured"));
@@ -51,10 +52,10 @@ test("the routes take the tenant from the session and never from the browser", a
   let answer: unknown = sample("shelf_empty");
   const market: Marketplace = {
     shelf: async (...a) => { asked.push(a); return answer; }, listing: async (...a) => { asked.push(a); return answer; },
-    request: async (...a) => { asked.push(a); return answer; },
+    request: async (...a) => { asked.push(a); return answer; }, appeal: async (...a) => { asked.push(a); return answer; },
   };
   const caller: Caller = { organizationId: "north", subject: "analyst", projects: ["project-1"] };
-  const api = routes(market, async (_c, _p, id) => ({ ...(sample("run_request")["datasets"] as Record<string, object>)["cash"], snapshot_id: id }));
+  const api = routes(market, async (_c, _p, id) => ({ ...(sample("run_request")["datasets"] as Record<string, object>)["cash"], snapshot_id: id }), async () => "d".repeat(64));
   assert.equal((await api.shelf(undefined, "project-1", "cash_planning")).status, 401);
   assert.equal((await api.shelf(caller, "project-2", "cash_planning")).status, 404);
   assert.equal((await api.shelf(caller, "project-1", "a b")).status, 400);

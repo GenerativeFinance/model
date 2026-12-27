@@ -529,6 +529,11 @@
       "title": "Asked At",
       "type": "string"
     },
+    "complete": {
+      "description": "False: the list is right, and there may be more. Say so and offer a retry.",
+      "title": "Complete",
+      "type": "boolean"
+    },
     "contract": {
       "const": "gefi.model.specialist-shelf.v1",
       "default": "gefi.model.specialist-shelf.v1",
@@ -579,6 +584,7 @@
     "revision",
     "asked_at",
     "state",
+    "complete",
     "listings",
     "integration"
   ],

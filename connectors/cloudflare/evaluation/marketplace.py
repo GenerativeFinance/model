@@ -109,9 +109,11 @@ class PastRun:
     record: str = ""
     revision: str = ""
     """What was known when it was admitted. Empty in records from before this field, which keep their seal."""
+    request: str = ""
+    """Digest of all that was asked for, such as the project and its datasets. A run ID stands for one request only."""
 
     def seal(self) -> str:
-        parts = {k: v for k, v in self.__dict__.items() if k != "record" and (k != "revision" or v)}
+        parts = {k: v for k, v in self.__dict__.items() if k != "record" and (k not in ("revision", "request") or v)}
         return digest([list(v) if isinstance(v, tuple) else v for v in parts.values()])
 
 
@@ -241,6 +243,8 @@ class _Cached:
     since: str
     until: str | None
     listed: tuple[Standing, ...]
+    complete: bool = True
+    """False if the catalogue gave no answer about a version that nothing else keeps out."""
 
 
 class Marketplace:
@@ -418,30 +422,39 @@ class Marketplace:
 
     def discover(self, tenant: str, purpose: str, now: str) -> tuple[Standing, ...]:
         """The eligible versions. What is not eligible does not appear, and neither does its number."""
+        return self.look(tenant, purpose, now)[0]
+
+    def look(self, tenant: str, purpose: str, now: str) -> tuple[tuple[Standing, ...], bool]:
+        """The eligible versions, and whether that is all of them. An incomplete list is never kept."""
         with self._one:
             revision = self.revision
             held = self._cache.get((tenant, purpose))
             if held and held.revision == revision and held.since <= now and (held.until is None or now < held.until):
-                return held.listed
+                return held.listed, held.complete
             self._cache.pop((tenant, purpose), None)
             found = self._settled(lambda: self._listed(tenant, purpose, now))
             if found is None:
-                return ()
-            if found.revision == self.revision and self._seen() is not None:
+                return (), False
+            readable = self._seen() is not None
+            if found.revision == self.revision and readable and found.complete:
                 self._cache[(tenant, purpose)] = found
-            return found.listed
+            return found.listed, found.complete and readable
 
     def _listed(self, tenant: str, purpose: str, now: str) -> _Cached:
         keys = sorted({(x.model_id, x.version) for x in self._snapshot.licences if x.tenant == tenant})
-        listed = tuple(s for key in keys if (s := self._standing(tenant, key, purpose, now)).eligible)
+        asked = [self._standing(tenant, key, purpose, now) for key in keys]
+        complete = all(s.problems != ("catalogue_unavailable",) for s in asked)
         try:
             dates = self._catalogue.changes() if self._catalogue else ()
         except Exception:  # noqa: BLE001 - without its dates the list holds for this moment only
             dates = (now,)
         later = [t for t in (*self._snapshot.instants, *dates) if t > now]
-        return _Cached(self.revision, now, now if now in dates else min(later, default=None), listed)
+        return _Cached(self.revision, now, now if now in dates else min(later, default=None),
+                       tuple(s for s in asked if s.eligible), complete)  # fmt: skip
 
-    def admit(self, tenant: str, key: Key, purpose: str, now: str, *, shown: str, run_id: str) -> Admission:
+    def admit(
+        self, tenant: str, key: Key, purpose: str, now: str, *, shown: str, run_id: str, request: str = ""
+    ) -> Admission:
         """Decide again at the start of a run. `shown` is the revision that the screen had; an older one is refused.
 
         The same run ID gives the same record, also after a withdrawal. Whether it may begin is asked again each time.
@@ -450,6 +463,8 @@ class Marketplace:
             if (before := self._history.get(run_id)) is not None:
                 if (before.tenant, before.model_id, before.version, before.purpose) != (tenant, *key, purpose):
                     raise GefiModelError(ReasonCode.CONFLICT, "this run ID belongs to another request")
+                if before.request and before.request != request:
+                    raise GefiModelError(ReasonCode.CONFLICT, "this run ID belongs to other data or another project")
                 now_found = self.standing(tenant, key, purpose, now)
                 return Admission(before, True, now_found.eligible, now_found.problems)
             if shown != self.revision:
@@ -464,7 +479,7 @@ class Marketplace:
             rests = {r.digest() for s in subjects for r in self._snapshot.by_subject.get(s, ())}
             run = PastRun(
                 run_id, tenant, *key, purpose, version.release.digest, (found.label,), tuple(sorted(rests)), now,
-                revision=shown,
+                revision=shown, request=request,
             )  # fmt: skip
             return Admission(self.keep(run), False, True)
 

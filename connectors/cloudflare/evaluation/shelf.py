@@ -5,15 +5,20 @@ It adds words, datasets and terms to what `marketplace.py` decided. It can only 
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Literal
 
+from decisions import Area
 from marketplace import Key, Marketplace, Standing
 
-from gefi_model.contracts.common import Integration
+from gefi_model.canonical import digest
+from gefi_model.contracts.common import Integration, Principal
 from gefi_model.errors import GefiModelError, ReasonCode
 from gefi_model.marketplace import (
     Admission,
+    Appeal,
+    AppealView,
     Comparison,
     DatasetNeed,
     DatasetOffer,
@@ -38,24 +43,48 @@ class Description:
 
 
 @dataclass(frozen=True)
+class AppealDecision:
+    """What the product's own appeal process decided about one filed appeal."""
+
+    record: str
+    outcome: Literal["upheld", "rejected"]
+    by: Principal
+    at: str
+
+
+@dataclass(frozen=True)
 class ProductShelf:
     market: Marketplace
     descriptions: Mapping[Key, Description]
     integration: Integration = Integration.MOCK
     """`integrated` only when the catalogue, licences, receipts and approvals all come from their real owners."""
+    serves: Callable[[str], bool] | None = None
+    """Whether a runtime serves the specialist configuration with this digest now. None: no runtime is connected."""
+    _appeals: dict[str, tuple[str, Appeal, str]] = field(default_factory=dict)
+    _decided: dict[str, AppealDecision] = field(default_factory=dict)
 
     def shelf(self, tenant: str, project_id: str, purpose: str, now: str) -> Shelf:
         for _ in range(3):
             revision = self.market.revision
-            found = [self._listing(s, tenant, now, {}) for s in self.market.discover(tenant, purpose, now)]
+            standings, complete = self.market.look(tenant, purpose, now)
+            found = [self._listing(s, tenant, now, {}) for s in standings]
             listed = tuple(x for x in found if x.availability == "available")
             if revision == self.market.revision:
-                state = "listed" if listed else "empty" if self.market.readable else "unavailable"
+                complete = complete and self.market.readable
+                state = "listed" if listed else "empty" if complete else "unavailable"
                 break
         else:
-            state, listed = "unavailable", ()
-        body = {"project_id": project_id, "purpose": purpose, "revision": revision, "asked_at": now}
-        return Shelf.model_validate({**body, "state": state, "listings": listed, "integration": self.integration})
+            state, listed, complete = "unavailable", (), False
+        body = {
+            "complete": complete,
+            "project_id": project_id,
+            "purpose": purpose,
+            "revision": revision,
+            "asked_at": now,
+        }
+        return Shelf.model_validate(
+            {**body, "asked_at": now, "state": state, "listings": listed, "integration": self.integration}
+        )
 
     def listing(
         self, tenant: str, key: Key, purpose: str, now: str, chosen: Mapping[str, DatasetOffer] | None = None
@@ -74,6 +103,7 @@ class ProductShelf:
             about = Description(found.model_id, ("not described",), ("not described",))
         if self.integration is not Integration.INTEGRATED:
             codes.append("integration_is_mock")
+        codes += self._unserved(version.release.subjects.get(Area.SPECIALIST))
         ends = [x.valid_until for x in licences if not x.withdrawn and x.valid_from <= now < x.valid_until]
         gone = version.lifecycle == "withdrawn" or "release_withdrawn" in codes
         return Listing(
@@ -118,6 +148,15 @@ class ProductShelf:
             integration=self.integration,
         )
 
+    def _unserved(self, configuration: str | None) -> list[str]:
+        """The receipts are about exact configurations. A runtime with others would answer with something untested."""
+        if self.serves is None:
+            return ["runtime_not_connected"]
+        try:
+            return [] if configuration is not None and self.serves(configuration) else ["runtime_lacks_this_version"]
+        except Exception:  # noqa: BLE001 - a runtime that fails to answer serves nothing
+            return ["runtime_unavailable"]
+
     def request(self, tenant: str, asked: RunRequest, now: str) -> Admission:
         """`tenant` comes from the session of the product. The answer never starts anything."""
         key = (asked.model_id, asked.version)
@@ -129,11 +168,15 @@ class ProductShelf:
         codes += [p.code for f in fits for p in f.problems]
         if set(asked.datasets) - {need.need_id for need in shown.datasets}:
             codes.append("dataset_not_needed")
+        chosen = {need: (offer.snapshot_id, offer.snapshot_digest) for need, offer in sorted(asked.datasets.items())}
+        request = digest([asked.project_id, asked.requested_by.id, [[n, *c] for n, c in chosen.items()]])
         try:
             known = self.market.recorded(asked.run_id)
             if codes and not known:
                 return self._refused(asked, *codes)
-            done = self.market.admit(tenant, key, asked.purpose, now, shown=asked.shown_revision, run_id=asked.run_id)
+            done = self.market.admit(
+                tenant, key, asked.purpose, now, shown=asked.shown_revision, run_id=asked.run_id, request=request
+            )
         except GefiModelError as error:
             if error.code != ReasonCode.CONFLICT:
                 raise
@@ -159,6 +202,64 @@ class ProductShelf:
             record=None,
         )
 
+    def appeal(self, tenant: str, asked: Appeal, now: str) -> AppealView | None:
+        """Keep an appeal once. None for a tenant without a licence, as for a version that does not exist."""
+        shown = self.listing(tenant, (asked.model_id, asked.version), asked.purpose, now)
+        if shown is None:
+            return None
+        if (held := self._appeals.get(asked.appeal_id)) is not None:
+            if held[0] != tenant or held[1] != asked:
+                return self._no_appeal(asked, "appeal_id_reused")
+            return self._standing(asked.appeal_id, shown, repeated=True)
+        if shown.revision != asked.shown_revision:
+            return self._no_appeal(asked, "listing_changed")
+        if set(asked.about) - {x.code for x in shown.explanations}:
+            return self._no_appeal(asked, "appeal_point_not_open")
+        self._appeals[asked.appeal_id] = (tenant, asked, digest([tenant, asked.digest(), now]))
+        return self._standing(asked.appeal_id, shown, repeated=False)
+
+    def appealed(self, tenant: str, appeal_id: str, now: str) -> AppealView | None:
+        held = self._appeals.get(appeal_id)
+        if held is None or held[0] != tenant:
+            return None
+        shown = self.listing(tenant, (held[1].model_id, held[1].version), held[1].purpose, now)
+        return None if shown is None else self._standing(appeal_id, shown, repeated=True)
+
+    def decided(self, decision: AppealDecision) -> None:
+        """Take over a decision of the product. It is only read back: the listing changes when its reasons do."""
+        found = next(((k, h) for k, h in self._appeals.items() if h[2] == decision.record), None)
+        if found is None:
+            raise GefiModelError(ReasonCode.NOT_FOUND, "no such appeal")
+        appeal_id, (tenant, appeal, _) = found
+        version, _, receipt = self.market.about(tenant, (appeal.model_id, appeal.version), appeal.purpose)
+        involved = {appeal.filed_by.id.casefold(), version.owner.id.casefold()}
+        involved |= {receipt.evaluator.id.casefold()} if receipt else set()
+        if decision.by.kind != "human" or decision.by.id.casefold() in involved:
+            raise GefiModelError(ReasonCode.SELF_REVIEW, "a person who had no part in it decides an appeal")
+        if self._decided.setdefault(appeal_id, decision) != decision:
+            raise GefiModelError(ReasonCode.CONFLICT, "this appeal is decided; a new one can be filed")
+
+    def _standing(self, appeal_id: str, shown: Listing, *, repeated: bool) -> AppealView:
+        _, asked, record = self._appeals[appeal_id]
+        done = self._decided.get(appeal_id)
+        return AppealView(
+            appeal_id=appeal_id,
+            state=done.outcome if done else "received",
+            explanations=(),
+            still_open=tuple(x for x in shown.explanations if x.code in asked.about),
+            look_again=shown.revision != asked.shown_revision,
+            repeated=repeated,
+            record=record,
+            decided_at=done.at if done else None,
+        )
+
+    @staticmethod
+    def _no_appeal(asked: Appeal, code: str) -> AppealView:
+        return AppealView(
+            appeal_id=asked.appeal_id, state="refused", explanations=(explain(code),), still_open=(),
+            look_again=code != "appeal_id_reused", repeated=False, record=None, decided_at=None,
+        )  # fmt: skip
+
     def comparison(self, tenant: str, first: Key, second: Key, purpose: str, now: str) -> Comparison:
         found = self.market.compare(tenant, first, second, purpose, now)
         codes = list(found.missing)
@@ -179,4 +280,4 @@ class ProductShelf:
         )
 
 
-__all__ = ["Description", "ProductShelf"]
+__all__ = ["AppealDecision", "Description", "ProductShelf"]

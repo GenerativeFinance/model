@@ -16,11 +16,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import marketplace_test as base
 from decisions import Area
 from marketplace_test import KEY, NORTH, NOW, OTHER, SOUTH, USE, Shelf
-from shelf import Description, ProductShelf
+from shelf import AppealDecision, Description, ProductShelf
 
 from gefi_model.canonical import digest
 from gefi_model.contracts.common import Integration, Principal
-from gefi_model.marketplace import DatasetField, DatasetNeed, DatasetOffer, Listing, RunRequest, explain, fit
+from gefi_model.errors import GefiModelError
+from gefi_model.marketplace import (
+    Admission,
+    Appeal,
+    AppealView,
+    Comparison,
+    DatasetField,
+    DatasetNeed,
+    DatasetOffer,
+    Listing,
+    RunRequest,
+    explain,
+    fit,
+)
+from gefi_model.marketplace import Shelf as ShelfDocument
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "evaluation" / "product" / "examples.json"
 NEED = DatasetNeed(
@@ -51,8 +65,11 @@ ABOUT = Description(
 def product(catalogue: Shelf | None = None, real: bool = True, **changes: Any) -> ProductShelf:
     """`real` writes `integrated` into invented documents, to show what the rules let through. None is kept."""
     keys = changes.pop("keys", (KEY,))
+    serves = changes.pop("serves", lambda configuration: True)
     market = base.market(base.snapshot(keys, **changes), catalogue or Shelf())
-    return ProductShelf(market, dict.fromkeys(keys, ABOUT), Integration.INTEGRATED if real else Integration.MOCK)
+    return ProductShelf(
+        market, dict.fromkeys(keys, ABOUT), Integration.INTEGRATED if real else Integration.MOCK, serves
+    )
 
 
 def ask(shop: ProductShelf, **changes: Any) -> RunRequest:
@@ -67,6 +84,19 @@ def ask(shop: ProductShelf, **changes: Any) -> RunRequest:
         "requested_by": Principal(kind="human", id="analyst"),
     }
     return RunRequest(**(body | changes))
+
+
+def dispute(shop: ProductShelf, **changes: Any) -> Appeal:
+    body: dict[str, Any] = {
+        "appeal_id": "appeal-1", "project_id": "project-1", "model_id": KEY[0], "version": KEY[1], "purpose": USE,
+        "shown_revision": shop.market.revision, "about": ("version_suspended",),
+        "statement_digest": digest("what the person wrote"), "filed_by": Principal(kind="human", id="analyst"),
+    }  # fmt: skip
+    return Appeal(**(body | changes))
+
+
+def suspended(**changes: Any) -> ProductShelf:
+    return product(versions=(dataclasses.replace(base.snapshot().versions[0], lifecycle="suspended"),), **changes)
 
 
 def codes(found: Any) -> list[str]:
@@ -161,6 +191,107 @@ class ProductShelfTest(unittest.TestCase):
         more = {"cash": SNAPSHOT, "extra": SNAPSHOT}
         self.assertEqual(codes(shop.request(NORTH, ask(shop, datasets=more), NOW)), ["dataset_not_needed"])
 
+    def test_a_version_that_gave_no_answer_is_not_left_out_in_silence(self) -> None:
+        class Partial(Shelf):
+            def problems(self, *question: str) -> list[str]:
+                if self.lost and question[2] == OTHER[1]:
+                    raise OSError("one page is missing")
+                return super().problems(*question)
+
+            lost = True
+
+        shelf = Partial()
+        shop = product(shelf, keys=(KEY, OTHER))
+        found = shop.shelf(NORTH, "project-1", USE, NOW)
+        self.assertEqual((found.state, len(found.listings), found.complete), ("listed", 1, False))
+        shelf.lost = False
+        found = shop.shelf(NORTH, "project-1", USE, NOW)
+        self.assertEqual((len(found.listings), found.complete), (2, True), "an incomplete list was kept")
+        shelf.lost = True
+        alone = product(shelf, keys=(OTHER,)).shelf(NORTH, "project-1", USE, NOW)
+        self.assertEqual((alone.state, alone.complete), ("unavailable", False), "it looked empty")
+
+    def test_a_run_id_stands_for_one_request(self) -> None:
+        shop = product()
+        first = shop.request(NORTH, ask(shop), NOW)
+        self.assertEqual(first.state, "awaiting_person")
+        other = SNAPSHOT.model_copy(update={"snapshot_digest": digest("another")})
+        for change in (
+            {"datasets": {"cash": other}},
+            {"project_id": "project-2"},
+            {"requested_by": Principal(kind="human", id="colleague")},
+        ):
+            found = shop.request(NORTH, ask(shop, **change), NOW)
+            self.assertEqual((codes(found), found.record), (["run_id_reused"], None))
+        self.assertEqual(shop.request(NORTH, ask(shop), NOW).record, first.record)
+        self.assertEqual(len(shop.market.history(NORTH)), 1)
+
+    def test_only_a_configuration_that_a_runtime_serves_is_available(self) -> None:
+        def away(configuration: str) -> bool:
+            raise OSError("no answer")
+
+        served = base.parts(KEY).subjects[Area.SPECIALIST]
+        cases: list[tuple[Any, list[str]]] = [
+            (lambda d: d == served, []), (lambda d: False, ["runtime_lacks_this_version"]),
+            (away, ["runtime_unavailable"]), (None, ["runtime_not_connected"]),
+        ]  # fmt: skip
+        for serves, wanted in cases:
+            shown = product(serves=serves).listing(NORTH, KEY, USE, NOW)
+            assert shown is not None
+            self.assertEqual(codes(shown), wanted)
+
+    def test_a_warm_list_ends_with_the_licence_and_with_the_evaluation(self) -> None:
+        shop = product()
+        self.assertEqual(shop.shelf(NORTH, "project-1", USE, NOW).state, "listed")
+        self.assertEqual(shop.shelf(NORTH, "project-1", USE, base.END).state, "empty")
+        shown = shop.listing(NORTH, KEY, USE, NOW)
+        assert shown is not None
+        assert shown.evaluation is not None
+        for change in (
+            {"asked_at": shown.licence.valid_until},
+            {"evaluation": shown.evaluation.model_copy(update={"valid_until": NOW})},
+            {"licence": shown.licence.model_copy(update={"purpose": "trading"})},
+        ):
+            with self.assertRaises(ValueError):
+                Listing(**(shown.model_dump() | change))
+
+    def test_an_appeal_is_kept_once_and_opens_nothing(self) -> None:
+        shop = suspended()
+        first = shop.appeal(NORTH, dispute(shop), NOW)
+        assert first is not None
+        assert first.record is not None
+        self.assertEqual((first.state, first.changes_eligibility), ("received", False))
+        again = shop.appeal(NORTH, dispute(shop), NOW)
+        assert again is not None
+        self.assertEqual((again.record, again.repeated), (first.record, True))
+        for change, code in (
+            ({"about": ("licence_expired",)}, "appeal_id_reused"),
+            ({"appeal_id": "appeal-2", "about": ("licence_expired",)}, "appeal_point_not_open"),
+            ({"appeal_id": "appeal-2", "shown_revision": "0" * 64}, "listing_changed"),
+        ):
+            refused = shop.appeal(NORTH, dispute(shop, **change), NOW)
+            assert refused is not None
+            self.assertEqual((refused.state, codes(refused), refused.record), ("refused", [code], None))
+        self.assertIsNone(shop.appeal(SOUTH, dispute(shop, appeal_id="appeal-3"), NOW))
+        self.assertIsNone(shop.appealed(SOUTH, "appeal-1", NOW))
+        for who in ("analyst", "WRITER"):
+            with self.assertRaises(GefiModelError):
+                shop.decided(AppealDecision(first.record, "upheld", Principal(kind="human", id=who), NOW))
+        decision = AppealDecision(first.record, "upheld", Principal(kind="human", id="ombudsperson"), NOW)
+        shop.decided(decision)
+        shop.decided(decision)
+        with self.assertRaises(GefiModelError):
+            shop.decided(dataclasses.replace(decision, outcome="rejected"))
+        shown = shop.appealed(NORTH, "appeal-1", NOW)
+        assert shown is not None
+        self.assertEqual((shown.state, codes(shown)), ("upheld", []))
+        self.assertEqual([x.code for x in shown.still_open], ["version_suspended"])
+        self.assertEqual(shop.shelf(NORTH, "project-1", USE, NOW).state, "empty", "an appeal opened a version")
+        shop.market.publish(base.snapshot())
+        shown = shop.appealed(NORTH, "appeal-1", NOW)
+        assert shown is not None
+        self.assertEqual((shown.still_open, shown.look_again), ((), True))
+
     def test_a_withdrawn_version_says_so_and_names_the_next(self) -> None:
         state = base.snapshot()
         version = dataclasses.replace(state.versions[0], lifecycle="withdrawn", successor="1.1.0")
@@ -187,6 +318,30 @@ class ProductShelfTest(unittest.TestCase):
         self.assertTrue(found.comparable)
         self.assertTrue(all(a.denominator and b.denominator for a, b in found.metrics.values()))
 
+    def test_the_contracts_agree_with_the_cases_for_consumers(self) -> None:
+        """`conformance.test.ts` runs the same file through the example for the product."""
+        contracts = {c.CONTRACT: c for c in (ShelfDocument, Listing, Admission, Comparison, AppealView)}
+        cases = json.loads(EXAMPLES.with_name("conformance.json").read_text(encoding="utf-8"))["cases"]
+        kept = json.loads(EXAMPLES.read_text(encoding="utf-8"))
+        self.assertGreater(len(cases), 30)
+        for case in cases:
+            body = json.loads(json.dumps(kept[case["example"]]))
+            contract = contracts[body["contract"]]
+            for key, value in case["patch"].items():
+                if key.endswith("+"):
+                    body[key[:-1]] += value
+                elif key == "complete" and value is None:
+                    del body[key]
+                else:
+                    body[key] = value
+            with self.subTest(case["name"]):
+                try:
+                    contract.model_validate_json(json.dumps(body))
+                    valid = True
+                except ValueError:
+                    valid = False
+                self.assertEqual(valid, case["valid"])
+
     def test_the_examples_are_what_the_code_makes(self) -> None:
         self.assertEqual(json.loads(EXAMPLES.read_text(encoding="utf-8")), examples())
 
@@ -201,6 +356,7 @@ def examples() -> dict[str, Any]:
     known = tuple(r for r in state.receipts if r.subject.kind != Area.SPECIALIST.value)
     bare = product(real=False, receipts=known)
     chosen = {"cash": SNAPSHOT.model_copy(update={"dated": False})}
+    halted = suspended(real=False)
 
     def wire(found: Any) -> Any:
         return found.to_wire()
@@ -214,6 +370,8 @@ def examples() -> dict[str, Any]:
         "run_request": wire(ask(empty)),
         "admission_refused": wire(empty.request(NORTH, ask(empty), NOW)),
         "admission_look_again": wire(product().request(NORTH, ask(empty, shown_revision="0" * 64), NOW)),
+        "appeal": wire(dispute(halted)),
+        "appeal_received": wire(halted.appeal(NORTH, dispute(halted), NOW)),
         "comparison_refused": wire(empty.comparison(NORTH, KEY, OTHER, USE, NOW)),
     }
 

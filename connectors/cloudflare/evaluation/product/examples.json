@@ -31,6 +31,41 @@
   "run_id": "run-1",
   "state": "refused"
  },
+ "appeal": {
+  "about": [
+   "version_suspended"
+  ],
+  "appeal_id": "appeal-1",
+  "contract": "gefi.model.specialist-appeal.v1",
+  "filed_by": {
+   "id": "analyst",
+   "kind": "human"
+  },
+  "model_id": "runway",
+  "project_id": "project-1",
+  "purpose": "cash_planning",
+  "shown_revision": "3a5084fbad6dfa5b519a399bf0e36c63a302c620936911e0bd7a29a3968c253f",
+  "statement_digest": "516318a4cd79ad92f9bdec924dada9460999562f092c15adbdf6e56535c52218",
+  "version": "1.0.0"
+ },
+ "appeal_received": {
+  "appeal_id": "appeal-1",
+  "changes_eligibility": false,
+  "contract": "gefi.model.specialist-appeal-view.v1",
+  "decided_at": null,
+  "explanations": [],
+  "look_again": false,
+  "record": "a9cf7bfbc7616e0d55619373cb23e592b875ae27b8655e388e9d89efdcf42077",
+  "repeated": false,
+  "state": "received",
+  "still_open": [
+   {
+    "code": "version_suspended",
+    "resolved_by": "provider",
+    "text": "The version is suspended while something is checked."
+   }
+  ]
+ },
  "comparison_refused": {
   "comparable": false,
   "contract": "gefi.model.specialist-comparison.v1",
@@ -250,6 +285,7 @@
  },
  "shelf_empty": {
   "asked_at": "2026-01-02T00:00:00Z",
+  "complete": true,
   "contract": "gefi.model.specialist-shelf.v1",
   "integration": "mock",
   "listings": [],
@@ -260,6 +296,7 @@
  },
  "shelf_unavailable": {
   "asked_at": "2026-01-02T00:00:00Z",
+  "complete": false,
   "contract": "gefi.model.specialist-shelf.v1",
   "integration": "mock",
   "listings": [],
