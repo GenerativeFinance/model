@@ -10,12 +10,41 @@ credential was used. Nothing is qualified.**
 | What | Commit |
 |---|---|
 | `main` in this branch | `862463b16c0d1efc61406a0e97e96f60c8fbd441`. It holds model PR 99 and PR 103, the first two parts of this work, and the work of the other sessions up to PR 114 |
-| Wave 5, `cf/w5-d-release-and-quant` | model PR 109, a draft |
+| Wave 5, `cf/w5-d-release-and-quant` | model PR 109, merged on 27 December 2026 |
+| Wave 6, `cf/w6-d-evaluation-and-release` | model PR 136, merged on 27 December 2026 |
+| Wave 7 | Drafts from `main` at `4c9f476`. See the next section |
 | Recovered evaluation branch `claude/relaxed-edison-4cvwfi` | `9859e47455bcc415bbc27652bba82b3a6db5c4a0`, its eleven commits cherry-picked with `-x` |
 | GeFi, read only | `a81d26931d59006789e1157a0260df00c39da205` |
 
-PR 109 needs no other open pull request. It also holds the evaluation work for #6, #17, #18, #40, #41 and #46. That part
+PR 109 also holds the evaluation work for #6, #17, #18, #40, #41 and #46. That part
 is described in `eval/QUALIFICATION.md` and touches nothing in `connectors/`.
+
+## New in wave 7, on `cf/w7-d-release-reliability`
+
+An audit of the merged code, made by a separate agent with fault injection, found the points below. 28 of its 31 tests
+failed on `main` at `4c9f476`. All of them are fixed, and the tests are in `tests/D/loss.test.ts` and
+`tests/D/meaning.test.ts`. An audit by an agent is not the independent review that the issues ask for.
+
+| Weight | What was wrong | Issue |
+|---|---|---|
+| High | A recovery that ended between taking the environment and writing its receipt gave the broken environment away | #71, #124 |
+| High | A halt, a withdrawal or a restore during the last reading before a command did not stop the command | #71 |
+| High | SQL that deletes rows could count as `additive`: through a trigger, a table named as a string, a renamed table, or a table called `trigger` | #73 |
+| Medium | A restore did not compare the owner, and forgot an uncertain command that only the witness knew | #124 |
+| Medium | A lost or changed owner line went unnoticed | #124 |
+| Medium | Nested settings of a build vanished without a word | #72 |
+| Medium | Outside the connector, a plan could list other bindings than the verified build | #72 |
+| Medium | A Worker with Durable Objects could be removed without a tested copy of its data | #73, #74 |
+| Low | A lost create counted as harmless when somebody else had taken the name | #71 |
+| Low | A Terraform update that removes a field was not refused | #71 |
+| Low | A drop was allowed while an unknown user of the database was listed | #73 |
+
+The audit found nothing in: repeated effects at any point of failure, approvals with changed fields, wrong signers or a
+used nonce, and the receipts.
+
+**For Session F.** `releasePreflight` takes the built configurations now (`built`). It is optional, because
+`tests/F/harness/stack.ts` does not pass it yet. Please pass `{ configs: world.built, target: null }`. After that the
+field should become mandatory. A host that uses `ReleaseBook` has the comparison already.
 
 ## New in wave 5
 

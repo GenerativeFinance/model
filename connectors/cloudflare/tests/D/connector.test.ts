@@ -272,3 +272,21 @@ test("answers that leave a question open stop the handler before it sends anythi
   assert.deepEqual(await attempt({ unlisted: true }), { reason: "source_changed", sent: both.slice(0, 1) }); // Session A reports it as unknown.
   assert.deepEqual(await attempt({ after: [old] }), { reason: "mutation_outcome_unknown", sent: both });
 });
+
+test("a build that expects other settings than its Worker has is refused before anybody is asked to approve it", async () => {
+  const s = stack();
+  const made = (more: object): unknown => {
+    const built = s.world.built.map((item) => (item.worker === "worker-a" ? { ...item, config: new TextEncoder().encode(JSON.stringify({ ...JSON.parse(new TextDecoder().decode(item.config)), ...more })) } : item));
+    const changes = s.releaseOf([100], (all) => { all[0].desired.configDigest = sha256(built[0]!.config); });
+    return s.book.publish(s.compile(changes), { built, identity: s.world.release });
+  };
+  assert.equal((made({ logpush: false, observability: { enabled: true } }) as readonly Part[]).length, 2);
+  refuses("upload_setting_unsupported", () => made({ logpush: true }));
+  refuses("upload_setting_unsupported", () => made({ observability: { enabled: false } }));
+  // The setting is a change of its own. After it the same build fits, and the other one does not any more.
+  const [part] = s.publish(s.setting("worker-a", { observability: true, logpush: true })) as [Part];
+  const done = await s.apply(part, s.approve(part));
+  assert.ok(done.status === "ok" || done.status === "partial", why(done));
+  assert.equal((made({ logpush: true }) as readonly Part[]).length, 2);
+  refuses("upload_setting_unsupported", () => made({ logpush: false }));
+});

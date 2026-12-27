@@ -33,9 +33,11 @@ A job that was recovered stays `failed`, as in GeFi's release module. `TRANSITIO
 
 - The receipt for a command is on disk before the command is sent. A command is never sent twice.
 - Before every command the engine asks again: halt, expiry, revocation, policy epoch, environment owner, present state.
+  It asks once more after it has read the present state, because a stop can arrive during that reading.
 - A lost answer is settled by reading. If nothing is visible, the job fails, stays listed as unresolved and keeps the
   environment, because the command may still arrive.
-- One job owns an environment. Only an approval that names this job in `recovers` can hand the environment over.
+- One job owns an environment. The owner lines form a chain, and each job's receipt names its line. If a line is missing,
+  nobody gets the environment. Only an approval that names this job in `recovers` can hand the environment over.
 - A new resource is never deleted automatically. The recovery proposal lists it under `leftInPlace`.
 - Returning to an earlier Worker version is no evidence about data. Every report says `dataRestored: false`.
 
@@ -158,6 +160,11 @@ Regional siblings that share a file have a target each: `{ "api-eu": "eu", "api-
 | `schema_incompatible` | The old code does not fit the present schema | Correct forward |
 | `lifecycle_incompatible`, `lifecycle_deploy_not_registered` | A Durable Object lifecycle change is in the way | Correct forward. There is no force flag |
 | `secret_changed_since` | A secret changed after the wanted version | Correct forward. There is no force flag |
+| `artifact_differs` | The plan is not what the verified build says, bindings included | Compose the plan from the build |
+| `upload_setting_unsupported` | The configuration wants something that a version does not carry: another `observability` or `logpush` than the Worker has, a queue consumer, `placement`, `limits` or `assets` | Change it on its own first |
+| `config_unsupported` | A setting or a field of a binding that the reader does not know, such as `jurisdiction`, `entrypoint` or `script_name` | Leave it out, or extend the reader after a review |
+| `binding_differs` | The configuration names one database and has the ID of another | Correct it in the product repository |
+| `migration_statement_unknown`, `migration_unreadable` | The effect of a file cannot be judged, for instance because a table is named as a string | Write the statement plainly |
 | `binding_placeholder` | The configuration still has a placeholder instead of an ID | Fill it in the product repository |
 | `journal_damaged` | A receipt is not what was written | Stop. Keep the files for investigation |
 | `restore_not_reconciled` | The release store was put back, and nobody has shown yet that it fits. The tools answer `unavailable/dependency_failed` | See [restore.md](restore.md) |
@@ -199,6 +206,10 @@ until both count. Taken from a simulated run:
 - A migration that removes or renames something is refused while code built for an earlier position serves. A release is
   refused while the database is behind it. So the last step of an expand and contract change cannot be done here: GeFi's
   manifest has no field with which a build could say that it no longer needs the old form.
+- The ID of a database is compared only when the host gives it to `composeRelease`. The upload takes its bindings over from
+  the version in use, so another ID in the configuration has no effect.
+- Removing a Worker with Durable Objects needs the same tested copy as removing a database. This connector has no way to
+  make such a copy.
 - Two routes with overlapping patterns are not noticed, because `Inventory` cannot list all routes.
 - A change of Worker settings sends the fields it covers. Cloudflare's documentation does not say whether a nested field
   that is left out, such as `head_sampling_rate`, is kept. The readback sees covered fields only. An isolated lab has to
