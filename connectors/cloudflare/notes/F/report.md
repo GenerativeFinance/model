@@ -5,7 +5,7 @@ was used. Nothing is qualified, merged or deployed by this work, and [no issue c
 
 ## Summary
 
-- `main` at `46e0639` holds wave 5 of all sessions, and wave 6 of B (138, 139), D (136) and E (135). A person merged them on 27 December.
+- `main` at `4c9f476` holds wave 5 of all sessions, and wave 6 of A (128), B (138, 139), D (136) and E (135). A person merged them on 27 December.
 - The branches that are still open merge with `main` without a conflict. All their tests pass together.
 - **One question goes through all six sessions**: catalogue, rights, routing, calculation, scientific status, marketplace. It ends as
   `simulated`, and every wrong input stops it before a model or an engine is asked. See the [walkthrough](walkthrough.md).
@@ -18,11 +18,11 @@ was used. Nothing is qualified, merged or deployed by this work, and [no issue c
 
 ## Revisions tested together
 
-Base: `main` at `46e06398797ae0662771d2aaaba1de899d9cffc2`. F is the commit that is named in the pull request's description.
+Base: `main` at `46e06398797ae0662771d2aaaba1de899d9cffc2`. After the run, 128 was merged at the commit below, so `main` with C and F is what was tested. F is the commit that is named in the pull request's description.
 
 | Session | Branch | Commit | Pull request |
 | --- | --- | --- | --- |
-| A | `cf/w6-a-specialist-runtime` | `392d95cba2a40b0bc388d0eb488467a941696323` | [128](https://github.com/GenerativeFinance/model/pull/128) |
+| A | `cf/w6-a-specialist-runtime` | `392d95cba2a40b0bc388d0eb488467a941696323` | [128](https://github.com/GenerativeFinance/model/pull/128), merged since |
 | C | `cf/w6-c-financial-knowledge-graph` | `9b23594a2764615fa9e2edf9e6154f7d1e823aee` | none yet |
 | F | `cf/w6-f-unified-platform` | `c42da2f9bed5b42e8a8a2f782af333db566c4010` | this one |
 
@@ -54,9 +54,9 @@ The skipped tests, by the reason that they give:
 - 1: the checkout does not hold 61d787a315a1
 - 1: random traces need capture.mts and a local PostgreSQL
 
-This branch without the others, on the same day: the repository's Python 3,810 passed and 179 skipped, in four parts at `c42da2f`
-and with most skips for a clone of the product; the connector's `npm run check` 1,627 passed and 3 skipped at `c42da2f`; its Python 115
-passed at `af61972`. The wheel installed in an empty environment at `e3932a6`,
+This branch without the others, on the same day: the repository's Python 3,973 passed and 179 skipped, in four parts at `04b580a`
+and with most skips for a clone of the product; the connector's `npm run check` 1,670 passed and 3 skipped at `04b580a`; its Python 115
+passed. The wheel installed in an empty environment at `e3932a6`,
 and `doctor` and `validate` ran there. The combined run took 8 minutes on this computer with four cores.
 
 Hosted CI passed at `51cca83`, before the merge of `main`:
@@ -70,7 +70,7 @@ Each needs a named person who wrote none of the code. Everything can be repeated
 | Issue | Read | At |
 | --- | --- | --- |
 | #59 Tool contract | [evidence/59.md](evidence/59.md). One finding: an altered page token is refused after a permitted read | This branch |
-| #63 Policy and approvals | `notes/B/evidence/63.md` and its transcript | `main`, `46e0639` |
+| #63 Policy and approvals | `notes/B/evidence/63.md` and its transcript | `main`, `4c9f476` |
 | #64 Audit and redaction | `notes/B/evidence/64.md` | The same |
 | #42 Scientific evaluation | [scientific-review.md](../../docs/reference/scientific-review.md): what the owner, the custodian and the reviewer each do | This branch |
 | #129, #130, #131 | The tests named in the [handoff](handoff.md#issues-of-wave-6) | This branch |
@@ -116,7 +116,7 @@ Session B's agents read this branch too. What held is repaired, each point with 
 ## Recommended order
 
 1. The pull request of this branch (F). It has the owners of new schemas and the list of expected suites.
-2. C and [128](https://github.com/GenerativeFinance/model/pull/128) (A), in any order.
+2. C, which has no pull request yet.
 
 After each merge, `main` runs both jobs again. After the last one, remove `optional_part_missing` from the Python suites in
 [expected.json](../../evaluation/expected.json).
@@ -126,7 +126,7 @@ After each merge, `main` runs both jobs again. After the last one, remove `optio
 | Priority | Work | Issue |
 | --- | --- | --- |
 | 1 | Finding 1 above | #133 |
-| 2 | A plugin that starts A's runtime behind the controller, once 128 is in `main`. Today a test joins them | #12, #39 |
+| 2 | A plugin that starts A's runtime behind the controller. 128 is in `main` now. Today a test joins them | #12, #39 |
 | 3 | The product's readers for licences and appeals, and its Hono and Next.js consumers | #43 |
 | 4 | Run the change reader and the review pipeline with an approved model on blind cases | #16 |
 | 5 | HTTP transport for the MCP server, after its authentication was reviewed. It is specified only | #79 |

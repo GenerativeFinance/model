@@ -1,6 +1,6 @@
 # The 96 open issues
 
-State on 2026-12-27: issues 1 to 26, 34 to 85, 116 to 127, 129 to 134 of `GenerativeFinance/model`, `main` at `46e0639`, and the open
+State on 2026-12-27: issues 1 to 26, 34 to 85, 116 to 127, 129 to 134 of `GenerativeFinance/model`, `main` at `4c9f476`, and the open
 branches of wave 6. A number that is missing is a pull request.
 
 **Recommendation: close none.** Every issue's definition of done wants a named independent reviewer and a decision. No merged
@@ -73,7 +73,7 @@ No specialist model exists, and nothing here shows financial knowledge.
 | #36 Data permissions | `knowledge/datasets.py` (110) | `tests/knowledge`, `tests/drive` | 31, 110, 135 | – | P | P | D | Has terms, history and quality counts for each data product. Next: one real data owner's decision |
 | #37 Dated views | `knowledge/datasets.py`, `tabular.py` (110) | `tests/knowledge`, `tests/drive` | 110, 135 | – | P | P | D | Dated views and vintages on synthetic tables, and a drill with known defects. Next: one licensed series |
 | #38 Research brief | `retrieval/research.py` (113) | `tests/repo` | 113 | C | P | P | L D | Briefs with checked citations. C asks the owner of a source again at display. Next: a real admitted source and independent questions |
-| #39 Tool proposals | `routing/finance.py` (112), `automation/finance` (E) | `tests/inference` | 112 | 128 | P | T | L M | Routes to one permitted operation, asks or abstains. A adds one runtime for all specialists. Next: independent questions |
+| #39 Tool proposals | `routing/finance.py` (112), `automation/finance` (E) | `tests/inference` | 112, 128 | – | P | T | L M | Routes to one permitted operation, asks or abstains. A adds one runtime for all specialists. Next: independent questions |
 | #40 Venture pilot | `evaluation/venture` | `tests/evaluation` | 109, 136 | – | P | – | L | Composes GF-M31, GF-M32 and GF-M38 with an independent reference. Next: an independent expected outcome |
 | #41 Forecasts | `evaluation/forecast` | `tests/evaluation` | 109, 136 | – | P | – | L D | Has a forecast harness with baselines. Next: real history with rights, and intervals that allow for serial dependence |
 | #42 S0 to S5 | `evaluation/scientific.py`, `decisions.py` (F) | `F/decisions_test.py` | 104, 111 | F | T | T | O L | Six stages, separate decisions and custody. F adds the owner's criteria, the custodian's book and a reviewer package, all empty. Next: the owner decides the numbers |
@@ -81,13 +81,13 @@ No specialist model exists, and nothing here shows financial knowledge.
 | #44 Federated experiments | `profiles/protocols/study.py` (114) | `tests/isolation`, `cases/federation` | 88, 114, 138 | – | P | P | O D | Reviews consent, eligibility and aggregation, and always withholds. Has policies of institutions and privacy across studies. Next: a real decision for one group |
 | #45 Session integration | `controller/publication.py`, `pilots/rehearsal.py` | `tests/integration` | 28, 111 | F | T | P | M O | Three rehearsals, and in F four more with several roles. Every opinion in them is a mock. Next: as #12 |
 | #46 Disabled release | `evaluation/specialist`, `evaluation/decisions.py` (F) | `tests/evaluation` | 94, 109, 136 | – | P | – | S L | Rehearses a disabled release. Next: a specialist to release, and a second operator |
-| #47 Portfolio comparison | `adaptation/portfolio.py` (110) | `tests/adaptation` | 31, 110, 112, 135 | 128 | P | P | L M | A exports measurements and E reads them into the decision. Invented or uncosted evidence keeps the simplest route. Next: one real paired measurement |
+| #47 Portfolio comparison | `adaptation/portfolio.py` (110) | `tests/adaptation` | 31, 110, 112, 128, 135 | – | P | P | L M | A exports measurements and E reads them into the decision. Invented or uncosted evidence keeps the simplest route. Next: one real paired measurement |
 
 ## Cloudflare connector
 
 | Issue | Code | Tests | In `main` | Open | 1 | 2 | Waits for | State, and the next step |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| #48 Epic, architecture | all | all | 91, 101, 112, 115 | 128, F | T | P | C S | All five phases are `not_met`. F decides them in order. A lists what blocks a canary before any request. Next: an owner names an account for a read-only canary |
+| #48 Epic, architecture | all | all | 91, 101, 112, 115, 128 | F | T | P | C S | All five phases are `not_met`. F decides them in order. A lists what blocks a canary before any request. Next: an owner names an account for a read-only canary |
 | #49 Epic, authorization | `identity/`, `policy/`, `audit/` | `B/` | 93, 105 | – | T | P | C | Built. Next: a security review by a person, see #63 |
 | #50 Epic, inventory | `inventory/`, `*/read/` | `C/` | 95, 104 | – | T | P | C | Built. Next: the canary of #48 |
 | #51 Epic, changes | `plans/`, `release/`, `changes/` | `D/` | 94, 104 | – | T | P | C | Built. Next: an approved lab |
@@ -99,7 +99,7 @@ No specialist model exists, and nothing here shows financial knowledge.
 | #57 Epic, supervised work | `automation/` | `E/` | 92, 104 | – | T | P | C S | Repairs stay disabled. Next: shadow windows by somebody else |
 | #58 A01 | `architecture/` | `A/` | 91, 101, 112 | – | T | T | O | Built. Next: the owner accepts the comparison |
 | #59 A02 | `contracts/` | `A/` | 91, 101, 112 | – | T | T | – | Built. Next: a person reviews the change contract. **Ready for that** |
-| #60 A03 | `registry/` | `A/` | 91, 101, 112 | 128 | T | T | O | Built. Next: the owner confirms the permissions that Cloudflare does not name |
+| #60 A03 | `registry/` | `A/` | 91, 101, 112, 128 | – | T | T | O | Built. Next: the owner confirms the permissions that Cloudflare does not name |
 | #61 A04 | `transport/` | `A/` | 91, 101, 112 | – | T | T | C | The read-only transport is off. Next: one recorded answer |
 | #62 B05 | `identity/` | `B/` | 93, 105, 114 | – | T | T | C | Built, with rotation. Keeps a credential when the provider answers in part. Next: a real vault |
 | #63 B06 | `policy/` | `B/` | 93, 105, 114, 138 | – | T | T | – | Built, and tried with 6,508 attacks without an unauthorized call. Has the comparison of the ledger with its chain and a page for the reviewer. Next: a security review by a person. **Ready for that** |
@@ -135,7 +135,7 @@ in the combination. It does not mean that every box of the issue is met.
 | --- | --- | --- |
 | #116 One supervised specialist workflow | all | The [walkthrough](walkthrough.md) runs offline through all six steps, with every refusal that the issue names. It ends as `simulated`. The parent stays open until the children are merged and reviewed |
 | #117 Routing results for the portfolio | A | Built |
-| #118 Canary limits over a restart | A | Built in 128. The count belongs to the authorization, over all clients and after a restart |
+| #118 Canary limits over a restart | A | Built and in `main`. The count belongs to the authorization, over all clients and after a restart |
 | #119 Posture parity | B, C, F | Built. C and F removed their converters. F compared 146 edited scans before that |
 | #120 Restartable authorization matrix | B | Built |
 | #121 Compare two registers | C | Built |
@@ -184,9 +184,8 @@ These need the least. Each still needs a named person who did not write the code
 | 113 | `d241485` | 114 | `862463b` |
 | 138 | `6c130a1` | 136 | `c89f4ff` |
 | 135 | `ca250ce` | 115 | `a0b1133` |
-| 139 | `46e0639` | | |
+| 139 | `46e0639` | 128 | `4c9f476` |
 
 | Open | Session | Revision that was read |
 | --- | --- | --- |
-| [128](https://github.com/GenerativeFinance/model/pull/128), `cf/w6-a-specialist-runtime` | A | `392d95cba2a40b0bc388d0eb488467a941696323` |
 | no pull request yet, `cf/w6-c-financial-knowledge-graph` | C | `9b23594a2764615fa9e2edf9e6154f7d1e823aee` |
