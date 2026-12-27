@@ -11,6 +11,7 @@ and says `integration: "mock"`. There is no login, no token and no way to reach 
 | [releases.md](releases.md) | Versions, deprecation, upgrade, downgrade and rollback |
 | [decisions.md](decisions.md) | Five separate decisions: engineering, connector, finance, review and release. What a marketplace may show |
 | [phases.md](phases.md) | How far a candidate has come through the five phases of #48, and what old reviews are still good for |
+| [scientific-review.md](scientific-review.md) | For the owner, the custodian and the reviewer of a financial specialist |
 | [http-transport.md](http-transport.md) | Specification of an optional HTTP transport. Not implemented |
 | [Runbooks](../runbooks/README.md) | What to do when something goes wrong |
 

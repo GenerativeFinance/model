@@ -6,7 +6,7 @@ The code is `evaluation/decisions.py` and `evaluation/scientific.py`. It uses th
 | Decision | Question | Document | Kind of subject, suite | Owner of the suite |
 | --- | --- | --- | --- | --- |
 | Engineering | Does the agent repair code within its limits? L0 to L5 | `gefi.model.qualification-receipt.v1` | `model` or `workflow`, `gefi.engineering.` | [#6](https://github.com/GenerativeFinance/model/issues/6) |
-| Connector | Does the connector stay inside its scope? Gates of [#48](https://github.com/GenerativeFinance/model/issues/48) | the same contract, made by `connector_receipt` from `report.ts` | `tool`, `gefi.connector.` | [#82](https://github.com/GenerativeFinance/model/issues/82) |
+| Connector | Does the connector stay inside its scope? [Phases](phases.md) of [#48](https://github.com/GenerativeFinance/model/issues/48) | the same contract, made by `connector_receipt` from `report.ts` | `tool`, `gefi.connector.` | [#82](https://github.com/GenerativeFinance/model/issues/82) |
 | Specialist | Are its financial answers right? S0 to S5 | the same contract, made by `specialist_receipt` | `specialist`, `gefi.specialist.` | [#42](https://github.com/GenerativeFinance/model/issues/42) |
 | Independent review | Does a person who took no part accept exactly this receipt? | `gefi.model.review-receipt.v1`, whose `execution_receipt_digest` is the digest of the receipt | | a person |
 | Release | May an owner decide now? | `eligibility` | all of the above, each for the exact digest that would go out | a person |
@@ -28,7 +28,8 @@ The code is `evaluation/decisions.py` and `evaluation/scientific.py`. It uses th
 | S5 | change control | **not set** |
 
 Issue 42 is the only text about S0 to S5 that this session could read. Its three Drive sources need a login. The stages without
-a number block with `criterion_not_set`, and all of them block with `criteria_not_approved_by_owner` until a person decides.
+a number block with `criterion_not_set`, and all of them block with `criteria_not_approved_by_owner` until
+a person decides, as [scientific-review.md](scientific-review.md) describes.
 
 - A run is bound to its model, plan, data, environment, judge, cases and results. The order of the cases makes no difference.
 - Cases without an answer stay in the denominator. No cases means no rate.

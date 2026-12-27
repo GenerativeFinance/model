@@ -31,14 +31,15 @@ from scientific import (  # noqa: E402
     Binding,
     Case,
     Criteria,
-    HoldoutUse,
     Result,
     Run,
     Stage,
+    after_withdrawal,
     custody_problems,
     interval,
     paired,
     replay,
+    review_package,
     score,
     specialist_receipt,
     split_problems,
@@ -54,6 +55,7 @@ from gefi_model.contracts.receipts import (  # noqa: E402
     QualificationSubject,
     ReviewReceipt,
 )
+from gefi_model.science import CustodyEntry, ScientificCriteria, append, commitment  # noqa: E402
 
 NOW, END = "2026-01-02T00:00:00Z", "2026-02-01T00:00:00Z"
 VALID = ("2026-01-01T00:00:00Z", END)
@@ -69,7 +71,8 @@ def agent(name: str) -> Principal:
 
 OWNER, JUDGE, REVIEWER, CUSTODIAN = agent("writer"), agent("judge"), person("reviewer"), person("custodian")
 MODEL = digest("model")
-ALL = Criteria(dict.fromkeys(Stage, 0.9), person("programme-owner"), "decision-1")
+CLAIM = "runway-months"
+DECIDER = person("programme-owner")
 
 
 def cases(n: int = 20, families: int = 10) -> tuple[Case, ...]:
@@ -90,6 +93,8 @@ def run(stage: Stage = Stage.COMPETENCE, wrong: int = 0, **changes: Any) -> Run:
         "evidence_class": EvidenceClass.REPRODUCED,
         "integration": Integration.INTEGRATED,
         "holdout": digest("holdout") if stage is Stage.COMPETENCE else None,
+        "claim": CLAIM,
+        "controls": ("baseline",),
     }
     return Run(**{**base, **changes})
 
@@ -100,8 +105,51 @@ def edit(source: Run, at: int, **changes: Any) -> Run:
     return dataclasses.replace(source, results=tuple(results))
 
 
-def used(source: Run, custodian: Principal = CUSTODIAN) -> HoldoutUse:
-    return HoldoutUse(str(source.holdout), custodian, source.generation, source.binding.model, source.digest)
+def book(*runs: Run, custodian: Principal = CUSTODIAN) -> tuple[CustodyEntry, ...]:
+    """The custodian registers, releases and closes one set after the other."""
+    found: tuple[CustodyEntry, ...] = ()
+    for source in runs:
+        common = {"holdout": source.holdout, "custodian": custodian, "at": VALID[0]}
+        size = {"cases": 20, "families": 10, "case_set": source.cases_digest}
+        given = {"model": source.binding.model, "plan": source.binding.plan, "generation": source.generation}
+        found = append(found, event="registered", **common, **size)
+        found = append(found, event="released", released_to=source.evaluator, **common, **given)
+        found = append(found, event="scored", run=source.digest, **common)
+    return found
+
+
+def record(**changes: Any) -> ScientificCriteria:
+    """Invented numbers. No owner has decided any."""
+    stages = [
+        {
+            "stage": stage.value,
+            "metric": "representative_success",
+            "good": 10 if stage is Stage.TOOLS else 9,
+            "of": 10,
+            "min_cases": 20,
+            "min_families": 10,
+            "case_set": run().cases_digest,
+            "controls": ("baseline",),
+        }
+        for stage in Stage
+    ]
+    base: dict[str, Any] = {
+        "criteria_id": "invented-1",
+        "model": MODEL,
+        "claim": CLAIM,
+        "stages": stages,
+        "custodian": CUSTODIAN,
+        "decided_by": DECIDER,
+        "decision": "decision-1",
+        "decided_at": "2025-12-01T00:00:00Z",
+        "expires_at": "2026-12-01T00:00:00Z",
+    }
+    # As a file arrives. In Python a list would not pass for a tuple.
+    wire = {k: v.to_wire() if isinstance(v, Principal) else v for k, v in (base | changes).items()}
+    return ScientificCriteria.model_validate_json(json.dumps(wire))
+
+
+ALL = Criteria.of(record())
 
 
 def receipt(runs: list[Run] | None = None, **changes: Any) -> QualificationReceipt:
@@ -114,8 +162,10 @@ def receipt(runs: list[Run] | None = None, **changes: Any) -> QualificationRecei
         "owner": OWNER,
         "evaluator": JUDGE,
         "runs": mine,
-        "book": [used(r) for r in mine if r.holdout],
+        "book": book(*({r.holdout: r for r in mine if r.holdout}.values())),
         "replayed": {r.digest: [] for r in mine},
+        "rights": {digest("data"): [], digest("corrected"): []},
+        "claim": CLAIM,
         "withdrawn": [],
         "valid": VALID,
         "criteria": ALL,
@@ -179,8 +229,6 @@ class ScoreTest(unittest.TestCase):
     def test_open_thresholds_block(self) -> None:
         for stage in (Stage.PROFILE, Stage.RETRIEVAL, Stage.COMPOSITION, Stage.CHANGE):
             self.assertEqual(score(run(stage)).problems, ("criterion_not_set",))
-        self.assertFalse(PROPOSED.approved)
-        self.assertFalse(dataclasses.replace(ALL, decided_by=agent("writer")).approved)
 
 
 class CustodyTest(unittest.TestCase):
@@ -197,12 +245,56 @@ class CustodyTest(unittest.TestCase):
 
     def test_a_holdout_is_opened_once(self) -> None:
         first, second = run(), run(generation=2)
-        self.assertEqual(custody_problems(first, [used(first)], OWNER), [])
-        self.assertEqual(custody_problems(second, [used(first), used(second)], OWNER), ["holdout_reused"])
-        self.assertEqual(custody_problems(first, [], OWNER), ["custodian_has_no_record"])
-        self.assertEqual(custody_problems(run(holdout=None), [], OWNER), ["holdout_not_named"])
-        for insider in (OWNER, JUDGE):
-            self.assertEqual(custody_problems(first, [used(first, insider)], OWNER), ["custodian_not_independent"])
+        self.assertEqual(custody_problems(first, book(first), OWNER), [])
+        self.assertEqual(custody_problems(second, book(first), OWNER), ["holdout_reused", "released_for_another_run"])
+        with self.assertRaisesRegex(ValueError, "book_registered_out_of_order"):
+            book(first, second)
+        self.assertEqual(custody_problems(first, (), OWNER), ["custodian_has_no_record"])
+        self.assertEqual(custody_problems(run(holdout=None), (), OWNER), ["holdout_not_named"])
+        insider = person("writer")
+        self.assertEqual(custody_problems(first, book(first, custodian=insider), OWNER), ["custodian_not_independent"])
+        self.assertEqual(custody_problems(first, book(first)[:2], OWNER), ["holdout_not_scored"])
+        self.assertIn("holdout_not_scored", custody_problems(first, book(first)[:1], OWNER))
+        other = run(cases=cases(10))
+        self.assertIn("holdout_has_other_cases", custody_problems(other, book(first), OWNER))
+        elsewhere = dataclasses.replace(first, evaluator=agent("second"))
+        self.assertIn("released_to_somebody_else", custody_problems(elsewhere, book(first), OWNER))
+
+    def test_the_book_shows_every_later_change(self) -> None:
+        first = run()
+        whole = book(first)
+        end = {
+            "holdout": first.holdout,
+            "custodian": CUSTODIAN,
+            "at": END,
+            "reason": "seen in a log",
+            "by": "custodian",
+        }
+        for event in ("exposed", "retired"):
+            closed = append(whole, event=event, **end)
+            self.assertEqual(custody_problems(first, closed, OWNER), [f"holdout_{event}"])
+            with self.assertRaises(ValueError):
+                append(closed, event="retired", **end)
+        for broken in (
+            whole[1:],
+            whole[::-1],
+            (whole[0], whole[2]),
+            (whole[0].model_copy(update={"cases": 3}), *whole[1:]),
+        ):
+            self.assertEqual(custody_problems(first, broken, OWNER), ["custody_book_broken"])
+        with self.assertRaises(ValueError):
+            append(whole, event="exposed", **{**end, "custodian": person("somebody")})
+        with self.assertRaises(ValueError):
+            append((), event="registered", holdout=first.holdout, custodian=CUSTODIAN, at=END, cases=1)
+        with self.assertRaises(ValueError):
+            append((), event="retired", **end)
+
+    def test_a_commitment_does_not_give_the_cases_away(self) -> None:
+        secret = b"0123456789abcdef0123456789abcdef"
+        self.assertNotEqual(commitment(b"case", secret), commitment(b"case", secret[::-1]))
+        self.assertEqual(commitment(b"case", secret), commitment(b"case", secret))
+        with self.assertRaises(ValueError):
+            commitment(b"case", b"short")
 
 
 class ReplayTest(unittest.TestCase):
@@ -255,14 +347,104 @@ class SpecialistTest(unittest.TestCase):
             ({"generation": 2}, "s3_other_generation"),
             ({"evidence_class": EvidenceClass.DEMO}, "s3_evidence_class_too_weak"),
             ({"binding": dataclasses.replace(run().binding, model=digest("other"))}, "s3_other_model"),
+            ({"binding": dataclasses.replace(run().binding, data=digest("new"))}, "s3_data_rights_not_asked"),
+            ({"claim": "default-risk"}, "s3_other_claim"),
+            ({"controls": ()}, "s3_control_missing"),
+            ({"unavailable": ("engine",)}, "s3_dependency_missing"),
         ):
             runs = [run(s) if s is not Stage.COMPETENCE else run(s, **change) for s in Stage]
             found = receipt(runs)
             self.assertEqual((found.outcome, codes(found)), ("not_qualified", {code}))
         self.assertEqual(codes(receipt(replayed={})), {f"s{i}_not_replayed" for i in range(6)})
         self.assertEqual(
-            codes(receipt(criteria=dataclasses.replace(ALL, decided_by=None))), {"criteria_not_approved_by_owner"}
+            codes(receipt(criteria=dataclasses.replace(ALL, record=None))), {"criteria_not_approved_by_owner"}
         )
+
+    def test_what_an_owner_decided_holds_only_for_that(self) -> None:
+        def found(**changes: Any) -> set[str]:
+            return codes(receipt(criteria=Criteria.of(record(**changes))))
+
+        base = record().to_wire()
+        self.assertEqual(found(), set())
+        self.assertEqual(found(model=digest("other")), {"criteria_for_another_model"})
+        self.assertEqual(found(claim="default-risk"), {"criteria_for_another_claim"})
+        self.assertEqual(found(expires_at="2026-01-15T00:00:00Z"), {"receipt_outlives_its_criteria"})
+        self.assertEqual(found(decided_at="2026-01-10T00:00:00Z"), {"criteria_outside_validity"})
+        self.assertEqual(found(decided_by=person("Writer")), {"criteria_set_by_a_participant"})
+        self.assertEqual(found(custodian=person("somebody")), {"s3_custodian_is_not_the_named_one"})
+        self.assertEqual(found(stages=base["stages"][1:]), {"s0_criterion_not_set"})
+
+        def stage(**changes: Any) -> dict[str, Any]:
+            return {"stages": [*base["stages"][:3], base["stages"][3] | changes, *base["stages"][4:]]}
+
+        self.assertEqual(found(**stage(good=1, of=1)), set(), "the run has no mistake")
+        self.assertEqual(found(**stage(min_cases=21)), {"s3_too_few_cases"})
+        self.assertEqual(found(**stage(min_families=11)), {"s3_too_few_families"})
+        self.assertEqual(found(**stage(case_set=digest("other"))), {"s3_other_case_set"})
+        self.assertEqual(found(**stage(controls=("shuffled", "baseline"))), {"s3_control_missing"})
+        runs = [run(s, wrong=1 if s is Stage.COMPETENCE else 0) for s in Stage]
+        for good, blocked in ((95, set()), (96, {"s3_below_criterion"})):
+            changed = Criteria.of(record(**stage(good=good, of=100)))
+            self.assertEqual(codes(receipt(runs, criteria=changed)), blocked, "19 of 20 is 95%")
+
+    def test_a_criteria_document_is_strict(self) -> None:
+        base = record().to_wire()
+        first, tools = base["stages"][0], base["stages"][2]
+        for changes in (
+            {"decided_by": agent("programme-owner")},
+            {"custodian": person("Programme-Owner")},
+            {"stages": []},
+            {"stages": [first, first]},
+            {"stages": [first | {"good": 11}]},
+            {"stages": [first | {"good": 0}]},
+            {"stages": [first | {"good": 0.9}]},
+            {"stages": [first | {"good": "9"}]},
+            {"stages": [first | {"min_families": 21}]},
+            {"stages": [first | {"controls": []}]},
+            {"stages": [first | {"note": "x"}]},
+            {"stages": [{k: v for k, v in first.items() if k != "min_cases"}]},
+            {"stages": [tools | {"good": 9}]},
+            {"expires_at": "2025-01-01T00:00:00Z"},
+            {"approved": True},
+        ):
+            with self.subTest(changes), self.assertRaises(ValueError):
+                record(**changes)
+
+    def test_rights_have_to_be_asked_and_given(self) -> None:
+        self.assertEqual(codes(receipt(rights={})), {f"s{i}_data_rights_not_asked" for i in range(6)})
+        denied = receipt(rights={digest("data"): ["source_revoked"]})
+        self.assertEqual(codes(denied), {f"s{i}_data_rights_missing" for i in range(6)})
+
+    def test_a_withdrawal_names_what_runs_again(self) -> None:
+        runs = [run(s) for s in Stage]
+        self.assertIsNone(after_withdrawal(runs, [digest("something else")]))
+        plan = after_withdrawal(runs, [str(runs[3].holdout)])
+        assert plan is not None
+        self.assertEqual((plan.generation, plan.stages), (2, tuple(Stage)))
+        self.assertEqual((plan.reasons, plan.retire), (("s3_holdout_withdrawn",), (runs[3].holdout,)))
+
+    def test_a_reviewer_sees_what_nobody_checked(self) -> None:
+        runs = [run(s, wrong=1) for s in Stage if s is not Stage.CHANGE]
+        about: dict[str, Any] = {
+            "runs": runs,
+            "book": book(runs[3]),
+            "replayed": {runs[0].digest: [], runs[1].digest: ["result_not_reproduced"]},
+            "rights": {},
+            "criteria": PROPOSED,
+        }
+        made = receipt(**about)
+        package = review_package(
+            made, model=MODEL, claim=CLAIM, generation=1, checked_at=NOW, helpers=[agent("helper")], **about
+        )
+        self.assertEqual((package.receipt, package.decision, package.criteria), (made.digest(), "open", None))
+        self.assertEqual([s.replay for s in package.stages[:3]], ["reproduced", "not_reproduced", "not_run"])
+        self.assertEqual((package.stages[0].good, package.stages[0].cases, package.stages[0].required), (19, 20, None))
+        self.assertEqual(package.stages[0].failures, ("case-0",))
+        self.assertIn("s5_change_control: not run", package.not_checked)
+        self.assertIn("s3_blinded_competence: no owner set a criterion", package.not_checked)
+        self.assertEqual({p.id for p in package.may_not_review}, {"writer", "judge", "custodian", "helper"})
+        self.assertEqual(set(package.rights.values()), {("data_rights_not_asked",)})
+        self.assertEqual(type(package).model_validate_json(json.dumps(package.to_wire())), package)
 
     def test_nobody_picks_the_better_of_two_runs(self) -> None:
         bad, good = run(wrong=9), run(holdout=digest("second holdout"))
@@ -278,11 +460,12 @@ class SpecialistTest(unittest.TestCase):
         fresh = [
             run(s, generation=2, binding=dataclasses.replace(run().binding, data=digest("corrected"))) for s in Stage
         ]
-        book = [used(runs[3]), used(fresh[3])]
-        again = receipt(fresh, generation=2, book=book, withdrawn=[digest("data")])
-        self.assertEqual(codes(again), {"s3_holdout_reused"}, "also the holdout has to be a new one")
+        again = receipt(fresh, generation=2, book=book(runs[3]), withdrawn=[digest("data")])
+        self.assertEqual(
+            codes(again), {"s3_holdout_reused", "s3_released_for_another_run"}, "also the holdout has to be a new one"
+        )
         fresh[3] = dataclasses.replace(fresh[3], holdout=digest("second holdout"))
-        again = receipt(fresh, generation=2, book=[used(runs[3]), used(fresh[3])], withdrawn=[digest("data")])
+        again = receipt(fresh, generation=2, book=book(runs[3], fresh[3]), withdrawn=[digest("data")])
         self.assertEqual(again.outcome, "qualified")
 
 

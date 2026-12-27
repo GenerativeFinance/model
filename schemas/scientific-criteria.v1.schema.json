@@ -1,0 +1,180 @@
+{
+  "$defs": {
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    },
+    "StageCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "case_set": {
+          "description": "Digest of the frozen cases. Other cases are another question.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Case Set",
+          "type": "string"
+        },
+        "controls": {
+          "description": "Controls that have to run beside the cases, such as a baseline or shuffled labels.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Controls",
+          "type": "array"
+        },
+        "good": {
+          "maximum": 1000000,
+          "minimum": 1,
+          "title": "Good",
+          "type": "integer"
+        },
+        "metric": {
+          "const": "representative_success",
+          "description": "Right answers among the representative cases. A case without an answer stays in the denominator.",
+          "title": "Metric",
+          "type": "string"
+        },
+        "min_cases": {
+          "maximum": 1000000,
+          "minimum": 1,
+          "title": "Min Cases",
+          "type": "integer"
+        },
+        "min_families": {
+          "maximum": 1000000,
+          "minimum": 1,
+          "title": "Min Families",
+          "type": "integer"
+        },
+        "of": {
+          "maximum": 1000000,
+          "minimum": 1,
+          "title": "Of",
+          "type": "integer"
+        },
+        "stage": {
+          "enum": [
+            "s0_profile",
+            "s1_retrieval",
+            "s2_deterministic_tools",
+            "s3_blinded_competence",
+            "s4_composition",
+            "s5_change_control"
+          ],
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "metric",
+        "good",
+        "of",
+        "min_cases",
+        "min_families",
+        "case_set",
+        "controls"
+      ],
+      "title": "StageCriterion",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:scientific-criteria:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One decision of one person about one model and one claim. Another version needs another decision.",
+  "properties": {
+    "claim": {
+      "description": "The one task that the runs are about. Studies of other tasks do not count.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Claim",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.scientific-criteria.v1",
+      "default": "gefi.model.scientific-criteria.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "criteria_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Criteria Id",
+      "type": "string"
+    },
+    "custodian": {
+      "$ref": "#/$defs/Principal"
+    },
+    "decided_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Decided At",
+      "type": "string"
+    },
+    "decided_by": {
+      "$ref": "#/$defs/Principal"
+    },
+    "decision": {
+      "description": "Where the decision is recorded.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Decision",
+      "type": "string"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "model": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Model",
+      "type": "string"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/$defs/StageCriterion"
+      },
+      "maxItems": 6,
+      "minItems": 1,
+      "title": "Stages",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "criteria_id",
+    "model",
+    "claim",
+    "stages",
+    "custodian",
+    "decided_by",
+    "decision",
+    "decided_at",
+    "expires_at"
+  ],
+  "title": "ScientificCriteria",
+  "type": "object"
+}
