@@ -12,18 +12,17 @@
   "repository_python/tests_adaptation": 126,
   "repository_python/tests_contract": 75,
   "repository_python/tests_drive": 113,
+  "repository_python/tests_evaluation": 496,
   "repository_python/tests_experience": 87,
   "repository_python/tests_inference": 313,
-  "repository_python/tests_integration": 256,
+  "repository_python/tests_integration": 269,
   "repository_python/tests_isolation": 1042,
   "repository_python/tests_knowledge": 197,
   "repository_python/tests_repo": 257,
   "repository_python/tests_security": 107,
   "repository_python/tests_unit": 114
  },
- "when_present": {
-  "repository_python/tests_evaluation": 277
- },
+ "when_present": {},
  "may_skip": {
   "connector/all": [
    "optional_part_missing",
@@ -46,9 +45,6 @@
    "product_clone_missing"
   ],
   "tests/integration/test_peers.py": [
-   "optional_part_missing"
-  ],
-  "tests/integration/test_platform_trace.py": [
    "optional_part_missing"
   ],
   "tests/integration/test_product_ownership.py": [

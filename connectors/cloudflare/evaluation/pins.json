@@ -1,5 +1,5 @@
 {
- "base": "862463b16c0d1efc61406a0e97e96f60c8fbd441",
+ "base": "c89f4ff4d6145043f36f7a9bcbd9e0aa9de585a1",
  "sessions": [
   {
    "session": "A",
@@ -19,9 +19,9 @@
   {
    "session": "B",
    "branch": "cf/w6-b-trusted-execution",
-   "sha": "2f13199e807d5261c5294483e8099f4beed04523",
-   "reviewed_sha": "2f13199e807d5261c5294483e8099f4beed04523",
-   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
+   "sha": "0f8e2de7403c44b5260e3a03df658a5143864ebd",
+   "reviewed_sha": "0f8e2de7403c44b5260e3a03df658a5143864ebd",
+   "review": "Session F read the production changes after pull request 138 before they ran. The tests were only searched for processes, connections and deletions. AI agents of Session F read what came before. Not an independent acceptance."
   },
   {
    "session": "C",
@@ -29,13 +29,6 @@
    "sha": "4227a34a9ca69b60ed5aa81d7dda88ea4ccb1455",
    "reviewed_sha": "4227a34a9ca69b60ed5aa81d7dda88ea4ccb1455",
    "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
-  },
-  {
-   "session": "D",
-   "branch": "cf/w6-d-evaluation-and-release",
-   "sha": "b4508d95353040bc59193daaeab9d52021103cbf",
-   "reviewed_sha": "b4508d95353040bc59193daaeab9d52021103cbf",
-   "review": "An AI agent of Session F read the release, specialist, venture and command code before it ran, and searched the rest for processes, files, connections and deletions. Forecast and capability code was only searched. Not an independent acceptance. It contains pull request 109."
   },
   {
    "session": "E",

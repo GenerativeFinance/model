@@ -64,7 +64,7 @@ The whole matrix is in [report.md](report.md#test-matrix).
 
 The [report](report.md#remaining-engineering-work) lists the work by priority. For Session F first:
 
-1. When a branch is merged: read what changed since its pin, move its suite in `expected.json` from `when_present` to `least_passed`, and
+1. When a branch is merged: read what changed since its pin, raise its number in `expected.json` or list its new suite, and
    run `integrate.py --revision` on the new `main`.
 2. Join Session A's runtime to the controller in a plugin, once 128 is in `main`. `tests/integration/test_peers.py` shows how.
 3. Independent review, first of `mcp/compose.ts` (can a tool appear that policy does not admit?), `evaluation/decisions.py` (can a mock
