@@ -49,7 +49,7 @@ export interface PatrolCase {
   readonly recovery: RecoveryCheck | null;
   readonly goodWindows: number;
   readonly relapses: number;
-  /** A local draft for a new or returned case. Nothing here can send it. */
+  /** A local draft for a case that is new, came back or has a new cause. Nothing here can send it. */
   readonly handoff: IssueDraft | null;
 }
 export interface PatrolRound {
@@ -142,8 +142,9 @@ export class Patrol {
     for (const alert of found.untested) tell("operations", alert.alert, "alert_not_testable");
     const cases: PatrolCase[] = [], present = new Set<string>();
     for (const file of found.cases) {
-      const { fingerprint } = this.#parts.register.record(file), known = this.#tracks.get(fingerprint);
-      if (present.has(fingerprint)) continue;
+      const joined = this.#parts.register.record(file).fingerprint;
+      // A case can fall apart into two. The second part keeps its own name, so that it is not lost behind the first.
+      const fingerprint = present.has(joined) ? file.fingerprint : joined, known = this.#tracks.get(fingerprint);
       present.add(fingerprint);
       const back = known !== undefined && (known.stage === "verifying" || known.stage === "stable");
       const track: Track = {
@@ -151,7 +152,9 @@ export class Patrol {
         stage: back || known?.stage === "relapsed" ? "relapsed" : "watching", relapses: (known?.relapses ?? 0) + Number(back),
       };
       this.#tracks.set(fingerprint, track);
-      cases.push(this.#open(track, snapshot, ask, known === undefined || back, tell));
+      // A cause that was found later needs a new draft, because the first one said that it is unknown.
+      const learned = file.diagnosis.leading !== null && file.diagnosis.leading.cause !== known?.file.diagnosis.leading?.cause;
+      cases.push(this.#open(track, snapshot, ask, known === undefined || back || learned, tell));
     }
     for (const track of this.#tracks.values()) if (!present.has(track.fingerprint)) cases.push(this.#gone(track, snapshot, tell));
     return finish(services, cases.sort((a, b) => byText(a.case, b.case)));

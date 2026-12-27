@@ -23,6 +23,8 @@ Branch `cf/w5-e-financial-intelligence`, from `3a1b415`. It has a cloud part and
 
 **Repairs stay disabled.** `Patrol` holds no writer and no runbook. A proposal is at most `for_a_reviewer`. A claim that automation repaired something halts it. Recovery needs two full good windows that do not overlap, and a person closes the case.
 
+A case that falls apart keeps both parts, and a cause that is found later gives a new draft.
+
 **A rollback is offered only when errors rose after the deployment and only there.** A database, dependency or permission fault right after a harmless deployment no longer leads to one.
 
 **Changes to rules that existed before.**
@@ -83,7 +85,7 @@ uv sync --locked
 cd connectors/cloudflare && npm ci --ignore-scripts && npx tsc -p tsconfig.json && node --test "tests/E/*.test.ts"
 ```
 
-**Wave 5, all observed on this branch:** all 183 tests of E pass and none is skipped. All suites of the connector together: 1319 passed, 5 skipped. The strict type check, the generated files and the build pass. On the Python side 1833 tests passed and 132 were skipped, most of them because the product repository is not available. `ruff`, `mypy` and the schema check are clean.
+**Wave 5, all observed on this branch:** all 191 tests of E pass and none is skipped. All suites of the connector together: 1327 passed, 5 skipped. The strict type check, the generated files and the build pass. On the Python side 1835 tests passed and 132 were skipped, most of them because the product repository is not available. `ruff`, `mypy` and the schema check are clean.
 
 **Wave 4:** A scratch script broke 193 single conditions in the new files, one at a time. The first run found 56 that the unit tests did not notice. After more tests, 12 were left: exact limits of a time window, conditions that another line repeats, and one that only the scenario sets notice. Tests for two of them were added. The script is not in the repository.
 
@@ -177,6 +179,7 @@ Seven kinds of failure at 10, 50 and 100 % of the answers, with 12 faulty and 36
 - The new Python contracts have no JSON schema in `schemas/`. Session 1 has to extend `ownership.toml` first.
 - Encryption is detected from the system's mount and device information. This was tested with invented files only.
 - `Patrol` keeps its cases in memory.
+- `status.release_terms` supplies session C's retrieval library (pull request 113), except for a workspace, which research sources do not have. Session C also reports that the product defines 92 models and lists no 168 proposals or 140 extensions. This was not checked here.
 - `cf_cost` always refuses: bills need an authorized source, and an estimate needs usage rows and confirmed rates. All prices in the tests are invented.
 - `cf_events` refuses logs and traces until a redacted export is approved.
 - Seven of the nine queries use fields that the public documentation did not confirm (the five-minute time dimension, and wall time). A query is sent only if the provider's settings list all its fields.

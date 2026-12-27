@@ -18,13 +18,23 @@ from knowledge_support import (
     claim,
     granted,
     refuses,
+    right,
     source,
     store,
 )
 
 from gefi_model.knowledge.encryption import encryption
 from gefi_model.knowledge.policy import Refused
-from gefi_model.knowledge.status import conflicts, duplicates, freshness, graph, lifecycle, report, separation
+from gefi_model.knowledge.status import (
+    conflicts,
+    duplicates,
+    freshness,
+    graph,
+    lifecycle,
+    release_terms,
+    report,
+    separation,
+)
 
 NOW = "2026-01-10T00:00:00Z"
 
@@ -180,3 +190,22 @@ def test_only_a_rights_officer_can_attest(tmp_path: Path) -> None:
     (tmp_path / "encryption.json").write_text("{}")
     with pytest.raises(Refused, match="attestation"):
         encryption(tmp_path, POLICY, now=NOW, **where)
+
+
+def test_release_terms_follow_the_shortest_right_and_a_withdrawal() -> None:
+    db = store()
+    granted(db)
+    terms = release_terms(db, "doc-a", "r1")
+    assert (terms["known_at"], terms["fresh_until"], terms["read_until"]) == (PAST, FAR, FAR)
+    assert (terms["workspace"], terms["withdrawn_at"], terms["problems"]) == (None, None, [])
+    soon = "2026-01-20T00:00:00Z"
+    db.decide_right(right("rag", decided_at=NOW, expires_at=soon))
+    assert release_terms(db, "doc-a", "r1")["read_until"] == soon
+    db.decide_right(right("rag", decided_at=NOW, decision="denied"))
+    denied = release_terms(db, "doc-a", "r1")
+    assert (denied["read_until"], denied["problems"]) == (None, ["right_denied_rag"])
+    db.revoke("source:doc-a", actor="rights-officer", reason="withdrawn")
+    assert release_terms(db, "doc-a", "r1")["withdrawn_at"] == NOW
+    refuses("source_unknown", release_terms, db, "doc-a", "r9")
+    db.register_source(source("doc-b"))
+    assert release_terms(db, "doc-b", "r1")["read_until"] is None

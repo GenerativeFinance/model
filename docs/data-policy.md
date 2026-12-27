@@ -97,6 +97,10 @@ The class is a reading order. Only a reviewer resolves a contradiction. `status.
 derivatives with their links, for a later knowledge graph. It names sources, so it is private, and each node says whether
 it may be used now.
 
+`status.release_terms` gives a reader of one revision, such as a retrieval library, what it has to respect: the digest,
+when it was known, how long it is fresh, until when it may be read, and when it was withdrawn. Research sources have no
+workspace, so that field is null and must not be read as shared.
+
 ## Specialist catalogue
 
 `knowledge/catalogue.py` answers which research ID is which specialist (issue #35). The product owns the canonical IDs.

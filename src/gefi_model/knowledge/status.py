@@ -15,7 +15,7 @@ from typing import Any, Literal
 from gefi_model.canonical import digest
 from gefi_model.contracts.common import format_timestamp, parse_timestamp
 from gefi_model.knowledge.contracts import Claim, ClaimKind
-from gefi_model.knowledge.policy import require
+from gefi_model.knowledge.policy import require, rights_for
 from gefi_model.knowledge.research import ResearchStore, sources_of
 from gefi_model.knowledge.storage import SYSTEMS
 
@@ -46,6 +46,34 @@ def freshness(store: ResearchStore, *, soon_days: int = 7) -> dict[str, Freshnes
         else:
             found[row["source_id"]] = "stale" if until <= now else "due_soon" if until <= soon else "fresh"
     return found
+
+
+def release_terms(store: ResearchStore, source_id: str, revision: str, *, use: str = "rag") -> dict[str, Any]:
+    """The dates and digest that a reader of this revision has to respect, for example a retrieval library.
+
+    `read_until` is the first end of a right that this use needs, and null while one of them is not granted. Research
+    sources have no workspace. `workspace` is null, so that a reader cannot take a private source for a shared one.
+    """
+    row = store.row("SELECT * FROM revisions WHERE source_id = ? AND revision = ?", source_id, revision)
+    require(row, "source_unknown")
+    rights = {
+        r["kind"]: r
+        for r in store.db.execute("SELECT * FROM rights WHERE source_id = ? AND revision = ?", (source_id, revision))
+    }
+    needed = [rights.get(kind.value) for kind in rights_for(use)]
+    ends = [r["expires_at"] for r in needed if r is not None and r["decision"] == "granted"]
+    gone = store.tombstone(f"source:{source_id}@{revision}")
+    return {
+        "source_id": source_id,
+        "revision": revision,
+        "workspace": None,
+        "sha256": row["content_sha256"],
+        "known_at": row["observed_at"],
+        "fresh_until": row["fresh_until"],
+        "read_until": min(ends) if ends and len(ends) == len(needed) else None,
+        "withdrawn_at": gone["at"] if gone else None,
+        "problems": store.source_problems(source_id, revision, use),
+    }
 
 
 def _claims(store: ResearchStore) -> dict[str, tuple[str, Claim | None]]:

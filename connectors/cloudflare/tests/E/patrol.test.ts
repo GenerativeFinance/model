@@ -90,3 +90,39 @@ test("cases stay known through a halt that an operator ends", async () => {
   const [again] = (await patrol.round(at(20))).cases;
   assert.deepEqual([again?.case, again?.handoff], [first?.case, null]);
 });
+
+test("a cause that is found later gives a new draft, and a case that falls apart keeps both parts", async () => {
+  const { patrol, at } = start(), first = await patrol.round(at(0, { ...spec, missing: ["deployments"] })), second = await patrol.round(at(20)), third = await patrol.round(at(30));
+  assert.deepEqual([first, second, third].map((r) => [r.cases[0]?.cause, r.cases[0]?.handoff !== null]), [[null, true], ["release@worker-c", true], ["release@worker-c", false]]);
+  const one = new CaseRegister();
+  one.record = () => ({ outcome: "repeated", fingerprint: "joined" });
+  const both = start({ register: one }), twice: CaseSpec = { ...spec, faults: [...spec.faults, { kind: "dependency", ref: "bank-a", ago: 80, share: 3_000 }] };
+  const split = await both.patrol.round(both.at(0, twice));
+  assert.deepEqual([split.cases.length, new Set(split.cases.map((c) => c.case)).size, new Set(split.cases.flatMap((c) => c.refs)).size], [2, 2, 3]);
+});
+
+test("what is told depends on the stage, the claim and the proposal", async () => {
+  const calm: CaseSpec = { ...spec, faults: [] };
+  const quiet = start();
+  const well = await quiet.patrol.round(quiet.at(0, calm));
+  assert.deepEqual([well.services["worker-a"], well.services["worker-c"], well.escalations, well.cases], ["healthy", "healthy", [], []]);
+  const { patrol, at } = start({ blindRoundsBeforeHalt: 9 }), told = async (request: PatrolRequest): Promise<string[]> => (await patrol.round(request)).escalations.map((e) => `${e.to}:${e.reason}`);
+  assert.deepEqual(await told(at(0)), ["operations:proposal_environment_on_hold", "release_owner:cause_release"]);
+  const { case: name } = (await patrol.round(at(5))).cases[0]!;
+  // Too early to judge a claimed repair, and a claim about another case says nothing here.
+  assert.deepEqual(await told(at(20, spec, false, { claims: [{ case: name, by: "person", at: NOW + 15 * M }, { case: "other", by: "person", at: NOW - HOUR }] })), []);
+  assert.deepEqual(await told(at(55, spec, false, { claims: [{ case: name, by: "person", at: NOW }] })), ["operations:claimed_repair_did_not_help"]);
+  assert.deepEqual(await told(at(115, spec, true)), []);
+  assert.deepEqual(await told(at(120, { ...spec, missing: ["probe", "bindings"] }, true)), ["operations:recovery_in_doubt"]);
+  assert.deepEqual(await told(at(125, { ...spec, missing: ["probe", "bindings"] }, true)), []);
+  assert.deepEqual(await told(at(150, spec, true)), []);
+  assert.deepEqual(await told(at(185, spec, true)), ["operations:person_may_close"]);
+});
+
+test("a rollback is held back when errors rose elsewhere at the same time", async () => {
+  const receipts: PatrolRequest["jobs"] = [{ job: "j", state: "verified", reason: "r", damaged: null, open: false, steps: [{ ref: "worker-c", step: "promote", at: NOW - 48 * M, version: "v2" }], unresolved: [], recovers: null, from: NOW, to: NOW, head: null }];
+  const wide: CaseSpec = { ...spec, faults: [...spec.faults, { kind: "permission", ref: "worker-a", ago: 45, share: 3_000 }] };
+  const { patrol, at } = start(), found = (await patrol.round(at(0, wide, false, { jobs: receipts }))).cases.find((c) => c.refs.includes("worker-c"));
+  assert.deepEqual([found?.cause, found?.proposal], ["release@worker-c", { state: "refused", problems: ["rise_not_tied_to_deployment"] }]);
+  assert.ok(found?.handoff && !found.handoff.body.includes("set_version"));
+});

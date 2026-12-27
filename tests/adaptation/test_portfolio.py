@@ -209,6 +209,18 @@ def test_the_fallback_is_deterministic() -> None:
     assert at(problems={H("lexical_retrieval"): ["source_revoked"]}) == (back, "source_problem")
 
 
+def test_each_domain_has_its_own_route_and_invented_evidence_stays_marked() -> None:
+    results = {d: paired(BASE, H("lexical_retrieval"), better=10 if d == "research" else 1) for d in DOMAINS}
+    decision = decided(candidate("lexical_retrieval", results=results))
+    clean: dict[str, list[str]] = {H("lexical_retrieval"): []}
+    routes = {d: route_at(decision, d, now=NOW, problems=clean, reviewed=True)[0] for d in DOMAINS}
+    assert routes == {**dict.fromkeys(DOMAINS, "deterministic_lookup"), "research": "lexical_retrieval"}
+    assert decision.integration is REAL
+    pretend = candidate("deterministic_lookup", results={}, integration=Integration.MOCK)
+    assert decided(candidate("lexical_retrieval"), baseline=pretend).integration is Integration.MOCK
+    refuses("approach_repeated", decided, candidate("lexical_retrieval"), candidate("lexical_retrieval"))
+
+
 def test_a_chain_is_proven_only_as_long_as_its_shortest_part() -> None:
     first = candidate("lexical_retrieval", evidence_expires_at="2026-03-01T00:00:00Z")
     second = candidate("reranking", control=first.manifest_digest)

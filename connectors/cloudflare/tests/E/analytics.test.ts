@@ -45,6 +45,7 @@ test("resource use needs a limit, and only complete data says ok", () => {
 test("a trend needs enough points and earlier use", () => {
   assert.deepEqual(trendBps(series([10, 10, 10, 15, 15, 15])), { state: "known", value: 5_000 });
   assert.deepEqual(trendBps(series([10, 10, 10, 15, 15, null])), { state: "unknown", reason: "too_few_points" });
+  assert.deepEqual(trendBps(series([null, null, null, null, null, 9, 9, 9, 9, 9, 9, 9])), { state: "unknown", reason: "too_few_points" });
   assert.deepEqual(trendBps(series([0, 0, 0, 5, 5, 5])), { state: "unknown", reason: "no_earlier_use" });
   assert.equal(trendBps(series([null])).state, "unavailable");
 });
@@ -79,6 +80,7 @@ test("a service that nobody read lowers the coverage", () => {
   const note = { indicator: "delayed", signal: "requests", detail: "x", blocks: true } as const;
   const found = fleetCoverage(["a", "b", "c"], [one("a"), one("b", { state: "limited", healthClaim: "not_supported", notes: [note, { ...note, signal: "errors" }] }), one("z")]);
   assert.deepEqual([found.expected, found.sufficient, found.limited, found.none, found.notObserved, found.notExpected, found.healthClaimsBps, found.notes], [3, 1, 1, 0, ["c"], ["z"], { state: "known", value: 3_333 }, { delayed: 1 }]);
+  assert.deepEqual(fleetCoverage(["a", "b"], [one("a"), one("b")]).healthClaimsBps, { state: "known", value: 10_000 });
   assert.deepEqual(fleetCoverage([], []).healthClaimsBps, { state: "unknown", reason: "nothing_declared" });
   assert.throws(() => fleetCoverage(["a"], [one("a"), one("a")]), reason("coverage_repeated"));
 });
@@ -108,6 +110,17 @@ test("a rise after a deployment is compared with services it cannot have touched
   assert.deepEqual(await impact("worker-c", spec([{ kind: "permission", ref: "worker-c", ago: 100, share: 3_000 }], { deployments: [["worker-c", 50]] })), [["rose_before", []]]);
   assert.deepEqual(await impact("worker-c", spec([], { deployments: [["worker-c", 6]] })), [["undetermined", []]]);
   assert.deepEqual(await impact("bank-a", spec([])), []);
+});
+
+test("an impact without the numbers for it stays undetermined", async () => {
+  const seen = await look(new World(spec([{ kind: "release", ref: "worker-c", ago: 50, share: 3_000 }]))), facts = seen.services.get("worker-c")!;
+  const dark = { state: "unavailable", reason: "x" } as const, requests = facts.requests!;
+  const hidden = requests.points.map((p) => (p.from === NOW - 40 * MINUTE ? { ...p, sampleInterval: null } : p));
+  const cut = requests.points.filter((p) => p.from < NOW - 50 * MINUTE || p.from >= NOW - 15 * MINUTE);
+  for (const change of [{ requests: null }, { errors: null }, { requests: { ...requests, ...dark } }, { errors: { ...facts.errors!, ...dark } }, { requests: { ...requests, points: hidden } }, { requests: { ...requests, points: cut } }]) {
+    const found = deploymentImpact({ ...seen, services: new Map([...seen.services, ["worker-c", { ...facts, ...change }]]) }, "worker-c");
+    assert.deepEqual(found.map((i) => i.finding), ["undetermined"], JSON.stringify(Object.keys(change)));
+  }
 });
 
 test("bad answers of the provider never make a faulty service healthy", async () => {
