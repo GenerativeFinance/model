@@ -28,8 +28,8 @@ CREATE TABLE withdrawn (
   evidence TEXT PRIMARY KEY, reason TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL
 ) STRICT;
 """
-    + immutable("decisions", "generation", "decision_immutable")
-    + immutable("withdrawn", "evidence", "withdrawal_final")
+    + immutable("decisions", "decision_immutable", "generation")
+    + immutable("withdrawn", "withdrawal_final", "evidence")
 )
 
 

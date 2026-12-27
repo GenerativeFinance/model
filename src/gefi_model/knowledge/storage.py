@@ -59,10 +59,14 @@ CREATE TRIGGER audit_no_replace BEFORE INSERT ON audit WHEN EXISTS (SELECT 1 FRO
 """
 
 
-def immutable(table: str, key: str, code: str) -> str:
-    """Triggers for a table that only grows. REPLACE deletes without firing a delete trigger, so it has its own."""
+def immutable(table: str, code: str, *unique: str) -> str:
+    """Triggers for a table that only grows. REPLACE deletes without firing a delete trigger, so it has its own.
+
+    `unique` names every column in which two rows may not agree.
+    """
     stop = f"BEGIN SELECT RAISE(ABORT, '{code}'); END;"
-    exists = f"EXISTS (SELECT 1 FROM {table} WHERE {key} = NEW.{key})"  # noqa: S608 - fixed names
+    same_key = " OR ".join(f"{key} = NEW.{key}" for key in unique)
+    exists = f"EXISTS (SELECT 1 FROM {table} WHERE {same_key})"  # noqa: S608 - fixed names
     return f"""
 CREATE TRIGGER {table}_no_update BEFORE UPDATE ON {table} {stop}
 CREATE TRIGGER {table}_no_delete BEFORE DELETE ON {table} {stop}
