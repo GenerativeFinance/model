@@ -178,7 +178,8 @@ The same observation can arrive under another source, dataset, field or entity n
 compares observations by what has been **stated and approved** about them, never by equal numbers:
 
 - `SourceFamily`: which body of observations a source repeats, and whether it is first-hand or derived.
-- `DatasetMeaning`: what every field of a dataset measures, which list its entity names come from, and each alias.
+- `DatasetMeaning`: what every field of a dataset measures, which list its entity names come from, and the name of each
+  entity in that list, also when it is the same.
 
 A producer states it with the digest of the evidence, and another person approves it. A new approval replaces the old
 one. Both belong to one tenant.
@@ -186,12 +187,14 @@ one. Both belong to one tenant.
 | Outcome | Reason | Meaning |
 |---|---|---|
 | Refused | `target_in_input` | The target observation is in the input, or in the data the input was made from |
-| Refused | `target_derivable` | It follows from the input: a sum of known parts, or data made only from known data |
+| Refused | `target_derivable` | It follows from the input: by one or several totals together, or as data made only from known data |
 | Refused | `target_not_later`, `roles_wrong`, `target_is_an_assumption` | As before |
 | Refused | `view_unknown`, `derivative_revoked` and the other view reasons | The view is not usable, or not yours |
 | Unverified | `family_missing`, `mapping_missing` | Nobody has approved a statement |
 | Unverified | `origin_missing`, `origin_not_stated` | Statement and recorded origin of derived data disagree |
 | Unverified | `entity_scheme_differs` | One family, but two lists of entity names |
+| Unverified | `entity_not_stated` | An entity that the approved statement does not list, perhaps under an alias |
+| Unverified | `derivable_across_families` | It would follow if the parts of a total came from several families |
 | Unverified | `copy_not_stated` | The same record stands under two identities, so a statement is missing or wrong |
 | Unverified | `target_origin_in_input` | A derived target was made partly from known data |
 | Unverified | `lineage_cycle`, `lineage_too_deep` | The origins cannot be followed to their end |
@@ -259,8 +262,8 @@ changes when the history does. `waiting` lists all this without a value, and `in
 |---|---|
 | `scale_suspected` | All values of one unit and period are at least 32 times larger or smaller than those around them |
 | `corporate_action_suspected` | All prices changed overnight by the same whole factor, from 2 to 20 |
-| `correction_breaks_order`, `correction_breaks_total` | With the values that were not corrected, the table no longer fits |
-| `currency_not_in_origin` | Derived data has a currency that its origin does not have |
+| `correction_breaks_order`, `correction_breaks_total` | With the values that were not corrected, before or after it, the table no longer fits |
+| `currency_not_in_origin` | Derived data has a currency that the views it was made from did not take |
 | `period_irregular`, `period_gap` | A period does not follow the monthly, quarterly or yearly rhythm, or one is missing |
 | `entity_missing`, `field_missing` | Someone or something from the last period is absent in the next one |
 | `delivery_stale` | The newest period is older than the terms allow |

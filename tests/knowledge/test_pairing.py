@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import random
 import time
 from collections.abc import Callable
+from fractions import Fraction
 from typing import Any
 
 import pytest
@@ -36,7 +38,7 @@ from pydantic import ValidationError
 from gefi_model.canonical import digest
 from gefi_model.knowledge.datasets import DatasetStore
 from gefi_model.knowledge.lineage import DatasetMeaning, SourceFamily
-from gefi_model.knowledge.pairing import PairDecision, Pairing
+from gefi_model.knowledge.pairing import PairDecision, Pairing, _solve
 
 
 @pytest.mark.parametrize(("name", "build", "standing", "reasons"), CASES, ids=[c[0] for c in CASES])
@@ -70,7 +72,7 @@ def test_another_order_of_rows_and_a_fresh_store_give_the_same_decision(tmp_path
     world.dataset("in", "cash")
     world.file("in", "file-1", rows(*CASH), at=EARLY)
     world.file("in", "file-2", rows(*NEXT), at=LATE)
-    world.meaning("in", cash="cash")
+    world.meaning("in", metrics={"cash": "cash"})
     for name in ("file-1", "file-2"):
         world.family(name, "wire")
     given, target = world.view("in", "cash"), world.view("in", "cash", target=True, periods=(DAY2,))
@@ -219,7 +221,7 @@ def big(size: int) -> Pair:
     world = World()
     for name in ("in", "out"):
         world.dataset(name, "cash")
-        world.meaning(name, cash="cash")
+        world.meaning(name, entities=names, metrics={"cash": "cash"})
     old = [(f"o{n}", e, "cash", DAY1, str(n + 1)) for n, e in enumerate(names)]
     new = [(f"n{n}", e, "cash", DAY2, str(n + 1)) for n, e in enumerate(names)]
     new.sort(key=lambda row: digest(row[0]))
@@ -250,3 +252,38 @@ def test_the_work_grows_with_the_rows_and_not_with_their_product() -> None:
 def test_equal_numbers_alone_mean_nothing() -> None:
     world, given, target = aliased(*OTHER_IDS, family="other")
     world.pairs.confirm(A, world.pairs.decide(A, given, target))
+
+
+def test_totals_are_solved_like_equations() -> None:
+    """Compared with a rank test on random rules: what follows is what adds nothing new."""
+
+    def rank(rows: list[list[Fraction]]) -> int:
+        rows, count = [list(r) for r in rows], 0
+        for column in range(len(NAMES)):
+            pivot = next((r for r in rows[count:] if r[column]), None)
+            if pivot is None:
+                continue
+            rows.remove(pivot)
+            rows = [[a - b * r[column] / pivot[column] for a, b in zip(r, pivot, strict=True)] for r in rows]
+            rows.insert(count, pivot)
+            count += 1
+        return count
+
+    def unit(name: str) -> list[Fraction]:
+        return [Fraction(n == name) for n in NAMES]
+
+    NAMES = "abcdefg"
+    chance = random.Random(7)  # noqa: S311 - repeatable test data
+    followed = 0
+    for _ in range(300):
+        rules = set()
+        for _ in range(chance.randint(1, 4)):
+            total, *parts = chance.sample(NAMES, chance.randint(3, 5))
+            rules.add((total, tuple(sorted(parts))))
+        known = frozenset(chance.sample(NAMES, chance.randint(1, 4)))
+        rows = [[Fraction((n in parts) - (n == total)) for n in NAMES] for total, parts in rules]
+        rows += [unit(n) for n in known]
+        expected = {n for n in NAMES if rank([*rows, unit(n)]) == rank(rows)}
+        assert _solve(known, rules) == expected
+        followed += len(expected) > len(known)
+    assert followed > 50

@@ -37,6 +37,7 @@ LATE, TARGET_CUTOFF, TODAY = "2026-01-20T00:00:00Z", "2026-01-25T00:00:00Z", "20
 RIGHTS = ("storage", "index", "rag", "commercial", "training", "redistribution")
 Row = tuple[str, str, str, str, str]
 """Record, entity, field, period and value."""
+BANKS = ("bank-a", "bank-b")
 
 
 def rows(*found: Row, known: str = "2026-01-02T00:00:00Z") -> bytes:
@@ -101,9 +102,17 @@ class World:
             )
         )
 
-    def meaning(self, dataset: str, *, scheme: str = "syn-banks", **metrics: str) -> int:
+    def meaning(
+        self, dataset: str, *, scheme: str = "syn-banks", entities: tuple[str, ...] = BANKS, metrics: dict[str, str]
+    ) -> int:
         return self.state(
-            DatasetMeaning(subject=dataset, entity_scheme=scheme, metrics=metrics, evidence_sha256=digest(dataset))
+            DatasetMeaning(
+                subject=dataset,
+                entity_scheme=scheme,
+                entities={e: e for e in entities},
+                metrics=metrics,
+                evidence_sha256=digest(dataset),
+            )
         )
 
     def view(
@@ -143,12 +152,16 @@ def aliased(
     world.file("in", "file-1", rows(*CASH), at=EARLY)
     world.file("out", "file-2", rows(*found, known=known), at=LATE)
     world.family("file-1", "wire")
-    world.meaning("in", cash="cash")
+    world.meaning("in", metrics={"cash": "cash"})
     if stated:
         world.family("file-2", family)
-        world.meaning("out", scheme=scheme, **{name: metric})
+        world.meaning("out", scheme=scheme, metrics={name: metric})
     periods = tuple(sorted({r[3] for r in found}))
-    return world, world.view("in", "cash"), world.view("out", name, target=True, periods=periods)
+    return (
+        world,
+        world.view("in", "cash"),
+        world.view("out", name, target=True, periods=periods, entities=tuple(sorted({r[1] for r in found}))),
+    )
 
 
 def renamed(name: str = "liquid") -> tuple[Row, ...]:
@@ -166,7 +179,7 @@ def total(known_parts: tuple[str, ...]) -> Pair:
     world.file("out", "file-2", rows(*found), at=LATE)
     for name, file in (("in", "file-1"), ("out", "file-2")):
         world.family(file, "wire")
-        world.meaning(name, assets="assets", cash="cash", loans="loans")
+        world.meaning(name, metrics={f: f for f in values})
     return world, world.view("in", *known_parts), world.view("out", "assets", target=True)
 
 
@@ -175,8 +188,8 @@ def derived(*, side: str, days: tuple[str, ...] = (DAY1,), origin: str = "derive
     world = World()
     world.dataset("raw", "cash")
     world.dataset("made", "score", derived=True)
-    world.meaning("raw", cash="cash")
-    world.meaning("made", score="score")
+    world.meaning("raw", metrics={"cash": "cash"})
+    world.meaning("made", metrics={"score": "score"})
     world.file("raw", "file-1", rows(*CASH), at=EARLY)
     world.family("file-1", "wire")
     later = tuple((f"n-{r}", e, f, DAY2, f"{v}1") for r, e, f, _, v in CASH)
@@ -205,6 +218,36 @@ def derived(*, side: str, days: tuple[str, ...] = (DAY1,), origin: str = "derive
     return world, given, world.view("raw", "cash", target=True, periods=(DAY1,))
 
 
+def totals(*, families: tuple[str, str] = ("wire", "wire"), field: str = "liquid") -> Pair:
+    """The input knows assets = cash + bonds + loans and the loans. Together they give liquid = cash + bonds.
+
+    Only the target's table states the totals. The two input values come in one file each.
+    """
+    world = World()
+    rules = (
+        TotalRule(total="assets", parts=("bonds", "cash", "loans")),
+        TotalRule(total="liquid", parts=("bonds", "cash")),
+    )
+    values = {"assets": "60", "bonds": "20", "cash": "10", "liquid": "30", "loans": "30"}
+    for name, stated in (("in", ()), ("out", rules)):
+        rule = TableRule(
+            contract=f"syn.{name}.v1", fields=tuple(FieldRule(name=f, unit="EUR") for f in values), totals=stated
+        )
+        world.data.define(name, tenant="tenant-a", rule=rule, purposes=frozenset({PURPOSE}), owner="writer")
+        world.meaning(name, metrics={f: f for f in values})
+    files = (("in", ("assets",), families[0], EARLY), ("in", ("loans",), families[1], EARLY))
+    for number, (name, fields, family, at) in enumerate((*files, ("out", tuple(values), "wire", LATE)), 1):
+        found = [(f"{e}-{f}", e, f, DAY1, values[f]) for e in BANKS for f in fields]
+        world.file(name, f"file-{number}", rows(*found), at=at)
+        world.family(f"file-{number}", family)
+    return world, world.view("in", "assets", "loans"), world.view("out", field, target=True)
+
+
+def newcomer() -> Pair:
+    """A bank that nobody named when the meaning of the dataset was approved."""
+    return aliased(("n-r3", "id-77", "cash", DAY2, "10"))
+
+
 OTHER_IDS: tuple[Row, ...] = tuple((f"x-{r}", e, f, p, v) for r, e, f, p, v in CASH)
 NEXT: tuple[Row, ...] = tuple((f"n-{r}", e, f, DAY2, v) for r, e, f, _, v in CASH)
 
@@ -216,6 +259,7 @@ CASES: tuple[tuple[str, Callable[[], Pair], str, tuple[str, ...]], ...] = (
     ("new_record_ids", lambda: aliased(*OTHER_IDS, known="2026-01-05T00:00:00Z"), "refused", ("target_in_input",)),
     ("known_values_among_new_ones", lambda: aliased(*CASH, *NEXT), "refused", ("target_in_input",)),
     ("sum_of_known_parts", lambda: total(("cash", "loans")), "refused", ("target_derivable",)),
+    ("two_totals_together", totals, "refused", ("target_derivable",)),
     ("derived_target", lambda: derived(side="target"), "refused", ("target_derivable",)),
     ("derived_input", lambda: derived(side="input"), "refused", ("target_in_input",)),
     ("nothing_stated", lambda: aliased(*NEXT, stated=False), "unverified", ("family_missing", "mapping_missing")),
@@ -244,6 +288,14 @@ CASES: tuple[tuple[str, Callable[[], Pair], str, tuple[str, ...]], ...] = (
         "unverified",
         ("origin_not_stated",),
     ),
+    (
+        "parts_from_two_families",
+        lambda: totals(families=("wire", "other")),
+        "unverified",
+        ("derivable_across_families",),
+    ),
+    ("entity_that_nobody_named", newcomer, "unverified", ("entity_not_stated",)),
+    ("one_unknown_part_of_two_totals", lambda: totals(field="cash"), "verified", ()),
     ("part_of_a_sum", lambda: total(("cash",)), "verified", ()),
     ("equal_values_of_independent_sources", lambda: aliased(*OTHER_IDS, family="other"), "verified", ()),
     ("later_period_of_one_family", lambda: aliased(*NEXT), "verified", ()),
