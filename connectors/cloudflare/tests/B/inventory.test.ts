@@ -180,6 +180,7 @@ test("the inventory of another project, plane, environment or time is refused, a
   assert.throws(convert(inventory, profileOf("demo-gefi", "prod")), { code: "profile_conflict" });
   assert.throws(convert(inventory, profile, { account: "other", zones: names.zones }), { code: "profile_conflict" });
   assert.throws(convert(inventory, profile, { account: "main", zones: {} }), { code: "profile_conflict" });
+  assert.throws(convert(inventory, profile, { account: "main", zones: { "zone-a": "shop", "zone-b": "shop" } }), { code: "profile_conflict" }, "one zone under two names");
   const trusting = { ...rules, verifySnapshot: (v: unknown) => v as Inventory };
   for (const edit of [(i: any) => void (i.plane = "intended"), (i: any) => void (i.integration = "repository")]) assert.throws(() => fromInventory(profile, references, names, copy(edit), trusting), { code: "observation_missing" });
   // The oldest read decides the age, not the time at which the snapshot was put together.
@@ -239,4 +240,26 @@ test("a finding that is only inferred is confirmed by a second look", async () =
   assert.equal(problems(second, first)[0]!.certainty, "confirmed");
   assert.throws(() => problems(first, first), { code: "profile_conflict" }, "the same look does not count twice");
   assert.equal(problems((await run((c) => void (dns(c)[1]!["proxied"] = false))).assessment)[0]!.certainty, "confirmed", "read directly");
+});
+
+test("a node without a part that the rules need is counted as left out, and never dropped in silence", async () => {
+  const cloud = good();
+  ruleset(CUSTOM, [{ action: "block" }])(cloud);
+  const inventory = await read(cloud);
+  const trusting = { ...rules, verifySnapshot: (v: unknown) => v as Inventory };
+  const omitted = (edit: (i: any) => void): string[] => { const c = structuredClone(inventory); edit(c); return fromInventory(profile, references, names, c, trusting).source.omitted.map((o) => `${o.section} ${o.why} ${o.count}`); };
+  const node = (i: any, type: string) => i.nodes.find((n: any) => n.attrs.policy_type === type || n.kind === type);
+  assert.deepEqual(omitted(() => undefined), []);
+  const cases: [string, (i: any) => void, string][] = [
+    ["a record without a type", (i) => void delete node(i, "dns_record").attrs.type, "dns not_representable 1"],
+    ["a ruleset without a phase", (i) => void delete node(i, "ruleset").attrs.phase, "waf not_representable 1"],
+    ["a policy without a decision", (i) => void delete node(i, "access_policy").attrs.decision, "access not_representable 1"],
+    ["a policy that lets in nobody that is named", (i) => void (node(i, "access_policy").attrs.selectors = ["require:auth_method"]), "access not_representable 1"],
+    ["a policy without its place", (i) => i.edges.forEach((e: any) => { if (e.kind === "executes") delete e.attrs.precedence; }), "access not_representable 1"],
+    ["an operation without a method", (i) => void delete node(i, "api_operation").attrs.method, "api_shield not_representable 1"],
+    ["an operation with a method of its own", (i) => void (node(i, "api_operation").attrs.method = "other"), "api_shield not_representable 1"],
+    ["an operation without a path", (i) => void delete node(i, "api_operation").attrs.endpoint, "api_shield not_representable 1"],
+    ["an operation with a hidden path", (i) => void (node(i, "api_operation").attrs.endpoint = "/v1/{masked}"), "api_shield not_representable 1"],
+  ];
+  for (const [name, edit, line] of cases) assert.deepEqual(omitted(edit), [line], name);
 });

@@ -137,6 +137,7 @@ test("before and after: fixed, back again, or not verified", () => {
     (_s: S, e: E) => void e.dns_only.push("app.example.com"), // The rule was changed, not the record.
   ]) assert.equal(compare(before, later(edit)).get(id), "unverified");
   assert.throws(() => compare(later(), before), { code: "profile_conflict" });
+  for (const other of [{ project: "demo-two" }, { environment: "prod" as const }]) assert.throws(() => compare(before, { ...later(), ...other }), { code: "profile_conflict" }, "two projects are not compared");
 });
 
 test("old, foreign and malformed input is refused", () => {

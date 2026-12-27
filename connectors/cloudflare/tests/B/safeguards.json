@@ -42,5 +42,17 @@
   {"id": "4e349f455d75", "what": "!status.halted || status.epoch < epoch || missing", "why": "A last look at the result of the lines above it, which always make it true. Not shown by a test: it would take a fault in the ledger itself."},
   {"id": "a9fea3504114", "what": "!status.halted", "why": "Part of the last look."},
   {"id": "8623a8781043", "what": "status.epoch < epoch", "why": "Part of the last look."},
-  {"id": "accb190fe29c", "what": "missing", "why": "Part of the last look."}
+  {"id": "accb190fe29c", "what": "missing", "why": "Part of the last look."},
+  {"id": "9883c42e7ba3", "what": "!type || !RECORDS.has(type)", "why": "The shape check of the finished item gives the same answer: not_representable. The tests send exactly this case."},
+  {"id": "dcd8ea9be0f4", "what": "!type", "why": "The shape check of the finished item gives the same answer: not_representable. The tests send exactly this case."},
+  {"id": "26f652203937", "what": "!RECORDS.has(type)", "why": "The shape check of the finished item gives the same answer: not_representable. The tests send exactly this case."},
+  {"id": "ebcd3e87513d", "what": "!decision || precedence === null || include.length === 0 || include.includes(null)", "why": "The shape check of the finished item gives the same answer: not_representable. The tests send exactly this case."},
+  {"id": "f044ae2b899f", "what": "!decision", "why": "The shape check of the finished item gives the same answer: not_representable. The tests send exactly this case."},
+  {"id": "a3a08e3e8b8c", "what": "precedence === null", "why": "The shape check of the finished item gives the same answer: not_representable. The tests send exactly this case."},
+  {"id": "e0db489c3adb", "what": "include.length === 0", "why": "The shape check of the finished item gives the same answer: not_representable. The tests send exactly this case."},
+  {"id": "e39dc3e875af", "what": "include.includes(null)", "why": "The shape check of the finished item gives the same answer: not_representable. The tests send exactly this case."},
+  {"id": "9aaa6e441823", "what": "list.includes(null)", "why": "The shape check of the finished item gives the same answer: not_representable. The tests send exactly this case."},
+  {"id": "6a393eb7e7ce", "what": "stored.snapshot_digest !== digest(snapshot) || stored.policy_digest !== digest(expected)", "behind": ["8109adccd382"], "why": "The assessment that is made again holds both digests and is compared as a whole."},
+  {"id": "294f602e4694", "what": "stored.snapshot_digest !== digest(snapshot)", "behind": ["8109adccd382"], "why": "The assessment that is made again holds both digests and is compared as a whole."},
+  {"id": "c06b30725c52", "what": "stored.policy_digest !== digest(expected)", "behind": ["8109adccd382"], "why": "The assessment that is made again holds both digests and is compared as a whole."}
 ]
