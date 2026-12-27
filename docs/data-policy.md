@@ -178,7 +178,8 @@ The same observation can arrive under another source, dataset, field or entity n
 compares observations by what has been **stated and approved** about them, never by equal numbers:
 
 - `SourceFamily`: which body of observations a source repeats, and whether it is first-hand or derived.
-- `DatasetMeaning`: what every field of a dataset measures, which list its entity names come from, and each alias.
+- `DatasetMeaning`: what every field of a dataset measures, which list its entity names come from, and the name of each
+  entity in that list, also when it is the same.
 
 A producer states it with the digest of the evidence, and another person approves it. A new approval replaces the old
 one. Both belong to one tenant.
@@ -186,12 +187,14 @@ one. Both belong to one tenant.
 | Outcome | Reason | Meaning |
 |---|---|---|
 | Refused | `target_in_input` | The target observation is in the input, or in the data the input was made from |
-| Refused | `target_derivable` | It follows from the input: a sum of known parts, or data made only from known data |
+| Refused | `target_derivable` | It follows from the input: by one or several totals together, or as data made only from known data |
 | Refused | `target_not_later`, `roles_wrong`, `target_is_an_assumption` | As before |
 | Refused | `view_unknown`, `derivative_revoked` and the other view reasons | The view is not usable, or not yours |
 | Unverified | `family_missing`, `mapping_missing` | Nobody has approved a statement |
 | Unverified | `origin_missing`, `origin_not_stated` | Statement and recorded origin of derived data disagree |
 | Unverified | `entity_scheme_differs` | One family, but two lists of entity names |
+| Unverified | `entity_not_stated` | An entity that the approved statement does not list, perhaps under an alias |
+| Unverified | `derivable_across_families` | It would follow if the parts of a total came from several families |
 | Unverified | `copy_not_stated` | The same record stands under two identities, so a statement is missing or wrong |
 | Unverified | `target_origin_in_input` | A derived target was made partly from known data |
 | Unverified | `lineage_cycle`, `lineage_too_deep` | The origins cannot be followed to their end |
@@ -215,14 +218,25 @@ knowledge (a brief, an answer, a cache) may be read now. The answer is a `rights
 | Field | Meaning |
 |---|---|
 | `state`, `reasons` | `allowed`, `denied` or `unavailable`. The last two always have a reason |
-| `catalogue_sha256`, `research_head`, `data_head` | The one revision of all stores that was read |
+| `catalogue_sha256`, `research_head`, `data_head` | The one revision of all stores, policies and guards that was read |
 | `evaluated_at`, `next_change` | From when, and the first moment at which it can change by itself |
+| `needed_clearances` | What a reader must hold to see the fields behind an allowed answer |
 
 - Ask `current` before **every** use of a kept answer. It is false after any write, at `next_change`, when the clock went
-  back and when a store cannot be read. Then ask `state` again. A list of future dates alone would miss a withdrawal.
+  back, for a reader without the clearances and when a store cannot be read. Then ask `state` again. A list of future
+  dates alone would miss a withdrawal.
+- `current` speaks only about the subject and the use in the record that it is given. **Key a cache on tenant, purpose,
+  use and subject**, or an answer for one use is served for another.
 - `unavailable` is not `denied`, and neither is an answer to serve. `changed_meanwhile` comes after three interrupted
   tries, `store_unavailable` at once. Ask again later.
+- Derived data falls with every view that it was made from: when that data ends, is erased, loses a purpose or a right,
+  or its permissions change. It serves no use that the terms of an origin leave out. Its own rows are not erased by this.
+- A brief is judged by the nearest data behind it, exactly as that data would be if it were asked for itself. So a view
+  and a brief on it agree, and a delivery that nobody admitted carries no brief.
 - What another tenant owns looks as if it did not exist. `summary` is the only form for a reader outside the tenant.
+- **Whose knowledge it is:** a source belongs to the tenant that loaded it as data, also for a brief that quotes the
+  file directly or through a claim. A source that nobody loaded belongs to the project, and every tenant may use what
+  rests on it. Private knowledge of one tenant therefore has to be loaded as data, or kept in a store of its own.
 - `affected` names all that stands on a dataset. `narrow` lets a rights officer take purposes away, never add one.
 - A withdrawal deletes no record of what was read before. A correction of a target leaves the input as it was.
 
@@ -259,8 +273,8 @@ changes when the history does. `waiting` lists all this without a value, and `in
 |---|---|
 | `scale_suspected` | All values of one unit and period are at least 32 times larger or smaller than those around them |
 | `corporate_action_suspected` | All prices changed overnight by the same whole factor, from 2 to 20 |
-| `correction_breaks_order`, `correction_breaks_total` | With the values that were not corrected, the table no longer fits |
-| `currency_not_in_origin` | Derived data has a currency that its origin does not have |
+| `correction_breaks_order`, `correction_breaks_total` | With the values that were not corrected, before or after it, the table no longer fits |
+| `currency_not_in_origin` | Derived data has a currency that the views it was made from did not take |
 | `period_irregular`, `period_gap` | A period does not follow the monthly, quarterly or yearly rhythm, or one is missing |
 | `entity_missing`, `field_missing` | Someone or something from the last period is absent in the next one |
 | `delivery_stale` | The newest period is older than the terms allow |
@@ -309,7 +323,10 @@ expected. The command compares this with the bytes, with the last good package a
 nothing, prints counts and codes, and keeps the report private.
 
 - Problems: `file_absent`, `content_differs_from_statement`, `row_count_differs`, `revision_ambiguous`, `not_complete`,
-  `same_revision_other_content`, `older_than_previous`, `exported_in_the_future` and the codes of the readers.
+  `same_revision_other_content`, `same_content_as_another`, `older_than_previous`, `exported_in_the_future`,
+  `rows_unaccounted` and the codes of the readers.
+- Rows whose identities become one name, such as the agents `team a` and `team_a`, are set aside as
+  `ambiguous_identity`. A file in the folder that `package.json` does not describe keeps the package waiting.
 - An expected register that did not come is `absent`. Its entries are unknown, not zero, and none is made up.
 - `ready_for_review` is no admission. A rights officer and a reviewer still decide.
 - Each domain has its own knowledge system: financial research, engineering knowledge, model evaluation and approved

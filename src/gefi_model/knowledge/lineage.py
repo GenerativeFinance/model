@@ -29,7 +29,9 @@ class DatasetMeaning(Model):
     subject: Identifier = Field(description="The dataset ID.")
     entity_scheme: Identifier = Field(description="The list of names that the entities come from.")
     entities: dict[Identifier, Identifier] = Field(
-        default_factory=dict, description="Only the entities whose name here differs from their name in the scheme."
+        default_factory=dict,
+        description="Each entity here and its name in the scheme, also when both are equal. A pair with an entity that "
+        "is not listed stays unverified.",
     )
     metrics: Annotated[dict[Identifier, Identifier], Field(min_length=1, max_length=256)]
     evidence_sha256: Digest

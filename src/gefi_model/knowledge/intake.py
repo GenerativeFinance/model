@@ -71,11 +71,13 @@ def check_package(
     now: str,
     expected: Iterable[str] = (),
     previous: Mapping[str, Any] | None = None,
+    unlisted: int = 0,
 ) -> dict[str, Any]:
     """Compare statements, bytes, the last report and the registers with each other.
 
     `files` is by source ID. `expected` names the registers that should have come. `key` hides the IDs in the report, so
-    two private reports can be compared and a public one gives nothing to guess against.
+    two private reports can be compared and a public one gives nothing to guess against. `unlisted` counts files that
+    came along and that nobody described.
     """
     require(len(key) >= 32, "key_too_short")
     given = list(listed)
@@ -84,8 +86,11 @@ def check_package(
     before = dict(previous.get("registers", {})) if previous else {}
     registers: dict[str, dict[str, Any]] = {}
     exports, versions = [], Counter[str]()
+    copies = Counter(sha256_hex(files[name]) for name in names if name in files)
     for item in given:
         problems, entries, staged = _file(item, files.get(item.source_id), now)
+        if item.source_id in files and copies[sha256_hex(files[item.source_id])] > 1:
+            problems.append("same_content_as_another")
         known = before.get(item.source_id)
         if known:
             if known["revision"] == item.revision and known["sha256"] != item.sha256:
@@ -120,14 +125,20 @@ def check_package(
     catalogue = compile_catalogue(exports)
     objections = Counter(p for model_id in catalogue.entries for p in catalogue.problems(model_id))
     counts = reconcile(catalogue)
-    ready = bool(given) and not absent and not any(r["problems"] or r["staged"] for r in registers.values())
+    unlisted += len(files.keys() - set(names))
+    ready = (
+        bool(given)
+        and not absent
+        and not unlisted
+        and not any(r["problems"] or r["staged"] for r in registers.values())
+    )
     return {
         "report": "gefi.model.register-intake.v1",
         "checked_at": now,
         "ready_for_review": ready,
         "admitted": False,  # Rights and admission belong to people. A clean package has neither.
         "absent": absent,
-        "unlisted_files": len(files.keys() - set(names)),
+        "unlisted_files": unlisted,
         "registers": registers,
         "definitions": {
             "claimed": {k: CLAIMED[k] for k in KINDS},
@@ -196,4 +207,6 @@ def _file(item: RegisterFile, raw: bytes | None, now: str) -> tuple[list[str], d
         return [*problems, problem.code], {}, []
     if len(table) - 1 != item.rows:
         problems.append("row_count_differs")
+    if len(entries) + len(staged) != len(table) - 1:
+        problems.append("rows_unaccounted")
     return problems, entries, staged

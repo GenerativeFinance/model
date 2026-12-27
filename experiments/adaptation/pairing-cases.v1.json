@@ -55,6 +55,15 @@
       "usable": false
     },
     {
+      "case": "two_totals_together",
+      "decision": null,
+      "outcome": "refused",
+      "reasons": [
+        "target_derivable"
+      ],
+      "usable": false
+    },
+    {
       "case": "derived_target",
       "decision": null,
       "outcome": "refused",
@@ -87,7 +96,7 @@
         "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
         "input_view": "2ef3601c8773ce783d42042363827980a88b1e4c55f6d88870b47d715f2b169b",
         "integration": "mock",
-        "lineage_digest": "a9271f4857efd2b32c1bb908101bacb4df2b98e89e1f420dcfd695c6be8e9e6d",
+        "lineage_digest": "1f31a4179de3d2bdb00fc016b1283c3509c2ff8664d4aad3f5f3efc2c372867b",
         "permission_digest": "7832bd2ede12636aee5eeae1c8079f2677631e8c0a0179cb807c103d744166f8",
         "purposes": [
           "credit_review",
@@ -130,7 +139,7 @@
         "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
         "input_view": "2ef3601c8773ce783d42042363827980a88b1e4c55f6d88870b47d715f2b169b",
         "integration": "mock",
-        "lineage_digest": "e3236781559947af6e274356d6da616a2982a2ffa6e73644d0bfebae891625dc",
+        "lineage_digest": "07fed59deecf4622de3a3564c7c67c5d7a4cefdb213d62365b32fe4c09afb1a5",
         "permission_digest": "af75238d7c44bdb530a6f09f7ebe2f99200f48112d85256437e70e72c24bd498",
         "purposes": [
           "credit_review",
@@ -171,7 +180,7 @@
         "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
         "input_view": "2ef3601c8773ce783d42042363827980a88b1e4c55f6d88870b47d715f2b169b",
         "integration": "mock",
-        "lineage_digest": "b411769d61e7dba81dd5b604a81dc6a30813b3474faaa476c8c411b4891534e6",
+        "lineage_digest": "e6250b77d327ec13faea7f23c1475bcdeeb641fac36d17531f4e3152c2169c52",
         "permission_digest": "f6c24723ca5fa82ad0873e6c529b6e93678d684c699ab6ea010803b3c409ac05",
         "purposes": [
           "credit_review",
@@ -212,7 +221,7 @@
         "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
         "input_view": "2ef3601c8773ce783d42042363827980a88b1e4c55f6d88870b47d715f2b169b",
         "integration": "mock",
-        "lineage_digest": "06766e59721ed93a2da2480a54f4be40d2a701495a3850236c34800ccfdb68ee",
+        "lineage_digest": "84b18b47aa3e1f2d915c4451f824d247279db3cf59fd12b863675cf36a32d7e2",
         "permission_digest": "7832bd2ede12636aee5eeae1c8079f2677631e8c0a0179cb807c103d744166f8",
         "purposes": [
           "credit_review",
@@ -253,7 +262,7 @@
         "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
         "input_view": "20668040f586aaf2d1f3fbf7a66f263540eee54d782e2a3f79ca057a27e767b6",
         "integration": "mock",
-        "lineage_digest": "ff7e1d09c9cbc9967b8f5c6629362289c4e45a1c78a093d66584315ad9921e3f",
+        "lineage_digest": "5d8338b64b394588d557c1464ef5c3936ade784bb3708e1d67651c6510f4bdaa",
         "permission_digest": "533c836ae8570a516d5fc218789934d48fb944dd88c59cb4cb9a00d2801b9133",
         "purposes": [
           "credit_review",
@@ -294,7 +303,7 @@
         "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
         "input_view": "20668040f586aaf2d1f3fbf7a66f263540eee54d782e2a3f79ca057a27e767b6",
         "integration": "mock",
-        "lineage_digest": "e7bd24351c6013c4093480f85d80ab4244efd0891064ccd00223fb6435cab589",
+        "lineage_digest": "e89ce0992ce0653b876f7aecfbf7064e34ac87d24d83453a728a6b25034f90fb",
         "permission_digest": "e66037301737bcd788d752c71aa47d04dee55300d5f12cb8cee50cc65bbdf69a",
         "purposes": [
           "credit_review",
@@ -321,6 +330,125 @@
       "usable": false
     },
     {
+      "case": "parts_from_two_families",
+      "decision": {
+        "compared": {
+          "input": 4,
+          "lookups": 4,
+          "target": 2
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "3b05991264fdf24a12f81f91db690be7cb7c23c75f827fcc427615ee4062ef85",
+        "input_view": "8a25ab93a72ec58761e381600a417896c3b3befe05e6519421354839bbd7a23c",
+        "integration": "mock",
+        "lineage_digest": "eb5ddee01955e53a386ee2fad4bfa52889f6bdb759cdcdb664cd42d2ccbdac71",
+        "permission_digest": "9d620e227accd0e4bea6d40505417339f4b0cba07aae7d7f99891fd878256453",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [
+          "derivable_across_families"
+        ],
+        "rules": "pair-rules-1",
+        "standing": "unverified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "20022627166f2ed25d58bf9be1c71bd53e770ed6ef72c98665459a689f510ebb",
+        "target_view": "ad0dd15c684fd01a778d3c776208e8ebb60d1cd853bcb1e990cead29ee456d4d",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "unverified",
+      "reasons": [
+        "derivable_across_families"
+      ],
+      "usable": false
+    },
+    {
+      "case": "entity_that_nobody_named",
+      "decision": {
+        "compared": {
+          "input": 2,
+          "lookups": 2,
+          "target": 1
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
+        "input_view": "2ef3601c8773ce783d42042363827980a88b1e4c55f6d88870b47d715f2b169b",
+        "integration": "mock",
+        "lineage_digest": "5e84ed85eaa993395ca6801d3d1e728eb5425476c1ef3aba4224af4aa9154c0e",
+        "permission_digest": "dbe7e2a290942253f9c7d073b67f52f265e593acc3ff176806d3ffe6f8462afe",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [
+          "entity_not_stated"
+        ],
+        "rules": "pair-rules-1",
+        "standing": "unverified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "9322d5747624b75ed71ad6e18a51ea246dbe71e49fac1bd034f720dc664203b9",
+        "target_view": "3e2ba88d089b7d7936935029f7666d0670c789044029f4b020f6834ad3f17bb0",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "unverified",
+      "reasons": [
+        "entity_not_stated"
+      ],
+      "usable": false
+    },
+    {
+      "case": "one_unknown_part_of_two_totals",
+      "decision": {
+        "compared": {
+          "input": 4,
+          "lookups": 4,
+          "target": 2
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "3b05991264fdf24a12f81f91db690be7cb7c23c75f827fcc427615ee4062ef85",
+        "input_view": "8a25ab93a72ec58761e381600a417896c3b3befe05e6519421354839bbd7a23c",
+        "integration": "mock",
+        "lineage_digest": "2b23519ef6d14a482a4f724f5b457fd77881f32c32811b346694718b9e51874e",
+        "permission_digest": "a13b164918b1799ceb344b9180d6014fa5c8b2cc73fb881ac6116e172d9a5658",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [],
+        "rules": "pair-rules-1",
+        "standing": "verified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "bc4572943ef48f94f45f456ff3d77a2f1656a4a592303229dcf1e9f93c04f9b4",
+        "target_view": "b85824be612625a58ec176fb3bcab4c1011bedda85ac7f8f9ac38a058a41649f",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "verified",
+      "reasons": [],
+      "usable": true
+    },
+    {
       "case": "part_of_a_sum",
       "decision": {
         "compared": {
@@ -335,7 +463,7 @@
         "input_sha256": "bc4572943ef48f94f45f456ff3d77a2f1656a4a592303229dcf1e9f93c04f9b4",
         "input_view": "2b7c9af05d11ded46362f5f370dcd0e8dbd559d8803ff6bed145300cb75c1dca",
         "integration": "mock",
-        "lineage_digest": "631c2bb78ecad8313ec08fe0c1b7302aa7625c270f2a147f2e4a1e5c772316dc",
+        "lineage_digest": "ab2ee0767a831c1fa7612585dc7f321e1ffcebc15e7d855b6bcd32e0f24eb94e",
         "permission_digest": "7a1cdf2e279167a32391adb231c50d5c315c3562f6fbffd2a357279c465d49f7",
         "purposes": [
           "credit_review",
@@ -372,7 +500,7 @@
         "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
         "input_view": "2ef3601c8773ce783d42042363827980a88b1e4c55f6d88870b47d715f2b169b",
         "integration": "mock",
-        "lineage_digest": "e3236781559947af6e274356d6da616a2982a2ffa6e73644d0bfebae891625dc",
+        "lineage_digest": "07fed59deecf4622de3a3564c7c67c5d7a4cefdb213d62365b32fe4c09afb1a5",
         "permission_digest": "af75238d7c44bdb530a6f09f7ebe2f99200f48112d85256437e70e72c24bd498",
         "purposes": [
           "credit_review",
@@ -409,7 +537,7 @@
         "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
         "input_view": "2ef3601c8773ce783d42042363827980a88b1e4c55f6d88870b47d715f2b169b",
         "integration": "mock",
-        "lineage_digest": "98d1b64c1a3e7bf2bac998b77cfe63d70452d09de4fca34c1caa27748ae6855a",
+        "lineage_digest": "5e84ed85eaa993395ca6801d3d1e728eb5425476c1ef3aba4224af4aa9154c0e",
         "permission_digest": "7832bd2ede12636aee5eeae1c8079f2677631e8c0a0179cb807c103d744166f8",
         "purposes": [
           "credit_review",
@@ -446,7 +574,7 @@
         "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
         "input_view": "20668040f586aaf2d1f3fbf7a66f263540eee54d782e2a3f79ca057a27e767b6",
         "integration": "mock",
-        "lineage_digest": "ff7e1d09c9cbc9967b8f5c6629362289c4e45a1c78a093d66584315ad9921e3f",
+        "lineage_digest": "5d8338b64b394588d557c1464ef5c3936ade784bb3708e1d67651c6510f4bdaa",
         "permission_digest": "e66037301737bcd788d752c71aa47d04dee55300d5f12cb8cee50cc65bbdf69a",
         "purposes": [
           "credit_review",
