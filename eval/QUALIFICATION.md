@@ -105,11 +105,11 @@ GF-M04 has no harness: `not_run`.
 ### Faults in the instruments, found by review
 
 Session F had an agent read this code at `a2cf6b6`. That is no independent acceptance. All points held, and each fix has a
-test that fails on the old code, except for the two marked with a star.
+test that fails on the old code, except for the one marked with a star.
 
 | Fault | Now |
 |---|---|
-| A patch with quoted or unusual headers hid that it changed `conftest.py` | Any header or hunk that is not in the plain form is refused. In 7,500 random patches Git never touched a file that this reader missed, apart from the name `dev/null` that Git makes up for odd deletions * |
+| A patch with quoted or unusual headers hid that it changed `conftest.py` | Any header or hunk that is not in the plain form is refused. Of 7,500 random patches, Git and this reader both accepted 773. Git touched no file in them that this reader missed, apart from the name `dev/null` that Git reports for odd deletions |
 | A subject that ended the process with 0 while loading counted as passed | The runner must report every named test. A subject that prints a false report is still not stopped: that needs the isolated executor |
 | No receipt could be built for the protected split | The custodian passes the expected abstentions. Such a receipt can reveal them, so it stays with the custodian |
 | An assessment took any score with any receipt, and never saw a mock or an exposed benchmark | It takes the receipt itself. A mock, a demonstration, exposure or a missing exposure check supports no level |
