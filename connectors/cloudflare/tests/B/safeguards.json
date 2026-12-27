@@ -39,10 +39,6 @@
   {"id": "b516c839dd1a", "class": "redundant", "what": "!handle", "behind": ["a7fdb331340e"], "why": "A store has no record without a handle."},
   {"id": "0f6b2baaa78e", "class": "equivalent", "what": "at === null", "why": "A comparison that never happened counts as one at the beginning of time, which is too long ago."},
   {"id": "5964f4147d02", "class": "redundant", "what": "register.length < manifest.register_entries", "behind": ["970cf020a5ca"], "why": "Each head includes its number, so a register that is too short does not hold the head that the backup names."},
-  {"id": "4e349f455d75", "class": "unproven", "what": "!status.halted || status.epoch < epoch || missing", "why": "A last look at the result of the lines above it, which always make it true. Not shown by a test: it would take a fault in the ledger itself."},
-  {"id": "a9fea3504114", "class": "unproven", "what": "!status.halted", "why": "Part of the last look."},
-  {"id": "8623a8781043", "class": "unproven", "what": "status.epoch < epoch", "why": "Part of the last look."},
-  {"id": "accb190fe29c", "class": "unproven", "what": "missing", "why": "Part of the last look."},
   {"id": "9883c42e7ba3", "class": "redundant", "what": "!type || !RECORDS.has(type)", "why": "The shape check of the finished item gives the same answer: not_representable. The tests send exactly this case."},
   {"id": "dcd8ea9be0f4", "class": "redundant", "what": "!type", "why": "The shape check of the finished item gives the same answer: not_representable. The tests send exactly this case."},
   {"id": "26f652203937", "class": "redundant", "what": "!RECORDS.has(type)", "why": "The shape check of the finished item gives the same answer: not_representable. The tests send exactly this case."},
@@ -54,5 +50,10 @@
   {"id": "9aaa6e441823", "class": "redundant", "what": "list.includes(null)", "why": "The shape check of the finished item gives the same answer: not_representable. The tests send exactly this case."},
   {"id": "6a393eb7e7ce", "class": "redundant", "what": "stored.snapshot_digest !== digest(snapshot) || stored.policy_digest !== digest(expected)", "behind": ["8109adccd382"], "why": "The assessment that is made again holds both digests and is compared as a whole."},
   {"id": "294f602e4694", "class": "redundant", "what": "stored.snapshot_digest !== digest(snapshot)", "behind": ["8109adccd382"], "why": "The assessment that is made again holds both digests and is compared as a whole."},
-  {"id": "c06b30725c52", "class": "redundant", "what": "stored.policy_digest !== digest(expected)", "behind": ["8109adccd382"], "why": "The assessment that is made again holds both digests and is compared as a whole."}
+  {"id": "c06b30725c52", "class": "redundant", "what": "stored.policy_digest !== digest(expected)", "behind": ["8109adccd382"], "why": "The assessment that is made again holds both digests and is compared as a whole."},
+  {"id": "502f7ef004f6", "class": "redundant", "what": "now [>=] grant.expires", "behind": ["96c042608218", "d55ebda4e7c1"], "why": "The grant ends with the plan or the approval, whichever is first, and both times were compared a moment before."},
+  {"id": "e869b112b13e", "class": "redundant", "what": "mine.percent [<=] share", "behind": ["f5d5effe2319"], "why": "The same share beside the same version is the same state, and a step has to change the state."},
+  {"id": "2114050a3529", "class": "redundant", "what": "Array.isArray(v)", "behind": ["ee6e040cd179", "6e7ec5c280d8"], "why": "An array has a key of its own, its length, that no contract names."},
+  {"id": "ee6e040cd179", "class": "redundant", "what": "keys.length !== Object.keys(fields).length", "behind": ["6e7ec5c280d8"], "why": "An unknown key is refused by its name, and a missing one by the shape of its field, which accepts no undefined value."},
+  {"id": "6e7ec5c280d8", "class": "redundant", "what": "!keys.every((k) => typeof k === \"string\" && Object.hasOwn(fields, k))", "behind": ["ee6e040cd179"], "why": "With as many keys as the contract, an unknown one stands in the place of a missing one, and the shape of that field refuses it."}
 ]

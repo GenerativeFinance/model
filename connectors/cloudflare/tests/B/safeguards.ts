@@ -15,16 +15,16 @@
  * - `unproven`: no test shows it, and the reason says why. It is a gap.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { FILES, type Removal, removals, ROOT } from "./removals.ts";
 import { addResult, fingerprint, outcomeDigest, readResults, type Result } from "./results.ts";
 
 /** From quick to slow. The first one that fails ends the search. */
 const STAGES = [
-  ["compat", "profile", "ledger", "reserve", "refusals", "ambiguous", "lifecycle"], ["chains", "writers", "inventory", "gate", "isolation", "assurance", "credentials", "archive", "durable"], ["review", "posture", "connector"], ["release", "recovery", "step-recovery", "tools"],
+  ["compat", "limits", "profile", "ledger", "reserve", "refusals", "ambiguous", "lifecycle"], ["chains", "writers", "inventory", "gate", "isolation", "assurance", "credentials", "archive", "durable"], ["review", "posture", "connector"], ["release", "recovery", "step-recovery", "tools"],
   ["attacks-steps", "attacks-approval"], ["attacks-release", "attacks-tools", "adversarial", "concurrency"],
 ]; // prettier-ignore
 const CLASSES = ["equivalent", "redundant", "unproven"] as const;
@@ -97,7 +97,8 @@ async function main(): Promise<number> {
     const left = chosen.filter((job) => !done.has(keyOf(job)));
     console.log(`source ${print.slice(0, 16)}: ${chosen.length} removals, ${chosen.length - left.length} of them done before`);
     // The test that noticed a removal last time is asked first. A wrong hint costs time and changes no outcome.
-    const last = existsSync(REPORT) ? ((JSON.parse(readFileSync(REPORT, "utf8")) as { noticed_by: Record<string, string> }).noticed_by) : {};
+    const last: Record<string, string> = existsSync(REPORT) ? { ...(JSON.parse(readFileSync(REPORT, "utf8")) as { noticed_by: Record<string, string> }).noticed_by } : {};
+    for (const name of existsSync(dirname(path)) ? readdirSync(dirname(path)) : []) for (const r of readResults(join(dirname(path), name)).values()) if (r.by) last[r.key] = r.by;
     const until = Date.now() + Number(o.minutes) * 60_000;
     let whole: Promise<void> | undefined;
     const work = async (): Promise<void> => {

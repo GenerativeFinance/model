@@ -173,3 +173,29 @@ test("withdrawals are signed, spelt correctly, final and possible during a halt"
   assert.throws(() => w.ledger.releaseHalt(sign("operator", old)), { code: "halt_release_invalid" });
   assert.throws(() => w.ledger.releaseHalt(sign("operator", { contract: "gefi.model.halt-release.v1", halt_seq: seq })), { code: "halt_release_invalid" });
 });
+
+test("a restore looks at its own result, and keeps nothing if the halt, the epoch or a withdrawal is not in it", (t) => {
+  const w = world(t);
+  const register = new Register(join(w.dir, "register.jsonl"), null, w.clock);
+  register.note("epoch", String(w.ledger.status().epoch));
+  const noted = backUp(w.ledger, join(w.dir, "backup"), register.entries(), w.now);
+  new OperatorActions(w.ledger, register).withdraw(withdrawal("principal", "demo-two-agent"));
+  const target = join(w.dir, "restored.sqlite");
+  const again = () => restore(join(w.dir, "backup"), noted, target, register.entries(), w.keyring, w.clock);
+  /** A fault in the ledger itself, which no request can cause: it says that it did something, and did not. */
+  const faults: [string, () => { mock: { restore(): void } }][] = [
+    ["it is not halted", () => { const { status } = Ledger.prototype; return t.mock.method(Ledger.prototype, "status", function (this: Ledger) { return { ...status.call(this), halted: false }; }); }],
+    ["its epoch is older than the backup", () => { const { status } = Ledger.prototype; return t.mock.method(Ledger.prototype, "status", function (this: Ledger) { return { ...status.call(this), epoch: 0 }; }); }],
+    ["a withdrawal was not applied", () => t.mock.method(Ledger.prototype, "block", () => 1)],
+  ];
+  for (const [name, inject] of faults) {
+    const fault = inject();
+    try {
+      assert.throws(again, { code: "backup_invalid" }, name);
+    } finally {
+      fault.mock.restore();
+    }
+    assert.ok(!existsSync(target) && !existsSync(`${target}.restoring`), name);
+  }
+  assert.equal(again().withdrawals_replayed, 1);
+});
