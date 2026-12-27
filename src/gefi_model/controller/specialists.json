@@ -24,7 +24,7 @@
     "patch_propose",
     "repo_read"
    ],
-   "model_area": "financial-model",
+   "model_area": "python-quant",
    "knowledge": {
     "kinds": [
      "repository",

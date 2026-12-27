@@ -303,14 +303,22 @@ def main() -> int:
     parser.add_argument(
         "--working-tree", action="store_true", help="add Session F's files as they are now, also uncommitted"
     )
+    parser.add_argument("--own", metavar="SHA", help="also merge this commit of Session F, which wrote this tool")
     parser.add_argument("--python", type=Path, help="interpreter with this repository's development packages")
     parser.add_argument("--gefi", type=Path, help="clone of the product repository that holds the pinned commits")
     options = parser.parse_args()
     root = Path(git("rev-parse", "--show-toplevel").strip())
     single = options.revision is not None
-    if single and (options.working_tree or options.historic):
+    if single and (options.working_tree or options.historic or options.own):
         parser.error("one revision is tested as it is")
+    if options.own and not re.fullmatch(r"[0-9a-f]{40}", options.own):
+        parser.error("a full commit is needed, because a name can move")
     pins = {"base": options.revision, "sessions": []} if single else json.loads(options.pins.read_text())
+    if options.own:
+        # Its author runs it, so this is no review. Without it nobody sees whether the others fit to Session F.
+        branch = git("rev-parse", "--abbrev-ref", "HEAD").strip()
+        own = {"session": "F", "branch": branch, "sha": options.own, "reviewed_sha": options.own, "review": "its author"}
+        pins["sessions"].append(own)
     base = pins["base"]
     if not re.fullmatch(r"[0-9a-f]{40}", base):
         parser.error("a full commit is needed, because a name can move")

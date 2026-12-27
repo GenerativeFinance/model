@@ -49,6 +49,10 @@ paths = [
   "schemas/specialist-profile.v1.schema.json", "schemas/dated-view.v1.schema.json",
   "schemas/portfolio-decision.v1.schema.json", "schemas/improvement-experiment.v1.schema.json",
   "schemas/improvement-outcome.v1.schema.json", "schemas/rollback-manifest.v1.schema.json",
+  "schemas/comparison-supplement.v1.schema.json", "schemas/data-product-terms.v1.schema.json",
+  "schemas/improvement-proposal.v1.schema.json", "schemas/offer-evidence.v1.schema.json",
+  "schemas/specialist-assembly.v1.schema.json", "schemas/specialist-card.v1.schema.json",
+  "schemas/version-terms.v1.schema.json",
   "src/gefi_model/adapters/drive", "src/gefi_model/knowledge", "src/gefi_model/experience",
   "src/gefi_model/adaptation", "src/gefi_model/plugins/knowledge.py",
   "tests/knowledge_support.py", "tests/drive_support.py", "tests/knowledge", "tests/drive", "tests/experience", "tests/adaptation",
@@ -65,6 +69,8 @@ paths = [
   "schemas/federated-evidence.v1.schema.json", "schemas/federated-institution-view.v1.schema.json",
   "schemas/image-contract.v1.schema.json", "schemas/machine-contract.v1.schema.json",
   "schemas/machine-qualification.v1.schema.json", "schemas/run-verification.v1.schema.json",
+  "schemas/federated-assurance-decision.v1.schema.json", "schemas/federated-round-record.v1.schema.json",
+  "schemas/federated-terms.v1.schema.json",
 ]
 
 [sessions.evaluation]
