@@ -190,6 +190,7 @@ test("a handler that does anything but the next approved step is stopped before 
     assert.notEqual(why(await x.step(m)), "ok", name);
     assert.equal(x.cloud.effects.length, 0, name);
     if (!["observation_missing", "state_changed"].includes(expected)) assert.equal(reason(x.w), expected, name);
+    if (name.startsWith("does not read")) assert.equal(x.w.events().find((e) => e.event === "connector_change")!.reason, expected, name);
     assert.equal(x.states(m)[0], "pending", `${name}: the step can still be done`);
     x.handler = (...args) => x.run(...args);
     assert.equal(why(await x.step(m)), "ok", `${name}: by a sound handler`);

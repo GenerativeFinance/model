@@ -205,3 +205,20 @@ test("capabilities name what the caller may do, without provider IDs", async (t)
   assert.throws(() => w.gate.capabilities(w.context("demo-two"), "demo-gefi", "dev"), { code: "profile_unknown" });
   assert.equal(w.provider.touched, 0);
 });
+
+test("an answer of the adapter that has no known form is no answer", async (t) => {
+  const w = world(t);
+  const fine = ok({ state: "active" });
+  const broken: [string, object][] = [
+    ["an outcome of its own", { ...fine, outcome: "approved" }], ["a negative cost", { ...fine, cost_microusd: -1 }], ["a cost that is no number", { ...fine, cost_microusd: NaN }],
+    ["a cursor that is no text", { ...fine, next: { page: 2 } }], ["too large", ok("x".repeat(20_000_000))],
+  ];
+  for (const [name, reply] of broken) {
+    w.provider.reply = () => reply as never;
+    const r = await w.send(w.read());
+    assert.notEqual(r.status, "ok", name);
+    assert.deepEqual([r.reason, r.data], ["internal", null], name);
+  }
+  w.provider.reply = () => fine;
+  assert.equal((await w.send(w.read())).status, "ok");
+});

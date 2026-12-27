@@ -320,6 +320,16 @@ test("a plan cannot carry a request that does not belong to its kind of change",
   for (const other of ["kv.namespaces.update", "zones.rulesets.update", "queues.delete"]) assert.throws(() => checkSteps(planOf(other), ""), { code: "steps_invalid" }, other);
   const twice = planOf("queues.edit");
   assert.throws(() => checkSteps({ ...twice, release: { ...twice.release, resource_keys: [key, key] } }, ""), { code: "steps_invalid" }, "one resource counts once");
+  const [step] = twice.steps;
+  const wrong: [string, Partial<StepPlan>][] = [
+    ["a second step", { steps: [step!, { ...step!, state_digest: digest("b") }] }],
+    ["traffic for a queue", { steps: [{ ...step!, traffic: [{ version: "$step:0", percent: 100 }] }] }],
+    ["a kind that has no such change", { kind: "account" }],
+    ["it waits twice for the same part", { release: { ...twice.release, position: 1, resource_keys: [digest("other"), key], depends_on: [0, 0] } }],
+    ["it waits for itself", { release: { ...twice.release, depends_on: [0] } }],
+  ];
+  for (const [name, edit] of wrong) assert.throws(() => checkSteps({ ...twice, ...edit }, ""), { code: "steps_invalid" }, name);
+  assert.doesNotThrow(() => checkSteps({ ...twice, release: { ...twice.release, position: 1, resource_keys: [digest("other"), key], depends_on: [0] } }, ""));
 });
 
 test("the traffic of a rollout only grows, adds up, and has one old version beside the new one", (t) => {
@@ -351,7 +361,14 @@ test("the traffic of a rollout only grows, adds up, and has one old version besi
     ["an upload that is not there stands beside it", "rollback", back, [split(60, old, "$step:1"), all(old)]],
     ["it starts beside a version that does not serve", "deploy", all(other), [split(10), all(NEW)]],
     ["it stops halfway", "deploy", all(old), [split(50)]],
+    ["a version without a share", "deploy", all(old), [[{ version: old, percent: 0 }, { version: NEW, percent: 100 }]]],
+    ["the new version twice", "deploy", all(old), [[{ version: NEW, percent: 50 }, { version: NEW, percent: 50 }], all(NEW)]],
+    ["a move to what serves already", "rollback", all(old), [all(old)]],
+    ["no move at all", "deploy", all(old), []],
   ];
+  const rollout = planOf("deploy", all(old), [split(50), all(NEW)]);
+  const swapped = { ...rollout, steps: rollout.steps.map((s, i) => (i === 1 ? { ...s, operation: UPLOAD } : s)) };
+  assert.throws(() => checkSteps(swapped, resource.id), { code: "steps_invalid" }, "an upload where traffic should move");
   for (const [name, kind, base, moves] of bad) assert.throws(() => checkSteps(planOf(kind, base, moves), resource.id), { code: "steps_invalid" }, name);
 });
 
