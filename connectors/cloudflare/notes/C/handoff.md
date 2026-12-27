@@ -1,7 +1,7 @@
 # Session C handoff, wave 7
 
 Refs #121, #122, #9, #11, #15, #23, #38, #65, #66, #67, #69. Branch `cf/w7-c-product-intelligence`, on top of
-`cf/w6-c-financial-knowledge-graph` at `7ce7117044f23fd9e9fcb6de2642c932ca034889` ([PR 140](https://github.com/GenerativeFinance/model/pull/140)). `integration: mock`: no
+`cf/w6-c-financial-knowledge-graph` at `0c8de31777ddbeb80129c7f18b09c56efdbaa696` ([PR 140](https://github.com/GenerativeFinance/model/pull/140)). `integration: mock`: no
 live account and no real research source was read, and nobody independent has reviewed this.
 
 ## New
@@ -50,6 +50,9 @@ change shows `points_to` links as added, although the records did not change.
 
 ## Limits and open checks
 
+- All checks ran on `60b15d5cc42f07e994f193584c8d397656e8a2b0`: 4,208 Python and 1,651 connector tests passed.
+- `test_two_processes_make_one_result_twenty_five_times` fails now and then, also with the code of `main`: 8 of 40 runs. In
+  `ops/publish.py` the process that wins the lock may not be the one that made the file, and then nobody removes it.
 - `not_run`: reads of a real account, the four proposed reads against the provider, real research sources, independent review.
 - `not_run`: the kept briefs in one process with Session E's store. It was tried once against `242ea92` in a temporary copy.
 - A rule expression with `not`, `ne`, `xor`, two conditions on the host or a raw string is `unknown`.
