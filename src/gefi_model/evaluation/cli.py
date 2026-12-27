@@ -43,7 +43,7 @@ def configure(parser: argparse.ArgumentParser) -> None:
     venture = parts.add_parser("venture", help="GF-M31, GF-M32 and GF-M38 for one company (needs the product)")
     venture.add_argument("mode", choices=("compare", "reference", "faults", "benchmark", "scenarios"))
     ahead = parts.add_parser("forecast", help="time-aware study and scenarios on synthetic data")
-    ahead.add_argument("mode", choices=("reference", "nowcast", "scenarios"))
+    ahead.add_argument("mode", choices=("reference", "nowcast", "scenarios", "diagnose"))
     release = parts.add_parser("specialist", help="rehearsal of a specialist release that stays disabled")
     release.add_argument("mode", choices=("stories", "interruptions", "second-operator", "measure", "readiness"))
     quant = parts.add_parser("quant", help="quantitative checks on the control candidate")
@@ -182,6 +182,11 @@ def _forecast(mode: str, settings: Settings) -> dict[str, Any]:
         return harness.run(study, rows, methods.bridge, method_digest=digest("bridge"))
     model = methods.ProductNowcast(_product(settings))
     try:
+        if mode == "diagnose":
+            from .forecast import diagnostics
+
+            wide = {**study, "baselines": sorted(methods.BASELINES)}
+            return diagnostics.diagnose(wide, rows, model, method_digest=model.digest)
         return harness.run(study, rows, model, method_digest=model.digest)
     finally:
         model.close()

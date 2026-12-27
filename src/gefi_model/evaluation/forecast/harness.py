@@ -41,9 +41,15 @@ _FIELDS = {
 }
 
 
+WINDOWS = ("rolling", "expanding")
+
+
 def check_study(study: Json) -> None:
-    if set(study) != _FIELDS or study["schema"] != SCHEMA:
+    # A study without a window is a rolling one, as every study was before windows had a name.
+    if set(study) - {"window"} != _FIELDS or study["schema"] != SCHEMA:
         raise EvalError("study_fields")
+    if study.get("window", "rolling") not in WINDOWS:
+        raise EvalError("window_unknown", str(study["window"]))
     if study["data"].get("origin") != "synthetic":
         raise EvalError("data_use_not_permitted", "only synthetic data is approved for this harness")
     if study["target_vintage"] not in ("first", "second"):
@@ -76,7 +82,14 @@ def _requests(study: Json, rows: list[Row]) -> list[tuple[str, str, Request]]:
         if period in study["exclusions"]:
             continue
         at = quarter_index(period)
-        training = [quarter(i) for i in range(max(0, at - study["training_quarters"]), at)]
+        # `training_quarters` is the length of a rolling window, and the shortest history of an expanding one.
+        length = study["training_quarters"]
+        first = max(0, at - length)
+        if study.get("window") == "expanding":
+            if at < length:
+                raise EvalError("window_too_short", period)
+            first = 0
+        training = [quarter(i) for i in range(first, at)]
         for name, offset in study["horizons"].items():
             origin = _origin(period, offset)
             request = {
@@ -230,6 +243,7 @@ def _cells(folds: list[tuple[str, str, Request]], rows: list[Row], study: Json, 
     out = []
     for (period, horizon, request), answer in zip(folds, answers, strict=True):
         cell: Json = {"period": period, "horizon": horizon, "error": None, "covered": None, "missing": None}
+        cell |= {"actual": None, "lower": None, "upper": None}
         out.append(cell)
         outcome = _outcome(rows, period, study["target_vintage"])
         try:
@@ -245,13 +259,21 @@ def _cells(folds: list[tuple[str, str, Request]], rows: list[Row], study: Json, 
             cell["missing"] = "outcome_missing"
         else:
             actual = Fraction(outcome["value"])
-            cell["error"] = Fraction(answer["estimate"]) - actual
+            cell["error"], cell["actual"] = Fraction(answer["estimate"]) - actual, actual
             if answer["lower"] is not None:
                 low, high = Fraction(answer["lower"]), Fraction(answer["upper"])
                 if low > high:
                     raise EvalError("interval_reversed", f"{period}:{horizon}")
-                cell["covered"] = low <= actual <= high
+                cell["covered"], cell["lower"], cell["upper"] = low <= actual <= high, low, high
     return out
+
+
+def trace(study: Json, rows: list[Row], method: Forecaster) -> dict[str, list[Json]]:
+    """Every planned fold of every arm, for diagnostics. A leak is looked for in `run`, not here."""
+    check_study(study)
+    folds = _requests(study, rows)
+    arms = {"model": method, **{name: BASELINES[name] for name in study["baselines"]}}
+    return {name: _cells(folds, rows, study, arm([r for _, _, r in folds])) for name, arm in arms.items()}
 
 
 def _timed(method: Forecaster, folds: list[tuple[str, str, Request]]) -> tuple[list[Answer], Json]:

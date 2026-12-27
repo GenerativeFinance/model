@@ -79,7 +79,37 @@ def same_quarter_last_year(request: Request) -> Answer:
     return _point(_known(request).get(wanted), "no_target_a_year_ago")
 
 
-BASELINES: dict[str, Forecaster] = {"last_value": last_value, "same_quarter_last_year": same_quarter_last_year}
+def _trained(request: Request) -> list[Fraction]:
+    """Targets of the training periods that were public, oldest first. A period without a value stays out."""
+    known = _known(request)
+    return [known[p] for p in sorted(request["training"]) if p in known]
+
+
+@each
+def training_mean(request: Request) -> Answer:
+    """The level and nothing else. Hard to beat where the target is noise."""
+    past = _trained(request)
+    return _point(_mean(past) if past else None, "no_earlier_target")
+
+
+@each
+def drift(request: Request) -> Answer:
+    """The straight line from the first to the last known target, drawn on to the period that is asked."""
+    known = _known(request)
+    past = [p for p in sorted(request["training"]) if p in known]
+    if len(past) < 2:
+        return {"unavailable": "no_earlier_target"}
+    a, b, c = (quarter_index(p) for p in (past[0], past[-1], request["target_period"]))
+    first, last = known[past[0]], known[past[-1]]
+    return _point(last + (last - first) * Fraction(c - b, b - a), "")
+
+
+BASELINES: dict[str, Forecaster] = {
+    "last_value": last_value,
+    "same_quarter_last_year": same_quarter_last_year,
+    "training_mean": training_mean,
+    "drift": drift,
+}
 
 
 @each

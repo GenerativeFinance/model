@@ -36,24 +36,35 @@ def _text(hundredths: int) -> str:
     return f"{'-' if hundredths < 0 else ''}{abs(hundredths) // 100}.{abs(hundredths) % 100:02d}"
 
 
-KINDS = ("linked", "unrelated", "zero", "break")
+KINDS = ("linked", "unrelated", "zero", "break", "noisier", "persistent")
 
 
 def generate(kind: str, seed: int, quarters: int) -> list[Row]:
     """`linked`: the indicator carries the target. `unrelated`: it does not, so a good result would be luck.
-    `zero`: nothing is ever demanded. `break`: the relation turns around in the last quarter of the sample."""
+    `zero`: nothing is ever demanded. `break`: the relation turns around in the last quarter of the sample.
+    `noisier`: the relation holds and its noise is eight times as large in the last quarter of the sample.
+    `persistent`: the indicator carries the target, and what it misses goes on for quarters."""
     if kind not in KINDS:
         raise EvalError("dataset_kind_unknown", kind)
     rng = random.Random(f"{kind}:{seed}")  # noqa: S311 - reproducible synthetic data
+    # The newer kinds draw from their own source, so that every older sample stays exactly as it was.
+    extra = random.Random(f"{kind}:{seed}:extra")  # noqa: S311 - reproducible synthetic data
     rows: list[Row] = []
-    level = 50
+    level, held = 50, 0
     for q in range(quarters):
         level += rng.randint(-6, 6)
         seen = [level + rng.randint(-3, 3) for _ in range(3)]
         for m, value in enumerate(seen, q * 3):
             rows.append(_row(INDICATOR, stamp(m, 1)[:7], str(value), stamp(m + 1, 10), 1))
         slope = -7 if kind == "break" and q >= quarters - max(4, quarters // 4) else 7
+        late = q >= quarters - max(4, quarters // 4)
+        if kind == "persistent":
+            held = 9 * held // 10 + extra.randint(-40, 40)
+        elif kind == "noisier":
+            held = extra.randint(-64, 64) if late else extra.randint(-8, 8)
         actual = {
+            "noisier": 120 + 7 * sum(seen) // 3 + held,
+            "persistent": 120 + 7 * sum(seen) // 3 + held,
             "linked": 120 + 7 * sum(seen) // 3 + rng.randint(-8, 8),
             "break": 120 + slope * sum(seen) // 3 + rng.randint(-8, 8),
             "unrelated": 300 + rng.randint(-90, 90),
