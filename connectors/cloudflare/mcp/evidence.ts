@@ -2,7 +2,7 @@
  * Session C's scan as the input of `cf_assess`, through Session B's converter `posture/from-inventory.ts`.
  *
  * The converter decides what the evidence says. This file adds only what the host knows: whether the scan ran under the
- * grants that hold today, and how the scan's names belong to the profile. It then tightens two answers. It never loosens one.
+ * grants that hold today, and how the scan's names belong to the profile. It then tightens one answer. It never loosens one.
  */
 
 import type { Profile, References } from '../identity/profile.ts';
@@ -50,41 +50,15 @@ export function postureEvidence({ scan, scope, profile, references }: EvidenceIn
   // A scan of other grants proves nothing about what is missing.
   if (!new Locator(graph, scope).provesAbsence) throw new Error('the scan was made under other grants');
   const { snapshot, source } = fromInventory(profile, references, namesOf(scope, profile), verified, { verifySnapshot, shortfalls, refFor });
-  return { snapshot: tighten(snapshot, graph, scope, { profile, references }), omitted: source.omitted, integration: source.integration };
+  return { snapshot: tighten(snapshot, graph), omitted: source.omitted, integration: source.integration };
 }
 
-/**
- * Two things that the graph shows and the converter does not say. A binding whose target was seen, and is no resource of the
- * profile, is foreign and not merely unclear. An application with an open question in the scan is not completely read.
- */
-function tighten(snapshot: Snapshot, graph: ResourceGraph, scope: Scope, { profile, references }: Pick<EvidenceInput, 'profile' | 'references'>): Snapshot {
-  const locator = new Locator(graph, scope);
-  const held = new Map<string, string>();
-  for (const target of references.all(profile)) {
-    if (target.type === 'scope') continue;
-    const { kind, id, zone, alias } = target.resource;
-    const zoneId = profile.zones.find((item) => item.alias === zone)?.id ?? null;
-    const found = locator.locate({ ref: target.ref, kind, label: alias, profile: profile.project, env: profile.environment, accountId: profile.account.id, zoneId, nativeId: id });
-    if (found.status === 'matched') held.set(found.node.ref, target.ref);
-  }
-  const foreign = new Set<string>();
-  for (const [node, ref] of held) {
-    for (const { to } of graph.edges(node, 'out', 'has_binding')) {
-      if (graph.edges(to, 'out', 'targets').some((edge) => !held.has(edge.to))) foreign.add(`${ref} ${graph.node(to)!.label}`);
-    }
-  }
+/** An application with an open question in the scan is not completely read. The converter does not say that. */
+function tighten(snapshot: Snapshot, graph: ResourceGraph): Snapshot {
+  const { access } = snapshot.sections;
   const unclear = graph.snapshot.gaps.some((gap) => gap.subject !== null && graph.node(gap.subject)?.attrs['policy_type'] === 'access_app');
-  const { workers, access } = snapshot.sections;
-  return SNAPSHOT({
-    ...snapshot,
-    sections: {
-      ...snapshot.sections,
-      workers: { ...workers, items: workers.items.map((item) => ({
-        ...item, bindings: item.bindings.map((binding) => (foreign.has(`${item.ref} ${binding.name}`) ? { ...binding, owned: false } : binding)),
-      })) },
-      access: { ...access, coverage: unclear && access.coverage === 'complete' ? 'partial' : access.coverage },
-    },
-  });
+  if (!unclear || access.coverage !== 'complete') return snapshot;
+  return SNAPSHOT({ ...snapshot, sections: { ...snapshot.sections, access: { ...access, coverage: 'partial' } } });
 }
 
 /** Documents by their digest, for `AuthorityParts.posture`. The check compares the digest again, so this store is not trusted. */

@@ -88,6 +88,13 @@ test('defects in the scanned configuration are found, with the right resource', 
   const foreign = await stack(t, { profile: (p) => { p.resources = p.resources.filter((r: { alias: string }) => r.alias !== 'queue-a'); } });
   const r = await foreign.call('cf_assess', { ...digests(foreign.assessable()), page });
   assert.ok(rules(r).includes('worker-bindings JOBS#foreign'), rules(r).join());
+  // The project's own database is not foreign, although the inventory has another word for its kind than the profile.
+  const own = edited(scan, (d) => {
+    const binding = d.nodes.find((n: any) => n.kind === 'binding' && n.attrs.name === 'JOBS'), database = d.nodes.find((n: any) => n.kind === 'd1_database');
+    binding.attrs.type = 'd1';
+    d.edges.find((e: any) => e.from === binding.ref && e.kind === 'targets').to = database.ref;
+  });
+  assert.deepEqual((await ask(own)).filter((rule) => rule.startsWith('worker-bindings')), []);
 });
 
 test('a denied or missing read is reported as such, and its items are not used', async (t) => {
