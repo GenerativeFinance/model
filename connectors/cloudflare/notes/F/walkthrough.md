@@ -40,6 +40,28 @@ The outcome is `simulated`. Two runs from fresh state give the same bytes. The r
 A later observation that arrives in two different versions changes neither the input view nor its digest. Given to the
 connector in the place of an approval, a trace is refused and no effect is sent.
 
+## From the shelf to the withdrawal
+
+```bash
+uv run pytest tests/integration/test_platform_lifecycle.py tests/integration/test_outcome_lineage.py
+```
+
+The same question then goes on: the marketplace shows the version with its open points, A's runtime answers about it with a
+scripted model, D's release rehearsal starts and replaces a generation, a monitor asks again, and a changed input or a
+withdrawn source ends the release or brings the older one back. The record is the same in three fresh runs and in two
+processes with another hash seed.
+
+| Case | What happens |
+|---|---|
+| Stale version, incomplete closure, other tenant, denied right, altered figure | No release starts |
+| One kind of evidence is missing, for each kind | The release does not start, or does not go on |
+| A stop at every write of the release journal | The next process goes on, and nothing happens twice |
+| The shelf at any moment | Never offers the version, because the parts are mocks |
+| A later outcome as the judge of the answer | Only with a lineage that a second person approved, and never the input itself. Skipped until session E's #141 is in the tree |
+
+One link is missing between real parts: no document says which binding of A's runtime belongs to which profile of E's catalogue. So
+the shelf answers `runtime_lacks_this_version`.
+
 ## Not run
 
 | What | Why | Tracked in |

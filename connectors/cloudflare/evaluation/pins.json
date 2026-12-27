@@ -5,17 +5,17 @@
    "id": "A",
    "session": "A",
    "branch": "cf/w7-a-qualification",
-   "sha": "05550cb8fa9fc3238776aba4291970ac81387e81",
-   "reviewed_sha": "05550cb8fa9fc3238776aba4291970ac81387e81",
+   "sha": "e2f5260a14d0b2b7a986511fef883afb37955fc2",
+   "reviewed_sha": "e2f5260a14d0b2b7a986511fef883afb37955fc2",
    "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. No defect found by reading. Tests were only searched. Not an independent acceptance."
   },
   {
    "id": "B",
    "session": "B",
    "branch": "claude/dreamy-turing-y2ohjj",
-   "sha": "c1da60679b61ff5936d9c8012e52b7fadbacf78a",
-   "reviewed_sha": "c1da60679b61ff5936d9c8012e52b7fadbacf78a",
-   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. No defect found by reading. The test of the three converters failed beside C and F at 3d2832e, and B repaired it. Not an independent acceptance."
+   "sha": "75f6d335e6c2afd0603a775c70aed38cc3f23519",
+   "reviewed_sha": "75f6d335e6c2afd0603a775c70aed38cc3f23519",
+   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. No defect found by reading. The test of the three converters failed beside C and F at 3d2832e, and B repaired it. The last commits of the runner were read as a diff. Not an independent acceptance."
   },
   {
    "id": "C",
@@ -29,25 +29,25 @@
    "id": "D-forecast",
    "session": "D",
    "branch": "cf/w7-d-forecast-reliability",
-   "sha": "88be6df203f2fd21c0c9cdb2651aed07313decbd",
-   "reviewed_sha": "88be6df203f2fd21c0c9cdb2651aed07313decbd",
-   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Two reproduced findings are in issue 153. Not an independent acceptance."
+   "sha": "27df1a5886c97ea82fc3c3b4390144225afeb719",
+   "reviewed_sha": "27df1a5886c97ea82fc3c3b4390144225afeb719",
+   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Two findings of issue 153 are repaired here, and the reproduction confirms it. Not an independent acceptance."
   },
   {
    "id": "D-release",
    "session": "D",
    "branch": "cf/w7-d-release-reliability",
-   "sha": "ed1475b2be358091fa60104b231d203e3e6e1c82",
-   "reviewed_sha": "ed1475b2be358091fa60104b231d203e3e6e1c82",
+   "sha": "28ad0563c7de1fe870a8d444ea6e6d4b0bb19f27",
+   "reviewed_sha": "28ad0563c7de1fe870a8d444ea6e6d4b0bb19f27",
    "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. No defect found by reading. Not an independent acceptance."
   },
   {
-   "id": "D-calculation",
+   "id": "D-evaluation",
    "session": "D",
-   "branch": "cf/w7-d-calculation-verification",
-   "sha": "a4365d69b4d1a830e1f645a0dbbc6de830ab811c",
-   "reviewed_sha": "a4365d69b4d1a830e1f645a0dbbc6de830ab811c",
-   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. The second derivations were only searched for processes, files and network, not checked as finance. Not an independent acceptance."
+   "branch": "cf/w7-d-evidence-and-dossier",
+   "sha": "bfaa8db0b1effc1a8654e81c119a8a2dc4148cfa",
+   "reviewed_sha": "bfaa8db0b1effc1a8654e81c119a8a2dc4148cfa",
+   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. It holds pull request 155. The second derivations were only searched for processes, files and network, not checked as finance. Not an independent acceptance."
   },
   {
    "id": "E-knowledge",
