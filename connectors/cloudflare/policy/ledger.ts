@@ -305,6 +305,7 @@ export class Ledger {
       if (a.policy_epoch !== this.status().epoch) throw new Denied("epoch_stale");
       if (this.withdrawn("approval", id)) throw new Denied("approval_revoked");
       if (now < seconds(a.issued_at) || now >= seconds(a.expires_at)) throw new Denied("approval_expired");
+      draft.request_digest = id;
       if (this.#db.prepare("SELECT 1 FROM approvals WHERE (project = ? AND approval_id = ?) OR nonce = ? OR digest = ?").get(a.project, a.approval_id, a.nonce, id))
         throw new Denied("approval_conflict");
       this.#db.prepare("INSERT INTO approvals VALUES (?, ?, ?, ?, ?, ?, NULL)").run(a.project, a.approval_id, a.nonce, id, canonical(a), actor);
@@ -319,6 +320,7 @@ export class Ledger {
       draft.actor = actor;
       const { node, identity } = WITHDRAWAL(body);
       this.#block(node, identity);
+      draft.request_digest = digest([node, identity]);
     }, { whileHalted: true });
   }
 
@@ -444,6 +446,7 @@ export class Ledger {
       const row = this.#db.prepare("SELECT request_digest, state, until, response FROM claims WHERE key = ?").get(DIGEST(key));
       if (!row) {
         this.#db.prepare("INSERT INTO claims VALUES (?, ?, 'running', ?, NULL)").run(key, requestDigest, now + seconds);
+        draft.response_digest = key;
         return { state: "new" };
       }
       if (row.request_digest !== requestDigest) return { state: "conflict" };
@@ -460,6 +463,7 @@ export class Ledger {
         : this.#db.prepare("DELETE FROM claims WHERE key = ? AND state = 'running'").run(key).changes;
       if (Number(changed) !== 1) throw new Denied("attempt_unknown");
       draft.outcome = to === null ? "cancelled" : to.state === "done" ? "succeeded" : "unknown";
+      Object.assign(draft, { request_digest: key, response_digest: to?.state === "done" ? digest(to.response) : null });
     }, { whileHalted: true });
   }
 
@@ -520,6 +524,7 @@ export class Ledger {
         before_digest: null, desired_digest: null, approval_id: null, approval_digest: null, approval_expires: null, reviewer: null, stepwise: false,
       }; // prettier-ignore
       let cost = 0;
+      let opened = false;
       const attempt = randomUUID();
       if (isChangeRequest(request)) {
         const earlier = this.#db.prepare("SELECT attempt, request_digest, state, reason, bound FROM attempts WHERE project = ? AND environment = ? AND principal = ? AND idempotency_key = ?").get(project, environment, caller.principal.id, request.idempotency_key);
@@ -531,6 +536,7 @@ export class Ledger {
         }
         draft.plan_digest = request.plan_digest;
         const known = plan !== null && hasSteps(plan) ? this.#member(request.plan_digest) : null;
+        opened = plan !== null && hasSteps(plan) && !known;
         bound = this.#approve(bound, caller, request, target, profile, plan, now, draft, known !== null);
         const busy = this.#db.prepare("SELECT 1 FROM attempts WHERE resource_key = ? AND change = 1 AND state IN ('reserved','dispatched','unknown')").get(target.key);
         if (busy) throw new Denied("resource_busy");
@@ -550,7 +556,7 @@ export class Ledger {
       this.#db
         .prepare("INSERT INTO attempts VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reserved', NULL, ?, ?, ?)")
         .run(attempt, project, environment, caller.principal.id, isChange(rule) ? 1 : 0, target.key, isChangeRequest(request) ? request.idempotency_key : null, requestDigest, cost, now + Math.ceil(request.deadline_ms / 1000), canonical(bound as unknown as Json));
-      Object.assign(draft, { attempt, cost_microusd: cost });
+      Object.assign(draft, { attempt, cost_microusd: cost, response_digest: digest([this.#madeFor(attempt), opened ? this.#madeOf(this.#releaseOf(bound.plan_digest!).release) : null]) });
       return { attempt, profile, rule, target, bound, earlier: null };
     });
   }
@@ -752,7 +758,7 @@ export class Ledger {
       });
       this.#open(profile, checked, now);
       const { digest: release } = parts[0]!.plan.release;
-      Object.assign(draft, { request_digest: release, approval_id: null, reviewer: null, cost_microusd: checked.reduce((sum, c) => sum + c.plan.max_cost_microusd, 0) });
+      Object.assign(draft, { request_digest: release, response_digest: digest([null, this.#madeOf(digest([project, environment, release]))]), approval_id: null, reviewer: null, cost_microusd: checked.reduce((sum, c) => sum + c.plan.max_cost_microusd, 0) });
       return release;
     });
   }
@@ -1046,6 +1052,18 @@ export class Ledger {
     return this.#attempt(attempt).state;
   }
 
+  /** Digest of what an attempt was opened with. None of it changes later, and its admission names the digest. */
+  #madeFor(attempt: string): string {
+    return digest(this.#db.prepare("SELECT project, environment, principal, change, resource_key, idempotency_key, request_digest, reserved, lease_until, bound FROM attempts WHERE attempt = ?").get(attempt) as unknown as Json);
+  }
+  /** The same for a release: its cost, its plans and what each step may do. */
+  #madeOf(release: string): string {
+    const about = this.#db.prepare("SELECT project, environment, digest, cost, opened_at, repairs FROM releases WHERE release = ?").get(release);
+    const plans = this.#db.prepare("SELECT plan_digest, position, resource_key, depends_on, bound FROM sequences WHERE release = ? ORDER BY plan_digest").all(release);
+    const steps = this.#db.prepare("SELECT t.plan_digest, t.step, t.grant_body FROM steps t JOIN sequences s ON s.plan_digest = t.plan_digest WHERE s.release = ? ORDER BY t.plan_digest, t.step").all(release);
+    return digest([about, plans, steps] as unknown as Json);
+  }
+
   /** Attempts per state, to compare with the audit chain. */
   attempts(): { attempt: string; project: string; state: string }[] {
     return this.#db.prepare("SELECT attempt, project, state FROM attempts ORDER BY rowid").all().map((r) => ({ attempt: String(r.attempt), project: String(r.project), state: String(r.state) }));
@@ -1055,14 +1073,14 @@ export class Ledger {
   rows(): Record<"approvals" | "plans" | "steps" | "releases" | "claims" | "attempts" | "profiles" | "usage", Row[]> {
     const read = (query: string): Row[] => this.#db.prepare(query).all() as unknown as Row[];
     return {
-      approvals: read("SELECT project, approval_id, digest, body, used_by FROM approvals"),
-      plans: read("SELECT r.project, s.plan_digest, json_extract(s.bound, '$.approval_id') AS approval_id FROM sequences s JOIN releases r ON r.release = s.release"),
-      steps: read("SELECT s.release, t.plan_digest, t.step, t.state, t.attempt FROM steps t JOIN sequences s ON s.plan_digest = t.plan_digest"),
-      releases: read("SELECT release, project, environment, digest, state, repairs FROM releases"),
-      claims: read("SELECT state, count(*) AS n FROM claims GROUP BY state"),
-      attempts: read("SELECT project, environment, attempt, state FROM attempts"),
+      approvals: read("SELECT project, approval_id, digest, body, reviewer, used_by FROM approvals"),
+      plans: read("SELECT r.project, s.release, s.plan_digest, json_extract(s.bound, '$.approval_id') AS approval_id FROM sequences s JOIN releases r ON r.release = s.release"),
+      steps: read("SELECT s.release, t.plan_digest, t.step, t.state, t.attempt, json_extract(t.grant_body, '$.max_cost_microusd') AS cost FROM steps t JOIN sequences s ON s.plan_digest = t.plan_digest"),
+      releases: read("SELECT release, project, environment, digest, state, repairs, cost, opened_at FROM releases").map((r) => ({ ...r, made: this.#madeOf(String(r.release)) })),
+      claims: read("SELECT key, request_digest, state, response FROM claims"),
+      attempts: read("SELECT project, environment, attempt, state FROM attempts").map((r) => ({ ...r, made: this.#madeFor(String(r.attempt)) })),
       profiles: read("SELECT project, environment, digest, body, epoch FROM profiles"),
-      usage: read("SELECT project, environment, day, calls FROM usage"),
+      usage: read("SELECT project, environment, day, calls, cost FROM usage"),
     };
   }
 
