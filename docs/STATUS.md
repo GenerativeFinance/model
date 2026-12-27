@@ -5,7 +5,7 @@ Session 1 (workspace) keeps this file so that work can restart from it. State on
 Product pin: `GenerativeFinance/gefi@a81d26931d59006789e1157a0260df00c39da205`
 
 **The software works on invented data. No model, no hardware and no Cloudflare account is qualified, and no pull request
-has a review by a person on GitHub.** All 102 issues are open. What each one still needs is in the
+has a review by a person on GitHub.** All 103 issues are open. What each one still needs is in the
 [issue matrix](../connectors/cloudflare/notes/F/issues.md).
 
 ## In `main`
@@ -34,9 +34,9 @@ None is merged or accepted. Every pull request is a draft.
 |---|---|---|
 | [137](https://github.com/GenerativeFinance/model/pull/137) | F | Nine agent roles, TypeScript pipeline, GitHub forge (off), documents of the other sessions |
 | `claude/sweet-ride-oaxj3x`, on top of 137 | F | A's runtime behind the controller, handoffs, marketplace documents, HTTP for local tests, a whole life of one specialist |
-| `cf/w7-a-qualification` | A | A sealed record of what each answer may use, and questions that contradict themselves |
+| [159](https://github.com/GenerativeFinance/model/pull/159) | A | A sealed record of what each answer may use, and questions that contradict themselves |
 | [156](https://github.com/GenerativeFinance/model/pull/156) | B | Ledgers that agree with their events, folder probe, evidence for #59 |
-| [140](https://github.com/GenerativeFinance/model/pull/140) | C | Model map, bounded context, causes of failures, archive without a revoked resource |
+| [160](https://github.com/GenerativeFinance/model/pull/160), contains 140 | C | Model revisions, model map, bounded context, causes of failures, archive without a revoked resource |
 | [143](https://github.com/GenerativeFinance/model/pull/143), [149](https://github.com/GenerativeFinance/model/pull/149), [157](https://github.com/GenerativeFinance/model/pull/157), which contains 155 | D | Forecast claims, release faults, a second derivation of each calculation, a disabled dossier of GF-M38 |
 | [148](https://github.com/GenerativeFinance/model/pull/148), contains 141, 142, 144, 145 and 147 | E | Lineage, data quality, rights, registers, routing evidence, trials |
 | [154](https://github.com/GenerativeFinance/model/pull/154) | E | Monitoring memory for several processes |
@@ -47,12 +47,11 @@ The [walkthrough](../connectors/cloudflare/notes/F/walkthrough.md) follows one q
 
 ## Next
 
-1. Sessions C and E repair the open findings in issues 150 to 152. 150 and 152 are P0.
-2. A person reviews and merges the branches. The report gives an order.
-3. A person who wrote none of the code reviews #59, #63 and #64 for security. These issues are closest to acceptance.
-4. An owner approves one computer and one model. Without them #7, #10, #14, #16 and #54 cannot move.
-5. The custodian writes the 24 protected tasks of #6.
-6. The owner names one test repository. The forge for it is written and switched off (#12).
+1. A person reviews and merges the branches. The report gives an order.
+2. A person who wrote none of the code reviews #59, #63 and #64 for security. These issues are closest to acceptance.
+3. An owner approves one computer and one model. Without them #7, #10, #14, #16 and #54 cannot move.
+4. The custodian writes the 24 protected tasks of #6.
+5. The owner names one test repository. The forge for it is written and switched off (#12).
 
 ## Decisions for a person
 

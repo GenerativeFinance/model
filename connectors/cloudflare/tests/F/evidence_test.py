@@ -24,7 +24,7 @@ from evidence import (  # noqa: E402
     read_unittest,
     reason_code,
 )
-from integrate import command_hash, run, shortfalls, stale, turns  # noqa: E402
+from integrate import command_hash, run, shortfalls, stale, turns, why  # noqa: E402
 
 SHA = "a" * 40
 
@@ -284,6 +284,16 @@ class IntegrateTest(unittest.TestCase):
         source = "import sys; print('Ran 1 test in 0s\\n\\nOK', file=sys.stderr); sys.exit(3)"
         found = run(([sys.executable, "-c", source, "-v"], ROOT, {}), "x")
         self.assertEqual((found["passed"], found["status"]), (1, "failed"))
+
+    def test_the_report_of_a_failure_says_what_and_where(self) -> None:
+        tap_of_node = (
+            "ok 1 - a\nnot ok 2 - b\n  ---\n  location: '/t/b.test.ts:1:51'\n"
+            "  error: |-\n    Expected 1\n    \n    499 !== 500"
+        )
+        self.assertEqual(
+            why(tap_of_node), ["not ok 2 - b", "location: '/t/b.test.ts:1:51'", "error: |- Expected 1  499 !== 500"]
+        )
+        self.assertEqual(why("killed\n"), ["killed"])
 
     def test_a_command_has_the_same_name_in_every_checkout(self) -> None:
         def of(place: str, value: str) -> str:

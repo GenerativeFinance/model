@@ -1,33 +1,39 @@
-# Integration report, wave 6
+# Release readiness, wave 7
 
-State on 2026-12-27. **Everything is `integration: mock`. No Cloudflare account, token, model answer, Apple computer or real financial data
-was used. Nothing is qualified, merged or deployed by this work, and [no issue can be closed](issues.md).**
+State on 2026-12-27. **Nothing is ready to serve a user, and nothing here says that it is.** Everything is `integration: mock`. No
+Cloudflare account, token, model answer, Apple computer or real financial data was used. No pull request has a review by a person, and
+[no issue can be closed](issues.md).
 
-## Summary
+| Question | Answer |
+| --- | --- |
+| Can the software be reviewed and merged? | F: yes, 137 first. The other branches too. No P0 finding is open |
+| Do all branches work together? | Yes: the run of this commit is not finished |
+| Can a specialist be offered? | No. None is qualified, and the shelf is empty |
+| Can the connector touch Cloudflare? | No. The read-only transport is off, and no account is named |
+| Can the controller write to GitHub? | No. The forge is off, and no test repository is named |
 
-- `main` at `4c9f476` holds wave 5 of all sessions, and wave 6 of A (128), B (138, 139), D (136) and E (135). A person merged them on 27 December.
-- The branches that are still open merge with `main` without a conflict. All their tests pass together.
-- **One question goes through all six sessions**: catalogue, rights, routing, calculation, scientific status, marketplace. It ends as
-  `simulated`, and every wrong input stops it before a model or an engine is asked. See the [walkthrough](walkthrough.md).
-- **The controller takes patches from Session A's specialist runtime and context from Session C.** Both are checked again. It also
-  reads D's receipts and study reports.
-- **One converter for posture is left**, Session B's. F and C removed theirs.
-- **Nine specialist agents** with four rehearsals, a pipeline that challenges and replays TypeScript findings, and a GitHub forge that is
-  switched off. Only scripted agents have used them.
-- **CI says what a green run did not show**: skipped tests with reasons, and a failure for an empty suite or a new skip.
+## What wave 7 adds in Session F
+
+- **A's specialist runtime works behind the controller** (#12, #14, #39, #45), as a plugin. A stopped task goes on after a restart and
+  asks no model twice. An unavailable model, an ambiguous question and a halt each end in a state of their own.
+- **Handoffs between agents** (#16, #45) name the task, its evidence and its scope. Nobody can approve their own work, and a review counts
+  for one revision. Five kinds of faults are repaired in rehearsal.
+- **Documents for the marketplace** (#43, #129): listing, run and appeal, with examples and a harness that a consumer runs offline.
+- **MCP** (#79, #80, #83): a tool without a grant is neither listed nor reachable. HTTP exists for local tests, opens no port, and
+  nothing outside the tests uses it. [Why](../../docs/reference/http-transport.md).
+- **CI** (#42, #82, #131): contradicting receipts are refused, and `compare.py` holds a combination against single revisions.
+- **One synthetic specialist from its question to its withdrawal** (#46, #116), see the [walkthrough](walkthrough.md).
 
 ## Revisions tested together
 
-Base: `main` at `46e06398797ae0662771d2aaaba1de899d9cffc2`. After the run, 128 was merged at the commit below, so `main` with C and F is what was tested. F is the commit that is named in the pull request's description.
+Base: `main` at `4c9f476c974109ff6f2253f5543d0bc2fff55165`.
 
-| Session | Branch | Commit | Pull request |
-| --- | --- | --- | --- |
-| A | `cf/w6-a-specialist-runtime` | `392d95cba2a40b0bc388d0eb488467a941696323` | [128](https://github.com/GenerativeFinance/model/pull/128), merged since |
-| C | `cf/w6-c-financial-knowledge-graph` | `9b23594a2764615fa9e2edf9e6154f7d1e823aee` | none yet |
-| F | `cf/w6-f-unified-platform` | `c42da2f9bed5b42e8a8a2f782af333db566c4010` | this one |
+See [pins.json](../../evaluation/pins.json).
 
-AI agents of Session F read the branches before they ran. [pins.json](../../evaluation/pins.json) says how closely for each. That is no
-independent review.
+148 contains 141, 142, 144, 145 and 147, 157 contains 155, and 160 contains 140. AI agents of Session F read
+the branches before they ran. [pins.json](../../evaluation/pins.json) says how closely for each. That is no independent review.
+
+**Pushed later:** nothing after these commits was read or run. A pull request can have moved on.
 
 ## Test matrix
 
@@ -37,69 +43,31 @@ To repeat it from `connectors/cloudflare`, with a complete clone of the product 
 python3 evaluation/integrate.py --pins evaluation/pins.json --own FULL_COMMIT --tooling . --python ../../.venv/bin/python --gefi GEFI_CLONE --out composite.json
 ```
 
-| Suite, all branches together | Passed | Failed | Skipped |
-| --- | --- | --- | --- |
-| Connector, the sessions' own tests | 1,496 | 0 | 0 |
-| Connector, tests over session boundaries | 186 | 0 | 0 |
-| Connector, Python | 115 | 0 | 0 |
-| Repository, Python, with a clone of the product | 4,298 | 0 | 23 |
-| TypeScript check, generated contracts and architecture | passed | | |
+The run of this commit is not finished.
 
-The skipped tests, by the reason that they give:
+**Hosted CI is `unavailable`.** GitHub started no job for any branch of this repository after 15:42 UTC, so no hosted run has judged
+these commits. The last hosted result for 137 is a failure at an older commit: the step that reports evidence counted tests that
+GitHub's runners cannot run. That is repaired, and `evaluation/like-github.sh` runs the Python suites with the same limits before a push.
 
-- 9: GEFI_TINY_MODELS and GEFI_LLAMA_SERVER are not set
-- 8: GEFI_TINY_MODELS and GEFI_MLX_PYTHON are not set
-- 3: the product oracle needs numpy; run with `uv run --with numpy`
-- 1: could not import 'pypdf': No module named 'pypdf'
-- 1: the checkout does not hold 61d787a315a1
-- 1: random traces need capture.mts and a local PostgreSQL
+## Findings that are open
 
-This branch without the others, on the same day: the repository's Python 3,973 passed and 179 skipped, in four parts at `04b580a`
-and with most skips for a clone of the product; the connector's `npm run check` 1,670 passed and 3 skipped at `04b580a`; its Python 115
-passed. The wheel installed in an empty environment at `e3932a6`,
-and `doctor` and `validate` ran there. The combined run took 8 minutes on this computer with four cores.
-
-Hosted CI passed at `51cca83`, before the merge of `main`:
-[both jobs](https://github.com/GenerativeFinance/model/actions/runs/52108457199). `connector` took 4 minutes 23 seconds and `check` 3 minutes
-14 seconds, of 15 minutes each. Later runs are linked in the pull request.
-
-## For a reviewer
-
-Each needs a named person who wrote none of the code. Everything can be repeated offline.
-
-| Issue | Read | At |
+| Priority | For | Finding |
 | --- | --- | --- |
-| #59 Tool contract | [evidence/59.md](evidence/59.md). One finding: an altered page token is refused after a permitted read | This branch |
-| #63 Policy and approvals | `notes/B/evidence/63.md` and its transcript | `main`, `4c9f476` |
-| #64 Audit and redaction | `notes/B/evidence/64.md` | The same |
-| #42 Scientific evaluation | [scientific-review.md](../../docs/reference/scientific-review.md): what the owner, the custodian and the reviewer each do | This branch |
-| #129, #130, #131 | The tests named in the [handoff](handoff.md#issues-of-wave-6) | This branch |
+| P2 | A | [161](https://github.com/GenerativeFinance/model/issues/161): a test of the shared canary limit failed once. The limit held in 66 repeats, and one way for the test to fail is shown |
+| – | Owner | Nothing protects `main`. The jobs `check` and `connector` are not required |
 
-## Open findings
+Found by running the branches together, and repaired:
 
-| # | For | Finding |
-| --- | --- | --- |
-| 1 | E | Overlap of input and target under two dataset names (#133) |
-| 2 | Owner | Nothing protects `main`. The jobs `check` and `connector` are not required |
-| 3 | Owner | S0, S1, S4 and S5 have no threshold, and the 90% of S3 is a proposal |
-
-The faults that Session F's readers found in the branches were sent to their owners, who pushed repairs on the same day. The last ones are
-Session A's: an altered page token now costs no read (#59), the canary's budget belongs to its authorization and survives a restart (#118),
-and `engineering-general` can propose a patch.
-
-The combined run also failed twice in A's test of two processes that share 500 requests. On a busy computer one of them waited over two
-seconds for the file and stopped, so 491 requests went out. The limit was never passed. A repaired the test and still asserts 500.
-After that, one isolation test failed, because the runner started that suite beside others that use containers. It has a turn of its own now.
-The next run found a test of C that compared two plans with the real time of day in them. C repaired it.
-
-Session B built the exclusive folders of #132 (139, merged). The rename on macOS is `not_run`.
-
-Session B's agents read this branch too. What held is repaired, each point with a test:
-
-- A release approval named the configurations and not the model's name, version, owner and purposes. It now covers all of them.
-- In the GitHub forge a grant that ended during a commit still let the branch move, a patch could bring a workflow file, a draft could name
-  a stranger's branch, and a comment could go to any issue. All four are refused.
-- Anybody's review could ask for a revision and use up an attempt. Now only people count whom the grant names.
+- **`cf_assess` called a project's own database foreign**, with a critical finding. This was a defect of Session F in 137, and B's parity
+  test found it.
+- B's parity test could not load beside C and F. B repaired it for every order of merging.
+- E's check of deliveries stopped a test of F that delivered an implausible value. The test uses a plausible one now.
+- A forecast could win when the data dropped quarters ([153](https://github.com/GenerativeFinance/model/issues/153)). D repaired it in 143, and
+  the test that found it confirms that.
+- A right stayed current after the claim behind it had ended ([150](https://github.com/GenerativeFinance/model/issues/150)), and the
+  figures of a withdrawn source still appeared in conflicts and searches ([152](https://github.com/GenerativeFinance/model/issues/152)). E and C repaired both. The test that found the second one confirms it. The first rests on E's own new tests.
+- Two runs could both lose the lock of one folder, so a test failed now and then ([146](https://github.com/GenerativeFinance/model/issues/146)).
+  B repaired it on its branch. Until that is merged, the test can still fail on `main`.
 
 ## Not run
 
@@ -108,34 +76,48 @@ Session B's agents read this branch too. What held is repaired, each point with 
 | Real Cloudflare reads, changes, rollback, billing | An account that an owner names |
 | A real model that writes, reviews or chooses tools; MLX | An approved model and computer |
 | The product's own GF-M38 through the walkthrough | An import closure that is complete, and a decision about its evidence |
+| The marketplace harness against the product's own consumers | Consumers in the product. Only the example has passed it |
 | Real GitHub drafts by the controller | A test repository that an owner names |
+| HTTP with the core server, or over a network | The first is not built. The second is not wanted before a review of its authentication |
 | Protected engineering tasks, blind finance cases | A custodian who writes them |
 | Real datasets, specialists, licences | Decisions of their owners |
 | Independent review, tabletop with a second operator | A person who wrote none of it |
 
-## Recommended order
+## Decisions for a person
 
-1. The pull request of this branch (F). It has the owners of new schemas and the list of expected suites.
-2. C, which has no pull request yet.
+1. Restart or repair GitHub's runners for this repository, and make `check` and `connector` required for `main`.
+2. Name reviewers for #59, #63 and #64. Nothing outside the repository is missing for these.
+3. Name one test repository for the forge (#12), and one account for a read-only test (#48).
+4. Approve one computer and one model (#7, #10), and the criteria of S0 to S5 (#42).
+5. The owner of the product says what six output fields mean ([158](https://github.com/GenerativeFinance/model/issues/158)).
+
+## Recommended order of merging
+
+1. 137, then `claude/sweet-ride-oaxj3x`, which is built on it. They hold the list of expected suites.
+2. B: 156, which repairs the lock. Then A: 159.
+3. D: 143, 149 and 157, which contains 155.
+4. C: 160, which contains 140.
+5. E: 141, 142, 144, 145, 147 and 148 in this order, and 154 at any time.
 
 After each merge, `main` runs both jobs again. After the last one, remove `optional_part_missing` from the Python suites in
 [expected.json](../../evaluation/expected.json).
 
-## Remaining engineering work
+## Next engineering work
 
 | Priority | Work | Issue |
 | --- | --- | --- |
-| 1 | Finding 1 above | #133 |
-| 2 | A plugin that starts A's runtime behind the controller. 128 is in `main` now. Today a test joins them | #12, #39 |
-| 3 | The product's readers for licences and appeals, and its Hono and Next.js consumers | #43 |
-| 4 | Run the change reader and the review pipeline with an approved model on blind cases | #16 |
-| 5 | HTTP transport for the MCP server, after its authentication was reviewed. It is specified only | #79 |
+| 1 | One document that ties a profile of E's catalogue to a binding of A's runtime. Without it no served specialist can ever match the shelf | #39, #43 |
+| 2 | F calls A's `runtime.verify` and passes the task's own limits, when A's branch is in `main` | #12, #39 |
+| 3 | F reads D's forecast result only with every registered quarter scored | #41, #42 |
+| 4 | The product's Hono and Next.js consumers run the marketplace harness | #43 |
+| 5 | The review pipeline with an approved model on blind cases | #16 |
 
 ## Mistakes to know about
 
-- Session F wrote PR 33, PR 111 and this branch. What it says about them is a check by the author.
-- Session F first believed that plain input schemas repair Claude Code. Version 2.1.358 flattens them itself. The text is corrected.
-- The simulator ignored a fault with an unknown name, so such a test would have passed without the fault. It refuses now. No kept test
-  had such a name.
-- The first list of expected skips would have failed this branch in CI, and its number for D's suite would have failed 109. Judging this
-  branch alone with the CI command showed the one, and a run with 109 in place of 136 the other.
+- Session F wrote PR 33, PR 111, 137 and this branch. What it says about them is a check by the author.
+- The false finding of `cf_assess` was in 137 while its report said that the converter had been compared with B's. F's own tests bound a
+  Worker to a queue only.
+- After an earlier run of all branches, two defects of this branch showed on its own: its new skip would have turned CI red, and a link of the
+  handoff led nowhere. Both are repaired.
+- Earlier runs of all branches: one was stopped because it left out 148 by mistake, one because it was too old, and one ended without a
+  failed test before the last repairs of C and E. This report shows the last one.

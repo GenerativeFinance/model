@@ -1,6 +1,6 @@
-# The 102 open issues
+# The 103 open issues
 
-State on 2026-12-27: issues 1 to 26, 34 to 85, 116 to 127, 129 to 134, 146, 150 to 153 and 158 of `GenerativeFinance/model`, `main` at
+State on 2026-12-27: issues 1 to 26, 34 to 85, 116 to 127, 129 to 134, 146, 150 to 153, 158 and 161 of `GenerativeFinance/model`, `main` at
 `4c9f476`, and the open branches of waves 6 and 7. A number that is missing is a pull request.
 
 **Recommendation: close none.** Every issue's definition of done wants a named independent reviewer and a decision. No merged
@@ -43,21 +43,21 @@ Folders are below `src/gefi_model/` unless they start with another name.
 | #6 Blinded benchmark | `eval/`, `src/gefi_model/evaluation` | `tests/evaluation` | 109, 136 | 157 | P | – | L M | The harness is in `main`. All 24 protected slots are empty. One reader found that a missing state counted as passed; reported. Next: the custodian writes the tasks |
 | #7 Apple hardware | `profiles/` | `tests/inference` | 33 | – | P | P | H M | Built, nothing measured. Next: an owner approves one computer and one model |
 | #8 Drive importer | `docs/drive-import.md` | `tests/knowledge`, `tests/drive` | 31, 110 | 145 | T | P | D O | Built. 110 refuses a live import until encryption is shown. Next: one approved folder, and the decision on `pypdf` |
-| #9 Repository index | `adapters/repo` | `tests/repo` | 32, 113 | 140 | T | T | L | Built. C follows calls to the file that defines a function: 908 pointed to an index file before. Next: a frozen set that people labelled |
-| #10 Local inference | `adapters/inference` | `tests/inference` | 33, 112 | A | T | – | M H | Built for llama.cpp and MLX, run with mocks and tiny scripted models. A checks the identity of the model again with every answer and stops a silent runtime. Next: an approved model |
-| #11 Cited answers | `retrieval/`, `planner/` | `tests/repo` | 32, 113 | 140 | T | P | L | Built, with cited research briefs. C adds bounded context for each specialist. Next: questions by somebody else |
+| #9 Repository index | `adapters/repo` | `tests/repo` | 32, 113 | 160 | T | T | L | Built. C follows calls to the file that defines a function: 908 pointed to an index file before. Next: a frozen set that people labelled |
+| #10 Local inference | `adapters/inference` | `tests/inference` | 33, 112 | 159 | T | – | M H | Built for llama.cpp and MLX, run with mocks and tiny scripted models. A checks the identity of the model again with every answer and stops a silent runtime. Next: an approved model |
+| #11 Cited answers | `retrieval/`, `planner/` | `tests/repo` | 32, 113 | 160 | T | P | L | Built, with cited research briefs. C adds bounded context for each specialist. Next: questions by somebody else |
 | #12 Controller | `controller/` | `tests/integration` | 28, 111 | 137, F | T | T | M H | The controller takes answers from A's specialist runtime through a plugin, and a stopped task goes on without asking twice. The GitHub forge is switched off and has never met GitHub. Next: the owner names the repository |
 | #13 Isolated builds | `runner/`, `policy/runner.md` | `tests/security`, `tests/isolation` | 87, 114, 138 | – | P | P | H | Prototype with a shared kernel. Adds Rust and pytest runs and a simulated virtual-machine host. Next: an approved machine and image |
 | #14 First repair | `pilots/`, `docs/repair-01.md` | `tests/integration` | 30, 111 | F | P | P | M L | Five kinds of faults are repaired in rehearsal, up to the person's decision. The writer had seen the first repair's fix. Next: a new defect, an approved model |
-| #15 CI diagnosis | `adapters/ci` | `tests/repo` | 32, 113 | 140 | T | T | D | Built on invented bundles. C no longer reads a log as passed when it states trouble. Next: one real CI artifact with permission |
+| #15 CI diagnosis | `adapters/ci` | `tests/repo` | 32, 113 | 160 | T | T | D | Built on invented bundles. C no longer reads a log as passed when it states trouble. Next: one real CI artifact with permission |
 | #16 TypeScript reviewer | `profiles/typescript`, `docs/typescript-specialist.md` | `tests/unit/test_typescript_*`, `cases/ts` | 29, 111 | 137, F | – | T | L M | Text rules find 3 of 26 blind faults, the change reader 17 of 26 near the place. The model pipeline replays every claim and binds a review to its revision. Scripted agents only. Next: an approved model on blind cases |
 | #17 Runway, working capital | `cases/cash`, `evaluation/corporate` | `tests/evaluation` | 109, 136 | 157 | P | P | L | Has 116 expected values and two exact methods. D adds a second derivation. Next: a person derives them again |
 | #18 Quant review | `cases/quant`, `evaluation/quant` | `tests/evaluation` | 109, 136 | 157 | P | P | L D | The same with 31 seeded faults, and four more models of the product in D. Next: one real research model of GeFi |
 | #19 Rust, federation | `profiles/protocols` | `tests/isolation`, `cases/federation` | 88, 114, 138 | – | T | T | L | Built, with the review of federated studies. Next: cases by somebody else |
 | #20 Jobs, supply chain | `profiles/operations` | `tests/isolation` | 89, 114 | – | T | T | L O | Built. Next: independent cases, and the product owner answers the finding about held funds |
 | #21 Repair library | `experience/`, `docs/lesson-review.md` | `tests/experience` | 31, 110 | – | T | T | L | Built. 110 keeps rejected repairs out of training data. Next: admit one real lesson |
-| #22 Routing, reranking | `routing/`, `eval/routes` | `tests/inference` | 33, 112 | A | T | – | L M | Built, every arm off. Next: independent labels, then a measurement on real tasks |
-| #23 Regression causes | `diagnosis/` | `tests/repo` | 32, 113 | 140 | T | P | L | Built. C ranks causes by what the failing test loads. Next: causes labelled by somebody else, and the time to a diagnosis |
+| #22 Routing, reranking | `routing/`, `eval/routes` | `tests/inference` | 33, 112 | 159 | T | – | L M | Built, every arm off. Next: independent labels, then a measurement on real tasks |
+| #23 Regression causes | `diagnosis/` | `tests/repo` | 32, 113 | 160 | T | P | L | Built. C ranks causes by what the failing test loads. Next: causes labelled by somebody else, and the time to a diagnosis |
 | #24 Operator report | `ops/`, `docs/runbook.md` | `tests/isolation` | 90, 114 | – | T | P | S | Built. The rehearsal now calls the limits through `ports.RunGate`. Next: a second operator reads one report |
 | #25 Mac workers | `experiments/capacity` | `tests/inference` | 33, 112 | – | P | P | H | Simulated only. 112 keeps one tenant from holding a worker for ever. Next: measure load on an approved machine |
 | #26 Adaptation gate | `adaptation/`, `docs/adaptation.md` | `tests/adaptation` | 31, 110, 135 | 148 | T | T | O | The recorded decision is no-go. E refuses a trial that cannot be measured, paid for and undone. Next: the owner accepts it |
@@ -69,19 +69,19 @@ No specialist model exists, and nothing here shows financial knowledge.
 | Issue | Code | Tests | In `main` | Open | 1 | 2 | Waits for | State, and the next step |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | #34 Epic | all | all | 110 | – | – | P | – | Every child is open. Next: one specialist with a clean identity |
-| #35 Research IDs | `knowledge/catalogue.py` (110) | `tests/knowledge` in 110 | 110, 113, 135 | 140, 144, 145 | P | – | D | Compiles a library from the registers, C holds another catalogue against the product. The identity of many proposals is still open. Next: an authorized register |
+| #35 Research IDs | `knowledge/catalogue.py` (110) | `tests/knowledge` in 110 | 110, 113, 135 | 160, 144, 145 | P | – | D | Compiles a library from the registers, C holds another catalogue against the product. The identity of many proposals is still open. Next: an authorized register |
 | #36 Data permissions | `knowledge/datasets.py` (110) | `tests/knowledge`, `tests/drive` | 31, 110, 135 | 142, 144 | P | P | D | Has terms, history and quality counts. E holds a delivery that looks wrong beside its history. Next: one real data owner's decision |
 | #37 Dated views | `knowledge/datasets.py`, `tabular.py` (110) | `tests/knowledge`, `tests/drive` | 110, 135 | 141, 142 | P | P | D | Dated views and vintages on synthetic tables. E compares input and target by their lineage. Next: one licensed series |
-| #38 Research brief | `retrieval/research.py` (113) | `tests/repo` | 113 | 140, 144 | P | P | L D | Briefs with checked citations. A withdrawn source still shows in conflicts and searches ([152](https://github.com/GenerativeFinance/model/issues/152)). Next: that repair, then a real admitted source |
-| #39 Tool proposals | `routing/finance.py` (112), `automation/finance` (E) | `tests/inference` | 112, 128 | A, F | P | T | L M | Routes to one permitted operation, asks or abstains, and asks when the words disagree with the host. The controller reaches it through a plugin. Next: independent questions |
+| #38 Research brief | `retrieval/research.py` (113) | `tests/repo` | 113 | 160, 144 | P | P | L D | Briefs with checked citations. C lets nothing of a withdrawn source through. Next: a real admitted source |
+| #39 Tool proposals | `routing/finance.py` (112), `automation/finance` (E) | `tests/inference` | 112, 128 | 159, F | P | T | L M | Routes to one permitted operation, asks or abstains, and asks when the words disagree with the host. The controller reaches it through a plugin. Next: independent questions |
 | #40 Venture pilot | `evaluation/venture` | `tests/evaluation` | 109, 136 | 157 | P | – | L | Composes GF-M31, GF-M32 and GF-M38. D compares each with two references by software. Next: an expected outcome by a person |
 | #41 Forecasts | `evaluation/forecast` | `tests/evaluation` | 109, 136 | 143 | P | – | L D | Allows for serial dependence and measures how often a gain is wrong. A gain needs every registered quarter. Next: real history with rights |
 | #42 S0 to S5 | `evaluation/scientific.py`, `decisions.py` (F) | `F/decisions_test.py` | 104, 111 | 137, F | T | T | O L | Six stages, separate decisions and custody. Contradicting cards are refused. The criteria and the custodian's book are empty. Next: the owner decides the numbers |
-| #43 Marketplace | `evaluation/marketplace.py` (F) | `F/marketplace_test.py` | 111, 135 | 144, 137, F | P | T | O L | Documents for listing, run and appeal, and a harness that a consumer can run offline. The shelf is empty, and rights have open findings ([150](https://github.com/GenerativeFinance/model/issues/150)). Next: the product's Hono and Next.js consumers |
+| #43 Marketplace | `evaluation/marketplace.py` (F) | `F/marketplace_test.py` | 111, 135 | 144, 137, F | P | T | O L | Documents for listing, run and appeal, and a harness that a consumer can run offline. The shelf is empty. Next: the product's Hono and Next.js consumers |
 | #44 Federated experiments | `profiles/protocols/study.py` (114) | `tests/isolation`, `cases/federation` | 88, 114, 138 | 156 | P | P | O D | Reviews consent, eligibility and aggregation, and always withholds. Has policies of institutions and privacy across studies. Next: a real decision for one group |
 | #45 Session integration | `controller/publication.py`, `pilots/rehearsal.py` | `tests/integration` | 28, 111 | 137, F | T | P | M O | Rehearsals with several roles. A handoff names its task, evidence and scope, and nobody approves their own work. Every opinion is a mock. Next: as #12 |
 | #46 Disabled release | `evaluation/specialist`, `evaluation/decisions.py` (F) | `tests/evaluation` | 94, 109, 136 | 157, F | P | – | S L | One synthetic specialist goes from the question to its withdrawal and back, also after a stop at every write. Next: a specialist to release, and a second operator |
-| #47 Portfolio comparison | `adaptation/portfolio.py` (110) | `tests/adaptation` | 31, 110, 112, 128, 135 | 147, 148 | P | P | L M | A exports measurements and E reads them into the decision. Invented or uncosted evidence keeps the simplest route. Next: one real paired measurement |
+| #47 Portfolio comparison | `adaptation/portfolio.py` (110) | `tests/adaptation` | 31, 110, 112, 128, 135 | 159, 147, 148 | P | P | L M | A exports measurements and E reads them into the decision. Invented or uncosted evidence keeps the simplest route. Next: one real paired measurement |
 
 ## Cloudflare connector
 
@@ -98,17 +98,17 @@ No specialist model exists, and nothing here shows financial knowledge.
 | #56 Epic, documentation | `docs/` | `F/` | 96, 104, 111 | – | – | P | S | Built. Next: a new operator tries it |
 | #57 Epic, supervised work | `automation/` | `E/` | 92, 104 | – | T | P | C S | Repairs stay disabled. Next: shadow windows by somebody else |
 | #58 A01 | `architecture/` | `A/` | 91, 101, 112 | – | T | T | O | Built. Next: the owner accepts the comparison |
-| #59 A02 | `contracts/` | `A/` | 91, 101, 112 | 156 | T | T | – | Built. Next: a person reviews the change contract. **Ready for that** |
-| #60 A03 | `registry/` | `A/` | 91, 101, 112, 128 | – | T | T | O | Built. Next: the owner confirms the permissions that Cloudflare does not name |
-| #61 A04 | `transport/` | `A/` | 91, 101, 112 | – | T | T | C | The read-only transport is off. Next: one recorded answer |
+| #59 A02 | `contracts/` | `A/` | 91, 101, 112 | 159, 156 | T | T | – | Built. Next: a person reviews the change contract. **Ready for that** |
+| #60 A03 | `registry/` | `A/` | 91, 101, 112, 128 | 159 | T | T | O | Built. Next: the owner confirms the permissions that Cloudflare does not name |
+| #61 A04 | `transport/` | `A/` | 91, 101, 112 | 159 | T | T | C | The read-only transport is off. Next: one recorded answer |
 | #62 B05 | `identity/` | `B/` | 93, 105, 114 | – | T | T | C | Built, with rotation. Keeps a credential when the provider answers in part. Next: a real vault |
 | #63 B06 | `policy/` | `B/` | 93, 105, 114, 138 | 156 | T | T | – | Built, and tried with 6,508 attacks without an unauthorized call. Has the comparison of the ledger with its chain and a page for the reviewer. Next: a security review by a person. **Ready for that** |
 | #64 B07 | `audit/` | `B/` | 93, 105, 114, 138 | 156 | T | T | – | Built, with signed checkpoints. Has signed archives and a page for the reviewer. Next: a security review by a person. **Ready for that**. A store outside the host |
-| #65 C09 | `inventory/` | `C/` | 95, 104, 113 | 156, 140 | T | T | C | Keeps history over a restart. C writes an archive anew without a revoked resource. Next: a real scan |
-| #66 C10 | `workers/read/` | `C/` | 95, 104, 113 | 140 | T | T | C | Works through MCP for a host that approved each Worker, and names what serves now. Next: a real scan |
-| #67 C11 | `storage/read/` | `C/` | 95, 104, 113 | 140 | T | T | C | The schema query is repaired. Next: a real scan |
-| #68 C12 | `compute/read/` | `C/` | 95, 104, 113 | 140 | T | T | C | Built, with seven more views. Next: a real scan |
-| #69 C13 | `edge/read/` | `C/` | 95, 104, 113 | 140 | T | T | C | Records what a skip leaves out. Next: a real scan |
+| #65 C09 | `inventory/` | `C/` | 95, 104, 113 | 156, 160 | T | T | C | Keeps history over a restart. C writes an archive anew without a revoked resource. Next: a real scan |
+| #66 C10 | `workers/read/` | `C/` | 95, 104, 113 | 160 | T | T | C | Works through MCP for a host that approved each Worker, and names what serves now. Next: a real scan |
+| #67 C11 | `storage/read/` | `C/` | 95, 104, 113 | 160 | T | T | C | The schema query is repaired. Next: a real scan |
+| #68 C12 | `compute/read/` | `C/` | 95, 104, 113 | 160 | T | T | C | Built, with seven more views. Next: a real scan |
+| #69 C13 | `edge/read/` | `C/` | 95, 104, 113 | 160 | T | T | C | Records what a skip leaves out. Next: a real scan |
 | #70 B08 | `posture/` | `B/` | 93, 105, 114 | 156 | P | T | L | Built. Next: labels by somebody else |
 | #71 D14 | `plans/` | `D/` | 94, 104, 109, 136 | 149 | T | T | C | Joins the evidence of plans. Next: real configuration |
 | #72 D15 | `release/` | `D/` | 94, 104, 109, 136 | 149 | T | T | C | Built, simulator only. Next: a lab |
@@ -142,25 +142,26 @@ in the combination. It does not mean that every box of the issue is met.
 | #122 Archive without a revoked resource | C | Built |
 | #123 Claims in evidence packs | D | Built. F reads the report and keeps each undecided claim open |
 | #124 Recovery after a restored backup | D | Built. 149 also notices a lost line of the owner |
-| #125 Measurements as portfolio candidates | E | Built. 147 imports the measurements of A, and refuses what is older or incomplete. Open: [151](https://github.com/GenerativeFinance/model/issues/151) |
+| #125 Measurements as portfolio candidates | E | Built. 147 imports the measurements of A, and refuses what is older or incomplete |
 | #126 Monitoring over a restart | E | Built. 154 lets several processes share one memory |
-| #127 Rights through views, offers and briefs | E, C | Built in 144. Open: [150](https://github.com/GenerativeFinance/model/issues/150), three ways in which a right outlives its end |
+| #127 Rights through views, offers and briefs | E, C | Built in 144, with the repair of [150](https://github.com/GenerativeFinance/model/issues/150) |
 | #129 Warm listings and repeated receipts | F | Built. A first list takes about 160 ms, a kept one 0.01 ms, one after a change about 260 ms |
 | #130 Phases in order | F | Built. 1,000 records take 39 ms |
 | #131 What a green run shows | F | Built. Hosted runs and their times are in the [report](report.md#test-matrix). The slowest job took under 5 of 15 minutes |
 | #132 Exclusive folders for backup and restore | B | Built and in `main`. The rename on macOS is `not_run` |
-| #133 Input and target overlap | E | Built in 141. F judges a rehearsed answer only by an outcome with approved lineage. Open: [151](https://github.com/GenerativeFinance/model/issues/151), nested totals and later corrections |
+| #133 Input and target overlap | E | Built in 141. F judges a rehearsed answer only by an outcome with approved lineage. |
 | #134 Gaps in forecast comparisons | D | Built in 143, with the repair of [153](https://github.com/GenerativeFinance/model/issues/153) |
 | #146 Two runs and one lock file | B | Repaired in 156, with a test |
-| #150 Rights that outlive their end | E | Open, P0 |
-| #151 Smaller findings in E's wave 7 | E | Open |
-| #152 Withdrawn sources and stale inventory | C | Open, P0 |
+| #150 Rights that outlive their end | E | Repaired in 148 with tests |
+| #151 Smaller findings in E's wave 7 | E | Repaired in 148 with tests |
+| #152 Withdrawn sources and stale inventory | C | Repaired in 160, and checked again by F |
 | #153 Quarters dropped through the data | D | Repaired in 143, and checked again by F |
 | #158 Output fields without a meaning | D | Open. The owner of the product states what six fields mean. One of them moves one minor unit between creditors |
+| #161 A test of the shared canary limit fails now and then | A | Open. The limit itself held in 66 repeats |
 
 ## Ready for a person
 
-These need the least. Each still needs a named person who did not write the code. Review them at `main` `c89f4ff`. What the open branches add to them is listed in the [report](report.md#for-a-reviewer).
+These need the least. Each still needs a named person who did not write the code. Review them at `main` `c89f4ff`. What the open branches add, and where to look first, is in [pull requests](pull-requests.md).
 
 1. **#59, #63 and #64.** Both criteria have tests, and nothing outside the repository is missing. A security reviewer reads
    `contracts/`, `policy/` and `audit/`, runs the tests at one commit and writes down a decision.
@@ -194,13 +195,13 @@ These need the least. Each still needs a named person who did not write the code
 
 | Open | Session | Revision that was read |
 | --- | --- | --- |
-| no pull request, `cf/w7-a-qualification` | A | `e2f5260a14d0b2b7a986511fef883afb37955fc2` |
-| [156](https://github.com/GenerativeFinance/model/pull/156), `claude/dreamy-turing-y2ohjj` | B | `75f6d335e6c2afd0603a775c70aed38cc3f23519` |
-| [140](https://github.com/GenerativeFinance/model/pull/140), `cf/w6-c-financial-knowledge-graph` | C | `7ce7117044f23fd9e9fcb6de2642c932ca034889` |
+| [159](https://github.com/GenerativeFinance/model/pull/159), `cf/w7-a-qualification` | A | `643834180082fbf57768ef8d8d66fa9bcda2709a` |
+| [156](https://github.com/GenerativeFinance/model/pull/156), `claude/dreamy-turing-y2ohjj` | B | `a22b7063a4c44be8c6cc035a173340be210c41bb` |
+| [160](https://github.com/GenerativeFinance/model/pull/160), `cf/w7-c-product-intelligence` | C | `917e50ac22c08498a433e30e1ac2a83a63478572` |
 | [143](https://github.com/GenerativeFinance/model/pull/143), `cf/w7-d-forecast-reliability` | D | `27df1a5886c97ea82fc3c3b4390144225afeb719` |
-| [149](https://github.com/GenerativeFinance/model/pull/149), `cf/w7-d-release-reliability` | D | `28ad0563c7de1fe870a8d444ea6e6d4b0bb19f27` |
-| [157](https://github.com/GenerativeFinance/model/pull/157), `cf/w7-d-evidence-and-dossier` | D | `bfaa8db0b1effc1a8654e81c119a8a2dc4148cfa` |
-| [148](https://github.com/GenerativeFinance/model/pull/148), `cf/w7-e-bounded-trials` | E | `97a139a96dab940109c6cb9fd4802eb8ef956051` |
+| [149](https://github.com/GenerativeFinance/model/pull/149), `cf/w7-d-release-reliability` | D | `9aa365441ca52739d773f2690ab98efbbbd38bc5` |
+| [157](https://github.com/GenerativeFinance/model/pull/157), `cf/w7-d-evidence-and-dossier` | D | `854f4a01102e62d88172525cbeb1cb688af1bf2f` |
+| [148](https://github.com/GenerativeFinance/model/pull/148), `cf/w7-e-bounded-trials` | E | `20d34de4a62a6a4bc35c1512dfb206e26d039cce` |
 | [154](https://github.com/GenerativeFinance/model/pull/154), `cf/w7-e-durable-monitoring` | E | `0f41cfeee508b8c1cf96b8dacb05581a5b30372c` |
 
-148 contains 141, 142, 144, 145 and 147, and 157 contains 155. The branches of Session F are in the [report](report.md).
+148 contains 141, 142, 144, 145 and 147, 157 contains 155, and 160 contains 140. The branches of Session F are in the [report](report.md).

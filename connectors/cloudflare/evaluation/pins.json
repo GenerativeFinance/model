@@ -5,25 +5,25 @@
    "id": "A",
    "session": "A",
    "branch": "cf/w7-a-qualification",
-   "sha": "e2f5260a14d0b2b7a986511fef883afb37955fc2",
-   "reviewed_sha": "e2f5260a14d0b2b7a986511fef883afb37955fc2",
+   "sha": "643834180082fbf57768ef8d8d66fa9bcda2709a",
+   "reviewed_sha": "643834180082fbf57768ef8d8d66fa9bcda2709a",
    "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. No defect found by reading. Tests were only searched. Not an independent acceptance."
   },
   {
    "id": "B",
    "session": "B",
    "branch": "claude/dreamy-turing-y2ohjj",
-   "sha": "75f6d335e6c2afd0603a775c70aed38cc3f23519",
-   "reviewed_sha": "75f6d335e6c2afd0603a775c70aed38cc3f23519",
+   "sha": "a22b7063a4c44be8c6cc035a173340be210c41bb",
+   "reviewed_sha": "a22b7063a4c44be8c6cc035a173340be210c41bb",
    "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. No defect found by reading. The test of the three converters failed beside C and F at 3d2832e, and B repaired it. The last commits of the runner were read as a diff. Not an independent acceptance."
   },
   {
    "id": "C",
    "session": "C",
-   "branch": "cf/w6-c-financial-knowledge-graph",
-   "sha": "7ce7117044f23fd9e9fcb6de2642c932ca034889",
-   "reviewed_sha": "7ce7117044f23fd9e9fcb6de2642c932ca034889",
-   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Seven reproduced findings are in issue 152. Not an independent acceptance."
+   "branch": "cf/w7-c-product-intelligence",
+   "sha": "917e50ac22c08498a433e30e1ac2a83a63478572",
+   "reviewed_sha": "917e50ac22c08498a433e30e1ac2a83a63478572",
+   "review": "AI agents of Session F read this branch before it ran: the TypeScript code whole, the last third of the Python change only for processes, files and network. It holds pull request 140. The findings of issue 152 are repaired, and the reproduction confirms it. Not an independent acceptance."
   },
   {
    "id": "D-forecast",
@@ -37,25 +37,25 @@
    "id": "D-release",
    "session": "D",
    "branch": "cf/w7-d-release-reliability",
-   "sha": "28ad0563c7de1fe870a8d444ea6e6d4b0bb19f27",
-   "reviewed_sha": "28ad0563c7de1fe870a8d444ea6e6d4b0bb19f27",
+   "sha": "9aa365441ca52739d773f2690ab98efbbbd38bc5",
+   "reviewed_sha": "9aa365441ca52739d773f2690ab98efbbbd38bc5",
    "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. No defect found by reading. Not an independent acceptance."
   },
   {
    "id": "D-evaluation",
    "session": "D",
    "branch": "cf/w7-d-evidence-and-dossier",
-   "sha": "bfaa8db0b1effc1a8654e81c119a8a2dc4148cfa",
-   "reviewed_sha": "bfaa8db0b1effc1a8654e81c119a8a2dc4148cfa",
+   "sha": "854f4a01102e62d88172525cbeb1cb688af1bf2f",
+   "reviewed_sha": "854f4a01102e62d88172525cbeb1cb688af1bf2f",
    "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. It holds pull request 155. The second derivations were only searched for processes, files and network, not checked as finance. Not an independent acceptance."
   },
   {
    "id": "E-knowledge",
    "session": "E",
    "branch": "cf/w7-e-bounded-trials",
-   "sha": "97a139a96dab940109c6cb9fd4802eb8ef956051",
-   "reviewed_sha": "97a139a96dab940109c6cb9fd4802eb8ef956051",
-   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. It holds pull requests 141, 142, 144, 145 and 147. Reproduced findings are in issues 150 and 151. The last commit was read and not tried alone. Not an independent acceptance."
+   "sha": "20d34de4a62a6a4bc35c1512dfb206e26d039cce",
+   "reviewed_sha": "20d34de4a62a6a4bc35c1512dfb206e26d039cce",
+   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. It holds pull requests 141, 142, 144, 145 and 147. The findings of issues 150 and 151 are repaired here according to its own tests, which were run. Not an independent acceptance."
   },
   {
    "id": "E-monitoring",
