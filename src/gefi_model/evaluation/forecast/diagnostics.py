@@ -231,7 +231,7 @@ def diagnose(
             "conclusion": "inconclusive" if doubts and verdict.startswith("better") else verdict,
         }
     body = {
-        "schema": "gefi.model.forecast-diagnosis.v1",
+        "schema": "gefi.model.forecast-diagnosis.v2",
         "study_digest": digest(study),
         "regimes_digest": digest(list(regimes)),
         "result_digest": first["result_digest"],

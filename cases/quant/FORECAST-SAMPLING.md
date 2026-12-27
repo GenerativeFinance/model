@@ -4,7 +4,7 @@ Belongs to `forecast.v1.json`. Refs #134. All data is invented. The hand values 
 need a separate review.
 
 **Decision, 27 December 2026.** A study names its sampling policy. The registered study uses `calendar_runs.v1`. A study
-without a policy (`gefi.model.forecast-study.v1`) is refused, and results are now `gefi.model.forecast-result.v3`.
+without a policy (`gefi.model.forecast-study.v1`) is refused, and results are now `gefi.model.forecast-result.v4`.
 
 ## What was wrong
 
@@ -42,17 +42,22 @@ construction, where every win is a wrong one. The rule promises at most 2.5%. 1,
 | 8 | none | 2 | 9.9% | 2.0% |
 | 16 | none | 4 | 9.1% | 2.1% |
 | 24 | none | 4 | 5.5% | 1.6% |
-| 24 | 0.3 | 4 | 10.4% | 3.7% |
-| 24 | 0.6 | 4 | 14.1% | 5.6% |
-| 24 | 0.6 | 2 | 17.9% | **13.3%** |
-| 40 | 0.6 | 4 | 12.0% | 7.2% |
+| 24 | 0.3 | 4 | 9.1% | 3.2% |
+| 24 | 0.6 | 4 | 12.6% | 4.5% |
+| 24 | 0.6 | 2 | 15.8% | **11.5%** |
+| 40 | 0.3 | 4 | 6.2% | 4.1% |
+| 40 | 0.6 | 4 | 9.3% | 5.9% |
+
+The first table had higher rates with dependence. Its series were rounded down in each step, so the two methods were not
+equally good ([issue 153](https://github.com/GenerativeFinance/model/issues/153)). They are now rounded toward zero, in
+thousandths.
 
 So a claim, better or worse, now also needs the *separate groups*: each run is cut into as many groups as whole blocks
 fit, and a t interval over the means of the groups has to agree. The method is that of Ibragimov and Müller (2010).
 
 **The promise is still broken where neighbours depend strongly on each other**, most of all when the block is short. The
 report names these cases (`promise_broken_in`), and `eval forecast diagnose` has a check for dependence that is longer than
-the block. A real advantage of one standard deviation was found in 86.5% of samples with 24 quarters.
+the block. A real advantage of one standard deviation was found in 84.3% of samples with 24 quarters.
 
 **Every `better` from before this change has to be calculated again.** The registered study keeps both of its wins.
 
@@ -61,6 +66,7 @@ the block. A real advantage of one standard deviation was found in 86.5% of samp
 | Way to a gain | Now |
 |---|---|
 | Hard quarters are excluded, or left out of the list without a word | They are scored as well. A gain that disappears with them is `the_gain_depends_on_what_was_left_out` |
+| The outcome of a hard quarter is null, absent or dated before the origin | `registered_quarters_are_scored_on_neither_side`. `neither_because` counts the reasons. An honest study with such a quarter gets no gain either |
 | A publication time in another spelling or zone sorts into the past | Refused. Only UTC to the second is read |
 | Two first releases for one target: the first line of the file decided the score | Refused |
 | A method is asked again after the search for leaks has shown it the future | The diagnosis uses the answers of the study itself. Requests are asked in the order of their origins |
@@ -109,11 +115,11 @@ uv run pytest tests/evaluation/test_forecast_resampling.py tests/evaluation/test
 | Check | Result |
 |---|---|
 | Registered study, two horizons with answers | Both still `better_on_this_synthetic_sample`. The intervals changed |
-| Two runs with one seed | Equal, digest `19548f17ee84` for the reference method |
+| Two runs with one seed | Equal, digest `22eb0b21e426` for the reference method |
 | 24 quarters, 2,000 draws | 7 ms, 94 kB at the peak |
 | 240 quarters with the same number of draws (the interval alone, not a study) | 41 ms, 119 kB at the peak |
 | 25 faults put into the rule and its use (first version) | All 25 noticed |
 | 25 faults put into what was added on 27 December | All 25 noticed, three of them only after a test was added |
-| Reports of `calibration`, `panel` and `stress` | Digests `347da01d536c`, `ed34b662371d` and `28829ed5c693` |
+| Reports of `calibration`, `panel` and `stress` | Digests `cea1c2fdb0ad`, `f1bbc4a363ec` and `28829ed5c693` |
 
 `eval forecast diagnose` is a further hurdle and can only take a gain away.

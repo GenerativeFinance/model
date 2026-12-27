@@ -31,18 +31,22 @@ CELLS = tuple(
         (24, 3, 4, 10),
     )
 )
-# Variance of one draw from -10 to 10 is 440 / 12, and twelve of them are added up.
-_UNIT = Fraction(21)
+# Variance of one draw from -10 to 10 is 440 / 12, and twelve of them are added up. The numbers are in thousandths, so
+# that rounding stays far below one shock.
+_SCALE = 1000
+_UNIT = Fraction(21 * _SCALE)
 
 
 def losses(cell: Json, rng: random.Random) -> list[resampling.Pair]:
     """Differences of two absolute errors: an autoregressive series in whole numbers, around the stated advantage.
 
-    `advantage_tenths` counts tenths of the standard deviation of one shock, which is close to 21.
+    `advantage_tenths` counts tenths of the standard deviation of one shock, which is close to 21. What is carried over
+    is rounded toward zero. Rounding down would give both methods another mean, and they would not be equally good.
     """
     rho, value, out = cell["dependence_tenths"], 0, []
     for quarter in range(-30, cell["quarters"]):
-        value = value * rho // 10 + sum(rng.randint(-10, 10) for _ in range(12))
+        carried = abs(value) * rho // 10
+        value = (carried if value > 0 else -carried) + _SCALE * sum(rng.randint(-10, 10) for _ in range(12))
         if quarter >= 0:
             out.append((quarter, value - cell["advantage_tenths"] * _UNIT / 10))
     return out
@@ -85,7 +89,7 @@ def report(*, repeats: int = 1000, seed: int = 20261227) -> Json:
         if r["both_as_used"].get("more_than_promised")
     ]
     body = {
-        "schema": "gefi.model.forecast-calibration.v1",
+        "schema": "gefi.model.forecast-calibration.v2",
         "promised_wrong_wins_bps": NOMINAL_BPS,
         "seed": seed,
         "cells": rows,

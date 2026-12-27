@@ -19,7 +19,8 @@ WIN, NONE = "better_on_this_synthetic_sample", "inconclusive"
 
 
 def cell(period: str, error: int | None) -> dict[str, Any]:
-    return {"period": period, "error": None if error is None else Fraction(error)}
+    missing = "no_answer" if error is None else None
+    return {"period": period, "error": None if error is None else Fraction(error), "missing": missing}
 
 
 def compared(model: list[int | None], naive: list[int | None], first: int = 16, **rule: Any) -> dict[str, Any]:
@@ -83,6 +84,7 @@ def test_the_folds_add_up_and_one_sided_answers_are_named() -> None:
         "model_only": 1,
         "baseline_only": 1,
         "neither": 1,
+        "neither_because": {"unanswered": 1},
     }
     result = harness.run(
         {**STUDY, "exclusions": ["2046Q3"]}, data.generate("linked", 7, 40), methods.bridge, method_digest="0" * 64
@@ -105,8 +107,9 @@ def test_silence_of_either_side_prevents_a_win() -> None:
         assert (found["conclusion"], found["why"]) == (NONE, "the_model_is_silent_where_the_baseline_answers"), at
         found = compared([1] * n, loud)
         assert (found["conclusion"], found["why"]) == (NONE, "the_baseline_is_silent_where_the_model_answers"), at
-        # An outcome that never came is a gap for both, and no reason against a comparison.
-        assert compared(quiet, loud)["conclusion"] == WIN, at
+        # An outcome that never came is a gap for both. It could be the quarter that decides (issue 153), so no win.
+        found = compared(quiet, loud)
+        assert (found["conclusion"], found["why"]) == (NONE, "registered_quarters_are_scored_on_neither_side"), at
 
 
 def test_leaving_out_hard_quarters_never_helps() -> None:

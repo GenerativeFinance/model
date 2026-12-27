@@ -258,6 +258,17 @@ def _arm(cells: list[Json]) -> Json:
     }
 
 
+def _unscored(model: list[Json], naive: list[Json]) -> Json:
+    """Why a registered quarter counts on neither side. The data can cause it, so nobody has to say a word about it."""
+    known = ("target_already_public", "outcome_missing")
+    found = [
+        next((k for k in known if k in (m["missing"], n["missing"])), "unanswered")
+        for m, n in zip(model, naive, strict=True)
+        if m["error"] is None and n["error"] is None
+    ]
+    return dict(sorted(Counter(found).items()))
+
+
 def _paired(study: Json, model: list[Json], naive: list[Json]) -> Json:
     """Difference of absolute errors, model minus baseline, on folds that both answered. Negative is better."""
     sides = Counter((m["error"] is not None, n["error"] is not None) for m, n in zip(model, naive, strict=True))
@@ -270,6 +281,7 @@ def _paired(study: Json, model: list[Json], naive: list[Json]) -> Json:
         "model_only": sides[True, False],
         "baseline_only": sides[False, True],
         "neither": sides[False, False],
+        "neither_because": _unscored(model, naive),
     }
     pairs = [
         (quarter_index(m["period"]), abs(m["error"]) - abs(n["error"]))
@@ -294,6 +306,8 @@ def _paired(study: Json, model: list[Json], naive: list[Json]) -> Json:
         return {**out, "conclusion": "inconclusive", "why": "the_model_is_silent_where_the_baseline_answers"}
     if folds["model_only"]:
         return {**out, "conclusion": "inconclusive", "why": "the_baseline_is_silent_where_the_model_answers"}
+    if folds["neither"]:
+        return {**out, "conclusion": "inconclusive", "why": "registered_quarters_are_scored_on_neither_side"}
     if found[1] < -Fraction(study["smallest_useful_gain"]):
         if high >= -Fraction(study["smallest_useful_gain"]):
             return {**out, "conclusion": "inconclusive", "why": "the_gain_is_not_shown_by_separate_groups"}
@@ -440,7 +454,7 @@ def measure(
             "against_baseline": verdict,
         }
     result = {
-        "schema": "gefi.model.forecast-result.v3",
+        "schema": "gefi.model.forecast-result.v4",
         "study_digest": digest(study),
         "data_digest": digest(rows),
         "method_digest": method_digest,

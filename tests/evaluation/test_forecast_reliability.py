@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 from fractions import Fraction
 from typing import Any
 
@@ -68,6 +69,42 @@ def test_a_gain_that_needs_quarters_left_out_is_none() -> None:
     assert result["left_out_without_a_word"] == sorted(hard)
     assert harness.run(named, ROWS, method, method_digest="0" * 64)["left_out_without_a_word"] == []
     assert result["registered_before_the_run"] == "not_shown"
+
+
+HARD = {"2045Q1", "2045Q2"}
+
+
+def first_outcome(row: Json) -> bool:
+    return row["series"] == data.TARGET and row["period"] in HARD and row["vintage"] == 1
+
+
+def without(how: str) -> list[Json]:
+    """The outcomes of the two hard quarters disappear from the data. The study says nothing about it."""
+    if how == "absent":
+        return [r for r in ROWS if not first_outcome(r)]
+    change = {"value": None} if how == "null" else {"published_at": "2045-01-01T00:00:00Z"}
+    return [{**r, **change} if first_outcome(r) else r for r in ROWS]
+
+
+@pytest.mark.parametrize(
+    ("how", "because"),
+    [("null", "outcome_missing"), ("absent", "outcome_missing"), ("early", "target_already_public")],
+)
+@pytest.mark.parametrize("named", [False, True])
+def test_quarters_cannot_be_dropped_through_the_data(how: str, because: str, named: bool) -> None:
+    study = {**STUDY, "exclusions": sorted(HARD)} if named else STUDY
+    found = outcome(study, without(how), wrong_in(HARD))
+    folds = found["with_what_was_left_out"]["folds"] if named else found["folds"]
+    assert (folds["neither"], folds["neither_because"]) == (2, {because: 2})
+    why = "the_gain_depends_on_what_was_left_out" if named else "registered_quarters_are_scored_on_neither_side"
+    assert (found["conclusion"], found["why"]) == (NONE, why)
+    # Nobody can see what the missing outcomes would have shown, so an honest method gets no gain either.
+    assert outcome(study, without(how))["conclusion"] == NONE
+
+
+def test_a_worse_method_stays_worse_when_outcomes_are_missing() -> None:
+    every = wrong_in(set(STUDY["target_periods"]))
+    assert outcome(rows=without("null"), method=every)["conclusion"] == "worse"
 
 
 def test_nothing_left_out_adds_nothing() -> None:
@@ -264,6 +301,11 @@ def test_separate_groups_by_hand() -> None:
 def test_equal_methods_win_less_often_than_before() -> None:
     """Eight quarters, independent errors, equal methods. The blocks alone find a winner about four times too often."""
     quiet = {"quarters": 8, "dependence_tenths": 0, "block_quarters": 2, "advantage_tenths": 0}
+    # Equally good means the same mean. The mirror image of every draw is as likely as the draw, so it is zero.
+    rng = random.Random(1)  # noqa: S311 - reproducible cases
+    dependent = {**quiet, "dependence_tenths": 6}
+    draws = [Fraction(d) for _ in range(2000) for _, d in calibration.losses(dependent, rng)]
+    assert abs(sum(draws, Fraction(0)) / len(draws)) < 700  # thousandths; rounding down gave -980
     found = calibration.measure(quiet, repeats=400, seed=1)
     assert found["blocks_alone"]["more_than_promised"] is True
     assert found["both_as_used"]["more_than_promised"] is False
