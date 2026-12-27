@@ -42,7 +42,7 @@ from gefi_model.planner.planner import IndexPlanner
 from gefi_model.plugins import Command, Plugin
 from gefi_model.retrieval import evaluate
 from gefi_model.retrieval.answer import Answer, ask, render
-from gefi_model.retrieval.context import PROFILES, Assembler
+from gefi_model.retrieval.context import PROFILES, Assembler, records
 from gefi_model.retrieval.research import Library, Scope
 from gefi_model.retrieval.research import render as render_brief
 
@@ -412,13 +412,15 @@ def _context_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--profile", choices=sorted(PROFILES), required=True)
     parser.add_argument("--target", action="append", default=[], help="path, path#symbol, route, table or model id")
     parser.add_argument("--max-bytes", type=int, default=60_000)
+    parser.add_argument("--inventory", type=Path, help="records that the Cloudflare connector wrote for this caller")
     _sha_option(parser)
 
 
 def _context(args: argparse.Namespace, settings: Settings) -> int:
     """Without a reader for inventory or research, their profiles report what is missing."""
+    inventory = None if args.inventory is None else records(args.inventory.read_bytes())
     desk = Desk(opened(args, settings))
-    found = Assembler(desk).package(args.profile, args.task, args.target, max_bytes=args.max_bytes)
+    found = Assembler(desk, inventory=inventory).package(args.profile, args.task, args.target, max_bytes=args.max_bytes)
     emit(found)
     return 0 if found["status"] == "ready" else 1
 

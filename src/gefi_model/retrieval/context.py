@@ -15,7 +15,7 @@ import hashlib
 import posixpath
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from typing import Any, Literal
 
 from gefi_model.adapters.repo.changes import check_citation
@@ -23,7 +23,7 @@ from gefi_model.adapters.repo.git import Git
 from gefi_model.adapters.repo.overlay import is_test, withheld
 from gefi_model.adapters.repo.query import Index, QueryError
 from gefi_model.adapters.repo.questions import Desk
-from gefi_model.canonical import digest
+from gefi_model.canonical import digest, strict_loads
 from gefi_model.contracts.common import parse_timestamp
 from gefi_model.contracts.evidence import GitLocator
 from gefi_model.errors import GefiModelError
@@ -106,6 +106,36 @@ class Outside:
 
 Bring = Callable[[str], Iterable[Outside]]
 """Called with the task. The owner of the evidence decides what may be shown, each time."""
+
+
+RECORDS = "gefi.cloudflare.context-records.draft1"
+
+
+def records(data: bytes) -> Bring:
+    """Inventory records that the connector wrote for this caller. The content is data and is checked like any other."""
+    try:
+        document = strict_loads(data)
+        rows = document["records"] if document["contract"] == RECORDS else None
+        made = [Outside(**row) for row in rows or ()]
+        whole = all(
+            isinstance(getattr(item, field.name), dict if field.name == "locator" else str)
+            for item in made
+            for field in fields(Outside)
+        )
+    except (GefiModelError, ValueError, KeyError, TypeError) as error:
+        raise ContextError("records_malformed", "not a file of inventory records") from error
+    if (
+        rows is None
+        or not whole
+        or any(
+            item.role != "inventory"
+            or item.data_class not in {"public", "internal", "restricted"}
+            or item.integration not in {"mock", "integrated"}
+            for item in made
+        )
+    ):
+        raise ContextError("records_malformed", "not a file of inventory records")
+    return lambda task: made
 
 
 class Assembler:

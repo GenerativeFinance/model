@@ -9,15 +9,18 @@
  *
  * The digests show an edit, not a rollback to an older copy of the whole file. Keep `head` somewhere else and pass it as
  * `expectedHead` to detect that. A revocation hides what it names from every answer but does not erase it from the file.
+ * `eraseInto` writes a new file that never held it. The old file, its copies and the resource at Cloudflare stay as they
+ * are, and the receipt says so.
  * The file holds names and settings of the estate. It belongs to the host and is never an answer.
  */
-import { closeSync, existsSync, openSync } from "node:fs";
+import { closeSync, existsSync, openSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { canonicalJson, compareText, digestOf, sha256 } from "./canonical.ts";
 import { InventoryError } from "./errors.ts";
 import { History, Ownership, type HistoryOptions, type OwnershipRecord, type SnapshotStore, type Subject, type Version } from "./history.ts";
-import { sealSnapshot, type Snapshot, type SnapshotBody } from "./snapshot.ts";
+import { freeze, sealSnapshot, type Snapshot, type SnapshotBody } from "./snapshot.ts";
+import { EDGE_RULES, type Ref, type ResourceKind, type UnresolvedReference } from "./types.ts";
 
 const FORMAT = "cf-discovery.archive/1";
 const SCHEMA = `
@@ -35,7 +38,48 @@ type Entry =
   | { readonly type: "version"; readonly digest: string; readonly chain: string }
   | { readonly type: "revoke"; readonly subject: Subject; readonly at: string }
   | { readonly type: "restore"; readonly subject: Subject; readonly at: string }
-  | { readonly type: "owner"; readonly record: OwnershipRecord };
+  | { readonly type: "owner"; readonly record: OwnershipRecord }
+  | { readonly type: "erased"; readonly receipt: ErasureReceipt };
+
+export const ERASURE = "gefi.cloudflare.archive-erasure.draft1";
+export interface ErasureReceipt {
+  readonly contract: typeof ERASURE;
+  readonly subject: Subject;
+  readonly at: string;
+  /** Where the decision is written down, such as a ticket. */
+  readonly basis: string;
+  /** Head of the archive that the new file was made from. */
+  readonly from: string;
+  readonly versions: number;
+  /** Resources left out, in any version. */
+  readonly resources: number;
+  /** References to them by resources that stay, now recorded as hidden. */
+  readonly references: number;
+  /** Names of erased resources that still occur in what stays, such as in a route or as the name of something else. */
+  readonly names_left: number;
+  /** What this receipt does not say, so that nobody reads it as more. */
+  readonly not_erased: readonly ["the file it was made from", "copies and backups of that file", "answers given before", "the resource at the provider"];
+}
+
+export interface ErasureDecision {
+  readonly at: string;
+  readonly basis: string;
+  /** Names under which the host recorded owners of the subject, when these are not inventory refs. */
+  readonly owners?: readonly string[];
+}
+
+/**
+ * - `shown`: in the file, and answers name it.
+ * - `hidden`: no answer names it, and the file still holds it. A newer decision brings it back.
+ * - `erased`: this file was written without it. A later decision cannot bring it back.
+ * - `not_recorded`: never seen.
+ */
+export interface Disposition {
+  readonly state: "shown" | "hidden" | "erased" | "not_recorded";
+  /** Resources in the file that the subject covers. */
+  readonly stored: number;
+  readonly receipt: ErasureReceipt | null;
+}
 
 export interface ArchiveOptions extends Omit<HistoryOptions, "store"> {
   /** `head` as the host noted it elsewhere after the last write. */
@@ -108,6 +152,7 @@ export class HistoryArchive {
   readonly #ownership = new Ownership();
   #head: string = sha256(FORMAT);
   #entries = 0;
+  readonly #erasures: ErasureReceipt[] = [];
   /** After a failed write memory and disk may differ, so nothing more is answered from this object. */
   #broken = false;
 
@@ -164,6 +209,82 @@ export class HistoryArchive {
     this.#write(() => [this.#ownership.record(record), { type: "owner", record }]);
   }
 
+  /** Whether something is shown, only hidden, or gone from this file. */
+  dispositionOf(subject: Subject): Disposition {
+    this.#usable();
+    const stored = this.#history.coveredBy(subject).size;
+    const receipt = this.#erasures.findLast((item) => sameSubject(item.subject, subject)) ?? null;
+    if (stored === 0) return { state: receipt === null ? "not_recorded" : "erased", stored, receipt };
+    return { state: this.#history.isRevoked(subject) ? "hidden" : "shown", stored, receipt };
+  }
+
+  get erasures(): readonly ErasureReceipt[] {
+    return [...this.#erasures];
+  }
+
+  /**
+   * Writes a new archive without the subject and what it contained, in any version. The subject has to be revoked first
+   * and stays revoked in the new file, so a later scan does not show it again. This archive is only read.
+   *
+   * Everything about other resources stays as it was. The digests and the head change, because their content did, so
+   * evidence that names the old chain has to be asked for again.
+   */
+  eraseInto(path: string, subject: Subject, decision: ErasureDecision): { readonly receipt: ErasureReceipt; readonly head: string } {
+    this.#usable();
+    if (!this.#history.isRevoked(subject)) throw new InventoryError("conflict", "revoke it first, so that no answer shows it while it is erased");
+    if (decision.basis.trim() === "") throw new InventoryError("invalid", "an erasure needs a basis");
+    if (existsSync(path)) throw new InventoryError("conflict", "the new archive needs a path that does not exist yet");
+    const covered = this.#history.coveredBy(subject);
+    const store = new PartStore(this.#db);
+    const [names, left] = [new Set<string>(), new Set<string>()];
+    const references = new Set<string>();
+    const target = new HistoryArchive(path, { maxAgeMs: this.#history.maxAgeMs });
+    try {
+      for (const row of this.#db.prepare("SELECT entry FROM journal ORDER BY number").all()) {
+        const entry = JSON.parse(String(row["entry"])) as Entry;
+        if (entry.type === "version") {
+          const whole = store.get(entry.digest);
+          if (whole === undefined) throw new InventoryError("unavailable", "a recorded snapshot is missing from the archive");
+          for (const node of whole.nodes) if (covered.has(node.ref)) names.add(node.label);
+          const { snapshot, hidden } = without(whole, covered, subject);
+          for (const item of hidden) references.add(item);
+          target.append(snapshot);
+        } else if (entry.type === "owner") {
+          if (!covered.has(entry.record.resource) && decision.owners?.includes(entry.record.resource) !== true) target.assign(entry.record);
+        } else if (entry.type === "erased") target.#note(entry.receipt);
+        else target[entry.type](entry.subject, entry.at);
+      }
+      for (const text of target.#texts()) {
+        for (const [ref] of text.matchAll(/ref_[0-9a-f]{40}/gu)) if (covered.has(ref)) throw new InventoryError("invalid", "the new archive would still name an erased resource");
+        const words = new Set(text.match(WORD));
+        for (const name of names) if (words.has(name) || (name.match(WORD)?.[0] !== name && text.includes(JSON.stringify(name).slice(1, -1)))) left.add(name);
+      }
+      const receipt = freeze<ErasureReceipt>({
+        contract: ERASURE, subject, at: decision.at, basis: decision.basis, from: this.#head, versions: target.#history.versions.length, resources: covered.size, references: references.size, names_left: left.size,
+        not_erased: ["the file it was made from", "copies and backups of that file", "answers given before", "the resource at the provider"],
+      });
+      target.#note(receipt);
+      target.close();
+      return { receipt, head: target.head };
+    } catch (error) {
+      target.close();
+      // Written here a moment ago and never complete.
+      if (path !== ":memory:") rmSync(path, { force: true });
+      throw error;
+    }
+  }
+
+  #note(receipt: ErasureReceipt): void {
+    this.#write(() => [void this.#erasures.push(freeze(receipt)), { type: "erased", receipt }]);
+  }
+
+  /** Everything the file holds about the estate, as text. Revocations are left out: they name what they hide. */
+  *#texts(): Iterable<string> {
+    for (const row of this.#db.prepare("SELECT data FROM parts").iterate()) yield gunzipSync(row["data"] as Uint8Array).toString("utf8");
+    for (const row of this.#db.prepare("SELECT manifest FROM snapshots").iterate()) yield String(row["manifest"]);
+    for (const row of this.#db.prepare("SELECT entry FROM journal").iterate()) if ((JSON.parse(String(row["entry"])) as Entry).type === "owner") yield String(row["entry"]);
+  }
+
   close(): void {
     this.#broken = true;
     this.#db.close();
@@ -203,6 +324,7 @@ export class HistoryArchive {
       if (row["number"] !== this.#entries || row["chain"] !== this.#head) throw new InventoryError("conflict", "the journal of the archive was changed");
       const entry = JSON.parse(text) as Entry;
       if (entry.type === "owner") this.#ownership.record(entry.record);
+      else if (entry.type === "erased") this.#erasures.push(freeze(entry.receipt));
       else if (entry.type !== "version") this.#history[entry.type](entry.subject, entry.at);
       else {
         const snapshot = new PartStore(this.#db).get(entry.digest);
@@ -211,4 +333,32 @@ export class HistoryArchive {
       }
     }
   }
+}
+
+const WORD = /[A-Za-z0-9_.-]+/gu;
+const sameSubject = (a: Subject, b: Subject): boolean => ("ref" in a ? "ref" in b && a.ref === b.ref : "account" in b && a.account === b.account);
+
+/**
+ * The snapshot as if the host had held these resources back when it was made. The reads of what stays keep their state:
+ * the revocation, which is kept, prevents that the gap is ever taken for a proven absence.
+ */
+function without(snapshot: Snapshot, covered: ReadonlySet<Ref>, subject: Subject): { readonly snapshot: Snapshot; readonly hidden: readonly string[] } {
+  const { digest: _digest, schema: _schema, contentDigest: _content, ...body } = snapshot;
+  const gone = "account" in subject ? subject.account : null;
+  const kinds = new Map(snapshot.nodes.map((node) => [node.ref, node.kind]));
+  const cut = snapshot.edges.filter((edge) => covered.has(edge.to) && !covered.has(edge.from) && EDGE_RULES[edge.kind].dependency === "forward");
+  const hidden = cut.map((edge): UnresolvedReference => ({ from: edge.from, edge: edge.kind, targetKind: kinds.get(edge.to) as ResourceKind, status: "hidden" }));
+  const stays = (ref: Ref | null): boolean => ref === null || !covered.has(ref);
+  return {
+    hidden: cut.map((edge) => `${edge.from}|${edge.kind}|${edge.to}`),
+    snapshot: sealSnapshot({
+      ...body,
+      accounts: body.accounts.filter((item) => item.alias !== gone),
+      nodes: body.nodes.filter((node) => stays(node.ref)),
+      edges: body.edges.filter((edge) => stays(edge.from) && stays(edge.to)),
+      unresolved: [...body.unresolved.filter((item) => stays(item.from)), ...hidden],
+      cells: body.cells.filter((cell) => cell.account !== gone && stays(cell.parent)),
+      gaps: body.gaps.filter((gap) => gap.account !== gone && stays(gap.subject)),
+    }),
+  };
 }

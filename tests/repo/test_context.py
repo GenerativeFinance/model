@@ -12,7 +12,18 @@ from repo.test_questions import API, CODE, ENGINE, product
 
 from gefi_model.adapters.repo.questions import Desk
 from gefi_model.canonical import digest
-from gefi_model.retrieval.context import PROFILES, Assembler, ContextError, Outside, check, content_of, recheck, sources
+from gefi_model.retrieval.context import (
+    PROFILES,
+    RECORDS,
+    Assembler,
+    ContextError,
+    Outside,
+    check,
+    content_of,
+    recheck,
+    records,
+    sources,
+)
 
 BAD = "platform/apps/api/src/evil.ts"
 NOW = "2026-12-27T00:00:00Z"
@@ -170,3 +181,22 @@ def test_bad_requests_are_refused(desk: Desk) -> None:
     assert make("general", "x", [CODE])["package_sha256"] == digest(
         {k: v for k, v in make("general", "x", [CODE]).items() if k != "package_sha256"}
     )
+
+
+def test_inventory_records_come_from_a_file_of_the_connector(desk: Desk) -> None:
+    row = vars(outside("inventory", '{"resource":"ref_1","state":"present"}'))
+    data = json.dumps({"contract": RECORDS, "records": [row], "missing": []}).encode()
+    made = Assembler(desk, inventory=records(data)).package("cloudflare", "Move the queue")
+    assert "inv-1" in {item["id"] for item in made["items"]}
+    assert not any(item["code"] == "inventory_not_connected" for item in made["missing"])
+    for bad in (
+        b"[]",
+        b"{",
+        json.dumps({"contract": "other", "records": [row]}).encode(),
+        json.dumps({"contract": RECORDS, "records": [{**row, "role": "research"}]}).encode(),
+        json.dumps({"contract": RECORDS, "records": [{**row, "integration": "live"}]}).encode(),
+        json.dumps({"contract": RECORDS, "records": [{**row, "note": "x"}]}).encode(),
+        json.dumps({"contract": RECORDS, "records": [{**row, "text": 3}]}).encode(),
+    ):
+        with pytest.raises(ContextError, match="records_malformed"):
+            records(bad)
