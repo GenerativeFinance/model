@@ -6,6 +6,7 @@ import type { ChangeRequest, StepPlan } from "../../policy/documents.ts";
 import type { Caller, SentStep } from "../../policy/ledger.ts";
 import { DEPLOYMENT } from "../../policy/state.ts";
 import { type Member, Releases } from "./release.ts";
+import { sign } from "./world.ts";
 
 function start(t: TestContext): Releases {
   const x = new Releases();
@@ -70,4 +71,56 @@ test("a release that still runs cannot be named as the one to repair", (t) => {
   const [beside] = x.release([x.draft("worker-b", "demo-gefi", "deploy", [100])], { recovers: m.plan.release.digest });
   assert.throws(() => admit(x, { plan: beside, approval: x.approve(beside!) }), { code: "environment_busy" });
   assert.equal(x.w.ledger.releaseStatus(digest(m.plan)).state, "open");
+});
+
+test("an attempt moves only forward: each call works in its own states and in no other", async (t) => {
+  const x = start(t);
+  const { w } = x;
+  const { ledger } = w;
+  const handle = w.profile().vault[1]!.handle;
+  const plan = w.plan({}, "worker-b");
+  const resolve = (attempt: string): void => ledger.resolve(sign("operator", { contract: "gefi.cloudflare.resolution.v1", attempt, finding: "applied" }));
+  const plain = (state: string): string => {
+    const { attempt } = admit(x, { plan, approval: w.approve(plan) });
+    if (state !== "reserved") ledger.dispatch(attempt, 1, handle, plan.base_state_digest);
+    if (state === "unknown" || state === "succeeded") ledger.finish(attempt, state);
+    return attempt;
+  };
+  const calls: Record<string, [works: string, call: (attempt: string) => unknown]> = {
+    dispatch: ["reserved", (a) => ledger.dispatch(a, 1, handle, plan.base_state_digest)],
+    reconcilable: ["unknown", (a) => ledger.reconcilable(a)],
+    reconcile: ["unknown", (a) => ledger.reconcile(a, plan.desired_state_digest)],
+    resolve: ["unknown", resolve],
+    "still authorized to prepare": ["reserved", (a) => { const why = ledger.stillAuthorized(a, null); if (why) throw Object.assign(new Error(why), { code: why }); }],
+    "still authorized to send": ["dispatched", (a) => { const why = ledger.stillAuthorized(a, handle, 1); if (why) throw Object.assign(new Error(why), { code: why }); }],
+  };
+  for (const state of ["reserved", "dispatched", "unknown", "succeeded"]) {
+    const attempt = plain(state);
+    // Late enough that an unknown effect may be looked up, and early enough for the plan.
+    w.now += 120;
+    for (const [name, [works, call]] of Object.entries(calls)) if (works !== state) assert.throws(() => call(attempt), { code: "attempt_unknown" }, `${name} while ${state}`);
+    assert.equal(ledger.stateOf(attempt), state, "a refused call changes nothing");
+    if (state !== "succeeded") {
+      if (state === "reserved") ledger.finish(attempt, "cancelled");
+      else if (state === "dispatched") ledger.finish(attempt, "succeeded");
+      else {
+        ledger.reconcilable(attempt);
+        assert.equal(ledger.reconcile(attempt, plan.desired_state_digest), "applied");
+      }
+    }
+  }
+  assert.throws(() => ledger.stateOf("00000000-0000-4000-8000-000000000000"), { code: "attempt_unknown" });
+
+  // What belongs to plans without steps cannot be used to get around the steps of a release.
+  const m = x.single([100]);
+  const { attempt } = admit(x, m);
+  assert.throws(() => ledger.dispatch(attempt, 1, handle, m.plan.base_state_digest), { code: "attempt_unknown" });
+  send(x, attempt, m);
+  ledger.finish(attempt, "succeeded");
+  assert.equal(ledger.stateOf(attempt), "unknown", "its step has no known result, whatever the caller says");
+  w.now += 120;
+  assert.throws(() => ledger.reconcilable(attempt), { code: "attempt_unknown" });
+  assert.throws(() => ledger.reconcile(attempt, m.plan.desired_state_digest), { code: "attempt_unknown" });
+  assert.equal(ledger.stateOf(attempt), "unknown");
+  assert.throws(() => ledger.stopRelease(caller(), digest("invented")), { code: "attempt_unknown" });
 });
