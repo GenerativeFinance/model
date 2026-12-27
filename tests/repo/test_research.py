@@ -160,6 +160,17 @@ def test_an_edited_brief_is_refused_even_with_a_new_digest(library: Library) -> 
         library.verify(_reseal(edited), DESK)
 
 
+def test_a_brief_that_names_what_is_not_there_is_refused_with_a_code(library: Library) -> None:
+    brief = library.brief("What does a rise of 100 basis points do to the lease liability?", DESK)
+    field, line, lost = copy.deepcopy(brief), copy.deepcopy(brief), copy.deepcopy(brief)
+    field["run_values"][0]["field"] = "not_recorded"
+    line["source_statements"][0]["citation"]["line"] = 999
+    del lost["run_values"][0]["run_id"]
+    for broken in (field, line, lost):
+        with pytest.raises(ResearchError, match="brief_malformed"):
+            library.verify(_reseal(broken), DESK)
+
+
 def test_overdue_research_is_shown_as_overdue(library: Library) -> None:
     brief = library.brief("Where is the policy rate expected through spring?", DESK)
     assert brief["source_statements"][0]["fresh"] is False

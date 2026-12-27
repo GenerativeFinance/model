@@ -359,6 +359,12 @@ class Library:
 
     def verify(self, brief: Mapping[str, Any], scope: Scope) -> int:
         """Read every citation and run field again, for this reader and time. Returns how many were checked."""
+        try:
+            return self._verify(brief, scope)
+        except (KeyError, IndexError, TypeError, AttributeError) as error:
+            raise ResearchError("brief_malformed", type(error).__name__) from error
+
+    def _verify(self, brief: Mapping[str, Any], scope: Scope) -> int:
         body = {k: v for k, v in brief.items() if k != "brief_sha256"}
         if digest(body) != brief.get("brief_sha256"):
             raise ResearchError("brief_changed", "the brief is not the one that was made")

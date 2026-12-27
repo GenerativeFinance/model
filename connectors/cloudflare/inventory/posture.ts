@@ -108,7 +108,7 @@ export function postureInput({ graph, scope, environment, profileDigest, binding
     const https = settings.get("always_use_https");
     return {
       ref, mode: settings.get("ssl") === "origin_pull" ? "strict" : oneOf(settings.get("ssl"), ["off", "flexible", "full", "strict"]), min_version: oneOf(settings.get("min_tls_version"), ["1.0", "1.1", "1.2", "1.3"]),
-      always_https: https === undefined ? null : https === "on", hsts: null, certificate_days: null, dns_only_enforced: null,
+      always_https: https === "on" ? true : https === "off" ? false : null, hsts: null, certificate_days: null, dns_only_enforced: null,
     };
   });
   const waf = collect("waf", of("security_policy", "ruleset").filter((node) => PHASE[String(node.attrs["phase"])] !== undefined && (node.attrs["ruleset_kind"] === "root" || node.attrs["ruleset_kind"] === "zone")), (node, ref) => {
