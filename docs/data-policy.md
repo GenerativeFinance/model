@@ -297,6 +297,26 @@ product's review packet remain open decisions.
 On 2026-12-24 a read of the live register found no resource with a verified right for any use. Under this policy, nothing
 from it can be admitted yet.
 
+### Before an export is read
+
+```bash
+uv run gefi-model register-intake <private folder>
+```
+
+A person who may open a register exports it into a folder outside any Git worktree and writes `package.json` beside it:
+the source ID, title, exact revision, dates, owner, domain, digest and row count of each file, and which registers were
+expected. The command compares this with the bytes, with the last good package and between registers. It fetches
+nothing, prints counts and codes, and keeps the report private.
+
+- Problems: `file_absent`, `content_differs_from_statement`, `row_count_differs`, `revision_ambiguous`, `not_complete`,
+  `same_revision_other_content`, `older_than_previous`, `exported_in_the_future` and the codes of the readers.
+- An expected register that did not come is `absent`. Its entries are unknown, not zero, and none is made up.
+- `ready_for_review` is no admission. A rights officer and a reviewer still decide.
+- Each domain has its own knowledge system: financial research, engineering knowledge, model evaluation and approved
+  lessons. A file of evaluation data is not parsed here, because it belongs to the custodian.
+
+**Present state:** no export has been provided. The 168 proposals and 140 extensions remain unverified.
+
 ## Mapping to the product's transitions
 
 | Product `knowledge/admission.py` | Here |

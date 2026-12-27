@@ -8,18 +8,22 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import secrets
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from gefi_model.canonical import digest, strict_loads
 from gefi_model.config import Settings
 from gefi_model.knowledge.catalogue import Export, compile_catalogue, read_export
 from gefi_model.knowledge.drill import drill
+from gefi_model.knowledge.intake import RegisterFile, check_package, public
 from gefi_model.knowledge.library import Read, read_product, receipt, render
 from gefi_model.knowledge.policy import Refused, require
-from gefi_model.knowledge.storage import private_location
+from gefi_model.knowledge.storage import private_location, utc_now
 from gefi_model.knowledge.tabular import read_csv
 from gefi_model.plugins import Command
 
@@ -121,8 +125,47 @@ def _drill(args: argparse.Namespace, _: Settings) -> int:
     return 0
 
 
+def _intake_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("package", type=Path, help="private folder with package.json and the exported files")
+
+
+def _intake(args: argparse.Namespace, settings: Settings) -> int:
+    folder = private_location(args.package)
+    package = _document(folder / "package.json", "package_unreadable")
+    require(isinstance(package, dict) and set(package) == {"expected", "registers"}, "package_malformed")
+    listed, files = [], {}
+    try:
+        for entry in package["registers"]:
+            item = {**entry}
+            name = item.pop("file")
+            require(isinstance(name, str) and Path(name).name == name and name != "package.json", "package_malformed")
+            register = RegisterFile.model_validate_json(json.dumps(item))
+            listed.append(register)
+            if (folder / name).is_file():
+                files[register.source_id] = (folder / name).read_bytes()
+        expected = [str(name) for name in package["expected"]]
+    except (KeyError, TypeError, ValidationError):
+        raise Refused("package_malformed") from None
+    home = private_location(settings.state_dir / "library")
+    home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    secret, last = home / "intake.key", home / "intake.json"
+    if not secret.exists():
+        secret.touch(mode=0o600)
+        secret.write_bytes(secrets.token_bytes(32))
+    previous = _document(last, "previous_report_malformed") if last.exists() else None
+    report = check_package(listed, files, key=secret.read_bytes(), now=utc_now(), expected=expected, previous=previous)
+    # A package with problems must not become the measure for the next one.
+    target = last if report["ready_for_review"] else home / "intake-refused.json"
+    target.write_text(json.dumps(report, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    target.chmod(0o600)
+    sys.stdout.write(json.dumps(public(report), indent=2, sort_keys=True) + "\n")
+    return 0 if report["ready_for_review"] else 1
+
+
 COMMANDS = (
     Command("specialist-library", "compile specialist cards and reconcile the registers", _configure, _run),
     Command("data-quality-drill", "plant known defects in invented tables and count what the checks find",
             _drill_options, _drill),
+    Command("register-intake", "check exported registers against their statement and the last package",
+            _intake_options, _intake),
 )  # fmt: skip
