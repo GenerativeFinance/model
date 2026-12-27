@@ -187,7 +187,7 @@ nothing deletes them by itself, because they may be evidence.
 
 The guarantee is that of the system: `renameat2` on Linux and `renamex_np` on macOS, which refuse an existing target, and
 `flock`, which ends with its process. A lock file gets its name only after it is locked, so a finished run removes the one it
-made. State files, backups and targets are never opened through a link.
+made. A file of a backup, a lock file and a target that is a link are refused.
 
 | Where | State |
 |---|---|
