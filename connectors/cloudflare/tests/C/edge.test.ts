@@ -106,6 +106,27 @@ test("TLS settings are all or nothing", async () => {
   assert.ok(snapshot.gaps.some((gap) => gap.operation === "zone_settings.get" && gap.code === "denied"));
 });
 
+test("a rule says what it skips or whether it only logs, and an unclear form is unknown", async () => {
+  const cases: readonly (readonly [string, unknown, string])[] = [
+    ["block", undefined, "none"],
+    ["skip", { phases: ["http_ratelimit", "http_request_firewall_managed"] }, "skips:http_ratelimit,http_request_firewall_managed"],
+    ["skip", { ruleset: "current" }, "skips:current"],
+    ["skip", { phases: [`${CANARY}`] }, "unknown"],
+    ["skip", { phases: "http_ratelimit", ruleset: "current" }, "unknown"],
+    ["skip", { phases: ["http_ratelimit"], products: ["waf"] }, "unknown"],
+    ["skip", undefined, "unknown"],
+    ["execute", { id: "rs-managed" }, "acts"],
+    ["execute", { id: "rs-managed", overrides: { action: "log" } }, "logs_only"],
+    ["execute", { id: "rs-managed", overrides: { action: "log", rules: [{ id: "x", action: "block" }] } }, "unknown"],
+    ["execute", { id: "rs-managed", overrides: { enabled: false } }, "unknown"],
+  ];
+  const rules = cases.map(([action, action_parameters], index) => ({ id: `r${index}`, action, enabled: true, version: "1", expression: "true", ...(action_parameters === undefined ? {} : { action_parameters }) }));
+  const cloud = demoCloud().item("rulesets.zone_get", ZONE_A, { id: "rs-zone", version: "3", rules }, "rs-zone");
+  const { snapshot } = await scan({ cloud });
+  assert.deepEqual(find(snapshot, "security_policy", "zone ruleset").attrs["effects"], cases.map(([, , effect]) => effect));
+  assert.ok(!JSON.stringify(snapshot).includes(CANARY));
+});
+
 test("a disabled rule stays visible as disabled", async () => {
   const { snapshot } = await scan();
   assert.deepEqual(find(snapshot, "security_policy", "zone ruleset").attrs["actions"], ["block", "skip (disabled)"]);

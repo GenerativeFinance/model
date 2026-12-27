@@ -31,10 +31,43 @@ const ENVELOPE = closed({ body: any, key_id: text(/^[a-z][a-z0-9-]{0,62}$/), mac
 
 export const signedBytes = (keyId: string, body: unknown): Buffer => Buffer.from(`${CONTEXT}${keyId}\0${canonical(body)}`);
 
+const FIELD = 2n ** 255n - 19n;
+const littleEndian = (hex: string): bigint => BigInt(`0x${Buffer.from(hex, "hex").reverse().toString("hex")}`);
+/** The y coordinates of the points of small order. With such a key, one signature is valid for many documents. */
+const WEAK = new Set([0n, 1n, FIELD - 1n, littleEndian("26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05"), littleEndian("c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a")]);
+/** The one encoding of its point, and not of small order. The same rule as in `policy/signing.py`. */
+function usable(raw: Buffer): boolean {
+  const y = littleEndian(raw.toString("hex")) & (2n ** 255n - 1n);
+  return raw.length === 32 && y < FIELD && !WEAK.has(y);
+}
+/** An Ed25519 public key from PEM. A private key is refused: whoever only checks should not hold one. */
+export function publicKeyOf(pem: string): KeyObject {
+  try {
+    if (/PRIVATE KEY/.test(pem)) throw new Denied("signature_invalid");
+    const key = createPublicKey(pem);
+    if (key.asymmetricKeyType !== "ed25519" || !usable(key.export({ type: "spki", format: "der" }).subarray(-32))) throw new Denied("signature_invalid");
+    return key;
+  } catch {
+    throw new Denied("signature_invalid");
+  }
+}
+
+export interface KeyringOptions {
+  /**
+   * Refuse every shared secret. Whoever verifies an HMAC can also produce it, so with one of those keys this process
+   * could make its own approval. A host that serves more than synthetic projects has to set this.
+   */
+  readonly publicOnly?: boolean;
+}
+
 export class Keyring {
+  /** Ids of the keys with which this process could sign by itself. Empty once the move to Ed25519 is complete. */
+  readonly shared: readonly string[];
   readonly #keys = new Map<string, Holder & { check: (data: Buffer, mac: Buffer) => boolean }>();
 
-  constructor(keys: Readonly<Record<string, Key>>) {
+  constructor(keys: Readonly<Record<string, Key>>, { publicOnly = false }: KeyringOptions = {}) {
+    this.shared = Object.entries(keys).filter(([, k]) => k.alg !== "ed25519").map(([id]) => id).sort();
+    if (publicOnly && this.shared.length > 0) throw new Denied("signature_invalid");
     const roles = new Map<string, Role>();
     const material = new Set<string>();
     for (const [id, key] of Object.entries(keys)) {
@@ -55,13 +88,7 @@ export class Keyring {
           return mac.length === expected.length && timingSafeEqual(expected, mac);
         };
       } else {
-        let publicKey: KeyObject;
-        try {
-          publicKey = createPublicKey(key.publicKey);
-        } catch {
-          throw new Denied("signature_invalid");
-        }
-        if (publicKey.asymmetricKeyType !== "ed25519") throw new Denied("signature_invalid");
+        const publicKey = publicKeyOf(key.publicKey);
         same = publicKey.export({ type: "spki", format: "pem" }).toString();
         check = (data, mac) => mac.length === 64 && verifySignature(null, data, publicKey, mac);
       }

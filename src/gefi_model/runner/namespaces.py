@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import selectors
+import shutil
 import signal
 import struct
 import subprocess
@@ -32,6 +33,25 @@ CGROUPS = Path("/sys/fs/cgroup")
 CONTROLLERS = ("pids", "memory", "cpuacct")
 _INIT = Path(__file__).with_name("guest.py")
 _TICK = 0.05
+_PROOF_FOLDER = "gefi-proof-"
+
+
+def _started(pid: int) -> int | None:
+    """When a process began, in clock ticks since boot. Together with its number that names it for good."""
+    try:
+        return int(Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[19])
+    except (OSError, IndexError):
+        return None
+
+
+def _owner() -> str:
+    """Goes into the name of everything that `prove` makes, because no journal knows about it."""
+    return f"{os.getpid()}x{_started(os.getpid())}x"
+
+
+def _abandoned(name: str) -> bool:
+    pid, began, rest = (*name.split("x", 2), "", "")[:3]
+    return bool(rest) and pid.isdigit() and began.isdigit() and _started(int(pid)) != int(began)
 
 
 class ControlGroups:
@@ -148,6 +168,16 @@ class NamespaceBackend:
         if sys.platform == "linux":
             ControlGroups(run_id).remove()
 
+    def sweep(self) -> None:
+        """Remove what proofs of dead supervisors left behind. A living one keeps its own."""
+        prefix = "gefi-run-proof"
+        for path in {path.name for name in CONTROLLERS for path in (CGROUPS / name).glob(f"{prefix}*")}:
+            if _abandoned(path.removeprefix(prefix)):
+                ControlGroups(path.removeprefix("gefi-run-")).remove()
+        for folder in Path("/tmp").glob(f"{_PROOF_FOLDER}*"):  # noqa: S108 - only folders with a dead owner's name
+            if _abandoned(folder.name.removeprefix(_PROOF_FOLDER)) and folder.lstat().st_uid == os.geteuid():
+                shutil.rmtree(folder)
+
     def run(self, spec: GuestSpec, stop: StopReason) -> GuestResult:
         self._available()
         groups = ControlGroups(spec.run_id)
@@ -252,7 +282,8 @@ class NamespaceBackend:
     def prove(self) -> frozenset[str]:
         """Try to break each guarantee. An attempt counts only if it fails inside and works outside."""
         self._available()
-        with tempfile.TemporaryDirectory(prefix="gefi-proof-", dir="/tmp") as folder:
+        self.sweep()
+        with tempfile.TemporaryDirectory(prefix=_PROOF_FOLDER + _owner(), dir="/tmp") as folder:
             base = Path(folder)
             base.chmod(0o711)
             with proofs.targets(base) as described:
@@ -272,7 +303,7 @@ class NamespaceBackend:
         (work / "probe.py").write_text(program)
         (inputs / "targets.json").write_text(json.dumps(described))
         spec = GuestSpec(
-            run_id="proof" + os.urandom(8).hex(),
+            run_id="proof" + _owner() + os.urandom(8).hex(),
             image=self._image,
             work=work,
             inputs=inputs,

@@ -1,0 +1,303 @@
+{
+  "$defs": {
+    "AccountingReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "adjacency": {
+          "enum": [
+            "add_or_remove_one",
+            "replace_one"
+          ],
+          "title": "Adjacency",
+          "type": "string"
+        },
+        "delta": {
+          "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,12})?$(?!\\n)",
+          "title": "Delta",
+          "type": "string"
+        },
+        "epsilon": {
+          "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,12})?$(?!\\n)",
+          "title": "Epsilon",
+          "type": "string"
+        },
+        "exposures": {
+          "items": {
+            "$ref": "#/$defs/Exposure"
+          },
+          "maxItems": 10000,
+          "title": "Exposures",
+          "type": "array"
+        },
+        "protected_scope": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Protected Scope",
+          "type": "string"
+        },
+        "round_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Round Id",
+          "type": "string"
+        },
+        "set_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Set Revision",
+          "type": "integer"
+        },
+        "study_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Study Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "study_id",
+        "round_id",
+        "set_revision",
+        "protected_scope",
+        "adjacency",
+        "delta",
+        "epsilon",
+        "exposures"
+      ],
+      "title": "AccountingReceipt",
+      "type": "object"
+    },
+    "AggregationEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Backend",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "simulation",
+            "research",
+            "production"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "stated_minimum": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Stated Minimum",
+          "type": "integer"
+        },
+        "verification": {
+          "enum": [
+            "unavailable",
+            "not_run",
+            "failed",
+            "verified"
+          ],
+          "title": "Verification",
+          "type": "string"
+        }
+      },
+      "required": [
+        "backend",
+        "mode",
+        "stated_minimum",
+        "verification"
+      ],
+      "title": "AggregationEvidence",
+      "type": "object"
+    },
+    "Contribution": {
+      "additionalProperties": false,
+      "description": "That a participant's update went into the round. It has no field for the update itself.",
+      "properties": {
+        "institution": {
+          "description": "From `reference`. Never a name.",
+          "pattern": "^i_[0-9a-f]{32}$(?!\\n)",
+          "title": "Institution",
+          "type": "string"
+        },
+        "model_version_hash": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Model Version Hash",
+          "type": "string"
+        },
+        "participant": {
+          "description": "From `reference`. Never a name.",
+          "pattern": "^p_[0-9a-f]{32}$(?!\\n)",
+          "title": "Participant",
+          "type": "string"
+        },
+        "protocol_version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "round_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Round Id",
+          "type": "string"
+        },
+        "set_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Set Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "participant",
+        "institution",
+        "round_id",
+        "set_revision",
+        "model_version_hash",
+        "protocol_version"
+      ],
+      "title": "Contribution",
+      "type": "object"
+    },
+    "Exposure": {
+      "additionalProperties": false,
+      "properties": {
+        "exposure_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Exposure Id",
+          "type": "string"
+        },
+        "noise_multiplier": {
+          "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,12})?$(?!\\n)",
+          "title": "Noise Multiplier",
+          "type": "string"
+        },
+        "round_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Round Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "exposure_id",
+        "round_id",
+        "noise_multiplier"
+      ],
+      "title": "Exposure",
+      "type": "object"
+    },
+    "StudyClaim": {
+      "description": "What somebody says about a round. The compatibility matrix lists which of these anything can support.",
+      "enum": [
+        "simulation_ran",
+        "eligibility_held_on_metadata",
+        "conditional_bound_recorded",
+        "aggregate_release",
+        "secure_aggregation",
+        "differential_privacy",
+        "private_federation",
+        "production_ready"
+      ],
+      "title": "StudyClaim",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:federated-evidence:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What the coordinator submits about one round. All of it is a claim.",
+  "properties": {
+    "accounting": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AccountingReceipt"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "aggregation": {
+      "$ref": "#/$defs/AggregationEvidence"
+    },
+    "claims": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/StudyClaim"
+      },
+      "maxItems": 8,
+      "title": "Claims",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.federated-evidence.v1",
+      "default": "gefi.model.federated-evidence.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "contributions": {
+      "items": {
+        "$ref": "#/$defs/Contribution"
+      },
+      "maxItems": 10000,
+      "title": "Contributions",
+      "type": "array"
+    },
+    "dropped": {
+      "items": {
+        "description": "From `reference`. Never a name.",
+        "pattern": "^p_[0-9a-f]{32}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 10000,
+      "title": "Dropped",
+      "type": "array"
+    },
+    "model_version_hash": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Model Version Hash",
+      "type": "string"
+    },
+    "origin": {
+      "const": "synthetic",
+      "title": "Origin",
+      "type": "string"
+    },
+    "policy_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Policy Id",
+      "type": "string"
+    },
+    "round_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Round Id",
+      "type": "string"
+    },
+    "set_revision": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Set Revision",
+      "type": "integer"
+    },
+    "study_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Study Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "origin",
+    "study_id",
+    "round_id",
+    "set_revision",
+    "policy_id",
+    "model_version_hash",
+    "aggregation",
+    "contributions",
+    "dropped",
+    "accounting",
+    "claims"
+  ],
+  "title": "StudyEvidence",
+  "type": "object"
+}

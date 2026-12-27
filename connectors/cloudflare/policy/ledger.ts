@@ -42,7 +42,7 @@ CREATE TRIGGER releases_kept BEFORE DELETE ON releases BEGIN SELECT RAISE(ABORT,
 CREATE TABLE sequences (plan_digest TEXT PRIMARY KEY, release TEXT NOT NULL REFERENCES releases, position INTEGER NOT NULL, resource_key TEXT NOT NULL, depends_on TEXT NOT NULL, bound TEXT NOT NULL, UNIQUE (release, position)) STRICT;
 CREATE TRIGGER sequences_fixed BEFORE UPDATE ON sequences BEGIN SELECT RAISE(ABORT, 'final'); END;
 CREATE TRIGGER sequences_kept BEFORE DELETE ON sequences BEGIN SELECT RAISE(ABORT, 'final'); END;
-CREATE TABLE steps (plan_digest TEXT NOT NULL REFERENCES sequences, step INTEGER NOT NULL, grant_body TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('pending','sent','unknown','done','failed')), attempt TEXT, version TEXT, newest TEXT, PRIMARY KEY (plan_digest, step)) STRICT;
+CREATE TABLE steps (plan_digest TEXT NOT NULL REFERENCES sequences, step INTEGER NOT NULL, grant_body TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('pending','sent','unknown','done','failed')), attempt TEXT, version TEXT, newest TEXT, beside TEXT, PRIMARY KEY (plan_digest, step)) STRICT;
 CREATE TRIGGER steps_forward BEFORE UPDATE ON steps WHEN NEW.grant_body != OLD.grant_body OR NOT (OLD.state = 'pending' AND NEW.state = 'sent' OR OLD.state = 'sent' AND NEW.state IN ('unknown','done','failed') OR OLD.state = 'unknown' AND NEW.state IN ('done','failed')) BEGIN SELECT RAISE(ABORT, 'no way back'); END;
 CREATE TRIGGER steps_kept BEFORE DELETE ON steps BEGIN SELECT RAISE(ABORT, 'no way back'); END;
 CREATE TABLE withdrawals (node TEXT NOT NULL, identity TEXT NOT NULL, PRIMARY KEY (node, identity)) STRICT;
@@ -112,6 +112,8 @@ export interface SentStep {
   readonly result: string | null;
   /** Which deployment was the newest just before. */
   readonly newest: string | null;
+  /** Digest of the settings that the change does not cover, just before. */
+  readonly beside: string | null;
 }
 export interface StepRow {
   readonly step: number;
@@ -120,6 +122,8 @@ export interface StepRow {
   readonly attempt: string | null;
   /** The handle of the version that this step uploaded. */
   readonly version: string | null;
+  /** Digest of what the change must leave alone, as it was just before it was sent. */
+  readonly beside: string | null;
 }
 export type ReleaseState = "open" | "done" | "stopped" | "held" | "recovered" | "closed";
 export interface ReleaseStatus {
@@ -583,8 +587,8 @@ export class Ledger {
   // Releases. A release is reserved as a whole. Its steps then run one by one, in one call or in several.
 
   #steps(planDigest: string): StepRow[] {
-    return this.#db.prepare("SELECT step, grant_body, state, attempt, version FROM steps WHERE plan_digest = ? ORDER BY step").all(planDigest).map((r) => ({
-      step: Number(r.step), grant: JSON.parse(String(r.grant_body)) as Grant, state: r.state as StepState, attempt: r.attempt === null ? null : String(r.attempt), version: r.version === null ? null : String(r.version),
+    return this.#db.prepare("SELECT step, grant_body, state, attempt, version, beside FROM steps WHERE plan_digest = ? ORDER BY step").all(planDigest).map((r) => ({
+      step: Number(r.step), grant: JSON.parse(String(r.grant_body)) as Grant, state: r.state as StepState, attempt: r.attempt === null ? null : String(r.attempt), version: r.version === null ? null : String(r.version), beside: r.beside === null ? null : String(r.beside),
     })); // prettier-ignore
   }
   #members(where: "release" | "plan_digest", value: string): Member[] {
@@ -684,7 +688,7 @@ export class Ledger {
           principal: bound.principal, project, environment, resource_key: plan.resource_key, operation: step.operation, before_digest: step.state_digest, after_digest: stateAfter(plan, n),
           body_digest: step.body_digest, artifact_digest: plan.artifact_digest, epoch: bound.epoch, expires: Math.min(bound.plan_expires!, bound.approval_expires!), max_cost_microusd: step.max_cost_microusd,
         }; // prettier-ignore
-        this.#db.prepare("INSERT INTO steps VALUES (?, ?, ?, 'pending', NULL, NULL, NULL)").run(plan_digest, n, canonical(grant as unknown as Json));
+        this.#db.prepare("INSERT INTO steps VALUES (?, ?, ?, 'pending', NULL, NULL, NULL, NULL)").run(plan_digest, n, canonical(grant as unknown as Json));
       });
     }
   }
@@ -761,7 +765,7 @@ export class Ledger {
       if (now >= grant.expires) throw new Denied("approval_expired");
       if (grant.before_digest !== asked.observed) throw new Denied("state_changed");
       if (state === "reserved") this.#db.prepare("UPDATE attempts SET state = 'dispatched' WHERE attempt = ?").run(attempt);
-      this.#db.prepare("UPDATE steps SET state = 'sent', attempt = ?, newest = ? WHERE plan_digest = ? AND step = ?").run(attempt, asked.newest, bound.plan_digest, step.step);
+      this.#db.prepare("UPDATE steps SET state = 'sent', attempt = ?, newest = ?, beside = ? WHERE plan_digest = ? AND step = ?").run(attempt, asked.newest, asked.beside, bound.plan_digest, step.step);
       Object.assign(draft, { request_digest: digest([bound.plan_digest!, step.step]), response_digest: null, cost_microusd: grant.max_cost_microusd });
       return { ...step, state: "sent", attempt };
     });
@@ -796,7 +800,7 @@ export class Ledger {
    * Settle an unknown step from a state that the policy itself has just read. `stateFor` gives that state with the names
    * that the plan uses. Neither state seen, or an upload, which no state shows: a person must look.
    */
-  settleUnknown(resourceKey: string, stateFor: (planDigest: string) => { readonly state: string | null; readonly newest: string | null } | null): "applied" | "not_applied" | null {
+  settleUnknown(resourceKey: string, stateFor: (planDigest: string) => { readonly state: string | null; readonly newest: string | null; readonly beside: string | null } | null): "applied" | "not_applied" | null {
     this.recover(false, resourceKey); // Its process may have died, and then nobody else says that the result is unknown.
     const row = this.#db.prepare("SELECT attempt FROM attempts WHERE resource_key = ? AND change = 1 AND state = 'unknown'").get(resourceKey);
     if (!row) return null;
@@ -811,7 +815,8 @@ export class Ledger {
     // The old state may be back because someone undid the change. Only the same newest deployment shows that nothing happened.
     const { newest } = this.#db.prepare("SELECT newest FROM steps WHERE plan_digest = ? AND step = ?").get(planDigest, step.step)!;
     const untouched = seen === step.grant.before_digest && newest !== null && newest === look!.newest;
-    const result = seen === step.grant.after_digest ? "applied" : untouched ? "not_applied" : null;
+    // The wanted state together with another change is no clear answer.
+    const result = seen === step.grant.after_digest && look!.beside === step.beside ? "applied" : untouched ? "not_applied" : null;
     if (result === null) return null;
     this.#decide("reconciled", (draft) => {
       if (this.#attempt(attempt).state !== "unknown") throw new Denied("attempt_unknown");
@@ -1021,6 +1026,10 @@ export class Ledger {
     });
   }
 
+  /** What an attempt was admitted for, for its receipt. */
+  boundOf(attempt: string): Bound {
+    return this.#attempt(attempt).bound;
+  }
   stateOf(attempt: string): string {
     return this.#attempt(attempt).state;
   }

@@ -77,6 +77,29 @@ export async function readRulesets(scan: Scan, place: Place, owner: Ref, keeping
   }
 }
 
+/**
+ * What a rule does beyond its action, one entry for each rule: the phases that a skip leaves out (`current` is the rest of
+ * its own ruleset), or whether an executed ruleset only logs. A form that is not fully understood is `unknown`.
+ */
+function effectOf(rule: Record<string, unknown>): string {
+  const action = str(rule, "action");
+  const parameters = rec(rule, "action_parameters");
+  const has = (name: string): boolean => Object.hasOwn(parameters, name);
+  if (action === "skip") {
+    const phases = list(parameters, "phases");
+    const known = phases.every((phase) => typeof phase === "string" && (KNOWN_PHASES as readonly string[]).includes(phase));
+    const current = str(parameters, "ruleset") === "current";
+    if (!known || (has("phases") && !Array.isArray(parameters["phases"])) || has("products") || has("rulesets") || has("rules") || (has("ruleset") && !current) || (phases.length === 0 && !current)) return "unknown";
+    return `skips:${[...new Set([...(phases as string[]), ...(current ? ["current"] : [])])].sort(compareText).join(",")}`;
+  }
+  if (action !== "execute") return "none";
+  if (!has("overrides")) return "acts";
+  const overrides = rec(parameters, "overrides");
+  // An override of single rules or categories leaves the others as they are, so the whole is neither.
+  const whole = Object.keys(overrides).every((key) => key === "action");
+  return whole && str(overrides, "action") === "log" ? "logs_only" : "unknown";
+}
+
 async function readRules(scan: Scan, place: Place, policy: Ref, id: string, version: string | null, operation: OperationId, keeping: Keeping): Promise<void> {
   const detail = await scan.single(operation, place, { path: { ruleset_id: id }, subject: policy });
   if (detail === null) return;
@@ -102,7 +125,7 @@ async function readRules(scan: Scan, place: Place, policy: Ref, id: string, vers
     keeping,
   );
   // Order is precedence, so the list keeps the provider's order.
-  scan.builder.extend(policy, { attrs: { rules: rules.length, actions, rule_digest: digest } });
+  scan.builder.extend(policy, { attrs: { rules: rules.length, actions, effects: rules.map(effectOf), rule_digest: digest } });
   const executed = new Set(
     rules.filter((rule) => str(rule, "action") === "execute").flatMap((rule) => str(rec(rule, "action_parameters"), "id") ?? []),
   );

@@ -14,6 +14,7 @@ import { InventoryError } from "./errors.ts";
 import { ResourceGraph, isDependency, type Direction, type Visit } from "./graph.ts";
 import { edgeKey } from "./identity.ts";
 import { evidence, type MissingEvidence } from "./impact.ts";
+import { servingOf, type Serving } from "./serving.ts";
 import { freeze, verifySnapshot, type Snapshot } from "./snapshot.ts";
 import { EDGE_RULES, type AttrValue, type CoverageCell, type EdgeKind, type Ref, type ResourceKind, type ResourceNode } from "./types.ts";
 
@@ -248,6 +249,13 @@ export class History {
       basis: state.basis, expired, withheld: hidden, missingEvidence: shown, complete: !expired && !hidden && !truncated && missing.length === 0,
       resources: visits.map((visit: Visit) => ({ resource: card(visit.node), depth: visit.depth, path: visit.path.map((edge) => edge.kind) })),
     };
+  }
+
+  /** Which code a Worker or Pages project served then. Null when it was not present, or when a part of the answer is revoked. */
+  servingAt(ref: Ref, at: string): Serving | null {
+    if (this.stateAt(ref, at).status !== "present") return null;
+    const serving = servingOf(this.#load(this.versionAt(at) as Version).graph, ref);
+    return serving.active.some((version) => this.#isHidden(version.ref)) || (serving.newest !== null && this.#isHidden(serving.newest)) ? null : serving;
   }
 
   /** Label prefix search in the snapshot of that time. Revoked resources are neither shown nor counted. */

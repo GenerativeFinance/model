@@ -39,6 +39,7 @@ userfaultfd, io_uring (3), open_tree, move_mount, fsopen, fsconfig, fsmount, fsp
 memfd_secret."""
 # fmt: on
 SYS_CLONE, SYS_CLONE3, SYS_SOCKET = 56, 435, 41
+NEWEST_CALL = 456  # futex_requeue, Linux 6.7. A list of refusals says nothing about calls that came after it.
 
 libc = ctypes.CDLL(None, use_errno=True)
 
@@ -65,7 +66,8 @@ def bind(source: str, target: str, flags: int) -> None:
 
 
 def system_call_filter() -> bytes:
-    """Classic BPF. Refuses other call conventions, new namespaces, unlisted socket families and DENIED_CALLS."""
+    """Classic BPF. Refuses other call conventions, new namespaces, unlisted socket families, DENIED_CALLS and any call
+    newer than NEWEST_CALL."""
     allow, refuse, absent, kill = 0x7FFF0000, 0x00050001, 0x00050026, 0x80000000
     load, equal, at_least, any_bit, done = 0x20, 0x15, 0x35, 0x45, 0x06
 
@@ -76,6 +78,7 @@ def system_call_filter() -> bytes:
     program += [op(done, kill)]
     for number in DENIED_CALLS:
         program += [op(equal, number, 0, 1), op(done, refuse)]
+    program += [op(at_least, NEWEST_CALL + 1, 0, 1), op(done, absent)]
     program += [op(equal, SYS_CLONE3, 0, 1), op(done, absent)]  # libc then falls back to clone, whose flags are visible
     program += [op(equal, SYS_CLONE, 0, 3), op(load, 16), op(any_bit, NAMESPACE_FLAGS, 0, 1), op(done, refuse)]
     program += [op(load, 0), op(equal, SYS_SOCKET, 0, len(AF_ALLOWED) + 2), op(load, 16)]

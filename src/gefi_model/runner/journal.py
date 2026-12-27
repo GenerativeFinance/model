@@ -1,4 +1,9 @@
-"""Durable record of runs, kept outside every guest. A run that has no receipt after a restart is an orphan."""
+"""Durable record of runs, kept outside every guest. A run that has no receipt after a restart is an orphan.
+
+Each opened and closed run adds a link to a hash chain, and every receipt is compared with its link when it is read. An
+edited or removed run is therefore noticed. The chain cannot show that its newest links were cut off, or that somebody
+wrote all of it anew: for that, note `head()` in another place and pass it to `verify`.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from gefi_model.canonical import canonical_bytes, digest, strict_loads
+from gefi_model.errors import ContractError
 from gefi_model.policy.common import Denied
 
 _SCHEMA = """
@@ -20,6 +26,12 @@ CREATE TABLE IF NOT EXISTS runs (run_id TEXT PRIMARY KEY, request_id TEXT NOT NU
   task_id TEXT NOT NULL, fencing_token INTEGER NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0,
   receipt_digest TEXT, receipt BLOB)
 """
+_CHAIN = (
+    "CREATE TABLE chain (seq INTEGER PRIMARY KEY, digest TEXT NOT NULL UNIQUE, run_id TEXT NOT NULL,"
+    " body BLOB NOT NULL)",
+    "CREATE INDEX chain_run ON chain (run_id)",
+)
+LINK = "gefi.model.run-journal-link.v1"
 
 
 @dataclass(frozen=True)
@@ -43,13 +55,30 @@ class Journal:
         except OSError:
             os.close(self._lock)
             raise Denied("supervisor_busy") from None
-        with self._connect() as conn:
-            conn.execute(_SCHEMA)
+        try:
+            self._open()
+        except BaseException:
+            self.close()  # Otherwise the next attempt in this process would find its own lock.
+            raise
 
     def close(self) -> None:
         if self._lock >= 0:
             os.close(self._lock)
             self._lock = -1
+
+    def _open(self) -> None:
+        with self._transaction() as conn:
+            conn.execute(_SCHEMA)
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'chain'").fetchone() is None:
+                for statement in _CHAIN:
+                    conn.execute(statement)
+                # A journal from before the chain. Its receipts are taken over as they are now: "adopted" says that
+                # nothing vouches for the time before this moment, except the digest beside each receipt.
+                for run_id, stored, raw in conn.execute("SELECT run_id, receipt_digest, receipt FROM runs").fetchall():
+                    if raw is not None and _digest_of(raw) != stored:
+                        raise Denied("ledger_integrity_failed")
+                    _link(conn, "adopted", run_id)
+        self.verify()
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -57,44 +86,90 @@ class Journal:
         try:
             conn.execute("PRAGMA synchronous=FULL")
             yield conn
+        except sqlite3.DatabaseError as error:
+            if isinstance(error, sqlite3.OperationalError):  # busy, full or unreadable: says nothing about the content
+                raise
+            raise Denied("ledger_integrity_failed") from None
         finally:
             conn.close()
 
-    def begin(self, key: RunKey) -> tuple[str, dict[str, Any] | None]:
-        """Open a run and return its id, or return the receipt of the same request if it already ended."""
+    @contextmanager
+    def _transaction(self) -> Iterator[sqlite3.Connection]:
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            row = conn.execute(
-                "SELECT run_id, receipt FROM runs WHERE request_digest = ?", (key.request_digest,)
-            ).fetchone()
-            if row is not None:
+            try:
+                yield conn
                 conn.execute("COMMIT")
-                if row[1] is None:
+            except BaseException:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+
+    def head(self) -> str | None:
+        """The newest link. Note it outside this machine: only a noted head shows that nothing was cut off."""
+        with self._connect() as conn:
+            return _last(conn)[1]
+
+    def verify(self, expected_head: str | None = None) -> str | None:
+        """Recompute the chain, compare every run with it, and return the head."""
+        with self._connect() as conn:
+            conn.execute("BEGIN")
+            links = conn.execute("SELECT seq, digest, run_id, body FROM chain ORDER BY seq").fetchall()
+            runs = conn.execute("SELECT run_id FROM runs").fetchall()
+            previous: str | None = None
+            heads: set[str] = set()
+            named: set[str] = set()
+            for number, (seq, identity, run_id, raw) in enumerate(links, 1):
+                try:
+                    body = strict_loads(raw)
+                    sound = seq == number == body["seq"] and body["previous"] == previous and digest(body) == identity
+                    sound = sound and body["run_id"] == run_id
+                    named.add(run_id)
+                except (ContractError, KeyError, TypeError):
+                    sound = False
+                if not sound:
+                    raise Denied("ledger_integrity_failed")
+                previous = str(identity)
+                heads.add(previous)
+            if named != {run_id for (run_id,) in runs} or not (expected_head is None or expected_head in heads):
+                raise Denied("ledger_integrity_failed")
+            for run_id in named:
+                _checked(conn, run_id)
+        return previous
+
+    def begin(self, key: RunKey) -> tuple[str, dict[str, Any] | None]:
+        """Open a run and return its id, or return the receipt of the same request if it already ended."""
+        with self._transaction() as conn:
+            row = conn.execute("SELECT run_id FROM runs WHERE request_digest = ?", (key.request_digest,)).fetchone()
+            if row is not None:
+                earlier = _checked(conn, row[0])
+                if earlier is None:
                     raise Denied("supervisor_busy")
-                return row[0], strict_loads(row[1])
+                return row[0], earlier
             newest = conn.execute("SELECT max(fencing_token) FROM runs WHERE task_id = ?", (key.task_id,)).fetchone()[0]
             if newest is not None and key.fencing_token < newest:
-                conn.execute("COMMIT")
                 raise Denied("fencing_token_stale")
             run_id = secrets.token_hex(12)
             conn.execute(
                 "INSERT INTO runs (run_id, request_id, request_digest, task_id, fencing_token) VALUES (?, ?, ?, ?, ?)",
                 (run_id, key.request_id, key.request_digest, key.task_id, key.fencing_token),
             )
-            conn.execute("COMMIT")
+            _link(conn, "opened", run_id)
         return run_id, None
 
     def receipt_of(self, request_digest: str) -> dict[str, Any] | None:
         with self._connect() as conn:
-            row = conn.execute("SELECT receipt FROM runs WHERE request_digest = ?", (request_digest,)).fetchone()
-        return None if row is None or row[0] is None else strict_loads(row[0])
+            row = conn.execute("SELECT run_id FROM runs WHERE request_digest = ?", (request_digest,)).fetchone()
+            return None if row is None else _checked(conn, row[0])
 
     def finish(self, run_id: str, receipt: dict[str, Any]) -> None:
-        with self._connect() as conn:
-            conn.execute(
+        with self._transaction() as conn:
+            closed = conn.execute(
                 "UPDATE runs SET receipt = ?, receipt_digest = ? WHERE run_id = ? AND receipt IS NULL",
                 (canonical_bytes(receipt), digest(receipt), run_id),
             )
+            if closed.rowcount == 1:
+                _link(conn, "closed", run_id)
 
     def cancel(self, request_id: str) -> None:
         with self._connect() as conn:
@@ -110,5 +185,45 @@ class Journal:
 
     def receipts(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
-            rows = conn.execute("SELECT receipt FROM runs WHERE receipt IS NOT NULL ORDER BY rowid").fetchall()
-        return [strict_loads(row[0]) for row in rows]
+            rows = conn.execute("SELECT run_id FROM runs WHERE receipt IS NOT NULL ORDER BY rowid").fetchall()
+            return [receipt for (run_id,) in rows if (receipt := _checked(conn, run_id)) is not None]
+
+
+def _last(conn: sqlite3.Connection) -> tuple[int, str | None]:
+    row = conn.execute("SELECT seq, digest FROM chain ORDER BY seq DESC LIMIT 1").fetchone()
+    return (0, None) if row is None else (row[0], row[1])
+
+
+def _facts(conn: sqlite3.Connection, run_id: str) -> dict[str, Any]:
+    names = ("request_id", "request_digest", "task_id", "fencing_token", "receipt_digest")
+    row = conn.execute(f"SELECT {', '.join(names)} FROM runs WHERE run_id = ?", (run_id,)).fetchone()  # noqa: S608
+    return dict(zip(names, row, strict=True))
+
+
+def _link(conn: sqlite3.Connection, event: str, run_id: str) -> None:
+    seq, previous = _last(conn)
+    body = {"contract": LINK, "seq": seq + 1, "previous": previous, "event": event, "run_id": run_id}
+    body |= _facts(conn, run_id)
+    conn.execute("INSERT INTO chain VALUES (?, ?, ?, ?)", (seq + 1, digest(body), run_id, canonical_bytes(body)))
+
+
+def _digest_of(raw: bytes) -> str | None:
+    try:
+        return digest(strict_loads(raw))
+    except ContractError:
+        return None
+
+
+def _checked(conn: sqlite3.Connection, run_id: str) -> dict[str, Any] | None:
+    """The receipt of a run, or None while it is open. Refuses if the row is not what its newest link says."""
+    link = conn.execute("SELECT digest, body FROM chain WHERE run_id = ? ORDER BY seq DESC", (run_id,)).fetchone()
+    if link is None or _digest_of(link[1]) != link[0]:
+        raise Denied("ledger_integrity_failed")
+    newest, facts = strict_loads(link[1]), _facts(conn, run_id)
+    raw = conn.execute("SELECT receipt FROM runs WHERE run_id = ?", (run_id,)).fetchone()[0]
+    held = None if raw is None else _digest_of(raw)
+    if held != facts["receipt_digest"] or any(newest[name] != facts[name] for name in facts):
+        raise Denied("ledger_integrity_failed")
+    if (raw is None) != (newest["event"] == "opened" or (newest["event"] == "adopted" and held is None)):
+        raise Denied("ledger_integrity_failed")
+    return None if raw is None else strict_loads(raw)

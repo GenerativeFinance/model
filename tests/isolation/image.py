@@ -43,3 +43,22 @@ def _copy(source: Path, root: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, target)  # follows links, so the image holds bytes and not names
     target.chmod(0o755)
+
+
+def node() -> str | None:
+    """The local Node program, if there is one that this container can copy."""
+    found = shutil.which("node")
+    return None if found is None else os.path.realpath(found)
+
+
+def build_node(root: Path, program: str) -> Path:
+    """This host's Node binary and the shared libraries it loads. Nothing else, so no package manager either."""
+    for name in (*MOUNT_POINTS, "host", "usr"):
+        (root / name).mkdir(parents=True, exist_ok=True)
+    _copy(Path(program), root)
+    listed = subprocess.run(["ldd", program], capture_output=True, text=True, check=False).stdout
+    for found in re.findall(r"(/\S+) \(0x", listed):
+        _copy(Path(found), root)
+    for folder, _, _ in os.walk(root):
+        os.chmod(folder, 0o755)  # noqa: S103 - the guest user must be able to read it
+    return root

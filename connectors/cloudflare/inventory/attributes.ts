@@ -76,6 +76,7 @@ export const ATTRIBUTES: Readonly<Record<ResourceKind, AttributeList>> = {
       "version",
       "rules",
       "actions",
+      "effects",
       "rule_digest",
       "decision",
       "app_type",

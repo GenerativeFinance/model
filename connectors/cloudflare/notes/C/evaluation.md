@@ -54,3 +54,30 @@ medians are given for them. Real scans also wait for the provider, which this do
 
 A second check applies random changes and failing reads and asks a scan without failures what really existed. 250 random histories
 gave no wrong state; 40 of them run in the test suite.
+
+# Snapshot archive at 10,000 to 100,000 resources
+
+```bash
+node --expose-gc tests/C/bench-archive.ts 10000 50000 100000
+```
+
+`HistoryArchive` keeps the history in one file. Each run appends one full scan and three increments, closes the file and
+opens it again. Measured on 2026-12-26 with Node 22.24.0. Other work ran on the machine during the 100,000 run.
+
+| Measure | 10,000 | 50,000 | 100,000 |
+| --- | --- | --- | --- |
+| Resources, edges | 9,976 / 15,653 | 49,816 / 78,213 | 99,616 / 156,413 |
+| Missing, surplus | 0, 0 | 0, 0 | 0, 0 |
+| Full scan, no network | 0.7 s | 3.8 s | 7.9 s |
+| First append | 0.3 s | 1.5 s | 3.3 s |
+| Later append, p50 | 0.3 s | 2.0 s | 4.8 s |
+| Increment, p50 | 0.4 s | 2.3 s | 5.0 s |
+| File after 1 and 4 versions | 1.4, 2.3 MiB | 7, 11.3 MiB | 13.9, 22.5 MiB |
+| Reopen with 4 versions | 2.6 s | 15.5 s | 34.4 s |
+| First question after reopening | 0.4 s | 2.2 s | 5.4 s |
+| Impact, p50 and p95 | 4.5, 8.7 ms | 105, 149 ms | 605, 805 ms |
+| Coverage report | 16 ms | 56 ms | 102 ms |
+| Memory of the process, with the test world | 0.6 GiB | 2.3 GiB | 3.4 GiB |
+
+Two limits follow. Opening checks every stored version, so it grows with the number of versions: about 9 s for each version at
+100,000. Impact grows with the number of findings, because this estate links most Workers in one ring.

@@ -20,7 +20,8 @@ class Boundary(IntEnum):
 
     TEST_DOUBLE = 0  # nothing runs; answers are invented
     SHARED_KERNEL = 1  # real Linux containment, but a kernel fault escapes it
-    CERTIFIED_VM = 2  # own kernel, reviewed by someone else on the intended host
+    UNCERTIFIED_VM = 2  # own kernel, but nobody independent has accepted the product and the host
+    CERTIFIED_VM = 3  # own kernel, reviewed by someone else on the intended host
 
 
 GUARANTEES = (

@@ -267,7 +267,7 @@ def kill_worker_mid_write(path: Path) -> int:
         return child.wait()
 
 
-def _code(call: Callable[[], object]) -> str:
+def outcome(call: Callable[[], object]) -> str:
     try:
         call()
     except GefiModelError as error:
@@ -298,10 +298,10 @@ def run_drill(root: Path) -> dict[str, Any]:
     journal = ops.events.path.with_name(ops.events.path.name + "-journal")
     step("half of its write is in the file", True, journal.exists() and ops.events.path.stat().st_size > 100_000)
     step("its unfinished write left nothing", ["run-1"], site.events.open_runs())
-    step("the ledger is intact", "allowed", _code(site.events.verify))
+    step("the ledger is intact", "allowed", outcome(site.events.verify))
     site.now += 61
     step("silence makes the run lost", ["run-1"], ops.sweep())
-    late = _code(lambda: ops.events.finish("run-1", "succeeded", Usage()))
+    late = outcome(lambda: ops.events.finish("run-1", "succeeded", Usage()))
     step("its late result is refused", "attempt_closed", late)
     length = len(ops.trust.checked(ops.noted_trust_head))
     point = ops.events.resume_point("task-1", "writer", binding({"task": "task-1"}), length)
@@ -330,17 +330,17 @@ def run_drill(root: Path) -> dict[str, Any]:
         request = site.restore_request("backup-1", manifest, trust_head)
         return restore(request, open_ledger=site.ledger, open_targets=site.targets, clock=site.clock)
 
-    step("no restore without the noted register head", "head_missing", _code(lambda: again(None)))
-    step("nor with one the register does not hold", "head_missing", _code(lambda: again("f" * 64)))
+    step("no restore without the noted register head", "head_missing", outcome(lambda: again(None)))
+    step("nor with one the register does not hold", "head_missing", outcome(lambda: again("f" * 64)))
     step("a refused restore leaves nothing", False, site.folder.exists())
     receipt = again(noted)
     ops = site.operations(noted)
     step("the restored state is halted", True, ops.ledger.status()["halted"])
     step("withdrawn knowledge did not come back", ["lesson-b"], site.knowledge.served())
     step("the withdrawn grant did not come back", {grant: True}, ops.ledger.grant_states())
-    step("no run starts before an operator resumes", "not_ready", _code(lambda: _start(ops, "run-3")))
+    step("no run starts before an operator resumes", "not_ready", outcome(lambda: _start(ops, "run-3")))
     site.release(ops)
-    step("the old grant cannot be registered again", "grant_stale_epoch", _code(lambda: _register(ops, signed_grant)))
+    step("the old grant cannot be registered again", "grant_stale_epoch", outcome(lambda: _register(ops, signed_grant)))
 
     # The interrupted task is finished and accepted once, whatever the number of tries.
     _start(ops, "run-3")
