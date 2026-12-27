@@ -4,8 +4,8 @@
   {
    "session": "A",
    "branch": "cf/w6-a-specialist-runtime",
-   "sha": "b39c35db6d0a820bc0e609ec907b8cfabeac58df",
-   "reviewed_sha": "b39c35db6d0a820bc0e609ec907b8cfabeac58df",
+   "sha": "a69252c61542de811e39dc242806e9eca8e381ff",
+   "reviewed_sha": "a69252c61542de811e39dc242806e9eca8e381ff",
    "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
   },
   {

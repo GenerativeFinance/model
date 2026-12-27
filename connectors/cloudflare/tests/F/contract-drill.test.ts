@@ -4,14 +4,19 @@ import { test } from 'node:test';
 import { SimulatedProvider } from '../../simulator/provider.ts';
 import { transcript } from './contract-drill.ts';
 
-test('the kept transcript for issue 59 is what the code answers today, and one invalid request reaches the provider', async () => {
+test('the kept transcript for issue 59 is what the code answers today, and no other invalid request reaches the provider', async () => {
   const now: any = await transcript();
-  assert.deepEqual(now, JSON.parse(readFileSync(new URL('../../notes/F/evidence/59.json', import.meta.url), 'utf8')));
+  const kept: any = JSON.parse(readFileSync(new URL('../../notes/F/evidence/59.json', import.meta.url), 'utf8'));
+  // Finding of 59.md: the altered token costs one read. Pull request 128 refuses it earlier. Until that is merged, both are right.
+  const altered = (from: any): any => from.controls.find((line: any) => line.control === 'page token, altered');
+  assert.ok([0, 1].includes(altered(now).provider_calls));
+  assert.equal(altered(now).answer, 'invalid/cursor_invalid');
+  const rest = ({ digest: _, ...from }: any): any => ({ ...from, controls: from.controls.filter((line: any) => line.control !== 'page token, altered') });
+  assert.deepEqual(rest(now), rest(kept));
   assert.equal(now.rows.length, 18);
   for (const row of now.rows) assert.deepEqual([row.same_after_json, row.unknown_field, row.missing_field], [true, 'refused', 'refused'], row.tool);
-  const reached = now.controls.filter((line: any) => line.provider_calls > 0).map((line: any) => line.control);
-  // The altered token is a finding for Session A, see 59.md: the token of a list that is cut here is opened after the read.
-  assert.deepEqual(reached, ['valid request, for comparison', 'page token, altered', 'one approved change', 'provider answers malformed', 'provider answers wrong_type', 'provider answers missing_result']);
+  const reached = now.controls.filter((line: any) => line.provider_calls > 0 && line !== altered(now)).map((line: any) => line.control);
+  assert.deepEqual(reached, ['valid request, for comparison', 'one approved change', 'provider answers malformed', 'provider answers wrong_type', 'provider answers missing_result']);
   for (const line of now.controls.slice(-3)) assert.match(line.answer, /^(unavailable|failed|unknown)\//, line.control);
 });
 
