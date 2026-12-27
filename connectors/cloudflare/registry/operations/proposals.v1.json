@@ -1,0 +1,16 @@
+{
+  "contract": "gefi.cloudflare.operations.v1",
+  "source": {
+    "repository": "https://github.com/cloudflare/api-schemas",
+    "commit": "194ec6f335455631b89ae8d33a1ceb991831076b",
+    "blob": "b24ad92047aa62d5062f567891c8af8225fe2e77",
+    "reviewedOn": "2026-12-25",
+    "documentVersion": "4.0.0"
+  },
+  "operations": [
+    {"id":"workers.subdomain.get","method":"GET","path":"/accounts/{account_id}/workers/scripts/{script_name}/subdomain","permissions":["Individual Workers Admin","Individual Workers Content Read-Only","Individual Workers Editor","Individual Workers Metadata Read-Only","Workers Admin","Workers Content Read-Only","Workers Editor","Workers Metadata Read-Only","Workers Scripts Read","Workers Scripts Write","Workers Tail Read"],"query":[],"pathDigest":"7b6f93d67988ab55fa3a26d7c5b19a0190283c8868ce391d91175e41d1ce217c","requiredHeaders":[],"requestTypes":[],"responseTypes":["application/json"],"resultInfo":[],"requestDigest":null,"responseDigest":"9ae7c5cc459d9069360facf12671377d2f237d8ddd80b55d4929f20429b18c82","deprecated":false,"availability":"deprecated","envelope":"v4"},
+    {"id":"r2.domains.managed.get","method":"GET","path":"/accounts/{account_id}/r2/buckets/{bucket_name}/domains/managed","permissions":[],"query":[],"pathDigest":"3780a9befd22550548522d6185e85d1b5f3b1fb864027a7b3cb987b1fe6c34fe","requiredHeaders":[],"requestTypes":[],"responseTypes":["application/json"],"resultInfo":[],"requestDigest":null,"responseDigest":"c6a67f7801e150176707cd506f933bc87ab1468fb00f9f77b4accb8ba7526859","deprecated":false,"availability":"generally-available","envelope":"v4"},
+    {"id":"r2.domains.custom.list","method":"GET","path":"/accounts/{account_id}/r2/buckets/{bucket_name}/domains/custom","permissions":[],"query":[],"pathDigest":"3780a9befd22550548522d6185e85d1b5f3b1fb864027a7b3cb987b1fe6c34fe","requiredHeaders":[],"requestTypes":[],"responseTypes":["application/json"],"resultInfo":[],"requestDigest":null,"responseDigest":"a00c168df1f88a6c77553aaa2cac5d9f650bc3e22f6ecf1a5162462bee02025a","deprecated":false,"availability":"generally-available","envelope":"v4"},
+    {"id":"r2.cors.get","method":"GET","path":"/accounts/{account_id}/r2/buckets/{bucket_name}/cors","permissions":[],"query":[],"pathDigest":"3780a9befd22550548522d6185e85d1b5f3b1fb864027a7b3cb987b1fe6c34fe","requiredHeaders":[],"requestTypes":[],"responseTypes":["application/json"],"resultInfo":[],"requestDigest":null,"responseDigest":"2b7f36016173156c313461cba9781db8fe7064862f8d95d7a3eab9f886f711c1","deprecated":false,"availability":"generally-available","envelope":"v4"}
+  ]
+}

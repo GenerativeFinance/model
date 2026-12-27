@@ -10,6 +10,7 @@
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
     "./testing": { "types": "./dist/testing.d.ts", "default": "./dist/testing.js" },
+    "./canary-store": { "types": "./dist/transport/canary-store.d.ts", "default": "./dist/transport/canary-store.js" },
     "./contracts": { "types": "./dist/contracts/v1/index.d.ts", "default": "./dist/contracts/v1/index.js" },
     "./schemas/*.json": "./contracts/v1/generated/*.json",
     "./operations.json": "./registry/operations/snapshot.v1.json",

@@ -45,6 +45,11 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "documentation": ("retrieval",),
     "code-review": ("reasoning", "coding"),
     "root-cause": ("reasoning", "coding", "tool_use"),
+    "engineering": ("reasoning", "coding", "tool_use"),
+    "infrastructure": ("reasoning", "retrieval", "tool_use"),
+    "financial-reasoning": ("reasoning", "tool_use"),
+    "financial-research": ("retrieval", "reasoning", "structured_output"),
+    "financial-model": ("reasoning", "tool_use"),
     "embedding": ("retrieval",),
     "reranking": ("retrieval",),
 }

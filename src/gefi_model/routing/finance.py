@@ -36,6 +36,7 @@ from gefi_model.adapters.inference.profiling.canon import (
     seal,
     when,
 )
+from gefi_model.routing.figures import WORDS
 
 QUESTION_SCHEMA = "gefi.model.finance-question.v1"
 CATALOGUE_SCHEMA = "gefi.model.finance-catalogue.v1"
@@ -196,7 +197,7 @@ def dimension(unit: str) -> str | None:
 # Checks in code
 
 
-def _allowed(entry: Record, asked: Record, grants: Grants) -> bool:
+def permitted(entry: Record, asked: Record, grants: Grants) -> bool:
     if entry["status"] != "rehearsal":
         return False
     who = asked["query"]["project"], asked["query"]["principal"]
@@ -283,7 +284,7 @@ def route(
     need_str(proposed_by, "proposed_by", LABEL)
     if when(expires_at) <= when(now):
         raise Refusal("proposal_window_invalid")
-    entries = {e["operation"]: e for e in catalogue["entries"] if _allowed(e, asked, grants)}
+    entries = {e["operation"]: e for e in catalogue["entries"] if permitted(e, asked, grants)}
 
     def answer(state: str, vote: Vote | None, reasons: Sequence[str] = (), **more: Any) -> Record:
         entry = entries.get(vote.choice) if vote else None
@@ -353,12 +354,6 @@ def route(
 # A draft without figures
 
 _SLOT = re.compile(r"\{\{([a-z][a-z0-9_]{0,47})\}\}")
-_WORDS = re.compile(
-    r"\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen"
-    r"|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundreds?|thousands?|(?:m|b|tr)illions?|dozens?|half|halves|quarters?"
-    r"|thirds?|double[ds]?|doubling|twice|triple[ds]?|tripling|per\s?cent|percentage|bps|basis\s+points?)\b",
-    re.IGNORECASE,
-)
 # Words that turn a figure round. "Not less than" and the like say something else about it than the engine did.
 _TURNED = re.compile(
     r"\b(?:minus|negative|negated|plus|times|inverse|opposite|reciprocal|less|more|fewer|under|over|below|above|nearly|almost"
@@ -389,7 +384,7 @@ def fill(draft: str, output: Record, *, period: str | None = None) -> str:
         raise Refusal("draft_without_figure")
     if period is not None:
         rest = rest.replace(period, " ")
-    if any(c.isnumeric() for c in rest) or _WORDS.search(rest):
+    if any(c.isnumeric() for c in rest) or WORDS.search(rest):
         raise Refusal("draft_states_a_number")
     if _CLAIMS.search(rest):
         raise Refusal("draft_claims_validation")

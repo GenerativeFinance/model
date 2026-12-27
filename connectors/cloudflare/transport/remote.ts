@@ -13,6 +13,8 @@ import type { Clock, Integration, ProviderRequest, ProviderResponse, TransportPo
 import { ApprovalRef, Label, Timestamp, unique } from "../contracts/v1/primitives.ts";
 import { API_BASE, API_ORIGIN, API_VERSION, OPERATIONS, REGISTRY_DIGEST } from "../registry/registry.ts";
 import type { Operation } from "../registry/registry.ts";
+import { spent, VolatileLedger } from "./canary.ts";
+import type { CanaryKey, CanaryLedger, CanaryOutcome, CanaryRequest, CanaryUsage } from "./canary.ts";
 import { systemClock, timestamp } from "./clock.ts";
 import { DOCUMENTS } from "./providers/graphql.ts";
 import { readRateHeaders } from "./ratelimit.ts";
@@ -71,17 +73,6 @@ export const httpsNetwork = (): NetworkPort => ({
   },
 });
 
-export interface CanaryRequest {
-  readonly operation: string;
-  readonly at: string;
-  readonly outcome: "answered" | "redirect_refused" | "too_large" | "interrupted" | "failed";
-  readonly status: number | null;
-  readonly bytes: number;
-  readonly duration_ms: number;
-  /** Null when the answer did not arrive in full. */
-  readonly response_digest: string | null;
-  readonly rate_remaining: number | null;
-}
 export interface CanaryEvidence {
   readonly contract: "gefi.cloudflare.canary-evidence.v1";
   readonly integration: Integration;
@@ -91,10 +82,12 @@ export interface CanaryEvidence {
   readonly authorization_ref: string | null;
   readonly registry: string;
   readonly api_version: string;
+  /** Every reserved request of the authorization, also those of earlier clients when the ledger is durable. */
   readonly requests: readonly CanaryRequest[];
-  /** Calls that were refused before anything was sent, by reason. */
+  readonly request_limit: number;
+  /** Calls that this client refused before anything was sent, by reason. */
   readonly refused: Readonly<Record<string, number>>;
-  /** Set when the provider ended the canary: every later request is refused. */
+  /** Set when the canary ended for good, or when its ledger gives no answer: every later request is refused. */
   readonly stopped: Reason | null;
 }
 
@@ -122,14 +115,17 @@ export class RemoteReads implements TransportPort {
   readonly #network: NetworkPort;
   readonly #clock: Clock;
   readonly #allowed: ReadonlySet<string>;
-  readonly #requests: CanaryRequest[] = [];
+  readonly #ledger: CanaryLedger | null;
+  readonly #key: CanaryKey | null;
   readonly #refused = new Map<string, number>();
-  readonly #forbidden = new Set<string>();
-  #sent = 0;
-  #stopped: Reason | null = null;
+  /** Set when the end of a request could not be recorded. This client then sends nothing more. */
+  #broken = false;
 
-  /** Throws when the configuration is not valid. A configuration that is off gives a transport that refuses everything. */
-  constructor(config: unknown, network: NetworkPort, clock: Clock = systemClock) {
+  /**
+   * Throws when the configuration is not valid. A configuration that is off gives a transport that refuses everything,
+   * and so does the real network without a durable ledger. A rehearsal without a ledger counts for this client only.
+   */
+  constructor(config: unknown, network: NetworkPort, clock: Clock = systemClock, ledger?: CanaryLedger) {
     const parsed = CanaryConfig.safeParse(config);
     if (!parsed.success) throw new TypeError("the canary configuration is not valid");
     this.config = Object.freeze(parsed.data);
@@ -137,6 +133,9 @@ export class RemoteReads implements TransportPort {
     this.#network = network;
     this.#clock = clock;
     this.#allowed = new Set(parsed.data.operations);
+    this.#ledger = ledger ?? (network.integration === "mock" ? new VolatileLedger() : null);
+    const { authorization } = parsed.data;
+    this.#key = authorization && { ref: authorization.ref, config: digest(parsed.data as unknown as Json), registry: REGISTRY_DIGEST, integration: network.integration };
   }
 
   /** The reason why this operation would be refused now, or null. Asked before a credential is fetched. */
@@ -146,9 +145,15 @@ export class RemoteReads implements TransportPort {
     if (!enabled || !authorization) return "remote_disabled";
     if (now < Date.parse(authorization.starts_at) || now >= Date.parse(authorization.expires_at)) return "remote_disabled";
     if (!this.#allowed.has(operationId) || !isEligible(OPERATIONS.get(operationId))) return "remote_disabled";
-    if (this.#stopped) return this.#stopped;
-    if (this.#forbidden.has(operationId)) return "provider_forbidden";
-    return this.#sent >= limits.requests ? "budget_exhausted" : null;
+    const ledger = this.#ledger;
+    if (ledger === null || (this.integration !== "mock" && ledger.durable !== true)) return "dependency_missing";
+    if (this.#broken) return "audit_failed";
+    return attempt(() => spent(ledger.usage(this.#key!), limits.requests, operationId));
+  }
+
+  /** Whether the record of this canary outlives the process. */
+  get durable(): boolean {
+    return this.#ledger?.durable === true;
   }
 
   async send(request: ProviderRequest, signal: AbortSignal): Promise<ProviderResponse> {
@@ -160,15 +165,23 @@ export class RemoteReads implements TransportPort {
     const { limits } = this.config;
     const startedAt = this.#clock.now();
     const timeout = new AbortController();
+    // The last step before the request, with nothing in between that could wait. The ledger decides again, because
+    // another client may have used the last request since `refusal`.
+    const [ledger, key] = [this.#ledger!, this.#key!];
+    let reservation = 0;
+    const refused = attempt(() => {
+      reservation = ledger.reserve(key, limits.requests, request.operationId, timestamp(startedAt));
+      return Number.isSafeInteger(reservation) && reservation > 0 ? null : "dependency_failed";
+    });
+    if (refused) return this.#refuse(refused);
     const cancel = this.#clock.after(limits.timeout_ms, () => timeout.abort(new ConnectorError("provider_unavailable")));
     const both = AbortSignal.any([signal, timeout.signal]);
-    const note = (outcome: CanaryRequest["outcome"], status: number | null, bytes: number, response: string | null, remaining: number | null) => {
+    const note = (outcome: CanaryOutcome, status: number | null, bytes: number, response: string | null, remaining: number | null) => {
       cancel();
-      this.#requests.push({
-        operation: request.operationId, at: timestamp(startedAt), outcome, status, bytes, duration_ms: this.#clock.now() - startedAt, response_digest: response, rate_remaining: remaining,
-      });
+      this.#record(() => ledger.settle(key, reservation, {
+        outcome, status, bytes, duration_ms: this.#clock.now() - startedAt, response_digest: response, rate_remaining: remaining,
+      }));
     };
-    this.#sent += 1;
     let response: ProviderResponse;
     try {
       response = await abortable(this.#network.fetch(request.url, { method: request.method, headers, body: request.body, signal: both }), both);
@@ -183,23 +196,22 @@ export class RemoteReads implements TransportPort {
     const drop = () => void Promise.resolve(response.body[Symbol.asyncIterator]().return?.()).catch(() => undefined);
     if (status === 0 || (status >= 300 && status < 400)) {
       // This API has no reason to redirect. Whatever answers is not what was reviewed.
-      this.#stopped = "provider_schema_changed";
-      note("redirect_refused", status, 0, null, remaining);
       drop();
+      this.#record(() => ledger.stop(key, "provider_schema_changed"));
+      note("redirect_refused", status, 0, null, remaining);
       throw new ConnectorError("provider_schema_changed");
     }
-    if (status === 401) this.#stopped = "provider_unauthenticated";
-    if (status === 403) this.#forbidden.add(request.operationId);
+    if (status === 401) this.#record(() => ledger.stop(key, "provider_unauthenticated"));
     if (Number(received["content-length"] ?? 0) > limits.response_bytes) {
-      note("too_large", status, 0, null, remaining);
       drop();
+      note("too_large", status, 0, null, remaining);
       throw new ConnectorError("response_too_large");
     }
 
     const body = async function* () {
       const hash = createHash("sha256");
       let bytes = 0;
-      let outcome: CanaryRequest["outcome"] = "interrupted";
+      let outcome: CanaryOutcome = "interrupted";
       const source = response.body[Symbol.asyncIterator]();
       try {
         for (;;) {
@@ -215,19 +227,33 @@ export class RemoteReads implements TransportPort {
         }
         outcome = "answered";
       } finally {
-        note(outcome, status, bytes, outcome === "answered" ? hash.digest("hex") : null, remaining);
         if (outcome !== "answered") void Promise.resolve(source.return?.()).catch(() => undefined);
+        note(outcome, status, bytes, outcome === "answered" ? hash.digest("hex") : null, remaining);
       }
     };
     return { status, headers: received, body: body() };
   }
 
   get evidence(): CanaryEvidence {
+    let usage: CanaryUsage = { requests: [], stopped: null };
+    const failed = this.#key && this.#ledger && attempt(() => {
+      usage = this.#ledger!.usage(this.#key!);
+      return null;
+    });
     return {
       contract: "gefi.cloudflare.canary-evidence.v1", integration: this.integration, qualifies: false, config_digest: digest(this.config as unknown as Json),
       authorization_ref: this.config.authorization?.ref ?? null, registry: REGISTRY_DIGEST, api_version: API_VERSION,
-      requests: [...this.#requests], refused: Object.fromEntries([...this.#refused].sort(([a], [b]) => (a < b ? -1 : 1))), stopped: this.#stopped,
+      requests: usage.requests, request_limit: this.config.limits.requests, refused: Object.fromEntries([...this.#refused].sort(([a], [b]) => (a < b ? -1 : 1))), stopped: failed || usage.stopped,
     };
+  }
+
+  #record(write: () => void): void {
+    try {
+      write();
+    } catch {
+      this.#broken = true;
+      throw new ConnectorError("audit_failed");
+    }
   }
 
   #refuse(reason: Reason): never {
@@ -269,6 +295,15 @@ export class RemoteReads implements TransportPort {
     } catch {
       return false;
     }
+  }
+}
+
+/** A ledger that fails has not allowed anything. Its own message may name a path and is not passed on. */
+function attempt(ask: () => Reason | null): Reason | null {
+  try {
+    return ask();
+  } catch (error) {
+    return error instanceof ConnectorError ? error.reason : "dependency_failed";
   }
 }
 
