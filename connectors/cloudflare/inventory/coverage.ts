@@ -30,6 +30,7 @@ const EXPECTED: Partial<Record<ResourceKind, readonly (readonly [operation: stri
 };
 /** Children are read once per parent. */
 const PER_PARENT: Partial<Record<ResourceKind, readonly (readonly [parent: ResourceKind, operation: string])[]>> = {
+  domain: [["r2_bucket", "r2.custom_domains"]],
   binding: [["worker", "workers.settings"]],
   version: [["worker", "workers.versions"]],
   build: [["worker", "builds.list"]],
@@ -74,7 +75,7 @@ function indexOf(snapshot: SnapshotBody): Index {
   if (known !== undefined) return known;
   const parents = new Map<string, ResourceNode[]>();
   for (const node of snapshot.nodes) {
-    if (node.kind !== "worker" && node.kind !== "pages_project" && node.kind !== "queue") continue;
+    if (node.kind !== "worker" && node.kind !== "pages_project" && node.kind !== "queue" && node.kind !== "r2_bucket") continue;
     const key = `${node.kind}|${node.account}`;
     const nodes = parents.get(key);
     if (nodes === undefined) parents.set(key, [node]);

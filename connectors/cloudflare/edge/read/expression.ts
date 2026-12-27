@@ -8,7 +8,7 @@ export type RuleReach =
   | { readonly reach: "all" }
   /** Every request to these hosts. */
   | { readonly reach: "hosts"; readonly hosts: readonly string[] }
-  /** Some requests to these hosts, and none to others. */
+  /** At most some requests to these hosts, and none to others. */
   | { readonly reach: "within"; readonly hosts: readonly string[] }
   | { readonly reach: "unknown" };
 

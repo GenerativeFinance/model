@@ -41,7 +41,7 @@ export interface Answer {
 /** Kinds whose enumeration must be complete before "nothing else depends on this" can be said. */
 const DEPENDENT_SOURCES: Partial<Record<ResourceKind, readonly ResourceKind[]>> = {
   d1_database: ["worker", "binding"],
-  r2_bucket: ["worker", "binding"],
+  r2_bucket: ["worker", "binding", "domain"],
   kv_namespace: ["worker", "binding"],
   ai_service: ["worker", "binding"],
   queue: ["worker", "binding", "queue_consumer"],
@@ -49,12 +49,12 @@ const DEPENDENT_SOURCES: Partial<Record<ResourceKind, readonly ResourceKind[]>> 
   workflow: ["worker", "binding"],
   container: ["worker", "binding"],
   worker: ["worker", "binding", "route", "domain", "queue_consumer", "durable_object_namespace", "workflow"],
-  pages_project: ["domain"],
+  pages_project: ["domain", "dns_record"],
   binding: ["binding"],
   version: ["deployment"],
   deployment: ["worker", "deployment", "route", "domain"],
   build: ["version"],
-  dns_record: ["domain", "route"],
+  dns_record: ["domain", "route", "dns_record"],
   security_policy: ["security_policy", "domain"],
 };
 
@@ -238,7 +238,10 @@ export function evidence(
   const found: MissingEvidence[] = [];
   for (const account of new Set(nodes.map((node) => node.account))) {
     const kinds = new Set(nodes.filter((node) => node.account === account).flatMap((node) => DEPENDENT_SOURCES[node.kind] ?? []));
-    for (const kind of kinds) if (allowed(kind)) found.push(...missingReads(graph, shortfalls(graph.snapshot, kind, account)));
+    // The names of a bucket matter only to that bucket. Everything else has its names from other reads.
+    const matters = ({ operation, subject }: Shortfall, kind: ResourceKind): boolean =>
+      kind !== "domain" || (operation !== "r2.custom_domains" && operation !== "r2.list") || (operation === "r2.custom_domains" && subject !== null && refs.has(subject));
+    for (const kind of kinds) if (allowed(kind)) found.push(...missingReads(graph, shortfalls(graph.snapshot, kind, account).filter((read) => matters(read, kind))));
   }
   // A reference that could not be resolved might point at the subject or at one of its dependents.
   for (const item of graph.snapshot.unresolved) {
@@ -274,7 +277,9 @@ function allReads(graph: ResourceGraph, kinds: readonly ResourceKind[]): readonl
 
 function missingReads(graph: ResourceGraph, reads: readonly Omit<Shortfall, "state">[]): readonly MissingEvidence[] {
   return reads.map(({ kind, account, zone, operation, subject, ...rest }) => {
-    const gap = graph.snapshot.gaps.find((item) => item.operation === operation && item.account === account && item.zone === zone && item.subject === subject);
+    const of = (who: Ref | null): Gap | undefined => graph.snapshot.gaps.find((item) => item.operation === operation && item.account === account && item.zone === zone && item.subject === who);
+    // A read that was never confirmed has one gap for the account and none for each resource.
+    const gap = of(subject) ?? of(null);
     return { kind, account, zone, reason: "state" in rest && isBlindSpot(rest.state as Shortfall["state"]) ? "unsupported" : gap?.code ?? ("state" in rest && rest.state === "not_attempted" ? "not_attempted" : "unavailable"), operation, subject };
   });
 }

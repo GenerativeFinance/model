@@ -68,7 +68,7 @@ count. `1ed6cbe` has the same register as `61d787a`.
 
 - The tag `working-capital-1.0.0` stands for two declarations. Neither is shown as available.
 - 115 modules of `gefi_quant` belong to no declared version. They were 104 at the locked revision.
-- 24 versions name an incomplete import closure, and 2 lack something they need.
+- 24 versions state themselves that their import closure is not complete.
 
 ## What this does not say
 

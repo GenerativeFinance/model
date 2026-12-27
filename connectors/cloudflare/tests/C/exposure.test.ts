@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { compareSnapshots } from "../../inventory/drift.ts";
 import { ResourceGraph } from "../../inventory/graph.ts";
+import { dependentsOf } from "../../inventory/impact.ts";
 import { pictureOf } from "../../inventory/infrastructure.ts";
 import { PROPOSED_OPERATIONS } from "../../inventory/operations.ts";
 import type { ProviderRequest, ProviderResponse } from "../../inventory/ports.ts";
@@ -72,6 +73,19 @@ test("a read that failed or was never made is no private bucket and no change", 
     const row = coverageReport(snapshot).products.find((item) => item.product === "R2 public addresses");
     assert.equal(row?.state, "partial");
   }
+});
+
+test("what depends on a bucket or a project is never called complete while its names are unread", async () => {
+  const missing = async (confirmed: readonly string[], kind: "r2_bucket" | "pages_project" | "dns_record", label: string, cloud = cloudWith()) => {
+    const { snapshot } = await scan({ cloud, scope: scope(confirmed) });
+    return dependentsOf(new ResourceGraph(snapshot), find(snapshot, kind, label).ref).missingEvidence.map((item) => `${item.kind} ${item.reason} ${item.operation}`);
+  };
+  const unread = "domain permission_unconfirmed r2.custom_domains";
+  assert.ok((await missing([], "r2_bucket", "bucket-a")).includes(unread));
+  assert.ok(!(await missing([], "pages_project", "site-a")).includes(unread), "the names of buckets say nothing about a project");
+  assert.ok(!(await missing(ALL, "r2_bucket", "bucket-a")).some((item) => item.startsWith("domain")));
+  const noRecords = cloudWith((cloud) => { cloud.fault = failing("dns.list"); });
+  assert.ok((await missing(ALL, "pages_project", "site-a", noRecords)).includes("dns_record denied dns.list"));
 });
 
 test("a bucket that becomes public is a change", async () => {
