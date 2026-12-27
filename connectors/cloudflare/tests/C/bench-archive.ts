@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HistoryArchive } from "../../inventory/archive.ts";
+import { evidenceRecord } from "../../inventory/evidence.ts";
 import { ResourceGraph } from "../../inventory/graph.ts";
 import { affectedBy } from "../../inventory/impact.ts";
 import { runIncrement } from "../../inventory/increment.ts";
@@ -61,11 +62,28 @@ for (const wanted of process.argv.slice(2).map(Number)) {
       impacts.push(performance.now() - start);
     }
     const [, report_ms] = await timed(() => coverageReport(head));
+    const workers = head.nodes.filter((node) => node.kind === "worker");
+    const pictures: number[] = [];
+    const records: number[] = [];
+    for (let index = 0; index < 100; index += 1) {
+      const { ref } = workers[Math.floor(random() * workers.length)]!;
+      const start = performance.now();
+      again.history.pictureAt(ref, at(3));
+      const middle = performance.now();
+      evidenceRecord(again.history, { handle: `ref_${"1".repeat(40)}`, kind: "worker", env: "prod", ref }, at(3));
+      pictures.push(middle - start);
+      records.push(performance.now() - middle);
+    }
+    // One Worker and everything in it, from every version.
+    const subject = { ref: workers[0]!.ref };
+    again.revoke(subject, at(3));
+    const [erased, erase_ms] = await timed(() => again.eraseInto(join(dir, "erased.sqlite"), subject, { at: at(3), basis: "bench" }));
     const changed = again.history.driftBetween(at(0), at(3))!.changed.length;
     again.close();
     console.log(JSON.stringify({
       integration: "mock", node: process.version, resources: head.nodes.length, edges: head.edges.length, missing, surplus, changed_found: changed, scan_ms, first_append_ms, increment_ms: spread(increments),
       append_ms: spread(appends), file_mib_first: first_mib, file_mib_after_4: round(statSync(path).size / 1_048_576), reopen_4_versions_ms: reopen_ms, first_query_ms, state_ms: spread(states), impact_ms: spread(impacts), impact_findings: affected, report_ms,
+      picture_ms: spread(pictures), evidence_record_ms: spread(records), erase_ms, erased: erased.receipt.resources,
       rss_mib: Math.round(process.memoryUsage().rss / 1_048_576),
     }));
   } finally {

@@ -107,3 +107,30 @@ shares no word with the question. With 5,000 added synthetic sources (25,000 sec
 and 0.27 s at the 95th percentile (138 questions), after 2.0 s for the first.
 
 Real research has not been used. The two paths a caller must supply are the admitted library and the recorded runs.
+
+## Measured again in wave 6
+
+The author wrote questions, labels and code. All sources are synthetic. One question may count in several columns.
+
+| Set | Recall | MRR | Citation precision | Right line | Wrongly refused | False support |
+|---|---|---|---|---|---|---|
+| 24 finance questions, before | 50% | 47% | 78.5% | 8 of 11 | 6 of 17 | 0 of 7 |
+| 24 finance questions, after tuning on them | 100% | 97% | 91.6% | 17 of 17 | 0 of 17 | 0 of 7 |
+| **18 new questions, first run** | **92.8%** | **91.6%** | **81.2%** | **11 of 11** | **1 of 12** | **1 of 6** |
+
+Only the last row was unseen. Its false support (`z15`) was repaired afterwards, so that set is a development set now too.
+The older 26 questions did not change. With 25,000 sections the first brief took 3.1 s, then p50 132 ms and p95 257 ms.
+
+# Context for a specialist
+
+```bash
+uv run gefi-model context "Correct the rounding of GF-M19" --profile quantitative_python --sha <commit>
+```
+
+`context.py` collects whole pieces of evidence up to a size limit: the target, what it calls, contracts, tests, routes,
+decisions. Each has a path, lines, blob and digest. `missing` lists what the profile needs and was not found, and `omitted`
+what did not fit. `status` is `ready` only when nothing that is needed is missing. Records of the inventory and of research
+come from their owners and are checked by digest. `recheck` compares a package with a newer commit.
+
+**27 engineering questions** (`tests/repo/data/engineering.json`, GeFi at `61d787a`): 22 were right in the first run, with
+no wrong link and no answer without ground. All 27 are right after repairs on the same questions. p50 26 ms, p95 0.62 s.

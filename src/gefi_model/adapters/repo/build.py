@@ -21,7 +21,7 @@ from gefi_model.adapters.repo.git import Git
 from gefi_model.adapters.repo.overlay import OWNERSHIP, Overlay, is_test, withheld
 from gefi_model.adapters.repo.upstream.reconcile import adr_status
 
-VERSION = "gefi-model-index/1"
+VERSION = "gefi-model-index/2"
 # Import roots that GeFi's own CI puts on PYTHONPATH. Without them upstream reports these imports as unresolved.
 PYTHON_ROOTS = (
     "platform/services/quant-engine",
@@ -317,8 +317,12 @@ class Builder:
         for e in self.answer["graph"]["edges"]:
             detail = e.get("reason") or e.get("via")
             names = json.dumps([[n["imported"], n["local"]] for n in e["names"]]) if e["names"] else None
+            to, symbol = e.get("to"), e.get("toSymbol")
+            if e["kind"] == "call" and to and symbol and (defined := symbol.split("#", 1)[0]) != to:
+                # The parser names the module that was imported. The function may be defined behind it.
+                to, detail = defined, f"through {to}"
             yield (
-                e["kind"], e["status"], e["from"], e["line"], e.get("caller"), e.get("to"), e.get("toSymbol"),
+                e["kind"], e["status"], e["from"], e["line"], e.get("caller"), to, symbol,
                 e["specifier"], names, detail,
             )  # fmt: skip
         routes: dict[tuple[str, ...], list[dict[str, Any]]] = {}

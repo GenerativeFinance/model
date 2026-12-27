@@ -102,3 +102,15 @@ so incremental indexing is correct here but not much faster. Repeat it with `ind
 `uv run pytest tests/repo` builds a synthetic product. Without a GeFi clone it uses `tests/repo/upstream_double.py`, a
 small stand-in for the upstream parser; the same tests also run against the real parser when `GEFI_MODEL_PRODUCT_REPO` is
 set. CI has no clone, so there the real half is skipped, which means `not_run`.
+
+## Consistency
+
+```bash
+uv run gefi-model map consistency --sha <commit>
+```
+
+Seventeen rules that every correct index satisfies, among them: each edge ends in a file of the commit, each called function
+is defined where the edge points, and each file has the blob of the commit. The first run on GeFi at `61d787a` found 908 of 24,166
+resolved calls that pointed to an `index.ts` instead of the file that defines the function, so walks through the code stopped
+there. The index now points to the definition and keeps the way (`through …/index.ts`). All rules hold since. A clean build
+of that commit took 47 s and an unchanged one 41 s.

@@ -291,6 +291,60 @@ def catalogue_table(graph: dict[str, Any]) -> list[list[str]]:
     return rows
 
 
+def compare_catalogue(
+    graph: dict[str, Any], rows: list[list[str]], stated: dict[str, int] | None = None
+) -> dict[str, Any]:
+    """Another catalogue, such as Session 5's admitted register, held against the product's own models.
+
+    `rows` has the columns of `catalogue_table`. `stated` holds counts that a document gives, by kind. Nothing is made
+    up to reach a count: what no record shows is listed as short.
+    """
+    head = catalogue_table({"models": []})[0]
+    if not rows or rows[0] != head or any(len(r) != len(head) for r in rows):
+        raise QueryError("catalogue_malformed", ",".join(head))
+    mine = {r[0]: dict(zip(head, r, strict=True)) for r in catalogue_table(graph)[1:]}
+    theirs: dict[str, list[dict[str, str]]] = {}
+    for row in rows[1:]:
+        theirs.setdefault(row[0], []).append(dict(zip(head, row, strict=True)))
+    findings: list[dict[str, Any]] = []
+
+    def find(code: str, model: str, **detail: Any) -> None:
+        findings.append({"code": code, "model": model, **detail})
+
+    for model, held in sorted(theirs.items()):
+        if len(held) > 1:
+            find("listed_twice", model, times=len(held))
+        for entry in held:
+            own = mine.get(model)
+            if entry["kind"] != "original":
+                if own is not None:
+                    find("original_listed_as_other_kind", model, kind=entry["kind"])
+                if entry["parent_id"] and entry["parent_id"] not in mine and entry["parent_id"] not in theirs:
+                    find("parent_unknown", model, parent=entry["parent_id"])
+                continue
+            if own is None:
+                find("not_defined_in_product", model)
+                continue
+            for field in ("title", "domain", "status"):
+                if entry[field] != own[field]:
+                    find(f"{field}_differs", model, product=own[field], other=entry[field])
+            versions = {c["version"] for m in graph["models"] if m["id"] == model for c in m["contracts"]}
+            if entry["version"] and entry["version"] not in versions:
+                find("version_not_declared", model, other=entry["version"])
+    for model in sorted(mine.keys() - theirs.keys()):
+        find("missing_from_other", model)
+    listed = Counter(r["kind"] for held in theirs.values() for r in held[:1])
+    counts = [
+        {"kind": kind, "stated": count, "listed": listed[kind], "short": max(0, count - listed[kind])}
+        for kind, count in sorted((stated or {}).items())
+    ]
+    return {
+        "contract": "gefi.model.catalogue-comparison.draft", "commit": graph["commit"],
+        "product": len(mine), "other": len(theirs), "listed": dict(sorted(listed.items())), "stated": counts,
+        "findings": findings, "agrees": not findings and not any(c["short"] for c in counts),
+    }  # fmt: skip
+
+
 def evidence(graph: dict[str, Any]) -> list[dict[str, Any]]:
     """The graph as single statements, `model relation place`, each with what it rests on."""
     out: list[dict[str, Any]] = []
@@ -319,4 +373,4 @@ def evidence(graph: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-__all__ = ["DECLARATIONS", "STATUSES", "catalogue_table", "evidence", "implementations"]
+__all__ = ["DECLARATIONS", "STATUSES", "catalogue_table", "compare_catalogue", "evidence", "implementations"]

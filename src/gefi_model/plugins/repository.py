@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import re
 from datetime import UTC, datetime
@@ -15,9 +16,10 @@ from gefi_model.adapters.ci.explain import explain
 from gefi_model.adapters.ci.logs import extract
 from gefi_model.adapters.repo.build import CONTENT
 from gefi_model.adapters.repo.changes import compare
+from gefi_model.adapters.repo.consistency import consistency
 from gefi_model.adapters.repo.documents import statements
 from gefi_model.adapters.repo.files import pretty, write_atomic
-from gefi_model.adapters.repo.financial import implementations
+from gefi_model.adapters.repo.financial import compare_catalogue, implementations
 from gefi_model.adapters.repo.git import Git
 from gefi_model.adapters.repo.history import History, drift
 from gefi_model.adapters.repo.links import Links
@@ -370,9 +372,13 @@ def _log(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+MAPS = ("packages", "cloudflare", "models", "drift", "implementations", "services", "consistency")
+
+
 def _map_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("kind", choices=("packages", "cloudflare", "models", "drift", "implementations", "services"))
+    parser.add_argument("kind", choices=MAPS)
     parser.add_argument("--model", help="one model id, experiment id or slug, for models")
+    parser.add_argument("--against", type=Path, help="CSV of another catalogue to hold against the implementations")
     _sha_option(parser)
 
 
@@ -381,7 +387,16 @@ def _map(args: argparse.Namespace, settings: Settings) -> int:
     if args.kind == "models":
         emit(specialists(index, args.model))
     elif args.kind == "implementations":
-        emit(implementations(index, args.model))
+        graph = implementations(index, None if args.against else args.model)
+        if args.against is None:
+            emit(graph)
+        else:
+            text = args.against.read_text(encoding="utf-8")
+            emit(compare_catalogue(graph, [r for r in csv.reader(text.splitlines()) if r]))
+    elif args.kind == "consistency":
+        found = consistency(index)
+        emit(found)
+        return 0 if found["consistent"] else 1
     elif args.kind == "services":
         links = Links(index)
         emit({"commit": index.commit, "components": links.components(), "endpoints": links.endpoints()})
