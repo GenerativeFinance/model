@@ -365,18 +365,17 @@ Order of the migration: C changes its callers (#65) and runs the fixture, F chan
 temporary checkout, and then each owner removes its converter. `tests/B/parity.test.ts` works before and after: it takes each
 converter as it finds it. A new difference fails there, and a consumer that uses the canonical converter may only tighten it.
 
-The joint run, with all open branches of 2026-12-27: C's converter is gone (`7ce711704`) and F uses the canonical one (`ec9013be6`).
-The defects above are gone with them. There is a new one in what F adds: every bound D1 database, bucket and KV namespace of the
-profile itself counts as foreign, because the scan calls its kind `d1_database` and the profile `d1`. A healthy account gets a
-critical finding, and `binding-residency` loses its own. With the kind translated, all 104 comparisons agree. It was reported.
+The joint run, with all open branches of 2026-12-27: C's converter is gone and F uses the canonical one, so the defects above are
+gone too. The run found a new one in what F adds, a false critical finding for a project's own database. It is repaired at
+`9e7c495ee`, and the parity check passes there completely.
 
 On one shared machine the canonical converter needed 5.6 ms (p95) for 100 records and 82 ms for 1,000, with a
 peak of 111 and 166 MB for the whole process.
 
 **Relations between records and what protects a host.** `access-reach` fails when a host behind Access can be reached past the proxy,
 also when the owner lists the name as DNS only. `dns-dangling` covers `CNAME`, `NS`, `MX` and `SRV`. `storage-public` also reports a
-domain of a listed public bucket that nobody listed. The inventory does not say yet whether a target exists or which domains a bucket
-has, so on a real scan the last two stay `not_assessed`.
+domain of a listed public bucket that nobody listed. Without the reader of PR 160 the
+inventory does not say whether a target exists or which domains a bucket has, and the last two stay `not_assessed`.
 
 **Before anyone acts on a finding** (`posture/review.ts`): `validate` runs the rules again on the same evidence, so an
 edited or invented finding is refused. `problems` groups findings that one change would end, worst first, and drops none.
