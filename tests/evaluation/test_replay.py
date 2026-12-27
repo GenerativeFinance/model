@@ -234,7 +234,23 @@ def test_ordinary_patches_are_still_replayed(patch: bytes) -> None:
 
 
 @pytest.mark.parametrize(
-    "path", ["src/conftest.py", "app/Pytest.ini", "web/vitest.config.ts", "package.json", "crates/x/build.rs"]
+    "path",
+    [
+        "src/conftest.py",
+        "app/Pytest.ini",
+        ".pytest.ini",
+        ".pytest.toml",
+        "setup.py",
+        "web/vitest.workspace.ts",
+        "web/vitest.projects.json",
+        "web/jsconfig.json",
+        "pnpm-lock.yaml",
+        "Makefile",
+        "node_modules/vitest/index.js",
+        "web/vitest.config.ts",
+        "package.json",
+        "crates/x/build.rs",
+    ],
 )
 def test_a_patch_may_not_change_how_tests_run(path: str) -> None:
     executor = Scripted()
@@ -379,6 +395,17 @@ def test_controller_receipts_become_an_outcome_only_through_the_replay() -> None
     measured = {"tool_calls_checked": 4}
     row = outcome_from("patch-d1", "arm", execution, replay, review, attempts=[execution], measured=measured)
     assert (row["oracle_passed"], row["usage"]["wall_ms"], row["usage"]["cpu_ms"]) == (True, 125, None)
+    assert (row["integration"], row["exposed_to_fix"]) == ("mock", False)
+    known = written(candidate, usage=ResourceUsage(wall_ms=120, cpu_ms=1), exposed_to_fix=True)
+    again, judged = evaluator(Scripted()).replay(candidate, blobs, known)
+    assert again is not None
+    assert again.exposed_to_fix
+    assert outcome_from("patch-d1", "arm", known, again, judged, attempts=[known], measured=measured)["exposed_to_fix"]
+    for name in ("oracle_passed", "state", "integration", "exposed_to_fix", "usage"):
+        with pytest.raises(EvalError, match="measured_overrides_receipt"):
+            outcome_from(
+                "patch-d1", "arm", execution, replay, review, attempts=[execution], measured={**measured, name: True}
+            )
     lost = outcome_from(
         "patch-d1", "arm", execution, None, _unreplayed(execution), attempts=[execution], measured=measured
     )

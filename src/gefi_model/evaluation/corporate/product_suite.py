@@ -59,5 +59,6 @@ def run(product: Path, *, workers: int = 4) -> dict[str, Any]:
         "faults": len(faults),
         "detected": len(faults) - len(missed),
         "missed": missed,
+        "state": "failed" if missed else "passed",
         "limits": ["Python tests of five files only", "Faults chosen by this harness, not a random sample"],
     }

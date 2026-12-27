@@ -175,3 +175,21 @@ test("what the inventory cannot answer is a refusal with a code, and a setting w
   assert.equal(gone.inventory.observe("ref-a"), null);
   refuses("target_missing", () => gone.inventory.versions("ref-a"));
 });
+
+test("a version that answered as another release keeps its record, marked as contradicted", async () => {
+  const s = stack();
+  const parts = s.publish(s.releaseOf([10, 100]));
+  const approvals = parts.map((part) => s.approve(part));
+  await s.deploy(parts[0]!, approvals[0]!);
+  const uploaded = () => s.serves("worker-a").map((item) => versionRef({ ...s.place, nativeId: "worker-a" }, item.version_id))
+    .map((version) => s.book.versionEvidence(version)).filter((item) => item !== null);
+  assert.equal(uploaded()[0]!.contradicted, undefined);
+  assert.equal(await s.book.confirm(parts[0]!.planDigest, { ok: true, release: { source_sha: "f".repeat(40), manifest_digest: digest("other") } }), "version_mismatch");
+  assert.equal(uploaded().length, 1, "the way back leads past it");
+  assert.equal(uploaded()[0]!.contradicted, true);
+});
+
+test("the join hands the contradiction on", async () => {
+  const { inventory } = await joined({ evidence: (all) => void all.set(named("ver-3"), { ...all.get(named("ver-3"))!, contradicted: true }) });
+  assert.deepEqual(inventory.versions("ref-a").map((item) => item.contradicted), [true, undefined, undefined]);
+});

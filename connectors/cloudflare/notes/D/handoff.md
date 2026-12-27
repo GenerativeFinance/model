@@ -70,6 +70,18 @@ What other sessions need to know:
 
 ## Changed after reviews of PR 109
 
+Session B at `c0b887f` and session F at `20b3e44`:
+
+- A migration that removes something is refused with `version_evidence_missing` when the serving version binds the database
+  but its record names no position. Before, that counted as compatible.
+- Removing, disabling or changing a rule that runs a managed ruleset (`execute`) is critical, and so is taking a group out
+  of a deny policy.
+- `dns_loop` ignores letter case and a dot at the end.
+- When a running version answers as another release, its record stays but carries `contradicted: true`. A migration then
+  treats its needs as unknown. A rollback may still lead past it, because that is the way out.
+
+Earlier:
+
 Session F had an agent read the diff at `a2cf6b6`, and Session B joined it with its own branch. Neither is an acceptance.
 
 - A change that a rule refuses is now reported as `denied/policy_denied`. Before, the caller heard `stale/source_changed`

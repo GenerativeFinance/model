@@ -54,10 +54,15 @@ def configure(parser: argparse.ArgumentParser) -> None:
     quant.add_argument("--tolerance-digest", help="digest declared before the run; default is the committed file's")
 
 
+_FACTS = {("plan", None), ("samples", None), ("capability", "list"), ("studies", "report")}
+
+
 def run(args: argparse.Namespace, settings: Settings) -> int:
     out = _dispatch(args, settings)
     sys.stdout.write(dump_pretty(out))
-    return 0 if out.get("state", "passed") == "passed" else 1
+    # Four reports print facts and judge nothing. Any other one without a verdict is not a pass.
+    facts_only = (args.part, getattr(args, "mode", None)) in _FACTS
+    return 0 if out.get("state", "passed" if facts_only else None) == "passed" else 1
 
 
 def _product(settings: Settings) -> Path:
@@ -124,8 +129,13 @@ def _compare(args: argparse.Namespace) -> dict[str, Any]:
     if problems:
         return {"problems": problems, "state": "failed"}
     result = adjust([compare(plan, left["score"], right["score"], seed=args.seed)])[0]
+    # The development split is a named limit of the result. Every other blocker stops a positive reading.
+    blockers = {name: qualification.evidence_blockers(receipt) for name, (receipt, _) in sides.items()}
+    stopped = any(set(found) - {"split_not_protected"} for found in blockers.values())
+    if stopped and result["reading"] == "improvement_for_review":
+        result = {**result, "reading": "inconclusive"}
     states = {"regression": "failed", "improvement_for_review": "passed"}
-    return {**result, "state": states.get(result["reading"], "inconclusive")}
+    return {**result, "blockers": blockers, "state": states.get(result["reading"], "inconclusive")}
 
 
 def _capability(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
@@ -184,17 +194,26 @@ def _forecast(mode: str, settings: Settings) -> dict[str, Any]:
     source = study["data"]
     rows = generate(source["kind"], source["seed"], source["quarters"])
     if mode == "reference":
-        return harness.run(study, rows, methods.bridge, method_digest=digest("bridge"))
+        # The method's own source, so that a changed line is another method.
+        source = receipts.source_digest(Path(methods.__file__).parent)
+        return _judged(harness.run(study, rows, methods.bridge, method_digest=source))
     model = methods.ProductNowcast(_product(settings))
     try:
         if mode == "diagnose":
             from .forecast import diagnostics
 
             wide = {**study, "baselines": sorted(methods.BASELINES)}
-            return diagnostics.diagnose(wide, rows, model, method_digest=model.digest)
-        return harness.run(study, rows, model, method_digest=model.digest)
+            found = diagnostics.diagnose(wide, rows, model, method_digest=model.digest)
+            return {**found, "state": "passed" if found["future"] == "invariant" else "failed"}
+        return _judged(harness.run(study, rows, model, method_digest=model.digest))
     finally:
         model.close()
+
+
+def _judged(result: dict[str, Any]) -> dict[str, Any]:
+    """`passed` says that the run was sound. It says nothing about how good the forecasts are."""
+    sound = all(part["against_baseline"]["conclusion"] != "invalid" for part in result["horizons"].values())
+    return {**result, "state": "passed" if sound and result["horizons"] else "failed"}
 
 
 def _specialist(mode: str, settings: Settings) -> dict[str, Any]:

@@ -265,12 +265,14 @@ def measure() -> Json:
         "cold_start_ms": load_ms + max(r["ms"] for r in answered if r["cold"]),
         "p95_ms": warm[-(-95 * len(warm) // 100) - 1],
     }
+    within = {k: v <= PROPOSED[k] for k, v in found.items()}
     return {
         "clock": "simulated",
         "warm_answers": len(warm),
         "found": found,
         "budgets": PROPOSED,
         "budgets_approved": False,
-        "within_proposal": {k: v <= PROPOSED[k] for k, v in found.items()},
+        "within_proposal": within,
+        "state": "passed" if all(within.values()) else "failed",
         "real_latency": "not_measured",
     }

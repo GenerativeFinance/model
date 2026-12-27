@@ -116,6 +116,24 @@ test("a softer firewall and a wider circle of people are named as critical befor
   world.cloud.meddle("ref-policy", { state: { ...(world.cloud.observe("ref-policy")!.state as object), decision: "deny" } as never });
   const opened = { name: "staff", decision: "allow", include: ["ref-group-staff", "ref-group-operators"], operators: ["ref-group-operators"] };
   assert.equal(world.plan([{ ref: "ref-policy", kind: "access_policy", action: "update", desired: opened }]).risk, "critical");
+  const barred = (include: string[]) => world.plan([{ ref: "ref-policy", kind: "access_policy", action: "update", desired: { ...opened, decision: "deny", include } }]).risk;
+  assert.equal(barred(["ref-group-operators"]), "critical", "the group that is left out is no longer kept out");
+  assert.equal(barred(["ref-group-operators", "ref-group-staff"]), "high");
+
+  // A rule that runs a managed ruleset stops what the ruleset stops.
+  const managed = (edit: (rules: any[]) => void) => {
+    const edge = new World();
+    const state = copy(edge.cloud.observe("ref-rules")!.state) as any;
+    state.rules.push({ ...mine, action: "execute" });
+    edge.cloud.meddle("ref-rules", { state });
+    const desired = copy(state);
+    edit(desired.rules);
+    return edge.plan([{ ref: "ref-rules", kind: "ruleset", action: "update", desired }]).risk;
+  };
+  for (const edit of [(rules: any[]) => rules.splice(3, 1), (rules: any[]) => (rules[3].enabled = false), (rules: any[]) => (rules[3].expression = "false"), (rules: any[]) => (rules[3].action = "log")]) {
+    assert.equal(managed(edit), "critical");
+  }
+  assert.equal(managed((rules) => rules.splice(0, 1)), "high");
 });
 
 test("a route cannot take the hosts of the whole zone, and a record cannot point at itself", () => {
@@ -123,5 +141,7 @@ test("a route cannot take the hosts of the whole zone, and a record cannot point
   for (const pattern of ["*/*", "*.example/*", "*example/*", "*.*/*", "*.*.example/*"]) assert.deepEqual(route(pattern), ["route_too_broad"], pattern);
   for (const pattern of ["app.demo.example/*", "*.demo.example/*", "*demo.example/a*"]) assert.deepEqual(route(pattern), [], pattern);
   const loop = { type: "CNAME", name: "app.demo.example", content: "app.demo.example", ttl: 120, proxied: true };
-  assert.deepEqual(blockers(() => ({ ref: "ref-dns", kind: "dns_record", action: "update", desired: loop })), ["dns_loop"]);
+  for (const content of ["app.demo.example", "app.demo.example.", "APP.Demo.example"]) {
+    assert.deepEqual(blockers(() => ({ ref: "ref-dns", kind: "dns_record", action: "update", desired: { ...loop, content } })), ["dns_loop"], content);
+  }
 });

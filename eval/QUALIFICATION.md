@@ -123,6 +123,27 @@ test that fails on the old code, except for the one marked with a star.
 
 An export to a qualification receipt now carries the blockers `benchmark_exposed` and `exposure_not_checked`.
 
+Session B reviewed `c0b887f` and session F `20b3e44` on 27 December 2026. Again no independent acceptance. Each point below
+was confirmed in the code, and each fix was undone once to see that a test fails (30 of 30, connector fixes included).
+
+| Fault | Now |
+|---|---|
+| A replay dropped `exposed_to_fix`, and an outcome said nothing about a mock. Such a run could enter a receipt as clean | An outcome must state both, taken from every attempt and the replay. A mock outcome is refused in an integrated receipt, and an exposed one is listed as exposed |
+| Repeating the assessment and the decision from before a regression restored the level | Only an assessment of a receipt not seen before reopens the way. An assessment carries one decision |
+| `.pytest.ini`, `vitest.workspace.ts`, lock files and others were not known as files that steer a test run | They are |
+| `eval compare` passed a candidate whose receipt was a mock, a demonstration, exposed or not checked | Such a comparison is inconclusive, and the blockers of both sides are in the result |
+| An outage of the baseline counted as progress by the candidate | A row that nobody observed is a gap on either side |
+| `Writer-1` could still score `writer-1` | The same comparison of names is used everywhere |
+| A contamination report was bound to no subject and never recomputed, and a scan of no documents counted as clean for an arm that retrieves | All three are checked |
+| Counts passed beside the receipts could set `oracle_passed` | Refused |
+| A command whose report has no verdict ended with 0, also when a forecast method had seen the future | It ends with 1. `cash product-tests` now ends with 1 as well, because the product's tests miss three faults |
+| The reference method of `forecast reference` was named by a fixed text | By the digest of its source |
+| A venture input without a needed field ended in a raw `KeyError` | `input_field_missing`, before any call |
+| Revoking a human decision did nothing and nobody was told | The decision no longer counts. A revocation that names nothing is listed |
+
+This makes two shapes stricter: `gefi.model.eval-outcome.v1` has the new required fields `integration` and
+`exposed_to_fix`, and `contamination.scan` needs the digest of the subject. No outcome was stored in the old shape.
+
 ## Added on 27 December 2026
 
 Still inconclusive, and nothing is qualified. All companies, releases and approvals are invented. **Every expected value

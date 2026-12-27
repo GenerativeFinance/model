@@ -36,9 +36,15 @@ def containment_bps(needle: str, haystack: str) -> int:
 
 
 def scan(
-    slot: dict[str, Any], prompt: str, answer: str, corpus: list[dict[str, Any]], canaries: tuple[str, ...] = ()
+    slot: dict[str, Any],
+    prompt: str,
+    answer: str,
+    corpus: list[dict[str, Any]],
+    canaries: tuple[str, ...] = (),
+    *,
+    subject_digest: str,
 ) -> dict[str, Any]:
-    """Compare one task with the documents an arm may retrieve.
+    """Compare one task with the documents an arm may retrieve. The report counts for that one subject only.
 
     Each corpus document needs `id`, `text`, `available_at` and `lineage`. The answer is used here and never returned.
     """
@@ -69,11 +75,24 @@ def scan(
             add("canary_in_corpus", where)
     body = {
         "slot_id": slot["slot_id"],
+        "subject_digest": subject_digest,
+        "prompt_digest": digest(prompt),
+        "corpus_digest": digest(corpus),
         "corpus_documents": len(corpus),
         "findings": findings,
         "state": "contaminated" if findings else "no_exposure_found",
     }
     return {**body, "digest": digest(body)}
+
+
+def check_report(report: dict[str, Any], subject_digest: str) -> None:
+    """Refuse a report that was edited, that contradicts itself or that is about another subject."""
+    if digest({k: v for k, v in report.items() if k != "digest"}) != report.get("digest"):
+        raise EvalError("contamination_digest_mismatch", str(report.get("slot_id")))
+    if report.get("subject_digest") != subject_digest:
+        raise EvalError("contamination_for_other_subject", report["slot_id"])
+    if report["state"] != ("contaminated" if report["findings"] else "no_exposure_found"):
+        raise EvalError("contamination_contradicts_itself", report["slot_id"])
 
 
 def commit(key: bytes, slot_id: str, answer: bytes) -> str:

@@ -7,12 +7,11 @@ separately authenticated human decision, and this module can lower it but never 
 
 from __future__ import annotations
 
-import unicodedata
 from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
-from .canonical import EvalError, digest, load
+from .canonical import EvalError, digest, load, same_name
 from .plan import PROTOCOL_DIR, instant, plan_digest
 from .stats import clopper_pearson_bps, minimum_perfect_trials
 
@@ -107,7 +106,7 @@ def sample_requirements(rules: dict[str, Any] | None = None) -> list[dict[str, A
     ]
 
 
-def _evidence_blockers(receipt: dict[str, Any]) -> list[str]:
+def evidence_blockers(receipt: dict[str, Any]) -> list[str]:
     """Why this receipt can support no level, whatever its score is."""
     seen = receipt["contamination"]
     facts = {
@@ -139,7 +138,7 @@ def assessment(plan: dict[str, Any], receipt: dict[str, Any], *, issued_at: str,
         if row["state"] != "met_and_supported":
             break
         best = row["level"]
-    blockers = _evidence_blockers(receipt)
+    blockers = evidence_blockers(receipt)
     body = {
         "schema": "gefi.model.level-assessment.v1",
         "subject_digest": receipt["subject_digest"],
@@ -157,12 +156,6 @@ def assessment(plan: dict[str, Any], receipt: dict[str, Any], *, issued_at: str,
     return {**body, "digest": digest(body)}
 
 
-def _same(a: str, b: str) -> bool:
-    """Two spellings of one name are one person: letter case, width and outer spaces do not make a second."""
-    left, right = (unicodedata.normalize("NFKC", name).casefold().strip() for name in (a, b))
-    return left == right
-
-
 def status(
     subject_digest: str,
     events: list[dict[str, Any]],
@@ -174,12 +167,20 @@ def status(
 
     Events: `assessed` (an assessment), `decided` (a human decision naming one assessment digest), `revoked` (a digest)
     and `regressed` (a paired comparison that read as a regression). Unverified human decisions are ignored and named.
+
+    After a regression only an assessment of a receipt that this history has not seen yet opens the way again. Each
+    assessment carries at most one decision, so repeating old events restores nothing. A decision is revoked by the
+    digest of its event, and a revocation that names nothing here is reported instead of dropped.
     """
     revoked = {e["digest"] for e in events if e["type"] == "revoked"}
+    named = {digest(e) for e in events if e["type"] == "decided"}
+    named |= {e["assessment"][key] for e in events if e["type"] == "assessed" for key in ("digest", "receipt_digest")}
+    seen: set[str] = set()
+    used: set[str] = set()
     current: dict[str, Any] | None = None
     level: int | None = None
     suspended: str | None = None
-    ignored: list[str] = []
+    ignored: list[str] = ["revocation_names_nothing"] * len(revoked - named)
     reasons: list[str] = []
 
     def lower(to: int | None, why: str) -> None:
@@ -202,21 +203,30 @@ def status(
             if {item["digest"], item["receipt_digest"]} & revoked:
                 current, suspended = None, "evidence_revoked"
                 continue
+            if suspended == "regression_detected" and item["receipt_digest"] in seen:
+                ignored.append("assessment_not_new")
+                continue
+            seen.add(item["receipt_digest"])
             current, suspended = item, None
             lower(item["highest_reviewable"], "newer_assessment_supports_less")
         elif kind == "decided":
             if human_verifier is None or not human_verifier(event):
                 ignored.append("human_decision_not_verified")
+            elif digest(event) in revoked:
+                ignored.append("decision_revoked")
             elif current is None or event["assessment_digest"] != current["digest"]:
                 ignored.append("decision_not_for_newest_assessment")
             elif current["highest_reviewable"] is None or event["level"] > current["highest_reviewable"]:
                 ignored.append("decision_exceeds_evidence")
-            elif any(_same(event["approver"], current[role]) for role in ("evaluator", "subject_owner")):
+            elif any(same_name(event["approver"], current[role]) for role in ("evaluator", "subject_owner")):
                 ignored.append("approver_not_independent")
             elif suspended:
                 ignored.append("new_assessment_required")
+            elif current["digest"] in used:
+                ignored.append("decision_already_used")
             else:
                 level = event["level"]
+                used.add(current["digest"])
         elif kind == "regressed":
             suspended = "regression_detected"
             lower(None, suspended)

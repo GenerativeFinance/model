@@ -163,14 +163,16 @@ export function classify(item: Entry, environment: Environment, before: Json, af
   if (item.kind === "access_policy" && old !== null && next !== null) {
     const known = old["include"] as readonly string[];
     if ((next["include"] as readonly string[]).some((group) => !known.includes(group))) found.push({ risk: "critical", reason: "widens_access" });
-    if (old["decision"] === "deny" && next["decision"] !== "deny") found.push({ risk: "critical", reason: "widens_access" });
+    // A group that a deny policy no longer names is let in by whatever policy comes after it.
+    if (old["decision"] === "deny" && (next["decision"] !== "deny" || known.some((group) => !(next["include"] as readonly string[]).includes(group)))) found.push({ risk: "critical", reason: "widens_access" });
   }
   // Older messages are deleted at once, and putting the setting back does not return them.
   if (item.kind === "queue" && old !== null && next !== null && Number(next["retentionSeconds"]) < Number(old["retentionSeconds"])) found.push({ risk: "critical", reason: "deletes_messages" });
   return { risk: highest(found.map((line) => line.risk)), reasons: found.map((line) => line.reason) };
 }
 
-const STOPS = ["block", "challenge", "managed_challenge"];
+/** `execute` runs a managed ruleset, and what that stops is lost with the rule that runs it. */
+const STOPS = ["block", "challenge", "managed_challenge", "execute"];
 /**
  * True when a rule that stops requests is gone, off, softer or about other requests, when a new rule skips others, or
  * when a known one that skips now comes before a stopping rule that used to come first.

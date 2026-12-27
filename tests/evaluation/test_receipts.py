@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from evaluation.support import EVALUATOR, OWNER, PLAN, edited, identity, outcome, outcomes
+from evaluation.support import EVALUATOR, OWNER, PLAN, edited, identity, outcome, outcomes, scanned
 
 from gefi_model.cli import main
 from gefi_model.contracts import QualificationReceipt
@@ -26,7 +26,7 @@ def build(rows: list[dict[str, Any]], **changes: Any) -> dict[str, Any]:
         "evidence_class": "synthetic_benchmark",
         "integration": "mock",
         "commands": ["uv run gefi-model eval plan"],
-        "contamination": [{"slot_id": "patch-d1", "state": "no_exposure_found", "digest": digest("scan")}],
+        "contamination": [scanned("patch-d1")],
         "evaluator_source": digest("source"),
         "code": {"commit": None, "clean": False},
         "started_at": NOW,
@@ -177,7 +177,7 @@ EXPECTED = {s["slot_id"]: False for s in PROTECTED}  # Invented: the public plan
 
 def protected(**changes: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     rows = [outcome(slot) for slot in PROTECTED]
-    clean = [{"slot_id": n, "state": "no_exposure_found", "digest": digest(n)} for n in EXPECTED]
+    clean = [scanned(n) for n in EXPECTED]
     values = {"split": "protected", "abstentions": EXPECTED, "integration": "integrated", "contamination": clean}
     return build(rows, **{**values, **changes}), rows
 
@@ -200,7 +200,7 @@ def test_a_protected_receipt_needs_the_custodians_expectations() -> None:
         ({"evidence_class": "demo"}, "evidence_class_not_supported"),
         ({"contamination": []}, "exposure_not_checked"),
         (
-            {"contamination": [{"slot_id": n, "state": "contaminated", "digest": digest(n)} for n in EXPECTED]},
+            {"contamination": [scanned(n, found=True) for n in EXPECTED]},
             "benchmark_exposed",
         ),
     ],
@@ -259,7 +259,7 @@ def test_many_checks_in_few_tasks_support_no_rate() -> None:
 
 
 def test_a_run_that_saw_the_answers_says_so_in_the_export() -> None:
-    seen = [{"slot_id": "patch-d1", "state": "contaminated", "digest": digest("scan")}]
+    seen = [scanned("patch-d1", found=True)]
     exported = receipts.to_qualification_receipt(build(outcomes(), contamination=seen), valid_until=LATER)
     document = QualificationReceipt.model_validate_json(canonical_bytes(exported))
     codes = [item.code for item in document.blockers]
@@ -267,11 +267,16 @@ def test_a_run_that_saw_the_answers_says_so_in_the_export() -> None:
 
 
 def test_compare_reads_only_receipts_that_reproduce(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    def compared(old: frozenset[str], new: frozenset[str], forge: bool = False) -> tuple[int, dict[str, Any]]:
+    names = [s["slot_id"] for s in PLAN["slots"] if s["split"] == "development"]
+
+    def compared(
+        old: frozenset[str], new: frozenset[str], forge: bool = False, weak: tuple[str, dict[str, Any]] = ("", {})
+    ) -> tuple[int, dict[str, Any]]:
         words = ["eval", "compare", "--seed", "3"]
         for side, arm, bad in (("baseline", "arm-a", old), ("candidate", "arm-b", new)):
             rows = outcomes(arm, bad)
-            receipt = build(rows, identity=identity(arm))
+            clean = {"integration": "integrated", "contamination": [scanned(n, arm) for n in names]}
+            receipt = build(rows, identity=identity(arm), **(clean | (weak[1] if weak[0] == side else {})))
             if forge and side == "candidate":
                 receipt["score"]["verdicts"][0]["accepted"] = True
                 receipt["receipt_digest"] = digest({k: v for k, v in receipt.items() if k != "receipt_digest"})
@@ -281,11 +286,105 @@ def test_compare_reads_only_receipts_that_reproduce(tmp_path: Path, capsys: pyte
         code = main(words)
         return code, json.loads(capsys.readouterr().out)
 
-    names = [s["slot_id"] for s in PLAN["slots"] if s["split"] == "development"]
     code, better = compared(frozenset(names[:12]), frozenset())
     assert (code, better["reading"], better["comparisons_corrected"]) == (0, "improvement_for_review", 1)
+    assert better["blockers"] == {side: ["split_not_protected"] for side in ("baseline", "candidate")}
+    for side, arm in (("baseline", "arm-a"), ("candidate", "arm-b")):
+        for change, blocker in (
+            ({"contamination": [scanned(n, arm, found=True) for n in names]}, "benchmark_exposed"),
+            ({"contamination": []}, "exposure_not_checked"),
+            ({"integration": "mock"}, "integration_mock"),
+            ({"evidence_class": "demo"}, "evidence_class_not_supported"),
+        ):
+            code, held = compared(frozenset(names[:12]), frozenset(), weak=(side, dict(change)))
+            assert (code, held["reading"], held["state"]) == (1, "inconclusive", "inconclusive")
+            assert blocker in held["blockers"][side]
     code, worse = compared(frozenset(), frozenset(names[:1]))
     assert (code, worse["reading"], worse["state"]) == (1, "regression", "failed")
     assert compared(frozenset(), frozenset())[0] == 1
     code, forged = compared(frozenset(), frozenset(names[:1]), forge=True)
     assert (code, forged["problems"]) == (1, {"candidate": ["score_mismatch"]})
+
+
+def test_a_mock_or_exposed_run_cannot_become_clean_evidence() -> None:
+    clean = [scanned(n) for n in EXPECTED]
+    rows = [outcome(slot) for slot in PROTECTED]
+    held: dict[str, Any] = {"split": "protected", "abstentions": EXPECTED, "contamination": clean}
+    mocked = [{**rows[0], "integration": "mock"}, *rows[1:]]
+    with pytest.raises(EvalError, match="outcome_is_mock"):
+        build(mocked, **held, integration="integrated")
+    seen = [{**rows[0], "exposed_to_fix": True}, *rows[1:]]
+    receipt = build(seen, **held, integration="integrated")
+    assert receipt["contamination"]["exposed"] == [rows[0]["slot_id"]]
+    assert "benchmark_exposed" in qualification.evidence_blockers(receipt)
+    # A receipt that somebody wrote without these facts does not verify, whatever its own digest says.
+    for made, wrong in ((mocked, "outcome_is_mock"), (seen, "exposure_not_reported")):
+        forged = {**build(rows, **held, integration="integrated"), "outcomes_digest": digest(_ordered(made))}
+        forged["receipt_digest"] = digest({k: v for k, v in forged.items() if k != "receipt_digest"})
+        assert receipts.verify(forged, PLAN, made, EXPECTED) == [wrong]
+
+
+def _ordered(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(rows, key=lambda row: str(row["slot_id"]))
+
+
+@pytest.mark.parametrize(
+    ("report", "code"),
+    [
+        ({**scanned("patch-d1"), "findings": [1]}, "contamination_digest_mismatch"),
+        (scanned("patch-d1", "arm-b"), "contamination_for_other_subject"),
+        (scanned("patch-d1", state="contaminated"), "contamination_contradicts_itself"),
+        (scanned("patch-d1", found=True, state="no_exposure_found"), "contamination_contradicts_itself"),
+        (scanned("patch-d1", state="checked"), "contamination_contradicts_itself"),
+    ],
+)
+def test_a_contamination_report_is_bound_to_its_subject_and_content(report: dict[str, Any], code: str) -> None:
+    with pytest.raises(EvalError, match=code):
+        build(outcomes(), contamination=[report])
+
+
+def test_a_scan_of_no_documents_does_not_clear_an_arm_that_retrieves() -> None:
+    reader = identity(retrieval_digest=digest("index"))
+    report = scanned("patch-d1", documents=0, subject_digest=digest(reader))
+    assert "patch-d1" in build(outcomes(), identity=reader, contamination=[report])["contamination"]["not_scanned"]
+    none = build(outcomes(), contamination=[scanned("patch-d1", documents=0)])
+    assert "patch-d1" not in none["contamination"]["not_scanned"]
+    with pytest.raises(EvalError, match="contamination_duplicate"):
+        build(outcomes(), contamination=[scanned("patch-d1"), scanned("patch-d1", found=True)])
+
+
+def test_repeating_old_events_does_not_undo_a_regression() -> None:
+    item = assessed()
+    seen, yes, bad = {"type": "assessed", "assessment": item}, decided(item), {"type": "regressed"}
+    after = state([seen, yes, bad, seen, yes])
+    assert (after["state"], after["level"]) == ("suspended", None)
+    assert after["ignored"] == ["assessment_not_new", "new_assessment_required"]
+    # The same receipt under a new date is still the same evidence.
+    redated = assessed(expires="2027-06-01T00:00:00Z")
+    assert state([seen, yes, bad, {"type": "assessed", "assessment": redated}, decided(redated)])["level"] is None
+    fresh = assessed(name="r2")
+    assert state([seen, yes, bad, {"type": "assessed", "assessment": fresh}, decided(fresh)])["level"] == 2
+
+
+def test_a_decision_counts_once_and_can_be_revoked() -> None:
+    item, weaker = assessed(), assessed(1, name="r2")
+    seen, yes = {"type": "assessed", "assessment": item}, decided(item)
+    again = state([seen, yes, {"type": "assessed", "assessment": weaker}, seen, yes])
+    assert (again["level"], again["ignored"]) == (1, ["decision_already_used"])
+    gone = state([seen, yes, {"type": "revoked", "digest": digest(yes)}])
+    assert (gone["state"], gone["level"], gone["ignored"]) == ("criteria_met_for_review", None, ["decision_revoked"])
+    nothing = state([seen, yes, {"type": "revoked", "digest": "0" * 64}])
+    assert (nothing["level"], nothing["ignored"]) == (2, ["revocation_names_nothing"])
+
+
+def test_a_report_without_a_verdict_does_not_pass(monkeypatch: pytest.MonkeyPatch) -> None:
+    from gefi_model.evaluation import cli
+    from gefi_model.evaluation.forecast import harness
+
+    assert main(["eval", "plan"]) == 0
+    monkeypatch.setattr(cli, "_dispatch", lambda *_: {"rows": []})
+    assert main(["eval", "tasks"]) == 1
+    monkeypatch.undo()
+    assert main(["eval", "forecast", "reference"]) == 0
+    monkeypatch.setattr(harness, "audit", lambda *_: {"state": "leaked"})
+    assert main(["eval", "forecast", "reference"]) == 1

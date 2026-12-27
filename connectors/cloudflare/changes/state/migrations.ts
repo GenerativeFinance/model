@@ -244,6 +244,11 @@ function runningCodeProblems(ref: string, journal: MigrationJournal, to: number,
     const versions = inventory.versions(user);
     const serving = active.map((item) => versions.find((version) => version.version === item.version));
     if (serving.length === 0 || serving.includes(undefined)) return ["version_evidence_missing"];
+    // A version that binds this database without a position, or that answered as another release, does not show its needs.
+    const name = (inventory.observe(ref)?.state as { name?: unknown } | null | undefined)?.name;
+    const silent = serving.some((version) => version!.contradicted === true || (!version!.databases.some((need) => need.ref === ref) &&
+      version!.bindings.some((item) => item.type === "d1_database" && (typeof name !== "string" || item.target === name))));
+    if (silent) return ["version_evidence_missing"];
     const breaks = serving.some((version) => version!.databases.some((need) =>
       need.ref === ref && journal.migrations.slice(need.position, to).some((item) => item.effect === "breaking" || item.effect === "destructive")));
     return [...(serving.length > 1 ? ["split_in_progress"] : []), ...(breaks ? ["running_code_incompatible"] : [])];

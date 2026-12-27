@@ -13,6 +13,8 @@
     "attempts",
     "abstained",
     "oracle_passed",
+    "integration",
+    "exposed_to_fix",
     "root_cause_correct",
     "citations",
     "citations_correct",
@@ -72,6 +74,15 @@
         "boolean",
         "null"
       ]
+    },
+    "integration": {
+      "enum": [
+        "mock",
+        "integrated"
+      ]
+    },
+    "exposed_to_fix": {
+      "type": "boolean"
     },
     "root_cause_correct": {
       "type": [

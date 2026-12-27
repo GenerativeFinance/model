@@ -25,6 +25,8 @@ def outcome(slot: dict[str, Any], arm: str = "arm-a", good: bool = True, **chang
         "attempts": 1,
         "abstained": abstain if good else not abstain,
         "oracle_passed": None if abstain else good,
+        "integration": "integrated",
+        "exposed_to_fix": False,
         "root_cause_correct": good,
         "citations": 2,
         "citations_correct": 2,
@@ -67,3 +69,20 @@ def identity(arm: str = "arm-a", **changes: Any) -> dict[str, Any]:
         "sampling": {"seed": 1, "temperature_milli": 0, "top_p_milli": 1000},
     }
     return {**values, **changes}
+
+
+def scanned(
+    slot_id: str, arm: str = "arm-a", documents: int = 1, found: bool = False, **changes: Any
+) -> dict[str, Any]:
+    """A sealed contamination report for one subject."""
+    body: dict[str, Any] = {
+        "slot_id": slot_id,
+        "subject_digest": digest(identity(arm)),
+        "prompt_digest": digest("prompt"),
+        "corpus_digest": digest("corpus"),
+        "corpus_documents": documents,
+        "findings": [{"code": "answer_in_corpus", "at": "doc-1"}] if found else [],
+        "state": "contaminated" if found else "no_exposure_found",
+        **changes,
+    }
+    return {**body, "digest": digest(body)}
