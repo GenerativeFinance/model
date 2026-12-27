@@ -38,7 +38,7 @@ _PREFIXES: dict[Kind, tuple[str, ...]] = {
         "only_concurrency", "output_limit_leaves", "file_", "model_", "endpoint_", "private_path", "gguf_file",
         "llama_backend_needs", "record_", "timestamp", "model_directory", "candidate", "evaluation_", "evidence_",
         "product_repo", "accelerators_", "active_below", "apple_gpu", "artifact_", "cache_group", "grants_",
-        "hardware_", "upstream_", "workload_", "socket_path",
+        "hardware_", "upstream_", "workload_", "socket_path", "specialist_", "selection_",
     ),
     "capacity": (
         "host_busy", "host_lock", "session_busy", "insufficient_available", "memory_pressure", "available_memory",
@@ -55,7 +55,7 @@ _PREFIXES: dict[Kind, tuple[str, ...]] = {
     ),
     "stopped": ("cancelled", "closed_by_caller"),
     "defect": ("internal_error", "receipt_", "already_sealed", "matrix_", "pressure_level",
-        "stop:", "measurement_", "simulation_"),
+        "stop:", "measurement_", "simulation_", "result_"),
 }  # fmt: skip
 _TABLE = sorted(((p, kind) for kind, names in _PREFIXES.items() for p in names), key=lambda pair: -len(pair[0]))
 

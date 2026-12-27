@@ -83,6 +83,38 @@ uv run gefi-model inference specialists
 
 shows what each specialist still needs.
 
+### How a run is bound and how it ends
+
+- Before a model sees any text, `authority` (`gefi.model.inference-authority.v1`) is sealed. It names the request, the
+  binding, the project and data class, the tools, the exact model with its runtime and limits, the selection and the
+  evaluations. An answer that names another model is refused, and so is a selection that was made for another task.
+- Evaluations, the binding and the selection are read again before every attempt. What was withdrawn in between counts.
+- `within={"max_wall_ms": ..., "max_total_tokens": ..., "max_attempts": ...}` narrows the limits for one request. It can
+  never widen them.
+- `retries` (0 to 2, default 0) asks the same route again, only after its runtime broke and only while it still
+  qualifies. A bad answer, a timeout and a refusal are never repeated. Every attempt counts against the limits.
+- A runtime that says nothing is stopped at the time limit or when a person cancels. Loading cannot be interrupted; it
+  ends at the load timeout of the profile, and nothing is sent after it.
+- `attempts` lists every attempt with its tokens, time, first token, peak memory and the digest of its authority. The
+  tokens add up to `usage.model_tokens`. `cost_microusd` stays null, because nobody measured it.
+- `runtime.verify(result, asked, binding)` checks a result without a session or a store. Call it before using one.
+- `SpecialistRuntime.readiness(project=..., connect=False)` says per specialist `ready`, `rehearsal` or `blocked`, with
+  reasons. `connect=True` also loads the first route. No text reaches a model.
+
+### Working with the runtime without a model
+
+`gefi_model.routing.rehearsal.RehearsalHost` is the same runtime with real guarded sessions and scripted answers. The
+machine, the model and its approval are invented, and it only runs as a rehearsal.
+
+```python
+host = RehearsalHost(state_dir, bindings, {"first": [{"text": "a reply"}], "second": [...]})
+result = host.runtime.run(asked)
+```
+
+`eval/routes/specialist-examples.json` holds one request and result for every way to end. It is
+`integration: mock`. Rebuild it with `uv run gefi-model inference rehearse --out eval/routes/specialist-examples.json`.
+Fields may be added to `gefi.model.specialist-result.v1`; none is renamed or removed under that name.
+
 ## Limits
 
 - Attaching to a llama.cpp server that someone else started is possible but labelled `attached`: we cannot prove which

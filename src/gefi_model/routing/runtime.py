@@ -7,6 +7,10 @@ The order of the checks: the binding, its knowledge, its tools and its evaluatio
 then the answer. Whatever fails ends in an abstention that names the reason. Another qualified model may be tried after
 an output or runtime fault, within one allowance of tokens and time for all attempts.
 
+Before a session sees any text, one sealed record, the authority, names everything that this attempt stands on: the
+request, the specialist, the scope, the tools, the model, its runtime, the selection and the evaluations. The answer
+has to come from exactly that model, and `verify` checks a result against the request and the binding it is for.
+
 A result is a draft or a proposal. `executed` and `authoritative` are always false. `qualified` is true only when the
 model was measured and no declared evaluation is open. A rehearsal skips the evaluations, says which are open, and runs
 on a simulated session only, so it can never answer a real question with an unqualified model.
@@ -18,8 +22,8 @@ import json
 import re
 import threading
 import time
-from collections.abc import Callable, Generator, Mapping
-from contextlib import AbstractContextManager, closing
+from collections.abc import Callable, Generator, Iterator, Mapping
+from contextlib import AbstractContextManager, closing, contextmanager, suppress
 from decimal import Decimal
 from typing import Any, Protocol
 
@@ -27,13 +31,19 @@ from gefi_model.adapters.inference.clearance import highest
 from gefi_model.adapters.inference.context import fit_session, segment
 from gefi_model.adapters.inference.context import source as fence
 from gefi_model.adapters.inference.contract import request as model_request
-from gefi_model.adapters.inference.profiling.canon import Record, Refusal, digest, seal
+from gefi_model.adapters.inference.faults import classify
+from gefi_model.adapters.inference.profiling.canon import Record, Refusal, check_seal, digest, need_int, need_keys, seal
 from gefi_model.errors import GefiModelError
 from gefi_model.routing import engine, select, specialists
 from gefi_model.routing.capability import demand as estimate
 from gefi_model.routing.figures import amounts, invented, states_figure
 
 SCHEMA = "gefi.model.specialist-result.v1"
+AUTHORITY_SCHEMA = "gefi.model.inference-authority.v1"
+READINESS_SCHEMA = "gefi.model.specialist-readiness.v1"
+NARROW = ("max_total_tokens", "max_wall_ms", "max_attempts")  # limits that a caller may make smaller, never larger
+MAX_RETRIES = 2
+WATCH_SECONDS = 0.05
 STATES = ("completed", "proposed", "calculation", "abstained", "cancelled")
 CLAIMS = {
     "type": "object",
@@ -115,9 +125,23 @@ class Cancel:
         with self._gate:
             self._session = session
 
+    @property
+    def asked(self) -> bool:
+        return self._asked
+
     def check(self) -> None:
         if self._asked:
             raise Refusal("cancelled")
+
+
+# What identifies a model besides its profile. The session repeats it in every answer.
+IDENTITY = ("weight_digest", "template_sha256", "tokenizer_sha256")
+EASIEST = {"files": 1, "changed_lines": 0, "languages": 1, "steps": 1}
+
+
+def _name(error: Exception) -> str:
+    """The text of an unexpected exception may quote a prompt or a path, so only its type is kept."""
+    return error.reason if isinstance(error, Refusal) else f"internal_error:{type(error).__name__}"
 
 
 Choose = Callable[[Record, Record, int | None], Record]  # route task, demand, latency limit -> select.select(...)
@@ -135,11 +159,16 @@ class SpecialistRuntime:
         receipts: Callable[[str, str], Mapping[str, Record]] = lambda *_: {},
         rehearsal: bool = False,
         clock_us: Callable[[], int] = lambda: time.monotonic_ns() // 1000,
+        retries: int = 0,
     ) -> None:
+        """`retries` is how often one route may be asked again after its runtime broke. Every attempt counts against
+        the limits of the specialist, and `connect` has to lend a session that is loaded again."""
+        self.retries = need_int(retries, "retries", 0, MAX_RETRIES)
         self.bindings, self.choose, self.connect, self.now = bindings, choose, connect, now
         self.receipts, self.rehearsal, self.clock_us = receipts, rehearsal, clock_us
 
-    def run(self, asked: Record, *, cancel: Cancel | None = None) -> Record:
+    def run(self, asked: Record, *, cancel: Cancel | None = None, within: Mapping[str, int] | None = None) -> Record:
+        """`within` narrows the limits of the specialist for this request, for a caller with an allowance of its own."""
         specialists.validate_request(asked)
         binding = self.bindings.get((asked["specialist_id"], asked["version"]))
         if binding is None:
@@ -153,14 +182,55 @@ class SpecialistRuntime:
             reasons.append("specialist_withdrawn")
         if not self.rehearsal:
             reasons += waiting
-        run = _Run(self, asked, binding, tools, waiting, receipts, cancel or Cancel())
+        limits = dict(binding["limits"])
+        for name, value in need_keys(dict(within or {}), "within", (), NARROW).items():
+            limits[name] = min(limits[name], need_int(value, name, 1))
+        run = _Run(self, asked, binding, tools, waiting, receipts, cancel or Cancel(), limits)
         return run.result("abstained", sorted(reasons)) if reasons else run.go()
 
     def _receipts(self, asked: Record) -> Mapping[str, Record]:
+        return self._ask_receipts(asked["specialist_id"], asked["version"])
+
+    def _ask_receipts(self, name: str, version: str) -> Mapping[str, Record]:
         try:
-            return self.receipts(asked["specialist_id"], asked["version"])
+            return self.receipts(name, version)
         except GefiModelError:
             return {}  # a store that does not answer has not confirmed anything
+
+    def readiness(self, *, project: str, data_class: str | None = None, connect: bool = False) -> Record:
+        """What each specialist still needs before it can answer the easiest task of its kind here and now.
+
+        `connect` also opens a session of the first route that qualifies, to see that it loads and is the approved one.
+        No text reaches a model. A host that is ready in this record may still refuse a harder or longer task."""
+        rows = {}
+        for (name, version), binding in sorted(self.bindings.items()):
+            now = self.now()
+            waiting = specialists.open_evaluations(binding, self._ask_receipts(name, version), now)
+            asked = specialists.request(
+                binding, "-", request_id="readiness", project=project, data_class=data_class, facts=EASIEST
+            )
+            if binding["skill"] == "code-review":
+                asked["author_weights"] = "0" * 64
+            run = _Run(self, asked, binding, [], waiting, {}, Cancel(), binding["limits"])
+            reasons = ["specialist_withdrawn"] if binding["status"] != "rehearsal" else []
+            rows[f"{name}@{version}"] = {
+                "area": binding["area"],
+                "binding_digest": specialists.binding_digest(binding),
+                "knowledge": sorted(kind for kind, spec in binding["knowledge"].items() if spec["required"]),
+                "tools": sorted(tool for tool, needed in binding["tools"].items() if needed == "required"),
+                "open_evaluations": waiting,
+                **run.probe(reasons, connect),
+            }
+        return seal(
+            {
+                "schema": READINESS_SCHEMA,
+                "at": self.now(),
+                "rehearsal": self.rehearsal,
+                "connected": connect,
+                "specialists": rows,
+                "ready": sorted(name for name, row in rows.items() if row["state"] == "ready"),
+            }
+        )
 
 
 class _Run:
@@ -175,13 +245,15 @@ class _Run:
         waiting: list[str],
         receipts: Mapping[str, Record],
         cancel: Cancel,
+        limits: Record,
     ) -> None:
         self.runtime, self.asked, self.binding, self.tools = runtime, asked, binding, tools
-        self.waiting, self.receipts, self.cancel, self.limits = waiting, receipts, cancel, binding["limits"]
+        self.waiting, self.receipts, self.cancel, self.limits = waiting, receipts, cancel, limits
         self.started = runtime.clock_us()
         self.tokens = self.calls = 0
         self.peak: int | None = None
-        self.model: Record | None = None
+        self.authority: Record | None = None
+        self.timing: Record = {}
         self.plan: Record | None = None
         self.selection: Record | None = None
         self.attempts: list[Record] = []
@@ -201,7 +273,7 @@ class _Run:
         task = [{"role": "user", "content": asked["text"]}]
         return [*parts, segment("task", task, data_class=asked["data_class"])]
 
-    def go(self) -> Record:
+    def _wanted(self) -> tuple[Record, Record]:
         asked, limits = self.asked, self.limits
         needed = [item for item in self.segments if item["priority"] is None]
         size = sum(len(m["content"].encode("utf-8", "surrogatepass")) for item in needed for m in item["messages"])
@@ -217,21 +289,29 @@ class _Run:
             tools=[tool["name"] for tool in self.tools],
             author_weights=asked["author_weights"],
         )
-        facts = {"context_tokens": job["prompt_tokens"], **asked["facts"]}
         wanted = estimate(
             self.binding["skill"],
-            facts,
+            {"context_tokens": job["prompt_tokens"], **asked["facts"]},
             numeric_result=asked["numeric_result"],
             structured=self.binding["output"] == "claims",
         )
+        return job, wanted
 
-        def choose(_: Any) -> Record:
-            self.selection = self.runtime.choose(job, wanted, limits["latency_p95_us"])
-            return self.selection
+    def _choose(self, _: Any = None) -> Record:
+        """The selection for exactly this task. One that was made for another task, or altered, selects nothing."""
+        job, wanted = self._wanted()
+        found = check_seal(self.runtime.choose(job, wanted, self.limits["latency_p95_us"]), select.SCHEMA)
+        if (found["task_digest"], found["demand_digest"]) != (digest(engine.TASK_SCHEMA, job), wanted["digest"]):
+            raise Refusal("selection_of_other_task")
+        self.selection = found
+        return found
 
-        done = select.run(choose, lambda: ({}, {}, ""), self._attempt)
+    def go(self) -> Record:
+        try:
+            done = select.run(self._choose, lambda: ({}, {}, ""), self._attempt)
+        except Exception as error:  # noqa: BLE001 - only the host's own selection can still raise here
+            return self.result("abstained", [_name(error)])
         receipt, answer = done["receipt"], done["result"]
-        self.attempts = receipt["attempts"]
         if answer is not None:
             why = ["model_abstained"] if answer["state"] == "abstained" else []
             return self.result(answer["state"], why, answer["output"])
@@ -241,40 +321,176 @@ class _Run:
             return self.result("cancelled", ["cancelled"])
         return self.result("abstained", receipt["abstention"])
 
+    def probe(self, reasons: list[str], connect: bool) -> Record:
+        """One row of the readiness record."""
+        routes: list[str] = []
+        load_us = None
+        try:
+            found = self._choose()
+            routes = list(found["routes"])
+            reasons = reasons + found["abstention"]
+            if routes and not self.waiting and not self.runtime.rehearsal:
+                receipts = self.runtime._receipts(self.asked)
+                if not any(specialists.evaluated(self.binding, receipts, p) for p in self._profiles(routes[0])):
+                    reasons = [*reasons, "profile_not_evaluated_with_specialist"]
+            if connect and routes and not reasons:
+                started = self.runtime.clock_us()
+                with self.runtime.connect(routes[0]) as session:
+                    load_us = self.runtime.clock_us() - started
+                    self._authorize(routes[0], session)
+        except Exception as error:  # noqa: BLE001 - every failure is a reason why it is not ready
+            reasons = [*reasons, _name(error)]
+        state = (
+            "blocked" if reasons or not routes else "rehearsal" if self.waiting or self.runtime.rehearsal else "ready"
+        )
+        return {"state": state, "reasons": sorted(set(reasons)), "routes": routes, "connect_us": load_us}
+
+    def _late(self) -> bool:
+        return self.runtime.clock_us() - self.started >= int(self.limits["max_wall_ms"]) * 1000
+
     def _go_on(self) -> None:
         self.cancel.check()
-        if self.runtime.clock_us() - self.started >= self.limits["max_wall_ms"] * 1000:
+        if self._late():
             raise Refusal("budget_exceeded:wall_ms")
 
+    @contextmanager
+    def _watched(self, session: Session) -> Iterator[None]:
+        """End the request of a runtime that says nothing. The stop is repeated until the request ends, because the
+        first one may come at a moment when the session has nothing open that it could stop."""
+        done = threading.Event()
+
+        def watch() -> None:
+            while not done.wait(WATCH_SECONDS):
+                if self.cancel.asked or self._late():
+                    with suppress(Exception):
+                        session.cancel()
+
+        watcher = threading.Thread(target=watch, daemon=True)
+        watcher.start()
+        self.cancel._use(session)
+        try:
+            yield
+        finally:
+            self.cancel._use(None)
+            done.set()
+            watcher.join()  # so that no stop can reach the next user of this session
+
     def _attempt(self, route_id: str) -> Record:
+        """One route, asked again only after a fault of its runtime and only while it still qualifies."""
+        for left in reversed(range(self.runtime.retries + 1)):
+            try:
+                return self._once(route_id)
+            except Refusal as refusal:
+                if not left or not classify(refusal.reason).retry:
+                    raise
+                if route_id not in select.eligible(self._choose()):
+                    raise
+        raise AssertionError  # pragma: no cover - the last round returns or raises
+
+    def _once(self, route_id: str) -> Record:
+        """One attempt and its line in the accounts, whatever way it ends."""
+        started, tokens, outcome = self.runtime.clock_us(), self.tokens, "completed"
+        self.authority, self.timing = None, {}
+        try:
+            return self._connected(route_id)
+        except Exception as error:
+            outcome = _name(error)
+            if classify(outcome).kind in ("stopped", "runtime"):  # the symptom of a stop is a broken stream
+                if self.cancel.asked:
+                    outcome = "cancelled"
+                elif self._late():
+                    outcome = "budget_exceeded:wall_ms"
+            raise Refusal(outcome) from error
+        finally:
+            self.attempts.append(
+                {
+                    "route_id": route_id,
+                    "outcome": outcome,
+                    "kind": None if outcome == "completed" else classify(outcome).kind,
+                    "authority_digest": self.authority and self.authority["digest"],
+                    "model_tokens": self.tokens - tokens,
+                    "wall_us": self.runtime.clock_us() - started,
+                    **{name: self.timing.get(name) for name in ("connect_us", "first_token_us", "peak_memory_bytes")},
+                }
+            )
+
+    def _connected(self, route_id: str) -> Record:
         self._go_on()
         left = int(self.limits["max_total_tokens"]) - self.tokens
         if self.calls >= self.limits["max_attempts"] or left <= 0:
             raise Refusal(f"budget_exceeded:{'model_tokens' if left <= 0 else 'attempts'}")
         self.calls += 1  # before it starts, so that a failure counts too
+        started = self.runtime.clock_us()
         with self.runtime.connect(route_id) as session:
-            measured = session.backend.measurement
-            if self.runtime.rehearsal and measured != "simulated":
-                raise Refusal("clearance_rehearsal_needs_simulated_session")
-            if self.selection is None or session.profile["digest"] not in self._profiles(route_id):
-                raise Refusal("profile_of_other_route")
-            if not self.runtime.rehearsal and not specialists.evaluated(
-                self.binding, self.receipts, session.profile["digest"]
-            ):
-                raise Refusal("profile_not_evaluated_with_specialist")
-            self.model = {
-                "route_id": route_id,
-                "profile_digest": session.profile["digest"],
-                "weight_digest": session.profile["weight_digest"],
-                "measurement": measured,
-            }
+            self.timing["connect_us"] = self.runtime.clock_us() - started
+            self.authority = self._authorize(route_id, session)
+            self._go_on()  # loading takes time, and nobody could stop it
             before = session.budget.spent["tokens"]
-            self.cancel._use(session)
             try:
-                return self._ask(session, left)
+                with self._watched(session):
+                    return self._ask(session, left)
             finally:
-                self.cancel._use(None)
                 self.tokens += session.budget.spent["tokens"] - before
+
+    def _authorize(self, route_id: str, session: Session) -> Record:
+        """The record of what this attempt may use, or a refusal. Whatever can be withdrawn is read again."""
+        runtime, asked, binding, profile = self.runtime, self.asked, self.binding, session.profile
+        measured = session.backend.measurement
+        if runtime.rehearsal and measured != "simulated":
+            raise Refusal("clearance_rehearsal_needs_simulated_session")
+        if self.selection is None or profile["digest"] not in self._profiles(route_id):
+            raise Refusal("profile_of_other_route")
+        current = runtime.bindings.get((binding["specialist_id"], binding["version"]))
+        if current is None or specialists.binding_digest(current) != specialists.binding_digest(binding):
+            raise Refusal("specialist_changed")
+        if not runtime.rehearsal:
+            self.receipts = runtime._receipts(asked)
+            self.waiting = specialists.open_evaluations(binding, self.receipts, runtime.now())
+            if self.waiting:
+                raise Refusal(self.waiting[0])
+            if not specialists.evaluated(binding, self.receipts, profile["digest"]):
+                raise Refusal("profile_not_evaluated_with_specialist")
+        names = [] if runtime.rehearsal else binding["evaluations"]
+        return seal(
+            {
+                "schema": AUTHORITY_SCHEMA,
+                "at": runtime.now(),
+                "request_digest": digest(specialists.REQUEST_SCHEMA, asked),
+                "specialist": self._specialist(),
+                "scope": {
+                    "project": asked["project"],
+                    "data_class": highest(item["data_class"] for item in self.segments),
+                },
+                "permissions": {
+                    "tools": sorted(tool["name"] for tool in self.tools),
+                    "tools_digest": digest("gefi.model.tool-definitions.v1", self.tools),
+                    "execute": False,
+                    "state_figures": binding["figures"],
+                },
+                "model": {
+                    "route_id": route_id,
+                    "profile_digest": profile["digest"],
+                    "measurement": measured,
+                    **{name: profile[name] for name in IDENTITY},
+                },
+                "runtime": {
+                    **{name: profile["runtime"][name] for name in ("kind", "version", "artifact_sha256")},
+                    "limits": profile["limits"],
+                },
+                "limits": self.limits,
+                "selection_digest": self.selection["digest"],
+                "evaluation_digests": [self.receipts[name]["receipt_digest"] for name in names],
+                "rehearsal": runtime.rehearsal,
+            }
+        )
+
+    def _specialist(self) -> Record:
+        return {
+            "id": self.binding["specialist_id"],
+            "version": self.binding["version"],
+            "area": self.binding["area"],
+            "binding_digest": specialists.binding_digest(self.binding),
+        }
 
     def _profiles(self, route_id: str) -> set[Any]:
         """A selection that names the profile of its route binds the session to it."""
@@ -294,6 +510,7 @@ class _Run:
         body, self.plan = fit_session(session, empty, self.segments)
         if missing := specialists.left_out(binding, self.asked, self.plan["kept"]):
             raise Refusal(f"context_lacks_knowledge:{missing[0]}")
+        self._go_on()
         response: Record | None = None
         with closing(session.stream(body, max_total_tokens=left, data_class=self.plan["data_class"])) as events:
             for event in events:
@@ -301,8 +518,22 @@ class _Run:
                 response = event.get("response", response)
         if response is None:
             raise Refusal("transport_interrupted")
+        self._same_model(response)
+        for name in ("first_token_us", "peak_memory_bytes"):
+            self.timing[name] = response["usage"][name]
         self.peak = max(filter(None, (self.peak, response["usage"]["peak_memory_bytes"])), default=None)
         return self._judge(response["result"])
+
+    def _same_model(self, response: Record) -> None:
+        """The answer names the model that gave it. It has to be the one that was authorized for this request."""
+        model = (self.authority or {})["model"]
+        said = {
+            "profile_digest": response["profile_digest"],
+            "measurement": response["measurement"],
+            **{name: response["digests"][name] for name in IDENTITY},
+        }
+        if any(model[name] != value for name, value in said.items()):
+            raise Refusal("profile_of_other_answer")
 
     def _shown(self) -> dict[str, str]:
         kept = set((self.plan or {})["kept"])
@@ -353,22 +584,21 @@ class _Run:
         return {"state": "completed", "output": {"kind": "text", "text": result["text"]}}
 
     def result(self, state: str, reasons: list[str], output: Record | None = None) -> Record:
-        measured = self.model is not None and self.model["measurement"] == "measured"
+        authority = self.authority if state in ("completed", "proposed") else None
+        model = authority["model"] if authority else None
+        measured = self.authority is not None and self.authority["model"]["measurement"] == "measured"
         return seal(
             {
                 "schema": SCHEMA,
                 "at": self.runtime.now(),
                 "request_digest": digest(specialists.REQUEST_SCHEMA, self.asked),
-                "specialist": {
-                    "id": self.binding["specialist_id"],
-                    "version": self.binding["version"],
-                    "area": self.binding["area"],
-                    "binding_digest": specialists.binding_digest(self.binding),
-                },
+                "specialist": self._specialist(),
                 "state": state,
                 "reasons": reasons,
                 "output": output,
-                "model": self.model if state in ("completed", "proposed") else None,
+                "model": model
+                and {name: model[name] for name in ("route_id", "profile_digest", "weight_digest", "measurement")},
+                "authority": authority,
                 "attempts": self.attempts,
                 "selection_digest": self.selection and self.selection["digest"],
                 "context": self.plan
@@ -377,6 +607,7 @@ class _Run:
                     "model_tokens": self.tokens,
                     "wall_us": self.runtime.clock_us() - self.started,
                     "peak_memory_bytes": self.peak,
+                    "calls": self.calls,
                     "cost_microusd": None,
                 },
                 "open_evaluations": self.waiting,
@@ -386,3 +617,48 @@ class _Run:
                 "authoritative": False,
             }
         )
+
+
+def verify(result: Any, asked: Record, binding: Record) -> Record:
+    """Check a result before it is used: that it is whole, answers this request, comes from this specialist, and
+    claims no more than its own record supports. It needs no session and no store, so any caller can do it."""
+    check_seal(result, SCHEMA)
+    if result["request_digest"] != digest(specialists.REQUEST_SCHEMA, asked):
+        raise Refusal("result_of_other_request")
+    if (result["specialist"]["id"], result["specialist"]["binding_digest"]) != (
+        binding["specialist_id"],
+        specialists.binding_digest(binding),
+    ):
+        raise Refusal("result_of_other_specialist")
+    if result["state"] not in STATES or result["executed"] is not False or result["authoritative"] is not False:
+        raise Refusal("result_claims_authority")
+    attempts, answered = result["attempts"], result["state"] in ("completed", "proposed")
+    if sum(item["model_tokens"] for item in attempts) != result["usage"]["model_tokens"]:
+        raise Refusal("result_accounts_differ")
+    if not answered:
+        if result["authority"] is not None or result["model"] is not None or result["qualified"]:
+            raise Refusal("result_claims_authority")
+        return dict(result)
+    authority = check_seal(result["authority"], AUTHORITY_SCHEMA)
+    tools, _ = specialists.granted_tools(binding, asked)
+    permissions = authority["permissions"]
+    if (
+        authority["request_digest"] != result["request_digest"]
+        or authority["specialist"] != result["specialist"]
+        or authority["scope"]["project"] != asked["project"]
+        or authority["selection_digest"] != result["selection_digest"]
+        or any(authority["model"][name] != value for name, value in result["model"].items())
+        or permissions["tools"] != sorted(tool["name"] for tool in tools)
+        or permissions["tools_digest"] != digest("gefi.model.tool-definitions.v1", tools)
+        or permissions["execute"] is not False
+        or not attempts
+        or (attempts[-1]["outcome"], attempts[-1]["authority_digest"]) != ("completed", authority["digest"])
+    ):
+        raise Refusal("result_authority_mismatch")
+    if result["state"] == "proposed" and result["output"]["tool"] not in permissions["tools"]:
+        raise Refusal("result_tool_not_granted")
+    measured = authority["model"]["measurement"] == "measured"
+    qualified = measured and not authority["rehearsal"] and not result["open_evaluations"]
+    if (result["integration"], result["qualified"]) != ("integrated" if measured else "mock", qualified):
+        raise Refusal("result_claims_qualification")
+    return dict(result)

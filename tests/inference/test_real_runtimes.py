@@ -24,9 +24,9 @@ from inference import support as s
 from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
 from gefi_model.adapters.inference.mlx import MlxBackend
 from gefi_model.adapters.inference.profiling import measure, memory
-from gefi_model.adapters.inference.profiling.canon import Refusal, strict_loads
+from gefi_model.adapters.inference.profiling.canon import Refusal, digest, seal, strict_loads
 from gefi_model.adapters.inference.profiling.hardware import binary_identity, probe, sample_pressure, sha256_file
-from gefi_model.routing import runtime, specialists
+from gefi_model.routing import engine, runtime, select, specialists
 from gefi_model.routing.finance_routers import ModelRouter
 
 ROOT = Path(__file__).parents[2]
@@ -218,10 +218,24 @@ class Conformance(unittest.TestCase):
             session = self.open(script, context=4096)
             receipts = {k: {**v, "profile_digests": [session.profile["digest"]]} for k, v in receipts.items()}
             route = {"route_id": "tiny", "profile_digest": session.profile["digest"], "eligible": True}
-            plan = {"status": "model", "routes": ["tiny"], "considered": [route], "abstention": [], "digest": "0" * 64}
+
+            def choose(job: Any, demand: Any, _: Any) -> Any:
+                """Of a host that has one route. Only what the runtime reads is filled in."""
+                return seal(
+                    {
+                        "schema": select.SCHEMA,
+                        "status": "model",
+                        "routes": ["tiny"],
+                        "considered": [route],
+                        "abstention": [],
+                        "task_digest": digest(engine.TASK_SCHEMA, job),
+                        "demand_digest": demand["digest"],
+                    }
+                )
+
             found = runtime.SpecialistRuntime(
                 {("typescript-engineer", "0.1"): small},
-                choose=lambda *_: plan,
+                choose=choose,
                 connect=lambda _: nullcontext(session),
                 now=lambda: s.NOW,
                 receipts=lambda *_: receipts,
