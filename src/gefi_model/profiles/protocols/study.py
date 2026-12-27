@@ -51,7 +51,7 @@ def reference(key: bytes, study_id: str, kind: Literal["participant", "instituti
     return f"{kind[0]}_{found[:32]}"
 
 
-def _once(values: Iterable[str], what: str) -> None:
+def once(values: Iterable[str], what: str) -> None:
     listed = list(values)
     if len(set(listed)) != len(listed):
         raise CodedValueError(ReasonCode.INCONSISTENT_CONTRACT, f"{what} occurs twice")
@@ -170,10 +170,10 @@ class StudyAuthority(Contract):
 
     @model_validator(mode="after")
     def _unambiguous(self) -> Self:
-        _once((item.participant for item in self.participants.members), "a participant")
-        _once((item.consent_id for item in self.consents), "a consent id")
-        _once((item.participant for item in self.consents), "a participant's consent")
-        _once((item.round_id for item in self.rounds), "a round")
+        once((item.participant for item in self.participants.members), "a participant")
+        once((item.consent_id for item in self.consents), "a consent id")
+        once((item.participant for item in self.consents), "a participant's consent")
+        once((item.round_id for item in self.rounds), "a round")
         age = (parse_timestamp(self.expires_at) - parse_timestamp(self.as_of)).total_seconds()
         if not 0 < age <= MAX_AUTHORITY_SECONDS:
             raise CodedValueError(ReasonCode.INCONSISTENT_CONTRACT, "the record must end within a day")
@@ -235,10 +235,10 @@ class StudyEvidence(Contract):
 
     @model_validator(mode="after")
     def _unambiguous(self) -> Self:
-        _once((item.participant for item in self.contributions), "a contribution")
-        _once(self.dropped, "a dropped participant")
+        once((item.participant for item in self.contributions), "a contribution")
+        once(self.dropped, "a dropped participant")
         if self.accounting is not None:
-            _once((item.exposure_id for item in self.accounting.exposures), "an exposure")
+            once((item.exposure_id for item in self.accounting.exposures), "an exposure")
         return self
 
 
