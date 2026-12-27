@@ -1,6 +1,6 @@
 # The 96 open issues
 
-State on 2026-12-27: issues 1 to 26, 34 to 85, 116 to 127, 129 to 134 of `GenerativeFinance/model`, `main` at `a0b1133`, and the open
+State on 2026-12-27: issues 1 to 26, 34 to 85, 116 to 127, 129 to 134 of `GenerativeFinance/model`, `main` at `46e0639`, and the open
 branches of wave 6. A number that is missing is a pull request.
 
 **Recommendation: close none.** Every issue's definition of done wants a named independent reviewer and a decision. No merged
@@ -91,7 +91,7 @@ No specialist model exists, and nothing here shows financial knowledge.
 | #49 Epic, authorization | `identity/`, `policy/`, `audit/` | `B/` | 93, 105 | – | T | P | C | Built. Next: a security review by a person, see #63 |
 | #50 Epic, inventory | `inventory/`, `*/read/` | `C/` | 95, 104 | – | T | P | C | Built. Next: the canary of #48 |
 | #51 Epic, changes | `plans/`, `release/`, `changes/` | `D/` | 94, 104 | – | T | P | C | Built. Next: an approved lab |
-| #52 Epic, posture | `posture/` | `B/` | 93, 105, 111, 138 | 139, F | T | P | L | `cf_assess` uses B's converter, the only one left. Next: independent labels |
+| #52 Epic, posture | `posture/` | `B/` | 93, 105, 111, 138 | F | T | P | L | `cf_assess` uses B's converter, the only one left. Next: independent labels |
 | #53 Epic, monitoring | `metrics/`, `events/`, `cost/`, `incident/` | `E/` | 92, 104 | – | T | P | C D | Built. Next: real data and rates |
 | #54 Epic, MCP | `mcp/`, `clients/` | `F/` | 96, 104, 111 | – | T | P | M | Real MCP clients connect; no model chose a call. Next: an approved model |
 | #55 Epic, evaluation | `evaluation/`, `simulator/` | `F/` | 96, 104, 111 | – | P | P | L S | Built. Next: somebody else repeats the report |
@@ -102,7 +102,7 @@ No specialist model exists, and nothing here shows financial knowledge.
 | #60 A03 | `registry/` | `A/` | 91, 101, 112 | 128 | T | T | O | Built. Next: the owner confirms the permissions that Cloudflare does not name |
 | #61 A04 | `transport/` | `A/` | 91, 101, 112 | – | T | T | C | The read-only transport is off. Next: one recorded answer |
 | #62 B05 | `identity/` | `B/` | 93, 105, 114 | – | T | T | C | Built, with rotation. Keeps a credential when the provider answers in part. Next: a real vault |
-| #63 B06 | `policy/` | `B/` | 93, 105, 114, 138 | 139 | T | T | – | Built, and tried with 6,508 attacks without an unauthorized call. Has the comparison of the ledger with its chain and a page for the reviewer. Next: a security review by a person. **Ready for that** |
+| #63 B06 | `policy/` | `B/` | 93, 105, 114, 138 | – | T | T | – | Built, and tried with 6,508 attacks without an unauthorized call. Has the comparison of the ledger with its chain and a page for the reviewer. Next: a security review by a person. **Ready for that** |
 | #64 B07 | `audit/` | `B/` | 93, 105, 114, 138 | – | T | T | – | Built, with signed checkpoints. Has signed archives and a page for the reviewer. Next: a security review by a person. **Ready for that**. A store outside the host |
 | #65 C09 | `inventory/` | `C/` | 95, 104, 113 | C | T | T | C | Keeps history over a restart. C writes an archive anew without a revoked resource. Next: a real scan |
 | #66 C10 | `workers/read/` | `C/` | 95, 104, 113 | – | T | T | C | Works through MCP for a host that approved each Worker, and names what serves now. Next: a real scan |
@@ -148,7 +148,7 @@ in the combination. It does not mean that every box of the issue is met.
 | #129 Warm listings and repeated receipts | F | Built. A first list takes about 160 ms, a kept one 0.01 ms, one after a change about 260 ms |
 | #130 Phases in order | F | Built. 1,000 records take 39 ms |
 | #131 What a green run shows | F | Built. Hosted runs and their times are in the [report](report.md#test-matrix). The slowest job took under 5 of 15 minutes |
-| #132 Exclusive folders for backup and restore | B | Built in 139. The rename on macOS is `not_run` |
+| #132 Exclusive folders for backup and restore | B | Built and in `main`. The rename on macOS is `not_run` |
 | #133 Input and target overlap | E | New on 27 December. Not started |
 | #134 Gaps in forecast comparisons | D | Built |
 
@@ -184,9 +184,9 @@ These need the least. Each still needs a named person who did not write the code
 | 113 | `d241485` | 114 | `862463b` |
 | 138 | `6c130a1` | 136 | `c89f4ff` |
 | 135 | `ca250ce` | 115 | `a0b1133` |
+| 139 | `46e0639` | | |
 
 | Open | Session | Revision that was read |
 | --- | --- | --- |
 | [128](https://github.com/GenerativeFinance/model/pull/128), `cf/w6-a-specialist-runtime` | A | `392d95cba2a40b0bc388d0eb488467a941696323` |
-| [139](https://github.com/GenerativeFinance/model/pull/139), `cf/w6-b-trusted-execution` | B | `0f8e2de7403c44b5260e3a03df658a5143864ebd` |
-| no pull request yet, `cf/w6-c-financial-knowledge-graph` | C | `4227a34a9ca69b60ed5aa81d7dda88ea4ccb1455` |
+| no pull request yet, `cf/w6-c-financial-knowledge-graph` | C | `9b23594a2764615fa9e2edf9e6154f7d1e823aee` |
