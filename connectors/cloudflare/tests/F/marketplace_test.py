@@ -31,7 +31,7 @@ BOARD = shared.person("release-board")
 NORTH, SOUTH, USE = "north", "south", "cash_planning"
 
 
-def fine(model_id: str, version: str, purpose: str, now: str) -> list[str]:
+def fine(tenant: str, model_id: str, version: str, purpose: str, now: str) -> list[str]:
     return []
 
 
@@ -167,7 +167,7 @@ class MarketplaceTest(unittest.TestCase):
             return ["consent_expired"]
 
         self.assertEqual(problems(snapshot(), catalogue=expired), ("catalogue_consent_expired",))
-        self.assertEqual(asked, [(*KEY, USE, NOW)])
+        self.assertEqual(asked, [(NORTH, *KEY, USE, NOW)])
 
     def test_another_tenant_cannot_tell_an_unlicensed_version_from_none(self) -> None:
         shop = market()

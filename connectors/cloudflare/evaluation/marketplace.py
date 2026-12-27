@@ -26,8 +26,9 @@ from gefi_model.errors import GefiModelError, ReasonCode
 Key = tuple[str, str]
 """Model ID and version. No question is about a model without its version."""
 Lifecycle = Literal["active", "suspended", "superseded", "withdrawn"]
-CatalogueCheck = Callable[[str, str, str, str], list[str]]
-"""`(model_id, version, purpose, now) -> problems` of identity, engine and dataset rights: session E's catalogue."""
+CatalogueCheck = Callable[[str, str, str, str, str], list[str]]
+"""`(tenant, model_id, version, purpose, now) -> problems` of identity, engine and data rights: session E's catalogue.
+Rights belong to a tenant, so the rights of one say nothing about another."""
 
 
 @dataclass(frozen=True)
@@ -272,7 +273,7 @@ class Marketplace:
         if self._catalogue is None:
             problems.append("catalogue_unavailable")
         else:
-            problems += [f"catalogue_{p}" for p in self._catalogue(*version.key, purpose, now)]
+            problems += [f"catalogue_{p}" for p in self._catalogue(licences[0].tenant, *version.key, purpose, now)]
         return problems
 
     def _decide(self, version: Version, area: Area, now: str, problems: list[str]) -> Decision | None:

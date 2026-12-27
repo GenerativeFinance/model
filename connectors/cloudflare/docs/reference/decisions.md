@@ -47,7 +47,7 @@ tenant use this version for this purpose now? It is a read model. It approves no
 
 | Input | Owner | Without it |
 | --- | --- | --- |
-| Identity, engine and dataset rights | the catalogue of [#35](https://github.com/GenerativeFinance/model/issues/35), as a function `(model, version, purpose, now)` | `catalogue_unavailable` |
+| Identity, engine and dataset rights | the catalogue of [#35](https://github.com/GenerativeFinance/model/issues/35), as a function `(tenant, model, version, purpose, now)` | `catalogue_unavailable` |
 | Licence of a tenant for one version and one purpose | the product | the version cannot be told apart from one that does not exist |
 | Receipts and reviews | the evaluators and reviewers of the table above | `specialist_missing_...`, `independent_review_open` |
 | Approval of thresholds, by the digest of the suite | a person without a part in the version | `thresholds_not_approved` |
