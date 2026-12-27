@@ -1,6 +1,6 @@
-# The 104 open issues
+# The 118 open issues
 
-State on 2026-12-27: issues 1 to 26, 34 to 85, 116 to 127, 129 to 134, 146, 150 to 153, 158, 161 and 162 of `GenerativeFinance/model`, `main` at
+State on 2026-12-27: issues 1 to 26, 34 to 85, 116 to 127, 129 to 134, 146, 150 to 153, 158, 161 to 164 and 166 to 177 of `GenerativeFinance/model`, `main` at
 `4c9f476`, and the open branches of waves 6 and 7. A number that is missing is a pull request.
 
 **Recommendation: close none.** Every issue's definition of done wants a named independent reviewer and a decision. No merged
@@ -157,8 +157,16 @@ in the combination. It does not mean that every box of the issue is met.
 | #152 Withdrawn sources and stale inventory | C | Repaired in 160, and checked again by F |
 | #153 Quarters dropped through the data | D | Repaired in 143, and checked again by F |
 | #158 Output fields without a meaning | D | Open. The owner of the product states what six fields mean. One of them moves one minor unit between creditors |
-| #161 Two tests of the shared canary limit fail now and then | A | One is repaired in 159. The other is open. The limit itself held in 66 repeats |
+| #161 Two tests of the shared canary limit fail now and then | A | Both are repaired in 159. The limit itself held in 66 repeats |
 | #162 A list of file names cannot keep a patch from steering its own tests | F, B | Open. The known gaps are closed in 137. The runner still has to take its settings from the base commit |
+| #163 Wave 8: one specialist through the installed controller | all | Open. The parent of 166 to 177 |
+| #164 Optional context may take the room of the answer | A | Open. Draft [165](https://github.com/GenerativeFinance/model/pull/165) repairs it. Its author could not run the whole suite |
+| #166, #167 Unsafe proposals on unclear questions; queue work that grows | A | Open, nothing started here |
+| #168, #169 Receipts against the host's own observation; tests that share one supervisor | B | Open, nothing started here |
+| #170, #171 The evidence chain of GF-M38; ranking before the cut | C | Open, nothing started here |
+| #172, #173 Score the explanation apart; compare without contamination | D | Open, nothing started here |
+| #174, #175 One package of knowledge for GF-M38; bounded search memory | E | Open, nothing started here |
+| #176, #177 The specialist through the installed command; one readiness report | F | Open. First in the [next work](report.md#next-engineering-work) |
 
 ## Ready for a person
 
@@ -196,7 +204,7 @@ These need the least. Each still needs a named person who did not write the code
 
 | Open | Session | Revision that was read |
 | --- | --- | --- |
-| [159](https://github.com/GenerativeFinance/model/pull/159), `cf/w7-a-qualification` | A | `190c581feb4f5ceec668793094384af8a7ab92cc` |
+| [159](https://github.com/GenerativeFinance/model/pull/159), `cf/w7-a-qualification` | A | `9b359c7916732d6c8153f6c2d6442aad4d35421f` |
 | [156](https://github.com/GenerativeFinance/model/pull/156), `claude/dreamy-turing-y2ohjj` | B | `8107dc43cc04f67bc1e2adbf3c12f939a14044b8` |
 | [160](https://github.com/GenerativeFinance/model/pull/160), `cf/w7-c-product-intelligence` | C | `917e50ac22c08498a433e30e1ac2a83a63478572` |
 | [143](https://github.com/GenerativeFinance/model/pull/143), `cf/w7-d-forecast-reliability` | D | `27df1a5886c97ea82fc3c3b4390144225afeb719` |

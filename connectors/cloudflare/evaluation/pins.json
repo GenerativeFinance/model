@@ -5,8 +5,8 @@
    "id": "A",
    "session": "A",
    "branch": "cf/w7-a-qualification",
-   "sha": "190c581feb4f5ceec668793094384af8a7ab92cc",
-   "reviewed_sha": "190c581feb4f5ceec668793094384af8a7ab92cc",
+   "sha": "9b359c7916732d6c8153f6c2d6442aad4d35421f",
+   "reviewed_sha": "9b359c7916732d6c8153f6c2d6442aad4d35421f",
    "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. No defect found by reading. Tests were only searched. Not an independent acceptance."
   },
   {
