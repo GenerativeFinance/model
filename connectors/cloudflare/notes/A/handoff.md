@@ -25,7 +25,7 @@ Human decisions, new:
 
 For the other sessions:
 
-- **C**: an evaluation receipt now needs `verdict`, `binding_digest` and `profile_digests`. `EvaluationNeed` has none of
+- **E**: an evaluation receipt now needs `verdict`, `binding_digest` and `profile_digests`. `EvaluationNeed` has none of
   them, so its receipts count as open (`evaluation_unbound`) until they are added.
 - **E**: a cost that nobody measured is null. Your comparison then says over budget, which is right.
 
