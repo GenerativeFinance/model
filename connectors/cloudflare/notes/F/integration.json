@@ -3,7 +3,7 @@
   "integration": "mock",
   "mode": "composite",
   "on_main": true,
-  "base": "a0b11333fde03b0b74896afa16f0a1160bd8af60",
+  "base": "46e06398797ae0662771d2aaaba1de899d9cffc2",
   "sessions": {
     "A": {
       "session": "A",
@@ -13,36 +13,26 @@
       "outside_owned_paths": [],
       "status": "combined"
     },
-    "B": {
-      "session": "B",
-      "sha": "0f8e2de7403c44b5260e3a03df658a5143864ebd",
-      "review": "Session F read the production changes after pull request 138 before they ran. The tests were only searched for processes, connections and deletions. AI agents of Session F read what came before. Not an independent acceptance.",
-      "files": 20,
-      "outside_owned_paths": [],
-      "status": "combined"
-    },
     "C": {
       "session": "C",
-      "sha": "4227a34a9ca69b60ed5aa81d7dda88ea4ccb1455",
+      "sha": "9b23594a2764615fa9e2edf9e6154f7d1e823aee",
       "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance.",
-      "files": 43,
+      "files": 46,
       "outside_owned_paths": [],
       "status": "combined"
     },
     "F": {
       "session": "F",
-      "sha": "af619720f5393ace161d234e88b3328c7103969d",
+      "sha": "c42da2f9bed5b42e8a8a2f782af333db566c4010",
       "review": "its author",
       "files": 144,
       "outside_owned_paths": [],
       "status": "combined"
     }
   },
-  "problems": [
-    "repository_python/tests_repo: 1 failed, 0 cancelled"
-  ],
+  "problems": [],
   "inputs": {
-    "tree": "53d828b91d82ecf0bcb7895aaed2f4bb16bd96b9",
+    "tree": "59ff94de1c4f2fd2a3027a2c4ea8beaefb688640",
     "locks": {
       "uv.lock": "8093ae55364db3ff654fd490269f6265d1a9d0e2aa260d76333cdf892166dac1",
       "connectors/cloudflare/package-lock.json": "b718ec17d6cfe82d97992d0d6e64e43a288b0944325fefe516b53e75bf17a4fb"
@@ -67,7 +57,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 15,
+      "seconds": 14,
       "command": "c200872085597ad89e9189e6f9acbdf97838255d82d7da3f8209eb4796b7bc2c"
     },
     "B": {
@@ -78,7 +68,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 140,
+      "seconds": 118,
       "command": "b402292ab602695b593bfab3209ebb93ae885e08991f55435cd1ebc0d4dcbabd"
     },
     "C": {
@@ -89,7 +79,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 128,
+      "seconds": 104,
       "command": "ca1d344746aa456f1afea2b1f92096596a562f739247ebc515fdfff3337b64ed"
     },
     "D": {
@@ -100,7 +90,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 157,
+      "seconds": 126,
       "command": "588b1d5eb8a274f1b1d1c1573f33fe1cedda18b61c27744535a09266654f1885"
     },
     "E": {
@@ -111,7 +101,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 96,
+      "seconds": 74,
       "command": "8ff0dcc5ae732c31c4c9da7f180a9a033eb5fd6eacb67bf37eb770868fb00b82"
     },
     "F": {
@@ -122,18 +112,18 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 16,
+      "seconds": 11,
       "command": "efc34f9d8a2d31a9b3db7f8573c83fc98b5c9909dc9e2a30338e0758ce9bd106"
     }
   },
   "typecheck": {
     "status": "passed",
-    "seconds": 6,
+    "seconds": 5,
     "command": "1aaa67df352be5c0f561acf0ab4337ce97430c70e3510bbf17960579c45633a7"
   },
   "generated_contracts": {
     "status": "passed",
-    "seconds": 0,
+    "seconds": 1,
     "command": "4d975dd7ec5683af5acc63d65d797b0c1052162cb06d2bade5841b4fbef699b3"
   },
   "generated_architecture": {
@@ -150,7 +140,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 6,
+      "seconds": 5,
       "command": "cb3ec72ad5adc2a31820d708eada64818683d4876f2315c4495113da0559f3b4"
     },
     "b-policy": {
@@ -161,7 +151,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 2,
+      "seconds": 1,
       "command": "5aeb05f6045e413ad7fdc1374fd3c953ae52c027a46ed95aa03ee52785a36136"
     },
     "c-discovery": {
@@ -216,7 +206,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 3,
+      "seconds": 2,
       "command": "d55f94d8263de786760cbf982b7389c0f9bb8a5594dac8186b994409656cd5f5"
     },
     "full-stack": {
@@ -227,7 +217,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 8,
+      "seconds": 6,
       "command": "2030fb525260172ef11f805047be925e851d70795d2705dd545b8e2f87d2724c"
     },
     "journeys": {
@@ -238,7 +228,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 8,
+      "seconds": 7,
       "command": "0490fc2aa46aa9a295bc8c7ed74f17161d7d42fdbfb3fd693920159e3c198a99"
     },
     "stack-suite": {
@@ -249,7 +239,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 37,
+      "seconds": 33,
       "command": "0c385605361c7cfc5865c2637f97fdd054cff59531c6e5b996833cc0ba1f84b8"
     },
     "tools": {
@@ -260,7 +250,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 4,
+      "seconds": 3,
       "command": "a536aa8f408e8357d83b815502c3e62e74881c36caf42bd74ae3fc1b74c4ca4e"
     },
     "walkthrough": {
@@ -271,7 +261,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 4,
+      "seconds": 3,
       "command": "4746910d74c415df5b67bf1b1aa3694052cf5095246ba426f75d92e5401f39ab"
     }
   },
@@ -288,7 +278,7 @@
     },
     "types": {
       "status": "passed",
-      "seconds": 5,
+      "seconds": 3,
       "command": "f22491ebb000b9dbac3102c065d22c9a5d7604b93beb08546f18aa352647c56b"
     },
     "agent": {
@@ -299,7 +289,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 34,
+      "seconds": 28,
       "command": "e7f5e5d71b6f8bfb65da50be988292d9502928df9b6f3ea34a2f0da4b5b03d68"
     },
     "clients": {
@@ -310,7 +300,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 8,
+      "seconds": 7,
       "command": "9efb0bd7fb676d5171b0c0d57ab87e543460b1b678875f97e8c29d11cc223b8f"
     },
     "decisions": {
@@ -332,7 +322,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 0,
+      "seconds": 1,
       "command": "fbd70f73b4e6d4b40c82a63b8c9f596b034b7b6640198b891a608651911a2e8b"
     },
     "marketplace": {
@@ -343,7 +333,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 2,
+      "seconds": 3,
       "command": "a0fe5b181756b65c24a68cc5d6b7f2c7aae89526f049293b8b0a9051ff0b2dc7"
     },
     "offer": {
@@ -365,7 +355,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 0,
+      "seconds": 1,
       "command": "dd6542949b7a7d0a821946ed61fae67d68d9275966dd684ca5b28f13aca28c58"
     }
   },
@@ -382,7 +372,7 @@
     },
     "types": {
       "status": "passed",
-      "seconds": 24,
+      "seconds": 18,
       "command": "02fae86ad7c9361d20e5bd4620fdc6f1d0e22bc70dfc9e6248534984bb00154d"
     },
     "schemas": {
@@ -398,7 +388,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 12,
+      "seconds": 3,
       "command": "0af187ec98dee6af5481377868341d08b67df7d5c9ccabb5de408486ec017b95"
     },
     "tests_contract": {
@@ -425,7 +415,7 @@
       "skip_reasons": {
         "could not import 'pypdf': No module named 'pypdf'": 1
       },
-      "seconds": 9,
+      "seconds": 5,
       "command": "22f3249f713bffe6008ca81a9769fcd0dc9cac3505cfb87b93a89e1805d8f1f3",
       "skipped_in": {
         "tests/drive/test_parsers.py": [
@@ -448,7 +438,7 @@
         "the checkout does not hold 61d787a315a1": 1,
         "the product oracle needs numpy; run with `uv run --with numpy`": 3
       },
-      "seconds": 265,
+      "seconds": 237,
       "command": "4ed9be3ef1d71c2fff4eaabdaffb929ec8f198e7a91451dba94dbe87de3be33a",
       "skipped_in": {
         "tests/evaluation/test_with_gefi.py": [
@@ -482,7 +472,7 @@
         "GEFI_TINY_MODELS and GEFI_LLAMA_SERVER are not set": 9,
         "GEFI_TINY_MODELS and GEFI_MLX_PYTHON are not set": 8
       },
-      "seconds": 63,
+      "seconds": 53,
       "command": "88575c6b5e3e86c5d5698af5fcbbbf9cef43a4cf91b1f9096d1e153dba0f03d3",
       "skipped_in": {
         "tests/inference/test_real_runtimes.py": [
@@ -498,7 +488,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 107,
+      "seconds": 94,
       "command": "d6c45a3980cd9c1f9d65ef9b51cc3f28bdce223adfe44660e14da7d87cbd742a"
     },
     "tests_knowledge": {
@@ -513,18 +503,15 @@
       "command": "70b15e64a451370fc68d688b037b3333601cf073490c028526d8c3529138471a"
     },
     "tests_repo": {
-      "status": "failed",
+      "status": "passed",
       "selected": 534,
-      "passed": 533,
-      "failed": 1,
+      "passed": 534,
+      "failed": 0,
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 191,
-      "command": "913f0f73bd1bc7e9f6c58641e39e28bbfc3d2dc67af56421ca2e18958f710966",
-      "detail": [
-        "E       AssertionError: assert Plan(contract...24T00:00:00Z') == Plan(contract...24T00:00:00Z')"
-      ]
+      "seconds": 173,
+      "command": "913f0f73bd1bc7e9f6c58641e39e28bbfc3d2dc67af56421ca2e18958f710966"
     },
     "tests_security": {
       "status": "passed",
@@ -534,7 +521,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 2,
+      "seconds": 1,
       "command": "cb9315e9ebbe386b16bdb50ee4289b31f1c5b4736cbd2e2cc158942fdf987bd7"
     },
     "tests_unit": {
@@ -545,7 +532,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 5,
+      "seconds": 4,
       "command": "9d367177aa76402270b95219ac93f61159edefb94c9b08d4abf6c46343e8aaba"
     },
     "tests_isolation": {
@@ -561,7 +548,7 @@
       "skip_reasons": {
         "random traces need capture.mts and a local PostgreSQL": 1
       },
-      "seconds": 113,
+      "seconds": 121,
       "command": "ef8430fefce96271b8ec34d1b0acc206e1b7717b4f56f8eee45caaa76d3f347c",
       "skipped_in": {
         "tests/isolation/test_jobs.py": [
@@ -571,6 +558,7 @@
     }
   },
   "missing_sessions": [
+    "B",
     "D",
     "E"
   ]
