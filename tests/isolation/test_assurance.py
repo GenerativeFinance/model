@@ -162,6 +162,8 @@ def test_every_condition_is_reached_by_a_test() -> None:
         "assurance_unavailable", "authority_superseded", "withdrawal_undone", "round_skipped", "round_out_of_order",
         "consent_version_rolled_back", "exposure_history_incomplete", "exposure_history_altered", "history_unknown",
         "overlap_reveals_few", "overlap_unchecked",
+        # In rounds-cases.v1.json.
+        "consent_version_reworded", "study_purpose_changed", "built_on_withdrawn", "privacy_budget_raised",
     }  # fmt: skip
     assert {code for case in FAULTS for code in case["unmet"]} >= set(rules()["conditions"]) - elsewhere
     assert not (set(rules()["conditions"]) & set(matrix()["conditions"])) - ALWAYS

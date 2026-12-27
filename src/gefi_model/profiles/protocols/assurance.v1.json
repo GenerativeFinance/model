@@ -67,6 +67,7 @@
     "rows_out_of_scope": "An institution may submit only for its own participants.",
     "study_document_invalid": "The document does not fit its contract.",
     "study_terms_missing": "Terms and the record of the round go together. An exchange or an earlier decision needs both.",
+    "withdrawal_untraceable": "A withdrawal has no consent in this record, or a recorded one is missing. The list of its rounds could be too short.",
     "study_key_unusable": "The key for commitments needs at least 32 bytes.",
     "decision_expired": "The time of the decision is over.",
     "decision_superseded": "The participants, consents, withdrawals, evidence or rules changed. Decide again.",

@@ -86,8 +86,8 @@ class _Search:
     """Looks for a combination of rounds that is zero in every column that may not be shown.
 
     The rows are kept so that each has a column of its own, its pivot, in which all others are zero. A combination uses
-    a row only if it shows that row's pivot. So while no pivot is allowed there is none. Allowing each pivot in turn, and
-    going on from there, therefore leaves nothing out.
+    a row only if it shows that row's pivot. So while no pivot is allowed there is none. Allowing each pivot in turn,
+    and going on from there, therefore leaves nothing out.
     """
 
     def __init__(self, columns: list[int], rounds: int) -> None:
