@@ -7,7 +7,7 @@ A fold without a forecast or an outcome is counted by its reason and never left 
 
 from __future__ import annotations
 
-import random
+import re
 import time
 import tracemalloc
 from collections import Counter
@@ -18,11 +18,13 @@ from typing import Any
 
 from ..canonical import EvalError, digest, frac
 from ..stats import clopper_pearson_bps
+from . import resampling
 from .data import INDICATOR, TARGET, Row, as_of, quarter, quarter_index, stamp, visible
 from .methods import BASELINES, Answer, Forecaster, Request, text
 
 Json = dict[str, Any]
-SCHEMA = "gefi.model.forecast-study.v1"
+SCHEMA = "gefi.model.forecast-study.v2"
+"""Version 1 named no sampling policy. Its results drew blocks across gaps, so none of them counts as a receipt now."""
 _FIELDS = {
     "schema",
     "study_id",
@@ -56,14 +58,29 @@ def check_study(study: Json) -> None:
         raise EvalError("target_vintage_undeclared")
     if study["primary_baseline"] not in study["baselines"] or set(study["baselines"]) - set(BASELINES):
         raise EvalError("baseline_unknown")
-    if study["resampling"]["unit"] != "target_period":
-        raise EvalError("resampling_unit_unsupported", "horizons of one target share its outcome")
-    if type(study["resampling"].get("block_quarters")) is not int or study["resampling"]["block_quarters"] < 2:
-        raise EvalError("resampling_block_undeclared", "neighbouring quarters are not independent")
-    if len(set(study["target_periods"])) != len(study["target_periods"]):
+    periods, offsets = study["target_periods"], list(study["horizons"].values())
+    if not periods or not all(isinstance(p, str) and re.fullmatch(r"20[4-9][0-9]Q[1-4]", p) for p in periods):
+        raise EvalError("target_period_unreadable")
+    if len(set(periods)) != len(periods):
         raise EvalError("target_period_duplicate")
+    if periods != sorted(periods):
+        raise EvalError("target_periods_unsorted")
+    if not offsets or any(type(o) is not int for o in offsets) or len(set(offsets)) != len(offsets):
+        raise EvalError("horizon_duplicate", "every horizon has a whole month of its own")
+    if len(set(study["exclusions"])) != len(study["exclusions"]):
+        raise EvalError("exclusion_unknown", "named twice")
+    if not 0 < _number(study["interval_level"]) < 1:
+        raise EvalError("interval_level")
+    _number(study["smallest_useful_gain"])
+    resampling.check(study["resampling"], horizons=len(offsets), periods=len(periods))
     if set(study["exclusions"]) - set(study["target_periods"]):
         raise EvalError("exclusion_unknown")
+
+
+def _number(value: Any) -> Fraction:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,9}(\.[0-9]{1,9})?", value):
+        raise EvalError("study_number", "decimal text")
+    return Fraction(value)
 
 
 def _origin(period: str, offset: int) -> str:
@@ -202,40 +219,40 @@ def _arm(cells: list[Json]) -> Json:
 
 def _paired(study: Json, model: list[Json], naive: list[Json]) -> Json:
     """Difference of absolute errors, model minus baseline, on folds that both answered. Negative is better."""
+    sides = Counter((m["error"] is not None, n["error"] is not None) for m, n in zip(model, naive, strict=True))
+    excluded = len(study["exclusions"])
+    folds = {
+        "registered": len(model) + excluded,
+        "excluded": excluded,
+        "eligible": len(model),
+        "both": sides[True, True],
+        "model_only": sides[True, False],
+        "baseline_only": sides[False, True],
+        "neither": sides[False, False],
+    }
     pairs = [
-        (m["period"], abs(m["error"]) - abs(n["error"]))
+        (quarter_index(m["period"]), abs(m["error"]) - abs(n["error"]))
         for m, n in zip(model, naive, strict=True)
         if m["error"] is not None and n["error"] is not None
     ]
-    only_naive = sum(m["error"] is None and n["error"] is not None for m, n in zip(model, naive, strict=True))
-    out: Json = {"pairs": len(pairs), "model_missing": only_naive, "mean_difference": None, "interval": None}
-    if not pairs:
-        return {**out, "conclusion": "inconclusive", "why": "no_pairs"}
-    mean = sum((d for _, d in pairs), Fraction(0)) / len(pairs)
-    out["mean_difference"] = frac(mean)
-    if len(pairs) < 8:
-        return {**out, "conclusion": "inconclusive", "why": "fewer_than_eight_targets"}
-    rng = random.Random(study["resampling"]["seed"])  # noqa: S311 - reproducible resampling
-    values, count = [d for _, d in sorted(pairs)], study["resampling"]["resamples"]
-    # Errors of neighbouring quarters move together, so whole runs of quarters are drawn. The series closes in a circle.
-    length = study["resampling"]["block_quarters"]
-
-    def drawn() -> list[Fraction]:
-        starts = [rng.randrange(len(values)) for _ in range(ceil(len(values) / length))]
-        return [values[(start + k) % len(values)] for start in starts for k in range(length)][: len(values)]
-
-    means = sorted(sum(drawn(), Fraction(0)) / len(values) for _ in range(count))
-    # Several horizons are several chances, so each interval is wider: Bonferroni.
-    tail = Fraction(1, 40) / len(study["horizons"])
-    cut = int(tail * count)
-    low, high = means[cut], means[count - 1 - cut]
-    out["interval"] = [frac(low), frac(high)]
-    if only_naive:
-        return {**out, "conclusion": "inconclusive", "why": "the_model_is_silent_where_the_baseline_answers"}
-    if high < -Fraction(study["smallest_useful_gain"]):
-        return {**out, "conclusion": "better_on_this_synthetic_sample", "why": None}
-    if low > 0:
+    mean = sum((d for _, d in pairs), Fraction(0)) / len(pairs) if pairs else None
+    found, sampling = resampling.interval(pairs, study["resampling"], looks=len(study["horizons"]))
+    out: Json = {
+        "folds": folds,
+        "mean_difference": None if mean is None else frac(mean),
+        "interval": [frac(x) for x in found] if found else None,
+        "sampling": sampling,
+    }
+    if found is None:
+        return {**out, "conclusion": "inconclusive", "why": sampling["why"]}
+    if found[0] > 0:  # Silence on some folds does not lift this one.
         return {**out, "conclusion": "worse", "why": None}
+    if folds["baseline_only"]:
+        return {**out, "conclusion": "inconclusive", "why": "the_model_is_silent_where_the_baseline_answers"}
+    if folds["model_only"]:
+        return {**out, "conclusion": "inconclusive", "why": "the_baseline_is_silent_where_the_model_answers"}
+    if found[1] < -Fraction(study["smallest_useful_gain"]):
+        return {**out, "conclusion": "better_on_this_synthetic_sample", "why": None}
     return {**out, "conclusion": "inconclusive", "why": "no_useful_difference_shown"}
 
 
@@ -327,7 +344,7 @@ def run(
             "against_baseline": verdict,
         }
     result = {
-        "schema": "gefi.model.forecast-result.v1",
+        "schema": "gefi.model.forecast-result.v2",
         "study_digest": digest(study),
         "data_digest": digest(rows),
         "method_digest": method_digest,

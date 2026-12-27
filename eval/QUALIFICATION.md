@@ -119,6 +119,7 @@ test that fails on the old code, except for the one marked with a star.
 | A cited "None" passed for a missing value, and `$5M` or `25bp` was not seen as a number | Both are findings. Numbers written as words are still not seen |
 | Claims and citations of one task counted as independent | A rate supports a level only when the share of tasks with any fault clears the limit too |
 | The interval for forecasts treated quarters as independent * | Runs of four quarters are drawn together. The three conclusions did not change |
+| Runs of quarters were drawn across a quarter that was missing | Blocks stay inside runs of consecutive quarters. Earlier forecast results no longer count. See [the decision](../cases/quant/FORECAST-SAMPLING.md) |
 
 An export to a qualification receipt now carries the blockers `benchmark_exposed` and `exposure_not_checked`.
 

@@ -7,7 +7,7 @@
   "independent_human_review": "absent",
   "studies": [
     {
-      "schema": "gefi.model.forecast-study.v1",
+      "schema": "gefi.model.forecast-study.v2",
       "study_id": "synthetic-nowcast-1",
       "model_id": "GF-M01",
       "data": {
@@ -58,6 +58,7 @@
       "smallest_useful_gain": "0.02",
       "resampling": {
         "unit": "target_period",
+        "policy": "calendar_runs.v1",
         "seed": 11,
         "resamples": 2000,
         "block_quarters": 4
