@@ -55,7 +55,7 @@ The skipped tests, by the reason that they give:
 - 1: the checkout does not hold 61d787a315a1
 - 1: random traces need capture.mts and a local PostgreSQL
 
-This branch without the others, on the same day: the repository's Python 3,794 passed and 179 skipped, in four parts at `dee45ce`
+This branch without the others, on the same day: the repository's Python 3,794 passed and 179 skipped, in four parts at `572e5d9`
 and with most skips for a clone of the product; the connector's `npm run check` 1,627 passed and 3 skipped at `572e5d9`; its Python 115
 passed at `af61972`. The wheel installed in an empty environment at `e3932a6`,
 and `doctor` and `validate` ran there. The combined run took 9 minutes on this computer with four cores.
