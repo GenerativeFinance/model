@@ -251,6 +251,10 @@ test("the ports hold on their own, whatever the connector asks first", { skip },
   assert.equal((await ask(second)).decision, "allow");
   await assert.rejects(headers(undefined, second), { code: "operation_denied" });
   await assert.rejects(headers("Workers Routes Write"), { code: "operation_denied" });
+  // A query is no part of the approved body, and a body that cannot be read back cannot be compared with it.
+  const sends = (more: object) => credentials.headersFor(c, { permission: "Workers Scripts Write", request: { operationId: DEPLOY[0]!, audience: "rest", method: "POST", url, headers: {}, body: null, ...more } }, never);
+  await assert.rejects(sends({ url: `${url}?force=true` }), { code: "step_mismatch" });
+  await assert.rejects(sends({ headers: { "content-type": "application/json" }, body: Buffer.from("{") }), { code: "step_mismatch" });
   await headers();
   assert.equal(await policy.beforeChange(c, allowed, { ...change, target: other! }), false, "another resource");
   assert.equal(await policy.beforeChange(c, allowed, { ...change, operationId: "workers.scripts.delete" }), false, "another operation");
