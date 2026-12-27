@@ -31,7 +31,7 @@ Base: `main` at `3a1b4150090506d118f0789d69a2911cb4631b96`. The right column cou
 | E finance, monitoring | `cf/w5-e-financial-intelligence` | `b54dbb4d91d9bbff464c32b345af8590f2a08ff3` | [110](https://github.com/GenerativeFinance/model/pull/110) | 192 passed |
 | F integration, controller | `cf/w5-f-engineering-integration` | `65bf011c361badde7bba40733128ca12dee67609` | [111](https://github.com/GenerativeFinance/model/pull/111) | 44 passed |
 
-Agents read the diffs before they ran. [pins.json](../../evaluation/pins.json) says how closely. That is no independent review.
+Agents read the diffs before they ran. [pins.json](../../evaluation/pins-wave5.json) says how closely. That is no independent review.
 The raw result names one file outside its paths: Session A generated `docs/reference/tools.md` again, as agreed with F.
 
 ## Test matrix
@@ -39,7 +39,7 @@ The raw result names one file outside its paths: Session A generated `docs/refer
 The raw result is [integration.json](integration.json). To repeat it from `connectors/cloudflare`, with a complete GeFi clone:
 
 ```bash
-python3 evaluation/integrate.py --pins evaluation/pins.json --tooling . --python ../../.venv/bin/python --gefi GEFI_CLONE
+python3 evaluation/integrate.py --historic --pins evaluation/pins-wave5.json --tooling . --python ../../.venv/bin/python --gefi GEFI_CLONE
 ```
 
 | Suite | Passed | Failed | Skipped |

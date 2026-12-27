@@ -1,0 +1,98 @@
+{
+ "note": "What the offline suites have to show on the weaker of two hosts. A lower number or a new entry in may_skip is a decision that a reviewer should see. A higher number is due when a suite has grown.",
+ "least_passed": {
+  "connector/all": 1522,
+  "connector_python/agent": 20,
+  "connector_python/clients": 14,
+  "connector_python/decisions": 32,
+  "connector_python/evidence": 11,
+  "connector_python/marketplace": 19,
+  "connector_python/offer": 3,
+  "connector_python/shelf": 11,
+  "repository_python/tests_adaptation": 126,
+  "repository_python/tests_contract": 75,
+  "repository_python/tests_drive": 113,
+  "repository_python/tests_experience": 87,
+  "repository_python/tests_inference": 313,
+  "repository_python/tests_integration": 224,
+  "repository_python/tests_isolation": 1042,
+  "repository_python/tests_knowledge": 197,
+  "repository_python/tests_repo": 257,
+  "repository_python/tests_security": 107,
+  "repository_python/tests_unit": 91
+ },
+ "may_skip": {
+  "connector/all": [
+   "optional_part_missing",
+   "product_clone_missing"
+  ],
+  "tests/drive/test_parsers.py": [
+   "optional_package_missing"
+  ],
+  "tests/experience/test_receipts.py": [
+   "product_clone_missing"
+  ],
+  "tests/inference/test_real_runtimes.py": [
+   "model_runtime_missing"
+  ],
+  "tests/inference/test_upstream.py": [
+   "product_clone_missing"
+  ],
+  "tests/integration/test_product_ownership.py": [
+   "product_clone_missing"
+  ],
+  "tests/integration/test_repair01.py": [
+   "product_clone_missing"
+  ],
+  "tests/integration/test_repair_pilot.py": [
+   "host_cannot"
+  ],
+  "tests/isolation/test_cleanup.py": [
+   "host_cannot"
+  ],
+  "tests/isolation/test_containment.py": [
+   "host_cannot"
+  ],
+  "tests/isolation/test_evidence.py": [
+   "host_cannot"
+  ],
+  "tests/isolation/test_interruption.py": [
+   "host_cannot"
+  ],
+  "tests/isolation/test_jobs.py": [
+   "optional_service_missing",
+   "product_clone_missing"
+  ],
+  "tests/isolation/test_node.py": [
+   "host_cannot"
+  ],
+  "tests/isolation/test_protocols.py": [
+   "product_clone_missing"
+  ],
+  "tests/repo/test_answers.py": [
+   "product_clone_missing"
+  ],
+  "tests/repo/test_ci.py": [
+   "product_clone_missing"
+  ],
+  "tests/repo/test_diagnosis.py": [
+   "product_clone_missing"
+  ],
+  "tests/repo/test_graph.py": [
+   "product_clone_missing"
+  ],
+  "tests/repo/test_index.py": [
+   "product_clone_missing"
+  ],
+  "tests/repo/test_reconcile.py": [
+   "product_clone_missing"
+  ]
+ },
+ "not_measured_offline": {
+  "product_clone_missing": "Tests that read a clone of the product repository. Session F runs them locally with evaluation/integrate.py",
+  "host_cannot": "Containment on a host that allows unprivileged namespaces. GitHub's runners do not",
+  "model_runtime_missing": "Real model runtimes. No weights are downloaded",
+  "human_evaluation_missing": "Independent labels, reviews and approvals of people",
+  "live_provider": "Every call to a real Cloudflare account. All provider evidence is mock"
+ }
+}
