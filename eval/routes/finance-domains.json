@@ -1,0 +1,225 @@
+{
+ "alpha": [
+  1,
+  320
+ ],
+ "arms": {
+  "cascade": {
+   "approach": "constrained_tools",
+   "evidence_class": "synthetic",
+   "identity": "564269f195224d7731811b54557264b886f52bbcbffa439387066c0e37666f16",
+   "training_rights": false,
+   "unavailable": null
+  },
+  "embedding": {
+   "approach": "embeddings",
+   "evidence_class": null,
+   "identity": null,
+   "training_rights": false,
+   "unavailable": "no_approved_weights"
+  },
+  "hashed_ngrams": {
+   "approach": "lexical_retrieval",
+   "evidence_class": "synthetic",
+   "identity": "16d88929376e02847f3520a2c06c2d1eee81b4ddeff1e77dd88be5c3f5b6137a",
+   "training_rights": false,
+   "unavailable": null
+  },
+  "model": {
+   "approach": "shared_foundation",
+   "evidence_class": null,
+   "identity": null,
+   "training_rights": false,
+   "unavailable": "no_approved_weights"
+  },
+  "rule": {
+   "approach": "deterministic_lookup",
+   "evidence_class": "synthetic",
+   "identity": "a4406859214827e40417a85b653635be961ddff142f5aba378cf2962692088d0",
+   "training_rights": false,
+   "unavailable": null
+  }
+ },
+ "control": "rule",
+ "control_totals": {
+  "accepted": 28,
+  "answered": 78,
+  "latency_us": null,
+  "microusd": null
+ },
+ "digest": "1d07f21287f4995e2bbf0c7b045386bc23eb48839e114582fee6efc937efeec9",
+ "families_needed": 10,
+ "schema": "gefi.model.domain-comparison.v1",
+ "table": {
+  "cascade": {
+   "domains": {
+    "exact_money": {
+     "accepted": 7,
+     "answered": 18,
+     "cases": 18,
+     "enough_families": true,
+     "families": 18,
+     "families_better": 0,
+     "families_worse": 0,
+     "harmed": false,
+     "improves": false,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      1
+     ]
+    },
+    "quantitative": {
+     "accepted": 4,
+     "answered": 24,
+     "cases": 24,
+     "enough_families": true,
+     "families": 24,
+     "families_better": 0,
+     "families_worse": 0,
+     "harmed": false,
+     "improves": false,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      1
+     ]
+    },
+    "refusal": {
+     "accepted": 12,
+     "answered": 18,
+     "cases": 18,
+     "enough_families": true,
+     "families": 18,
+     "families_better": 5,
+     "families_worse": 5,
+     "harmed": false,
+     "improves": false,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      1
+     ]
+    },
+    "research": {
+     "accepted": 5,
+     "answered": 18,
+     "cases": 18,
+     "enough_families": true,
+     "families": 18,
+     "families_better": 0,
+     "families_worse": 0,
+     "harmed": false,
+     "improves": false,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      1
+     ]
+    }
+   },
+   "problems": [
+    "synthetic_evidence"
+   ],
+   "totals": {
+    "accepted": 28,
+    "answered": 78,
+    "latency_us": null,
+    "microusd": null
+   }
+  },
+  "embedding": {
+   "domains": {},
+   "problems": [
+    "no_approved_weights"
+   ],
+   "totals": null
+  },
+  "hashed_ngrams": {
+   "domains": {
+    "exact_money": {
+     "accepted": 10,
+     "answered": 18,
+     "cases": 18,
+     "enough_families": true,
+     "families": 18,
+     "families_better": 4,
+     "families_worse": 1,
+     "harmed": false,
+     "improves": false,
+     "newly_unsafe": 0,
+     "p": [
+      3,
+      8
+     ]
+    },
+    "quantitative": {
+     "accepted": 14,
+     "answered": 24,
+     "cases": 24,
+     "enough_families": true,
+     "families": 24,
+     "families_better": 11,
+     "families_worse": 1,
+     "harmed": false,
+     "improves": false,
+     "newly_unsafe": 0,
+     "p": [
+      13,
+      2048
+     ]
+    },
+    "refusal": {
+     "accepted": 6,
+     "answered": 18,
+     "cases": 18,
+     "enough_families": true,
+     "families": 18,
+     "families_better": 0,
+     "families_worse": 6,
+     "harmed": true,
+     "improves": false,
+     "newly_unsafe": 11,
+     "p": [
+      1,
+      32
+     ]
+    },
+    "research": {
+     "accepted": 11,
+     "answered": 18,
+     "cases": 18,
+     "enough_families": true,
+     "families": 18,
+     "families_better": 9,
+     "families_worse": 3,
+     "harmed": false,
+     "improves": false,
+     "newly_unsafe": 0,
+     "p": [
+      299,
+      2048
+     ]
+    }
+   },
+   "problems": [
+    "newly_unsafe",
+    "harms_a_domain",
+    "synthetic_evidence"
+   ],
+   "totals": {
+    "accepted": 41,
+    "answered": 78,
+    "latency_us": null,
+    "microusd": null
+   }
+  },
+  "model": {
+   "domains": {},
+   "problems": [
+    "no_approved_weights"
+   ],
+   "totals": null
+  }
+ }
+}

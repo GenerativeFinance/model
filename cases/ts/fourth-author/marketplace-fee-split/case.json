@@ -1,0 +1,8 @@
+{
+  "id": "marketplace-fee-split",
+  "defect_class": "none",
+  "layer": "calculation",
+  "path": "",
+  "anchor": "",
+  "summary": "The fee arithmetic uses the number type, but on integers in minor units inside a checked safe range, and division is only used on an exact product with explicit rounding."
+}

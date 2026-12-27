@@ -98,6 +98,21 @@ export interface CanaryEvidence {
   readonly stopped: Reason | null;
 }
 
+/** One path argument as our own code writes it: a colon is the only character that it encodes. */
+const SEGMENT = "(?:[A-Za-z0-9_.-]|%3A)+";
+/** Only the reviewed arguments of the operation, each once, and a page no larger than reviewed. */
+function queryAllowed({ query, paging }: Operation, url: URL): boolean {
+  const names = [...url.searchParams.keys()];
+  if (new Set(names).size !== names.length) return false;
+  const known = new Set(query);
+  if (paging.mode !== "none") {
+    known.add(paging.sizeKey).add(paging.mode === "token" ? "page_token" : paging.mode);
+    const size = url.searchParams.get(paging.sizeKey);
+    if (size !== null && !(/^\d{1,4}$/.test(size) && Number(size) >= paging.min && Number(size) <= paging.max)) return false;
+  }
+  return names.every((name) => known.has(name));
+}
+
 const HEADERS = new Set(["accept", "api-version", "content-type", "authorization"]);
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -224,6 +239,7 @@ export class RemoteReads implements TransportPort {
   #inScope(request: ProviderRequest): boolean {
     const operation = OPERATIONS.get(request.operationId)!;
     const { account_id: account, zone_ids: zones } = this.config;
+    if ((request.headers["api-version"] ?? API_VERSION) !== API_VERSION) return false;
     if (!account || request.method !== operation.method || request.audience !== operation.audience) return false;
     let url: URL;
     try {
@@ -237,9 +253,10 @@ export class RemoteReads implements TransportPort {
     // `/zones` is the one list that is not inside an account by its path.
     const listed = url.searchParams.getAll("account.id");
     if (operation.id === "zones.list" ? listed.length !== 1 || listed[0] !== account : listed.length > 0) return false;
+    if (!queryAllowed(operation, url)) return false;
     const pattern = operation.path.split(/(\{[a-z_]+\})/).map((part) =>
-      part === "{account_id}" ? account : part === "{zone_id}" ? `(?:${zones.join("|") || "(?!)"})` : part.startsWith("{") ? "[A-Za-z0-9_.%:-]+" : escape(part)).join("");
-    return new RegExp(`^${escape(new URL(API_BASE).pathname)}${pattern}$`).test(url.pathname) && !/%2f|%5c|\.\./i.test(url.pathname);
+      part === "{account_id}" ? account : part === "{zone_id}" ? `(?:${zones.join("|") || "(?!)"})` : part.startsWith("{") ? SEGMENT : escape(part)).join("");
+    return new RegExp(`^${escape(new URL(API_BASE).pathname)}${pattern}$`).test(url.pathname) && !url.pathname.includes("..");
   }
 
   #queryInScope(request: ProviderRequest): boolean {

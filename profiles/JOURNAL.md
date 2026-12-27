@@ -3,6 +3,22 @@
 Restart here. Branch `claude/sweet-ride-oaxj3x`, stacked on the foundation branch `claude/sweet-hopper-1ubpim`.
 Product pin `GenerativeFinance/gefi@a81d26931d59006789e1157a0260df00c39da205`.
 
+## State on 2026-12-26
+
+Branch `cf/w5-a-intelligent-runtime`, pull request 112. Nothing was measured and no model was downloaded.
+
+| Built | Where |
+|---|---|
+| Context budget, capability profiles, selection, fallback and abstention, clearance for private data | `adapters/inference`, `routing/select.py` |
+| Router for financial questions. It proposes registered operations and never computes a figure | `routing/finance*.py`, `eval/routes` |
+| Queue limits, turns between tenants, simulated fleet of one to four Macs | `capacity`, `experiments/capacity` |
+| Paired comparison per domain (#47). The decision is made by the adaptation package | `routing/domains.py`, `eval/routes/finance-domains.json` |
+| Sets of models on one host, largest context, evaluation configuration and its blockers | `profiling/hosting.py`, `profiles/` |
+
+Next, in this order: a person observes a Mac with `probe`, decides on rights for one model, and places its weights there. Then
+`readiness` has to come back empty. After that: `measure`, rebuild the matrix, replace the assumed speeds in `capacity`.
+Independent, blinded cases are needed before any approach can replace the rules.
+
 ## State on 2026-12-24
 
 | Issue | Built | Still open |

@@ -9,6 +9,7 @@ from gefi_model.errors import PolicyError, ReasonCode
 from gefi_model.paths import covers
 
 _READ = frozenset({Capability.REPO_READ, Capability.ISSUE_READ, Capability.KNOWLEDGE_READ})
+_INFRA = frozenset({Capability.INFRA_READ, Capability.INFRA_PLAN})
 _WRITER = _READ | {Capability.MODEL_INFER, Capability.PATCH_PROPOSE}
 
 
@@ -40,7 +41,10 @@ ROLES: dict[str, Role] = {
                 "platform/contracts",
             ),
         ),
-        Role("operations", _READ, 1, ("platform/infra", "platform/ci", ".github")),
+        Role("documentation", _WRITER, 3, ("docs", "platform/docs", "README.md", "platform/README.md")),
+        # The workspace manifest and its lock file change together, so one role holds both.
+        Role("dependencies", _WRITER, 2, ("platform/package.json", "platform/pnpm-lock.yaml")),
+        Role("operations", _READ | _INFRA, 1, ("platform/infra", "platform/ci", ".github")),
         Role("test-runner", _READ | {Capability.TEST_EXECUTE}, 3),
         Role("reviewer", _READ | {Capability.TEST_EXECUTE, Capability.REVIEW_WRITE}, 3),
     )

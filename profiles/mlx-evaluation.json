@@ -1,0 +1,89 @@
+{
+ "authorized": false,
+ "backend": "metal",
+ "candidates_digest": "8d7cc673fa46193b6b71520bd7b1b76d7cbb5dcd0a6700935f16c0516575b4f8",
+ "concurrency": 1,
+ "digest": "aaa8c70c67e4c4dd88c1a712841f13da3aa681a0df24d7d5a8add44d94da8833",
+ "never": [
+  "download_weights",
+  "use_the_network",
+  "send_private_data",
+  "open_a_route"
+ ],
+ "protocol": {
+  "drift_window": 10,
+  "max_drift_milli": 150,
+  "max_requests": 20000,
+  "sustained_us": 1800000000,
+  "warm_repeats": 5
+ },
+ "quality": {
+  "cases": null,
+  "gate": "gefi.model.portfolio-decision.v1",
+  "labels": "independent_and_blinded"
+ },
+ "runtime": "mlx",
+ "schema": "gefi.model.evaluation-config.v1",
+ "subjects": [
+  {
+   "artifact": {
+    "bytes": 5950221072,
+    "file_sha256": {
+     "model-00001-of-00002.safetensors": "a68b87558c6ef43f74c2bd63ce7e9092ceddc3101f3def0030774bae5f42aadd",
+     "model-00002-of-00002.safetensors": "b0a770bf8469c7f3f18756a0e0283f1c1174344a83e059a4e483f6af4907352d"
+    },
+    "repo": "mlx-community/Qwen3.5-9B-MLX-4bit",
+    "revision": "938d8919941c6e7efd3c7150eff7fe9d12afa631",
+    "scheme": "affine-4bit-g64"
+   },
+   "contexts": [
+    8192,
+    16384,
+    32768
+   ],
+   "model_id": "qwen3.5-9b",
+   "source_revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a"
+  },
+  {
+   "artifact": {
+    "bytes": 17181071994,
+    "file_sha256": {
+     "model-00001-of-00004.safetensors": "25c6d0a62e02224605774ce2e9dc9a8c95910cde33557b938e55a368da1b5212",
+     "model-00002-of-00004.safetensors": "7007ce495b063155207c3e8b4038771d0d751655274cb6b76c42b8d9c0624412",
+     "model-00003-of-00004.safetensors": "a14f5bfdd0cd72ee6e71e7f0bc72f6fcde4d78a2da7ee0665f8cf071ac7d2675",
+     "model-00004-of-00004.safetensors": "0ea3484a221d674b60c604ea20cb5e5418a2cfd9e61df72c0d7fb5b1622ff5b4"
+    },
+    "repo": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit",
+    "revision": "6e302ea604ad9ab206367e2c501d1571023e7b6d",
+    "scheme": "affine-4bit-g64"
+   },
+   "contexts": [
+    8192,
+    16384,
+    32768
+   ],
+   "model_id": "qwen3-coder-30b-a3b-instruct",
+   "source_revision": "b2cff646eb4bb1d68355c01b18ae02e7cf42d120"
+  },
+  {
+   "artifact": {
+    "bytes": 11178569159,
+    "file_sha256": {
+     "model-00001-of-00003.safetensors": "ec8571f6f8adba2d7d92a1f6029a69aecd18ab4e82404a306ceb063d9ae1362d",
+     "model-00002-of-00003.safetensors": "9a32623d891d6f64694fdaaaeecf145d8796d17c238b9b99af953077d0f63837",
+     "model-00003-of-00003.safetensors": "3fb80743340b3dbeb649e50b5fd1b5f063e98c143759025284344988d8fa0a95"
+    },
+    "repo": "mlx-community/gpt-oss-20b-MXFP4-Q4",
+    "revision": "f356f2747216d7e98fee755df25987459fc19089",
+    "scheme": "MXFP4-Q4"
+   },
+   "contexts": [
+    8192,
+    16384,
+    32768
+   ],
+   "model_id": "gpt-oss-20b",
+   "source_revision": "6cee5e81ee83917806bbde320786a8fb61efebee"
+  }
+ ]
+}

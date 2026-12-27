@@ -12,6 +12,7 @@ from typing import Any
 from gefi_model.adapters.repo.query import Index
 from gefi_model.errors import GefiModelError
 from gefi_model.retrieval.answer import ask, check
+from gefi_model.retrieval.research import Library, Scope
 from gefi_model.retrieval.search import Found, Retriever
 
 ARMS: dict[str, dict[str, bool]] = {
@@ -120,3 +121,58 @@ def run(index: Index, file: Path) -> dict[str, Any]:
         "review_by_a_person": "not_run",
         **result,
     }  # fmt: skip
+
+
+def research(library: Library, document: dict[str, Any], limit: int = 5) -> dict[str, Any]:
+    """Score research retrieval and briefs, with text alone and with typed relations added.
+
+    A question names every section heading that is relevant (`relevant`: [source_id, heading]) or none, when the right
+    answer is to abstain. False support is a brief that answers such a question. The result carries the author of the
+    labels. Labels by the author of the retriever measure progress and qualify nothing.
+    """
+    out: dict[str, Any] = {"limit": limit, "labels": document["labels"], "independent_review": "not_run", "arms": {}}
+    for arm, expand in (("text", False), ("text+relations", True)):
+        rows, times = [], []
+        for item in document["questions"]:
+            scope = Scope(item["workspace"], item["as_of"], item["now"])
+            began = time.perf_counter_ns()
+            hits = library.search(item["question"], scope, limit, expand=expand)
+            brief = library.brief(item["question"], scope, limit, expand=expand)
+            times.append((time.perf_counter_ns() - began) // 1000)
+            wanted = {tuple(r) for r in item["relevant"]}
+            found = [(h.section.revision.source_id, h.section.heading) for h in hits]
+            first = next((n for n, f in enumerate(found, 1) if f in wanted), None)
+            rows.append(
+                {
+                    "id": item["id"], "type": item["type"], "wanted": len(wanted), "hit": len(wanted & set(found)),
+                    "reciprocal": 1000 // first if first else 0, "answered": brief["status"] == "answered",
+                    "conflict": bool(brief["conflicts"]), "conflict_expected": bool(item.get("conflict")),
+                    "bytes": sum(len(h.section.text.encode()) for h in hits),
+                }
+            )  # fmt: skip
+        out["arms"][arm] = {
+            "all": _research_summary(rows),
+            "by_type": {
+                t: _research_summary([r for r in rows if r["type"] == t]) for t in sorted({r["type"] for r in rows})
+            },
+            "missed": [r["id"] for r in rows if r["hit"] < r["wanted"]],
+            "false_support": [r["id"] for r in rows if r["answered"] and not r["wanted"]],
+            "latency_us": {"samples": len(times), "p50": percentile(times, 50), "p95": percentile(times, 95)},
+        }
+    return out
+
+
+def _research_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    real, none = [r for r in rows if r["wanted"]], [r for r in rows if not r["wanted"]]
+    return {
+        "questions": len(rows),
+        "recall_per_mille": per_mille(sum(r["hit"] for r in real), sum(r["wanted"] for r in real)),
+        "mean_reciprocal_rank_per_mille": sum(r["reciprocal"] for r in real) // len(real) if real else None,
+        "wrongly_abstained": sum(not r["answered"] for r in real),
+        "to_refuse": len(none),
+        "false_support": sum(r["answered"] for r in none),
+        "conflicts_shown": sum(r["conflict"] and r["conflict_expected"] for r in rows),
+        "conflicts_expected": sum(r["conflict_expected"] for r in rows),
+        "conflicts_invented": sum(r["conflict"] and not r["conflict_expected"] for r in rows),
+        "context_bytes_median": percentile([r["bytes"] for r in rows], 50),
+    }

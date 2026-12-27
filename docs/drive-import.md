@@ -99,6 +99,41 @@ Drive cannot be reached, the last import keeps answering until it is older than 
 Callers that cache an answer must register it with `ResearchStore.register_derivative`, using the hit's `source_node` as
 parent. The cache is then invalid as soon as the source is.
 
+### Erase withdrawn text
+
+```bash
+uv run gefi-model drive-purge
+```
+
+This erases the text of every file that was revoked, or that may no longer be stored or indexed. It reads nothing from
+Drive. A file that is only stale keeps its text, because the next import may confirm it. To erase the citing claims and
+the title as well, revoke with `ResearchStore.revoke(..., purge=True)` first.
+
+`tests/drive/test_withdrawal.py` is the drill: it looks for the withdrawn text in the raw bytes of both databases.
+Backups, snapshots and blocks that a disk has retired are outside its reach.
+
+## Encryption
+
+Measured on 2026-12-26 with Python's SQLite 3.45.1 and a synthetic 34 MB full-text index: the text is readable in the
+file, and this SQLite has no encryption built in.
+
+| Option | Covers | Cost | Assessment |
+|---|---|---|---|
+| Encrypted volume (LUKS, FileVault) | All files, journals and swap on that volume | None in code | **Required for live imports** |
+| Encrypted directory (gocryptfs) | Files in the directory | A mount per session | Accepted as well |
+| SQLCipher | Database and journal | A native dependency and a key to keep | Only if several users share a machine |
+| Encrypt columns in Python | Text columns | Breaks full-text search, which needs the words | Rejected |
+| Encrypt the whole file, work in memory | File at rest | Copying took 38 ms out and 17 ms back. No recovery after a crash | Rejected |
+
+`drive-sync --live` therefore refuses with `encryption_not_shown` unless one of these holds:
+
+- Linux shows that the state directory is on dm-crypt, or on an encrypting filesystem.
+- `knowledge/encryption.json` holds a rights officer's statement:
+  `{"method": "filevault", "attested_by": "<rights officer>", "expires_at": "2027-01-01T00:00:00Z"}`.
+
+A statement is not proof, and `knowledge-status` shows it as `attested`. Whoever can write that file can also make the
+statement, so it guards against forgetting, not against an attacker.
+
 ## Hostile files
 
 - Archives are limited in size and entry count before anything is expanded. Macros, DTDs, external sheets and duplicate
@@ -113,9 +148,8 @@ parent. The cache is then invalid as soon as the source is.
 
 ## Limits
 
-- The databases are not encrypted by this code. Their directory is `0700` and files are `0600`; put them on an encrypted
-  disk. Issue #8 asks for encrypted storage, so this is open.
-- After a right is withdrawn, text stops being served at once, but its bytes stay on disk until the next import.
+- The databases are not encrypted by this code. See [Encryption](#encryption).
+- After a right is withdrawn, text stops being served at once. Its bytes go when `drive-purge` or the next import runs.
 - Files with the same title or content are reported as conflicts and never merged.
 - Images and comments are not imported. Tracked changes in DOCX are read as if accepted, and marked `tracked_change`.
 - A file deleted before it had any right leaves no trace here; claims citing it last until `fresh_hours` pass.

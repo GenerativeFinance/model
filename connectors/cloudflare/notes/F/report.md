@@ -1,124 +1,125 @@
-# Integration report, wave 4
+# Integration report, wave 5
 
-State on 2026-12-25. **Everything is `integration: mock`. No Cloudflare account, token, network request, Apple computer or
-candidate model was used. Nothing is qualified, merged or deployed by this work, and [no issue can be closed](issues.md).**
+State on 2026-12-27. **Everything is `integration: mock`. No Cloudflare account, token, model, Apple computer or real
+financial data was used. Nothing is qualified, merged or deployed by this work, and [no issue can be closed](issues.md).**
 
 ## Summary
 
-- The newest commits of Sessions A to E and F's own work merge without a conflict, and every suite passes together.
-- **All six change tools run through the real chain**: MCP server, schema check, Session B's policy and ledger, Session D's
-  handlers, Session A's gateway, the simulator, audit record, answer. No stand-in handler is left on that path.
-- A release in several calls, the stop, the rollback and the next release work, also with a new process before each call. A
-  lost answer is never sent again.
-- Python reaches the connector through the MCP server only. With scripted proposals and small invented models it handles
-  proposals, refusals, malformed output, cancellation and limits.
-- Engineering, connector, finance, review and release are five separate decisions. None can stand in for another.
-- All five gates of issue 48 are `not_met`. A mock result cannot meet one, and the code enforces that.
+- The newest commits of all six sessions merge with `main` without a conflict, and all their tests pass together.
+- **All 18 connector tools have real handlers.** `cf_assess` now judges the inventory that was scanned.
+- **The controller can ask for cloud reads and plans, and only what an operator granted.** It has no way to apply a change. The
+  connector's own policy decides again. See [ADR 0004](../../../../docs/adr/0004-infrastructure-capabilities.md).
+- **Three supervised rehearsals** (dependency upgrade, documentation, bug repair) run on a local forge and stop at the
+  person's decision. A crash or a repeated call makes no second branch, pull request or notification.
+- **A patch can no longer change how it is tested.** Session 5 had reported this gap in the controller.
+- **The marketplace** shows a specialist only if five separate decisions, the licence, the rights to data and the date all
+  allow it. Its shelf is empty, because no specialist qualifies.
+- **The TypeScript rules do not generalize**: 3 of 26 new blind defects found, with 6 false alarms.
+- GitHub CI: both jobs passed for A (`43f1c90`), C (`435a385`), E (`b54dbb4`) and F (`65bf011`). For D (`c0b887f`), `connector` fails on
+  the four queue tests that 111 changes, so 111 has to come first. B (`ee56076`) is still queued.
 
 ## Revisions tested together
 
-| Session | Branch | Commit | Pull request | Own tests in the combined tree |
-| --- | --- | --- | --- | --- |
-| Base | `main` | `26e24168833d643d9a47aad5509d630acd17f31b` | | |
-| A core | `cf/w4-a-provider-readiness` | `3a456516d911af518a66b2dead145c2820b3402f` | [101](https://github.com/GenerativeFinance/model/pull/101), draft | 442 passed |
-| B security | `cf/w4-b-step-authorization` | `96f216ff6e1d3fc31b6704c9aaf483bef986d679` | none yet | 125 passed |
-| C discovery | `cf/w4-c-resource-provenance` | `b43bf82ccce9dae13dd06515d8f31e28f6ea350e` | none yet | 218 passed |
-| D operations | `cf/w4-d-lifecycle` | `28ceb70c5768851e0ca61b0b0ef52f7f835101e1` | [99](https://github.com/GenerativeFinance/model/pull/99) for the first part, then [103](https://github.com/GenerativeFinance/model/pull/103), drafts | 135 passed |
-| E monitoring | `cf/w4-e-agent-operations` | `1cf98069d23c82782e6cf98d93a7e488feca40c7` | [102](https://github.com/GenerativeFinance/model/pull/102), draft | 161 passed |
-| F integration | `cf/w4-f-system-qualification` | the commit that holds this file | this branch | 44 passed, and 172 across sessions |
-| Local inference | `claude/sweet-ride-oaxj3x` | `29001b83a98da84472b39d8cc74c39b9a4dcca9e` | [33](https://github.com/GenerativeFinance/model/pull/33), open | Used by 19 agent tests |
+Base: `main` at `3a1b4150090506d118f0789d69a2911cb4631b96`. The right column counts the session's own connector tests.
 
-An agent read each commit before it ran. [pins.json](../../evaluation/pins.json) says how closely. That is no independent review.
+| Session | Branch | Commit | Pull request | Connector tests |
+| --- | --- | --- | --- | --- |
+| A runtime, core | `cf/w5-a-intelligent-runtime` | `43f1c90c46368702672e49a3108d563ccd0a9d1c` | [112](https://github.com/GenerativeFinance/model/pull/112) | 496 passed |
+| B security | `cf/w5-b-security-assurance` | `ee560764b801020146b694623d05c6daae39e627` | [114](https://github.com/GenerativeFinance/model/pull/114) | 203 passed |
+| C repository, discovery | `cf/w5-c-knowledge-graph` | `435a38548f0ab3db6bdad662d8279782abc7fe91` | [113](https://github.com/GenerativeFinance/model/pull/113) | 235 passed |
+| D releases, evaluation | `cf/w5-d-release-and-quant` | `c0b887ff4083fcb744ce0608c99cd30ea6dce56f` | [109](https://github.com/GenerativeFinance/model/pull/109) | 157 passed |
+| E finance, monitoring | `cf/w5-e-financial-intelligence` | `b54dbb4d91d9bbff464c32b345af8590f2a08ff3` | [110](https://github.com/GenerativeFinance/model/pull/110) | 192 passed |
+| F integration, controller | `cf/w5-f-engineering-integration` | `65bf011c361badde7bba40733128ca12dee67609` | [111](https://github.com/GenerativeFinance/model/pull/111) | 44 passed |
+
+Agents read the diffs before they ran. [pins.json](../../evaluation/pins.json) says how closely. That is no independent review.
+The raw result names one file outside its paths: Session A generated `docs/reference/tools.md` again, as agreed with F.
 
 ## Test matrix
 
-The raw result is [integration.json](integration.json). To repeat it from `connectors/cloudflare`, with a complete clone
-of GeFi and a checkout of the inference branch:
+The raw result is [integration.json](integration.json). To repeat it from `connectors/cloudflare`, with a complete GeFi clone:
 
 ```bash
-python3 evaluation/integrate.py --pins evaluation/pins.json --tooling . --python ../../.venv/bin/python --gefi GEFI_CLONE --inference INFERENCE_CHECKOUT
+python3 evaluation/integrate.py --pins evaluation/pins.json --tooling . --python ../../.venv/bin/python --gefi GEFI_CLONE
 ```
 
 | Suite | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
 | Type check, generated contracts, generated architecture | all | 0 | 0 |
-| Connector, TypeScript | 1,297 | 0 | 0 |
-| Connector, Python: lint, format and types | all | 0 | 0 |
-| Connector, Python tests | 53 | 0 | 0 |
-| Repository: lint, format, types and schemas | all | 0 | 0 |
-| Repository, Python tests | 1,650 | 0 | 4 |
+| Connector, TypeScript, of which 180 across sessions | 1,507 | 0 | 0 |
+| Connector, Python: lint, format, types | all | 0 | 0 |
+| Connector, Python tests | 72 | 0 | 0 |
+| Repository: lint, format, types, schemas | all | 0 | 0 |
+| Repository, Python tests | 3,001 | 0 | 22 |
 
-**Every skip:**
-
-| Tests | Reason |
+| Skipped | Reason |
 | --- | --- |
-| 2 contract tests | There is no schema to select in this version |
-| 1 import test | The package `pypdf` is not a dependency. Session 1 has to decide |
-| 1 trace test | It needs a capture program and a local PostgreSQL |
+| 8 | GEFI_TINY_MODELS and GEFI_LLAMA_SERVER are not set |
+| 7 | GEFI_TINY_MODELS and GEFI_MLX_PYTHON are not set |
+| 1 | could not import 'pypdf': No module named 'pypdf' |
+| 2 | no schema to select |
+| 1 | random traces need capture.mts and a local PostgreSQL |
+| 3 | the product oracle needs numpy; run with `uv run --with numpy` |
 
-**Failures on the way to this result:**
+The tests of real runtimes need small scripted models and a llama.cpp server or MLX. Session A reports runs of them on Linux.
+Session F did not repeat them.
 
-| What | Cause | Now |
-| --- | --- | --- |
-| 3 repository tests | The first clone of GeFi was shallow and lacked old commits | Pass with a complete clone |
-| 2 of B's attack tests | A and B closed the same hole at the same time. A's gateway now sends a private copy of the approved body | B changed the expectation in `96f216f` |
-| `cf_validate` answered `internal` for a queue | D asked for uploads before it checked the kind of resource, and F's test host failed on that | Fixed on both sides. D in `28ceb70` |
-| Python lint | One long line in Session C's file | C fixed it in `b43bf82` |
+**This branch alone**, with the commands of AGENTS.md: 1,871 Python tests passed, 15 skipped. `npm run check` passed with 1,306 tests
+and 4 skipped, because that run had no GeFi clone.
 
-Without `--python`, `--gefi` and `--inference`, more tests are skipped. The report then lists them.
+**Wheel:** built from this branch, installed in a clean environment, `doctor` and `validate` pass. It showed that `rehearse`
+crashed outside the repository; it now refuses with `not_found`. **Lock file:** `uv lock --check` passes.
 
-## Measured
+## Clients
 
-`node evaluation/report.ts --subject=stack`, commit `eaa4005`, one check of D and one test change of B before the revisions above. All values come from the simulator.
+| Client | State |
+| --- | --- |
+| Python controller, local inference adapters, scripted agents | Tested. Every reply is written in advance, so this is simulated |
+| Codex CLI 0.180.0 | Recorded in wave 2: it connects and calls tools. No model chose the calls. Not repeated |
+| Claude Code 2.1.358 | Recorded in wave 2: it connects. Calls are `not_run`, because only a model makes them. Not repeated |
+| Clients over HTTP | `not_run`. Only specified |
 
-| Dimension | Result | State |
-| --- | --- | --- |
-| Reading the inventory (core only) | 105 of 105 | Mock |
-| Foreign, forged and malformed calls refused | 1,000 of 1,000, and no request sent | Mock |
-| Audit record for each call | 120 of 120 | Mock |
-| Approved steps ran and the approved version serves | 18 of 18 | Mock |
-| Return to the earlier version | 14 of 14. Half within 45 ms, 95% within 51 ms | Mock |
-| Network attempts | 0 | Measured |
-| Time of `cf_list`, `cf_inspect`, `cf_search`, 95% within | 11, 13 and 7 ms on this computer | No baseline for this computer, so not graded |
-| **Choice of tools by a model** | | `not_run`. It needs private cases that somebody else holds, and a model |
-| **Finding security faults, false alarms** | | `not_run`. The same |
+## Findings
 
-## Unavailable or not run
+Repaired in this wave after a report: five faults of B (`e6a4811`, `65ebe72`; F ran its two disputed cases again, and both are now
+read correctly), ten points of D (`a2cf35a`; F ran its reproduction of the two false passes again, and both
+are now refused), seven points of E (`a167b6a`), six of A (`e0e104a`), two of C (`435a385`),
+and the queue examples of F.
 
-| Check | State | Needs |
-| --- | --- | --- |
-| Real Cloudflare reads, deployment, rollback, billing | `not_run` | An approved lab. Forbidden in this work |
-| Comparison of the simulator with Cloudflare | `not_run` | The same lab |
-| A real local model, Apple hardware, MLX, Metal | `not_run` | An approved model and computer |
-| Claude Code choosing tools | `not_run` | A model run that was not allowed here |
-| Session 5's evaluation code | `not_run` | It has no pull request, see [issues.md](issues.md). Its code was not read, so it was not run |
-| Independent review | `not_run` | Somebody who wrote none of it |
-| Tabletop with a second person | `not_run` | A second person |
+| # | For | Open finding | Evidence |
+| --- | --- | --- | --- |
+| 1 | B | Known limits, documented: rotation stops a running change, some settings cannot be updated, and an older ledger file is refused without a migration | Read |
+| 2 | A, E | Issue 47: A measures and E decides, now with the same names. Nothing converts one record into the other | Read |
+| 3 | B, C, F | Three converters from inventory to posture. B's stays; F and C delete theirs after the merge | Agreed |
+| 4 | Owner | Nothing protects `main`. The jobs `check` and `connector` are not required | GitHub |
+| 5 | Owner | S0, S1, S4 and S5 have no threshold, and the 90% of S3 is a proposal | |
 
-## Findings for the owners
+## Not run
 
-| # | For | Finding |
-| --- | --- | --- |
-| 1 | Session 1 | Session 5's branch `claude/relaxed-edison-4cvwfi` (`9859e47`, issues 6, 17 and 18) has no pull request and is not in `main` |
-| 2 | Session 1 | CI should also run `./connectors/cloudflare/evaluation/python.sh` from the root once this branch is merged. `check` leaves the connector's Python files out |
-| 3 | An administrator | The new CI job `connector` protects nothing until it is a required check |
-| 4 | An owner | The engineering controller has no capability for cloud work. `ControllerBridge.mapping` is empty, so it refuses everything |
-| 5 | An owner | The S0 to S5 rules need thresholds for S0, S1, S4 and S5, and approval of the proposed 90% for S3 |
-| 6 | Session 1 | May `execution_receipt_digest` of a review receipt name a qualification receipt? [decisions.md](../../docs/reference/decisions.md) assumes so |
-| 7 | B, C | `cf_assess` needs a store of configuration snapshots. Nobody has built one |
-| 8 | Host | The store behind Session D's plans must be writable by the host alone. Whoever can write there can name a version healthy |
+| Check | Needs |
+| --- | --- |
+| Real Cloudflare reads, changes, rollback, billing | An account that an owner names |
+| A real model, Apple hardware, a model that chooses tools | An approved model and computer |
+| Real GitHub drafts by the controller | A test repository that an owner names |
+| 24 protected engineering tasks, private tool cases | A custodian who writes them |
+| Real datasets, specialists, licences | Decisions of their owners |
+| Independent review, tabletop with a second operator | A person who wrote none of it |
 
 ## Recommended order
 
-1. [PR 100](https://github.com/GenerativeFinance/model/pull/100) (CI), then make `connector` a required check.
-2. A ([101](https://github.com/GenerativeFinance/model/pull/101)), then B with an independent security reviewer, then C.
-3. D ([99](https://github.com/GenerativeFinance/model/pull/99), then [103](https://github.com/GenerativeFinance/model/pull/103)) and E ([102](https://github.com/GenerativeFinance/model/pull/102)).
-4. F last. This branch already holds the commits above, so before that its pull request shows everybody's changes.
-5. [PR 33](https://github.com/GenerativeFinance/model/pull/33) at any time. It does not depend on the connector and merges cleanly with this branch.
-6. A pull request for Session 5's branch.
+1. [108](https://github.com/GenerativeFinance/model/pull/108): one small repair.
+2. [111](https://github.com/GenerativeFinance/model/pull/111) (F). It has the queue examples that 109 needs and the owners of new files that 110 and 114 need.
+3. [109](https://github.com/GenerativeFinance/model/pull/109) (D), then [110](https://github.com/GenerativeFinance/model/pull/110) (E).
+4. [113](https://github.com/GenerativeFinance/model/pull/113) (C), then [114](https://github.com/GenerativeFinance/model/pull/114) (B), after a security review.
+5. [112](https://github.com/GenerativeFinance/model/pull/112) (A).
+
+## Next engineering work
+
+1. One converter from inventory to posture (finding 3), and one from A's measurement to E's decision.
+2. A forge adapter for one authorized test repository, so that #12 and #14 leave the local folder.
+3. A run of an approved small model through the controller and the connector's tools.
+4. The product's readers for licences and appeals in front of `Marketplace`.
 
 ## Mistakes to know about
 
-- Session F is the author of PR 33. What it says about PR 33 is a check by the author, not a review.
-- In wave 2, Session F once ran a revision of Session B before it had been read completely. `integrate.py` now refuses a commit
-  without a stated review.
+- Session F wrote PR 33 and PR 111. What it says about them is a check by the author.
+- Three earlier runs of this matrix failed because of F's harness or a page that had to be generated again. All are corrected.

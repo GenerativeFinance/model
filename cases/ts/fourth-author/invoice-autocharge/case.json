@@ -1,0 +1,8 @@
+{
+  "id": "invoice-autocharge",
+  "defect_class": "unstable_idempotency_key",
+  "layer": "calculation",
+  "path": "charge-invoice.ts",
+  "anchor": "'idempotency-key':",
+  "summary": "The provider key contains the attempt number, so a retry after a lost response is a new charge."
+}

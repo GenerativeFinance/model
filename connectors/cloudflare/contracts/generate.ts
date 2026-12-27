@@ -1,10 +1,10 @@
 /**
  * Write JSON Schemas for every tool, for results, and the tool manifest: `node contracts/generate.ts [--check]`.
- * JSON Schema cannot say everything: real calendar times and the 24 hour limit are checked only at run time.
+ * JSON Schema cannot say everything: real calendar times, the 24 hour limit and rules between fields are checked only at run time.
  */
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { z } from "zod";
-import { answerSchema, digest, FailureResult, TOOL_NAMES, TOOLS } from "./v1/index.ts";
+import { answerSchema, DeploymentEvidence, digest, FailureResult, InventoryCoverage, SourceRevision, TOOL_NAMES, TOOLS } from "./v1/index.ts";
 import type { Json } from "./v1/index.ts";
 import { API_VERSION, OPERATIONS, REGISTRY_DIGEST } from "../registry/registry.ts";
 
@@ -24,6 +24,9 @@ for (const name of TOOL_NAMES) {
   });
 }
 files.set("failure.json", print(schema(FailureResult)));
+for (const [name, type] of Object.entries({ "source-revision": SourceRevision, "inventory-coverage": InventoryCoverage, "deployment-evidence": DeploymentEvidence })) {
+  files.set(`${name}.json`, print(schema(type)));
+}
 files.set("manifest.json", print({ contract: "gefi.cloudflare.tools.v1", registry: REGISTRY_DIGEST, apiVersion: API_VERSION, tools: manifest }));
 files.set(
   "operations.json",

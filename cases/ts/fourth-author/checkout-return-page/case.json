@@ -1,0 +1,8 @@
+{
+  "id": "checkout-return-page",
+  "defect_class": "display_status_as_settlement",
+  "layer": "server_authorization",
+  "path": "checkout-return.ts",
+  "anchor": "searchParams.redirect_status === 'succeeded'",
+  "summary": "The return page marks the order paid because of a redirect query parameter that the buyer controls."
+}

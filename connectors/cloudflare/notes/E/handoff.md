@@ -6,16 +6,34 @@ Metrics, health, events, cost, incidents and supervised automation (issues 75, 7
 
 ## Prerequisites
 
-Everything that wave 2 needed is on `main` since pull request 97 (`26e2416`). These open branches of wave 4 merge with this one without conflicts.
+Everything that waves 2 and 4 needed from sessions A, B, D and F is on `main` (`3a1b415`). Session C's `cf/w4-c-resource-provenance` was still open (pull request 108) and is not needed here.
 
-| Branch | Commit | Used for |
-| --- | --- | --- |
-| Session B, `cf/w4-b-step-authorization` | `c5cbee5` | the policy now admits `cf_metrics`, `cf_health` and `cf_events`, and checks the resource inside a GraphQL body |
-| Session C, `cf/w4-c-resource-provenance` | `48382e2` | nothing yet |
-| Session D, `cf/w4-d-lifecycle` | `498b273` | receipts with one approval for each Worker. Only stable fields are read here |
-| Session F, `cf/w4-f-system-qualification` | `81464b1` | Python checks for the connector |
+## Wave 5
 
-`tests/E/fixtures/model-contracts.json` was made again from `main`. It did not change.
+Branch `cf/w5-e-financial-intelligence`, from `3a1b415`. It has a cloud part and a Python part.
+
+| File | Use |
+| --- | --- |
+| `metrics/analytics.ts` | use of processor time and memory against a limit, backlog level and direction, database activity, coverage of all declared services. Each number is known, unknown or unavailable, and only a measured zero is a zero |
+| `incident/impact.ts` | compares errors before and after a deployment with services that the deployment cannot have touched |
+| `cost/analysis.ts` | `ruleFromUsage` divides a shared bill by measured use. One project without a measurement blocks it |
+| `automation/patrol.ts` | follows cases over many rounds: watched, verifying, stable, relapsed. It checks proposals, writes local drafts, tells people and halts |
+| `src/gefi_model/knowledge/` | `catalogue`, `datasets`, `tabular`, `status`, `encryption`. See `docs/data-policy.md` and `docs/drive-import.md` |
+| `src/gefi_model/adaptation/` | `portfolio`, `improvement`. See `docs/adaptation.md` |
+
+**Repairs stay disabled.** `Patrol` holds no writer and no runbook. A proposal is at most `for_a_reviewer`. A claim that automation repaired something halts it. Recovery needs two full good windows that do not overlap, and a person closes the case.
+
+A case that falls apart keeps both parts, and a cause that is found later gives a new draft.
+
+**A rollback is offered only when errors rose after the deployment and only there.** If another service could not be measured, the finding is `not_compared` and no rollback is offered. A database, dependency or permission fault right after a harmless deployment no longer leads to one.
+
+**Changes to rules that existed before.**
+
+- Two sources that contradict each other about the active version no longer name a cause.
+- A dependency with failing calls of its own is no longer named as the origin.
+- Session B's review found five weak points in the automation, and all five are repaired: false actions and values that are not numbers now close the gate. The start of a run is written before the effect. Limits are read from the receipts and hold for a new process. A request is checked for expiry again right before the effect. An empty coverage list halts, and unknown deployments hold changes.
+
+`ReceiptPort` has a new method, `past`. An adapter for it has to be durable. An unfinished run is remembered for one day.
 
 ## Interfaces
 
@@ -67,11 +85,9 @@ uv sync --locked
 cd connectors/cloudflare && npm ci --ignore-scripts && npx tsc -p tsconfig.json && node --test "tests/E/*.test.ts"
 ```
 
-All 161 tests of E pass and none is skipped. The suites of A, B, C, D and F pass as well (784 passed, 2 skipped), and so do the strict type check and the build. The tests of the ledger bridge start the real Python code. They are skipped, and say so, without `.venv`.
+**Wave 5, all observed on this branch:** all 192 tests of E pass and none is skipped. All suites of the connector together: 1328 passed, 5 skipped. The strict type check, the generated files and the build pass. On the Python side 1843 tests passed and 132 were skipped, most of them because the product repository is not available. `ruff`, `mypy` and the schema check are clean.
 
-In a scratch tree with the four open branches above, the suites of A to E pass (882 passed, 5 skipped). **Three tests of session F fail there, and the type check has one error in `mcp/compose.ts`.** The same three failures and the same error appear without this branch, so they come from the other branches: a plan of contract 2, a lost upload answer, and a half applied setting, all in `tests/F/integration/journeys.test.ts`.
-
-A scratch script broke 193 single conditions in the new files, one at a time. The first run found 56 that the unit tests did not notice. After more tests, 12 were left: exact limits of a time window, conditions that another line repeats, and one that only the scenario sets notice. Tests for two of them were added. The script is not in the repository.
+**Wave 4:** A scratch script broke 193 single conditions in the new files, one at a time. The first run found 56 that the unit tests did not notice. After more tests, 12 were left: exact limits of a time window, conditions that another line repeats, and one that only the scenario sets notice. Tests for two of them were added. The script is not in the repository.
 
 ## Operations scenarios (simulated)
 
@@ -124,6 +140,34 @@ Processing took under 10 ms at the median, without any network time.
 
 One rule changed after the freeze: rows with different sample intervals now count by their effective sample size, because many exact rows could vouch for traffic estimated from a few. Both windows give the same results digest before and after. They contain no mixed intervals, so they do not test this rule; unit tests do.
 
+## Shadow windows over several rounds (simulated)
+
+```bash
+node connectors/cloudflare/tests/E/patrol-run.ts 3
+node connectors/cloudflare/tests/E/patrol-run.ts 4
+```
+
+60 cases in each window, 6 for each category: misleading correlation, delayed telemetry, unavailable resource, conflicting evidence, revoked permission, wrong proposal, recovery, relapse, false claim of a repair, and quiet.
+
+| | Window 3 | Window 4 |
+| --- | --- | --- |
+| Cases, rounds | 60, 135 | 60, 135 |
+| As labelled, first run | 57/60 | 60/60 |
+| As labelled, now | 60/60 | 60/60 |
+| Wrong cause named, now | 0 | 0 |
+| Cause named in faulty worlds | 41/47 | 41/47 |
+| Effects | 0 | 0 |
+
+The three misses of window 3 each named a wrong cause. They led to the two new rules above. Window 4 was generated after commit `7b66052` froze the rules. **These windows are not an independent qualification.** One author wrote the worlds, the labels and the rules, and window 4 has the same patterns with other numbers. In the other faulty worlds no cause was named, which the labels allow when the evidence misleads.
+
+## Bad answers of the provider (simulated)
+
+```bash
+node connectors/cloudflare/tests/E/reliability.ts
+```
+
+Seven kinds of failure at 10, 50 and 100 % of the answers, with 12 faulty and 36 well services in each cell. A faulty service was never called healthy (0 of 252), and a well one was never called sick (0 of 756). The price is that a well service often cannot be called healthy: at 10 % bad answers between 17 and 30 of 36 still are.
+
 ## Not done, and known limits
 
 - `not_run`: live reads, entitlement checks, real latency and cost, a reviewer's labels, scheduled operation, restart of a durable lease or case store (the ones here are in memory).
@@ -131,6 +175,13 @@ One rule changed after the freeze: rows with different sample intervals now coun
 - The contract has no state for a wrong configuration (sent as `degraded` with the reason `configuration_mismatch`) and no group field in a metric sample, so `metric: "status"` is refused.
 - The queries in `metrics/templates.ts` cover more than the register of pull request 91 (memory, wall time, queue operations). They need its review before `invoke` can use them.
 - Database errors as a metric exist only in Cloudflare's SQL API, which the register does not list. They are reported as unavailable. The incident rules find database errors in logs, and logs have no approved source yet.
+- `unavailable`: Google Drive (no connector in this session), the registers behind the claimed 92, 168 and 140 catalogue entries, the product repository, database errors (no permitted route).
+- Six new Python contracts now have a JSON schema. Session F names their paths and issues in `ownership.toml` on pull request 111, which is not merged.
+- Encryption is detected from the system's mount and device information. This was tested with invented files only.
+- `Patrol` keeps its cases in memory.
+- Session F's review of b2571c8 had seven findings. All held and are repaired with tests: data checks without a tenant, uncited sources, unmeasured services in the rollback check, mock evidence that could be kept, erased rows after a renewed right, long ancestries, and rounded totals. This was no independent acceptance.
+- `knowledge/offer.py` answers the one question of the marketplace read model of session F (pull request 111).
+- `status.release_terms` supplies session C's retrieval library (pull request 113), except for a workspace, which research sources do not have. Session C also reports that the product defines 92 models and lists no 168 proposals or 140 extensions. This was not checked here.
 - `cf_cost` always refuses: bills need an authorized source, and an estimate needs usage rows and confirmed rates. All prices in the tests are invented.
 - `cf_events` refuses logs and traces until a redacted export is approved.
 - Seven of the nine queries use fields that the public documentation did not confirm (the five-minute time dimension, and wall time). A query is sent only if the provider's settings list all its fields.
@@ -144,8 +195,8 @@ Rollback: close the pull request. No resource exists. Only tests of other sessio
 
 ## Next
 
-1. Session B: supply the grants behind `createHandlers({ monitoring })`, or confirm that the policy alone decides.
-2. Owner of the operational ledger: decide on a field for provider calls. An operator: signed limits and keys, if a real installation is wanted.
-3. Session A: a review of the additional queries. Someone with an approved account: confirm the sample interval field.
-4. Session B: connect approvals, decisions, journal and leases.
-5. An independent person: new incident cases and labels, written without looking at `tests/E/generate.ts`.
+1. A person: merge pull request 111 before or with this one, so that `ownership.toml` names the new schemas and issues 35, 36, 37 and 47.
+2. Session B: grants behind `createHandlers({ monitoring })`, and a durable adapter for receipts with `past`.
+3. An authorized person: access to the Drive registers, and an export with its stable IDs. Until then every real specialist stays disabled.
+4. An independent person: incident cases and labels, written without looking at `tests/E/generate.ts` or `tests/E/patrol-cases.ts`.
+5. Someone with an approved account: confirm the sample interval field. Owner of the operational ledger: decide on a field for provider calls.

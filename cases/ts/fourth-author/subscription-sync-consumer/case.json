@@ -1,0 +1,8 @@
+{
+  "id": "subscription-sync-consumer",
+  "defect_class": "unordered_event",
+  "layer": "persistence",
+  "path": "subscription-sync.ts",
+  "anchor": "ON CONFLICT (provider_id) DO UPDATE SET",
+  "summary": "The upsert stores whichever subscription event is handled last, so a delayed older event replaces a newer status."
+}

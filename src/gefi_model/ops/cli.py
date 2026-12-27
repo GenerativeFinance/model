@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from gefi_model.canonical import canonical_bytes, strict_loads
 from gefi_model.config import Settings
+from gefi_model.ops.authority_drill import run_authority_drill
 from gefi_model.ops.backup import AUTHORITY, EVENTS, RestoreRequest, back_up, file_of, restore
 from gefi_model.ops.common import Refused, outside_git
 from gefi_model.ops.contracts import CostRates, Withdrawn
@@ -46,7 +47,9 @@ def configure(parser: argparse.ArgumentParser) -> None:
     action("init", "Create empty, halted state and an empty trust register.", trust=False).add_argument(
         "--trust", type=Path, required=True
     )
-    action("status", "Check everything and report health. Exit code 1 unless ready.")
+    status = action("status", "Check everything and report health. Exit code 1 unless ready.")
+    status.add_argument("--audit-head", help="head of the authority audit from your own note")
+    status.add_argument("--event-head", help="head of the event ledger from your own note")
     action("halt", "Stop now. Needs no key and no register.", trust=False)
     score = action("scorecard", "Report attempts, time and cost from the event ledger.", trust=False)
     score.add_argument("--rates", type=Path, help="a gefi.model.cost-rates.v1 file")
@@ -66,6 +69,7 @@ def configure(parser: argparse.ArgumentParser) -> None:
     again.add_argument("--by", required=True)
     again.add_argument("--omit", action="append", default=[], help="leave out a knowledge store; may be repeated")
     actions.add_parser("drill", help="Run the recovery drill on synthetic state in a temporary folder.")
+    actions.add_parser("authority-drill", help="Run the halt and authority drill on synthetic state.")
 
 
 def _emit(value: Any) -> None:
@@ -85,6 +89,8 @@ def _operations(args: argparse.Namespace, state: Path) -> Operations:
         events=EventLedger(file_of(state, EVENTS), clock=_now),
         trust=TrustRegister(register, clock=_now),
         noted_trust_head=_head(args),
+        noted_audit_head=getattr(args, "audit_head", None),
+        noted_event_head=getattr(args, "event_head", None),
         clock=_now,
     )
 
@@ -94,9 +100,9 @@ def _head(args: argparse.Namespace) -> str | None:
 
 
 def run(args: argparse.Namespace, settings: Settings) -> int:
-    if args.action == "drill":
+    if args.action in _DRILLS:
         with tempfile.TemporaryDirectory() as folder:
-            report = run_drill(Path(folder))
+            report = _DRILLS[args.action](Path(folder))
         _emit(report)
         return 0 if report["ok"] else 1
     if args.action == "restore":
@@ -133,6 +139,7 @@ def _notes(operations: Operations) -> dict[str, Any]:
     """Values that show a cut-off record later, if someone keeps them somewhere else."""
     return {
         "trust_head": operations.trust.head()[1],
+        "audit_head": operations.ledger.verify_audit(),
         "event_head": operations.events.head()[1],
         "policy_epoch": operations.ledger.status()["epoch"],
     }
@@ -198,6 +205,7 @@ def _restore(args: argparse.Namespace) -> int:
     return 0
 
 
+_DRILLS = {"drill": run_drill, "authority-drill": run_authority_drill}
 _ACTIONS = {
     "init": _init,
     "status": _status,

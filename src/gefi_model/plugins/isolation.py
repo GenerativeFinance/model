@@ -25,6 +25,12 @@ from gefi_model.profiles.operations.replay import review as review_trace
 from gefi_model.profiles.operations.trace import JobReview, JobTrace
 from gefi_model.profiles.protocols.exchange import ProtocolExchange, ProtocolReview
 from gefi_model.profiles.protocols.review import review
+from gefi_model.profiles.protocols.study import InstitutionView, StudyAuthority, StudyDecision, StudyEvidence
+from gefi_model.profiles.protocols.study_cli import configure as configure_study
+from gefi_model.profiles.protocols.study_cli import run as run_study
+from gefi_model.runner.evidence import RunVerification
+from gefi_model.runner.images import ImageContract
+from gefi_model.runner.machine import MachineContract, MachineQualification
 
 
 def _configure(parser: argparse.ArgumentParser) -> None:
@@ -67,6 +73,10 @@ PLUGIN = Plugin(
         Approval,
         ProtocolExchange,
         ProtocolReview,
+        StudyAuthority,
+        StudyEvidence,
+        StudyDecision,
+        InstitutionView,
         JobTrace,
         JobReview,
         ReleaseEvidence,
@@ -79,9 +89,14 @@ PLUGIN = Plugin(
         BackupManifest,
         RestoreReceipt,
         HealthReport,
+        ImageContract,
+        RunVerification,
+        MachineContract,
+        MachineQualification,
     ),
     commands=(
         Command("protocol-review", "Review one recorded protocol exchange.", _configure, _review),
+        Command("study-review", "Decide what one federated round supports.", configure_study, run_study),
         Command("job-review", "Replay one recorded job trace.", _file(JobTrace.CONTRACT), _job),
         Command("release-review", "Review recorded release evidence.", _file(ReleaseEvidence.CONTRACT), _release),
         Command("ops", "Operate local state: health, halt, cost, withdrawal, backup, restore.", configure_ops, run_ops),

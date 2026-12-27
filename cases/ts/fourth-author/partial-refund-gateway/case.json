@@ -1,0 +1,8 @@
+{
+  "id": "partial-refund-gateway",
+  "defect_class": "unstable_idempotency_key",
+  "layer": "calculation",
+  "path": "request-keys.ts",
+  "anchor": "return `refund_${refund.orderId}`;",
+  "summary": "The refund key is built from the order, so a second partial refund of the same order reuses the first key and is never made."
+}

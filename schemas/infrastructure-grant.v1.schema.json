@@ -1,0 +1,167 @@
+{
+  "$defs": {
+    "InfrastructureTool": {
+      "additionalProperties": false,
+      "description": "One tool of the connector, and the capability under which the controller may ask for it.",
+      "properties": {
+        "capability": {
+          "enum": [
+            "infra_read",
+            "infra_plan"
+          ],
+          "title": "Capability",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "capability"
+      ],
+      "title": "InfrastructureTool",
+      "type": "object"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:infrastructure-grant:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "An operator lets one agent ask one connector profile a limited number of questions, for one plan step.\n\nIt widens nothing at the connector. The connector's own policy decides every call again, and may refuse all of them.",
+  "properties": {
+    "contract": {
+      "const": "gefi.model.infrastructure-grant.v1",
+      "default": "gefi.model.infrastructure-grant.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "environment": {
+      "enum": [
+        "dev",
+        "staging",
+        "prod"
+      ],
+      "title": "Environment",
+      "type": "string"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "fencing_token": {
+      "description": "Higher for each newer grant of any task.",
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Fencing Token",
+      "type": "integer"
+    },
+    "granted_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Granted At",
+      "type": "string"
+    },
+    "granted_by": {
+      "$ref": "#/$defs/Principal"
+    },
+    "identity_assurance": {
+      "const": "claimed",
+      "default": "claimed",
+      "title": "Identity Assurance",
+      "type": "string"
+    },
+    "max_calls": {
+      "maximum": 200,
+      "minimum": 1,
+      "title": "Max Calls",
+      "type": "integer"
+    },
+    "plan_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Plan Digest",
+      "type": "string"
+    },
+    "principal": {
+      "$ref": "#/$defs/Principal"
+    },
+    "profile": {
+      "description": "Project profile at the connector.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Profile",
+      "type": "string"
+    },
+    "step_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Step Id",
+      "type": "string"
+    },
+    "task_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Task Digest",
+      "type": "string"
+    },
+    "task_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "tools": {
+      "items": {
+        "$ref": "#/$defs/InfrastructureTool"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "title": "Tools",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "task_id",
+    "task_digest",
+    "plan_digest",
+    "step_id",
+    "principal",
+    "profile",
+    "environment",
+    "tools",
+    "max_calls",
+    "fencing_token",
+    "granted_by",
+    "identity_assurance",
+    "granted_at",
+    "expires_at"
+  ],
+  "title": "InfrastructureGrant",
+  "type": "object"
+}

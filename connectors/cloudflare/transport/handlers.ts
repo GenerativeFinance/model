@@ -81,10 +81,12 @@ const list: ToolHandler<"cf_list"> = async (input, scope) => {
   return { data: { resources: [...items] }, coverage };
 };
 
-/** Copy named scalar fields. Everything else in the provider's answer is dropped. */
+/** Copy named scalar fields, also from one level down (`config.metric`). Everything else in the answer is dropped. */
 const pick = (from: Data, names: Readonly<Record<string, string>>): ToolData<"cf_inspect">["fields"] =>
   Object.entries(names).flatMap(([name, source]): ToolData<"cf_inspect">["fields"] => {
-    const value = from[source];
+    const [first, second] = source.split(".") as [string, string?];
+    const outer = from[first];
+    const value = second === undefined ? outer : typeof outer === "object" && outer !== null ? (outer as Data)[second] : undefined;
     if (value === undefined || typeof value === "object") return value === null ? [{ name, value }] : [];
     return [{ name, value: typeof value === "number" && !Number.isSafeInteger(value) ? String(value) : value }];
   });
@@ -101,6 +103,17 @@ const SUMMARY: Readonly<Partial<Record<Kind, Readonly<Record<string, string>>>>>
   access_app: { type: "type", sessionDuration: "session_duration" },
   access_policy: { decision: "decision" },
   dns_record: { type: "type", proxied: "proxied", ttl: "ttl" },
+  // Names of Workers are left out, because the caller may not hold a handle for them. So are the expressions of rules.
+  worker_domain: { hostname: "hostname", environment: "environment", enabled: "enabled", previewsEnabled: "previews_enabled" },
+  do_namespace: { className: "class", usesSqlite: "use_sqlite" },
+  vectorize_index: { createdAt: "created_on", modifiedAt: "modified_on", dimensions: "config.dimensions", metric: "config.metric" },
+  ai_gateway: {
+    createdAt: "created_at", modifiedAt: "modified_at", authentication: "authentication", collectsLogs: "collect_logs", cacheTtl: "cache_ttl",
+    rateLimit: "rate_limiting_limit", rateLimitInterval: "rate_limiting_interval",
+  },
+  workflow: { className: "class_name", createdAt: "created_on", modifiedAt: "modified_on", triggeredAt: "triggered_on", jurisdiction: "jurisdiction", scriptDeleted: "script_deleted" },
+  gateway_rule: { action: "action", enabled: "enabled", precedence: "precedence", modifiedAt: "updated_at" },
+  api_operation: { method: "method", endpoint: "endpoint", host: "host", modifiedAt: "last_updated" },
 };
 const RELATION: Readonly<Record<string, readonly [Kind, string, string]>> = {
   queue: ["queue", "queue_name", "produces_to"],
@@ -123,7 +136,12 @@ const inspect: ToolHandler<"cf_inspect"> = async (input, scope) => {
   const resource = { ...publicResource(target), revision: target.revision };
   if (!bindings) {
     const fields = pick(settings, names);
-    return { data: { resource, view: input.view, fields, items: [], edges: [] }, revision, coverage: coverageOf(gaps) };
+    // A field that used to be one value and is a structure now is dropped, and the caller has to know.
+    const changed = Object.values(names).some((source) => {
+      const value = source.includes(".") ? undefined : settings[source];
+      return typeof value === "object" && value !== null;
+    });
+    return { data: { resource, view: input.view, fields, items: [], edges: [] }, revision, coverage: coverageOf(changed ? [...gaps, "provider_field_changed"] : gaps) };
   }
   if (!Array.isArray(settings["bindings"])) throw new ConnectorError("provider_schema_changed");
   const missing = new Set(gaps);

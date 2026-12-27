@@ -12,7 +12,11 @@ from dataclasses import dataclass
 from functools import cached_property
 
 _REGEX_BEFORE = set("(,=:[!&|?{};+\n")
-_ROUTE = re.compile(r"\b\w+\.(get|post|put|patch|delete)\s*\(\s*([\"'`])(/[^\"'`]*)\2\s*,")
+_ROUTE = re.compile(r"\b\w+\.(get|post|put|patch|delete)\s*(?:<[^>()]*>)?\s*\(\s*([\"'`])(/[^\"'`]*)\2\s*,")
+_EXPORTED_ROUTE = re.compile(r"\bexport\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)\s*\(")
+"""A Next.js route file exports one function per method. Its path is the folder's."""
+_BRANCH = re.compile(r"\bif\s*(?=\()")
+"""A Worker without a router compares the method and the path itself."""
 _FUNCTION = re.compile(
     r"\bfunction\s*\*?\s*(\w+)\s*(?:<[^>(]*>)?\s*\("
     r"|\b(?:const|let)\s+(\w+)\s*(?::[^=\n]+)?=\s*(?:async\s*)?(?:<[^>(]*>\s*)?(?=\()"
@@ -125,6 +129,26 @@ def closing(bare: str, start: int) -> int:
     return len(bare)
 
 
+def _body(bare: str, after: int) -> int:
+    """The brace that opens a function's body, past a return type such as `: { changed: boolean }`. -1 if none."""
+    index, operand = after, False
+    while index < len(bare):
+        char = bare[index]
+        if char == "{" and not operand:
+            return index
+        if char in "([{":
+            index, operand = closing(bare, index), False
+            continue
+        if char == ";":
+            return -1  # A declaration without a body.
+        if char in ":|&,<":
+            operand = True
+        elif char == ">" or char.isalnum():
+            operand = False
+        index += 1
+    return -1
+
+
 @dataclass(frozen=True)
 class Unit:
     """A function or a route handler: a span of one file."""
@@ -182,6 +206,14 @@ class SourceFile:
         return bool(re.search(r"\.(test|spec|integration)\.[cm]?[jt]sx?$|/tests?/|/fixtures?/", self.path))
 
     @cached_property
+    def is_page(self) -> bool:
+        """No routes, and it builds something to look at."""
+        return not self.routes and bool(
+            re.search(r"\b(?:href|label|text|heading|disabled|className|title|badge|tone)\s*[:=]", self.bare)
+            or re.search(r"</\w+>", self.text)
+        )
+
+    @cached_property
     def routes(self) -> tuple[Unit, ...]:
         found = []
         for match in _ROUTE.finditer(self.code):
@@ -192,6 +224,22 @@ class SourceFile:
             named = re.search(r",\s*(\w+)\s*(?:\([^()]*\)\s*)?\)$", self.bare[start:end])
             if inline or (named and any(f.name == named[1] for f in self.functions)):
                 found.append(Unit(self, f"{match[1].upper()} {match[3]}", start, end, match[1].upper(), match[3]))
+        for match in _EXPORTED_ROUTE.finditer(self.bare):
+            body = self.bare.find("{", closing(self.bare, match.end() - 1))
+            folder = re.sub(r"\[(\w+)\]", r":\1", re.sub(r"^.*?\bapp/|/?route\.\w+$", "", self.path))
+            found.append(
+                Unit(self, f"{match[1]} /{folder}", match.start(), closing(self.bare, body), match[1], f"/{folder}")
+            )
+        for match in _BRANCH.finditer(self.bare):
+            after = closing(self.bare, match.end())
+            condition = self.code[match.end() : after]
+            method = re.search(r"\bmethod\s*===?\s*[\"'](GET|POST|PUT|PATCH|DELETE)[\"']", condition)
+            path = re.search(r"\b(?:pathname|path)\s*===?\s*[\"'](/[^\"']*)[\"']", condition)
+            block = re.compile(r"\s*(?=\{)").match(self.bare, after)
+            if path and block:
+                verb = method[1] if method else "GET"
+                end = closing(self.bare, block.end())
+                found.append(Unit(self, f"{verb} {path[1]}", match.start(), end, verb, path[1]))
         return tuple(found)
 
     @cached_property
@@ -210,13 +258,14 @@ class SourceFile:
                     found.append(Unit(self, match[2], match.start(), end))
                     continue
             else:
-                # Skip a return type, which may itself contain braces only inside <> or ().
-                body = self.bare.find("{", after)
+                body = _body(self.bare, after)
                 if body < 0:
                     continue
             found.append(Unit(self, match[1] or match[2], match.start(), closing(self.bare, body)))
         for match in _METHOD.finditer(self.bare):
-            opening_brace = re.compile(r"\s*(?::[^{};=]*)?\{").match(self.bare, closing(self.bare, match.end()))
+            opening_brace = re.compile(r"\s*(?::[^{};=]*(?:\{[^{}]*\}[^{};=]*)?)?\{").match(
+                self.bare, closing(self.bare, match.end())
+            )
             if opening_brace is not None:
                 name = match.start(1)
                 found.append(Unit(self, match[1], name, closing(self.bare, opening_brace.end() - 1)))

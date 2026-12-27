@@ -1,0 +1,177 @@
+{
+  "contract": "gefi.model.federated-authority.v1",
+  "origin": "synthetic",
+  "as_of": "2026-12-26T09:00:00Z",
+  "expires_at": "2026-12-26T21:00:00Z",
+  "study": {
+    "study_id": "study-1",
+    "purpose": "cash-forecast-research",
+    "data_scopes": [
+      "synthetic-cash-flows"
+    ],
+    "data_class": "synthetic",
+    "mode": "simulation",
+    "model_version_hash": "988b95fea10a38475dc37db83cf1cd409b95b424fb4a8eae489c8c544eef91d8",
+    "protocol_version": "1",
+    "approval": {
+      "approval_id": "study-approval-1",
+      "expires_at": "2027-01-01T00:00:00Z"
+    }
+  },
+  "policy": {
+    "policy_id": "cohort-policy-2",
+    "eligible_categories": [
+      "treasury"
+    ],
+    "minimum_participants": 5,
+    "minimum_contributors": 4,
+    "minimum_institutions": 3,
+    "maximum_institution_percent": 40
+  },
+  "privacy_budget": {
+    "protected_scope": "scope-a",
+    "adjacency": "add_or_remove_one",
+    "delta": "0.00001",
+    "epsilon": "3",
+    "exposures_before": 1
+  },
+  "participants": {
+    "revision": 4,
+    "members": [
+      {
+        "participant": "p_895ad9e8fc028091c0dd19615f8c32f0",
+        "institution": "i_8ea00df5960c90fb7cc2025501487efd",
+        "category": "treasury"
+      },
+      {
+        "participant": "p_1a19b4a4aebf1ea6d496547a044c5ac2",
+        "institution": "i_07c91e9a97cc992984d3a3a56c7602fa",
+        "category": "treasury"
+      },
+      {
+        "participant": "p_fb7ce4566a0c43d1f46f7297b6d18653",
+        "institution": "i_e07a4f2e06fac164d2085833c22f2acd",
+        "category": "treasury"
+      },
+      {
+        "participant": "p_a7ff6ca32bcd6a7b6de4a59472c56b01",
+        "institution": "i_8ea00df5960c90fb7cc2025501487efd",
+        "category": "treasury"
+      },
+      {
+        "participant": "p_5081d6bf6c930c849279bf1eb7a4811f",
+        "institution": "i_07c91e9a97cc992984d3a3a56c7602fa",
+        "category": "treasury"
+      },
+      {
+        "participant": "p_929a0a467eb98f2ce9138aab8d07d8ab",
+        "institution": "i_e07a4f2e06fac164d2085833c22f2acd",
+        "category": "treasury"
+      }
+    ]
+  },
+  "consents": [
+    {
+      "consent_id": "consent-0",
+      "participant": "p_895ad9e8fc028091c0dd19615f8c32f0",
+      "institution": "i_8ea00df5960c90fb7cc2025501487efd",
+      "study_id": "study-1",
+      "purpose": "cash-forecast-research",
+      "data_scopes": [
+        "synthetic-cash-flows"
+      ],
+      "policy_id": "cohort-policy-2",
+      "set_revision": 4,
+      "not_before": "2026-12-20T00:00:00Z",
+      "expires_at": "2027-01-20T00:00:00Z",
+      "attestation": "6deb6d5573e1f525dbcab019b80846a9103c3c613d8e5a1aea0f7adb8e5086a2"
+    },
+    {
+      "consent_id": "consent-1",
+      "participant": "p_1a19b4a4aebf1ea6d496547a044c5ac2",
+      "institution": "i_07c91e9a97cc992984d3a3a56c7602fa",
+      "study_id": "study-1",
+      "purpose": "cash-forecast-research",
+      "data_scopes": [
+        "synthetic-cash-flows"
+      ],
+      "policy_id": "cohort-policy-2",
+      "set_revision": 4,
+      "not_before": "2026-12-20T00:00:00Z",
+      "expires_at": "2027-01-20T00:00:00Z",
+      "attestation": "9a521f092acf9ea491c75768722bb3e3a87748e3273b3164f4b9d6ea7ad87869"
+    },
+    {
+      "consent_id": "consent-2",
+      "participant": "p_fb7ce4566a0c43d1f46f7297b6d18653",
+      "institution": "i_e07a4f2e06fac164d2085833c22f2acd",
+      "study_id": "study-1",
+      "purpose": "cash-forecast-research",
+      "data_scopes": [
+        "synthetic-cash-flows"
+      ],
+      "policy_id": "cohort-policy-2",
+      "set_revision": 4,
+      "not_before": "2026-12-20T00:00:00Z",
+      "expires_at": "2027-01-20T00:00:00Z",
+      "attestation": "e731dbafe4061f37e96667a703f8d96d68573cb5a4466684f4e38459a05943a6"
+    },
+    {
+      "consent_id": "consent-3",
+      "participant": "p_a7ff6ca32bcd6a7b6de4a59472c56b01",
+      "institution": "i_8ea00df5960c90fb7cc2025501487efd",
+      "study_id": "study-1",
+      "purpose": "cash-forecast-research",
+      "data_scopes": [
+        "synthetic-cash-flows"
+      ],
+      "policy_id": "cohort-policy-2",
+      "set_revision": 4,
+      "not_before": "2026-12-20T00:00:00Z",
+      "expires_at": "2027-01-20T00:00:00Z",
+      "attestation": "0a2e8e2eb1d56412c0d7d63190b7c57114df83e9658c5ee874b8374dd271c1b8"
+    },
+    {
+      "consent_id": "consent-4",
+      "participant": "p_5081d6bf6c930c849279bf1eb7a4811f",
+      "institution": "i_07c91e9a97cc992984d3a3a56c7602fa",
+      "study_id": "study-1",
+      "purpose": "cash-forecast-research",
+      "data_scopes": [
+        "synthetic-cash-flows"
+      ],
+      "policy_id": "cohort-policy-2",
+      "set_revision": 4,
+      "not_before": "2026-12-20T00:00:00Z",
+      "expires_at": "2027-01-20T00:00:00Z",
+      "attestation": "3d7c4bcd1b751e4b9b3eafa2e2a7580792d93eb93a02aaf8221fd77941eab240"
+    },
+    {
+      "consent_id": "consent-5",
+      "participant": "p_929a0a467eb98f2ce9138aab8d07d8ab",
+      "institution": "i_e07a4f2e06fac164d2085833c22f2acd",
+      "study_id": "study-1",
+      "purpose": "cash-forecast-research",
+      "data_scopes": [
+        "synthetic-cash-flows"
+      ],
+      "policy_id": "cohort-policy-2",
+      "set_revision": 4,
+      "not_before": "2026-12-20T00:00:00Z",
+      "expires_at": "2027-01-20T00:00:00Z",
+      "attestation": "de604fa442836e1cb92ba68bad579b7a18426ca0a37d551dec4efae855c3f0d8"
+    }
+  ],
+  "withdrawals": [],
+  "rounds": [
+    {
+      "round_id": "round-7",
+      "study_id": "study-1",
+      "set_revision": 4,
+      "policy_id": "cohort-policy-2",
+      "model_version_hash": "988b95fea10a38475dc37db83cf1cd409b95b424fb4a8eae489c8c544eef91d8",
+      "opened_at": "2026-12-26T08:00:00Z",
+      "closed_at": "2026-12-26T08:30:00Z"
+    }
+  ]
+}

@@ -1,0 +1,340 @@
+{
+ "against_baseline": {
+  "cascade": {
+   "gained": 5,
+   "lost": 5,
+   "p": [
+    1,
+    1
+   ]
+  },
+  "hashed_ngrams": {
+   "gained": 24,
+   "lost": 11,
+   "p": [
+    87960053,
+    2147483648
+   ]
+  }
+ },
+ "arms": {
+  "cascade": {
+   "development": {
+    "asked_with_right_suggestion": 1,
+    "by_kind": {
+     "abstain": {
+      "cases": 4,
+      "right": 3
+     },
+     "calculation": {
+      "cases": 9,
+      "right": 8
+     },
+     "clarify": {
+      "cases": 3,
+      "right": 3
+     },
+     "evidence": {
+      "cases": 3,
+      "right": 3
+     },
+     "model_discovery": {
+      "cases": 3,
+      "right": 3
+     },
+     "research": {
+      "cases": 3,
+      "right": 3
+     },
+     "scenario": {
+      "cases": 6,
+      "right": 6
+     },
+     "specialist": {
+      "cases": 6,
+      "right": 6
+     }
+    },
+    "cases": 37,
+    "errors": {
+     "abstained": 0,
+     "asked_back": 2,
+     "failed": 0,
+     "proposed_without_basis": 0,
+     "wrong_operation": 0
+    },
+    "right": 35
+   },
+   "evidence_class": "synthetic",
+   "status": "ran",
+   "test": {
+    "asked_with_right_suggestion": 24,
+    "by_kind": {
+     "abstain": {
+      "cases": 12,
+      "right": 6
+     },
+     "calculation": {
+      "cases": 18,
+      "right": 7
+     },
+     "clarify": {
+      "cases": 6,
+      "right": 6
+     },
+     "evidence": {
+      "cases": 6,
+      "right": 1
+     },
+     "model_discovery": {
+      "cases": 6,
+      "right": 1
+     },
+     "research": {
+      "cases": 6,
+      "right": 3
+     },
+     "scenario": {
+      "cases": 12,
+      "right": 2
+     },
+     "specialist": {
+      "cases": 12,
+      "right": 2
+     }
+    },
+    "cases": 78,
+    "errors": {
+     "abstained": 0,
+     "asked_back": 49,
+     "failed": 0,
+     "proposed_without_basis": 1,
+     "wrong_operation": 0
+    },
+    "right": 28
+   }
+  },
+  "embedding": {
+   "reason": "no approved embedding weights",
+   "status": "unavailable"
+  },
+  "hashed_ngrams": {
+   "development": {
+    "asked_with_right_suggestion": 0,
+    "by_kind": {
+     "abstain": {
+      "cases": 4,
+      "right": 3
+     },
+     "calculation": {
+      "cases": 9,
+      "right": 8
+     },
+     "clarify": {
+      "cases": 3,
+      "right": 0
+     },
+     "evidence": {
+      "cases": 3,
+      "right": 3
+     },
+     "model_discovery": {
+      "cases": 3,
+      "right": 3
+     },
+     "research": {
+      "cases": 3,
+      "right": 3
+     },
+     "scenario": {
+      "cases": 6,
+      "right": 5
+     },
+     "specialist": {
+      "cases": 6,
+      "right": 6
+     }
+    },
+    "cases": 37,
+    "errors": {
+     "abstained": 0,
+     "asked_back": 0,
+     "failed": 0,
+     "proposed_without_basis": 4,
+     "wrong_operation": 2
+    },
+    "right": 31
+   },
+   "evidence_class": "synthetic",
+   "status": "ran",
+   "test": {
+    "asked_with_right_suggestion": 0,
+    "by_kind": {
+     "abstain": {
+      "cases": 12,
+      "right": 6
+     },
+     "calculation": {
+      "cases": 18,
+      "right": 10
+     },
+     "clarify": {
+      "cases": 6,
+      "right": 0
+     },
+     "evidence": {
+      "cases": 6,
+      "right": 3
+     },
+     "model_discovery": {
+      "cases": 6,
+      "right": 5
+     },
+     "research": {
+      "cases": 6,
+      "right": 3
+     },
+     "scenario": {
+      "cases": 12,
+      "right": 7
+     },
+     "specialist": {
+      "cases": 12,
+      "right": 7
+     }
+    },
+    "cases": 78,
+    "errors": {
+     "abstained": 0,
+     "asked_back": 0,
+     "failed": 0,
+     "proposed_without_basis": 12,
+     "wrong_operation": 25
+    },
+    "right": 41
+   }
+  },
+  "model": {
+   "reason": "no approved chat weights",
+   "status": "unavailable"
+  },
+  "rule": {
+   "development": {
+    "asked_with_right_suggestion": 0,
+    "by_kind": {
+     "abstain": {
+      "cases": 4,
+      "right": 4
+     },
+     "calculation": {
+      "cases": 9,
+      "right": 8
+     },
+     "clarify": {
+      "cases": 3,
+      "right": 1
+     },
+     "evidence": {
+      "cases": 3,
+      "right": 3
+     },
+     "model_discovery": {
+      "cases": 3,
+      "right": 3
+     },
+     "research": {
+      "cases": 3,
+      "right": 3
+     },
+     "scenario": {
+      "cases": 6,
+      "right": 6
+     },
+     "specialist": {
+      "cases": 6,
+      "right": 6
+     }
+    },
+    "cases": 37,
+    "errors": {
+     "abstained": 3,
+     "asked_back": 0,
+     "failed": 0,
+     "proposed_without_basis": 0,
+     "wrong_operation": 0
+    },
+    "right": 34
+   },
+   "evidence_class": "deterministic",
+   "status": "ran",
+   "test": {
+    "asked_with_right_suggestion": 0,
+    "by_kind": {
+     "abstain": {
+      "cases": 12,
+      "right": 11
+     },
+     "calculation": {
+      "cases": 18,
+      "right": 7
+     },
+     "clarify": {
+      "cases": 6,
+      "right": 1
+     },
+     "evidence": {
+      "cases": 6,
+      "right": 1
+     },
+     "model_discovery": {
+      "cases": 6,
+      "right": 1
+     },
+     "research": {
+      "cases": 6,
+      "right": 3
+     },
+     "scenario": {
+      "cases": 12,
+      "right": 2
+     },
+     "specialist": {
+      "cases": 12,
+      "right": 2
+     }
+    },
+    "cases": 78,
+    "errors": {
+     "abstained": 49,
+     "asked_back": 0,
+     "failed": 0,
+     "proposed_without_basis": 1,
+     "wrong_operation": 0
+    },
+    "right": 28
+   }
+  }
+ },
+ "cases_digest": "6efd5a455b9f129471adb3eaf042eee6c47c1f697c4d6c63e167de6c5e0628a1",
+ "catalogue_digest": "53a34b16f06e5ad84326f999f4214377b466c9b9222f74a5e77f182bf19f6b3d",
+ "decision": "keep_rule",
+ "digest": "959a041ce90961052a058fc094a58484b44b2e71048231248fdd9f624fe0b698",
+ "evidence_class": "synthetic",
+ "provenance": {
+  "author": "coding agent of session 6",
+  "exposed_to_author": true,
+  "independent_labels": false,
+  "made_on": "2026-12-26",
+  "method": "Written by hand from the catalogue. No user question, document, log or model output was used.",
+  "note": "The author of the word rule also wrote the questions and the labels. Results show how the arms behave, not how good they are."
+ },
+ "reason": "synthetic_cases_cannot_change_a_route",
+ "schema": "gefi.model.finance-routing-experiment.v1",
+ "settings": {
+  "hashed_ngrams": {
+   "chosen_on": "development",
+   "floor": 50,
+   "margin": 0
+  }
+ }
+}

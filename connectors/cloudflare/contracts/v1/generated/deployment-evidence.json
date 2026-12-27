@@ -1,0 +1,91 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "type": "object",
+ "properties": {
+  "contract": {
+   "type": "string",
+   "const": "gefi.cloudflare.deployment-evidence.v1"
+  },
+  "observed_at": {
+   "type": "string",
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+  },
+  "integration": {
+   "type": "string",
+   "enum": [
+    "mock",
+    "live"
+   ]
+  },
+  "registry": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$",
+   "description": "SHA-256, lower-case hex."
+  },
+  "ref": {
+   "type": "string",
+   "minLength": 3,
+   "maxLength": 96,
+   "pattern": "^(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+   "description": "Opaque handle of a resource assigned to the caller's project."
+  },
+  "serving": {
+   "minItems": 1,
+   "maxItems": 2,
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "version": {
+      "type": "string",
+      "pattern": "^ref_[0-9a-f]{40}$"
+     },
+     "percent": {
+      "type": "string",
+      "pattern": "^(?:100|[1-9]?[0-9])(?:\\.[0-9]{1,6})?$",
+      "description": "Percent, exact decimal text. The provider allows fractions."
+     }
+    },
+    "required": [
+     "version",
+     "percent"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "state_digest": {
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$",
+     "description": "SHA-256, lower-case hex."
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "audit_id": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 256,
+   "pattern": "^[^\\p{Cc}\\p{Cs}\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]*$"
+  },
+  "qualifies": {
+   "type": "boolean",
+   "const": false
+  }
+ },
+ "required": [
+  "contract",
+  "observed_at",
+  "integration",
+  "registry",
+  "ref",
+  "serving",
+  "state_digest",
+  "audit_id",
+  "qualifies"
+ ],
+ "additionalProperties": false
+}

@@ -15,12 +15,14 @@ from typing import Any
 from gefi_model.adapters.inference.profiling.canon import (
     Record,
     Refusal,
+    canonical,
     digest,
     need_int,
     need_keys,
     need_str,
     strict_loads,
 )
+from gefi_model.adapters.inference.schema import check_schema, check_text, check_value
 
 REQUEST_SCHEMA = "gefi.model.inference-request.v1"
 RESPONSE_SCHEMA = "gefi.model.inference-response.v1"
@@ -37,72 +39,10 @@ ABSTAIN = {
         "properties": {"reason": {"type": "string", "minLength": 1, "maxLength": 1000}},
     },
 }
-_KEYWORDS = {
-    "object": {"properties", "required", "additionalProperties"},
-    "array": {"items", "minItems", "maxItems"},
-    "string": {"enum", "minLength", "maxLength", "pattern"},
-    "integer": {"enum", "minimum", "maximum"},
-    "boolean": set(),
-}
-_PYTHON = {"object": dict, "array": list, "string": str, "integer": int, "boolean": bool}
-
-
-def check_schema(schema: Any, path: str = "$") -> Any:
-    """Accept a closed JSON Schema subset. Unknown keywords are refused, not ignored."""
-    if not isinstance(schema, dict) or schema.get("type") not in _KEYWORDS:
-        raise Refusal(f"schema_type_unsupported:{path}")
-    kind = schema["type"]
-    unknown = sorted(set(schema) - _KEYWORDS[kind] - {"type", "description"})
-    if unknown:
-        raise Refusal(f"schema_keyword_unsupported:{path}:{unknown[0]}")
-    if kind == "object":
-        if schema.get("additionalProperties") is not False:
-            raise Refusal(f"schema_object_not_closed:{path}")
-        properties = schema.get("properties", {})
-        if not isinstance(properties, dict) or set(schema.get("required", [])) - set(properties):
-            raise Refusal(f"schema_required_undeclared:{path}")
-        for name, child in properties.items():
-            check_schema(child, f"{path}.{name}")
-    elif kind == "array":
-        check_schema(schema.get("items"), f"{path}[]")
-    elif "pattern" in schema:
-        try:
-            re.compile(schema["pattern"])
-        except (re.error, TypeError) as error:
-            raise Refusal(f"schema_pattern_invalid:{path}") from error
-    return schema
-
-
-def check_value(value: Any, schema: Any, path: str = "$") -> Any:
-    """Validate `value`. Paths name schema fields only, never text the model chose."""
-    kind: str = schema["type"]
-    matches: bool = type(value) is _PYTHON[kind]
-    if not matches:
-        raise Refusal(f"value_type:{path}")
-    if "enum" in schema and value not in schema["enum"]:
-        raise Refusal(f"value_not_in_enum:{path}")
-    if kind == "object":
-        properties = schema.get("properties", {})
-        if set(value) - set(properties):
-            raise Refusal(f"value_unknown_field:{path}")
-        for name in schema.get("required", []):
-            if name not in value:
-                raise Refusal(f"value_missing_field:{path}.{name}")
-        for name, item in value.items():
-            check_value(item, properties[name], f"{path}.{name}")
-    elif kind == "array":
-        if not schema.get("minItems", 0) <= len(value) <= schema.get("maxItems", len(value)):
-            raise Refusal(f"value_length:{path}")
-        for item in value:
-            check_value(item, schema["items"], f"{path}[]")
-    elif kind == "string":
-        if not schema.get("minLength", 0) <= len(value) <= schema.get("maxLength", len(value)):
-            raise Refusal(f"value_length:{path}")
-        if "pattern" in schema and not re.fullmatch(schema["pattern"], value):
-            raise Refusal(f"value_pattern:{path}")
-    elif kind == "integer" and not schema.get("minimum", value) <= value <= schema.get("maximum", value):
-        raise Refusal(f"value_range:{path}")
-    return value
+# How the chat templates we support open a call. A runtime that fails to parse one hands it over as plain text.
+TOOL_MARKUP = re.compile(
+    r"<tool_call\b|<\|tool_call|<\|python_tag\|>|\[TOOL_CALLS\]|<function=|<\|channel\|>[^<]{0,64}\bto=", re.IGNORECASE
+)
 
 
 def request(
@@ -129,23 +69,43 @@ def validate_request(raw: Record) -> Record:
     need_keys(raw, "request", ("schema", "messages", "tools", "response_schema", "max_output_tokens", "seed"))
     if raw["schema"] != REQUEST_SCHEMA or not isinstance(raw["messages"], list) or not raw["messages"]:
         raise Refusal("request_malformed")
+    called: dict[str, bool] = {}  # call id -> answered
     for item in raw["messages"]:
         # Text only. Multimodal parts can carry URLs, which a local server would fetch.
         need_keys(item, "message", ("role", "content"), ("tool_call_id", "tool_calls"))
-        if item["role"] not in ROLES or not isinstance(item["content"], str):
+        calls = item.get("tool_calls", [])
+        if item["role"] not in ROLES or not isinstance(item["content"], str) or not isinstance(calls, list):
             raise Refusal("message_malformed")
-        for call in item.get("tool_calls", []):
+        for call in calls:
             need_keys(call, "message_tool_call", ("id", "name", "arguments"))
-            if item["role"] != "assistant" or not isinstance(call["arguments"], dict):
+            if (
+                item["role"] != "assistant"
+                or not isinstance(call["arguments"], dict)
+                or not isinstance(call["id"], str)
+                or not call["id"]
+                or call["id"] in called
+            ):
                 raise Refusal("message_tool_call_malformed")
+            need_str(call["name"], "message_tool_call_name", TOOL_NAME)
+            called[call["id"]] = False
         if (item["role"] == "tool") != ("tool_call_id" in item):
             raise Refusal("message_tool_call_id")
+        if item["role"] == "tool":
+            # A result without its call would be read as a fact that somebody else established.
+            answer = item["tool_call_id"]
+            if not isinstance(answer, str) or called.get(answer) is not False:
+                raise Refusal("message_tool_result_unmatched")
+            called[answer] = True
+    if not isinstance(raw["tools"], list):
+        raise Refusal("request_malformed")
     names = set()
     for tool in raw["tools"]:
         need_keys(tool, "tool", ("name", "description", "parameters"))
         need_str(tool["name"], "tool_name", TOOL_NAME)
         if tool["name"] in names or tool["name"] == ABSTAIN["name"]:
             raise Refusal("tool_name_duplicate_or_reserved")
+        if not isinstance(tool["description"], str):
+            raise Refusal("tool_malformed")
         names.add(tool["name"])
         if check_schema(tool["parameters"])["type"] != "object":
             raise Refusal("tool_parameters_not_object")
@@ -187,13 +147,14 @@ def interpret(req: Record, *, text: str, calls: list[Record], finish_reason: str
         name, arguments = parsed[0]
         if name == ABSTAIN["name"]:
             return {"kind": "abstention", "reason": arguments["reason"]}
-        earlier = [(c["name"], c["arguments"]) for m in req["messages"] for c in m.get("tool_calls", [])]
+        # Compared as canonical bytes: Python holds `True == 1`, but these are two different calls.
+        earlier = [canonical([c["name"], c["arguments"]]) for m in req["messages"] for c in m.get("tool_calls", [])]
         return {
             "kind": "tool_proposal",
             "tool": name,
             "arguments": arguments,
             "executed": False,
-            "repeats_earlier_call": (name, arguments) in earlier,
+            "repeats_earlier_call": canonical([name, arguments]) in earlier,
             "proposal_id": digest(
                 "gefi.model.tool-proposal.v1",
                 {"request": digest(REQUEST_SCHEMA, req), "tool": name, "arguments": arguments},
@@ -207,6 +168,9 @@ def interpret(req: Record, *, text: str, calls: list[Record], finish_reason: str
         return {"kind": "structured", "value": check_value(strict_loads(text), req["response_schema"])}
     if not text.strip():
         raise Refusal("response_empty")
+    check_text(text)
+    if req["tools"] and TOOL_MARKUP.search(text):
+        raise Refusal("tool_call_unparsed")
     return {"kind": "text", "text": text, "truncated": finish_reason == "length"}
 
 

@@ -1,0 +1,20 @@
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      invented-dates:
+        specifier: 4.0.3
+        version: 4.0.3
+      invented-decimal:
+        specifier: 2.1.0
+        version: 2.1.0
+
+packages:
+
+  invented-dates@4.0.3:
+    resolution: {integrity: sha512-aW52ZW50ZWQtZGF0ZXNANC4wLjM=}
+
+  invented-decimal@2.1.0:
+    resolution: {integrity: sha512-aW52ZW50ZWQtZGVjaW1hbEAyLjEuMA==}

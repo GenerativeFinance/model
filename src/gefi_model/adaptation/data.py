@@ -47,14 +47,18 @@ def _near(left: frozenset[str], right: frozenset[str]) -> bool:
 
 
 def admit(
-    records: Iterable[Record], *, check: NodeCheck, guard: HoldoutGuard | None
+    records: Iterable[Record], *, check: NodeCheck, guard: HoldoutGuard | None, refused_texts: Iterable[str] = ()
 ) -> tuple[tuple[Record, ...], DatasetReport]:
-    """Keep records whose lesson or claim is admitted, independently validated and cleared for training."""
+    """Keep records whose lesson or claim is admitted, independently validated and cleared for training.
+
+    `refused_texts` are rejected or withdrawn repairs. A copy of one is refused under any name.
+    """
     require(guard is not None, "holdout_guard_unavailable")
     assert guard is not None  # noqa: S101 - for the type checker; required above
     kept: list[Record] = []
     seen: dict[str, frozenset[str]] = {}
     ids: set[str] = set()
+    refused = [fingerprint(text) for text in refused_texts]
     rejected: Counter[str] = Counter()
     for record in sorted(records, key=lambda item: item.record_id):
         whole, windows = fingerprint(record.text)
@@ -67,6 +71,8 @@ def admit(
             reason = problems[0]
         elif guard.overlaps(record.text) or guard.knows_family(record.family):
             reason = "holdout_contamination"
+        elif any(whole == other or _near(windows, near) for other, near in refused):
+            reason = "rejected_lesson"
         elif whole in seen or any(_near(windows, other) for other in seen.values()):
             reason = "record_duplicate"
         else:

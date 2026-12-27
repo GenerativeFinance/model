@@ -1,0 +1,8 @@
+{
+  "id": "org-switcher-middleware",
+  "defect_class": "none",
+  "layer": "server_authorization",
+  "path": "",
+  "anchor": "",
+  "summary": "The organization comes from a header, but it is used only after an active membership of the signed-in user in it is found."
+}

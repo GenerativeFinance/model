@@ -59,6 +59,19 @@ export function backUp(ledger: Ledger, folder: string, register: readonly Entry[
   }
 }
 
+/** The manifest, only if it is the one that was noted. */
+export function readManifest(folder: string, notedDigest: string): Manifest {
+  let manifest: Manifest;
+  try {
+    if (readdirSync(folder).sort().join() !== `${FILE},manifest.json`) throw new Denied("backup_invalid");
+    manifest = MANIFEST(strictParse(readFileSync(join(folder, "manifest.json"))));
+  } catch {
+    throw new Denied("backup_invalid");
+  }
+  if (digest(manifest) !== notedDigest) throw new Denied("backup_invalid");
+  return manifest;
+}
+
 export interface Restored {
   readonly manifest_digest: string;
   readonly backup_age_seconds: number;
@@ -72,16 +85,14 @@ export interface Restored {
 /** `register` comes from `readRegister` with the head that was noted elsewhere. */
 export function restore(folder: string, notedDigest: string, target: string, register: readonly Entry[], keyring: Keyring, clock: () => number): Restored {
   if (existsSync(target)) throw new Denied("restore_target_exists");
-  let manifest: Manifest;
+  const manifest = readManifest(folder, notedDigest);
   let raw: Buffer;
   try {
-    if (readdirSync(folder).sort().join() !== `${FILE},manifest.json`) throw new Denied("backup_invalid");
-    manifest = MANIFEST(strictParse(readFileSync(join(folder, "manifest.json"))));
     raw = readFileSync(join(folder, FILE));
   } catch {
     throw new Denied("backup_invalid");
   }
-  if (digest(manifest) !== notedDigest || sha256(raw) !== manifest.sha256) throw new Denied("backup_invalid");
+  if (sha256(raw) !== manifest.sha256) throw new Denied("backup_invalid");
   const heads = new Set<string | null>([null, ...register.map((e) => digest(e))]);
   if (register.length < manifest.register_entries || !heads.has(manifest.register_head)) throw new Denied("register_required");
   const staging = `${target}.restoring`;

@@ -30,7 +30,7 @@ from gefi_model.profiles.typescript.rules import RULES, Context, Hit, run_rules
 from gefi_model.profiles.typescript.source import SourceFile
 
 PROFILE = "typescript-specialist"
-PROFILE_VERSION = 3
+PROFILE_VERSION = 4
 
 TOOLS = {
     "typecheck": "tsc --noEmit",
@@ -41,7 +41,7 @@ TOOLS = {
 
 NOT_CHECKED = (
     "The rules missed most seeded defects in code by unfamiliar authors, so silence means little",
-    "The rules read text. They do not resolve types, imports or calls between files",
+    "The rules read text. They follow calls and declared types by name and resolve no import",
     "No type check, unit test or browser test was run in this review",
     "No database was used, so constraints, row-level security and concurrency are unproven",
     "A defect outside the listed classes is not looked for",

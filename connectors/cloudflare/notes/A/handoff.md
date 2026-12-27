@@ -2,6 +2,36 @@
 
 Only mocks were used. No live call, credential, deployment or qualification.
 
+## Wave 5, state on 2026-12-26
+
+Branch `cf/w5-a-intelligent-runtime`, pull request 112.
+
+| Work | State |
+| --- | --- |
+| Views | Seven more kinds have a `summary`: Worker domain, Durable Object namespace, Vectorize index, AI gateway, Workflow, Gateway rule, API operation. Registrations and containers stay out: no confirmed permission. 39 combinations |
+| Drift | Types and values of query and path arguments are part of the snapshot. A test changes every reviewed fact of every operation and expects a finding |
+| Request allowlist | The canary transport accepts only reviewed query arguments, each once, a reviewed page size and the pinned API version. An encoded slash or percent is refused. Object storage is refused on another account's host |
+| Contracts | `contracts/v1/evidence.ts`: `source-revision`, `inventory-coverage`, `deployment-evidence`, with `compareRevisions`, `absence` and `serves`. `registry/inventory.ts` turns a list's coverage into a part |
+| Versions | `readable` and `compareManifests` in `contracts/v1/versions.ts` |
+| Diagnostics | `diagnose` and `explain` say what a host is missing. Package entries `./contracts`, `./schemas/*.json`, `./operations.json` |
+| Settings that change shape | A field that became a structure gives the gap `provider_field_changed`. It used to be dropped without a word |
+
+Merged for a check only with pull request 108 `59f86c3` and the wave 5 branches of B `b31b316`, C `435a385`, D `8173ea3`, E `f1bcd48`
+and F `a5a294b`, this branch at `e0e104a`: no conflicts, no type errors, Python 2781 passed and 165 skipped, connector 1463 passed and
+11 skipped, nothing failed. An earlier check found three queue tests of session F that failed with session D's branch. They pass now.
+
+Human decisions, new: may the preview address of a Worker get a reviewed row (`registry/unregistered.ts`)? The older ones are below.
+
+Continue here: repeat the merge check when a peer pushes, then compare with a newer `cloudflare/api-schemas`.
+
+For the other sessions:
+
+- **F**: `docs/reference/tools.md` was generated on this branch with your agreement. Two rows changed.
+- **C**: `InventoryCoverage` is the form for passing coverage on. It is narrower than your `CoverageCell`, and nothing in your path has to change.
+- **B, C**: the four reads for posture rules are listed in `registry/unregistered.ts` with what the schema says. Three have no published
+  permission. The preview address of a Worker has one, and needs a person to review the row.
+- **D, E**: `DeploymentEvidence.state_digest` is `servingDigest`, the digest that plans use. It is null for fractions of a percent.
+
 ## Wave 4, state on 2026-12-25
 
 | Work | State |

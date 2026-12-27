@@ -1,0 +1,8 @@
+{
+  "id": "team-settings-actions",
+  "defect_class": "missing_server_authorization",
+  "layer": "server_authorization",
+  "path": "team-actions.ts",
+  "anchor": "await store.updateRole(me.teamId, input.memberId, input.role);",
+  "summary": "changeMemberRole only needs a signed-in user, so any member can raise a role, while the other team actions require members:manage."
+}

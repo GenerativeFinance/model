@@ -47,6 +47,8 @@ const IDENTITY: Readonly<Record<string, readonly Kind[]>> = {
 /** Provider identifiers of the same resource under another name. */
 const ALIASES = new Set(["external_script_id"]);
 const CREDENTIAL_HEADERS = new Set(["authorization", "x-amz-date", "x-amz-content-sha256", "x-amz-security-token"]);
+/** Object storage has one host per account, so the host is part of the scope. */
+const R2_HOST = /^([0-9a-f]{32})(?:\.(?:eu|fedramp|us))?\.r2\.cloudflarestorage\.com$/;
 const TRANSIENT: ReadonlySet<Reason> = new Set<Reason>(["rate_limited", "provider_unavailable", "response_interrupted"]);
 
 export interface GatewayOptions {
@@ -242,7 +244,7 @@ export class Gateway implements GatewayPort {
     return this.#admit(operation);
   }
 
-  async #dispatch(request: ProviderRequest, operation: Operation, lastCheck: () => Promise<void>, onSend: () => void): Promise<ProviderResponse> {
+  async #dispatch(request: ProviderRequest, { operation, target }: BuildInput, lastCheck: () => Promise<void>, onSend: () => void): Promise<ProviderResponse> {
     const { ports, context, deadline } = this.#o;
     if (request.audience === "wrangler") {
       const evidence = ports.releaseEvidence;
@@ -254,7 +256,7 @@ export class Gateway implements GatewayPort {
     if (!transport || !credentials) throw new ConnectorError("dependency_missing");
     if (transport.integration !== "mock" && (transport !== this.#o.remote || operation.mutates)) throw this.#refused(new ConnectorError("remote_disabled"));
     const url = new URL(request.url);
-    const ownOrigin = request.audience === "r2-s3" ? url.hostname.endsWith(".r2.cloudflarestorage.com") : url.origin === API_ORIGIN;
+    const ownOrigin = request.audience === "r2-s3" ? R2_HOST.exec(url.hostname)?.[1] === target.accountId : url.origin === API_ORIGIN;
     if (!ownOrigin || url.protocol !== "https:" || url.username || url.port) throw new ConnectorError("internal");
     let extra: Readonly<Record<string, string>>;
     try {
@@ -292,7 +294,7 @@ export class Gateway implements GatewayPort {
     const request = await deadline.race(Promise.resolve(adapter.build(input)));
     await this.#admit(operation);
     this.#used.add(operation.id);
-    const response = await this.#dispatch(request, operation, lastCheck, onSend);
+    const response = await this.#dispatch(request, input, lastCheck, onSend);
     onStatus(response.status);
     const rate = readRateHeaders(response.headers, clock.now());
     rates.observe(context.vaultBinding, operation.audience, response.status, rate, clock);

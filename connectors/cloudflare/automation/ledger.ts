@@ -169,7 +169,8 @@ export function fromAutomation(receipt: EngineReceipt, task: string): Attempt {
   const [outcome, failure] = ({
     refused: ["refused", receipt.reason.startsWith("budget_") ? "limit_reached" : receipt.reason.startsWith("halted_") ? "halted" : "refused"],
     proposed: ["succeeded", null], would_run: ["succeeded", null], succeeded: ["succeeded", null],
-    failed: ["failed", "internal"], unconfirmed: ["failed", "not_verified"],
+    // A start is no end. Alone it says that nobody knows how the run ended.
+    started: ["lost", "effect_unknown"], failed: ["failed", "internal"], unconfirmed: ["failed", "not_verified"],
   } as const)[receipt.result];
   return {
     source: "automation", task, role: `runbook:${receipt.runbook}`, model: null, inputs: { id: receipt.id, runbook: receipt.runbook, target: receipt.target, mode: receipt.mode },

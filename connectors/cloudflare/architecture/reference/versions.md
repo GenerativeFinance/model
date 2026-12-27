@@ -18,3 +18,7 @@
 | Tools, results | 1 | A digest per tool is in `contracts/v1/generated/manifest.json` |
 | `gefi.cloudflare.plan` | 1, 2 | Version 2 adds steps. Every other version is refused |
 | `gefi.cloudflare.canary` | 1 | Off in the template |
+| `source-revision`, `inventory-coverage`, `deployment-evidence` | 1 | What one observation proves. See `contracts/v1/evidence.ts` |
+
+`readable(document)` says whether a stored document is read, newer or retired. `compareManifests(before, after)` lists what
+changed between two versions of `contracts/v1/generated/manifest.json` and what breaks a caller.

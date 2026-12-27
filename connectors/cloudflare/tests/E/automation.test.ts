@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DAY, HOUR, MINUTE, SignalError } from "../../metrics/basics.ts";
 import { Autonomy, PROHIBITED, gateProblems, scopeDigest, type DecisionPort, type Mode, type OperatorDecision, type PhaseEvidence } from "../../automation/autonomy.ts";
-import { Engine, type ActionRequest, type EngineParts, type Receipt } from "../../automation/engine.ts";
+import { Engine, type ActionRequest, type EngineParts, type Receipt, type ReceiptPort } from "../../automation/engine.ts";
 import { acquire, holds, type Lease, type LeaseStore } from "../../automation/lease.ts";
 import { Monitor, controllerMode, shadowAgreement } from "../../automation/monitor.ts";
 import { RUNBOOK_DIGEST, runbook } from "../../automation/runbooks.ts";
@@ -36,6 +36,11 @@ class Store implements LeaseStore {
     return Promise.resolve(true);
   }
 }
+/** A store of receipts that outlives an engine. */
+const kept = (written: Receipt[]): ReceiptPort => ({
+  write: (r) => { written.push(r); return Promise.resolve(); },
+  past: (id, book, target, since) => Promise.resolve(written.filter((r) => r.id === id || (r.runbook === book && r.target === target && r.at >= since))),
+});
 let count = 0;
 const decide = (to: Mode, at = NOW, change: Partial<OperatorDecision> = {}): OperatorDecision => ({ reference: `d${(count += 1)}`, operator: "operator-a", to, runbooks: RUNBOOK_DIGEST, scope: SCOPE, issuedAt: at, expiresAt: at + DAY, ...change });
 
@@ -52,7 +57,7 @@ async function setup(mode: Mode, change: Partial<EngineParts> = {}) {
   const parts: EngineParts = {
     scope: () => scope(), principal: "agent-e", worker: "w1", autonomy, leases, budget: guard, callCost: money("0.01", "USD"), clock, controller: () => "ready",
     effects: { preconditions: (id) => Promise.resolve(new Set(runbook(id).preconditions)), run: (_, target) => { runs.push(target); return Promise.resolve("succeeded"); } },
-    verifier: { principal: "reader-b", confirm: () => Promise.resolve(true) }, receipts: { write: (r) => { written.push(r); return Promise.resolve(); } }, ...change,
+    verifier: { principal: "reader-b", confirm: () => Promise.resolve(true) }, receipts: kept(written), ...change,
   };
   return { engine: new Engine(parts), parts, clock, decisions, autonomy, leases, written, runs, guard };
 }
@@ -64,7 +69,7 @@ test("each mode allows only its own", async () => {
     const s = await setup(mode);
     assert.deepEqual(result(await s.engine.handle(ask())), expected);
     assert.equal(s.runs.length, mode === "enabled" ? 1 : 0);
-    assert.equal(s.written.length, 1);
+    assert.equal(s.written.length, mode === "enabled" ? 2 : 1);
   }
 });
 
@@ -211,7 +216,7 @@ test("success needs a second pair of eyes", async () => {
 });
 
 test("without a written receipt automation halts", async () => {
-  const s = await setup("shadow", { receipts: { write: () => Promise.reject(new Error("disk")) } });
+  const s = await setup("shadow", { receipts: { ...kept([]), write: () => Promise.reject(new Error("disk")) } });
   await assert.rejects(s.engine.handle(ask()), code("receipt_not_written"));
   assert.equal(s.autonomy.haltedBy, "ledger");
 });
@@ -311,4 +316,125 @@ test("two rounds never overlap", async () => {
   await Promise.resolve();
   assert.deepEqual(await m.monitor.round(), { state: "skipped", reason: "round_in_progress" });
   assert.equal((await first).state, "done");
+});
+
+/** The points that session B found in its review of wave 5. */
+test("false actions and values that are not numbers keep the gate shut", () => {
+  const window = PRETEND.windows[0]!;
+  assert.deepEqual(gateProblems(PRETEND), []);
+  assert.deepEqual(gateProblems({ ...PRETEND, windows: [window, { ...window, id: "b", falseActions: 1 }] }), ["false_action"]);
+  for (const name of ["cases", "verifiedBps", "outOfScope", "falseActions"] as const) for (const value of [NaN, Infinity, -1]) {
+    assert.ok(gateProblems({ ...PRETEND, windows: [window, { ...window, id: "b", [name]: value }] }).includes("evidence_malformed"), `${name} ${value}`);
+  }
+  assert.ok(gateProblems({ ...PRETEND, haltRecoveryBps: NaN }).includes("evidence_malformed"));
+  assert.ok(gateProblems({ ...PRETEND, haltRecoveryBps: 10_001 }).includes("evidence_malformed"));
+});
+
+test("nothing runs before its start is written", async () => {
+  const s = await setup("enabled", { receipts: { ...kept([]), write: () => Promise.reject(new Error("disk")) } });
+  await assert.rejects(s.engine.handle(ask()), code("receipt_not_written"));
+  assert.deepEqual([s.runs.length, s.autonomy.haltedBy], [0, "ledger"]);
+  const ok = await setup("enabled");
+  await ok.engine.handle(ask());
+  assert.deepEqual(ok.written.map((r) => r.result), ["started", "succeeded"]);
+  const blind = await setup("enabled", { receipts: { ...kept([]), past: () => Promise.reject(new Error("disk")) } });
+  assert.deepEqual(result(await blind.engine.handle(ask())), ["refused", "receipts_unreadable"]);
+  assert.deepEqual([blind.runs.length, blind.autonomy.haltedBy], [0, "ledger"]);
+});
+
+test("the limits hold for a new engine as well", async () => {
+  const s = await setup("enabled"), once = ask();
+  await s.engine.handle(once);
+  const next = (): Engine => new Engine({ ...s.parts, budget: new BudgetGuard({ project: "demo-gefi", limit: money("1", "USD"), maxCalls: 99, approval: "a", expiresAt: NOW + 30 * DAY }) });
+  assert.equal((await next().handle(ask())).reason, "cooldown");
+  await assert.rejects(next().handle(once), code("request_already_handled"));
+  await assert.rejects(next().handle({ ...once, target: "worker-b" }), code("request_id_reused"));
+  for (let i = 0; i < 3; i += 1) { s.clock.add(HOUR); assert.equal((await next().handle(ask())).result, "succeeded"); }
+  s.clock.add(HOUR);
+  assert.equal((await next().handle(ask())).reason, "daily_limit");
+  const bad = await setup("enabled", { effects: { preconditions: (id) => Promise.resolve(new Set(runbook(id).preconditions)), run: () => Promise.resolve("failed") } });
+  await bad.engine.handle(ask());
+  bad.clock.add(HOUR);
+  await new Engine(bad.parts).handle(ask());
+  assert.equal(bad.autonomy.haltedBy, "repeated_failure");
+});
+
+test("a run that never ended stops the next one until a person decides again", async () => {
+  const s = await setup("enabled");
+  await s.engine.handle(ask());
+  s.written.pop();
+  s.clock.add(2 * HOUR);
+  assert.deepEqual(result(await new Engine(s.parts).handle(ask())), ["refused", "previous_run_unfinished"]);
+  assert.deepEqual([s.runs.length, s.autonomy.haltedBy], [1, "internal"]);
+  const now = NOW + 2 * HOUR;
+  for (const step of ["observe", "propose", "shadow", "enabled"] as const) await s.autonomy.change(decide(step, now + 1), now + 1, PRETEND);
+  assert.equal((await new Engine(s.parts).handle(ask({ expiresAt: now + DAY }))).result, "succeeded");
+});
+
+test("a request that runs out during the checks does not run", async () => {
+  for (const mode of ["shadow", "enabled"] as const) {
+    const s: Awaited<ReturnType<typeof setup>> = await setup(mode, { effects: { preconditions: (id) => { s.clock.add(10 * MINUTE); return Promise.resolve(new Set(runbook(id).preconditions)); }, run: () => { throw new Error("must not run"); } } });
+    assert.deepEqual(result(await s.engine.handle(ask({ expiresAt: NOW + 5 * MINUTE }))), ["refused", "request_expired"]);
+  }
+  const slow = await setup("enabled"), port = kept(slow.written);
+  const engine = new Engine({ ...slow.parts, receipts: { ...port, write: (r) => { if (r.result === "started") slow.clock.add(10 * MINUTE); return port.write(r); } } });
+  assert.deepEqual(result(await engine.handle(ask({ expiresAt: NOW + 5 * MINUTE }))), ["refused", "request_expired"]);
+  assert.equal(slow.runs.length, 0);
+});
+
+test("the history of another target or runbook does not count", async () => {
+  const s = await setup("enabled");
+  await s.engine.handle(ask());
+  // A store may return more than it was asked for.
+  const engine = new Engine({ ...s.parts, receipts: { ...s.parts.receipts, past: () => Promise.resolve(s.written) } });
+  assert.equal((await engine.handle(ask({ target: "worker-b" }))).result, "succeeded");
+  const old = s.written.map((r) => ({ ...r, id: `old-${r.id}`, at: r.at - 2 * DAY }));
+  const late = await setup("enabled");
+  late.written.push(...old.filter((r) => r.result === "started"));
+  assert.equal((await new Engine({ ...late.parts, receipts: { ...late.parts.receipts, past: () => Promise.resolve(late.written) } }).handle(ask())).result, "succeeded");
+});
+
+test("failures count only in a row, and only real trouble calls a person", async () => {
+  const outcomes = ["failed", "succeeded", "failed"] as const;
+  let turn = 0;
+  const s = await setup("enabled", { effects: { preconditions: (id) => Promise.resolve(new Set(runbook(id).preconditions)), run: () => Promise.resolve(outcomes[turn++]!) } });
+  const seen: boolean[] = [];
+  for (const _ of outcomes) { seen.push((await s.engine.handle(ask())).escalate); s.clock.add(HOUR); }
+  assert.deepEqual([seen, s.autonomy.mode], [[true, false, true], "enabled"]);
+  const denied = await setup("observe");
+  assert.equal((await denied.engine.handle(ask())).escalate, false);
+  const unsure = await setup("enabled", { verifier: { principal: "reader-b", confirm: () => Promise.resolve(null) } });
+  assert.deepEqual([(await unsure.engine.handle(ask())).escalate, unsure.autonomy.mode], [true, "enabled"]);
+});
+
+test("a revoked profile and used-up calls stop the engine", async () => {
+  let revoked = false;
+  const s = await setup("enabled", { scope: () => scope({ revoked }) });
+  revoked = true;
+  assert.deepEqual([result(await s.engine.handle(ask())), s.autonomy.haltedBy], [["refused", "scope_changed"], "scope_changed"]);
+  let calls = 0;
+  const later = await setup("enabled", { scope: () => scope({ revoked: (calls += 1) > 2 }) });
+  assert.deepEqual([result(await later.engine.handle(ask())), later.runs.length], [["refused", "scope_changed"], 0]);
+  const guard = (change: object): BudgetGuard => new BudgetGuard({ project: "demo-gefi", limit: money("1", "USD"), maxCalls: 9, approval: "a", expiresAt: NOW + DAY, ...change });
+  const spent = await setup("enabled", { budget: guard({ maxCalls: 0 }) });
+  assert.deepEqual([(await spent.engine.handle(ask())).reason, spent.autonomy.haltedBy], ["budget_calls_exhausted", "cost"]);
+  const closed = guard({});
+  closed.shutDown("x");
+  const down = await setup("enabled", { budget: closed });
+  assert.deepEqual([(await down.engine.handle(ask())).reason, down.autonomy.haltedBy], ["budget_shut_down", "cost"]);
+  const none = await setup("enabled", { budget: guard({ approval: null }) });
+  assert.deepEqual([(await none.engine.handle(ask())).reason, none.autonomy.mode], ["budget_no_approval", "enabled"]);
+});
+
+test("a halt for repeated failure needs failures of one runbook at one target", async () => {
+  const s = await setup("enabled", { effects: { preconditions: (id) => Promise.resolve(new Set(runbook(id).preconditions)), run: () => Promise.resolve("failed") } });
+  const engine = new Engine({ ...s.parts, receipts: { ...s.parts.receipts, past: () => Promise.resolve(s.written) } });
+  await engine.handle(ask());
+  await engine.handle(ask({ target: "worker-b" }));
+  assert.equal(s.autonomy.mode, "enabled");
+  for (const wanted of ["enabled", "enabled", "halted"]) {
+    s.clock.add(HOUR);
+    await engine.handle(ask({ runbook: "group_alerts" }));
+    assert.equal(s.autonomy.mode, wanted);
+  }
 });

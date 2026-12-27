@@ -1,0 +1,8 @@
+{
+  "id": "deposit-reconciliation",
+  "defect_class": "binary_float_money",
+  "layer": "calculation",
+  "path": "reconcile-deposits.ts",
+  "anchor": "sum + Number(sale.amount)",
+  "summary": "Decimal sale amounts are added as floating-point numbers and compared for equality, so a matching deposit is reported as a difference."
+}

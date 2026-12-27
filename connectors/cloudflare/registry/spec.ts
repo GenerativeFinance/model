@@ -13,6 +13,8 @@ export interface QueryParameter {
   readonly required: boolean;
   readonly min: number | null;
   readonly max: number | null;
+  /** Digest of the argument's schema, so that a new type or another set of values shows up. */
+  readonly schemaDigest: string;
 }
 export interface OperationSnapshot {
   readonly id: string;
@@ -20,6 +22,8 @@ export interface OperationSnapshot {
   readonly path: string;
   readonly permissions: readonly string[];
   readonly query: readonly QueryParameter[];
+  /** Digest of the names and schemas of the path arguments, in their order. */
+  readonly pathDigest: string;
   readonly requiredHeaders: readonly string[];
   readonly requestTypes: readonly string[];
   readonly responseTypes: readonly string[];
@@ -63,12 +67,12 @@ const withoutProse = (value: unknown, inProperties = false): unknown => {
 
 export class SpecReader {
   readonly #document: Any;
-  readonly #paths: ReadonlyMap<string, Any>;
+  readonly #paths: ReadonlyMap<string, readonly [string, Any]>;
 
   constructor(document: unknown) {
     this.#document = document as Any;
     const shape = (path: string) => path.replace(/\{[^}]*\}/g, "{}");
-    this.#paths = new Map(Object.entries(this.#document["paths"] as Any).map(([path, item]) => [shape(path), item as Any]));
+    this.#paths = new Map(Object.entries(this.#document["paths"] as Any).map(([path, item]) => [shape(path), [path, item as Any]]));
   }
 
   #pointer(ref: string): unknown {
@@ -114,7 +118,7 @@ export class SpecReader {
   }
 
   operation(id: string, method: Method, path: string): OperationSnapshot | null {
-    const item = this.#paths.get(path.replace(/\{[^}]*\}/g, "{}"));
+    const [original, item] = this.#paths.get(path.replace(/\{[^}]*\}/g, "{}")) ?? ["", undefined];
     const operation = item?.[method.toLowerCase()] as Any | undefined;
     if (!item || !operation) return null;
     const parameters = [...((item["parameters"] as unknown[]) ?? []), ...((operation["parameters"] as unknown[]) ?? [])].map(
@@ -130,6 +134,7 @@ export class SpecReader {
           required: parameter["required"] === true,
           min: bound(schema, "minimum"),
           max: bound(schema, "maximum"),
+          schemaDigest: this.#digest(parameter["schema"] ?? null),
         };
       })
       .sort((a, b) => (a.name < b.name ? -1 : 1));
@@ -147,6 +152,12 @@ export class SpecReader {
       path,
       permissions: [...((operation["x-api-token-group"] as string[] | null) ?? [])].sort(),
       query,
+      pathDigest: sha256(stable([...path.matchAll(/\{([^}]*)\}/g)].map(([, name], place) => {
+        // The register and the schema may name an argument differently, so its place counts.
+        const theirs = [...original.matchAll(/\{([^}]*)\}/g)][place]?.[1];
+        const found = parameters.find((parameter) => parameter["in"] === "path" && parameter["name"] === theirs);
+        return [name ?? "", this.#digest(found?.["schema"] ?? null)];
+      }))),
       requiredHeaders: parameters
         .filter((parameter) => parameter["in"] === "header" && parameter["required"] === true)
         .map((parameter) => String(parameter["name"]).toLowerCase())

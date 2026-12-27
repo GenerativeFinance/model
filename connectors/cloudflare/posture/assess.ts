@@ -67,10 +67,16 @@ export function assess(profile: Profile, references: References, rawSnapshot: un
   const findings: Finding[] = [];
   const context = { expected, snapshot, environment: profile.environment, now, kinds };
   const snapshot_digest = digest(snapshot);
+  const digests = new Map<string, string>();
   const evidence = (section: Section, ref: string | null) => {
-    const { items } = snapshot.sections[section];
-    const mine = ref === null ? items : (items as readonly { readonly ref: string }[]).filter((i) => i.ref === ref);
-    return { section, items_digest: digest(mine as unknown as Json), snapshot_digest, taken_at: snapshot.taken_at };
+    const key = `${section} ${ref ?? "*"}`;
+    let items_digest = digests.get(key);
+    if (items_digest === undefined) {
+      const { items } = snapshot.sections[section];
+      const mine = ref === null ? items : (items as readonly { readonly ref: string }[]).filter((i) => i.ref === ref);
+      digests.set(key, (items_digest = digest(mine as unknown as Json)));
+    }
+    return { section, items_digest, snapshot_digest, taken_at: snapshot.taken_at };
   };
   for (const rule of RULESET) {
     const { items } = snapshot.sections[rule.section];
@@ -81,7 +87,8 @@ export function assess(profile: Profile, references: References, rawSnapshot: un
     const complete = coverage === "complete";
     // Items of a section that was not read are ignored: they cannot be trusted to be what they claim.
     const verdicts = readable ? [...rule.check(items, context), ...(complete && rule.missing ? rule.missing(items, context) : [])] : [];
-    const failed = verdicts.filter((v) => v.state === "fail");
+    // Two records of one name and type give the same finding twice. One that observed something else is kept.
+    const failed = [...new Map(verdicts.filter((v) => v.state === "fail").map((v) => [digest([v.ref, v.subject, v.observed]), v])).values()];
     const unknown = verdicts.filter((v) => v.state === "unknown");
     const live = failed.map((v) => ({ ...finding(rule, v, coverage, expected, profile, now), evidence: [evidence(rule.section, v.ref), ...uses.map((s) => evidence(s, null))] }));
     findings.push(...live);

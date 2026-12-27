@@ -34,12 +34,14 @@ export interface Verifier {
 
 export interface Receipt {
   readonly id: string;
+  /** Digest of the whole request, to tell a repeat from another request under the same name. */
+  readonly request: string;
   readonly at: number;
   readonly runbook: string;
   readonly target: string;
   readonly mode: Mode;
   readonly decision: string | null;
-  readonly result: "refused" | "proposed" | "would_run" | "succeeded" | "failed" | "unconfirmed";
+  readonly result: "refused" | "proposed" | "would_run" | "started" | "succeeded" | "failed" | "unconfirmed";
   readonly reason: string;
   readonly fence: number | null;
   readonly calls: number;
@@ -50,6 +52,11 @@ export interface Receipt {
 export interface ReceiptPort {
   /** Must be durable before it returns. Without a receipt there is no action. */
   write(receipt: Receipt): Promise<void>;
+  /**
+   * All receipts of this request, and those of this runbook at this target since a time. The limits come from here, so they
+   * hold for a new process as well.
+   */
+  past(request: string, runbook: string, target: string, since: number): Promise<readonly Receipt[]>;
 }
 
 export interface EngineParts {
@@ -68,12 +75,13 @@ export interface EngineParts {
   readonly controller: () => "ready" | "read_only" | "stopped";
 }
 
+/** A refusal after the start is an end too: it says that nothing ran. */
+const ENDED: readonly Receipt["result"][] = ["succeeded", "failed", "unconfirmed", "refused"];
+
 export class Engine {
   readonly #parts: EngineParts;
   readonly #scope: string;
   readonly #seen = new Map<string, string>();
-  readonly #runs = new Map<string, number[]>();
-  readonly #failures = new Map<string, number>();
 
   constructor(parts: EngineParts) {
     if (parts.verifier.principal === parts.principal) throw new SignalError("invalid", "verifier_must_be_independent");
@@ -88,13 +96,24 @@ export class Engine {
   async #receipt(request: ActionRequest, mode: Mode, result: Receipt["result"], reason: string, fence: number | null = null, calls = 0): Promise<Receipt> {
     const { clock, receipts, autonomy } = this.#parts;
     const escalate = result === "failed" || result === "unconfirmed" || autonomy.mode === "halted";
-    const body = { id: request.id, at: clock.now(), runbook: request.runbook, target: request.target, mode, decision: autonomy.decision, result, reason, fence, calls, escalate };
+    const body = { id: request.id, request: digest(request), at: clock.now(), runbook: request.runbook, target: request.target, mode, decision: autonomy.decision, result, reason, fence, calls, escalate };
     const receipt = { ...body, digest: digest(body) };
     try { await receipts.write(receipt); } catch {
       this.stop("ledger");
       throw new SignalError("unavailable", "receipt_not_written");
     }
     return receipt;
+  }
+
+  /** Why the limits of the runbook forbid a run now. A run without an end counts as a run and needs a person. */
+  #limit(past: readonly Receipt[], request: ActionRequest, book: Runbook, now: number, leased: boolean): string | null {
+    const mine = past.filter((r) => r.runbook === book.id && r.target === request.target && now - r.at < DAY);
+    const runs = mine.filter((r) => r.result === "started" || r.result === "would_run");
+    const since = this.#parts.autonomy.decidedAt ?? -Infinity;
+    // Only the holder of the lease can tell a crash from a run that is still going on.
+    if (leased && runs.some((r) => r.result === "started" && r.at >= since && !mine.some((e) => e.id === r.id && ENDED.includes(e.result)))) return "previous_run_unfinished";
+    if (runs.some((r) => now - r.at < book.cooldownMs)) return "cooldown";
+    return runs.length >= book.mostPerDay ? "daily_limit" : null;
   }
 
   /** Decides about one request. `shadow` goes through every check and stops before the effect. */
@@ -104,6 +123,11 @@ export class Engine {
     const seen = this.#seen.get(request.id);
     if (seen !== undefined) throw new SignalError("conflict", seen === digest(request) ? "request_already_handled" : "request_id_reused");
     this.#seen.set(request.id, digest(request));
+    const read = (): Promise<readonly Receipt[]> => this.#parts.receipts.past(request.id, request.runbook, request.target, clock.now() - DAY);
+    let past: readonly Receipt[] | null;
+    try { past = await read(); } catch { past = null; this.stop("ledger"); }
+    const earlier = past?.find((r) => r.id === request.id);
+    if (earlier) throw new SignalError("conflict", earlier.request === digest(request) ? "request_already_handled" : "request_id_reused");
     const mode = await autonomy.current(now);
     const refuse = (reason: string): Promise<Receipt> => this.#receipt(request, mode, "refused", reason);
 
@@ -112,6 +136,7 @@ export class Engine {
       if (error instanceof SignalError) return refuse(error.reason);
       throw error;
     }
+    if (past === null) return refuse("receipts_unreadable");
     if (mode === "halted") return refuse(`halted_${autonomy.haltedBy ?? "unknown"}`);
     if (mode === "observe") return refuse("observe_only");
     const scope = this.#parts.scope();
@@ -123,23 +148,28 @@ export class Engine {
     if (controller() !== "ready") return refuse("controller_not_ready");
 
     const key = `${scope.project}/${book.id}/${request.target}`;
-    const recent = (this.#runs.get(key) ?? []).filter((at) => now - at < DAY);
-    if (recent.some((at) => now - at < book.cooldownMs)) return refuse("cooldown");
-    if (recent.length >= book.mostPerDay) return refuse("daily_limit");
+    const limit = this.#limit(past, request, book, now, false);
+    if (limit) return refuse(limit);
     let met: ReadonlySet<string>;
     try { met = await effects.preconditions(book.id, request.target); } catch { this.stop("missing_signals"); return refuse("preconditions_unknown"); }
     const unmet = book.preconditions.find((p) => !met.has(p));
     if (unmet) return refuse(`precondition_${unmet}`);
 
-    if (mode === "shadow") {
-      this.#runs.set(key, [...recent, now]);
-      return this.#receipt(request, mode, "would_run", "shadow_has_no_effect");
-    }
+    // The preconditions take time. The request has to be valid when it is acted on, not only when it came in.
+    if (clock.now() >= request.expiresAt) return refuse("request_expired");
+    if (mode === "shadow") return this.#receipt(request, mode, "would_run", "shadow_has_no_effect");
 
     let lease;
     try { lease = await acquire(leases, key, this.#parts.worker, now, book.leaseMs); } catch { return refuse("lease_store_unreachable"); }
     if (!lease) return refuse("lease_held");
     try {
+      // Another worker may have run it between the first look and the lease.
+      let fresh: readonly Receipt[];
+      try { fresh = await read(); } catch { this.stop("ledger"); return await refuse("receipts_unreadable"); }
+      if (fresh.some((r) => r.id === request.id)) throw new SignalError("conflict", "request_already_handled");
+      const late = this.#limit(fresh, request, book, clock.now(), true);
+      if (late === "previous_run_unfinished") this.stop("internal");
+      if (late) return await refuse(late);
       const reserved = budget.reserve(request.id, this.#parts.callCost, book.mostCalls, clock.now());
       if (!reserved.granted) {
         if (reserved.reason === "limit_reached" || reserved.reason === "calls_exhausted" || reserved.reason === "shut_down") this.stop("cost");
@@ -151,14 +181,23 @@ export class Engine {
       if (again !== "enabled") { budget.settle(request.id, null); return await refuse(`halted_${autonomy.haltedBy ?? "mode_changed"}`); }
       if (!mine) { budget.settle(request.id, null); this.stop("lease_lost"); return await refuse("lease_lost"); }
       if (scopeDigest(this.#parts.scope()) !== this.#scope || this.#parts.scope().revoked) { budget.settle(request.id, null); this.stop("scope_changed"); return await refuse("scope_changed"); }
-      this.#runs.set(key, [...recent, clock.now()]);
-      return await this.#act(request, book, lease.fence, key);
+      // The intent is durable before the effect. After a crash in between, everyone can see that a run began. The checks of
+      // time, lease and approval follow it, because writing takes time too.
+      try { await this.#receipt(request, "enabled", "started", "about_to_run", lease.fence); } catch (error) { budget.settle(request.id, null); throw error; }
+      const problem = clock.now() >= request.expiresAt ? "request_expired" : (await autonomy.current(clock.now())) !== "enabled" ? `halted_${autonomy.haltedBy ?? "mode_changed"}`
+        : !(await holds(leases, lease, clock.now())) ? "lease_lost" : null;
+      if (problem) {
+        budget.settle(request.id, null);
+        if (problem === "lease_lost") this.stop("lease_lost");
+        return await refuse(problem);
+      }
+      return await this.#act(request, book, lease.fence, fresh);
     } finally {
       try { await release(leases, lease, clock.now()); } catch { /* It expires by itself. */ }
     }
   }
 
-  async #act(request: ActionRequest, book: Runbook, fence: number, key: string): Promise<Receipt> {
+  async #act(request: ActionRequest, book: Runbook, fence: number, past: readonly Receipt[]): Promise<Receipt> {
     const { effects, verifier, budget } = this.#parts;
     let outcome: Outcome;
     try { outcome = await effects.run(book.id, request.target, fence); } catch { outcome = "unknown"; }
@@ -168,12 +207,11 @@ export class Engine {
       try { confirmed = await verifier.confirm(book.id, request.target); } catch { /* Not confirmed. */ }
     }
     if (outcome === "succeeded" && confirmed === true) {
-      this.#failures.set(key, 0);
       return this.#receipt(request, "enabled", "succeeded", "independently_confirmed", fence, book.mostCalls);
     }
     if (outcome === "succeeded" && confirmed === false) this.stop("false_action");
-    const failures = (this.#failures.get(key) ?? 0) + 1;
-    this.#failures.set(key, failures);
+    const ends = past.filter((r) => r.runbook === book.id && r.target === request.target && (r.result === "succeeded" || r.result === "failed" || r.result === "unconfirmed")).sort((a, b) => a.at - b.at);
+    const failures = ends.length - 1 - ends.findLastIndex((r) => r.result === "succeeded") + 1;
     if (failures >= book.failuresBeforeHalt) this.stop("repeated_failure");
     return this.#receipt(request, "enabled", outcome === "failed" ? "failed" : "unconfirmed", outcome === "failed" ? "effect_failed" : confirmed === false ? "claim_contradicted" : "outcome_unknown", fence, book.mostCalls);
   }

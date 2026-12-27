@@ -1,0 +1,8 @@
+{
+  "id": "contractor-statement",
+  "defect_class": "contract_mismatch",
+  "layer": "schema",
+  "path": "statement-client.ts",
+  "anchor": "raw.withholdingMinor",
+  "summary": "The API writes withheldMinor but the client reads withholdingMinor with a zero default, so tax withholding is left out of the net payment."
+}

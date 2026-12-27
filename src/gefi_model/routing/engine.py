@@ -10,7 +10,8 @@ exactly. Every route is checked in the same order and keeps every reason that ru
 5. context: prompt plus output within the profile limits;
 6. cost: the task's own budget.
 
-Only then does cost choose among what is left. There is no default route and no fallback.
+Only then does cost choose among what is left. There is no default route. `routing.select` may name further routes to
+try after a failure, but each has to pass all of these checks itself.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from collections.abc import Sequence
 from pathlib import PurePosixPath
 from typing import Any
 
+from gefi_model.adapters.inference.clearance import DATA_CLASSES
 from gefi_model.adapters.inference.profiling.canon import (
     HEX64,
     IDENT,
@@ -49,7 +51,6 @@ SKILLS = {
     "embedding": ("embedding", False),
     "reranking": ("reranking", False),
 }
-DATA_CLASSES = ("public", "internal", "restricted")
 MINIMUM_VALID_TOOL_MILLI = 950
 _SUFFIXES = {
     ".ts": "typescript",
@@ -247,6 +248,13 @@ def _reasons(route: Record, job: Record, table: Record, now: str, snapshot: Reco
     return reasons
 
 
+def preference(item: Record) -> tuple[bool, int, int, str]:
+    """Order among eligible entries of `considered`: cheaper first, then faster, then by name."""
+    cost = item["tradeoff"]["microusd_per_accepted_task"]
+    # An unmeasured cost sorts last: unknown is not cheap.
+    return cost is None, cost or 0, item["tradeoff"]["latency_p95_us"], item["route_id"]
+
+
 def decide(job: Record, table: Record, snapshot: Record, now: str) -> Record:
     validate_task(job)
     validate_table(table)
@@ -268,9 +276,7 @@ def decide(job: Record, table: Record, snapshot: Record, now: str) -> Record:
             }
         )
         if not reasons:
-            cost = evidence["microusd_per_accepted_task"]
-            # An unmeasured cost sorts last: unknown is not cheap.
-            eligible.append(((cost is None, cost or 0, evidence["latency_p95_us"], route["route_id"]), route))
+            eligible.append((preference(considered[-1]), route))
     chosen = min(eligible, key=lambda pair: pair[0])[1] if eligible else None
     return seal(
         {

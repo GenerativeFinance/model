@@ -1,0 +1,387 @@
+{
+ "schema": "gefi.model.finance-catalogue.v1",
+ "source": "Invented for tests. No entry describes a GeFi engine, dataset or product.",
+ "entries": [
+  {
+   "operation": "cost_of_capital",
+   "kind": "calculation",
+   "description": "Weighted average cost of capital of one company.",
+   "words": [
+    "wacc",
+    "cost of capital",
+    "discount rate"
+   ],
+   "examples": [
+    "What is the WACC of this company?",
+    "Which discount rate fits this business?"
+   ],
+   "specialist": "demo-valuation",
+   "specialist_version": "1.0.0",
+   "engine": "demo-engine",
+   "engine_version": "1.0.0",
+   "status": "rehearsal",
+   "needs": [
+    "entity",
+    "period",
+    "currency"
+   ],
+   "inputs": {
+    "tax_rate": {
+     "dimension": "rate",
+     "required": false,
+     "minimum": {
+      "amount": "0",
+      "unit": "percent"
+     },
+     "maximum": {
+      "amount": "60",
+      "unit": "percent"
+     }
+    }
+   },
+   "datasets": {
+    "demo-filings": 400,
+    "demo-market": 7
+   },
+   "limits": {
+    "calls": 1,
+    "milliseconds": 5000,
+    "microusd": 0
+   }
+  },
+  {
+   "operation": "cash_runway",
+   "kind": "calculation",
+   "description": "How long the cash lasts at the present rate of spending.",
+   "words": [
+    "runway",
+    "burn",
+    "cash lasts"
+   ],
+   "examples": [
+    "How long will the cash last?",
+    "What is the burn rate and the runway?"
+   ],
+   "specialist": "demo-liquidity",
+   "specialist_version": "1.0.0",
+   "engine": "demo-engine",
+   "engine_version": "1.0.0",
+   "status": "rehearsal",
+   "needs": [
+    "entity",
+    "period",
+    "currency"
+   ],
+   "inputs": {},
+   "datasets": {
+    "demo-ledger": 45
+   },
+   "limits": {
+    "calls": 1,
+    "milliseconds": 5000,
+    "microusd": 0
+   }
+  },
+  {
+   "operation": "net_present_value",
+   "kind": "calculation",
+   "description": "Present value of planned cash flows at a stated discount rate.",
+   "words": [
+    "npv",
+    "present value",
+    "worth today"
+   ],
+   "examples": [
+    "What is the net present value of the project?",
+    "What are these cash flows worth today?"
+   ],
+   "specialist": "demo-valuation",
+   "specialist_version": "1.0.0",
+   "engine": "demo-engine",
+   "engine_version": "1.0.0",
+   "status": "rehearsal",
+   "needs": [
+    "entity",
+    "period",
+    "currency"
+   ],
+   "inputs": {
+    "discount_rate": {
+     "dimension": "rate",
+     "required": true,
+     "minimum": {
+      "amount": "0",
+      "unit": "percent"
+     },
+     "maximum": {
+      "amount": "50",
+      "unit": "percent"
+     }
+    }
+   },
+   "datasets": {
+    "demo-plan": 120
+   },
+   "limits": {
+    "calls": 1,
+    "milliseconds": 5000,
+    "microusd": 0
+   }
+  },
+  {
+   "operation": "rate_shock",
+   "kind": "scenario",
+   "description": "Effect of a stated change of interest rates on interest cost.",
+   "words": [
+    "rate shock",
+    "interest rates",
+    "rates rise",
+    "rates fall"
+   ],
+   "examples": [
+    "What happens to interest cost if rates rise?",
+    "Stress the debt for higher interest rates."
+   ],
+   "specialist": "demo-stress",
+   "specialist_version": "1.0.0",
+   "engine": "demo-engine",
+   "engine_version": "1.0.0",
+   "status": "rehearsal",
+   "needs": [
+    "entity",
+    "period",
+    "currency"
+   ],
+   "inputs": {
+    "shift": {
+     "dimension": "rate",
+     "required": true,
+     "minimum": {
+      "amount": "-500",
+      "unit": "bps"
+     },
+     "maximum": {
+      "amount": "500",
+      "unit": "bps"
+     }
+    }
+   },
+   "datasets": {
+    "demo-debt": 45
+   },
+   "limits": {
+    "calls": 1,
+    "milliseconds": 5000,
+    "microusd": 0
+   }
+  },
+  {
+   "operation": "revenue_scenario",
+   "kind": "scenario",
+   "description": "Effect of a stated fall or rise of revenue on profit and cash.",
+   "words": [
+    "revenue drops",
+    "revenue falls",
+    "sales drop",
+    "sales fall",
+    "revenue scenario"
+   ],
+   "examples": [
+    "What if revenue drops?",
+    "Show a case in which sales are lower."
+   ],
+   "specialist": "demo-stress",
+   "specialist_version": "1.0.0",
+   "engine": "demo-engine",
+   "engine_version": "1.0.0",
+   "status": "rehearsal",
+   "needs": [
+    "entity",
+    "period",
+    "currency"
+   ],
+   "inputs": {
+    "change": {
+     "dimension": "rate",
+     "required": true,
+     "minimum": {
+      "amount": "-100",
+      "unit": "percent"
+     },
+     "maximum": {
+      "amount": "100",
+      "unit": "percent"
+     }
+    }
+   },
+   "datasets": {
+    "demo-ledger": 45
+   },
+   "limits": {
+    "calls": 1,
+    "milliseconds": 5000,
+    "microusd": 0
+   }
+  },
+  {
+   "operation": "covenant_headroom",
+   "kind": "specialist",
+   "description": "Distance to the limits in the loan agreements.",
+   "words": [
+    "covenant",
+    "covenants",
+    "headroom"
+   ],
+   "examples": [
+    "How close are we to breaching a covenant?",
+    "How much headroom is left in the loan terms?"
+   ],
+   "specialist": "demo-credit",
+   "specialist_version": "1.0.0",
+   "engine": "demo-engine",
+   "engine_version": "1.0.0",
+   "status": "rehearsal",
+   "needs": [
+    "entity",
+    "period",
+    "currency"
+   ],
+   "inputs": {},
+   "datasets": {
+    "demo-debt": 45,
+    "demo-ledger": 45
+   },
+   "limits": {
+    "calls": 1,
+    "milliseconds": 5000,
+    "microusd": 0
+   }
+  },
+  {
+   "operation": "default_risk",
+   "kind": "specialist",
+   "description": "Estimated probability that a borrower does not repay.",
+   "words": [
+    "default",
+    "credit risk",
+    "creditworthiness"
+   ],
+   "examples": [
+    "How likely is this borrower to default?",
+    "Assess the credit risk of this customer."
+   ],
+   "specialist": "demo-credit",
+   "specialist_version": "1.0.0",
+   "engine": "demo-engine",
+   "engine_version": "1.0.0",
+   "status": "rehearsal",
+   "needs": [
+    "entity",
+    "period"
+   ],
+   "inputs": {},
+   "datasets": {
+    "demo-filings": 400
+   },
+   "limits": {
+    "calls": 1,
+    "milliseconds": 5000,
+    "microusd": 0
+   }
+  },
+  {
+   "operation": "filing_evidence",
+   "kind": "evidence",
+   "description": "Passages from filings and reports that support or contradict a statement.",
+   "words": [
+    "filing",
+    "filings",
+    "annual report",
+    "footnote",
+    "footnotes"
+   ],
+   "examples": [
+    "Where does the annual report say this?",
+    "Find the footnote about leases."
+   ],
+   "specialist": "demo-evidence",
+   "specialist_version": "1.0.0",
+   "engine": "demo-library",
+   "engine_version": "1.0.0",
+   "status": "rehearsal",
+   "needs": [
+    "entity",
+    "period"
+   ],
+   "inputs": {},
+   "datasets": {
+    "demo-filings": 400
+   },
+   "limits": {
+    "calls": 1,
+    "milliseconds": 5000,
+    "microusd": 0
+   }
+  },
+  {
+   "operation": "research_library",
+   "kind": "research",
+   "description": "Summaries of published financial research on a topic.",
+   "words": [
+    "research",
+    "studies",
+    "literature",
+    "papers"
+   ],
+   "examples": [
+    "What does the research say about share buybacks?",
+    "Which studies cover small company returns?"
+   ],
+   "specialist": "demo-research",
+   "specialist_version": "1.0.0",
+   "engine": "demo-library",
+   "engine_version": "1.0.0",
+   "status": "rehearsal",
+   "needs": [],
+   "inputs": {},
+   "datasets": {
+    "demo-papers": 1500
+   },
+   "limits": {
+    "calls": 1,
+    "milliseconds": 5000,
+    "microusd": 0
+   }
+  },
+  {
+   "operation": "model_directory",
+   "kind": "model_discovery",
+   "description": "Which models and calculations exist, with their version and state.",
+   "words": [
+    "which models",
+    "available models",
+    "model version",
+    "what models"
+   ],
+   "examples": [
+    "Which models can I use?",
+    "Is there a model for leases, and which version?"
+   ],
+   "specialist": "demo-directory",
+   "specialist_version": "1.0.0",
+   "engine": "demo-library",
+   "engine_version": "1.0.0",
+   "status": "rehearsal",
+   "needs": [],
+   "inputs": {},
+   "datasets": {
+    "demo-registry": 7
+   },
+   "limits": {
+    "calls": 1,
+    "milliseconds": 5000,
+    "microusd": 0
+   }
+  }
+ ]
+}

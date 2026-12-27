@@ -1,0 +1,201 @@
+{
+  "$defs": {
+    "DomainDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "domain": {
+          "enum": [
+            "exact_money",
+            "quantitative",
+            "research",
+            "refusal"
+          ],
+          "title": "Domain",
+          "type": "string"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "End of the evidence. The deterministic route has none.",
+          "title": "Expires At"
+        },
+        "fallback": {
+          "const": "deterministic_lookup",
+          "default": "deterministic_lookup",
+          "title": "Fallback",
+          "type": "string"
+        },
+        "fallback_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Fallback Digest",
+          "type": "string"
+        },
+        "manifest_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Manifest Digest",
+          "type": "string"
+        },
+        "proposed": {
+          "enum": [
+            "deterministic_lookup",
+            "lexical_retrieval",
+            "graph_search",
+            "embeddings",
+            "reranking",
+            "constrained_tools",
+            "small_classifier",
+            "shared_foundation",
+            "multimodal_extraction",
+            "specialist_adapter"
+          ],
+          "title": "Proposed",
+          "type": "string"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/Row"
+          },
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "domain",
+        "proposed",
+        "manifest_digest",
+        "fallback",
+        "fallback_digest",
+        "expires_at",
+        "rows"
+      ],
+      "title": "DomainDecision",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "Row": {
+      "additionalProperties": false,
+      "properties": {
+        "approach": {
+          "enum": [
+            "deterministic_lookup",
+            "lexical_retrieval",
+            "graph_search",
+            "embeddings",
+            "reranking",
+            "constrained_tools",
+            "small_classifier",
+            "shared_foundation",
+            "multimodal_extraction",
+            "specialist_adapter"
+          ],
+          "title": "Approach",
+          "type": "string"
+        },
+        "manifest_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Manifest Digest"
+        },
+        "outcome": {
+          "enum": [
+            "present",
+            "propose",
+            "no_go"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "approach",
+        "manifest_digest",
+        "outcome",
+        "reasons"
+      ],
+      "title": "Row",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:portfolio-decision:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "contract": {
+      "const": "gefi.model.portfolio-decision.v1",
+      "default": "gefi.model.portfolio-decision.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "decided_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Decided At",
+      "type": "string"
+    },
+    "decision_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "domains": {
+      "items": {
+        "$ref": "#/$defs/DomainDecision"
+      },
+      "minItems": 1,
+      "title": "Domains",
+      "type": "array"
+    },
+    "effective": {
+      "const": false,
+      "default": false,
+      "description": "A reviewer decides, and `RouteRegistry` records it.",
+      "title": "Effective",
+      "type": "boolean"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    }
+  },
+  "required": [
+    "contract",
+    "decision_id",
+    "domains",
+    "effective",
+    "integration",
+    "decided_at"
+  ],
+  "title": "PortfolioDecision",
+  "type": "object"
+}

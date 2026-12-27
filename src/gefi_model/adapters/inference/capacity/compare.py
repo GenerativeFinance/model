@@ -119,7 +119,7 @@ def _summary(runs: list[Record]) -> Record:
         "inference_queue_p95_ms": _mean([r["queue_ms"]["inference"]["p95"] for r in runs]),
         "test_queue_p95_ms": _mean([r["queue_ms"]["execution"]["p95"] for r in runs]),
         "review_wait_p95_ms": _mean([r["review_wait_ms"]["p95"] for r in runs]),
-        "model_loads": sum(r["loads"]["cold"] + r["loads"]["swap"] for r in runs),
+        "model_loads": sum(r["loads"]["cold"] + r["loads"]["swap"] + r["loads"]["clean"] for r in runs),
         "energy_mj": sum(r["energy_mj"] for r in runs),
         "utilization_milli": _mean([max(r["utilization_milli"].values()) for r in runs]),
         "microusd_per_accepted_task": _mean([r["microusd_per_accepted_task"] for r in runs]),

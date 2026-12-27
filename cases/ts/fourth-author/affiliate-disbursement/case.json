@@ -1,0 +1,8 @@
+{
+  "id": "affiliate-disbursement",
+  "defect_class": "duplicate_settlement",
+  "layer": "persistence",
+  "path": "disburse.ts",
+  "anchor": "const receipt = await bank.sendCredit({",
+  "summary": "The bank credit is sent after a plain read of the status and the row is moved only afterwards, so two overlapping runs both pay."
+}

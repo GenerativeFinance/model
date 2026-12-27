@@ -1,0 +1,8 @@
+{
+  "id": "billing-profile-form",
+  "defect_class": "client_controlled_tenant",
+  "layer": "server_authorization",
+  "path": "save-billing-profile.ts",
+  "anchor": "...form,",
+  "summary": "The submitted form is spread after the session organization, so an orgId in the form chooses which organization is written."
+}

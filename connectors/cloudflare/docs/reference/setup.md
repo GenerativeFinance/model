@@ -89,8 +89,10 @@ with McpClient([which("node"), "--no-warnings", "mcp/offline.ts"], {}) as client
 Run both examples with `PYTHONPATH=clients` in `connectors/cloudflare`. The server gets an empty environment, so it needs the
 full path of `node`.
 
-`ControllerBridge` takes a `gefi.model.tool-request.v1` and returns a `gefi.model.tool-result.v1`. The controller has no
-capability for Cloudflare, so the bridge refuses everything until an owner fills `mapping`.
+`ControllerBridge` takes a `gefi.model.tool-request.v1` and returns a `gefi.model.tool-result.v1`. It refuses
+everything until an owner fills `mapping`. The controller's capabilities `infra_read` and `infra_plan` cover tools that read or
+plan. None covers a change. The operator of the controller also grants each plan step its tools and a number of calls, and the
+connector's own policy decides each call again. See [the controller](../../../../docs/controller.md).
 
 ## Why does a write fail?
 

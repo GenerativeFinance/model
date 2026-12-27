@@ -190,6 +190,7 @@ test("a handler that does anything but the next approved step is stopped before 
     assert.notEqual(why(await x.step(m)), "ok", name);
     assert.equal(x.cloud.effects.length, 0, name);
     if (!["observation_missing", "state_changed"].includes(expected)) assert.equal(reason(x.w), expected, name);
+    if (name.startsWith("does not read")) assert.equal(x.w.events().find((e) => e.event === "connector_change")!.reason, expected, name);
     assert.equal(x.states(m)[0], "pending", `${name}: the step can still be done`);
     x.handler = (...args) => x.run(...args);
     assert.equal(why(await x.step(m)), "ok", `${name}: by a sound handler`);
@@ -370,7 +371,7 @@ test("a call that dies between its steps leaves the rest to the next one", async
 
 /** What the provider answers for each kind, the settings that Session D's plans cover, and one that they do not. */
 const SETTINGS: readonly [alias: string, kind: Kind, operation: string, name: string, answer: Record<string, Json>, state: Record<string, Json>, goal: Record<string, Json>, body: Json, change: (a: any) => void][] = [
-  ["worker-a", "worker", "workers.settings.edit", "worker", { observability: { enabled: true, head_sampling_rate: 0.1 }, logpush: false }, { observability: true, logpush: false }, { observability: false, logpush: false }, { settings: { observability: { enabled: false }, logpush: false } }, (a) => void (a.observability.enabled = false)],
+  ["worker-a", "worker", "workers.settings.edit", "worker", { observability: { enabled: true, head_sampling_rate: null }, logpush: false }, { observability: true, logpush: false }, { observability: false, logpush: false }, { settings: { observability: { enabled: false }, logpush: false } }, (a) => void (a.observability.enabled = false)],
   ["queue-a", "queue", "queues.edit", "queue", { queue_name: "jobs", settings: { delivery_delay: 5, message_retention_period: 3600 } }, { name: "jobs", retentionSeconds: 3600, deliveryDelaySeconds: 5 }, { name: "jobs", retentionSeconds: 3600, deliveryDelaySeconds: 6 }, { queue_name: "jobs", settings: { message_retention_period: 3600, delivery_delay: 6 } }, (a) => void (a.settings.delivery_delay = 6)],
   ["kv-a", "kv", "kv.namespaces.update", "kv_namespace", { title: "cache" }, { name: "cache" }, { name: "other" }, { title: "other" }, (a) => void (a.title = "other")],
   ["route-a", "worker_route", "workers.routes.update", "worker_route", { pattern: "example.com/*", script: "shop" }, { pattern: "example.com/*", worker: "shop" }, { pattern: "example.com/*", worker: "other" }, { pattern: "example.com/*", script: "other" }, (a) => void (a.script = "other")],
@@ -500,7 +501,7 @@ test("the ledger itself refuses a step that is not the granted one", (t) => {
   const { attempt } = w.ledger.admit(caller, w.change(m.plan as never, m.approval) as never, (p, ref) => w.references.resolve(p, ref), m.plan as never);
   const handle = w.profile().vault[1]!.handle;
   const { grant } = w.ledger.stepsOf(digest(m.plan))[0]!;
-  const send = (edit: object) => () => w.ledger.sendStep(attempt, 1, handle, { operation: grant.operation, observed: grant.before_digest, bodies: [grant.body_digest!], result: null, newest: null, ...edit });
+  const send = (edit: object) => () => w.ledger.sendStep(attempt, 1, handle, { operation: grant.operation, observed: grant.before_digest, bodies: [grant.body_digest!], result: null, newest: null, beside: null, ...edit });
   assert.throws(send({ operation: DEPLOYMENT }), { code: "step_mismatch" });
   assert.throws(send({ bodies: [digest("x")] }), { code: "step_mismatch" });
   assert.throws(send({ observed: digest("x") }), { code: "state_changed" });

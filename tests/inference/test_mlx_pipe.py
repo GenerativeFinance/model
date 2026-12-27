@@ -29,6 +29,8 @@ FAKE = textwrap.dedent("""
             send(event="text", text="Hi")
             if fault == "die": sys.exit(1)
             if fault == "junk": print("not json", flush=True)
+            if fault == "shapeless": print("[1]", flush=True)
+            if fault == "partial": send(event="end", finish_reason="stop")
             if fault == "stuck": time.sleep(60)
             if fault == "wait":
                 assert json.loads(sys.stdin.readline())["op"] == "cancel"
@@ -92,7 +94,9 @@ class Pipe(unittest.TestCase):
     def test_faults(self) -> None:
         for fault, reason in (
             ("die", "transport_interrupted"),
-            ("junk", "json_malformed"),
+            ("junk", "transport_event_malformed"),
+            ("shapeless", "transport_event_malformed"),
+            ("partial", "transport_event_malformed"),
             ("malformed", "tool_arguments_malformed"),
             ("error", "runtime_error:worker_RuntimeError"),
         ):
@@ -100,6 +104,7 @@ class Pipe(unittest.TestCase):
                 session = self.session()
                 session.load()
                 self.refuses(reason, session.generate, s.ask(fault, tools=[s.READ_FILE]))
+                assert (session.loaded is None) == reason.startswith(("transport_", "runtime_"))
                 session.unload()
 
     def test_leftovers_of_a_cancelled_reply_never_reach_the_next_one(self) -> None:

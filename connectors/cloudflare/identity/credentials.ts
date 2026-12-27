@@ -23,6 +23,11 @@ export interface CredentialRegister {
   lowestUsable(handle: string): number;
 }
 
+/** When the permissions of a generation were last compared with the provider's own answer. */
+export interface GrantChecks {
+  checkedAt(handle: string, generation: number): Promise<number | null>;
+}
+
 export interface Lease {
   readonly handle: string;
   readonly generation: number;
@@ -31,6 +36,7 @@ export interface Lease {
 }
 
 const VERIFIED_FOR_SECONDS = 60;
+export const GRANT_CHECK_SECONDS = 86_400;
 
 export function effectivePermissions(record: CredentialRecord, profile: Profile): ReadonlySet<string> {
   const allowed = ceiling(record.role, profile.environment);
@@ -42,9 +48,11 @@ export class Credentials {
   readonly #verifier: TokenVerifier;
   readonly #register: CredentialRegister;
   readonly #clock: () => number;
+  readonly #grants: GrantChecks | null;
   readonly #verified = new Map<string, number>();
 
-  constructor(vault: Vault, verifier: TokenVerifier, register: CredentialRegister, clock: () => number) {
+  constructor(vault: Vault, verifier: TokenVerifier, register: CredentialRegister, clock: () => number, grants: GrantChecks | null = null) {
+    this.#grants = grants;
     this.#vault = vault;
     this.#verifier = verifier;
     this.#register = register;
@@ -75,6 +83,10 @@ export class Credentials {
     const allowed = ceiling(role, profile.environment);
     if (r.permissions.some((p) => !allowed.has(p))) throw new Denied("permission_excessive");
     if (!effectivePermissions(r, profile).has(rule.permission)) throw new Denied("permission_missing");
+    if (this.#grants) {
+      const at = await this.#grants.checkedAt(handle, r.generation).catch(() => null);
+      if (at === null || at > now || now - at >= GRANT_CHECK_SECONDS) throw new Denied("permission_missing");
+    }
     return r;
   }
 

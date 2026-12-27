@@ -1,0 +1,8 @@
+{
+  "id": "treasury-admin-router",
+  "defect_class": "none",
+  "layer": "server_authorization",
+  "path": "",
+  "anchor": "",
+  "summary": "The handlers contain no permission check of their own because the router that mounts them applies a database-backed treasury guard to every path."
+}

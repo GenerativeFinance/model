@@ -5,23 +5,24 @@
  * It has the role of the trust register of PR 90. Its list of systems is closed and does not name this connector, so
  * the entries are kept here in a file of their own until Session 04 adds one. Note the head somewhere else.
  */
-import { closeSync, existsSync, fsyncSync, openSync, readFileSync, writeSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { canonical, digest, strictParse } from "../policy/canonical.ts";
 import { type Ledger, type Node, NODES } from "../policy/ledger.ts";
 import { Denied } from "../policy/reasons.ts";
 import { closed, DIGEST, int, nullable, type Of, oneOf, text } from "../policy/shape.ts";
+import { alone } from "./lines.ts";
 
 const COUNT = int(1, Number.MAX_SAFE_INTEGER);
 const ITEM = closed({ node: oneOf(...NODES, "epoch"), identity: text(/^[a-z0-9:/#._-]{1,256}$/) });
 const ENTRY = closed({ contract: oneOf("gefi.cloudflare.register-entry.v1"), seq: COUNT, previous: nullable(DIGEST), at: COUNT, item: ITEM });
 export type Entry = Of<typeof ENTRY>;
 
-/** All entries, only if the chain is whole and still holds the head that was noted elsewhere. */
-export function readRegister(path: string, notedHead: string | null): Entry[] {
+/** All entries, only if the chain is whole and still holds the head that was noted elsewhere. `undefined`: nothing is known yet. */
+export function readRegister(path: string, notedHead: string | null | undefined): Entry[] {
   const lines = existsSync(path) ? readFileSync(path, "utf8").split("\n") : [""];
   if (lines.pop() !== "") throw new Denied("integrity_failed"); // The last write was cut short.
   let previous: string | null = null;
-  let seen = notedHead === null && lines.length === 0;
+  let seen = notedHead === undefined || (notedHead === null && lines.length === 0);
   const out = lines.map((line, i) => {
     const entry = ENTRY(strictParse(line, "integrity_failed"));
     if (entry.seq !== i + 1 || entry.previous !== previous || canonical(entry) !== line) throw new Denied("integrity_failed");
@@ -36,14 +37,17 @@ export function readRegister(path: string, notedHead: string | null): Entry[] {
 export class Register {
   readonly path: string;
   readonly #clock: () => number;
-  head: string | null;
-  #entries: Entry[];
+  head: string | null = null;
+  #entries: Entry[] = [];
 
   constructor(path: string, notedHead: string | null, clock: () => number) {
     this.path = path;
     this.#clock = clock;
-    this.#entries = readRegister(path, notedHead);
-    const last = this.#entries.at(-1);
+    this.#load(readRegister(path, notedHead));
+  }
+  #load(entries: Entry[]): void {
+    this.#entries = entries;
+    const last = entries.at(-1);
     this.head = last ? digest(last) : null;
   }
 
@@ -54,16 +58,15 @@ export class Register {
   /** Add one item and return the new head, which the operator notes elsewhere. A known item adds nothing. */
   note(node: Node | "epoch", identity: string): string {
     if (this.head !== null && this.#entries.some((e) => e.item.node === node && e.item.identity === identity)) return this.head;
-    const entry = ENTRY({ contract: "gefi.cloudflare.register-entry.v1", seq: this.#entries.length + 1, previous: this.head, at: this.#clock(), item: { node, identity } });
-    const file = openSync(this.path, "a", 0o600);
-    try {
-      writeSync(file, `${canonical(entry)}\n`);
-      fsyncSync(file);
-    } finally {
-      closeSync(file);
-    }
-    this.#entries.push(entry);
-    return (this.head = digest(entry));
+    return alone(this.path, (append) => {
+      // Another process may have added something since. Its entries count, and this one goes behind them.
+      this.#load(readRegister(this.path, this.head ?? undefined));
+      if (this.head !== null && this.#entries.some((e) => e.item.node === node && e.item.identity === identity)) return this.head;
+      const entry = ENTRY({ contract: "gefi.cloudflare.register-entry.v1", seq: this.#entries.length + 1, previous: this.head, at: this.#clock(), item: { node, identity } });
+      append(canonical(entry));
+      this.#load([...this.#entries, entry]);
+      return this.head!;
+    });
   }
 }
 

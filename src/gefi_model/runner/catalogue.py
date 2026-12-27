@@ -9,22 +9,29 @@ from pathlib import Path
 
 from gefi_model.canonical import digest, sha256_hex
 from gefi_model.policy.common import Denied, exact_keys
-from gefi_model.runner.images import ImageRegistry
+from gefi_model.runner.images import Harness, ImageRegistry
 
-HARNESS = Path(__file__).with_name("harness.py")
+HARNESSES: Mapping[Harness, Path] = {
+    "python-unittest": Path(__file__).with_name("harness.py"),
+    "node-test": Path(__file__).with_name("harness.mjs"),
+}
+HARNESS = HARNESSES["python-unittest"]
 _ENVIRONMENT = {"PATH", "HOME", "LANG", "TZ", "CI", "NODE_ENV", "PYTHONHASHSEED", "SOURCE_DATE_EPOCH"}
 
 
 @dataclass(frozen=True)
 class Command:
-    """`argv` is absolute and complete. /in/harness.py and /in/tests.json are always provided."""
+    """`argv` is absolute and complete. /in holds tests.json and the harness: harness.py or harness.mjs."""
 
     argv: tuple[str, ...]
     image: str
     env: Mapping[str, str]
+    harness: Harness = "python-unittest"
 
     def __post_init__(self) -> None:
         if not self.argv or not self.argv[0].startswith("/") or not set(self.env) <= _ENVIRONMENT:
+            raise Denied("command_not_allowlisted")
+        if self.harness not in HARNESSES:
             raise Denied("command_not_allowlisted")
 
 
@@ -39,8 +46,9 @@ class Catalogue:
             raise Denied("command_not_allowlisted")
         commands = {}
         for name, entry in body["commands"].items():
-            exact_keys(entry, ("argv", "image", "env"), "command_not_allowlisted")
-            commands[name] = Command(tuple(entry["argv"]), entry["image"], entry["env"])
+            named = {"harness": "python-unittest", **entry}  # The first version of this file had no other harness.
+            exact_keys(named, ("argv", "image", "env", "harness"), "command_not_allowlisted")
+            commands[name] = Command(tuple(named["argv"]), named["image"], named["env"], named["harness"])
         return cls(commands, images)
 
     def get(self, name: str) -> Command:
@@ -51,7 +59,8 @@ class Catalogue:
     def digest(self, name: str) -> str | None:
         """Identity of the command, its image and the harness. None when any part is not listed.
 
-        An approval binds this value, so changing an argument, an image or the harness voids earlier approvals.
+        An approval binds this value, so changing an argument, an image, its contract or the harness voids earlier
+        approvals.
         """
         command = self._commands.get(name)
         image = self._images.get(command.image) if command else None
@@ -65,6 +74,8 @@ class Catalogue:
                 "env": dict(command.env),
                 "image_digest": image.digest,
                 "image_status": image.status,
-                "harness_sha256": sha256_hex(HARNESS.read_bytes()),
+                "image_contract": None if image.contract is None else image.contract.digest(),
+                "harness": command.harness,
+                "harness_sha256": sha256_hex(HARNESSES[command.harness].read_bytes()),
             }
         )

@@ -16,11 +16,27 @@ fallback and no download.
 - **For each request**: text only, a closed schema for every tool, and prompt plus output within the context, the session
   budget and the caller's budget.
 - **For each reply**: plain text, a value matching the schema, an abstention, or tool *proposals* whose arguments match the
-  tool's schema. The adapter never runs a tool. A malformed or truncated call is refused, never repaired.
+  tool's schema. The adapter never runs a tool. A malformed or truncated call is refused, never repaired. Tool markup
+  that the runtime left in the text is refused too (`tool_call_unparsed`), because it is not an answer.
+- **For each schema**: a closed subset, checked before the model runs. A pattern needs `maxLength` and may not repeat a
+  group, so that model output can never make a check slow.
+- **When our own code fails**: the refusal is `internal_error:<type>`, the receipt says so and the model is unloaded.
 - **Under pressure**: the model is unloaded and the request is refused.
+- **For private text**: `data_class` names the most sensitive text in a request. Without it the request counts as
+  restricted. A real model reads anything but public text only under a `clearance` for exactly that profile, which a
+  person gives and can withdraw. An attached server reads public text only.
+- **Memory**: a runtime whose observed peak exceeds the approved plan and its margin is stopped (`memory_plan_exceeded`).
 - **Receipt**: digests, counts, timings and the outcome, also for a refused load. Never the prompt or the reply.
 
 Refusals are `GefiModelError`s with a stable code, for example `profile_not_approved` or `memory_pressure`.
+
+## Around the session
+
+| Module | What it does |
+|---|---|
+| `context.py` | Fits segments into the window with the runtime's own tokenizer. Required text is kept or the request is refused; what is left out is named; nothing is cut in the middle |
+| `faults.py` | One table that gives every refusal a kind and an action. A test compares it with the source, so a new code cannot be forgotten |
+| `recovery.py` | Reloads a failed runtime through the full gate, retries a request once, and stops after too many restarts |
 
 ## Limits
 

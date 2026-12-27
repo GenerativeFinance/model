@@ -12,7 +12,7 @@ runtime. Until a person provides them, `ops status` cannot report `ready`, and t
 |---|---|---|
 | State | `authority` (grants, halt, audit), `events` (runs and costs), `runs`, `controller`, knowledge stores | Yes |
 | Trust | The register of withdrawals and policy epochs | **Never** |
-| Your own note | Newest register head, event head, policy epoch, manifest digest of each backup | Never |
+| Your own note | Newest register head, audit head, event head, policy epoch, manifest digest of each backup | Never |
 
 Keep the three in different places. The state folder and backups are refused inside a Git worktree. Set
 `GEFI_MODEL_STATE_DIR` or pass `--state`, because the default lies in the working directory.
@@ -37,7 +37,11 @@ uv run gefi-model ops drill
 uv run gefi-model ops init --state ~/gefi-model/state --trust ~/gefi-model-trust
 ```
 
-The drill must print `"ok":true`. The new state is halted.
+```bash
+uv run gefi-model ops authority-drill
+```
+
+Both drills must print `"ok":true`. The new state is halted.
 
 ```bash
 uv run gefi-model ops status --state ~/gefi-model/state --trust ~/gefi-model-trust --trust-head none
@@ -50,6 +54,10 @@ uv run gefi-model ops status --state ~/gefi-model/state --trust ~/gefi-model-tru
 | `stopped` | State cannot be trusted. Do not read from it. Restore |
 
 A check that could not run counts as failed.
+
+Add `--audit-head` and `--event-head` from your note. Without them, an authority or event file that somebody put back to an
+earlier state looks sound, because its chain is whole and only shorter. A spent approval would then count as unused. With
+them the state is `stopped`: restore it. After a restore or a retention run, note the new heads first.
 
 ## Limits and cost
 
@@ -79,6 +87,9 @@ runs. A supervisor that polls the ledger stops its guest. The command itself end
 
 Then find out why before you resume. Copy the state folder for the investigation. Do not repair a database by hand: a
 changed row breaks the chain.
+
+**Two operators.** Each release names one halt. The first one counts, and the second is refused with `halt_release_invalid`.
+An old release does not end a later halt. A run that was reserved before the halt stays void, because the epoch moved.
 
 If only the workers are the problem, `Operations.sweep()` closes silent runs. A late result from them is refused.
 `Operations.shutdown()` takes no new work, waits for open runs, and halts last.
@@ -190,6 +201,7 @@ who the second operator is, and any repository beyond the two.
 | A second operator restores a known generation, and nothing revoked returns | **Open.** The procedure passes in the drill, but no second person has run it | `gefi-model ops drill` |
 | Unapproved repository names are denied | Met. The scope is part of the contract | `test_only_the_two_approved_repositories_are_in_scope` |
 | Corrupted backup, interrupted migration, missing audit segment, expired approval, lost runtime | Covered | `tests/isolation/test_ops.py` |
+| Halt during a reserved run, wrong and competing operators, spent approval in an old backup, cut audit, lost register | Covered, synthetic | `gefi-model ops authority-drill` |
 | Recovery time and data loss measured | Measured by the drill, synthetic state only | `measured` in its output |
 | Energy, machine time and hosted cost of real work | Not measured. No runtime reports them yet | |
 | Independent review | Not done | |

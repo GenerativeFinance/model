@@ -1,61 +1,55 @@
 # Status
 
-Session 1 (workspace) keeps this file so that work can restart from it. Other sessions report in their own pull requests.
+Session 1 (workspace) keeps this file so that work can restart from it. State on 2026-12-27, `main` at `3a1b415`.
 
 Product pin: `GenerativeFinance/gefi@a81d26931d59006789e1157a0260df00c39da205`
 
-| Issue | State | Open items |
-|---|---|---|
-| #2 Bootstrap | [PR 27](https://github.com/GenerativeFinance/model/pull/27), in review | Independent review and merge |
-| #12 Controller | [PR 28](https://github.com/GenerativeFinance/model/pull/28), in review | Real planner (#11), executor (#13) and evaluator (#6). Independent review |
-| #16 TypeScript specialist | [PR 29](https://github.com/GenerativeFinance/model/pull/29), in review, not qualified | Blind scores were 8/26 and 2/13. Needs an approved model (#10), evaluator (#6), executor (#13) and human security review |
-| #14 First repair | [PR 30](https://github.com/GenerativeFinance/model/pull/30), in review. Loop runs to the human decision with a mock replay, not qualified | A person's decision. Approved model (#10), evaluator (#6), executor (#13), planner (#11), and a defect whose fix the writer has not seen |
+**The software works on invented data. No model, no hardware and no Cloudflare account is qualified, and no pull request
+has a review by a person on GitHub.** All 78 issues are open. What each one still needs is in the
+[issue matrix](../connectors/cloudflare/notes/F/issues.md).
 
-## Other sessions
+## In `main`
 
-On 2026-12-24 every branch below was merged with the branch for #14 in a local copy that was not pushed. The only
-conflicts were in `ownership.toml`. All checks and test suites passed. This shows that the branches fit together. It is not a review of them.
+| Part | Session | Issues | Pull requests |
+|---|---|---|---|
+| Contracts, controller, TypeScript rules, first repair | 1 Workspace | 2, 12, 14, 16 | 27 to 30 |
+| Repository index, cited answers, CI diagnosis | 2 Repository | 3, 9, 11, 15, 23 | 32 |
+| Drive import, claims, lessons, adaptation decision | 3 Knowledge | 4, 8, 21, 26 | 31 |
+| Broker, contained runner, protocol and job reviews, operations | 4 Isolation | 5, 13, 19, 20, 24 | 86 to 90 |
+| Local models, routing, capacity | 6 Inference | 7, 10, 22, 25 | 33 |
+| Cloudflare connector, sessions A to F | see epic 48 | 48 to 85 | 91 to 96, 99 to 105 |
 
-| Session | Commit | Pull request |
-|---|---|---|
-| 2 Repository | `6d62c66` | [PR 32](https://github.com/GenerativeFinance/model/pull/32) |
-| 3 Knowledge | `2d75876` | [PR 31](https://github.com/GenerativeFinance/model/pull/31) |
-| 4 Isolation | `cb48942` | None yet |
-| 5 Evaluation | `79c1d1f` | None yet |
-| 6 Inference | `611f74b` | [PR 33](https://github.com/GenerativeFinance/model/pull/33) |
+PR 97 brought 28 to 32 and 86 to 90 into `main`. Session 5's evaluation code (issues 6, 17 and 18) is not in `main` yet.
 
-Session 2's lock test needs a full clone of `gefi`. In a partial clone (`--filter=blob:none`) it fails with `git_failed`.
+## Open drafts, wave 5
 
-Resolve `ownership.toml` by keeping every session's own section and emptying `[unassigned]`. Sessions 3, 4 and 6 have
-claimed all its issues:
+| Pull request | Session | Python part | Connector part |
+|---|---|---|---|
+| [109](https://github.com/GenerativeFinance/model/pull/109) | D | Session 5's evaluation, quantitative and forecast checks | Plans, releases |
+| [110](https://github.com/GenerativeFinance/model/pull/110) | E | Catalogue, rights to data, improvement without training | Monitoring, cost, incidents |
+| [111](https://github.com/GenerativeFinance/model/pull/111) | F | Controller, supervised drafts, TypeScript specialist | MCP, decisions, marketplace |
+| [112](https://github.com/GenerativeFinance/model/pull/112) | A | Local inference, financial routing | Contracts, register |
+| [113](https://github.com/GenerativeFinance/model/pull/113), which contains [108](https://github.com/GenerativeFinance/model/pull/108) | C | Repository intelligence, research briefs | Inventory |
+| [114](https://github.com/GenerativeFinance/model/pull/114) | B | Runner, federated studies | Policy, credentials, posture |
 
-```toml
-[unassigned]
-issues = []
-paths = [
-  "experiments",
-]
-```
-
-Session 5's `ReplayEvaluator` was also run on the first repair in that copy. It passed all 9 tests again and withheld
-approval with `isolation_not_enforced`. That is correct, because the pilot's sandbox is a stopgap.
-
-Session 4's `IsolatedExecutor` cannot replace that sandbox yet. It runs Python tests only, and reports `mock` until it
-has a certified virtual machine. The controller does not yet call session 4's spending and time limits (#24).
+They merge together without a conflict. Exact commits, results and findings are in the
+[integration report](../connectors/cloudflare/notes/F/report.md).
 
 ## Next
 
-1. People review and merge PR 27, then 28, 29 and 30 in that order. Each is based on the one before.
-   PRs 31 to 33 are based on 27 and can follow in any order.
-2. A person runs [the pilot](repair-01.md) and accepts or rejects its packet.
-3. Session 4 adds Node tests to `IsolatedExecutor`, which needs a pinned Node image that a person has approved. The pilot then uses it with `ReplayEvaluator` in place of its own
-   runner and mock replay. A model (#10) and session 2's planner (#11) follow.
-4. Repeat #14 with a defect whose fix the writer has not seen.
-5. Score the TypeScript specialist on new blind cases. All current ones are exposed.
+1. A person reviews and merges the drafts. The report gives an order and what to repair first.
+2. A person who wrote none of the code reviews #59, #63 and #64 for security. These issues are closest to acceptance.
+3. An owner approves one computer and one model. Without them #7, #10, #14, #16 and #54 cannot move.
+4. The custodian writes the 24 protected tasks of #6.
+5. The supervised path of #12 gets an adapter for one test repository that the owner names.
 
 ## Decisions for a person
 
+- Make the CI jobs `check` and `connector` required for `main`. Today nothing protects the branch.
 - Accept or reject the ADRs in `docs/adr`, which are proposals.
 - Choose a licence. There is none yet.
-- Approve a pinned Node image for the isolated executor (#13).
+- Approve a pinned Node image and a virtual machine for isolated runs (#13).
 - Decide how people authenticate. Names given to `--operator` are claims.
+- Decide the thresholds of S0 to S5 (#42). Only 90% for S3 is proposed, and none is approved.
+- Decide whether `pypdf` may become a dependency (#8).
+- Name an account for a read-only Cloudflare test (#48).

@@ -94,9 +94,12 @@ function protectedBy(phase: Waf["phase"], host: string, rules: readonly Waf[]): 
 
 type Dns = Items["dns"];
 const ADDRESS = ["A", "AAAA"];
+const addresses = new WeakMap<readonly Dns[], Map<string, Dns[]>>();
 /** Whether a query for the record shows its content. null: not known. */
 function shown(r: Dns, all: readonly Dns[]): boolean | null {
-  const same = ADDRESS.includes(r.type) ? all.filter((o) => ADDRESS.includes(o.type) && o.name === r.name) : [r];
+  let byName = addresses.get(all);
+  if (!byName) addresses.set(all, (byName = Map.groupBy(all.filter((o) => ADDRESS.includes(o.type)), (o) => o.name)));
+  const same = ADDRESS.includes(r.type) ? (byName.get(r.name) ?? []) : [r];
   if (same.some((o) => o.proxied === true)) return false;
   return same.some((o) => o.proxied === null) ? null : true;
 }
@@ -137,14 +140,17 @@ export const RULESET: readonly Rule[] = [
     // Also for names that may be DNS only: the owner accepted the name, not that it gives away another one's origin.
     id: "dns-origin-leak", version: 1, section: "dns",
     needs: ["The service of the open record can move to another address.", "The origin gets a new address afterwards, because the old one is known."],
-    check: (items) => items.filter((r) => WEB.includes(r.type) && shown(r, items) !== false).map((r) => {
+    check: (items) => {
       const hidden = items.filter((o) => WEB.includes(o.type) && shown(o, items) === false);
-      const match = r.origin !== null && hidden.some((o) => o.origin === r.origin);
-      return judge(match ? shown(r, items) : r.origin === null || hidden.some((o) => o.origin === null) ? (hidden.length === 0 ? false : null) : false, {
-        subject: `${r.name}#${r.type}`, ref: r.ref, severity: "high", observed: { name: r.name, type: r.type, hidden_names: hidden.filter((o) => r.origin !== null && o.origin === r.origin).map((o) => o.name).sort() }, expected: "An open record does not point to the origin of a proxied one.",
-        fix: "Move the open service to another address, or proxy the record.", verify: "Read all records again and compare their origins.",
+      const byOrigin = Map.groupBy(hidden, (o) => o.origin);
+      return items.filter((r) => WEB.includes(r.type) && shown(r, items) !== false).map((r) => {
+        const same = r.origin === null ? [] : (byOrigin.get(r.origin) ?? []);
+        return judge(same.length > 0 ? shown(r, items) : r.origin === null || byOrigin.has(null) ? (hidden.length === 0 ? false : null) : false, {
+          subject: `${r.name}#${r.type}`, ref: r.ref, severity: "high", observed: { name: r.name, type: r.type, hidden_names: same.map((o) => o.name).sort() }, expected: "An open record does not point to the origin of a proxied one.",
+          fix: "Move the open service to another address, or proxy the record.", verify: "Read all records again and compare their origins.",
+        });
       });
-    }),
+    },
   }),
   define({
     id: "tls-policy", version: 2, section: "tls",
