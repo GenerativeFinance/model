@@ -72,6 +72,8 @@ export interface GatewayOptions {
 }
 
 function classify(status: number): Reason | null {
+  // Nobody asks for a range here, so a part is not the answer.
+  if (status === 206) return "response_interrupted";
   if (status >= 200 && status < 300) return null;
   // Redirects are never followed: they could carry the credential to another origin.
   if (status < 400) return "provider_schema_changed";
@@ -478,8 +480,11 @@ export class Gateway implements GatewayPort {
       const read = position.read + list.length;
       let at: string | null;
       if (answer.next !== undefined) at = answer.next;
-      else if (list.length === 0 || (answer.total !== null && read >= answer.total)) at = null;
+      else if (list.length === 0 || read === answer.total) at = null;
       else at = String(Number(position.at ?? "1") + 1);
+      // More items than there are in total: the total is wrong, or something was removed meanwhile. The list then goes on
+      // to its real end, and is not called complete.
+      if (answer.next === undefined && answer.total !== null && read > answer.total) gaps.add("source_changed");
       if (answer.next === undefined && list.length === 0 && answer.total !== null && read < answer.total) gaps.add("source_changed");
       if (at === null) break;
       if (answer.next !== undefined) {

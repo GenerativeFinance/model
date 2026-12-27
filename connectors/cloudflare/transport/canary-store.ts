@@ -2,9 +2,13 @@
  * The canary ledger in one local file, for all processes of one machine. Import it from the package path
  * `./canary-store`, so that the connector itself needs no SQLite.
  *
- * A file that is missing, full, locked or damaged gives `dependency_failed`, and nothing is sent. Never delete or copy
- * back the file while its authorization is valid: that would give requests back.
+ * A file that is missing, full, locked or damaged gives `dependency_failed`, and nothing is sent. Every row carries a
+ * checksum, the number of requests is kept twice, and SQLite checks its own structure before each reservation, because a
+ * damaged index can hide a request that was counted. This finds damage and not a deliberate edit: whoever may write the
+ * file can also write the checksums. Never delete or copy back the file while its authorization is valid. That would give
+ * requests back, and no check inside the file can notice it.
  */
+import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { digest } from "../contracts/v1/canonical.ts";
@@ -13,22 +17,29 @@ import { ConnectorError, isReason } from "../contracts/v1/errors.ts";
 import type { Reason } from "../contracts/v1/errors.ts";
 import type { Integration } from "../contracts/v1/ports.ts";
 import { REGISTRY_DIGEST } from "../registry/registry.ts";
-import { spent } from "./canary.ts";
+import { spent, UNRESOLVED } from "./canary.ts";
 import type { CanaryKey, CanaryLedger, CanaryRequest, CanaryResult, CanaryUsage } from "./canary.ts";
 import { CanaryConfig } from "./remote.ts";
 
 const SCHEMA = `
-CREATE TABLE IF NOT EXISTS canaries (ref TEXT PRIMARY KEY, config TEXT NOT NULL, registry TEXT NOT NULL, integration TEXT NOT NULL, request_limit INTEGER NOT NULL, starts_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL, stopped TEXT) STRICT;
-CREATE TRIGGER IF NOT EXISTS canaries_fixed BEFORE UPDATE ON canaries WHEN OLD.stopped IS NOT NULL OR NEW.ref != OLD.ref OR NEW.config != OLD.config OR NEW.registry != OLD.registry OR NEW.integration != OLD.integration OR NEW.request_limit != OLD.request_limit OR NEW.starts_ms != OLD.starts_ms OR NEW.expires_ms != OLD.expires_ms BEGIN SELECT RAISE(ABORT, 'fixed'); END;
+CREATE TABLE IF NOT EXISTS canaries (ref TEXT PRIMARY KEY, config TEXT NOT NULL, registry TEXT NOT NULL, integration TEXT NOT NULL, request_limit INTEGER NOT NULL, starts_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL, stopped TEXT, used INTEGER NOT NULL, checksum TEXT NOT NULL) STRICT;
+CREATE TRIGGER IF NOT EXISTS canaries_fixed BEFORE UPDATE ON canaries WHEN OLD.stopped IS NOT NULL OR NEW.ref != OLD.ref OR NEW.config != OLD.config OR NEW.registry != OLD.registry OR NEW.integration != OLD.integration OR NEW.request_limit != OLD.request_limit OR NEW.starts_ms != OLD.starts_ms OR NEW.expires_ms != OLD.expires_ms OR NEW.used NOT IN (OLD.used, OLD.used + 1) BEGIN SELECT RAISE(ABORT, 'fixed'); END;
 CREATE TRIGGER IF NOT EXISTS canaries_kept BEFORE DELETE ON canaries BEGIN SELECT RAISE(ABORT, 'kept'); END;
-CREATE TABLE IF NOT EXISTS requests (ref TEXT NOT NULL REFERENCES canaries, reservation INTEGER NOT NULL, operation TEXT NOT NULL, at TEXT NOT NULL, outcome TEXT NOT NULL DEFAULT 'unresolved', status INTEGER, bytes INTEGER NOT NULL DEFAULT 0, duration_ms INTEGER NOT NULL DEFAULT 0, response_digest TEXT, rate_remaining INTEGER, PRIMARY KEY (ref, reservation)) STRICT;
+CREATE TABLE IF NOT EXISTS requests (ref TEXT NOT NULL REFERENCES canaries, reservation INTEGER NOT NULL, operation TEXT NOT NULL, at TEXT NOT NULL, outcome TEXT NOT NULL DEFAULT 'unresolved', status INTEGER, bytes INTEGER NOT NULL DEFAULT 0, duration_ms INTEGER NOT NULL DEFAULT 0, response_digest TEXT, rate_remaining INTEGER, checksum TEXT NOT NULL, PRIMARY KEY (ref, reservation)) STRICT;
 CREATE TRIGGER IF NOT EXISTS requests_settle_once BEFORE UPDATE ON requests WHEN OLD.outcome != 'unresolved' OR NEW.ref != OLD.ref OR NEW.reservation != OLD.reservation OR NEW.operation != OLD.operation OR NEW.at != OLD.at BEGIN SELECT RAISE(ABORT, 'final'); END;
 CREATE TRIGGER IF NOT EXISTS requests_kept BEFORE DELETE ON requests BEGIN SELECT RAISE(ABORT, 'kept'); END;`;
 
 /** Clocks of two processes may differ a little. A clock that goes back further could bring back an old authorization. */
 const DRIFT_MS = 5000;
 
-interface Row { config: string; registry: string; integration: string; request_limit: number; starts_ms: number; expires_ms: number; stopped: string | null }
+interface Row { ref: string; config: string; registry: string; integration: string; request_limit: number; starts_ms: number; expires_ms: number; stopped: string | null; used: number }
+/** Over the names as well, so that a value cannot move to another column. */
+const checksum = (values: object): string => createHash("sha256").update(JSON.stringify(Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");
+function intact<T extends object>(stored: Record<string, unknown>): T {
+  const { checksum: found, ...values } = stored;
+  if (found !== checksum(values)) throw new ConnectorError("dependency_failed");
+  return values as T;
+}
 
 export class SqliteCanaryLedger implements CanaryLedger {
   readonly durable: boolean;
@@ -70,8 +81,12 @@ export class SqliteCanaryLedger implements CanaryLedger {
     const key: CanaryKey = { ref: authorization.ref, config, registry: REGISTRY_DIGEST, integration };
     this.#transaction(() => {
       if (this.#db.prepare("SELECT 1 FROM canaries WHERE ref = ?").get(key.ref)) return void this.#row(key);
-      this.#db.prepare("INSERT INTO canaries VALUES (?, ?, ?, ?, ?, ?, ?, NULL)")
-        .run(key.ref, config, key.registry, integration, limits.requests, Date.parse(authorization.starts_at), Date.parse(authorization.expires_at));
+      const row: Row = {
+        ref: key.ref, config, registry: key.registry, integration, request_limit: limits.requests,
+        starts_ms: Date.parse(authorization.starts_at), expires_ms: Date.parse(authorization.expires_at), stopped: null, used: 0,
+      };
+      this.#db.prepare("INSERT INTO canaries VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, ?)")
+        .run(row.ref, row.config, row.registry, row.integration, row.request_limit, row.starts_ms, row.expires_ms, checksum(row));
     });
   }
 
@@ -81,6 +96,8 @@ export class SqliteCanaryLedger implements CanaryLedger {
 
   reserve(key: CanaryKey, limit: number, operation: string, at: string): number {
     return this.#transaction(() => {
+      const [health] = this.#db.prepare("PRAGMA integrity_check(1)").all();
+      if (health?.["integrity_check"] !== "ok") throw new ConnectorError("dependency_failed");
       const row = this.#row(key);
       const usage = this.#usage(key, row);
       const now = Date.parse(at);
@@ -90,7 +107,9 @@ export class SqliteCanaryLedger implements CanaryLedger {
       const reason = spent(usage, Math.min(limit, row.request_limit), operation);
       if (reason) throw new ConnectorError(reason);
       const reservation = usage.requests.length + 1;
-      this.#db.prepare("INSERT INTO requests (ref, reservation, operation, at) VALUES (?, ?, ?, ?)").run(key.ref, reservation, operation, at);
+      const made = { ref: key.ref, reservation, operation, at, ...UNRESOLVED };
+      this.#db.prepare("INSERT INTO requests (ref, reservation, operation, at, checksum) VALUES (?, ?, ?, ?, ?)").run(key.ref, reservation, operation, at, checksum(made));
+      this.#update({ ...row, used: reservation });
       return reservation;
     });
   }
@@ -98,37 +117,53 @@ export class SqliteCanaryLedger implements CanaryLedger {
   settle(key: CanaryKey, reservation: number, result: CanaryResult): void {
     this.#transaction(() => {
       this.#row(key);
+      const stored = this.#db.prepare("SELECT * FROM requests WHERE ref = ? AND reservation = ?").get(key.ref, reservation);
+      if (!stored) throw new ConnectorError("dependency_failed");
+      const { outcome, status, bytes, response_digest, rate_remaining } = result;
+      const end = { outcome, status, bytes, duration_ms: Math.round(result.duration_ms), response_digest, rate_remaining };
       const { changes } = this.#db
-        .prepare("UPDATE requests SET outcome = ?, status = ?, bytes = ?, duration_ms = ?, response_digest = ?, rate_remaining = ? WHERE ref = ? AND reservation = ?")
-        .run(result.outcome, result.status, result.bytes, Math.round(result.duration_ms), result.response_digest, result.rate_remaining, key.ref, reservation);
+        .prepare("UPDATE requests SET outcome = ?, status = ?, bytes = ?, duration_ms = ?, response_digest = ?, rate_remaining = ?, checksum = ? WHERE ref = ? AND reservation = ?")
+        .run(end.outcome, end.status, end.bytes, end.duration_ms, end.response_digest, end.rate_remaining, checksum({ ...intact(stored), ...end }), key.ref, reservation);
       if (Number(changes) !== 1) throw new ConnectorError("dependency_failed");
     });
   }
 
   stop(key: CanaryKey, reason: Reason): void {
     this.#transaction(() => {
-      if (this.#row(key).stopped === null) this.#db.prepare("UPDATE canaries SET stopped = ? WHERE ref = ?").run(reason, key.ref);
+      const row = this.#row(key);
+      if (row.stopped === null) this.#update({ ...row, stopped: reason });
     });
   }
 
   /** For a person who ends a canary early. It needs the reference only and works for every version of the document. */
   revoke(ref: string): void {
-    this.#transaction(() => this.#db.prepare("UPDATE canaries SET stopped = 'scope_revoked' WHERE ref = ? AND stopped IS NULL").run(ref));
+    this.#transaction(() => {
+      const stored = this.#db.prepare("SELECT * FROM canaries WHERE ref = ? AND stopped IS NULL").get(ref);
+      if (stored) this.#update({ ...intact<Row>(stored), stopped: "scope_revoked" });
+    });
+  }
+
+  #update(row: Row): void {
+    this.#db.prepare("UPDATE canaries SET stopped = ?, used = ?, checksum = ? WHERE ref = ?").run(row.stopped, row.used, checksum(row), row.ref);
   }
 
   #row(key: CanaryKey): Row {
-    const row = this.#db.prepare("SELECT * FROM canaries WHERE ref = ?").get(key.ref) as unknown as Row | undefined;
-    if (!row) throw new ConnectorError("approval_required");
+    const stored = this.#db.prepare("SELECT * FROM canaries WHERE ref = ?").get(key.ref);
+    if (!stored) throw new ConnectorError("approval_required");
+    const row = intact<Row>(stored);
     if (row.config !== key.config || row.registry !== key.registry || row.integration !== key.integration) throw new ConnectorError("approval_mismatch");
     return row;
   }
 
-  #usage(key: CanaryKey, { stopped }: Row): CanaryUsage {
+  #usage(key: CanaryKey, { stopped, used }: Row): CanaryUsage {
     const requests = this.#db
-      .prepare("SELECT reservation, operation, at, outcome, status, bytes, duration_ms, response_digest, rate_remaining FROM requests WHERE ref = ? ORDER BY reservation")
-      .all(key.ref).map((each) => ({ ...each })) as unknown as CanaryRequest[];
-    // A gap means that somebody changed the file. The count can then no longer be trusted.
-    if (requests.some((each, index) => each.reservation !== index + 1)) throw new ConnectorError("dependency_failed");
+      .prepare("SELECT * FROM requests WHERE ref = ? ORDER BY reservation")
+      .all(key.ref).map((each) => {
+        const { ref: _, ...request } = intact<CanaryRequest & { ref: string }>(each);
+        return request;
+      });
+    // A gap or another number means that the file was changed. The count can then no longer be trusted.
+    if (requests.length !== used || requests.some((each, index) => each.reservation !== index + 1)) throw new ConnectorError("dependency_failed");
     return { requests, stopped: stopped === null ? null : isReason(stopped) ? stopped : "scope_revoked" };
   }
 
