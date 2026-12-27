@@ -29,7 +29,7 @@ PR 97 brought 28 to 32 and 86 to 90 into `main`. Session 5's evaluation code (is
 | [115](https://github.com/GenerativeFinance/model/pull/115), [128](https://github.com/GenerativeFinance/model/pull/128) | A | One runtime for all specialists, routing evidence | Preflight for a read-only canary |
 | `cf/w6-b-trusted-execution` | B | Simulated virtual-machine host, Rust and pytest runs, federated studies | Ledger compared with its audit chain, signed archives |
 | `cf/w6-c-financial-knowledge-graph` | C | Model map, bounded context, causes of failures | Archive without a revoked resource |
-| [109](https://github.com/GenerativeFinance/model/pull/109), `cf/w6-d-evaluation-and-release` | D | Session 5's evaluation, venture and forecast checks, claims of studies | Plans, releases, recovery of a restored store |
+| [109](https://github.com/GenerativeFinance/model/pull/109), [136](https://github.com/GenerativeFinance/model/pull/136) | D | Session 5's evaluation, venture and forecast checks, claims of studies | Plans, releases, recovery of a restored store |
 | [135](https://github.com/GenerativeFinance/model/pull/135) | E | Specialist library, terms of data products | Monitoring that survives a restart |
 | `cf/w6-f-unified-platform` | F | Nine specialist agents, TypeScript pipeline, GitHub forge (off), documents of the other sessions | Evidence of CI runs, phases, MCP with all tools |
 
