@@ -7,11 +7,12 @@
  *
  * Note the digest of the newest checkpoint somewhere else again, or the end of this file can be cut as well.
  */
-import { closeSync, existsSync, fsyncSync, openSync, readFileSync, writeSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { canonical, digest, type Json, sha256, strictParse } from "../policy/canonical.ts";
 import type { Ledger } from "../policy/ledger.ts";
 import { Denied } from "../policy/reasons.ts";
+import { alone } from "./lines.ts";
 import type { Manifest } from "./recovery.ts";
 import { closed, DIGEST, int, list, nullable, type Of, oneOf, text } from "../policy/shape.ts";
 import type { HostKeys, HostSigner } from "../policy/signer.ts";
@@ -27,12 +28,12 @@ const CHECKPOINT = closed({
 }); // prettier-ignore
 export type Checkpoint = Of<typeof CHECKPOINT>;
 
-/** All checkpoints, only if each is signed, the chain is whole and it still holds the digest that was noted elsewhere. */
-export function readCheckpoints(path: string, keys: HostKeys, noted: string | null): Checkpoint[] {
+/** All checkpoints, only if each is signed, the chain is whole and it still holds the digest that was noted elsewhere. `undefined`: nothing is known yet. */
+export function readCheckpoints(path: string, keys: HostKeys, noted: string | null | undefined): Checkpoint[] {
   const lines = existsSync(path) ? readFileSync(path, "utf8").split("\n") : [""];
   if (lines.pop() !== "") throw new Denied("integrity_failed");
   let previous: string | null = null;
-  let seen = noted === null && lines.length === 0;
+  let seen = noted === undefined || (noted === null && lines.length === 0);
   const out = lines.map((line, i) => {
     const point = CHECKPOINT(keys.verify(strictParse(line, "integrity_failed")));
     if (point.seq !== i + 1 || point.previous !== previous) throw new Denied("integrity_failed");
@@ -66,6 +67,14 @@ export class Checkpoints {
    * backup. Then everything up to that backup still has to agree.
    */
   record(ledger: Ledger, registerHead: string | null, manifest: Manifest | null = null): string {
+    return alone(this.#path, (append) => {
+      // Another process may have recorded something since. Its checkpoints bind this ledger as well.
+      const known = this.#all.at(-1);
+      this.#all = readCheckpoints(this.#path, this.#keys, known && digest(known));
+      return this.#record(append, ledger, registerHead, manifest);
+    });
+  }
+  #record(append: (line: string) => void, ledger: Ledger, registerHead: string | null, manifest: Manifest | null): string {
     const { journal } = ledger;
     const heads = journal.chains().map((chain) => ({ chain, digest: journal.verify(chain)!, seq: journal.head(chain)!.seq }));
     const restored = manifest && {
@@ -81,13 +90,7 @@ export class Checkpoints {
     const point = CHECKPOINT({ contract: "gefi.cloudflare.audit-checkpoint.v1", seq: (last?.seq ?? 0) + 1, previous: last ? digest(last) : null, at: this.#clock(), epoch: ledger.status().epoch, heads, register_head: registerHead, restored });
     const signed = this.#signer.sign(point as unknown as Json);
     this.#keys.verify(signed); // A checkpoint that nobody can check later is worse than an error now.
-    const file = openSync(this.#path, "a", 0o600);
-    try {
-      writeSync(file, `${canonical(signed)}\n`);
-      fsyncSync(file);
-    } finally {
-      closeSync(file);
-    }
+    append(canonical(signed));
     this.#all.push(point);
     return digest(point);
   }

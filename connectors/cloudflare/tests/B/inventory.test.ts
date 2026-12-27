@@ -263,3 +263,28 @@ test("a node without a part that the rules need is counted as left out, and neve
   ];
   for (const [name, edit, line] of cases) assert.deepEqual(omitted(edit), [line], name);
 });
+
+test("what a WAF rule does beyond its action is read, and what is not understood counts as the worst that it may be", async () => {
+  const cloud = good();
+  ruleset(CUSTOM, [{ action: "skip" }, { action: "block" }, { action: "execute" }])(cloud);
+  const inventory = await read(cloud);
+  const trusting = { ...rules, verifySnapshot: (v: unknown) => v as Inventory };
+  const waf = (effects?: string[]) => {
+    const c: any = structuredClone(inventory);
+    const node = c.nodes.find((n: any) => n.attrs.policy_type === "ruleset");
+    if (effects) node.attrs.effects = effects;
+    else delete node.attrs.effects;
+    return fromInventory(profile, references, names, c, trusting).snapshot.sections.waf.items.map((r) => [r.skips.join(), r.log_only]);
+  };
+  const all = "managed,ratelimit,remaining";
+  const cases: [string, string[] | undefined, string, boolean | null][] = [
+    ["one phase", ["skips:http_ratelimit", "none", "acts"], "ratelimit", false],
+    ["two phases and the rest", ["skips:current,http_ratelimit,http_request_firewall_managed", "none", "logs_only"], all, true],
+    ["the rest of its own ruleset", ["skips:current", "none", "unknown"], "remaining", null],
+    ["a phase that the rules do not know", ["skips:http_ratelimit,http_request_sbfm", "none", "acts"], all, false],
+    ["an unknown skip", ["unknown", "none", "toString"], all, null],
+    ["no effects", undefined, all, null],
+    ["effects of another version of the rules", ["skips:http_ratelimit", "acts"], all, null],
+  ];
+  for (const [name, effects, skips, logs] of cases) assert.deepEqual(waf(effects), [[skips, false], ["", false], ["", logs]], name);
+});

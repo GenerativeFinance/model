@@ -42,6 +42,14 @@ export interface Converted {
   readonly source: { readonly digest: string; readonly integration: "mock" | "live"; readonly omitted: readonly Omission[] };
 }
 
+const LOGS: Readonly<Record<string, boolean>> = { logs_only: true, acts: false };
+const SKIPS = { http_ratelimit: "ratelimit", http_request_firewall_managed: "managed", current: "remaining" } as const;
+/** What a skip leaves out. One that is unknown, or that names anything that the rules cannot express, may leave out all. */
+function skips(effect: string | undefined): Item<"waf">["skips"] {
+  const named = effect?.startsWith("skips:") ? effect.slice(6).split(",").map((phase) => pick(phase, SKIPS)) : [null];
+  return named.every((s) => s !== null) ? [...new Set(named)].sort() : ["managed", "ratelimit", "remaining"];
+}
+
 const THEIRS: Partial<Record<Kind, ResourceKind>> = {
   account: "account", zone: "zone", worker: "worker", worker_route: "route", pages_project: "pages_project", d1: "d1_database", r2: "r2_bucket", kv: "kv_namespace", queue: "queue",
   dns_record: "dns_record", ruleset: "security_policy", access_app: "security_policy", access_policy: "security_policy",
@@ -151,11 +159,14 @@ export function fromInventory(profile: Profile, references: References, names: I
     if (phase === null) return []; // A phase that the rules do not ask about.
     const actions = words(n, "actions");
     if (!actions) return "not_read";
+    // One entry for each rule, once Session C's reader records them. Without them, or when the numbers differ, all are unknown.
+    const read = words(n, "effects");
+    const effects = read?.length === actions.length ? read : [];
     const made = actions.map((text, i): Item<"waf"> | null => {
+      const effect = effects[i];
       const enabled = !text.endsWith(" (disabled)");
       const action = pick(text.replace(/ \(disabled\)$/, ""), ACTIONS);
-      // Which phases a skip leaves out is not in the inventory, so it may be all of them.
-      return action && { ref: ours.get(n.ref) ?? (n.zone === null ? accountRef : zoneRef.get(n.zone)!), level: n.zone === null ? "account" : "zone", phase, order: i + 1, action, enabled, log_only: action === "execute" ? null : false, skips: action === "skip" ? ["ratelimit", "managed", "remaining"] : [], hosts: null };
+      return action && { ref: ours.get(n.ref) ?? (n.zone === null ? accountRef : zoneRef.get(n.zone)!), level: n.zone === null ? "account" : "zone", phase, order: i + 1, action, enabled, log_only: action !== "execute" ? false : effect !== undefined && Object.hasOwn(LOGS, effect) ? LOGS[effect]! : null, skips: action === "skip" ? skips(effect) : [], hosts: null };
     });
     return made.every((r) => r !== null) ? made : "not_representable";
   });

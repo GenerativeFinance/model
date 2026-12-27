@@ -37,7 +37,7 @@ approval of a command binds the contract too.
 
 If the contract names lock files, each run compares the candidate's versions of them with the image, without a network
 (`runner/dependencies.py`). It reads `uv.lock` 1, `package-lock.json` 2 and 3 and `pnpm-lock.yaml` 9.0. A missing digest,
-another source than the registry, a package that the image lacks or holds in other bytes, and a package that runs code
+another source than the registry, a package that pnpm patches, a package that the image lacks or holds in other bytes, and a package that runs code
 while it installs are refused. A candidate that changes a lock file which the contract does not name is refused as well.
 
 ## Harnesses
@@ -47,8 +47,9 @@ while it installs are refused. A candidate that changes a lock file which the co
 | `python-unittest` (`harness.py`) | `unittest` | `package.module.Class.test` |
 | `node-test` (`harness.mjs`) | `node:test`, also in TypeScript that Node can strip | `file::suite > test` |
 
-Each named test gets a process of its own. Ending early is not a pass. A test that is absent, or whose name occurs twice,
-is `not_run`. In Node a top-level name also starts tests of the same name inside a suite, but their result is not used.
+Each named test gets a process of its own. Ending early is not a pass. Neither is an error after
+the test, for example in an `after` hook or in a promise that nobody waited for. A test that is absent, or whose name
+occurs twice, is `not_run`. In Node a top-level name also starts tests of the same name inside a suite, but their result is not used.
 
 ## Evidence
 

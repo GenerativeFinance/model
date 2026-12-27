@@ -47,7 +47,7 @@ function start(t: TestContext) {
   return { w, vault, path, key, profile, handle, record, world, found, credentials, life, lease, withdrawal };
 }
 
-test("a rotation gives new work the new token, and lets running work finish with the old one", async (t) => {
+test("a rotation gives new work the new token, and lets a request that is under way finish with the old one", async (t) => {
   const x = start(t);
   const [one, two] = [secret(), secret()];
   await x.life.admit(x.record, one);
@@ -72,8 +72,8 @@ test("what the provider grants has to be what was recorded, no more and no less"
   await x.life.admit(x.record, secret());
   const other = x.w.profile("demo-seven");
   const cases: [string, string, (d: Discovery) => Discovery | null][] = [
-    ["no answer", "permission_missing", () => null],
-    ["a part of it", "permission_missing", (d) => ({ ...d, complete: false })],
+    ["no answer", "credential_unavailable", () => null],
+    ["a part of it", "credential_unavailable", (d) => ({ ...d, complete: false })],
     ["one permission more", "permission_excessive", (d) => ({ ...d, permissions: [...d.permissions, "Workers Scripts Write"] })],
     ["one permission less", "permission_missing", (d) => ({ ...d, permissions: d.permissions.slice(1) })],
     ["another account", "credential_mismatch", (d) => ({ ...d, account: other.account.id })],
@@ -118,7 +118,14 @@ test("permissions that change later end the credential, and an old check no long
   x.world.discover = () => { throw new Error("down"); };
   assert.deepEqual(await x.life.recheck(), [{ handle: x.handle, generation: 1, reason: "credential_unavailable" }]);
   assert.equal((await x.lease()).generation, 1);
-  x.world.discover = (r) => ({ ...x.found(r), permissions: [...r.permissions, "Workers Scripts Write"] });
+  // The same for a part of an answer, whatever is missing from it.
+  for (const part of [{}, { permissions: [] }, { zones: null }, { zones: [] }, { expires_at: null }]) {
+    x.world.discover = (r) => ({ ...x.found(r), complete: false, ...part });
+    assert.deepEqual(await x.life.recheck(), [{ handle: x.handle, generation: 1, reason: "credential_unavailable" }], JSON.stringify(part));
+    assert.equal((await x.lease()).generation, 1);
+  }
+  // But what a part of an answer does show counts.
+  x.world.discover = (r) => ({ ...x.found(r), complete: false, permissions: [...r.permissions, "Workers Scripts Write"] });
   assert.deepEqual(await x.life.recheck(), [{ handle: x.handle, generation: 1, reason: "permission_excessive" }]);
   await assert.rejects(x.lease(), { code: "credential_unavailable" });
 });

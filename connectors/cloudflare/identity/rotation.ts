@@ -3,7 +3,7 @@
  * withdrawn here first and at the provider second.
  *
  * What a token may do is read from the provider and compared with what the administrator recorded. That a token is
- * active says nothing about this, and an answer that is missing or incomplete counts as "not known to hold it".
+ * active says nothing about this. An answer that is missing or incomplete lets no new token in, and erases none.
  */
 import { ceiling } from "../policy/operations.ts";
 import { Denied } from "../policy/reasons.ts";
@@ -31,13 +31,16 @@ export interface TokenAdmin {
 
 /** Compare the record with the provider's answer. Both more and less than recorded is refused. */
 export function compareGrant(record: CredentialRecord, found: Discovery | null): void {
-  if (!found || !found.complete) throw new Denied("permission_missing");
-  if (found.account !== record.account || found.zones === null || found.zones.some((z) => !record.zones.includes(z))) throw new Denied("credential_mismatch");
-  // A token that lives longer than its record would still work after the policy has forgotten it.
-  if (found.expires_at === null || found.expires_at > record.expires_at) throw new Denied("credential_mismatch");
+  // What a part of the answer shows is true. What it does not show is unknown, and that says nothing about the token.
+  if (!found) throw new Denied("credential_unavailable");
+  if (found.account !== record.account || found.zones?.some((z) => !record.zones.includes(z))) throw new Denied("credential_mismatch");
   const allowed = ceiling(record.role, record.environment);
   if (found.permissions.some((p) => !record.permissions.includes(p) || !allowed.has(p))) throw new Denied("permission_excessive");
-  if (record.permissions.some((p) => !found.permissions.includes(p)) || record.zones.some((z) => !found.zones!.includes(z))) throw new Denied("permission_missing");
+  if (!found.complete) throw new Denied("credential_unavailable");
+  // A token that lives longer than its record would still work after the policy has forgotten it.
+  const { zones } = found;
+  if (zones === null || found.expires_at === null || found.expires_at > record.expires_at) throw new Denied("credential_mismatch");
+  if (record.permissions.some((p) => !found.permissions.includes(p)) || record.zones.some((z) => !zones.includes(z))) throw new Denied("permission_missing");
 }
 
 export interface LifecycleParts {
@@ -111,7 +114,7 @@ export class Lifecycle {
       } catch (error) {
         const reason = error instanceof Denied ? error.code : "internal";
         out.push({ handle, generation: record.generation, reason });
-        // An unreachable provider proves nothing. The last check then ages, and `Credentials` stops using it.
+        // An unreachable provider, or a part of an answer, proves nothing. The last check then ages, and `Credentials` stops using it.
         if (reason !== "credential_unavailable" && reason !== "internal") {
           vault.withdraw(handle, record.generation);
           credentials.forget();

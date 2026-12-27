@@ -18,11 +18,11 @@ import { sha256 } from "../../policy/canonical.ts";
 const ROOT = join(import.meta.dirname, "../..");
 const FILES = [
   "policy/ledger.ts", "policy/connector.ts", "policy/state.ts", "policy/gate.ts", "policy/keyring.ts", "policy/documents.ts", "policy/cursor.ts", "policy/signer.ts",
-  "identity/profile.ts", "identity/credentials.ts", "identity/store.ts", "identity/rotation.ts", "audit/receipt.ts", "audit/checkpoint.ts", "audit/journal.ts", "audit/recovery.ts", "audit/register.ts", "audit/review.ts", "posture/assess.ts", "posture/from-inventory.ts", "posture/review.ts",
+  "identity/profile.ts", "identity/credentials.ts", "identity/store.ts", "identity/rotation.ts", "audit/receipt.ts", "audit/checkpoint.ts", "audit/lines.ts", "audit/journal.ts", "audit/recovery.ts", "audit/register.ts", "audit/review.ts", "posture/assess.ts", "posture/from-inventory.ts", "posture/review.ts",
 ]; // prettier-ignore
 /** From quick to slow. The first one that fails ends the search. */
 const STAGES = [
-  ["compat", "profile", "ledger", "reserve", "refusals", "ambiguous", "lifecycle"], ["chains", "inventory", "gate", "isolation", "assurance", "credentials"], ["review", "posture", "connector"], ["release", "recovery", "step-recovery", "tools"],
+  ["compat", "profile", "ledger", "reserve", "refusals", "ambiguous", "lifecycle"], ["chains", "writers", "inventory", "gate", "isolation", "assurance", "credentials"], ["review", "posture", "connector"], ["release", "recovery", "step-recovery", "tools"],
   ["attacks-steps", "attacks-approval"], ["attacks-release", "attacks-tools", "adversarial", "concurrency"],
 ]; // prettier-ignore
 
