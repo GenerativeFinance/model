@@ -65,6 +65,19 @@ def choose(
     if policy not in POLICIES:
         raise Refusal("placement_policy_unknown")
     options = []
+    waiting = [q for q in queued if own_tenants - {q["tenant"]} and now_ms - q["submitted_ms"] >= MAX_WAIT_MS]
+    if any(
+        fits(
+            q["manifest"],
+            worker=worker,
+            resident=resident,
+            resident_bytes=resident_bytes,
+            own=[],
+            free_bytes=free_bytes,
+        )
+        for q in waiting
+    ):
+        return None  # let the running jobs end: overlapping jobs of one tenant would keep the others out for ever
     for item in queued:
         if own_tenants - {item["tenant"]}:
             continue  # one tenant at a time in one worker process

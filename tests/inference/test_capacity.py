@@ -339,6 +339,29 @@ class Admission(Rig):
         assert self.pick(options, MAX_WAIT_MS, "locality") == "other"
         assert self.pick(options, 10, "fifo") == "other"
 
+    def test_overlapping_jobs_of_one_tenant_do_not_keep_another_out(self) -> None:
+        options: Any = {
+            "worker": {"kinds": ["inference"], "profiles": [SMALL]},
+            "resident": SMALL,
+            "resident_bytes": 6 * GIB,
+            "own": [inference("a0")],
+            "free_bytes": 24 * GIB,
+            "queued": [
+                {"manifest": inference("b0"), "submitted_ms": 0, "tenant": "b"},
+                {"manifest": inference("a1"), "submitted_ms": 1, "tenant": "a"},
+            ],
+            "resident_tenant": "a",
+            "own_tenants": {"a"},
+            "turns": {"a": (1, 0), "b": (0, -1)},
+        }
+        assert self.pick(options, 10, "locality") == "a1"
+        assert self.pick(options, MAX_WAIT_MS, "locality") is None  # the free slot waits until a0 has ended
+        idle = {**options, "own": [], "own_tenants": set(), "turns": {"a": (0, 0), "b": (0, -1)}}
+        assert self.pick(idle, MAX_WAIT_MS, "locality") == "b0"
+        # A job that this worker could never run is no reason to stop.
+        options["queued"][0]["manifest"] = inference("b0", LARGE)
+        assert self.pick(options, MAX_WAIT_MS, "locality") == "a1"
+
 
 class Backpressure(Rig):
     def test_the_queue_closes_at_the_high_mark_and_opens_at_the_low_one(self) -> None:

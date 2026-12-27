@@ -31,8 +31,8 @@ test("absence is proven only by a complete list without a blind spot", () => {
   const inventory = InventoryCoverage.parse({
     contract: "gefi.cloudflare.inventory-coverage.v1", ...seen, account_ref: "acct-a",
     parts: [
-      inventoryPart("worker", null, 3, whole), inventoryPart("queue", null, 100, { complete: false, gaps: [], nextCursor: "abc" }),
-      inventoryPart("d1_database", null, 0, "denied"), inventoryPart("r2_bucket", null, 2, whole), inventoryPart("worker_route", "zone-a", 0, whole),
+      inventoryPart("worker", null, 3, [whole]), inventoryPart("queue", null, 100, [{ complete: false, gaps: [], nextCursor: "abc" }]),
+      inventoryPart("d1_database", null, 0, "denied"), inventoryPart("r2_bucket", null, 2, [whole]), inventoryPart("worker_route", "zone-a", 0, [whole]),
       inventoryPart("kv_namespace", null, 0, null),
     ],
   });
@@ -44,11 +44,21 @@ test("absence is proven only by a complete list without a blind spot", () => {
   assert.equal(absence(inventory, "r2_bucket"), buckets.blind_spot === null ? "proven" : "unknown");
   assert.notEqual(buckets.blind_spot, null, "a list of buckets shows one jurisdiction only");
   assert.deepEqual(inventory.parts[1]!.gaps, ["pages_left"]);
-  assert.throws(() => inventoryPart("worker_route", null, 0, whole), TypeError);
+  assert.throws(() => inventoryPart("worker_route", null, 0, [whole]), TypeError);
   const [first] = inventory.parts;
   for (const parts of [[first, first], [{ ...first, state: "partial" }], [{ ...first, gaps: ["denied"] }], [{ ...first, state: "failed", gaps: ["list_failed"], seen: 3 }]]) {
     assert.equal(InventoryCoverage.safeParse({ ...inventory, parts }).success, false, JSON.stringify(parts));
   }
+});
+
+test("a gap on an early page is not forgotten", () => {
+  const page = (over: object) => ({ complete: false, gaps: [] as string[], nextCursor: null as string | null, ...over });
+  const state = (pages: Parameters<typeof inventoryPart>[3]) => { const part = inventoryPart("worker", null, 5, pages); return [part.state, part.gaps]; };
+  assert.deepEqual(state([page({ gaps: ["source_changed"], nextCursor: "abc" }), page({ complete: true })]), ["partial", ["source_changed"]]);
+  assert.deepEqual(state([page({ nextCursor: "abc" }), page({ complete: true })]), ["complete", []]);
+  assert.deepEqual(state([page({})]), ["partial", ["coverage_incomplete"]]);
+  assert.throws(() => state([]), TypeError);
+  assert.throws(() => state([page({}), page({ complete: true })]), TypeError);
 });
 
 test("deployment evidence matches a plan's state, keeps its origin and never qualifies", () => {

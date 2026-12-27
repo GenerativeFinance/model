@@ -161,10 +161,9 @@ def configure(parser: argparse.ArgumentParser) -> None:
     ready.add_argument("--candidates", type=Path, default=Path("profiles/model-candidates.json"))
     ready.add_argument("--host", type=Path, help="hardware profile of the machine")
     ready.add_argument("--profile", type=Path, action="append", default=[], help="approved profile; repeatable")
-    choice = add("portfolio", "Decide per domain whether an approach may replace the control, on synthetic cases.")
+    choice = add("finance-domains", "Compare the approaches to financial questions domain by domain. Decides nothing.")
     choice.add_argument("--catalogue", type=Path, default=Path("eval/routes/finance-catalogue.json"))
     choice.add_argument("--cases", type=Path, default=Path("eval/routes/finance-cases.json"))
-    choice.add_argument("--decided-at", help="UTC time of the decision; now when absent")
     add("capacity", "Simulate the host topologies. Declared assumptions, no hardware claims.")
     add("fleet", "Simulate one to four Macs against a single worker. Declared assumptions, no hardware claims.")
 
@@ -201,8 +200,8 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
         )
         _finish({"blockers": found, "ready": not any(found.values())}, args.out)
         return 3 if any(found.values()) else 0
-    elif args.action == "portfolio":
-        value = finance_eval.compare(_read(args.catalogue), _read(args.cases), decided_at=args.decided_at or _now())
+    elif args.action == "finance-domains":
+        value = finance_eval.compare(_read(args.catalogue), _read(args.cases))
     elif args.action == "fleet":
         value = fleet.compare()
     else:

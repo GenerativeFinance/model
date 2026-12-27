@@ -27,6 +27,7 @@ from gefi_model.adapters.inference.contract import (
     offered_tools,
     validate_request,
 )
+from gefi_model.adapters.inference.faults import classify
 from gefi_model.adapters.inference.profiling.approval import check, pressure_reasons
 from gefi_model.adapters.inference.profiling.canon import (
     Record,
@@ -53,6 +54,11 @@ UNLOAD_AFTER = (
     "runtime_error",
     "internal_error",
 )
+
+
+def _state_unknown(reason: str) -> bool:
+    """Whatever may be retried is retried on a fresh runtime, so it has to be stopped here."""
+    return reason.startswith(UNLOAD_AFTER) or classify(reason).retry
 
 
 def host_lock_directory() -> Path:
@@ -465,7 +471,7 @@ class InferenceSession:
                 # A watchdog stop surfaces as a broken stream; report the cause, not the symptom.
                 reason = self._interrupt or refusal.reason
                 outcome = f"refused:{reason}"
-                unload = unload or reason.startswith(UNLOAD_AFTER)
+                unload = unload or _state_unknown(reason)
                 raise Refusal(reason) from error
         finally:
             finished.set()
@@ -555,7 +561,7 @@ class InferenceSession:
             return result
         except Exception as error:
             reason = self._interrupt or _named(error).reason
-            outcome, unload = f"refused:{reason}", reason.startswith(UNLOAD_AFTER)
+            outcome, unload = f"refused:{reason}", _state_unknown(reason)
             raise Refusal(reason) from error
         finally:
             finished.set()

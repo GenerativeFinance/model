@@ -359,6 +359,12 @@ _WORDS = re.compile(
     r"|thirds?|double[ds]?|doubling|twice|triple[ds]?|tripling|per\s?cent|percentage|bps|basis\s+points?)\b",
     re.IGNORECASE,
 )
+# Words that turn a figure round. "Not less than" and the like say something else about it than the engine did.
+_TURNED = re.compile(
+    r"\b(?:minus|negative|negated|plus|times|inverse|opposite|reciprocal|less|more|fewer|under|over|below|above|nearly|almost"
+    r"|about|around|roughly|approximately|not|no|never|without)\s+(?:\w+\s+){0,2}\{\{",
+    re.IGNORECASE,
+)
 _CLAIMS = re.compile(r"\b(?:validated|verified|qualified|guaranteed|audited|certified)\b", re.IGNORECASE)
 
 
@@ -370,7 +376,8 @@ def fill(draft: str, output: Record, *, period: str | None = None) -> str:
     """Put the engine's figures into a draft written by a model. `output` is {digest, values: {name: {amount, unit}}}.
 
     The draft names figures as `{{name}}`. It may hold no digit, no number word and no claim of validation, so the
-    model cannot state, round, negate or rescale a result. The period of the question may be named."""
+    model cannot state or rescale a result. A sign or a word that turns a figure round is refused beside it. A sentence
+    can still mislead without any of these, so a person has to read it. The period of the question may be named."""
     need_keys(output, "engine_output", ("digest", "values"))
     if output["digest"] != output_digest(output["values"]):
         raise Refusal("engine_output_changed")
@@ -388,8 +395,9 @@ def fill(draft: str, output: Record, *, period: str | None = None) -> str:
         raise Refusal("draft_claims_validation")
     # A sign or a scale beside a slot would change the value: "-{{x}}", "{{x}}%", "{{x}}m".
     if re.search(
-        r"[-+\u2212~<>\u2264\u2265(]\s*\{\{|\}\}\s*(?:%|\u2030|[kKmMbB](?![A-Za-z])|bn\b|mn\b|[)*/^x\u00d7])", draft
-    ):
+        r"[-+\u2010-\u2015\u2212\ufe58\ufe63\uff0d~<>\u2264\u2265(]\s*\{\{|\}\}\s*(?:%|\u2030|[kKmMbB](?![A-Za-z])|bn\b|mn\b|[)*/^x\u00d7])",
+        draft,
+    ) or _TURNED.search(draft):
         raise Refusal("draft_changes_a_figure")
     for name in names:
         if name not in output["values"]:

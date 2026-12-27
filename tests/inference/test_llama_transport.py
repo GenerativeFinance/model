@@ -140,7 +140,7 @@ class LlamaCpp(unittest.TestCase):
                 session = self.session()
                 session.load()
                 self.refuses(reason, session.generate, s.ask(fault))
-                assert (session.loaded is None) == reason.startswith("transport_")
+                assert session.loaded is None, "all of these may be retried, and only on a fresh runtime"
                 session.unload()
 
     def test_a_server_that_only_pings_hits_the_deadline(self) -> None:

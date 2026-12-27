@@ -200,7 +200,7 @@ def evaluation(candidates: Record, *, contexts: Sequence[int], runtime: str = "m
             "protocol": dict(PROTOCOL),
             "concurrency": 1,
             "subjects": subjects,
-            "quality": {"gate": "gefi.model.portfolio.v1", "cases": None, "labels": "independent_and_blinded"},
+            "quality": {"gate": "gefi.model.portfolio-decision.v1", "cases": None, "labels": "independent_and_blinded"},
             "never": ["download_weights", "use_the_network", "send_private_data", "open_a_route"],
         }
     )

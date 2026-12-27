@@ -23,7 +23,7 @@ from gefi_model.adapters.inference.profiling.canon import (
     percentile,
     seal,
 )
-from gefi_model.routing import portfolio
+from gefi_model.routing import domains
 from gefi_model.routing.finance import (
     ABSTAIN,
     CATALOGUE_SCHEMA,
@@ -45,6 +45,14 @@ UNAVAILABLE = {
 }
 FLOORS, MARGINS = tuple(range(0, 500, 50)), (0, 10, 25, 50, 100)
 SPLITS = ("development", "test")
+DOMAIN_OF = {
+    "calculation": "exact_money",
+    "scenario": "quantitative",
+    "specialist": "quantitative",
+    "evidence": "research",
+    "research": "research",
+    "model_discovery": "research",
+}
 
 
 def validate_cases(raw: Any, catalogue: Record) -> Record:
@@ -142,8 +150,8 @@ def _routers(development: Sequence[Record], offered: Sequence[Record]) -> tuple[
     return routers, {"hashed_ngrams": {"floor": floor, "margin": margin, "chosen_on": "development"}}
 
 
-def compare(catalogue: Record, raw_cases: Record, *, decided_at: str) -> Record:
-    """The same cases as a portfolio decision, with the kind of question as the domain (issue #47).
+def compare(catalogue: Record, raw_cases: Record) -> Record:
+    """The same cases domain by domain (issue #47). It measures; the adaptation package decides.
 
     A case counts as its own family: they were written one by one. Two cases of one operation are still alike, so the
     numbers flatter every approach a little. Synthetic evidence cannot open a route either way.
@@ -151,11 +159,14 @@ def compare(catalogue: Record, raw_cases: Record, *, decided_at: str) -> Record:
     validate_catalogue(catalogue)
     cases = validate_cases(raw_cases, catalogue)
     offered = _offer(catalogue)
-    kinds = {item["operation"]: item["kind"] for item in offered} | {CLARIFY: "clarification", ABSTAIN: "refusal"}
+    kinds = {item["operation"]: DOMAIN_OF[item["kind"]] for item in offered} | {CLARIFY: "refusal", ABSTAIN: "refusal"}
     part = {split: [c for c in cases["cases"] if c["split"] == split] for split in SPLITS}
     routers, settings = _routers(part["development"], offered)
     approach = {BASELINE: "deterministic_lookup", "hashed_ngrams": "lexical_retrieval", "cascade": "constrained_tools"}
-    absent = {"embedding": ("embeddings", "no_approved_weights"), "model": ("shared_foundation", "no_approved_weights")}
+    absent = {
+        "embedding": ("embedding_search", "no_approved_weights"),
+        "model": ("shared_foundation", "no_approved_weights"),
+    }
     arms: Record = {
         name: {
             "approach": approach[name],
@@ -185,12 +196,11 @@ def compare(catalogue: Record, raw_cases: Record, *, decided_at: str) -> Record:
                 "microusd": None,
                 "latency_us": None,
             }
-    return portfolio.decide(
+    return domains.compare(
         control=BASELINE,
         cases=[{"case_id": c["case_id"], "domain": kinds[c["expected"]], "family": c["case_id"]} for c in part["test"]],
         arms=arms,
         answers=answers,
-        decided_at=decided_at,
     )
 
 

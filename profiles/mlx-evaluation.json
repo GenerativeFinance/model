@@ -3,7 +3,7 @@
  "backend": "metal",
  "candidates_digest": "8d7cc673fa46193b6b71520bd7b1b76d7cbb5dcd0a6700935f16c0516575b4f8",
  "concurrency": 1,
- "digest": "2820516fa83f212c0c20c2cb4ccb29023411f1972fbd63843b2d31c25b7e8625",
+ "digest": "aaa8c70c67e4c4dd88c1a712841f13da3aa681a0df24d7d5a8add44d94da8833",
  "never": [
   "download_weights",
   "use_the_network",
@@ -19,7 +19,7 @@
  },
  "quality": {
   "cases": null,
-  "gate": "gefi.model.portfolio.v1",
+  "gate": "gefi.model.portfolio-decision.v1",
   "labels": "independent_and_blinded"
  },
  "runtime": "mlx",

@@ -41,12 +41,17 @@ class Supervisor:
     def generate(
         self, raw: Record, *, data_class: str | None = None, retries: int = 1, max_total_tokens: int | None = None
     ) -> Record:
-        """At most `retries` further attempts, each after a restart. The last refusal is raised unchanged."""
+        """At most `retries` further attempts, each after a restart. The last refusal is raised unchanged.
+
+        `max_total_tokens` holds for all attempts together."""
         need_int(retries, "retries", 0, 3)
+        before = self.session.budget.spent["tokens"]
         while True:
             self._ready()
+            spent = self.session.budget.spent["tokens"] - before
+            left = None if max_total_tokens is None else max(0, max_total_tokens - spent)
             try:
-                return self.session.generate(raw, data_class=data_class, max_total_tokens=max_total_tokens)
+                return self.session.generate(raw, data_class=data_class, max_total_tokens=left)
             except Refusal as refusal:
                 if retries == 0 or not classify(refusal.reason).retry:
                     raise

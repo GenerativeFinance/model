@@ -87,20 +87,24 @@ GEFI_MODEL_PRODUCT_REPO=<gefi checkout> uv run gefi-model inference retrieval \
   platform/ci/intelligence/repo_index/benchmarks/tasks-4583b4ff.json --out result.json
 ```
 
-## Go or no-go per domain (issue #47)
+## The same questions, domain by domain (issue #47)
 
-`portfolio.json` compares the approaches on the 78 synthetic test questions, domain by domain, against the rule router.
+`finance-domains.json` compares the approaches with the rule router on the 78 synthetic test questions.
 
 ```bash
-uv run gefi-model inference portfolio --decided-at 2026-12-26T00:00:00Z --out eval/routes/portfolio.json
+uv run gefi-model inference finance-domains --out eval/routes/finance-domains.json
 ```
 
-| Approach | Decision | Gained and lost against the rules | Why |
-|---|---|---|---|
-| Rules, then letter groups (`cascade`) | no-go | clarification +5, refusal −5 | It asks back where the rules refused. The total hides this: 28 right for both |
-| Letter groups alone | no-go | 24 gained, 11 lost | Offers an operation for 11 more questions that have none |
-| Embeddings, language model | no-go | not run | No approved weights |
+| Better and worse answers | Exact money (18) | Quantitative (24) | Research (18) | Refusal or asking back (18) |
+|---|---|---|---|---|
+| Rules, then letter groups | +0 −0 | +0 −0 | +0 −0 | +5 −5 |
+| Letter groups alone | +4 −1 | +11 −1 | +9 −3 | +0 −6 |
+| Embeddings, language model | not run | not run | not run | not run |
 
-An approach that is worse in one domain is blocked in all, because the domain is known only after routing. The error rate is
-shared by all 32 comparisons. A domain therefore needs at least 11 improved questions and no lost one, and most have only
-six. Speed and cost never decide. The author of the router wrote the cases, so nothing here can change a route.
+- The cascade gains nothing in total: it asks back in five cases where that is right, and in five others where the rules
+  refused correctly.
+- Letter groups offer an operation for 11 more questions that have none, so their gains elsewhere do not count.
+- The error rate is shared by all comparisons, so a domain needs at least 10 better answers and none worse.
+
+This is a measurement. The decision belongs to `gefi.model.portfolio-decision.v1`, and synthetic cases by the author of the
+router cannot support one.
