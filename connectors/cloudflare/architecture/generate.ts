@@ -4,6 +4,7 @@ import { z } from "zod";
 import { API_VERSION, CanaryConfig, ELIGIBLE, OPERATIONS, REASONS, REGISTRY_DIGEST, TOOL_NAMES, TOOLS } from "../index.ts";
 import { ChangePlan, StepPlan } from "../contracts/v1/change.ts";
 import { snapshot } from "../registry/registry.ts";
+import { PROPOSALS } from "../registry/proposals.ts";
 import { UNREGISTERED } from "../registry/unregistered.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -42,6 +43,14 @@ ${table(["Operation", "Request", "Permission", "SDK method", "State", "Canary", 
 These stay unavailable until a person adds a reviewed row.
 
 ${table(["Request", "Asked for", "Why not"], UNREGISTERED.map((each) => [each.request.includes("`") ? each.request : `\`${each.request}\``, each.need, each.reason]))}
+
+## Prepared for a review
+
+Not registered and not callable. Each has a recorded schema, a reader for its answer and a test with an offline answer.
+
+${table(["Proposed operation", "Permission in the schema", "Internal scope", "To settle first"], PROPOSALS.map((each) => [
+  `\`${each.id}\``, each.permission ?? "none named", each.scope ? `\`${each.scope}\`` : "none named", each.open.join(" "),
+]))}
 `,
   "catalogue.json": json({
     contract: "gefi.cloudflare.catalogue.v1", registry: REGISTRY_DIGEST, api_version: API_VERSION, qualified: false,
