@@ -218,14 +218,25 @@ knowledge (a brief, an answer, a cache) may be read now. The answer is a `rights
 | Field | Meaning |
 |---|---|
 | `state`, `reasons` | `allowed`, `denied` or `unavailable`. The last two always have a reason |
-| `catalogue_sha256`, `research_head`, `data_head` | The one revision of all stores that was read |
+| `catalogue_sha256`, `research_head`, `data_head` | The one revision of all stores, policies and guards that was read |
 | `evaluated_at`, `next_change` | From when, and the first moment at which it can change by itself |
+| `needed_clearances` | What a reader must hold to see the fields behind an allowed answer |
 
 - Ask `current` before **every** use of a kept answer. It is false after any write, at `next_change`, when the clock went
-  back and when a store cannot be read. Then ask `state` again. A list of future dates alone would miss a withdrawal.
+  back, for a reader without the clearances and when a store cannot be read. Then ask `state` again. A list of future
+  dates alone would miss a withdrawal.
+- `current` speaks only about the subject and the use in the record that it is given. **Key a cache on tenant, purpose,
+  use and subject**, or an answer for one use is served for another.
 - `unavailable` is not `denied`, and neither is an answer to serve. `changed_meanwhile` comes after three interrupted
   tries, `store_unavailable` at once. Ask again later.
+- Derived data falls with every view that it was made from: when that data ends, is erased, loses a purpose or a right,
+  or its permissions change. It serves no use that the terms of an origin leave out. Its own rows are not erased by this.
+- A brief is judged by the nearest data behind it, exactly as that data would be if it were asked for itself. So a view
+  and a brief on it agree, and a delivery that nobody admitted carries no brief.
 - What another tenant owns looks as if it did not exist. `summary` is the only form for a reader outside the tenant.
+- **Whose knowledge it is:** a source belongs to the tenant that loaded it as data, also for a brief that quotes the
+  file directly or through a claim. A source that nobody loaded belongs to the project, and every tenant may use what
+  rests on it. Private knowledge of one tenant therefore has to be loaded as data, or kept in a store of its own.
 - `affected` names all that stands on a dataset. `narrow` lets a rights officer take purposes away, never add one.
 - A withdrawal deletes no record of what was read before. A correction of a target leaves the input as it was.
 

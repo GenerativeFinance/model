@@ -23,7 +23,7 @@ from gefi_model.experience.receipts import Repair, Replay, read_repair, read_rep
 from gefi_model.knowledge.contracts import AdmissionDecision
 from gefi_model.knowledge.holdout import HoldoutGuard, check, fingerprint, near
 from gefi_model.knowledge.policy import ROLES, Refused, digest_of, identifier, require, same
-from gefi_model.knowledge.research import ResearchStore
+from gefi_model.knowledge.research import Attached, ResearchStore
 from gefi_model.knowledge.storage import Clock, Store, utc_now
 from gefi_model.ports import RetrievedSource
 
@@ -101,7 +101,7 @@ class ExperienceLibrary(Store):
     ) -> None:
         self._research, self.policy, self._guard = research, research.policy, guard
         super().__init__(path, clock=clock)
-        research.attach("lesson", self._own_problems)
+        research.attach("lesson", Attached(self._own_problems, self._revision, self._changes))
 
     # Candidates
 
@@ -380,6 +380,15 @@ class ExperienceLibrary(Store):
         current = (row["digest"], self.policy.digest(), self._rights_digest(lesson))
         stale = ["review_stale"] if reviewed != current else []
         return list(dict.fromkeys(missing + stale + self._content_problems(row, lesson, repair, use)))
+
+    def _revision(self) -> str:
+        return digest([self.audit_head(), self._guard.digest if self._guard else None])
+
+    def _changes(self) -> set[str]:
+        rows = self.db.execute(
+            "SELECT body ->> 'valid_from', body ->> 'expires_at' FROM lessons WHERE state = 'admitted'"
+        )
+        return {at for row in rows for at in row}
 
     def _content_problems(self, row: Any, lesson: Lesson, repair: Repair, use: str) -> list[str]:
         now, problems = self.now, []

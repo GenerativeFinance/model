@@ -107,9 +107,9 @@ def test_no_answer_mixes_two_revisions(monkeypatch: pytest.MonkeyPatch) -> None:
     access, subject = chain.subjects()["input_view"]
     real, writes = chain.rights._reasons, 0
 
-    def write_after(*args: Any) -> list[str]:
+    def write_after(*args: Any) -> tuple[list[str], set[str]]:
         nonlocal writes
-        found: list[str] = real(*args)
+        found: tuple[list[str], set[str]] = real(*args)
         writes += 1
         if writes == 1:
             revoke(chain)

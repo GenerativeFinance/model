@@ -14,6 +14,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 from gefi_model.canonical import digest
@@ -73,6 +74,11 @@ class HoldoutGuard:
         require(self._items, "guard_empty")
         self._digests = frozenset(digests)
         self._families = frozenset(item.family for item in self._items if item.family)
+
+    @cached_property
+    def digest(self) -> str:
+        """Which guard this is, for whoever keeps an answer. It is keyed, so it says nothing about the items."""
+        return hmac.new(self._key, self.dump().encode(), hashlib.sha256).hexdigest()
 
     @classmethod
     def seal(

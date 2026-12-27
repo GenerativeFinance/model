@@ -230,13 +230,17 @@ class DatasetStore(Store):
         if terms is None or not derived:
             return
         needed: set[str] = set()
+        dataset = self._dataset(access, dataset_id)
+        purposes = set(strict_loads(dataset["purposes"]))
         for view_id in origins:
             problems = self.problems(access, view_id)
             if problems:
                 raise Refused(problems[0])
             body, _ = self.view(access, view_id)
             needed |= self._clearances(body.dataset_id, body.request.fields)
-        rule = TableRule.model_validate_json(self._dataset(access, dataset_id)["rule"])
+            allowed = set(strict_loads(self._dataset(access, body.dataset_id)["purposes"]))
+            require(purposes <= allowed, "origin_more_restricted")
+        rule = TableRule.model_validate_json(dataset["rule"])
         weakest = [set(terms.restricted.get(f.name, ())) for f in rule.fields]
         require(all(needed <= held for held in weakest), "origin_more_restricted")
 
@@ -246,6 +250,25 @@ class DatasetStore(Store):
 
     def cleared(self, access: Access, dataset_id: str, fields: Iterable[str]) -> None:
         require(self._clearances(dataset_id, fields) <= access.clearances, "field_restricted")
+
+    def needed_for_view(self, access: Access, view_id: str) -> set[str]:
+        """The clearances without which `open` refuses this view."""
+        body, _ = self.view(access, view_id)
+        return self._clearances(body.dataset_id, body.request.fields)
+
+    def needed_for_delivery(self, delivery_id: str) -> set[str]:
+        """The clearances for every field, because a delivery is not limited to some of them."""
+        row = self.row("SELECT dataset FROM deliveries WHERE id = ?", delivery_id)
+        terms = self.terms(row["dataset"])
+        return self._clearances(row["dataset"], terms.restricted) if terms else set()
+
+    def delivery_of(self, source_id: str) -> tuple[str, str] | None:
+        """The delivery into which a source was loaded, and its tenant. A source is loaded once at most."""
+        row = self.row(
+            "SELECT v.id, d.tenant FROM deliveries v JOIN datasets d ON d.id = v.dataset WHERE v.source_id = ?",
+            source_id,
+        )
+        return (row["id"], row["tenant"]) if row else None
 
     def decide(
         self,
@@ -328,8 +351,7 @@ class DatasetStore(Store):
                    for r in self.delivery(d["id"]).rows]  # fmt: skip
         units = None
         if origins := self.origins(row["id"]):
-            stored = [self.row("SELECT body FROM views WHERE id = ?", v)["body"] for v in origins]
-            behind = [DatedView.model_validate_json(body) for body in stored]
+            behind = [self._view(v)[0] for v in origins]
             # Only what each view selected. A delivery can hold other currencies that the view never took.
             chosen = [select([self.delivery(d) for d in body.deliveries], body.request)[0] for body in behind]
             units = frozenset(r.unit for rows in chosen for r in rows)
@@ -359,18 +381,46 @@ class DatasetStore(Store):
         found = self.db.execute(
             "SELECT id FROM deliveries WHERE dataset = ? AND state IN ('admitted', 'purged') ORDER BY id", (dataset_id,)
         ).fetchall()
-        return {row["id"]: self._delivery_problems(row["id"], use) for row in found}
+        return {row["id"]: self.delivery_problems(row["id"], use, purpose) for row in found}
 
-    def _delivery_problems(self, delivery_id: str, use: DataUse) -> list[str]:
-        """A right that is granted again does not bring erased rows back."""
-        row = self.row("SELECT dataset, received_at, rows IS NULL AS gone FROM deliveries WHERE id = ?", delivery_id)
+    def delivery_problems(self, delivery_id: str, use: DataUse, purpose: str) -> list[str]:
+        """Why nobody may use this delivery now. Whether the caller may know of it is the caller's question."""
         found = self.research.node_problems(f"dataset:{delivery_id}", RIGHTS_USE[use])
-        terms = self.terms(row["dataset"])
-        if terms and use not in terms.uses:
-            found.append("use_not_in_terms")
-        if terms and _expiry(row["received_at"], terms) <= self.now:
-            found.append("data_expired")
-        return found + (["delivery_purged"] if row["gone"] else [])
+        return list(dict.fromkeys(found + self._ended((delivery_id,), use, purpose)))
+
+    def _ended(self, deliveries: Iterable[str], use: DataUse, purpose: str) -> list[str]:
+        """What the research store cannot know about these deliveries and about all that they were made from.
+
+        Derived data falls with its origin and serves no use or purpose that the origin does not allow. A right that is
+        granted again does not bring erased rows back.
+        """
+        found, waiting, seen = [], list(deliveries), set[str]()
+        while waiting:
+            delivery_id = waiting.pop(0)
+            if delivery_id in seen:
+                continue
+            seen.add(delivery_id)
+            row = self.row(
+                "SELECT v.dataset, v.received_at, v.state, v.rows IS NULL AS gone, d.purposes"
+                " FROM deliveries v JOIN datasets d ON d.id = v.dataset WHERE v.id = ?",
+                delivery_id,
+            )
+            terms = self.terms(row["dataset"])
+            for code, wrong in (
+                ("delivery_not_admitted", row["state"] in ("candidate", "rejected")),
+                ("purpose_not_permitted", purpose not in strict_loads(row["purposes"])),
+                ("use_not_in_terms", terms and use not in terms.uses),
+                ("data_expired", terms and _expiry(row["received_at"], terms) <= self.now),
+                ("delivery_purged", row["gone"]),
+            ):
+                if wrong:
+                    found.append(code)
+            for view_id in self.origins(delivery_id):
+                body, _ = self._view(view_id)
+                if body.permission_digest != self.permissions(body.deliveries):
+                    found.append("permission_changed")
+                waiting += body.deliveries
+        return list(dict.fromkeys(found))
 
     def permissions(self, deliveries: tuple[str, ...]) -> str:
         """All six rights of every source used. Any later change needs a new view."""
@@ -450,25 +500,27 @@ class DatasetStore(Store):
 
     def view(self, access: Access, view_id: str) -> tuple[DatedView, DataUse]:
         row = self.row(
-            "SELECT v.body, v.use FROM views v JOIN datasets d ON d.id = v.dataset WHERE v.id = ? AND d.tenant = ?",
+            "SELECT 1 FROM views v JOIN datasets d ON d.id = v.dataset WHERE v.id = ? AND d.tenant = ?",
             view_id,
             access.tenant,
         )
         if row is None:
             raise Refused("view_unknown")
+        return self._view(view_id)
+
+    def _view(self, view_id: str) -> tuple[DatedView, DataUse]:
+        row = self.row("SELECT body, use FROM views WHERE id = ?", view_id)
         body, use = DatedView.model_validate_json(row["body"]), row["use"]
         require(digest([body.digest(), use]) == view_id, "view_altered")
         return body, use
 
     def problems(self, access: Access, view_id: str) -> list[str]:
-        """Why the view may not be used now."""
+        """Why the view may not be used now, also because of something that its data was made from."""
         body, use = self.view(access, view_id)
-        self.permitted(access, body.dataset_id, use, body.request.purpose)
+        purpose, dataset = body.request.purpose, self._dataset(access, body.dataset_id)
+        require(purpose in access.purposes and purpose in strict_loads(dataset["purposes"]), "purpose_not_permitted")
         problems = self.research.node_problems(f"dataset:{view_id}", RIGHTS_USE[use])
-        for delivery_id in body.deliveries:
-            own = self._delivery_problems(delivery_id, use)
-            problems += [p for p in ("use_not_in_terms", "data_expired", "delivery_purged") if p in own]
-        problems = list(dict.fromkeys(problems))
+        problems = list(dict.fromkeys(problems + self._ended(body.deliveries, use, purpose)))
         if body.permission_digest != self.permissions(body.deliveries):
             problems.append("permission_changed")
         for name, wrong in (
@@ -653,11 +705,8 @@ class DatasetStore(Store):
             self._audit(access.principal, "purposes_narrowed", dataset_id, {"left": digest(sorted(purposes))})
 
     def changes(self) -> tuple[str, ...]:
-        """Every known time at which a right, a source or data ends."""
-        db = self.research.db
-        found = {row[0] for row in db.execute("SELECT fresh_until FROM revisions")}
-        found |= {row[0] for row in db.execute("SELECT expires_at FROM rights WHERE decision = 'granted'")}
-        return tuple(sorted(found | self.expiries()))
+        """Every known time at which a right, a source, knowledge or data begins or ends by itself."""
+        return tuple(sorted(self.research.changes() | self.expiries()))
 
     def expiries(self) -> frozenset[str]:
         """The moments at which data ends by its own terms."""
