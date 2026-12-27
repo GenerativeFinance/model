@@ -49,8 +49,8 @@ const object = (value: unknown, what: string): Record<string, unknown> => {
 const isEmpty = (value: unknown): boolean =>
   value === null || value === undefined || (typeof value === "object" && Object.values(value).every(isEmpty));
 
-function onlyKeys(value: Record<string, unknown>, allowed: readonly string[], what: string): void {
-  if (Object.keys(value).some((key) => !allowed.includes(key))) throw new Refusal("import_not_sanitized", `${what} carries sections that were not removed`);
+function onlyKeys(value: Record<string, unknown>, allowed: readonly string[], what: string, code = "import_not_sanitized"): void {
+  if (Object.keys(value).some((key) => !allowed.includes(key))) throw new Refusal(code, `${what} carries sections that were not removed`);
 }
 
 function marked(sensitive: unknown): boolean {
@@ -97,7 +97,7 @@ function change(address: unknown, type: string, action: string, before: JsonObje
     ? Object.fromEntries(updateFields.map((key) => [key, after[key] ?? null]))
     : after;
   if (action === "update" && updateFields !== null && before !== null && after !== null) {
-    const outside = Object.keys(after).filter((key) => !updateFields.includes(key) && canonical(after[key]) !== canonical(before[key] ?? null));
+    const outside = Object.keys({ ...before, ...after }).filter((key) => !updateFields.includes(key) && canonical(after[key] ?? null) !== canonical(before[key] ?? null));
     if (outside.length > 0) throw new Refusal("hidden_replacement", "this field cannot change without a new resource");
   }
   return { ref, kind, action, desired, toolBefore: before };
@@ -210,7 +210,10 @@ export function parseJsonc(source: string): unknown {
 export interface WorkerConfig {
   readonly worker: string;
   readonly bindings: readonly { readonly name: string; readonly type: string; readonly target: string }[];
-  readonly databases: readonly { readonly binding: string; readonly name: string }[];
+  /** `id` is null when the configuration leaves it to Wrangler. */
+  readonly databases: readonly { readonly binding: string; readonly name: string; readonly id: string | null }[];
+  /** How many queues this Worker reads from, by its configuration. An upload does not carry that. */
+  readonly consumers: number;
   readonly routes: readonly string[];
   readonly lifecycleDigest: string | null;
   readonly varNames: readonly string[];
@@ -224,6 +227,22 @@ const FAMILIES: Readonly<Record<string, readonly [type: string, target: string]>
   vectorize: ["vectorize", "index_name"],
   services: ["service", "service"],
 };
+
+/** Every field of a binding that this reader takes in, or that has no effect on a deployed Worker. Any other one is refused. */
+const FIELDS: Readonly<Record<string, readonly string[]>> = {
+  d1_databases: ["binding", "database_name", "database_id", "migrations_dir", "migrations_table", "preview_database_id"],
+  r2_buckets: ["binding", "bucket_name", "preview_bucket_name"],
+  kv_namespaces: ["binding", "id", "preview_id"],
+  vectorize: ["binding", "index_name"],
+  services: ["binding", "service", "environment"],
+  producers: ["binding", "queue"],
+  durable_objects: ["name", "class_name"], // With `script_name` the class would belong to another Worker.
+};
+function fields(raw: unknown, family: string): Record<string, unknown> {
+  const item = object(raw, "a binding");
+  if (Object.keys(item).some((key) => !FIELDS[family]!.includes(key))) throw new Refusal("config_unsupported", "a binding has a setting that this reader does not know");
+  return item;
+}
 
 /** The Worker that `wrangler deploy --env <target>` would send. Bindings and variables are not inherited by an environment. */
 export function readWranglerConfig(source: string, target: string | null): WorkerConfig {
@@ -244,16 +263,18 @@ export function readWranglerConfig(source: string, target: string | null): Worke
   };
   for (const [family, [type, field]] of Object.entries(FAMILIES)) {
     for (const raw of (own[family] ?? []) as unknown[]) {
-      const item = object(raw, "a binding");
+      const item = fields(raw, family);
       if (Object.values(item).some((value) => typeof value === "string" && value.startsWith("REPLACE_WITH_"))) throw new Refusal("binding_placeholder", "a binding still holds a placeholder instead of an ID");
       const scoped = family === "services" && typeof item["environment"] === "string" ? `${String(item[field])}-${item["environment"]}` : item[field];
       add(item["binding"], type, scoped);
     }
   }
   const queues = own["queues"] === undefined ? {} : object(own["queues"], "queues");
-  for (const raw of (queues["producers"] ?? []) as unknown[]) add(object(raw, "a producer")["binding"], "queue", object(raw, "a producer")["queue"]);
+  onlyKeys(queues, ["producers", "consumers"], "queues", "config_unsupported");
+  for (const item of ((queues["producers"] ?? []) as unknown[]).map((raw) => fields(raw, "producers"))) add(item["binding"], "queue", item["queue"]);
   const objects = own["durable_objects"] === undefined ? {} : object(own["durable_objects"], "durable_objects");
-  for (const raw of (objects["bindings"] ?? []) as unknown[]) add(object(raw, "a binding")["name"], "durable_object", object(raw, "a binding")["class_name"]);
+  onlyKeys(objects, ["bindings"], "durable_objects", "config_unsupported");
+  for (const item of ((objects["bindings"] ?? []) as unknown[]).map((raw) => fields(raw, "durable_objects"))) add(item["name"], "durable_object", item["class_name"]);
   const vars = own["vars"] === undefined ? {} : object(own["vars"], "vars");
   // The whole file is checked, because a secret in another section of it is exposed all the same.
   const sections = [root, ...Object.values(environments).map((item) => object(item, "an environment"))];
@@ -267,7 +288,8 @@ export function readWranglerConfig(source: string, target: string | null): Worke
   return {
     worker,
     bindings: bindings.sort((a, b) => (a.name < b.name ? -1 : 1)),
-    databases: ((own["d1_databases"] ?? []) as Record<string, unknown>[]).map((item) => ({ binding: String(item["binding"]), name: String(item["database_name"]) })),
+    databases: ((own["d1_databases"] ?? []) as Record<string, unknown>[]).map((item) => ({ binding: String(item["binding"]), name: String(item["database_name"]), id: typeof item["database_id"] === "string" ? item["database_id"] : null })),
+    consumers: ((queues["consumers"] ?? []) as unknown[]).length,
     routes: routes.map((item) => (typeof item === "string" ? item : String(object(item, "a route")["pattern"]))),
     lifecycleDigest: isEmpty(lifecycle) ? null : digest(lifecycle),
     varNames: Object.keys(vars).sort(),

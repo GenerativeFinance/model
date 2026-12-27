@@ -35,6 +35,7 @@ type Token = { readonly kind: "word" | "quoted" | "text" | "mark"; readonly valu
 /** Reads SQL as tokens, so a keyword in a comment, a string or a quoted name is never taken for a statement. */
 function tokens(sql: string): Token[] {
   const found: Token[] = [];
+  if (/[\0-\x08\x0b\x0e-\x1f\x7f]/.test(sql)) throw new Refusal("migration_unreadable", "a control character can end the text early for one reader and not for another");
   const pattern = /--[^\n]*|\/\*[^]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[A-Za-z_][A-Za-z0-9_$]*|\s+|[^]/gy;
   for (const [part] of sql.matchAll(pattern)) {
     if (part.startsWith("--") || part.startsWith("/*") || part.trim() === "") continue;
@@ -44,12 +45,18 @@ function tokens(sql: string): Token[] {
     } else if (/^["`[]/.test(part)) {
       if (part.length < 2) throw new Refusal("migration_unreadable", "a quoted name does not end");
       found.push({ kind: "quoted", value: part.slice(1, -1).toLowerCase() });
-    } else if (/^[A-Za-z_]/.test(part)) found.push({ kind: "word", value: part.toUpperCase() });
+    } else if (/[^\0-\x7f]/.test(part)) throw new Refusal("migration_unreadable", "a name outside quotes uses letters that are not ASCII");
+    else if (/^[A-Za-z_]/.test(part)) found.push({ kind: "word", value: part.toUpperCase() });
     else found.push({ kind: "mark", value: part });
   }
   if (found.some((token, index) => token.value === "/" && found[index + 1]?.value === "*")) throw new Refusal("migration_unreadable", "a comment does not end");
   return found;
 }
+
+const isTrigger = (words: readonly Token[]): boolean => {
+  const [first, second, third] = words.map((item) => (item.kind === "word" ? item.value : ""));
+  return first === "CREATE" && (second === "TRIGGER" || ((second === "TEMP" || second === "TEMPORARY") && third === "TRIGGER"));
+};
 
 /** One list of tokens per statement. A semicolon inside a trigger body does not end the trigger. */
 function statements(sql: string): Token[][] {
@@ -57,8 +64,8 @@ function statements(sql: string): Token[][] {
   let current: Token[] = [];
   let depth = 0;
   for (const token of tokens(sql)) {
-    const trigger = current.slice(0, 3).some((item) => item.kind === "word" && item.value === "TRIGGER");
-    if (trigger && token.kind === "word") {
+    // Only here do BEGIN and END mean anything. As names they are allowed too, and then the body below has no clear shape.
+    if (token.kind === "word" && isTrigger(current)) {
       if (token.value === "BEGIN" || token.value === "CASE") depth++;
       if (token.value === "END") depth--;
     }
@@ -74,15 +81,40 @@ function statements(sql: string): Token[][] {
 
 const REFUSED = new Set(["ATTACH", "DETACH", "VACUUM", "BEGIN", "COMMIT", "END", "ROLLBACK", "SAVEPOINT", "RELEASE", "SELECT", "EXPLAIN", "ANALYZE", "WITH", "VALUES"]);
 
-/** `fresh` holds the tables that this file makes, `known` those of the files before it. */
-function describe(statement: readonly Token[], fresh: Set<string>, known: ReadonlySet<string>): Statement {
+/** What a trigger does when it fires. Its first row can come from the very next line of the same file. */
+function bodyEffect(statement: readonly Token[], fresh: Set<string>, known: Set<string>): Effect {
+  const begin = statement.findIndex((token) => token.kind === "word" && token.value === "BEGIN");
+  const effects: Effect[] = [];
+  let current: Token[] = [];
+  for (const token of statement.slice(begin + 1, -1)) {
+    if (token.kind !== "mark" || token.value !== ";") {
+      current.push(token);
+      continue;
+    }
+    // Reading, or refusing a row with RAISE, changes nothing that is already there.
+    if (current[0]?.kind !== "word" || current[0].value !== "SELECT") effects.push(describe(current, fresh, known).effect);
+    current = [];
+  }
+  if (begin === -1 || current.length > 0 || statement.at(-1)!.value !== "END") throw new Refusal("migration_unreadable", "a trigger has no clear body");
+  return worst(effects);
+}
+
+/** `fresh` holds the tables that this file makes, `known` those that can already hold rows. Renames move a name between them. */
+function describe(statement: readonly Token[], fresh: Set<string>, known: Set<string>): Statement {
   const words = statement.map((token) => (token.kind === "word" ? token.value : ""));
-  const nameAt = (index: number): string => {
+  const placeAt = (index: number): number => {
     let at = index;
-    if (words[at] === "IF") at += words[at + 1] === "NOT" ? 3 : 2;
-    if (statement[at + 1]?.value === ".") at += 2;
-    return (statement[at]?.value ?? "").toLowerCase();
+    if (words[at] === "IF" && words[at + 1] === "NOT" && words[at + 2] === "EXISTS") at += 3;
+    else if (words[at] === "IF" && words[at + 1] === "EXISTS") at += 2;
+    if (statement[at + 1]?.value === ".") {
+      if (statement[at]!.value.toLowerCase() !== "main") throw new Refusal("migration_statement_refused", "only the main schema outlives a migration");
+      at += 2;
+    }
+    // SQLite also takes a string for a name. Then nobody can tell the two apart here.
+    if (statement[at]?.kind !== "word" && statement[at]?.kind !== "quoted") throw new Refusal("migration_statement_unknown", "a statement names no table that can be read");
+    return at;
   };
+  const nameAt = (index: number): string => statement[placeAt(index)]!.value.toLowerCase();
   const first = words[0] ?? "";
   if (words.includes("LOAD_EXTENSION") || REFUSED.has(first)) throw new Refusal("migration_statement_refused", `${first || "this"} has no place in a migration`);
   if (first === "PRAGMA") {
@@ -102,13 +134,22 @@ function describe(statement: readonly Token[], fresh: Set<string>, known: Readon
     const table = nameAt(words.indexOf("ON") + 1);
     if (what === "INDEX") return { effect: words[1] === "UNIQUE" && !fresh.has(table) ? "tightening" : "additive", what: "create_index" };
     // A trigger on a table from this same file cannot surprise older code, which does not know the table.
-    if (what === "TRIGGER") return { effect: fresh.has(table) ? "additive" : "tightening", what: "create_trigger" };
+    if (what === "TRIGGER") return { effect: worst([fresh.has(table) ? "additive" : "tightening", bodyEffect(statement, fresh, known)]), what: "create_trigger" };
   }
   if (first === "ALTER" && words[1] === "TABLE") {
-    const verb = words.find((word) => word === "ADD" || word === "DROP" || word === "RENAME");
+    const at = placeAt(2);
+    const verb = words[at + 1];
     if (verb === "ADD") return { effect: words.includes("NOT") && words.includes("NULL") && !words.includes("DEFAULT") ? "breaking" : "additive", what: "add_column" };
     if (verb === "DROP") return { effect: "destructive", what: "drop_column" };
-    if (verb === "RENAME") return { effect: "breaking", what: "rename" };
+    if (verb === "RENAME") {
+      if (words[at + 2] === "TO") {
+        const [old, name] = [nameAt(2), nameAt(at + 3)];
+        const isNew = fresh.delete(old);
+        (isNew ? fresh : known).add(name);
+        if (!isNew) fresh.delete(name);
+      }
+      return { effect: "breaking", what: "rename" };
+    }
   }
   if (first === "DROP") {
     if (words[1] === "TABLE") return { effect: "destructive", what: "drop_table" };
@@ -239,7 +280,8 @@ export function migrationPreflight(journals: Readonly<Record<string, MigrationJo
 function runningCodeProblems(ref: string, journal: MigrationJournal, to: number, inventory: Inventory): string[] {
   return (inventory.observe(ref)?.dependents ?? []).flatMap((user) => {
     const seen = inventory.observe(user);
-    if (seen?.kind !== "worker") return [];
+    if (seen === null) return ["version_evidence_missing"]; // Somebody uses it, and nobody can say who.
+    if (seen.kind !== "worker") return [];
     const active = (seen.state as { active?: readonly { version: string }[] }).active ?? [];
     const versions = inventory.versions(user);
     const serving = active.map((item) => versions.find((version) => version.version === item.version));
