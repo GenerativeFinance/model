@@ -120,6 +120,8 @@ uv sync --locked
 cd connectors/cloudflare && npm ci --ignore-scripts && npx tsc -p tsconfig.json && node --test "tests/E/*.test.ts"
 ```
 
+**Wave 6, observed on this branch:** the type check, the generated files, the build and the tests of sessions A to F pass. `ruff`, `mypy` and the schema check are clean. Every Python test that ran passed. Three of them need more of the product repository than a shallow clone has: full history, older commits, or checked-out files. Each passed on a clone that had them. Tests with real model runtimes, `pypdf` and a local PostgreSQL were skipped.
+
 **Wave 5, observed on its own branch:** all 192 tests of E pass and none is skipped. All suites of the connector together: 1328 passed, 5 skipped. The strict type check, the generated files and the build pass. On the Python side 1843 tests passed and 132 were skipped, most of them because the product repository is not available. `ruff`, `mypy` and the schema check are clean.
 
 **Wave 4:** A scratch script broke 193 single conditions in the new files, one at a time. The first run found 56 that the unit tests did not notice. After more tests, 12 were left: exact limits of a time window, conditions that another line repeats, and one that only the scenario sets notice. Tests for two of them were added. The script is not in the repository.
@@ -244,6 +246,8 @@ Seven kinds of failure at 10, 50 and 100 % of the answers, with 12 faulty and 36
 - Health targets, budgets and spike limits have no defaults or are proposals. An owner has to set them.
 
 ## Escalation and rollback
+
+The dataset store gets two new tables. Older code then refuses to open it, so keep a copy from before the upgrade.
 
 A person is needed when a cause is not named, a permission or dependency is involved, recovery is unconfirmed, or automation halts (`halted_*`). A halt ends only with a newer decision and returns to `observe`.
 
