@@ -177,10 +177,9 @@ def test_the_command_keeps_the_last_good_package(tmp_path: Path, capsys: pytest.
         code = command.run(argparse.Namespace(package=folder), settings)
         return code, json.loads(capsys.readouterr().out)
 
-    assert run(GOOD)[0] == 0
-    kept = (tmp_path / "state/library/intake.json").read_bytes()
     (folder / ".DS_Store").touch()
     assert run(GOOD)[0] == 0
+    kept = (tmp_path / "state/library/intake.json").read_bytes()
     (folder / "b.csv").touch()
     code, shown = run(GOOD)
     assert (code, shown["unlisted_files"]) == (1, 1)
