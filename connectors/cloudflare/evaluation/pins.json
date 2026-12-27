@@ -11,8 +11,8 @@
     {
       "session": "B",
       "branch": "cf/w5-b-security-assurance",
-      "sha": "aa497d218cb44fd35ba51b530653332ccfea6c30",
-      "reviewed_sha": "aa497d218cb44fd35ba51b530653332ccfea6c30",
+      "sha": "ee560764b801020146b694623d05c6daae39e627",
+      "reviewed_sha": "ee560764b801020146b694623d05c6daae39e627",
       "review": "Diff read by an agent of Session F, the last commits by Session F itself. An AI session read this commit before it ran. Not an independent acceptance."
     },
     {
@@ -39,8 +39,8 @@
     {
       "session": "F",
       "branch": "cf/w5-f-engineering-integration",
-      "sha": "2ef3050594032a8dfe3bbb44a523057a5aae61f0",
-      "reviewed_sha": "2ef3050594032a8dfe3bbb44a523057a5aae61f0",
+      "sha": "65bf011c361badde7bba40733128ca12dee67609",
+      "reviewed_sha": "65bf011c361badde7bba40733128ca12dee67609",
       "review": "Session F wrote it. No second reader. Later commits on the branch change documents only."
     }
   ]

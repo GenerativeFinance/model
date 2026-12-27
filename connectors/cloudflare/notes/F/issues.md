@@ -90,7 +90,7 @@ No specialist model exists, and nothing here shows financial knowledge.
 | #49 Epic, authorization | `identity/`, `policy/`, `audit/` | `B/` | 93, 105 | – | T | P | C | Built. Next: a security review by a person, see #63 |
 | #50 Epic, inventory | `inventory/`, `*/read/` | `C/` | 95, 104 | – | T | P | C | Built. Next: the canary of #48 |
 | #51 Epic, changes | `plans/`, `release/`, `changes/` | `D/` | 94, 104 | – | T | P | C | Built. Next: an approved lab |
-| #52 Epic, posture | `posture/` | `B/` | 93, 105 | 111 | T | P | L | `cf_assess` now judges the scanned inventory. Three converters exist; B's stays. Next: independent labels |
+| #52 Epic, posture | `posture/` | `B/` | 93, 105 | 111 | T | P | L | `cf_assess` now judges the scanned inventory. B's converter reads every field that F's does. Next: F calls it after 114 is merged, then independent labels |
 | #53 Epic, monitoring | `metrics/`, `events/`, `cost/`, `incident/` | `E/` | 92, 104 | – | T | P | C D | Built. Next: real data and rates |
 | #54 Epic, MCP | `mcp/`, `clients/` | `F/` | 96, 104 | 111 | T | P | M | Real MCP clients connect; no model chose a call. Next: an approved model |
 | #55 Epic, evaluation | `evaluation/`, `simulator/` | `F/` | 96, 104 | 111 | P | P | L S | Built. Next: somebody else repeats the report |
@@ -100,8 +100,8 @@ No specialist model exists, and nothing here shows financial knowledge.
 | #59 A02 | `contracts/` | `A/` | 91, 101 | 112 | T | T | – | Built. Next: a person reviews the change contract. **Ready for that** |
 | #60 A03 | `registry/` | `A/` | 91, 101 | 112 | T | T | O | Built. Next: the owner confirms the permissions that Cloudflare does not name |
 | #61 A04 | `transport/` | `A/` | 91, 101 | 112 | T | T | C | The read-only transport is off. Next: one recorded answer |
-| #62 B05 | `identity/` | `B/` | 93, 105 | 114 | T | T | C | 114 adds rotation. An incomplete provider answer can erase a credential, reported. Next: repair, then a real vault |
-| #63 B06 | `policy/` | `B/` | 93, 105 | 114 | T | T | – | Built. 114 refuses settings that could be lost, and then also blocks some valid ones, reported. Next: a security review by a person. **Ready for that at `main`** |
+| #62 B05 | `identity/` | `B/` | 93, 105 | 114 | T | T | C | 114 adds rotation, and keeps a credential when the provider answers in part. Next: a real vault |
+| #63 B06 | `policy/` | `B/` | 93, 105 | 114 | T | T | – | Built. 114 refuses settings that could be lost, which also means that some settings cannot be updated at all; that is documented. Next: a security review by a person. **Ready for that at `main`** |
 | #64 B07 | `audit/` | `B/` | 93, 105 | 114 | T | T | – | 114 adds signed checkpoints. Next: a security review by a person. **Ready for that at `main`**. A store outside the host |
 | #65 C09 | `inventory/` | `C/` | 95, 104 | 113 | T | T | C | 113 keeps history over a restart. Next: a real scan |
 | #66 C10 | `workers/read/` | `C/` | 95, 104 | 113 | T | T | C | Works through MCP for a host that approved each Worker. 113 names what serves now. Next: a real scan |
@@ -158,7 +158,7 @@ These need the least. Each still needs a named person who did not write the code
 | [108](https://github.com/GenerativeFinance/model/pull/108), contained in 113 | C | `59f86c3b72fa4f328e51f3102adba8cbc0fc2f1b` |
 | [109](https://github.com/GenerativeFinance/model/pull/109) | D | `c0b887ff4083fcb744ce0608c99cd30ea6dce56f` |
 | [110](https://github.com/GenerativeFinance/model/pull/110) | E | `b54dbb4d91d9bbff464c32b345af8590f2a08ff3` |
-| [111](https://github.com/GenerativeFinance/model/pull/111) | F | `2ef3050594032a8dfe3bbb44a523057a5aae61f0` |
+| [111](https://github.com/GenerativeFinance/model/pull/111) | F | `65bf011c361badde7bba40733128ca12dee67609` |
 | [112](https://github.com/GenerativeFinance/model/pull/112) | A | `43f1c90c46368702672e49a3108d563ccd0a9d1c` |
 | [113](https://github.com/GenerativeFinance/model/pull/113) | C | `435a38548f0ab3db6bdad662d8279782abc7fe91` |
-| [114](https://github.com/GenerativeFinance/model/pull/114) | B | `aa497d218cb44fd35ba51b530653332ccfea6c30` |
+| [114](https://github.com/GenerativeFinance/model/pull/114) | B | `ee560764b801020146b694623d05c6daae39e627` |

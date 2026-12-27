@@ -15,7 +15,8 @@ financial data was used. Nothing is qualified, merged or deployed by this work, 
 - **The marketplace** shows a specialist only if five separate decisions, the licence, the rights to data and the date all
   allow it. Its shelf is empty, because no specialist qualifies.
 - **The TypeScript rules do not generalize**: 3 of 26 new blind defects found, with 6 false alarms.
-- GitHub CI had not started on any wave 5 branch when this was written. Runs have been queued since 2026-12-26 23:40 UTC.
+- GitHub CI: both jobs passed for A (`43f1c90`), C (`435a385`), E (`b54dbb4`) and F (`65bf011`). For D (`c0b887f`), `connector` fails on
+  the four queue tests that 111 changes, so 111 has to come first. B (`ee56076`) is still queued.
 
 ## Revisions tested together
 
@@ -24,11 +25,11 @@ Base: `main` at `3a1b4150090506d118f0789d69a2911cb4631b96`. The right column cou
 | Session | Branch | Commit | Pull request | Connector tests |
 | --- | --- | --- | --- | --- |
 | A runtime, core | `cf/w5-a-intelligent-runtime` | `43f1c90c46368702672e49a3108d563ccd0a9d1c` | [112](https://github.com/GenerativeFinance/model/pull/112) | 496 passed |
-| B security | `cf/w5-b-security-assurance` | `aa497d218cb44fd35ba51b530653332ccfea6c30` | [114](https://github.com/GenerativeFinance/model/pull/114) | 182 passed |
+| B security | `cf/w5-b-security-assurance` | `ee560764b801020146b694623d05c6daae39e627` | [114](https://github.com/GenerativeFinance/model/pull/114) | 203 passed |
 | C repository, discovery | `cf/w5-c-knowledge-graph` | `435a38548f0ab3db6bdad662d8279782abc7fe91` | [113](https://github.com/GenerativeFinance/model/pull/113) | 235 passed |
 | D releases, evaluation | `cf/w5-d-release-and-quant` | `c0b887ff4083fcb744ce0608c99cd30ea6dce56f` | [109](https://github.com/GenerativeFinance/model/pull/109) | 157 passed |
 | E finance, monitoring | `cf/w5-e-financial-intelligence` | `b54dbb4d91d9bbff464c32b345af8590f2a08ff3` | [110](https://github.com/GenerativeFinance/model/pull/110) | 192 passed |
-| F integration, controller | `cf/w5-f-engineering-integration` | `2ef3050594032a8dfe3bbb44a523057a5aae61f0` | [111](https://github.com/GenerativeFinance/model/pull/111) | 44 passed |
+| F integration, controller | `cf/w5-f-engineering-integration` | `65bf011c361badde7bba40733128ca12dee67609` | [111](https://github.com/GenerativeFinance/model/pull/111) | 44 passed |
 
 Agents read the diffs before they ran. [pins.json](../../evaluation/pins.json) says how closely. That is no independent review.
 The raw result names one file outside its paths: Session A generated `docs/reference/tools.md` again, as agreed with F.
@@ -44,11 +45,11 @@ python3 evaluation/integrate.py --pins evaluation/pins.json --tooling . --python
 | Suite | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
 | Type check, generated contracts, generated architecture | all | 0 | 0 |
-| Connector, TypeScript, of which 180 across sessions | 1,486 | 0 | 0 |
+| Connector, TypeScript, of which 180 across sessions | 1,507 | 0 | 0 |
 | Connector, Python: lint, format, types | all | 0 | 0 |
 | Connector, Python tests | 72 | 0 | 0 |
 | Repository: lint, format, types, schemas | all | 0 | 0 |
-| Repository, Python tests | 2,995 | 0 | 22 |
+| Repository, Python tests | 3,001 | 0 | 22 |
 
 | Skipped | Reason |
 | --- | --- |
@@ -79,19 +80,18 @@ crashed outside the repository; it now refuses with `not_found`. **Lock file:** 
 
 ## Findings
 
-Repaired in this wave after a report: ten points of D (`a2cf35a`; F ran its reproduction of the two false passes again, and both
+Repaired in this wave after a report: five faults of B (`e6a4811`, `65ebe72`; F ran its two disputed cases again, and both are now
+read correctly), ten points of D (`a2cf35a`; F ran its reproduction of the two false passes again, and both
 are now refused), seven points of E (`a167b6a`), six of A (`e0e104a`), two of C (`435a385`),
 and the queue examples of F.
 
 | # | For | Open finding | Evidence |
 | --- | --- | --- | --- |
-| 1 | B | `posture/from-inventory.ts` does not read `effects`. A `skip` rule beside others gives a pass for `waf-log-only`, where C's and F's converters say not assessed | Compared on 10 worlds |
-| 2 | B | An incomplete provider answer can erase a credential in `recheck`, and rotation breaks a running change | Read |
-| 3 | B | The rule against lost settings also blocks some valid changes. The ledger's format changed without a version number | Reproduced; read |
-| 4 | A, E | Issue 47: A measures and E decides, now with the same names. Nothing converts one record into the other | Read |
-| 5 | B, C, F | Three converters from inventory to posture. B's should stay. F then deletes its own | Compared |
-| 6 | Owner | Nothing protects `main`. The jobs `check` and `connector` are not required | GitHub |
-| 7 | Owner | S0, S1, S4 and S5 have no threshold, and the 90% of S3 is a proposal | |
+| 1 | B | Known limits, documented: rotation stops a running change, some settings cannot be updated, and an older ledger file is refused without a migration | Read |
+| 2 | A, E | Issue 47: A measures and E decides, now with the same names. Nothing converts one record into the other | Read |
+| 3 | B, C, F | Three converters from inventory to posture. B's stays; F and C delete theirs after the merge | Agreed |
+| 4 | Owner | Nothing protects `main`. The jobs `check` and `connector` are not required | GitHub |
+| 5 | Owner | S0, S1, S4 and S5 have no threshold, and the 90% of S3 is a proposal | |
 
 ## Not run
 
@@ -109,16 +109,15 @@ and the queue examples of F.
 1. [108](https://github.com/GenerativeFinance/model/pull/108): one small repair.
 2. [111](https://github.com/GenerativeFinance/model/pull/111) (F). It has the queue examples that 109 needs and the owners of new files that 110 and 114 need.
 3. [109](https://github.com/GenerativeFinance/model/pull/109) (D), then [110](https://github.com/GenerativeFinance/model/pull/110) (E).
-4. [113](https://github.com/GenerativeFinance/model/pull/113) (C), then [114](https://github.com/GenerativeFinance/model/pull/114) (B), after findings 1 and 2 and a security review.
+4. [113](https://github.com/GenerativeFinance/model/pull/113) (C), then [114](https://github.com/GenerativeFinance/model/pull/114) (B), after a security review.
 5. [112](https://github.com/GenerativeFinance/model/pull/112) (A).
 
 ## Next engineering work
 
-1. Repair findings 1 and 2. They can pass a check wrongly or lose a credential.
-2. One converter from inventory to posture, and one from A's measurement to E's decision.
-3. A forge adapter for one authorized test repository, so that #12 and #14 leave the local folder.
-4. A run of an approved small model through the controller and the connector's tools.
-5. The product's readers for licences and appeals in front of `Marketplace`.
+1. One converter from inventory to posture (finding 3), and one from A's measurement to E's decision.
+2. A forge adapter for one authorized test repository, so that #12 and #14 leave the local folder.
+3. A run of an approved small model through the controller and the connector's tools.
+4. The product's readers for licences and appeals in front of `Marketplace`.
 
 ## Mistakes to know about
 

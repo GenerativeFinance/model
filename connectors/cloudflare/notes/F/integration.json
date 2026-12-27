@@ -17,22 +17,22 @@
         "fail": 0,
         "cancelled": 0,
         "skipped": 0,
-        "seconds": 9
+        "seconds": 11
       }
     },
     "B": {
-      "sha": "aa497d218cb44fd35ba51b530653332ccfea6c30",
+      "sha": "ee560764b801020146b694623d05c6daae39e627",
       "review": "Diff read by an agent of Session F, the last commits by Session F itself. An AI session read this commit before it ran. Not an independent acceptance.",
-      "files": 90,
+      "files": 98,
       "outside_owned_paths": [],
       "status": "combined",
       "tests": {
         "status": "passed",
-        "pass": 182,
+        "pass": 203,
         "fail": 0,
         "cancelled": 0,
         "skipped": 0,
-        "seconds": 85
+        "seconds": 99
       }
     },
     "C": {
@@ -47,7 +47,7 @@
         "fail": 0,
         "cancelled": 0,
         "skipped": 0,
-        "seconds": 83
+        "seconds": 97
       }
     },
     "D": {
@@ -62,7 +62,7 @@
         "fail": 0,
         "cancelled": 0,
         "skipped": 0,
-        "seconds": 82
+        "seconds": 95
       }
     },
     "E": {
@@ -77,11 +77,11 @@
         "fail": 0,
         "cancelled": 0,
         "skipped": 0,
-        "seconds": 66
+        "seconds": 76
       }
     },
     "F": {
-      "sha": "2ef3050594032a8dfe3bbb44a523057a5aae61f0",
+      "sha": "65bf011c361badde7bba40733128ca12dee67609",
       "review": "Session F wrote it. No second reader. Later commits on the branch change documents only.",
       "files": 260,
       "outside_owned_paths": [],
@@ -92,7 +92,7 @@
         "fail": 0,
         "cancelled": 0,
         "skipped": 0,
-        "seconds": 7
+        "seconds": 8
       }
     }
   },
@@ -101,11 +101,11 @@
   ],
   "typecheck": {
     "status": "passed",
-    "seconds": 4
+    "seconds": 5
   },
   "generated_contracts": {
     "status": "passed",
-    "seconds": 0
+    "seconds": 1
   },
   "generated_architecture": {
     "status": "passed",
@@ -134,7 +134,7 @@
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
-      "seconds": 7
+      "seconds": 8
     },
     "core-suite": {
       "status": "passed",
@@ -190,28 +190,28 @@
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
-      "seconds": 28
+      "seconds": 29
     }
   },
   "connector_python": {
     "lint": {
       "status": "passed",
-      "seconds": 0
+      "seconds": 1
     },
     "format": {
       "status": "passed",
-      "seconds": 0
+      "seconds": 1
     },
     "types": {
       "status": "passed",
-      "seconds": 3
+      "seconds": 4
     },
     "agent": {
       "status": "passed",
       "pass": 20,
       "fail": 0,
       "skipped": 0,
-      "seconds": 33
+      "seconds": 36
     },
     "clients": {
       "status": "passed",
@@ -253,7 +253,7 @@
     },
     "types": {
       "status": "passed",
-      "seconds": 11
+      "seconds": 12
     },
     "schemas": {
       "status": "passed",
@@ -264,7 +264,7 @@
       "pass": 126,
       "fail": 0,
       "skipped": 0,
-      "seconds": 2
+      "seconds": 8
     },
     "tests_contract": {
       "status": "passed",
@@ -281,7 +281,7 @@
       "pass": 113,
       "fail": 0,
       "skipped": 1,
-      "seconds": 3,
+      "seconds": 4,
       "skips": {
         "could not import 'pypdf': No module named 'pypdf'": 1
       }
@@ -291,7 +291,7 @@
       "pass": 263,
       "fail": 0,
       "skipped": 3,
-      "seconds": 148,
+      "seconds": 163,
       "skips": {
         "the product oracle needs numpy; run with `uv run --with numpy`": 3
       }
@@ -301,14 +301,14 @@
       "pass": 88,
       "fail": 0,
       "skipped": 0,
-      "seconds": 1
+      "seconds": 2
     },
     "tests_inference": {
       "status": "passed",
       "pass": 317,
       "fail": 0,
       "skipped": 15,
-      "seconds": 30,
+      "seconds": 34,
       "skips": {
         "GEFI_TINY_MODELS and GEFI_LLAMA_SERVER are not set": 8,
         "GEFI_TINY_MODELS and GEFI_MLX_PYTHON are not set": 7
@@ -319,14 +319,14 @@
       "pass": 136,
       "fail": 0,
       "skipped": 0,
-      "seconds": 48
+      "seconds": 54
     },
     "tests_isolation": {
       "status": "passed",
-      "pass": 1121,
+      "pass": 1127,
       "fail": 0,
       "skipped": 1,
-      "seconds": 82,
+      "seconds": 87,
       "skips": {
         "random traces need capture.mts and a local PostgreSQL": 1
       }
@@ -336,21 +336,21 @@
       "pass": 197,
       "fail": 0,
       "skipped": 0,
-      "seconds": 2
+      "seconds": 3
     },
     "tests_repo": {
       "status": "passed",
       "pass": 365,
       "fail": 0,
       "skipped": 0,
-      "seconds": 121
+      "seconds": 135
     },
     "tests_security": {
       "status": "passed",
       "pass": 107,
       "fail": 0,
       "skipped": 0,
-      "seconds": 1
+      "seconds": 2
     },
     "tests_unit": {
       "status": "passed",

@@ -53,9 +53,9 @@ The whole matrix is in [report.md](report.md#test-matrix).
 1. Independent review, first of `simulator/provider.ts` (does it refuse enough?), `evaluation/gates.ts` and
    `evaluation/decisions.py` (can a mock pass?), and `mcp/compose.ts` (can a tool appear that policy does not admit?).
 2. Somebody other than Session F writes and keeps the holdouts for tool choice, configuration questions and S3.
-3. After B's `posture/from-inventory.ts` reads `effects` and is merged, call it from `mcp/evidence.ts` and delete the own copy.
+3. When B's `posture/from-inventory.ts` (114) is merged, call it from `mcp/evidence.ts` and delete the own copy.
 4. After the merge of A to E, set `base` in the pins to the new `main`.
-5. Connect `Marketplace` to Session E's `eligibility` and `DatasetStore`, once the tenant gap there is repaired.
+5. Connect `Marketplace` to Session E's `eligibility` and `DatasetStore` through `knowledge/offer.py` (110). `tests/F/offer_test.py` already does so with invented data.
 
 ## Rollback
 
