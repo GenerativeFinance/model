@@ -12,7 +12,7 @@
    "unavailable": null
   },
   "embedding": {
-   "approach": "embedding_search",
+   "approach": "embeddings",
    "evidence_class": null,
    "identity": null,
    "training_rights": false,
@@ -47,7 +47,7 @@
   "latency_us": null,
   "microusd": null
  },
- "digest": "47ce15ec9d75925def4764896a829e19079071fc1a25fc78ae82bccdaa8d9d94",
+ "digest": "1d07f21287f4995e2bbf0c7b045386bc23eb48839e114582fee6efc937efeec9",
  "families_needed": 10,
  "schema": "gefi.model.domain-comparison.v1",
  "table": {

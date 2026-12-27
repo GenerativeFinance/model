@@ -164,7 +164,7 @@ def compare(catalogue: Record, raw_cases: Record) -> Record:
     routers, settings = _routers(part["development"], offered)
     approach = {BASELINE: "deterministic_lookup", "hashed_ngrams": "lexical_retrieval", "cascade": "constrained_tools"}
     absent = {
-        "embedding": ("embedding_search", "no_approved_weights"),
+        "embedding": ("embeddings", "no_approved_weights"),
         "model": ("shared_foundation", "no_approved_weights"),
     }
     arms: Record = {

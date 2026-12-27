@@ -19,7 +19,7 @@ def cases(names: Any = ("exact_money", "research"), size: int = SIZE) -> list[Re
     return [{"case_id": f"{d}-{i}", "domain": d, "family": f"{d}-{i}"} for d in names for i in range(size)]
 
 
-def arm(approach: str = "embedding_search", **changes: Any) -> Record:
+def arm(approach: str = "embeddings", **changes: Any) -> Record:
     base = {"identity": sha(approach), "evidence_class": "measured", "training_rights": False, "unavailable": None}
     return {"approach": approach, **base, **changes}
 
@@ -71,7 +71,7 @@ def test_problems_are_named() -> None:
     good = {c["case_id"]: answer(True) for c in todo}
     unsafe = {**good, "research-3": answer(True, unsafe=True)}
     missing = {k: v for k, v in good.items() if k != "research-3"}
-    adapter = {"rule": arm("deterministic_lookup"), "new": arm("adapter")}
+    adapter = {"rule": arm("deterministic_lookup"), "new": arm("specialist_adapter")}
     invented = {"rule": arm("deterministic_lookup"), "new": arm(evidence_class="synthetic")}
     for reason, record in {
         "newly_unsafe": result(None, extra=unsafe),

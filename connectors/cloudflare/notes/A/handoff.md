@@ -16,12 +16,9 @@ Branch `cf/w5-a-intelligent-runtime`, pull request 112.
 | Diagnostics | `diagnose` and `explain` say what a host is missing. Package entries `./contracts`, `./schemas/*.json`, `./operations.json` |
 | Settings that change shape | A field that became a structure gives the gap `provider_field_changed`. It used to be dropped without a word |
 
-Merged for a check only with pull request 108 `59f86c3` and the wave 5 branches of B `e656946`, C `cd0658f`, D `a2cf6b6`, E `b2571c8`
-and F `d7381bc`: no conflicts, no type errors, the Python tests pass (2749 passed, 161 skipped). Four connector tests fail there:
-
-- The generated handbook page of session F, because of the new views. Fixed since: F agreed that this branch regenerates it.
-- Three queue tests in `tests/F/integration/journeys.test.ts`. They fail with session D's branch alone. It now refuses a shorter queue
-  retention, which is the likely cause. D and F know.
+Merged for a check only with pull request 108 `59f86c3` and the wave 5 branches of B `b31b316`, C `435a385`, D `8173ea3`, E `f1bcd48`
+and F `a5a294b`, this branch at `e0e104a`: no conflicts, no type errors, Python 2781 passed and 165 skipped, connector 1463 passed and
+11 skipped, nothing failed. An earlier check found three queue tests of session F that failed with session D's branch. They pass now.
 
 Human decisions, new: may the preview address of a Worker get a reviewed row (`registry/unregistered.ts`)? The older ones are below.
 

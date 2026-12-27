@@ -34,13 +34,13 @@ APPROACHES = (
     "deterministic_lookup",
     "lexical_retrieval",
     "graph_search",
-    "embedding_search",
+    "embeddings",
     "reranking",
     "constrained_tools",
     "small_classifier",
     "shared_foundation",
     "multimodal_extraction",
-    "adapter",
+    "specialist_adapter",
 )
 CASE = ("case_id", "domain", "family")
 ARM = ("approach", "identity", "evidence_class", "training_rights", "unavailable")
@@ -160,7 +160,8 @@ def compare(
                     "answers_missing": any(cell["answered"] < cell["cases"] for cell in cells.values()),
                     "newly_unsafe": any(cell["newly_unsafe"] for cell in cells.values()),
                     "harms_a_domain": any(cell["harmed"] for cell in cells.values()),
-                    "training_rights_unverified": arm["approach"] == "adapter" and not arm["training_rights"],
+                    "training_rights_unverified": arm["approach"] == "specialist_adapter"
+                    and not arm["training_rights"],
                     "synthetic_evidence": "synthetic" in (arm["evidence_class"], arms[control]["evidence_class"]),
                 }.items()
                 if hit
