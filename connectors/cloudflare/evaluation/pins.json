@@ -19,15 +19,15 @@
     {
       "session": "B",
       "branch": "cf/w6-b-trusted-execution",
-      "sha": "16b31637b221eb31ffdc06ce4da814f2978ba075",
-      "reviewed_sha": "16b31637b221eb31ffdc06ce4da814f2978ba075",
+      "sha": "793e3bd80a2b8634e9d341a99b071de21dcc64d2",
+      "reviewed_sha": "793e3bd80a2b8634e9d341a99b071de21dcc64d2",
       "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
     },
     {
       "session": "C",
       "branch": "cf/w6-c-financial-knowledge-graph",
-      "sha": "2254f51b1d2ecca0ad528b684847a560a2489dd6",
-      "reviewed_sha": "2254f51b1d2ecca0ad528b684847a560a2489dd6",
+      "sha": "4227a34a9ca69b60ed5aa81d7dda88ea4ccb1455",
+      "reviewed_sha": "4227a34a9ca69b60ed5aa81d7dda88ea4ccb1455",
       "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
     },
     {
@@ -40,8 +40,8 @@
     {
       "session": "E",
       "branch": "cf/w6-e-specialist-library",
-      "sha": "cff42d6baccad18763ec81d2d968b17434d439fe",
-      "reviewed_sha": "cff42d6baccad18763ec81d2d968b17434d439fe",
+      "sha": "0cf81d984e3eb643b56fe9f3f95cc47f478d28ad",
+      "reviewed_sha": "0cf81d984e3eb643b56fe9f3f95cc47f478d28ad",
       "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
     }
   ]

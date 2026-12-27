@@ -127,6 +127,22 @@ an operator lets one proposal go on to that decision. `stop` ends the proposal, 
 A task without a team works as before. The kinds of knowledge are a declaration for the code that builds a request: the
 controller stores no sources of its own, so it cannot check them.
 
+## Documents of other sessions
+
+`controller/peers.py` reads three documents and imports no other session's package. A plugin or a test joins the parts.
+
+| Document | From | What the controller checks itself |
+|---|---|---|
+| `gefi.model.specialist-result.v1` | Inference, the specialist runtime | The seal, the exact request, the specialist and its version, and that nothing in it claims to be executed, qualified or authoritative. Only a proposed patch is used, and it goes through the same limits as any other |
+| `gefi.model.context-package.draft` | Repository | The digest, the commit, whether each item may be read, and every gap that the task cannot do without |
+| `gefi.model.venture-receipt.v1` | Evaluation | The digests of input and output, tenant, model version and engine, and every figure exactly. One cent is a difference |
+
+`controller/trace.py` follows one question through six steps: identity, data rights, proposal, calculation, scientific
+status and marketplace standing. Each component answers for a scope, and the trace compares that scope at every step. It
+stops at the first refusal, so later components are not called. The record is `gefi.model.specialist-trace.v1`. It always
+says `authorizes: nothing`, and with a mock in it the best outcome is `simulated`. See the
+[walkthrough](../connectors/cloudflare/notes/F/walkthrough.md).
+
 ## Rehearsal
 
 ```bash

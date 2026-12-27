@@ -168,6 +168,8 @@ class World:
         if terms is not None:  # Session E's wave 6: a version without terms is offered to nobody.
             made = importlib.import_module("knowledge.test_offer").terms
             more["terms"] = [made(model_id=MODEL, version=VERSION)]
+            # It uses no admitted claim, and somebody was asked. Without an answer it would not be offered either.
+            more["knowledge"] = {(MODEL, VERSION): list}
         engines = frozenset({self.engine.digest})
         tools = frozenset({"ratio_reader"})
         return Offer(self.catalogue, [self.profile], self.desk.data, tools=tools, engines=engines, **more)
