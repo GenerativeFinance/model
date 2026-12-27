@@ -3,29 +3,21 @@
   "integration": "mock",
   "mode": "composite",
   "on_main": true,
-  "base": "862463b16c0d1efc61406a0e97e96f60c8fbd441",
+  "base": "a0b11333fde03b0b74896afa16f0a1160bd8af60",
   "sessions": {
     "A": {
       "session": "A",
-      "sha": "238c06cf89931a888e481f54620e170f94d4186a",
+      "sha": "392d95cba2a40b0bc388d0eb488467a941696323",
       "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance.",
       "files": 56,
       "outside_owned_paths": [],
       "status": "combined"
     },
-    "A5": {
-      "session": "A",
-      "sha": "5c3b99b53b9e54cca641b54a8debc5aec60be77a",
-      "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance.",
-      "files": 1,
-      "outside_owned_paths": [],
-      "status": "combined"
-    },
     "B": {
       "session": "B",
-      "sha": "2f13199e807d5261c5294483e8099f4beed04523",
-      "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance.",
-      "files": 118,
+      "sha": "0f8e2de7403c44b5260e3a03df658a5143864ebd",
+      "review": "Session F read the production changes after pull request 138 before they ran. The tests were only searched for processes, connections and deletions. AI agents of Session F read what came before. Not an independent acceptance.",
+      "files": 20,
       "outside_owned_paths": [],
       "status": "combined"
     },
@@ -37,34 +29,20 @@
       "outside_owned_paths": [],
       "status": "combined"
     },
-    "D": {
-      "session": "D",
-      "sha": "b4508d95353040bc59193daaeab9d52021103cbf",
-      "review": "An AI agent of Session F read the release, specialist, venture and command code before it ran, and searched the rest for processes, files, connections and deletions. Forecast and capability code was only searched. Not an independent acceptance. It contains pull request 109.",
-      "files": 174,
-      "outside_owned_paths": [],
-      "status": "combined"
-    },
-    "E": {
-      "session": "E",
-      "sha": "0cf81d984e3eb643b56fe9f3f95cc47f478d28ad",
-      "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance.",
-      "files": 61,
-      "outside_owned_paths": [],
-      "status": "combined"
-    },
     "F": {
       "session": "F",
-      "sha": "e97e5740e3003947b26031fd8badc37359500a2b",
+      "sha": "af619720f5393ace161d234e88b3328c7103969d",
       "review": "its author",
       "files": 144,
       "outside_owned_paths": [],
       "status": "combined"
     }
   },
-  "problems": [],
+  "problems": [
+    "repository_python/tests_repo: 1 failed, 0 cancelled"
+  ],
   "inputs": {
-    "tree": "67eef707a2176e98660b5d930a94ad532cf12354",
+    "tree": "53d828b91d82ecf0bcb7895aaed2f4bb16bd96b9",
     "locks": {
       "uv.lock": "8093ae55364db3ff654fd490269f6265d1a9d0e2aa260d76333cdf892166dac1",
       "connectors/cloudflare/package-lock.json": "b718ec17d6cfe82d97992d0d6e64e43a288b0944325fefe516b53e75bf17a4fb"
@@ -83,24 +61,24 @@
   "connector": {
     "A": {
       "status": "passed",
-      "selected": 535,
-      "passed": 535,
+      "selected": 536,
+      "passed": 536,
       "failed": 0,
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 9,
+      "seconds": 15,
       "command": "c200872085597ad89e9189e6f9acbdf97838255d82d7da3f8209eb4796b7bc2c"
     },
     "B": {
       "status": "passed",
-      "selected": 239,
-      "passed": 239,
+      "selected": 242,
+      "passed": 242,
       "failed": 0,
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 75,
+      "seconds": 140,
       "command": "b402292ab602695b593bfab3209ebb93ae885e08991f55435cd1ebc0d4dcbabd"
     },
     "C": {
@@ -111,7 +89,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 64,
+      "seconds": 128,
       "command": "ca1d344746aa456f1afea2b1f92096596a562f739247ebc515fdfff3337b64ed"
     },
     "D": {
@@ -122,7 +100,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 80,
+      "seconds": 157,
       "command": "588b1d5eb8a274f1b1d1c1573f33fe1cedda18b61c27744535a09266654f1885"
     },
     "E": {
@@ -133,7 +111,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 48,
+      "seconds": 96,
       "command": "8ff0dcc5ae732c31c4c9da7f180a9a033eb5fd6eacb67bf37eb770868fb00b82"
     },
     "F": {
@@ -144,13 +122,13 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 7,
+      "seconds": 16,
       "command": "efc34f9d8a2d31a9b3db7f8573c83fc98b5c9909dc9e2a30338e0758ce9bd106"
     }
   },
   "typecheck": {
     "status": "passed",
-    "seconds": 3,
+    "seconds": 6,
     "command": "1aaa67df352be5c0f561acf0ab4337ce97430c70e3510bbf17960579c45633a7"
   },
   "generated_contracts": {
@@ -160,7 +138,7 @@
   },
   "generated_architecture": {
     "status": "passed",
-    "seconds": 0,
+    "seconds": 1,
     "command": "3faa0629ceae37124bc6745e0b1a2e225703b7cdfa7c239f5e9f38f1cc380685"
   },
   "cross_session": {
@@ -172,7 +150,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 4,
+      "seconds": 6,
       "command": "cb3ec72ad5adc2a31820d708eada64818683d4876f2315c4495113da0559f3b4"
     },
     "b-policy": {
@@ -183,7 +161,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 1,
+      "seconds": 2,
       "command": "5aeb05f6045e413ad7fdc1374fd3c953ae52c027a46ed95aa03ee52785a36136"
     },
     "c-discovery": {
@@ -194,7 +172,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 9,
+      "seconds": 16,
       "command": "ffab8364dc6184b379d389a32b93ed44973150e5e8be1c7798ff9d775b64c111"
     },
     "core-suite": {
@@ -205,7 +183,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 1,
+      "seconds": 2,
       "command": "16eeb0402d7486b64918fccb6e6d0b9f1d172f96bda36fe04be77a1ee99cf225"
     },
     "d-operations": {
@@ -238,7 +216,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 1,
+      "seconds": 3,
       "command": "d55f94d8263de786760cbf982b7389c0f9bb8a5594dac8186b994409656cd5f5"
     },
     "full-stack": {
@@ -249,7 +227,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 6,
+      "seconds": 8,
       "command": "2030fb525260172ef11f805047be925e851d70795d2705dd545b8e2f87d2724c"
     },
     "journeys": {
@@ -260,7 +238,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 3,
+      "seconds": 8,
       "command": "0490fc2aa46aa9a295bc8c7ed74f17161d7d42fdbfb3fd693920159e3c198a99"
     },
     "stack-suite": {
@@ -271,7 +249,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 27,
+      "seconds": 37,
       "command": "0c385605361c7cfc5865c2637f97fdd054cff59531c6e5b996833cc0ba1f84b8"
     },
     "tools": {
@@ -282,7 +260,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 1,
+      "seconds": 4,
       "command": "a536aa8f408e8357d83b815502c3e62e74881c36caf42bd74ae3fc1b74c4ca4e"
     },
     "walkthrough": {
@@ -293,7 +271,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 1,
+      "seconds": 4,
       "command": "4746910d74c415df5b67bf1b1aa3694052cf5095246ba426f75d92e5401f39ab"
     }
   },
@@ -310,7 +288,7 @@
     },
     "types": {
       "status": "passed",
-      "seconds": 2,
+      "seconds": 5,
       "command": "f22491ebb000b9dbac3102c065d22c9a5d7604b93beb08546f18aa352647c56b"
     },
     "agent": {
@@ -321,7 +299,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 28,
+      "seconds": 34,
       "command": "e7f5e5d71b6f8bfb65da50be988292d9502928df9b6f3ea34a2f0da4b5b03d68"
     },
     "clients": {
@@ -332,7 +310,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 5,
+      "seconds": 8,
       "command": "9efb0bd7fb676d5171b0c0d57ab87e543460b1b678875f97e8c29d11cc223b8f"
     },
     "decisions": {
@@ -348,8 +326,8 @@
     },
     "evidence": {
       "status": "passed",
-      "selected": 12,
-      "passed": 12,
+      "selected": 13,
+      "passed": 13,
       "failed": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -365,7 +343,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 1,
+      "seconds": 2,
       "command": "a0fe5b181756b65c24a68cc5d6b7f2c7aae89526f049293b8b0a9051ff0b2dc7"
     },
     "offer": {
@@ -376,7 +354,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 0,
+      "seconds": 1,
       "command": "3b05938f5ab22d1b06cc3b04ebb4fb7715f52c9fa03181cd8262ee28321eb458"
     },
     "shelf": {
@@ -404,12 +382,12 @@
     },
     "types": {
       "status": "passed",
-      "seconds": 10,
+      "seconds": 24,
       "command": "02fae86ad7c9361d20e5bd4620fdc6f1d0e22bc70dfc9e6248534984bb00154d"
     },
     "schemas": {
       "status": "passed",
-      "seconds": 1,
+      "seconds": 2,
       "command": "91bca5ef474c12a034dd82bcdff21471a7e563aacae7831c262665bf793ffae6"
     },
     "tests_adaptation": {
@@ -420,7 +398,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 2,
+      "seconds": 12,
       "command": "0af187ec98dee6af5481377868341d08b67df7d5c9ccabb5de408486ec017b95"
     },
     "tests_contract": {
@@ -447,7 +425,7 @@
       "skip_reasons": {
         "could not import 'pypdf': No module named 'pypdf'": 1
       },
-      "seconds": 3,
+      "seconds": 9,
       "command": "22f3249f713bffe6008ca81a9769fcd0dc9cac3505cfb87b93a89e1805d8f1f3",
       "skipped_in": {
         "tests/drive/test_parsers.py": [
@@ -470,7 +448,7 @@
         "the checkout does not hold 61d787a315a1": 1,
         "the product oracle needs numpy; run with `uv run --with numpy`": 3
       },
-      "seconds": 147,
+      "seconds": 265,
       "command": "4ed9be3ef1d71c2fff4eaabdaffb929ec8f198e7a91451dba94dbe87de3be33a",
       "skipped_in": {
         "tests/evaluation/test_with_gefi.py": [
@@ -504,7 +482,7 @@
         "GEFI_TINY_MODELS and GEFI_LLAMA_SERVER are not set": 9,
         "GEFI_TINY_MODELS and GEFI_MLX_PYTHON are not set": 8
       },
-      "seconds": 35,
+      "seconds": 63,
       "command": "88575c6b5e3e86c5d5698af5fcbbbf9cef43a4cf91b1f9096d1e153dba0f03d3",
       "skipped_in": {
         "tests/inference/test_real_runtimes.py": [
@@ -520,29 +498,8 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 60,
+      "seconds": 107,
       "command": "d6c45a3980cd9c1f9d65ef9b51cc3f28bdce223adfe44660e14da7d87cbd742a"
-    },
-    "tests_isolation": {
-      "status": "passed",
-      "selected": 1536,
-      "passed": 1535,
-      "failed": 0,
-      "cancelled": 0,
-      "skipped": 1,
-      "skips": {
-        "optional_service_missing": 1
-      },
-      "skip_reasons": {
-        "random traces need capture.mts and a local PostgreSQL": 1
-      },
-      "seconds": 96,
-      "command": "ef8430fefce96271b8ec34d1b0acc206e1b7717b4f56f8eee45caaa76d3f347c",
-      "skipped_in": {
-        "tests/isolation/test_jobs.py": [
-          "optional_service_missing"
-        ]
-      }
     },
     "tests_knowledge": {
       "status": "passed",
@@ -552,19 +509,22 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 3,
+      "seconds": 7,
       "command": "70b15e64a451370fc68d688b037b3333601cf073490c028526d8c3529138471a"
     },
     "tests_repo": {
-      "status": "passed",
+      "status": "failed",
       "selected": 534,
-      "passed": 534,
-      "failed": 0,
+      "passed": 533,
+      "failed": 1,
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 109,
-      "command": "913f0f73bd1bc7e9f6c58641e39e28bbfc3d2dc67af56421ca2e18958f710966"
+      "seconds": 191,
+      "command": "913f0f73bd1bc7e9f6c58641e39e28bbfc3d2dc67af56421ca2e18958f710966",
+      "detail": [
+        "E       AssertionError: assert Plan(contract...24T00:00:00Z') == Plan(contract...24T00:00:00Z')"
+      ]
     },
     "tests_security": {
       "status": "passed",
@@ -585,9 +545,33 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 3,
+      "seconds": 5,
       "command": "9d367177aa76402270b95219ac93f61159edefb94c9b08d4abf6c46343e8aaba"
+    },
+    "tests_isolation": {
+      "status": "passed",
+      "selected": 1552,
+      "passed": 1551,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 1,
+      "skips": {
+        "optional_service_missing": 1
+      },
+      "skip_reasons": {
+        "random traces need capture.mts and a local PostgreSQL": 1
+      },
+      "seconds": 113,
+      "command": "ef8430fefce96271b8ec34d1b0acc206e1b7717b4f56f8eee45caaa76d3f347c",
+      "skipped_in": {
+        "tests/isolation/test_jobs.py": [
+          "optional_service_missing"
+        ]
+      }
     }
   },
-  "missing_sessions": []
+  "missing_sessions": [
+    "D",
+    "E"
+  ]
 }
