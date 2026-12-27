@@ -69,6 +69,8 @@ silence before a worker counts as lost, retention, state size and an expiry date
 - The scorecard never estimates. Unmeasured energy, time or price appears as missing, and the cost per accepted task is
   then empty. With no accepted task it is empty as well.
 - One task has one final decision, so retries never count an accepted task twice.
+- If the clock jumped far ahead and an event was written, every later start is refused with `limits_expired`, while the
+  status still calls the limits ok. Correct the clock, then restore the last backup from before the jump.
 
 ```bash
 uv run gefi-model ops scorecard --state ~/gefi-model/state --rates rates.json

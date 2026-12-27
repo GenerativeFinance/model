@@ -1,29 +1,32 @@
 # Session B handoff
 
-Security boundary for model#62, #63, #64 and #70. How it works and how to use it: [security.md](security.md).
-Everything ran against synthetic data and mocks (`integration: mock`). No real account, token, vault, network or paid call.
+Security boundary for model#62, #63, #64 and #70, and the isolation work for #5, #13, #19 and #44 (Session 4). How the
+connector part works: [security.md](security.md). For a reviewer: [evidence for #63](evidence/63.md) and
+[for #64](evidence/64.md). Everything ran against synthetic data and mocks (`integration: mock`). No real account, token,
+vault, machine, institution, network or paid call.
 
 ## Revisions
 
 | What | Revision |
 |---|---|
-| Base, `main` | `3a1b4150090506d118f0789d69a2911cb4631b96` |
-| Branch | `cf/w5-b-security-assurance` |
-| Code that was tested | `65ebe72e50b729768a7ecdf7498bcea0bcdc89c9` |
+| Base, `main` with PR 114 merged | `862463b16c0d1efc61406a0e97e96f60c8fbd441` |
+| Branch | `cf/w6-b-trusted-execution` |
+| Code that was tested | `@@CODE@@` |
 
-Sessions A, C, D, E and F are part of the base. Their files were not changed.
+Other sessions' files were not changed.
 
-## What is new in wave 5
+## What is new in wave 6
 
 | Part | What |
 |---|---|
-| Settings (`policy/state.ts`, `policy/connector.ts`) | A change that leaves out nested settings which are set now is refused. After a change, the policy checks that nothing beside it moved. |
-| Signatures (`policy/keyring.ts`, `policy/signer.ts`) | A host can hold public keys only. Weak Ed25519 keys are refused. |
-| Credentials (`identity/store.ts`, `identity/rotation.ts`) | Rotation, expiry, permission discovery and revocation, against a local store for made-up secrets. |
-| Audit (`audit/receipt.ts`, `audit/checkpoint.ts`) | Signed receipts, and signed checkpoints that show a changed, cut or replaced ledger. |
-| Posture (`posture/from-inventory.ts`, `posture/review.ts`) | Input from Session C's inventory, checked evidence, and one problem for each cause. |
-| Two writers (`audit/lines.ts`) | The register and the checkpoints stay whole when two processes write them. |
-| Tests | `ambiguous`, `ledger`, `reserve`, `refusals`, `profile`, `chains`, `writers`, `credentials`, `assurance`, `inventory`, the list of removed safeguards (`safeguards.ts`) and timings (`timing.ts`). |
+| Removed safeguards (`tests/B/safeguards.ts`, `removals.ts`, `results.ts`) | Each removal has an id of its own. A run can be stopped, split and continued, and its results count for one state of the source only. |
+| Archives (`audit/archive.ts`, `src/gefi_model/policy/archive.py`) | The host signs a folder with all chains. A Python program with other code checks it without the ledger. |
+| Tables against the chain (`disagreements`, `verify_audit`, `EventLedger.verify`) | All three ledgers find a table that says something else than the audit. |
+| Recovery (`audit/migrate.ts`, `audit/lines.ts`, `policy/clock.ts`) | Migration from the version before, only on purpose. A line that was cut short. A clock that jumps. |
+| Rotation (`identity/rotation.ts`) | Work that has begun keeps its credential for one minute. |
+| Posture (`posture/unavailable.ts`, `posture/from-inventory.ts`) | Names what no reader could see and how severe a finding it may hide. |
+| Runner (`src/gefi_model/runner`) | One runner for Python, TypeScript and Rust. A simulated machine host, a check of machine configurations, and [the operator's checklist](../../../../policy/vm-qualification.md). |
+| Federated studies (`src/gefi_model/profiles/protocols`) | Terms for each institution, commitments to the set, order of rounds, privacy across studies, withdrawal. |
 
 ## How to repeat the checks
 
@@ -42,105 +45,108 @@ node tests/B/safeguards.ts --jobs 4
 ```
 
 ```bash
-node tests/B/timing.ts
+node tests/B/safeguards.ts --report
 ```
+
+At the root:
+
+```bash
+uv run pytest
+```
+
+Do not run `tests/isolation` in two folders at once. The runner's tests count every guest on the machine.
 
 ## Results
 
-Everything here is `integration: mock`, on Linux x86-64, at the revision above.
+Linux x86-64, at the revision above, `integration: mock`.
 
 | Check | Result |
 |---|---|
-| Connector, `npm run check` | 1,375 tests: 1,370 passed, 0 failed, 5 skipped. Types, generated files and build are clean. |
-| Python | 2,140 passed, 0 failed, 132 skipped. Format, lint, types and schemas are clean. |
-| All six wave 5 branches merged (A `43f1c90`, C `435a385`, D `c0b887f`, E `b54dbb4`, F `65bf011`) | No text conflict. Connector: 1,507 tests, 1,496 passed, 0 failed, 11 skipped. Python: 2,858 passed, 0 failed, 165 skipped. Types, lint and schemas are clean. |
+| Connector, `npm run check` | @@NPM@@ |
+| Python | @@PY@@ |
+| With the open branches merged | @@JOINT@@ |
+| Attacks | 6,508 cases from 310 patterns: 0 unauthorized provider calls, 0 leaks. 423 legitimate requests: none refused. |
+| Signatures and digests | The live comparison of TypeScript with Python at this branch passed in both directions. |
 
-**Removed safeguards.** The list has 574 removals. 56 are not noticed by a test alone, and `safeguards.json` says why.
-For 30 of these another control stands behind. With both removed, the tests notice all 30.
-There is no single complete run at the final revision: the longest one was stopped by its limit of two hours. The files
-were run in parts at different commits, and each open one was tested or explained and run again. At the final code,
-the 71 removals in the files that changed last were run: 62 noticed, 9 explained, 0 open.
+## Removed safeguards
 
-**Survivors of wave 4.** Three of the seven were looked at one by one. A plain query on a change and an unreadable body
-now have tests. `outgoing.operation` is backed by the comparison in the ledger, which the paired run shows. The other
-four (a spent approval that names another plan, forgetting what was seen, later pages of the list of deployments, the
-permission of an operation) were not reported as survivors in this wave, and were not looked at one by one.
+@@SAFE@@
 
-**Timing** on 4 shared cores, with a fake provider and no network:
+**What this does not show.** The program only takes out conditions that refuse something, and moves limits by one step.
+It says nothing about a safeguard that was never written.
 
-| What | Median | 95th percentile |
-|---|---|---|
-| Allowed read | 7.0 ms | 9.9 ms |
-| Refused read | 2.4 ms | 3.6 ms |
-| Whole change | 10.0 ms | 13.5 ms |
-| Posture of 100 DNS records | 11 ms | 18 ms |
-| Posture of 1,000 DNS records | 91 ms | 131 ms |
+## Findings in merged code
 
-## Findings
+Found by this session in its own code, and fixed here.
 
-| Finding | Where | State |
-|---|---|---|
-| The keyring accepted Ed25519 keys of small order. With such a key, one signature fits many documents. The issuer of the key list would have to add it. | `policy/keyring.ts`, since `2ac6f15` | Fixed in `dd854d2` and `e1ccde1` |
-| A settings change could remove nested settings that nobody had approved to remove. Whether Cloudflare does that is not documented. | `policy/state.ts` | Refused since `2e15c6d` |
-| Checks of 400 DNS records took 3 seconds, and the time grew with the cube of the number. | `posture/rules.ts`, `posture/assess.ts` | Fixed in `70f3eae`: 0.08 seconds |
-
-**Found by Session F** in a review of this branch at `e656946ddbf14922b92b0c409c5eccc29649e443`. It is no independent acceptance.
-
-| Finding | State |
+| Finding | Fixed in |
 |---|---|
-| The Node harness gave `passed` when an `after` hook or a late error failed. | Reproduced, fixed in `e6a4811` |
-| A package that pnpm patches still matched the image. | Fixed in `e6a4811` |
-| A partial answer of the provider erased a credential. | Fixed in `65ebe72` |
-| Two writers could make the checkpoint file unreadable. The register had the same fault. | Fixed in `65ebe72` |
-| The advice for `update_ambiguous` could not work. Some Workers and paused queues cannot be updated at all. | Documented, still refused |
-| A rotation stops a change that needs another request. The text said the opposite. | Text corrected |
-| A ledger of another version is refused like a damaged one. | Documented, no migration |
-| `effects` of WAF rules were not read. | Read in `65ebe72`, tested on edited snapshots only |
+| All signature tests were skipped, not failed, when our own check of openssl was broken. | `1b0587d` |
+| An event ledger with an edited run gave back machine time, cost or attempts. | `e6b0146` |
+| A connector ledger did not show an approval that was set back to unused, or a sent step that was set back to pending. | `a6c3d68`, `793e3bd` |
+| The same in the authority ledger: approvals, tickets, revocations and the halt. | `0593157` |
+| A run journal without its chain was taken over with altered receipts. | `13ff35e` |
+| The machine contract did not bind kernel arguments or the ramdisk. | `13ff35e` to `171d1f0` |
+| Federated evidence whose own verification had failed still supported `simulation_ran`. | `103245f` |
+| Posture gave three false alarms and missed two findings. | `ad60500` |
 
-**Review of Session E's automation**, read only, at the base above (`6988169f524eff4c5dd0b4429091c722e82317c5` and
-`75847362300e5f83ad5c5e516c33ce41119c2e3b`). Each point was seen in a run with a mock. Session E says that all five are repaired
-in PR 110. This was not checked here.
+All ledger findings need write access to the file, which is outside what this code can defend. They matter after damage, a
+careless repair or a bad restore.
 
-1. `gateProblems` in `automation/autonomy.ts` never looks at `falseActions`, and lets `NaN` pass.
-2. The engine acts first and writes its receipt afterwards. If the receipt cannot be written, the action has happened.
-3. Cooldown, daily limit and failure count are lost when the process starts again.
-4. The end time of a request is not checked again after the preconditions were read.
-5. `supervise` goes on when the list of coverage is empty, or when nobody can tell about unrecorded deployments.
+## Reviews of other sessions
+
+Read only, by an agent. **None is an independent human acceptance.** Every point went to its session with file and line.
+
+| Work | At | Points | State |
+|---|---|---|---|
+| Session D, PR 109: release gates, plans | `c0b887ff4083fcb744ce0608c99cd30ea6dce56f` | 12, five of them high | Sent. Open: up to `20b3e44b` the branch only merged `main`. |
+| Session A, PR 128: specialist runtime | `25383cca` | 6 | All six addressed at `b39c35db6d0a820bc0e609ec907b8cfabeac58df`: 97 of its tests and 17 own probes ran there. The list of number words stays incomplete, as it says itself. |
+| Session F, marketplace, on `main` | `62b8ed222e34e6b6835021e58d0012f0e10aa366` | 2 | Sent. An approval names no model, version or purpose. `admit` returns an old record after a withdrawal. |
+| Session E, PR 135: monitoring memory, specialist library | `cff42d6baccad18763ec81d2d968b17434d439fe` | 5 | Addressed at `0cf81d984`. The reproduction for a halt that an old decision could end is refused there. The rest was read, not run. |
+
+The high points of PR 109: `exposed_to_fix` and `integration` of a replay are dropped, a regression can be cleared with
+the old assessment, `.pytest.ini` can be added by the patch under test, `eval compare` can pass on contaminated or mock
+data, and rows without a result count as losses of the baseline.
 
 ## Not run
 
 | Check | State |
 |---|---|
-| Independent security review of this branch | `not_run`. Its author may not accept it. |
-| Independent labels for the posture cases | `not_run`. The author wrote the rules and the labels. |
-| Live Cloudflare, canary, real token permissions | `unavailable`. No credentials, and not authorized. |
-| Real vault, real key storage | `unavailable`. |
-| Whether a PATCH keeps nested settings that it leaves out | `unavailable`. The documentation is silent, and only a live account could show it. |
+| Independent review of this branch | `not_run`. Its author may not accept it. |
+| A real virtual machine, Apple Silicon host or launcher | `unavailable`. 12 of the 16 steps in the checklist have no command yet. |
+| GeFi's own Rust and pytest suites in the runner | `not_run`. |
+| Live Cloudflare, canary, real token permissions, real vault | `unavailable`. No credentials, and not authorized. |
+| Real institutions, consents or secure aggregation | `unavailable`. A simulation shows no privacy and no cryptography. |
 
-## Known limits
+## Unresolved risks
 
-- An upload without an answer always needs an operator. The provider's list does not say which request made a version.
-- Plans of version 1 trust the handler's state digest. They work in dev only.
-- After a failed repair, an operator closes the repair and not the first release: the hold has moved to it.
-- `create`, submitting an incident and billing reads are refused.
-- If somebody else changes another setting of the same resource during a change, the step stays unknown until a person looks.
-- The inventory leaves many questions of the posture rules open. [security.md](security.md#posture-checks) lists them.
-- Whoever holds the ledger, the checkpoint file and the noted head together can still rewrite history unnoticed.
+- Whoever holds the ledger, the checkpoint file and the noted head together can rewrite history unnoticed.
+- No event names what a grant has read, what a day has cost, or the key of a claim. Edits there are not found.
+- A clock that jumped far ahead and wrote an event keeps the operations ledger at `limits_expired`. It needs a restore.
+- Hostile code can forge its own test report, and a shared kernel remains. The runner certifies no boundary.
+- Differencing between federated rounds is checked for pairs only. A round that supports nothing leaves its privacy cost
+  unknown.
+- An upload without an answer needs an operator. Plans of version 1 trust the handler's digest and work in dev only.
+- If somebody else changes another setting of the same resource during a change, the step stays unknown.
+- The author wrote the rules, the attacks and the labels.
 
 ## Open requests
 
 1. **Owner: approvals in dev.** Every change needs a person here. model#59 would let some changes in dev pass without one.
-2. **A reviewer who did not write this** has to accept or reject it. Good places to begin: `sendStep`, `#open` and
-   `settleUnknown` in `policy/ledger.ts`, and `#answered` and `#mentionsAll` in `policy/connector.ts`.
-3. **Session C: more fields.** Posture needs `preview_urls`, the public address and CORS of buckets, HSTS, the hosts of
-   WAF rules, and whether the target of a DNS record exists.
-4. **Session D:** plan every nested setting that is set, or the change is refused.
-5. **Sessions C and F:** three converters from inventory to posture exist. All three sessions prefer `posture/from-inventory.ts`.
-   C and F remove theirs after this is merged.
-6. **Session 04: trust register.** `cloudflare` is missing in the closed list of systems. Until then `audit/register.ts`
-   keeps the connector's own.
+2. **A reviewer who did not write this** has to accept or reject it. Begin with the two evidence pages.
+3. **Session 1:** list `federated-terms`, `federated-round-record` and `federated-assurance-decision` under Session 4 in
+   `ownership.toml`. Session A does not hold that file. Session F was asked.
+4. **Session 6:** agree the limits for CPU, memory and disk of a machine.
+5. **Order of merging: this branch before Session C's and F's.** Both have removed their own converter on their branches
+   and use `posture/from-inventory.ts`. On the shared cases it found everything that theirs did, apart from three false
+   alarms.
+6. **Session C, more fields:** `preview_urls`, the public address and CORS of buckets, HSTS, the hosts of WAF rules, and
+   whether the target of a DNS record exists. `unavailable()` lists them until then.
+7. **Session D:** plan every nested setting that is set, or the change is refused.
+8. **Trust register:** `cloudflare` is missing in its closed list of systems, so `audit/register.ts` keeps its own.
 
 ## Rollback
 
-Revert the commits of this branch. The table `steps` has a new column, so an older version refuses a newer ledger file,
-and this version refuses an older one. Keep a backup from before, or begin with a new file and activate the profiles again.
+Revert the commits of this branch. The ledger file keeps its format. An archive, and `machine-contract` documents with the
+two new fields, are not read by the version before. A ledger that the new comparison refuses should be looked at before it
+is opened with older code, which would accept it.
