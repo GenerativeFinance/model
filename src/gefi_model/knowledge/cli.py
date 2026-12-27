@@ -13,16 +13,18 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from gefi_model.canonical import strict_loads
+from gefi_model.canonical import digest, strict_loads
 from gefi_model.config import Settings
 from gefi_model.knowledge.catalogue import Export, compile_catalogue, read_export
-from gefi_model.knowledge.library import Read, read_product, receipt
+from gefi_model.knowledge.drill import drill
+from gefi_model.knowledge.library import Read, read_product, receipt, render
 from gefi_model.knowledge.policy import Refused, require
 from gefi_model.knowledge.storage import private_location
 from gefi_model.knowledge.tabular import read_csv
 from gefi_model.plugins import Command
 
 _COMMIT = re.compile(r"[0-9a-f]{40}")
+_FILE = re.compile(r"[^A-Za-z0-9.-]+")
 REGISTER = {"file", "source_id", "revision", "authority", "complete", "covers"}
 
 
@@ -97,8 +99,30 @@ def _run(args: argparse.Namespace, settings: Settings) -> int:
         path = home / name
         path.write_text(json.dumps(value, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
         path.chmod(0o600)
+    cards = home / "cards"
+    cards.mkdir(exist_ok=True, mode=0o700)
+    for old in cards.glob("*.md"):  # A card of a definition that is gone would look current.
+        old.unlink()
+    for model_id, card in library.cards.items():
+        page = cards / f"{digest(model_id)[:12]}-{_FILE.sub('-', model_id)}.md"
+        page.write_text(render(card), encoding="utf-8")
+        page.chmod(0o600)
     sys.stdout.write(json.dumps({k: v for k, v in made.items() if k != "ids"}, indent=2, sort_keys=True) + "\n")
     return 0 if not library.refused else 1
 
 
-COMMANDS = (Command("specialist-library", "compile specialist cards and reconcile the registers", _configure, _run),)
+def _drill_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--each", type=int, default=5, help="groups with each defect in each kind of table")
+
+
+def _drill(args: argparse.Namespace, _: Settings) -> int:
+    sys.stdout.write(json.dumps(drill(args.seed, each=args.each), indent=2, sort_keys=True) + "\n")
+    return 0
+
+
+COMMANDS = (
+    Command("specialist-library", "compile specialist cards and reconcile the registers", _configure, _run),
+    Command("data-quality-drill", "plant known defects in invented tables and count what the checks find",
+            _drill_options, _drill),
+)  # fmt: skip

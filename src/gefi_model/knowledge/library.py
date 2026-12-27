@@ -464,3 +464,46 @@ def receipt(library: Library, catalogue: Catalogue, previous: Mapping[str, Any] 
             "changed": sum(old[i] != ids[i] for i in set(ids) & set(old)),
         }
     return result
+
+
+def render(card: SpecialistCard) -> str:
+    """The card for a person. It repeats the product, so it stays private. Gaps come before the content."""
+
+    def line(text: str) -> str:
+        return " ".join(re.sub(r"([\\`*_\[\]<>|#])", r"\\\1", text).split())
+
+    def many(title: str, texts: Iterable[str], none: str = "not stated") -> list[str]:
+        found = [line(t) for t in texts]
+        return [f"**{title}:** " + (found[0] if len(found) == 1 else none if not found else ""),
+                *(f"- {t}" for t in found if len(found) > 1), ""]  # fmt: skip
+
+    open_ = [f"{name}: {state.replace('_', ' ')}" for name, state in card.sections.items() if state != "stated"]
+    out = [
+        f"# {line(card.name)}",
+        "",
+        f"`{card.model_id}` · {line(card.family)} · definition `{card.version}` · product commit `{card.commit[:12]}`",
+        "",
+        "**This is a description, not a qualified financial model.** No right, evaluation or approval follows from it.",
+        "",
+        *many("Not settled", open_, "nothing"),
+        *many("Problems", card.problems, "none found"),
+        *many("Permitted use of the definition", card.permitted_use),
+        *many("Evaluation requirements", card.evaluation_requirements),
+        *many("Studies", (f"{s.study} ({s.kind}): {s.outcome}" for s in card.studies)),
+        *many("Research", (c.path for c in card.research)),
+    ]
+    for engine in card.engines:
+        out += [
+            f"## Engine {line(engine.version)}",
+            "",
+            f"`{engine.module.path}` · code `{engine.digest()[:16]}`",
+            "",
+            *many("Permitted use", engine.permitted_use),
+            *many("Prohibited use", engine.prohibited_uses),
+            *many("Limitations", engine.limitations),
+            *many("Definitions", (f"{n.about}: {n.text}" for n in engine.definitions)),
+            *many("Inputs", engine.input.fields if engine.input else ()),
+            *many("Outputs", engine.output.fields if engine.output else ()),
+            *many("Data needed", [engine.data_requirement] if engine.data_requirement else ()),
+        ]
+    return "\n".join(out).rstrip() + "\n"

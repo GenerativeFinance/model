@@ -30,7 +30,7 @@ from gefi_model.contracts.common import Integration
 from gefi_model.knowledge.assembly import SpecialistAssembly, assemble, problems, profile_of
 from gefi_model.knowledge.catalogue import COLUMNS, Checks, DatasetNeed, EvaluationNeed, compile_catalogue, eligibility
 from gefi_model.knowledge.cli import COMMANDS, git_reader, read_registers
-from gefi_model.knowledge.library import CATALOGUE, SECTIONS, Library, SpecialistCard, read_product, receipt
+from gefi_model.knowledge.library import CATALOGUE, SECTIONS, Library, SpecialistCard, read_product, receipt, render
 
 COMMIT = "c" * 40
 DECLARED = "platform/services/quant-engine/declarations/"
@@ -359,7 +359,7 @@ def test_the_command_writes_private_cards_and_prints_counts(tmp_path: Path, caps
     listed = {"file": "register.csv", "source_id": "register", "revision": "r1", "authority": "research_register",
               "complete": True, "covers": ["proposal", "extension"]}  # fmt: skip
     (tmp_path / "registers.json").write_text(json.dumps([listed]))
-    (command_,) = COMMANDS
+    command_ = COMMANDS[0]
 
     parser = argparse.ArgumentParser()
     command_.configure(parser)
@@ -371,6 +371,8 @@ def test_the_command_writes_private_cards_and_prints_counts(tmp_path: Path, caps
     kinds = json.loads(shown)["reconciliation"]["kinds"]
     assert {k: v["found"] for k, v in kinds.items()} == {"original": 1, "proposal": 1, "extension": 1}
     assert (state / "library" / "cards.json").stat().st_mode & 0o777 == 0o600
+    (page,) = (state / "library" / "cards").iterdir()
+    assert page.stat().st_mode & 0o777 == 0o600
     refuses("path_invalid", git_reader(repo, commit), "--help")
     refuses("product_clone_missing", git_reader, repo, "HEAD")
     refuses("state_inside_git_worktree", command_.run, parser.parse_args(args), Settings(state_dir=repo / "s"))
@@ -378,3 +380,14 @@ def test_the_command_writes_private_cards_and_prints_counts(tmp_path: Path, caps
     refuses("register_list_malformed", read_registers, tmp_path / "registers.json")
     (tmp_path / "registers.json").write_text(json.dumps([{**listed, "covers": ["proposal"]}]))
     refuses("kind_not_covered", read_registers, tmp_path / "registers.json")
+
+
+def test_a_readable_card_says_first_what_is_open(product: Product) -> None:
+    card = next(iter(product.library().cards.values()))
+    named = card.model_copy(update={"name": "A <b>name</b>\n# heading"})
+    text = render(named)
+    assert text.startswith("# A \\<b\\>name\\</b\\> \\# heading\n")
+    assert text.index("not a qualified financial model") < text.index("Not settled") < text.index("## Engine")
+    assert "- rights: not decided" in text
+    assert "- concepts: not stated" in text
+    assert render(card) == render(card)
