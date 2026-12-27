@@ -47,7 +47,7 @@ tenant use this version for this purpose now? It is a read model. It approves no
 
 | Input | Owner | Without it |
 | --- | --- | --- |
-| Identity, engine and dataset rights | the catalogue of [#35](https://github.com/GenerativeFinance/model/issues/35), as a function `(tenant, model, version, purpose, now)` | `catalogue_unavailable` |
+| Identity, engine and dataset rights | the catalogue of [#35](https://github.com/GenerativeFinance/model/issues/35), as an object with `problems`, `revision` and `changes`. `gefi_model.knowledge.offer.Offer` has this shape | `catalogue_unavailable` |
 | Licence of a tenant for one version and one purpose | the product | the version cannot be told apart from one that does not exist |
 | Receipts and reviews | the evaluators and reviewers of the table above | `specialist_missing_...`, `independent_review_open` |
 | Approval of thresholds, by the digest of the suite | a person without a part in the version | `thresholds_not_approved` |
@@ -56,12 +56,24 @@ tenant use this version for this purpose now? It is a read model. It approves no
 
 - `standing` gives the five decisions side by side, with every open point. A specialist that is not named blocks: good tool
   use is no financial validity.
-- `discover` lists eligible versions only. An answer is kept until the next snapshot or the next date in it. When the dates of
-  the catalogue are not known, nothing is kept.
+- `discover` lists eligible versions only. It keeps an answer until the snapshot, the catalogue's revision or the next date
+  in either changes. It reads that revision before every answer, so nobody has to publish a revoked right.
+- An answer counts only if the revision was the same before and after. It tries three times and then offers nothing. A
+  catalogue that cannot be read gives `catalogue_unavailable`.
 - `admit` decides again at the start of a run. An older revision of the screen is refused with `conflict`. The same run ID
-  gives the same record, so a retry is one run.
+  gives the same record, so a retry is one run. `may_begin` is asked anew each time: after a withdrawal it is false, and the
+  record stays.
 - `history` returns past runs with their own labels. A later withdrawal stands beside them. A changed record is refused.
-- `compare` needs two eligible versions, the same suite and as many cases. Otherwise it says what is missing.
+- `compare` needs two eligible versions, the same suite and as many cases. Otherwise it says what is missing. The same
+  receipt handed in twice counts once. Two different receipts for one version make it ineligible.
+
+A screen that is refused with `conflict` looks again and uses the revision that it finds:
+
+```python
+(seen,) = shop.discover(tenant, purpose, now())
+admission = shop.admit(tenant, key, purpose, now(), shown=seen.revision, run_id=run_id)
+if admission.may_begin: ...  # a person still decides about the run
+```
 
 Today the shelf is empty. There is no receipt, no approved threshold and no licence, and the code invents none. With 400
 invented versions a first lookup takes about 0.2 seconds here, and a kept answer less than 0.01 milliseconds.
@@ -85,7 +97,6 @@ uv run python -B connectors/cloudflare/tests/F/marketplace_test.py
 
 - Owners: numbers for S0, S1, S4 and S5, and the decision about S3.
 - Session 1: whether `execution_receipt_digest` may name a qualification receipt, or a new field is better.
-- Session E: the function that gives the catalogue's problems, and the dates on which its answers change.
 - Product: canonical readers for licences, tenants and appeals, and the Hono and Next.js consumers.
 - Nobody has run S0 to S5 for a model. There is no custodian and no independent judge yet.
 

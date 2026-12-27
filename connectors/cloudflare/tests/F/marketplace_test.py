@@ -31,8 +31,35 @@ BOARD = shared.person("release-board")
 NORTH, SOUTH, USE = "north", "south", "cash_planning"
 
 
-def fine(tenant: str, model_id: str, version: str, purpose: str, now: str) -> list[str]:
-    return []
+class Shelf:
+    """A catalogue whose answers a test can change, without telling the marketplace."""
+
+    def __init__(self, *problems: str) -> None:
+        self.found = list(problems)
+        self.gone: set[tuple[str, str, str]] = set()
+        self.asked: list[tuple[str, ...]] = []
+        self.number = 0
+        self.dates: tuple[str, ...] = ()
+        self.broken = False
+        self.during: Callable[[], None] = lambda: None
+
+    def problems(self, *question: str) -> list[str]:
+        self.asked.append(question)
+        before = [*self.found, *(["source_revoked"] if question[:3] in self.gone else [])]
+        self.during()
+        return before
+
+    def revision(self) -> str:
+        if self.broken:
+            raise OSError("the store is away")
+        return str(self.number)
+
+    def changes(self) -> tuple[str, ...]:
+        return self.dates
+
+    def revoke(self, tenant: str, key: tuple[str, str]) -> None:
+        self.gone.add((tenant, *key))
+        self.number += 1
 
 
 def parts(key: tuple[str, str]) -> Release:
@@ -60,13 +87,12 @@ def snapshot(keys: tuple[tuple[str, str], ...] = (KEY,), **changes: Any) -> Snap
         "receipts": made,
         "reviews": tuple(shared.review(r) for r in made),
         "approvals": tuple(approvals),
-        "catalogue_dates": (),
     }
     return Snapshot(**{**base, **changes})
 
 
-def market(state: Snapshot | None = None, catalogue: Any = fine) -> Marketplace:
-    return Marketplace(state or snapshot(), catalogue)
+def market(state: Snapshot | None = None, catalogue: Any = "fine") -> Marketplace:
+    return Marketplace(state or snapshot(), Shelf() if catalogue == "fine" else catalogue)
 
 
 def problems(state: Snapshot, now: str = NOW, **named: Any) -> tuple[str, ...]:
@@ -160,14 +186,73 @@ class MarketplaceTest(unittest.TestCase):
 
     def test_the_catalogue_is_asked_and_its_silence_counts(self) -> None:
         self.assertEqual(problems(snapshot(), catalogue=None), ("catalogue_unavailable",))
-        asked = []
-
-        def expired(*question: str) -> list[str]:
-            asked.append(question)
-            return ["consent_expired"]
-
+        expired = Shelf("consent_expired")
         self.assertEqual(problems(snapshot(), catalogue=expired), ("catalogue_consent_expired",))
-        self.assertEqual(asked, [(NORTH, *KEY, USE, NOW)])
+        self.assertEqual(expired.asked, [(NORTH, *KEY, USE, NOW)])
+
+    def two_tenants(self) -> tuple[Marketplace, Shelf]:
+        shelf = Shelf()
+        licences = tuple(Licence(t, *KEY, USE, *VALID) for t in (NORTH, SOUTH))
+        return market(snapshot(licences=licences), shelf), shelf
+
+    def test_a_right_that_ends_takes_a_warm_listing_away(self) -> None:
+        shop, shelf = self.two_tenants()
+        shown = shop.revision
+        for tenant in (NORTH, SOUTH):
+            self.assertEqual(len(shop.discover(tenant, USE, NOW)), 1)
+        first = shop.admit(NORTH, KEY, USE, NOW, shown=shown, run_id="run-1")
+        self.assertTrue(first.may_begin)
+        shelf.revoke(NORTH, KEY)
+        self.assertEqual(shop.discover(NORTH, USE, NOW), ())
+        self.assertEqual(shop.standing(NORTH, KEY, USE, NOW).problems, ("catalogue_source_revoked",))
+        self.assertEqual(shop.compare(NORTH, KEY, KEY, USE, NOW).missing, ("first_not_eligible", "second_not_eligible"))
+        self.refused("conflict", shop.admit, NORTH, KEY, USE, NOW, shown=shown, run_id="run-2")
+        self.refused("capability_denied", shop.admit, NORTH, KEY, USE, NOW, shown=shop.revision, run_id="run-2")
+        again = shop.admit(NORTH, KEY, USE, NOW, shown=shown, run_id="run-1")
+        self.assertEqual((again.run, again.repeated, again.may_begin), (first.run, True, False))
+        self.assertEqual(len(shop.discover(SOUTH, USE, NOW)), 1, "the other tenant's right did not end")
+        # After the refusal a screen looks again and uses the revision that it finds there.
+        (seen,) = shop.discover(SOUTH, USE, NOW)
+        self.assertTrue(shop.admit(SOUTH, KEY, USE, NOW, shown=seen.revision, run_id="run-3").may_begin)
+
+    def test_a_catalogue_that_cannot_be_read_offers_nothing(self) -> None:
+        shop, shelf = self.two_tenants()
+        shown = shop.revision
+        self.assertEqual(len(shop.discover(NORTH, USE, NOW)), 1)
+        shelf.broken = True
+        self.assertEqual(shop.discover(NORTH, USE, NOW), ())
+        self.assertEqual(shop.standing(NORTH, KEY, USE, NOW).problems, ("catalogue_unavailable",))
+        self.refused("conflict", shop.admit, NORTH, KEY, USE, NOW, shown=shown, run_id="run")
+        self.refused("capability_denied", shop.admit, NORTH, KEY, USE, NOW, shown=shop.revision, run_id="run")
+        shelf.broken = False
+        self.assertEqual(len(shop.discover(NORTH, USE, NOW)), 1)
+
+    def test_a_change_during_the_answer_is_noticed(self) -> None:
+        shop, shelf = self.two_tenants()
+
+        def once() -> None:
+            shelf.during = lambda: None
+            shelf.revoke(NORTH, KEY)
+
+        shelf.during = once
+        self.assertEqual(shop.discover(NORTH, USE, NOW), ())
+        shop, shelf = self.two_tenants()
+        shown, shelf.during = shop.revision, lambda: shelf.revoke(NORTH, KEY)
+        self.refused("capability_denied", shop.admit, NORTH, KEY, USE, NOW, shown=shown, run_id="run")
+        self.assertEqual(shop.discover(NORTH, USE, NOW), ())
+        self.assertEqual(shop.compare(NORTH, KEY, KEY, USE, NOW).missing, ("catalogue_keeps_changing",))
+        self.assertEqual(shop.history(NORTH), ())
+
+    def test_a_catalogue_date_ends_a_kept_list_at_that_very_moment(self) -> None:
+        shop, shelf = self.two_tenants()
+        shelf.dates = ("2026-01-02T00:00:00Z", "2026-02-01T00:00:00Z")
+        first = "2026-01-15T00:00:00Z"
+        shop.discover(NORTH, USE, first)
+        asked = len(shelf.asked)
+        shop.discover(NORTH, USE, "2026-01-31T23:59:59Z")
+        self.assertEqual(len(shelf.asked), asked, "nothing could have changed")
+        shop.discover(NORTH, USE, "2026-02-01T00:00:00Z")
+        self.assertGreater(len(shelf.asked), asked)
 
     def test_another_tenant_cannot_tell_an_unlicensed_version_from_none(self) -> None:
         shop = market()
@@ -201,10 +286,11 @@ class MarketplaceTest(unittest.TestCase):
 
     def test_a_past_run_keeps_its_labels_and_starts_nothing_new(self) -> None:
         shop = market()
-        first = shop.admit(NORTH, KEY, USE, NOW, shown=shop.revision, run_id="run-1")
+        first = shop.admit(NORTH, KEY, USE, NOW, shown=shop.revision, run_id="run-1").run
         specialist = snapshot().receipts[-1].digest()
         shop.publish(snapshot(withdrawn=frozenset({specialist})))
-        self.assertEqual(shop.admit(NORTH, KEY, USE, NOW, shown="any", run_id="run-1"), first, "a retry is one run")
+        again = shop.admit(NORTH, KEY, USE, NOW, shown="any", run_id="run-1")
+        self.assertEqual((again.run, again.may_begin), (first, False), "a retry is one run, and its evidence is gone")
         self.refused("conflict", shop.admit, SOUTH, KEY, USE, NOW, shown=shop.revision, run_id="run-1")
         self.refused("capability_denied", shop.admit, NORTH, KEY, USE, NOW, shown=shop.revision, run_id="run-2")
         ((kept, since),) = shop.history(NORTH)
@@ -214,12 +300,12 @@ class MarketplaceTest(unittest.TestCase):
 
     def test_a_changed_record_is_refused(self) -> None:
         shop = market()
-        first = shop.admit(NORTH, KEY, USE, NOW, shown=shop.revision, run_id="run-1")
+        first = shop.admit(NORTH, KEY, USE, NOW, shown=shop.revision, run_id="run-1").run
         forged = PastRun(**{**first.__dict__, "labels": ("approved for live use",)})
-        self.refused("identity_mismatch", Marketplace, snapshot(), fine, [forged])
+        self.refused("identity_mismatch", Marketplace, snapshot(), Shelf(), [forged])
         resealed = dataclasses.replace(forged, record=forged.seal())
         self.refused("conflict", shop.keep, resealed)
-        self.assertEqual(Marketplace(snapshot(), fine, [first]).history(NORTH), ((first, ()),))
+        self.assertEqual(Marketplace(snapshot(), Shelf(), [first]).history(NORTH), ((first, ()),))
 
     def test_a_comparison_needs_the_same_cases(self) -> None:
         both = (KEY, OTHER)
@@ -233,6 +319,25 @@ class MarketplaceTest(unittest.TestCase):
             self.assertIn(code, market(state).compare(NORTH, KEY, OTHER, USE, NOW).missing)
         alone = market(snapshot(both, receipts=receipts(KEY))).compare(NORTH, KEY, OTHER, USE, NOW)
         self.assertEqual((alone.comparable, alone.missing), (False, ("second_not_eligible",)))
+
+    def test_the_same_receipt_twice_changes_nothing_and_two_receipts_are_refused(self) -> None:
+        both, once = (KEY, OTHER), (*receipts(KEY), *receipts(OTHER))
+        plain = market(snapshot(both)).compare(NORTH, KEY, OTHER, USE, NOW)
+        shop = market(snapshot(both, receipts=(*once, *receipts(KEY))))
+        self.assertEqual(shop.compare(NORTH, KEY, OTHER, USE, NOW), plain)
+        run = shop.admit(NORTH, KEY, USE, NOW, shown=shop.revision, run_id="run").run
+        self.assertEqual(len(run.evidence), len(set(run.evidence)))
+        other = receipts(KEY, metrics=(Metric(name="m", numerator=1, denominator=9),))[-1]
+        shop = market(snapshot(both, receipts=(*once, other)))
+        self.assertEqual(shop.compare(NORTH, KEY, OTHER, USE, NOW).missing, ("first_not_eligible",))
+        self.assertIn("specialist_refused_several_receipts", shop.standing(NORTH, KEY, USE, NOW).problems)
+
+    def test_an_old_record_without_a_revision_keeps_its_seal(self) -> None:
+        old = PastRun("run-0", NORTH, *KEY, USE, "release", ("label",), ("receipt",), NOW)
+        seal = digest(["run-0", NORTH, *KEY, USE, "release", ["label"], ["receipt"], NOW])
+        self.assertEqual(old.seal(), seal)
+        shop = Marketplace(snapshot(), Shelf(), [dataclasses.replace(old, record=seal)])
+        self.assertEqual(shop.history(NORTH)[0][0].record, seal)
 
     def test_order_does_not_matter_and_400_versions_are_fast(self) -> None:
         keys = tuple((f"model-{i}", "1.0.0") for i in range(400))
@@ -255,7 +360,7 @@ class MarketplaceTest(unittest.TestCase):
             took.append(time.perf_counter() - begin)
         self.assertEqual(len(found), 399)
         print("cold, warm, after a change (ms):", *(round(t * 1000, 2) for t in took))
-        self.assertLess(max(took), 20)
+        self.assertLess(max(took), 5)
         self.assertLess(took[1], took[0])
 
 
