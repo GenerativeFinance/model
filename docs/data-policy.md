@@ -223,10 +223,31 @@ the fields that need a clearance, the greatest age and how long a delivery is ke
 uv run gefi-model data-quality-drill
 ```
 
-The drill plants known defects in invented tables. The checks set aside every wrong row of 12 kinds and no row of good
-data. **Two kinds pass unseen:** a whole table in thousands instead of units, and a corrected closing price that breaks
-its bounds when the high was not corrected with it. A person has to look for these. One author wrote the checks and the
-defects, so this qualifies nothing. The result is in `experiments/adaptation/data-quality-drill.json`.
+The drill plants known defects in invented tables. The row checks set aside every wrong row of 12 kinds and no row of
+good data. Two more kinds show only beside the history, see below. One author wrote the checks and the defects, so this
+qualifies nothing. The result is in `experiments/adaptation/data-quality-drill.json`.
+
+### Findings beside the history
+
+A row that is proven wrong is set aside. A delivery that only **looks** wrong beside earlier data waits: `decide` refuses
+`findings_not_acknowledged` until the reviewer names the `findings_digest`. No row is changed or removed, and the digest
+changes when the history does. `waiting` lists all this without a value, and `inspect` names the records.
+
+| Finding | What was seen |
+|---|---|
+| `scale_suspected` | All values of one unit and period are at least 32 times larger or smaller than those around them |
+| `corporate_action_suspected` | All prices changed overnight by the same whole factor, from 2 to 20 |
+| `correction_breaks_order`, `correction_breaks_total` | With the values that were not corrected, the table no longer fits |
+| `currency_not_in_origin` | Derived data has a currency that its origin does not have |
+| `period_irregular`, `period_gap` | A period does not follow the monthly, quarterly or yearly rhythm, or one is missing |
+| `entity_missing`, `field_missing` | Someone or something from the last period is absent in the next one |
+| `delivery_stale` | The newest period is older than the terms allow |
+
+`restated` and `backfilled` are notes and hold nothing. `backfilled` rows claim to have been known earlier than data that
+arrived before them, so a view with `basis: published` changes.
+
+**Not seen:** a first delivery that is wrong as a whole, because nothing is there to compare it with
+(`compared_with: 0`), and a wrong currency under the right label. **False alarms:** a merger can look like a wrong scale.
 
 ## Audit
 
