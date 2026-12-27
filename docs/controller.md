@@ -31,6 +31,7 @@ From any active state a task can also end as `cancelled`, `timed_out`, `supersed
 | No command runs twice | An operation is committed as started before it runs. After a crash it becomes `interrupted`. A retry is a new, counted attempt |
 | Approvals bind exact bytes | Authorization names the plan and test manifest. The decision names the packet, and through it the patch and base |
 | No self-review | Writer, evaluator and operator must have different names |
+| No patch steers its own tests | A protected test, or a file that decides how tests run (`conftest.py`, `package.json`, `vitest.config.ts`), is refused. The authorized plan can name such a file exactly; a folder is not enough |
 | Tamper evidence | Events form a hash chain. Documents are stored under their digest |
 | No GitHub writes | The client can only send GET requests to one host, and accepts no credential |
 | No duplicate effects | A branch, commit, draft or notice has a key made of the task and the packet. It is recorded before it is sent, and the forge is asked before it is sent again |
