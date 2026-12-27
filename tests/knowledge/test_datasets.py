@@ -157,8 +157,13 @@ class Desk:
             self.research.decide_right(right(kind, name, **over))
         receipt = self.data.load(access, dataset, name, "r1", raw)
         if admit:
+            # The reviewer of these invented rows names what was set aside and what looks wrong.
             self.data.decide(
-                receipt.delivery_id, reviewer="reviewer", decision="admit", quarantine_digest=receipt.quarantine_digest
+                receipt.delivery_id,
+                reviewer="reviewer",
+                decision="admit",
+                quarantine_digest=receipt.quarantine_digest,
+                findings_digest=self.data.inspect(access, receipt.delivery_id).digest,
             )
         return receipt
 
