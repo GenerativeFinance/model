@@ -1,0 +1,109 @@
+{
+  "card_problems": {
+    "engine_digest_not_stated": 6,
+    "engine_version_repeated": 1,
+    "studies_disagree": 4
+  },
+  "cards": 92,
+  "cards_without_engine": 21,
+  "catalogue": {
+    "clean": 92,
+    "duplicate_proposals": 0,
+    "entries": 92,
+    "ids_sha256": "3ac8b78f063013c1170b1a50c417170c50ed13805c5457678f18cbc1c1cf7556",
+    "problems": {},
+    "staged": {}
+  },
+  "catalogue_sha256": "ec987f60f5e2e26a8ccc11a446c3328e46c88b029e5129f504037c8f00ed550e",
+  "engines": 151,
+  "evidence_states": {
+    "experiment_failed": 1,
+    "experiment_passed": 46,
+    "no_admitted_evidence": 31,
+    "reference_studies_only": 14
+  },
+  "library_sha256": "64ee7bc23d7908a6d61e8134f41dd506947df09e1324711b52dc5389d333e6c0",
+  "product": {
+    "commit": "61d787a315a1883012273075efe56de12951be94",
+    "repository": "GenerativeFinance/gefi",
+    "revision": "0c9a0761dfbeacdd"
+  },
+  "qualified": 0,
+  "reconciliation": {
+    "claimed_total": 400,
+    "established": false,
+    "kind_disputed": 0,
+    "kinds": {
+      "extension": {
+        "claimed": 140,
+        "difference": null,
+        "found": null,
+        "state": "unavailable"
+      },
+      "original": {
+        "claimed": 92,
+        "difference": 0,
+        "found": 92,
+        "state": "agrees"
+      },
+      "proposal": {
+        "claimed": 168,
+        "difference": null,
+        "found": null,
+        "state": "unavailable"
+      }
+    },
+    "seen_without_complete_export": 0,
+    "staged_rows": 0
+  },
+  "refused": {},
+  "sections": {
+    "concepts": {
+      "not_stated": 92
+    },
+    "datasets": {
+      "not_stated": 66,
+      "partly_stated": 23,
+      "stated": 3
+    },
+    "engines": {
+      "contradicted": 1,
+      "not_stated": 21,
+      "stated": 70
+    },
+    "evaluations": {
+      "stated": 92
+    },
+    "identity": {
+      "stated": 92
+    },
+    "inputs": {
+      "not_stated": 21,
+      "stated": 71
+    },
+    "lifecycle": {
+      "stated": 92
+    },
+    "limitations": {
+      "not_stated": 21,
+      "partly_stated": 1,
+      "stated": 70
+    },
+    "outputs": {
+      "not_stated": 21,
+      "partly_stated": 1,
+      "stated": 70
+    },
+    "research": {
+      "stated": 92
+    },
+    "rights": {
+      "not_decided": 92
+    },
+    "scope": {
+      "not_stated": 21,
+      "partly_stated": 1,
+      "stated": 70
+    }
+  }
+}

@@ -1,0 +1,168 @@
+{
+  "$defs": {
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "Support": {
+      "additionalProperties": false,
+      "properties": {
+        "lesson_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Lesson Id",
+          "type": "string"
+        },
+        "lesson_sha256": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Lesson Sha256",
+          "type": "string"
+        },
+        "receipt_sha256": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Receipt Sha256",
+          "type": "string"
+        },
+        "regression_state": {
+          "enum": [
+            "not_run",
+            "passed",
+            "failed",
+            "unstable"
+          ],
+          "title": "Regression State",
+          "type": "string"
+        },
+        "regression_test": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+          "title": "Regression Test",
+          "type": "string"
+        }
+      },
+      "required": [
+        "lesson_id",
+        "lesson_sha256",
+        "receipt_sha256",
+        "regression_test",
+        "regression_state"
+      ],
+      "title": "Support",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:improvement-proposal:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "author": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Author",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.improvement-proposal.v1",
+      "default": "gefi.model.improvement-proposal.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "error_family": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Error Family",
+      "type": "string"
+    },
+    "execution_authorized": {
+      "const": false,
+      "default": false,
+      "title": "Execution Authorized",
+      "type": "boolean"
+    },
+    "failures": {
+      "description": "Tasks of this family that still fail.",
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Failures",
+      "type": "integer"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "proposal_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Proposal Id",
+      "type": "string"
+    },
+    "proposed_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Proposed At",
+      "type": "string"
+    },
+    "rejected_before": {
+      "description": "Experiments with the same remedy that were undone.",
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "title": "Rejected Before",
+      "type": "array"
+    },
+    "remedy": {
+      "enum": [
+        "none",
+        "restore_service",
+        "measure_first",
+        "improve_prompt",
+        "improve_retrieval",
+        "add_retry_or_check",
+        "consider_adaptation"
+      ],
+      "title": "Remedy",
+      "type": "string"
+    },
+    "residual_plan_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Residual Plan Digest",
+      "type": "string"
+    },
+    "support": {
+      "items": {
+        "$ref": "#/$defs/Support"
+      },
+      "maxItems": 64,
+      "minItems": 2,
+      "title": "Support",
+      "type": "array"
+    },
+    "training_use": {
+      "const": false,
+      "default": false,
+      "title": "Training Use",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "contract",
+    "proposal_id",
+    "author",
+    "error_family",
+    "remedy",
+    "residual_plan_digest",
+    "failures",
+    "support",
+    "rejected_before",
+    "integration",
+    "proposed_at",
+    "execution_authorized",
+    "training_use"
+  ],
+  "title": "ImprovementProposal",
+  "type": "object"
+}

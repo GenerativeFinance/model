@@ -20,7 +20,7 @@ from typing import Annotated, Any, ClassVar, Literal, Protocol, Self
 from pydantic import Field, model_validator
 
 from gefi_model.contracts import Contract
-from gefi_model.contracts.common import Digest, Identifier, Model, Positive, Timestamp
+from gefi_model.contracts.common import Digest, Identifier, Model, Positive, ShortText, Timestamp
 from gefi_model.policy.common import Denied, path_key
 from gefi_model.policy.grants import parse_as
 from gefi_model.policy.ledger import seconds
@@ -47,6 +47,10 @@ class MachineContract(Contract):
     product_version: Identifier
     architecture: Literal["arm64", "amd64"]
     kernel_digest: Digest
+    kernel_arguments: Annotated[tuple[ShortText, ...], Field(max_length=64)] = Field(
+        description="In order. They choose the first program and the root disk, so they belong to what was reviewed."
+    )
+    initial_ramdisk_digest: Digest | None
     root_disk_digest: Digest
     root_disk_read_only: Literal[True]
     network_devices: Annotated[int, Field(ge=0, le=0)] = Field(
@@ -93,6 +97,8 @@ class Observed:
     """What the launcher reads from the machine that it is about to use, and not from its configuration."""
 
     kernel_digest: str
+    kernel_arguments: tuple[str, ...]
+    initial_ramdisk_digest: str | None
     root_disk_digest: str
     root_disk_read_only: bool
     network_devices: int
@@ -155,7 +161,7 @@ class MachineBackend:
 
     @property
     def boundary(self) -> Boundary:
-        return Boundary.TEST_DOUBLE if self._launcher.synthetic else Boundary.UNCERTIFIED_VM
+        return Boundary.UNCERTIFIED_VM if self._launcher.synthetic is False else Boundary.TEST_DOUBLE
 
     def _qualified(self) -> None:
         """Read again before every start, because a record ends and a program can be replaced."""
@@ -177,6 +183,8 @@ class MachineBackend:
         machine = self._machine
         return Observed(
             kernel_digest=machine.kernel_digest,
+            kernel_arguments=machine.kernel_arguments,
+            initial_ramdisk_digest=machine.initial_ramdisk_digest,
             root_disk_digest=machine.root_disk_digest,
             root_disk_read_only=True,
             network_devices=0,
@@ -215,6 +223,8 @@ class MachineBackend:
     def prove(self) -> frozenset[str]:
         """The same attempts as in the shared-kernel prototype, made inside a machine of this contract."""
         self._qualified()
+        if self.boundary == Boundary.TEST_DOUBLE:
+            return frozenset()  # An invented machine shows nothing about a real one.
         with tempfile.TemporaryDirectory(prefix="gefi-machine-proof-", dir="/tmp") as folder:
             base = Path(folder)
             base.chmod(0o711)

@@ -1,0 +1,1363 @@
+{
+  "schema": "gefi.model.specialist-release-cases.v1",
+  "author": "session-5 (AI), expected results by hand",
+  "split": "development",
+  "blinded": false,
+  "independent_human_review": "absent",
+  "notice": "Every pack, record, decision and digest is invented. None of them is an approval.",
+  "request": {
+    "workspace": "synthetic-workspace-a",
+    "region": "synthetic-region-a",
+    "data_class": "synthetic"
+  },
+  "standard": {
+    "input": {
+      "cash": {
+        "currency": "USD",
+        "minorDigits": 2,
+        "startDate": "2026-01-01",
+        "horizonMonths": 3,
+        "openingCashMinor": "1000",
+        "thresholdMinor": "0",
+        "monthlyReceiptsMinor": "0",
+        "monthlyPaymentsMinor": "400",
+        "growthPpm": 0,
+        "collectionDelayDays": 0,
+        "events": []
+      },
+      "hires": [],
+      "funding": [],
+      "fundingScenarioId": "none",
+      "sourceObservedOn": "2026-01-01",
+      "maxAgeDays": 0,
+      "stalePolicy": "block"
+    },
+    "closing": [
+      "600",
+      "200",
+      "-200"
+    ]
+  },
+  "packs": [
+    {
+      "ref": "g1",
+      "pack": {
+        "schema": "gefi.model.specialist-pack.v1",
+        "name": "synthetic-specialist-1",
+        "owner": "synthetic-owner",
+        "build": {
+          "source": "065e760f9f49a51631373e0d7bcc4dd42109d0fb9a4e3822661486884cf26ab1",
+          "dependencies": "53ed2723125c4bf59564abe745d4b0b9ae9265eb419ac2f95f3797e85b010c84"
+        },
+        "parts": {
+          "image": "1b5aec29d96d44510bf8ee6a616a3500c79ef20d96fa4b5c2f9bfe513daa07b7",
+          "model": "a4c5923fa00b54f6d89c8fbdc7c681caeda1c7752e4abb252d6504d28ba88619",
+          "policy": "3aba55463f72228064dc2e64f1a3610e52976a1d44ac7b86ed036847f333bee9",
+          "corpus": "016d8dc59c137fb6dc7334accad94aabb6d65152dcd4f3b401f0e89d5c02eb84"
+        },
+        "region": "synthetic-region-a",
+        "data_class": "synthetic",
+        "licence": {
+          "id": "synthetic-licence-1",
+          "expires_at": "2040-07-01T00:00:00Z"
+        },
+        "source": {
+          "id": "synthetic-source-1",
+          "expires_at": "2040-07-01T00:00:00Z"
+        },
+        "caps": {
+          "calls": 200,
+          "cost_microusd": 1000000,
+          "per_call_microusd": 1000
+        },
+        "execution": "local",
+        "remote_fallback": false,
+        "claims": [
+          {
+            "id": "claim-1a",
+            "rests_on": [
+              "016d8dc59c137fb6dc7334accad94aabb6d65152dcd4f3b401f0e89d5c02eb84"
+            ]
+          },
+          {
+            "id": "claim-1b",
+            "rests_on": [
+              "claim-1a"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "ref": "g2",
+      "pack": {
+        "name": "synthetic-specialist-2",
+        "parts": {
+          "image": "cfa7ea789bab9d6fd45263bf63ad02ec87080dd65200d7d14bf72ba52e19fa41",
+          "model": "c38e8d76146a2f8a20cf0d71f85ca12616388cffa012fc8bc3ec6b7fb28038b8",
+          "corpus": "44e625c46a4e7748f218edd4bd123c5ccc4079811fe60282e0f5d9cfb2b5c690"
+        },
+        "build": {
+          "source": "646b37da99188605fdfcdd8bc8aff2e0b3943f35ccc057dc6717a0b4c96ddf5a"
+        },
+        "claims": [
+          {
+            "id": "claim-2a",
+            "rests_on": [
+              "44e625c46a4e7748f218edd4bd123c5ccc4079811fe60282e0f5d9cfb2b5c690"
+            ]
+          },
+          {
+            "id": "claim-2b",
+            "rests_on": [
+              "claim-2a"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "ref": "g3",
+      "pack": {
+        "name": "synthetic-specialist-3",
+        "parts": {
+          "image": "4ba2a30aede06087965cb8ce7a5dae2ddc8a5d8d8b885fa8d9aa1bd0430f0cd1"
+        },
+        "source": {
+          "id": "synthetic-source-3",
+          "expires_at": "2040-02-01T00:00:00Z"
+        },
+        "caps": {
+          "calls": 3,
+          "cost_microusd": 2500
+        },
+        "claims": [
+          {
+            "id": "claim-3a",
+            "rests_on": [
+              "claim-1b"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "rollback_case": "R21-withdrawal-and-rollback",
+  "interrupted": [
+    {
+      "do": "allow",
+      "pack": "g1",
+      "also": [
+        "rollback"
+      ]
+    },
+    {
+      "do": "deploy",
+      "pack": "g1"
+    },
+    {
+      "do": "infer",
+      "id": "a"
+    },
+    {
+      "do": "allow",
+      "pack": "g2"
+    },
+    {
+      "do": "deploy",
+      "pack": "g2"
+    },
+    {
+      "do": "infer",
+      "id": "b"
+    },
+    {
+      "do": "withdraw",
+      "what": "44e625c46a4e7748f218edd4bd123c5ccc4079811fe60282e0f5d9cfb2b5c690"
+    },
+    {
+      "do": "rollback"
+    },
+    {
+      "do": "infer",
+      "id": "c"
+    },
+    {
+      "do": "withdraw_consent",
+      "workspace": "synthetic-workspace-b"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "R01-nothing-recorded",
+      "about": "A release without any record. No inference before or after.",
+      "steps": [
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "not_active"
+            ]
+          }
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "approval:missing",
+              "deployment:missing",
+              "independent_review:missing",
+              "rights:missing",
+              "scientific:missing",
+              "security:missing"
+            ]
+          }
+        },
+        {
+          "do": "infer",
+          "id": "b",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "not_active"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R02-without-scientific",
+      "about": "Every other record is good. One missing is enough.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1",
+          "without": [
+            "scientific"
+          ]
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "scientific:missing"
+            ]
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "not_active"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R03-without-security",
+      "about": "Every other record is good. One missing is enough.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1",
+          "without": [
+            "security"
+          ]
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "security:missing"
+            ]
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "not_active"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R04-without-rights",
+      "about": "Every other record is good. One missing is enough.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1",
+          "without": [
+            "rights"
+          ]
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "rights:missing"
+            ]
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "not_active"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R05-without-independent-review",
+      "about": "Every other record is good. One missing is enough.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1",
+          "without": [
+            "independent_review"
+          ]
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "independent_review:missing"
+            ]
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "not_active"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R06-without-approval",
+      "about": "Every other record is good. One missing is enough.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1",
+          "without": [
+            "approval"
+          ]
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "approval:missing"
+            ]
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "not_active"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R07-without-deployment",
+      "about": "Every other record is good. One missing is enough.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1",
+          "without": [
+            "deployment"
+          ]
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "deployment:missing"
+            ]
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "not_active"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R08-rejected-review",
+      "about": "A rejection stays, also beside a later acceptance.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1",
+          "changes": {
+            "independent_review": {
+              "result": "rejected"
+            }
+          }
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "independent_review:rejected"
+            ]
+          }
+        },
+        {
+          "do": "allow",
+          "pack": "g1"
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "independent_review:rejected"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R09-approval-by-an-agent",
+      "about": "A program cannot approve.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1",
+          "changes": {
+            "approval": {
+              "by": {
+                "id": "synthetic-agent",
+                "kind": "agent"
+              }
+            }
+          }
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "approval:not_by_a_person"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R10-approval-by-the-owner",
+      "about": "The owner of the pack cannot approve it.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1",
+          "changes": {
+            "approval": {
+              "by": {
+                "id": "synthetic-owner",
+                "kind": "human"
+              }
+            }
+          }
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "approval:not_independent"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R11-record-of-another-generation",
+      "about": "Records of the first generation say nothing about the second.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1"
+        },
+        {
+          "do": "deploy",
+          "pack": "g2",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "approval:missing",
+              "deployment:missing",
+              "independent_review:missing",
+              "rights:missing",
+              "scientific:missing",
+              "security:missing"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R12-canary-and-retry",
+      "about": "One synthetic answer. The same request again costs nothing. The same name with other content is refused.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1"
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "active",
+            "new_calls": 0,
+            "active": "g1"
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "completed",
+            "new_calls": 1,
+            "replayed": false
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "completed",
+            "new_calls": 0,
+            "replayed": true
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "changes": {
+            "content": "8e903f4cb76306febcaa0508ebdca7d74c92b722648902f24634e99277d2a5c8"
+          },
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "request_identity_conflict"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R13-region-and-class",
+      "about": "The wrong region and the wrong data class are both named.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1"
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "active",
+            "new_calls": 0,
+            "active": "g1"
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "changes": {
+            "region": "synthetic-region-b"
+          },
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "region_mismatch"
+            ]
+          }
+        },
+        {
+          "do": "infer",
+          "id": "b",
+          "changes": {
+            "region": "synthetic-region-b",
+            "data_class": "customer"
+          },
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "data_class_mismatch",
+              "region_mismatch"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R14-wrong-image",
+      "about": "The runtime gives another image than the one that was asked for. It never becomes active.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1"
+        },
+        {
+          "do": "runtime",
+          "serves": {
+            "1b5aec29d96d44510bf8ee6a616a3500c79ef20d96fa4b5c2f9bfe513daa07b7": "1db1cbdb155b5b060b988537589e3eb2baa47dde2e3878db52068851ef374be6"
+          }
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "loaded_part_differs:image"
+            ]
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "not_active"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R15-mixed-version",
+      "about": "The new image arrives with the old model. The second generation never becomes active, and the first is not silently resumed.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1"
+        },
+        {
+          "do": "allow",
+          "pack": "g2",
+          "also": [
+            "rollback"
+          ]
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "active",
+            "new_calls": 0,
+            "active": "g1"
+          }
+        },
+        {
+          "do": "runtime",
+          "serves": {
+            "c38e8d76146a2f8a20cf0d71f85ca12616388cffa012fc8bc3ec6b7fb28038b8": "a4c5923fa00b54f6d89c8fbdc7c681caeda1c7752e4abb252d6504d28ba88619"
+          }
+        },
+        {
+          "do": "deploy",
+          "pack": "g2",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "loaded_part_differs:model"
+            ]
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "not_active"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R16-outage",
+      "about": "The runtime is down. No other provider is asked. The same request works after it returns.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1"
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "active",
+            "new_calls": 0,
+            "active": "g1"
+          }
+        },
+        {
+          "do": "runtime",
+          "up": false
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "runtime_unavailable"
+            ]
+          }
+        },
+        {
+          "do": "runtime",
+          "up": true
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "completed",
+            "new_calls": 1,
+            "replayed": false
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R17-calls-exhausted",
+      "about": "The third generation allows 2500 micro-dollars at 1000 a call: two calls, not three.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g3"
+        },
+        {
+          "do": "deploy",
+          "pack": "g3",
+          "expect": {
+            "state": "active",
+            "new_calls": 0,
+            "active": "g3"
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "completed",
+            "new_calls": 1,
+            "replayed": false
+          }
+        },
+        {
+          "do": "infer",
+          "id": "b",
+          "expect": {
+            "state": "completed",
+            "new_calls": 1,
+            "replayed": false
+          }
+        },
+        {
+          "do": "infer",
+          "id": "c",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "cost_exhausted"
+            ]
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "completed",
+            "new_calls": 0,
+            "replayed": true
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R18-source-expires-in-use",
+      "about": "The source ends on 1 February 2040, 31 days after the start. At that second it is over.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g3"
+        },
+        {
+          "do": "deploy",
+          "pack": "g3",
+          "expect": {
+            "state": "active",
+            "new_calls": 0,
+            "active": "g3"
+          }
+        },
+        {
+          "do": "advance",
+          "to_ms": 2678399000
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "completed",
+            "new_calls": 1,
+            "replayed": false
+          }
+        },
+        {
+          "do": "advance",
+          "to_ms": 2678400000
+        },
+        {
+          "do": "infer",
+          "id": "b",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "source:expired"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R19-permission-expires-while-loading",
+      "about": "The approval ends five seconds after the start. Loading takes longer, so the generation does not become active.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1",
+          "changes": {
+            "approval": {
+              "valid_until": "2040-01-01T00:00:05Z"
+            }
+          }
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "approval:not_valid_now"
+            ]
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "not_active"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R20-consent-withdrawn",
+      "about": "One workspace withdraws. Its kept answer is not given out either. Another workspace goes on.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1"
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "active",
+            "new_calls": 0,
+            "active": "g1"
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "completed",
+            "new_calls": 1,
+            "replayed": false
+          }
+        },
+        {
+          "do": "withdraw_consent",
+          "workspace": "synthetic-workspace-a"
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "workspace_consent_withdrawn"
+            ]
+          }
+        },
+        {
+          "do": "infer",
+          "id": "b",
+          "changes": {
+            "workspace": "synthetic-workspace-b"
+          },
+          "expect": {
+            "state": "completed",
+            "new_calls": 1,
+            "replayed": false
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R21-withdrawal-and-rollback",
+      "about": "The second corpus is withdrawn. Its two claims fall, the generation stops, and the first one returns with a decision of its own.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1"
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "active",
+            "new_calls": 0,
+            "active": "g1"
+          }
+        },
+        {
+          "do": "allow",
+          "pack": "g2"
+        },
+        {
+          "do": "deploy",
+          "pack": "g2",
+          "expect": {
+            "state": "active",
+            "new_calls": 0,
+            "active": "g2"
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "completed",
+            "new_calls": 1,
+            "replayed": false
+          }
+        },
+        {
+          "do": "withdraw",
+          "what": "44e625c46a4e7748f218edd4bd123c5ccc4079811fe60282e0f5d9cfb2b5c690",
+          "expect": {
+            "state": "withdrawn",
+            "invalid_claims": [
+              "claim-2a",
+              "claim-2b"
+            ],
+            "active": null
+          }
+        },
+        {
+          "do": "infer",
+          "id": "b",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "not_active"
+            ]
+          }
+        },
+        {
+          "do": "deploy",
+          "pack": "g2",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "claim_invalid:claim-2a",
+              "claim_invalid:claim-2b",
+              "withdrawn:44e625c46a4e7748f218edd4bd123c5ccc4079811fe60282e0f5d9cfb2b5c690"
+            ]
+          }
+        },
+        {
+          "do": "rollback",
+          "expect": {
+            "state": "denied",
+            "active": null,
+            "reasons": [
+              "rollback:missing"
+            ],
+            "new_calls": 0
+          }
+        },
+        {
+          "do": "allow",
+          "pack": "g1",
+          "also": [
+            "rollback"
+          ]
+        },
+        {
+          "do": "rollback",
+          "expect": {
+            "state": "active",
+            "active": "g1",
+            "new_calls": 0
+          }
+        },
+        {
+          "do": "infer",
+          "id": "c",
+          "expect": {
+            "state": "completed",
+            "new_calls": 1,
+            "replayed": false
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "answer_of_another_generation"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R22-claims-through-claims",
+      "about": "The first corpus is withdrawn. The third generation uses another source, but its claim rests on a claim of the first.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g3"
+        },
+        {
+          "do": "deploy",
+          "pack": "g3",
+          "expect": {
+            "state": "active",
+            "new_calls": 0,
+            "active": "g3"
+          }
+        },
+        {
+          "do": "withdraw",
+          "what": "016d8dc59c137fb6dc7334accad94aabb6d65152dcd4f3b401f0e89d5c02eb84",
+          "expect": {
+            "invalid_claims": [
+              "claim-1a",
+              "claim-1b",
+              "claim-3a"
+            ]
+          }
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "approval:missing",
+              "claim_invalid:claim-1a",
+              "claim_invalid:claim-1b",
+              "deployment:missing",
+              "independent_review:missing",
+              "rights:missing",
+              "scientific:missing",
+              "security:missing",
+              "withdrawn:016d8dc59c137fb6dc7334accad94aabb6d65152dcd4f3b401f0e89d5c02eb84"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R23-nothing-to-return-to",
+      "about": "The previous generation was withdrawn as well. Rollback is refused and the specialist stays off.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1",
+          "also": [
+            "rollback"
+          ]
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "active",
+            "new_calls": 0,
+            "active": "g1"
+          }
+        },
+        {
+          "do": "allow",
+          "pack": "g2"
+        },
+        {
+          "do": "deploy",
+          "pack": "g2",
+          "expect": {
+            "state": "active",
+            "new_calls": 0,
+            "active": "g2"
+          }
+        },
+        {
+          "do": "withdraw",
+          "what": "g1"
+        },
+        {
+          "do": "rollback",
+          "expect": {
+            "state": "denied",
+            "active": "g2",
+            "reasons": [
+              "withdrawn:1ddd287a9a4ab8870e172572917557bfa4892c697dcfc91975d60a8907a6e916"
+            ],
+            "new_calls": 0
+          }
+        },
+        {
+          "do": "disable",
+          "expect": {
+            "state": "disabled",
+            "active": null
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "not_active"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R24-off-needs-no-permission",
+      "about": "Switching off works at once. Switching on again needs every record, and here they are still good.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1"
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "active",
+            "new_calls": 0,
+            "active": "g1"
+          }
+        },
+        {
+          "do": "disable",
+          "by": "anyone-on-duty",
+          "expect": {
+            "state": "disabled",
+            "active": null
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "reasons": [
+              "not_active"
+            ]
+          }
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "active",
+            "new_calls": 0,
+            "active": "g1"
+          }
+        },
+        {
+          "do": "infer",
+          "id": "a",
+          "expect": {
+            "state": "completed",
+            "new_calls": 1,
+            "replayed": false
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "R25-withdrawn-record",
+      "about": "The basis of the security record is withdrawn. The generation stops.",
+      "steps": [
+        {
+          "do": "allow",
+          "pack": "g1",
+          "changes": {
+            "security": {
+              "basis": "dc2fad69ec1a1bc5efc54345654b02d84d24318e1e72f7e4787b0eaa48e691e1"
+            }
+          }
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "active",
+            "new_calls": 0,
+            "active": "g1"
+          }
+        },
+        {
+          "do": "withdraw",
+          "what": "dc2fad69ec1a1bc5efc54345654b02d84d24318e1e72f7e4787b0eaa48e691e1",
+          "expect": {
+            "active": null,
+            "invalid_claims": []
+          }
+        },
+        {
+          "do": "deploy",
+          "pack": "g1",
+          "expect": {
+            "state": "denied",
+            "new_calls": 0,
+            "active": null,
+            "reasons": [
+              "security:withdrawn"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

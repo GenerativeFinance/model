@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gefi.model.eval-plan.v1",
+  "title": "48-slot benchmark plan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "plan_version",
+    "status",
+    "gefi_pin",
+    "budgets",
+    "slots"
+  ],
+  "properties": {
+    "protocol": {
+      "const": "gefi.model.eval-protocol.v1"
+    },
+    "plan_version": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$"
+    },
+    "status": {
+      "const": "proposed"
+    },
+    "gefi_pin": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "budgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "navigation-v1",
+        "engineering-v1",
+        "numerical-v1"
+      ],
+      "properties": {
+        "navigation-v1": {
+          "$ref": "#/$defs/budget"
+        },
+        "engineering-v1": {
+          "$ref": "#/$defs/budget"
+        },
+        "numerical-v1": {
+          "$ref": "#/$defs/budget"
+        }
+      }
+    },
+    "slots": {
+      "type": "array",
+      "minItems": 48,
+      "maxItems": 48,
+      "items": {
+        "$ref": "#/$defs/slot"
+      }
+    }
+  },
+  "$defs": {
+    "slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slot_id",
+        "family",
+        "split",
+        "source",
+        "status",
+        "blocker",
+        "title",
+        "language",
+        "difficulty",
+        "expects_abstention",
+        "failure_family",
+        "lineage",
+        "reference",
+        "base_sha",
+        "fix_sha",
+        "cutoff",
+        "fail_to_pass",
+        "oracle",
+        "budget",
+        "outcome_definition",
+        "custody_commitment"
+      ],
+      "properties": {
+        "slot_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$"
+        },
+        "family": {
+          "enum": [
+            "navigation",
+            "reproduction",
+            "patch",
+            "review_security",
+            "numerical",
+            "ci_diagnosis"
+          ]
+        },
+        "split": {
+          "enum": [
+            "development",
+            "protected"
+          ]
+        },
+        "source": {
+          "enum": [
+            "public_historical",
+            "synthetic",
+            "protected"
+          ]
+        },
+        "status": {
+          "enum": [
+            "ready",
+            "blocked"
+          ]
+        },
+        "blocker": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z][a-z0-9_]{2,63}$"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "language": {
+          "enum": [
+            "typescript",
+            "python",
+            "rust",
+            "infrastructure",
+            "multi_file",
+            null
+          ]
+        },
+        "difficulty": {
+          "enum": [
+            "easy",
+            "hard",
+            null
+          ]
+        },
+        "expects_abstention": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "failure_family": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z][a-z0-9-]{2,63}$"
+        },
+        "lineage": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "reference": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "base_sha": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "fix_sha": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "cutoff": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        },
+        "fail_to_pass": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "oracle": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "locator",
+            "independence"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "replayed_test",
+                "deterministic_reference",
+                "static_fact",
+                "mutation",
+                "custodian"
+              ]
+            },
+            "locator": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "independence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        },
+        "budget": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$"
+        },
+        "outcome_definition": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 500
+        },
+        "custody_commitment": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_wall_ms",
+        "max_cpu_ms",
+        "max_model_tokens",
+        "max_tool_calls",
+        "max_cost_microusd",
+        "max_attempts"
+      ],
+      "properties": {
+        "max_wall_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "max_cpu_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "max_model_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "max_tool_calls": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "max_cost_microusd": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "max_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        }
+      }
+    }
+  }
+}

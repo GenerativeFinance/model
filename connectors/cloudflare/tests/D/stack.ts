@@ -27,6 +27,9 @@ import { CONNECTOR_LIMITS, ConnectorHost, connectorCatalogue } from "../../mcp/c
 import { BUILT_IN } from "../../transport/handlers.ts";
 import { McpServer } from "../../mcp/server.ts";
 import { releasePreflight } from "../../release/preflight.ts";
+import { positionOf, RestoreGate } from "../../release/restore.ts";
+import type { Sight, Situation } from "../../release/restore.ts";
+import { Journal } from "../../release/journal.ts";
 import { SimulatedProvider } from "../../simulator/provider.ts";
 import type { Scenario } from "../../simulator/provider.ts";
 import { SimulatedTransport, sessionClock } from "../../simulator/transport.ts";
@@ -57,10 +60,12 @@ export interface Options {
   readonly store?: Store;
   /** The process ends right before this write to its store, or around this contact with the provider. Counted from 1. */
   readonly diesAt?: number;
+  /** A second store, apart from the first. With it, the host watches for a store that was put back. */
+  readonly witness?: Store;
 }
 export type Stack = ReturnType<typeof stack>;
 
-export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0 }: Options = {}) {
+export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0, witness }: Options = {}) {
   const provider = new SimulatedProvider({ name: "release", seed: 1, faults });
   const { collections } = provider.world;
   const own = (collection: string, name: string) => collections.get(collection)!.find((r) => r.account === ACCOUNT.a && r.id === name)!;
@@ -178,7 +183,7 @@ export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0
     over.clear();
   };
   const host: Host = {
-    store, clock: () => iso(seconds()), inventory, policy: world.policy, budget: world.budget,
+    store, ...(witness === undefined ? {} : { gate: new RestoreGate(witness, world.policy) }), clock: () => iso(seconds()), inventory, policy: world.policy, budget: world.budget,
     approvals: {
       find: (planDigest, approvalId = recorded.get(planDigest)?.approvalId ?? "") => {
         const found = all.get(approvalId);
@@ -301,6 +306,29 @@ export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0
     await server.receive({ jsonrpc: "2.0", method: "notifications/initialized" });
     return ask;
   };
+  /** What the host can show after a restore. `edit` stands for a scan that is older or saw less. */
+  const situation = (edit: (sight: Sight) => Sight = (sight) => sight): Situation => {
+    const at = iso(seconds());
+    const sights = [...ALIASES.map((alias) => refs[alias]), "ref-db"].map((ref): Sight => {
+      const seen = inventory.observe(ref)!;
+      const active = ((seen.state as JsonObject)["active"] ?? []) as unknown as readonly { version: string }[];
+      return edit({
+        ref, kind: seen.kind, usable: true, observedAt: at, snapshot: digest(["scan", at]), state: stateDigest(seen), active: active.map((item) => item.version),
+        versions: seen.kind === "worker" ? inventory.versions(ref).map((item) => item.version) : [],
+        ...(seen.kind === "d1_database" ? { migration: positionOf(seen.state, world.journals[ref]) } : {}),
+      });
+    });
+    return {
+      project: world.policy.project, environment: world.policy.environment, account: world.policy.account, journal: new Journal(store), sights, evidence: (version) => book.versionEvidence(version),
+      trusted: new Set(book.knownGood().keys()), journals: world.journals, authority: { epoch: host.approvals.epoch, revoked: host.approvals.revoked }, approvals: ledger.journal.verify("demo-gefi"),
+    };
+  };
+  /** Session B's ledger moves to its next epoch, as its own restore does. No approval from before counts after that. */
+  const nextEpoch = (): void => {
+    ledger.engageHalt();
+    ledger.releaseHalt(sign("operator", { contract: "gefi.cloudflare.halt-release.v1", halt_seq: ledger.status().halt_seq }));
+    ledger.activateProfile(sign("issuer", profile));
+  };
   const reserved = new Map<string, string>();
   /** The host reserves a release of several Workers in the ledger, once every part has its approval. */
   const reserve = async (part: Part): Promise<void> => {
@@ -327,7 +355,7 @@ export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0
 
   return {
     provider, collections, ledger, world, inventory, refs, host, context, uploads, calls, serves, own, stateOf, releaseOf, wanted, request, compile, extras, publish, setting,
-    approve, withdraw, reserve, refusals, call, client, deploy, apply, rollback, job, recorded, place, profile,
+    approve, withdraw, reserve, refusals, call, client, deploy, apply, rollback, job, recorded, place, profile, situation, nextEpoch,
     get book() { return book; },
     /** A new process: everything in memory is gone, the stored receipts and plans are not. */
     restart: (): void => {

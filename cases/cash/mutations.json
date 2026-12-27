@@ -1,0 +1,366 @@
+{
+ "schema": "gefi.model.mutations.v1",
+ "note": "Each fault is put into both owners at once. The two languages then agree, so only expected values can detect it.",
+ "mutations": [
+  {
+   "id": "one-cent-hire-charge",
+   "fault": "one_minor_unit",
+   "python": [
+    {
+     "file": "runway.py",
+     "old": "checked(round_even(cost * active, (b - a).days), \"hiringCostMinor\")",
+     "new": "checked(round_even(cost * active, (b - a).days) + 1, \"hiringCostMinor\")"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "runway.ts",
+     "old": "checked(roundEven(cost * BigInt(active), BigInt((b.getTime() - a.getTime()) / DAY)), \"hiringCostMinor\")",
+     "new": "checked(roundEven(cost * BigInt(active), BigInt((b.getTime() - a.getTime()) / DAY)) + 1n, \"hiringCostMinor\")"
+    }
+   ]
+  },
+  {
+   "id": "hire-charge-sign",
+   "fault": "sign",
+   "python": [
+    {
+     "file": "runway.py",
+     "old": "\"amountMinor\": str(-charge)",
+     "new": "\"amountMinor\": str(charge)"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "runway.ts",
+     "old": "amountMinor: (-charge).toString()",
+     "new": "amountMinor: charge.toString()"
+    }
+   ]
+  },
+  {
+   "id": "hire-posted-one-day-early",
+   "fault": "date",
+   "python": [
+    {
+     "file": "runway.py",
+     "old": "(b - timedelta(days=1)).isoformat()",
+     "new": "(b - timedelta(days=2)).isoformat()"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "runway.ts",
+     "old": "new Date(b.getTime() - DAY).toISOString()",
+     "new": "new Date(b.getTime() - 2 * DAY).toISOString()"
+    }
+   ]
+  },
+  {
+   "id": "funding-in-major-units",
+   "fault": "unit",
+   "python": [
+    {
+     "file": "runway.py",
+     "old": "\"amountMinor\": str(value)",
+     "new": "\"amountMinor\": str(value * 100)"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "runway.ts",
+     "old": "amountMinor: value.toString()",
+     "new": "amountMinor: (value * 100n).toString()"
+    }
+   ]
+  },
+  {
+   "id": "stale-limit-inclusive",
+   "fault": "staleness",
+   "python": [
+    {
+     "file": "runway.py",
+     "old": "stale = age > limit",
+     "new": "stale = age >= limit"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "runway.ts",
+     "old": "stale = age > input.maxAgeDays",
+     "new": "stale = age >= input.maxAgeDays"
+    }
+   ]
+  },
+  {
+   "id": "future-observation-accepted",
+   "fault": "staleness",
+   "python": [
+    {
+     "file": "runway.py",
+     "old": "if age < 0:",
+     "new": "if age < -9999:"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "runway.ts",
+     "old": "if (age < 0)",
+     "new": "if (age < -9999)"
+    }
+   ]
+  },
+  {
+   "id": "dso-closing-balance-only",
+   "fault": "formula",
+   "python": [
+    {
+     "file": "working_capital.py",
+     "old": "Fraction((a + b) * period_days, 2 * f)",
+     "new": "Fraction((b + b) * period_days, 2 * f)"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "working-capital.ts",
+     "old": "rational((a + b) * BigInt(periodDays), 2n * f)",
+     "new": "rational((b + b) * BigInt(periodDays), 2n * f)"
+    }
+   ]
+  },
+  {
+   "id": "zero-denominator-as-zero-days",
+   "fault": "undefined_as_zero",
+   "python": [
+    {
+     "file": "working_capital.py",
+     "old": "    if f == 0:\n        return {\n            \"status\": \"undefined\",\n            \"reason\": \"zero_denominator\",\n            \"numerator\": None,\n            \"denominator\": None,",
+     "new": "    if f == 0:\n        return {\n            \"status\": \"finite\",\n            \"numerator\": \"0\",\n            \"denominator\": \"1\","
+    }
+   ],
+   "typescript": [
+    {
+     "file": "working-capital.ts",
+     "old": "      status: \"undefined\",\n      reason: \"zero_denominator\",\n      numerator: null,\n      denominator: null,\n      unit: \"days\",\n    };\n  return rational(",
+     "new": "      status: \"finite\",\n      numerator: \"0\",\n      denominator: \"1\",\n      unit: \"days\",\n    };\n  return rational("
+    }
+   ]
+  },
+  {
+   "id": "missing-flow-as-zero",
+   "fault": "missing_as_zero",
+   "python": [
+    {
+     "file": "working_capital.py",
+     "old": "n = None if value is None else amount(value, name)",
+     "new": "n = 0 if value is None else amount(value, name)"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "working-capital.ts",
+     "old": "      v === null\n        ? null\n        : amount(",
+     "new": "      v === null\n        ? 0n\n        : amount("
+    }
+   ]
+  },
+  {
+   "id": "cash-effect-sign",
+   "fault": "sign",
+   "python": [
+    {
+     "file": "working_capital.py",
+     "old": "\"workingCapitalCashEffectMinor\": str(-delta)",
+     "new": "\"workingCapitalCashEffectMinor\": str(delta)"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "working-capital.ts",
+     "old": "workingCapitalCashEffectMinor: (-delta).toString()",
+     "new": "workingCapitalCashEffectMinor: delta.toString()"
+    }
+   ]
+  },
+  {
+   "id": "writedown-ignored-in-income",
+   "fault": "conservation",
+   "python": [
+    {
+     "file": "working_capital.py",
+     "old": "        - v[\"receivableWriteoffsMinor\"]\n        - v[\"inventoryWritedownsMinor\"]",
+     "new": "        - v[\"receivableWriteoffsMinor\"]"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "working-capital.ts",
+     "old": "        v.receivableWriteoffsMinor -\n        v.inventoryWritedownsMinor,",
+     "new": "        v.receivableWriteoffsMinor,"
+    }
+   ]
+  },
+  {
+   "id": "collection-window-end-inclusive",
+   "fault": "date",
+   "python": [
+    {
+     "file": "working_capital.py",
+     "old": "\"deferred\" if collection >= end",
+     "new": "\"deferred\" if collection > end"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "working-capital.ts",
+     "old": "collection >= end",
+     "new": "collection > end"
+    }
+   ]
+  },
+  {
+   "id": "collection-window-start-exclusive",
+   "fault": "date",
+   "python": [
+    {
+     "file": "working_capital.py",
+     "old": "if collection < start",
+     "new": "if collection <= start"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "working-capital.ts",
+     "old": "collection < start",
+     "new": "collection <= start"
+    }
+   ]
+  },
+  {
+   "id": "invoice-currency-unchecked",
+   "fault": "currency",
+   "python": [
+    {
+     "file": "working_capital.py",
+     "old": "if invoice[\"currency\"] != config[\"currency\"]:",
+     "new": "if False:"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "working-capital.ts",
+     "old": "if (invoice.currency !== input.currency)",
+     "new": "if (false)"
+    }
+   ]
+  },
+  {
+   "id": "cash-event-on-exclusive-end",
+   "fault": "date",
+   "python": [
+    {
+     "file": "working_capital.py",
+     "old": "\"date\": (b - timedelta(days=1)).isoformat()",
+     "new": "\"date\": b.isoformat()"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "working-capital.ts",
+     "old": "date: new Date(end.getTime() - 86_400_000).toISOString().slice(0, 10)",
+     "new": "date: end.toISOString().slice(0, 10)"
+    }
+   ]
+  },
+  {
+   "id": "round-half-up",
+   "fault": "rounding",
+   "python": [
+    {
+     "file": "cash.py",
+     "old": "2 * r == denominator and q % 2 != 0",
+     "new": "2 * r == denominator"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "cash-flow.ts",
+     "old": "2n * r === denominator && q % 2n !== 0n",
+     "new": "2n * r === denominator"
+    }
+   ]
+  },
+  {
+   "id": "round-toward-floor",
+   "fault": "rounding",
+   "python": [
+    {
+     "file": "cash.py",
+     "old": "return q + int(2 * r > denominator or (2 * r == denominator and q % 2 != 0))",
+     "new": "return q"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "cash-flow.ts",
+     "old": "return q + (2n * r > denominator || (2n * r === denominator && q % 2n !== 0n) ? 1n : 0n);",
+     "new": "return q;"
+    }
+   ]
+  },
+  {
+   "id": "decimal-comma-stripped",
+   "fault": "decimal_input",
+   "python": [
+    {
+     "file": "cash.py",
+     "old": "    if not isinstance(value, str) or not re.fullmatch(r\"0|-?[1-9][0-9]{0,18}\", value):",
+     "new": "    value = value.replace(',', '') if isinstance(value, str) else value\n    if not isinstance(value, str) or not re.fullmatch(r\"0|-?[1-9][0-9]{0,18}\", value):"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "cash-flow.ts",
+     "old": "  if (typeof value !== \"string\" || !/^(0|-?[1-9][0-9]{0,18})$(?![\\s\\S])/.test(value))",
+     "new": "  if (typeof value === \"string\") value = value.replace(/,/g, \"\");\n  if (typeof value !== \"string\" || !/^(0|-?[1-9][0-9]{0,18})$(?![\\s\\S])/.test(value))"
+    }
+   ]
+  },
+  {
+   "id": "zero-cash-strict",
+   "fault": "zero_boundary",
+   "python": [
+    {
+     "file": "cash.py",
+     "old": "crossing(0, True)",
+     "new": "crossing(0, False)"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "cash-flow.ts",
+     "old": "crossing(0n, true)",
+     "new": "crossing(0n, false)"
+    }
+   ]
+  },
+  {
+   "id": "threshold-inclusive",
+   "fault": "zero_boundary",
+   "python": [
+    {
+     "file": "cash.py",
+     "old": "crossing(amounts[\"thresholdMinor\"], False)",
+     "new": "crossing(amounts[\"thresholdMinor\"], True)"
+    }
+   ],
+   "typescript": [
+    {
+     "file": "cash-flow.ts",
+     "old": "crossing(threshold, false)",
+     "new": "crossing(threshold, true)"
+    }
+   ]
+  }
+ ]
+}

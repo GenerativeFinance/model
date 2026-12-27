@@ -6,7 +6,44 @@ Metrics, health, events, cost, incidents and supervised automation (issues 75, 7
 
 ## Prerequisites
 
-Everything that waves 2 and 4 needed from sessions A, B, D and F is on `main` (`3a1b415`). Session C's `cf/w4-c-resource-provenance` was still open (pull request 108) and is not needed here.
+Everything that this branch needs from the other sessions is on `main` (`862463b`).
+
+## Wave 6
+
+Branch `cf/w6-e-specialist-library`, from `862463b`.
+
+| Files | Use |
+| --- | --- |
+| `automation/store.ts` | one private local file for receipts, leases, the halt and what the patrol follows. It is no operational ledger: `ledger.ts` still hands receipts over |
+| `automation/watch.ts` | what a round could see: coverage, age of the oldest data, each dependency, cost anomalies. Every number is known, unknown or unavailable |
+| `automation/patrol.ts` | goes on after a restart, and has limits on what it remembers |
+| `src/gefi_model/knowledge/` | `library`, `assembly`, `products`, `drill`; more in `catalogue`, `datasets`, `tabular`, `offer`. See `docs/data-policy.md` |
+| `src/gefi_model/adaptation/` | `evidence` (`gefi-model portfolio-decide`), `proposals`. See `docs/adaptation.md` |
+| `src/gefi_model/experience/library.py` | duplicates, rejected lessons, regressions. See `docs/lesson-review.md` |
+
+**Use of the store.**
+
+```ts
+const store = new MonitorStore("/private/folder/monitor.db");
+const autonomy = new Autonomy(runbooks, scope, decisions, store);
+const engine = new Engine({ ...parts, autonomy, receipts: store, leases: store });
+const patrol = new Patrol({ ...parts, autonomy, register: new CaseRegister(), memory: store });
+```
+
+- A restart ends no halt, forgets no case and repeats no message or draft. After a restart, read `patrol.last`: that round may not have been delivered.
+- A damaged file halts with `ledger` and is left as it is until a person decides. Only a decision made after the damage was noticed counts. A halt that could not be stored is told as `halt_not_stored` and stored again at the next look. A missing file is reported as `started_without_memory`.
+- A receipt, halt, lease or patrol record that was changed or removed by hand is found. Someone who may write the file can also make a new one that fits, so this is no signature.
+- `prune` keeps at least two days, and every start without an end that nobody has judged since.
+- At most 200 cases are followed. A stable case makes room, an open one never does, and then people are told `too_many_cases`.
+- Good windows do not count across a pause of more than two hours (`rounds_missed`). A third relapse gives `keeps_coming_back`.
+
+**A weak point found and repaired:** a run that crashed was forgotten after one day, because the engine only read the receipts of that day. Now it blocks the next run until a person decides, however old it is. The test for it fails without the repair.
+
+**Read by sessions B and F** (agents, no independent acceptance). All seven findings held and are repaired with tests: an old decision could end a halt after damage, a halt that was not stored went unnoticed, a removed halt was not found, a licence could be read by asking about another time, evidence could carry a newer revision, objections did not change the revision, and unchecked knowledge was not a problem.
+
+**Repairs stay disabled.** Nothing here can change anything outside its own file, and `effects` is always 0.
+
+**For other sessions.** Session F: seven new schemas need names in `ownership.toml` (`specialist-card`, `specialist-assembly`, `data-product-terms`, `comparison-supplement`, `version-terms`, `offer-evidence`, `improvement-proposal`), and `Offer` now answers `version_terms_missing` until a rights officer has decided about a version, and `knowledge_not_checked` until something answers for its knowledge. Session A: `portfolio-decide` reads the comparison table as it is, and the supplement carries what the table lacks.
 
 ## Wave 5
 
@@ -33,7 +70,7 @@ A case that falls apart keeps both parts, and a cause that is found later gives 
 - A dependency with failing calls of its own is no longer named as the origin.
 - Session B's review found five weak points in the automation, and all five are repaired: false actions and values that are not numbers now close the gate. The start of a run is written before the effect. Limits are read from the receipts and hold for a new process. A request is checked for expiry again right before the effect. An empty coverage list halts, and unknown deployments hold changes.
 
-`ReceiptPort` has a new method, `past`. An adapter for it has to be durable. An unfinished run is remembered for one day.
+`ReceiptPort` has a method `past`. Wave 6 has a durable adapter for it.
 
 ## Interfaces
 
@@ -85,7 +122,9 @@ uv sync --locked
 cd connectors/cloudflare && npm ci --ignore-scripts && npx tsc -p tsconfig.json && node --test "tests/E/*.test.ts"
 ```
 
-**Wave 5, all observed on this branch:** all 192 tests of E pass and none is skipped. All suites of the connector together: 1328 passed, 5 skipped. The strict type check, the generated files and the build pass. On the Python side 1843 tests passed and 132 were skipped, most of them because the product repository is not available. `ruff`, `mypy` and the schema check are clean.
+**Wave 6, observed on this branch:** the type check, the generated files, the build and the tests of sessions A to F pass. `ruff`, `mypy` and the schema check are clean. Every Python test that ran passed. Three of them need more of the product repository than a shallow clone has: full history, older commits, or checked-out files. Each passed on a clone that had them. Tests with real model runtimes, `pypdf` and a local PostgreSQL were skipped.
+
+**Wave 5, observed on its own branch:** all 192 tests of E pass and none is skipped. All suites of the connector together: 1328 passed, 5 skipped. The strict type check, the generated files and the build pass. On the Python side 1843 tests passed and 132 were skipped, most of them because the product repository is not available. `ruff`, `mypy` and the schema check are clean.
 
 **Wave 4:** A scratch script broke 193 single conditions in the new files, one at a time. The first run found 56 that the unit tests did not notice. After more tests, 12 were left: exact limits of a time window, conditions that another line repeats, and one that only the scenario sets notice. Tests for two of them were added. The script is not in the repository.
 
@@ -160,6 +199,27 @@ node connectors/cloudflare/tests/E/patrol-run.ts 4
 
 The three misses of window 3 each named a wrong cause. They led to the two new rules above. Window 4 was generated after commit `7b66052` froze the rules. **These windows are not an independent qualification.** One author wrote the worlds, the labels and the rules, and window 4 has the same patterns with other numbers. In the other faulty worlds no cause was named, which the labels allow when the evidence misleads.
 
+### Windows 5 and 6: restarts and sight
+
+```bash
+node connectors/cloudflare/tests/E/patrol-run.ts 5
+node connectors/cloudflare/tests/E/patrol-run.ts 6
+```
+
+72 cases in each window, 6 for each category: restart with an open case, during recovery and during a halt, damaged memory, missing memory, repeated alerts and rounds, stale data, dependency, cost anomaly, repeated failure, pause, and quiet. Each case runs on a real file that is closed and opened again.
+
+| | Window 5 | Window 6 |
+| --- | --- | --- |
+| Cases, rounds | 72, 264 | 72, 264 |
+| As labelled, first run | 70/72 | 70/72 |
+| As labelled, now | 72/72 | 72/72 |
+| Wrong cause named | 0 | 0 |
+| Effects | 0 | 0 |
+
+**The four misses were wrong labels, and the labels were changed.** When only the endpoint checks are missing and nothing fails, there is no incident. The round tells people `dependency_not_observable` instead, and the label now says so. The rules were not changed after the first run. Both windows were made at the same time by the author of the rules, so neither is an independent check.
+
+Windows 3 and 4 still give 60/60.
+
 ## Bad answers of the provider (simulated)
 
 ```bash
@@ -170,18 +230,18 @@ Seven kinds of failure at 10, 50 and 100 % of the answers, with 12 faulty and 36
 
 ## Not done, and known limits
 
-- `not_run`: live reads, entitlement checks, real latency and cost, a reviewer's labels, scheduled operation, restart of a durable lease or case store (the ones here are in memory).
+- `not_run`: live reads, entitlement checks, real latency and cost, a reviewer's labels, scheduled operation. The store was tested with a killed process, not with a power failure.
 - `cf_health` can call a Worker `healthy` only with a sample interval in every row and an owned health endpoint. Session A added `avg { sampleInterval }` to its query, but Cloudflare documents that field for another dataset. The provider's schema must confirm it before a live query. Without it the answer is `unknown`.
 - The contract has no state for a wrong configuration (sent as `degraded` with the reason `configuration_mismatch`) and no group field in a metric sample, so `metric: "status"` is refused.
 - The queries in `metrics/templates.ts` cover more than the register of pull request 91 (memory, wall time, queue operations). They need its review before `invoke` can use them.
 - Database errors as a metric exist only in Cloudflare's SQL API, which the register does not list. They are reported as unavailable. The incident rules find database errors in logs, and logs have no approved source yet.
-- `unavailable`: Google Drive (no connector in this session), the registers behind the claimed 92, 168 and 140 catalogue entries, the product repository, database errors (no permitted route).
-- Six new Python contracts now have a JSON schema. Session F names their paths and issues in `ownership.toml` on pull request 111, which is not merged.
+- `unavailable`: Google Drive (no connector in this session), the registers behind the claimed 168 proposals and 140 extensions, database errors (no permitted route).
 - Encryption is detected from the system's mount and device information. This was tested with invented files only.
-- `Patrol` keeps its cases in memory.
+- `Patrol` keeps its cases in memory when it gets no `memory`.
+- Financial tables: a whole table in thousands instead of units, and a corrected closing price without its high, pass every check. `gefi-model data-quality-drill` shows both.
 - Session F's review of b2571c8 had seven findings. All held and are repaired with tests: data checks without a tenant, uncited sources, unmeasured services in the rollback check, mock evidence that could be kept, erased rows after a renewed right, long ancestries, and rounded totals. This was no independent acceptance.
 - `knowledge/offer.py` answers the one question of the marketplace read model of session F (pull request 111).
-- `status.release_terms` supplies session C's retrieval library (pull request 113), except for a workspace, which research sources do not have. Session C also reports that the product defines 92 models and lists no 168 proposals or 140 extensions. This was not checked here.
+- `status.release_terms` supplies session C's retrieval library (pull request 113), except for a workspace, which research sources do not have. The product's own list has 92 models, which was checked at `61d787a`. It lists no proposals or extensions.
 - `cf_cost` always refuses: bills need an authorized source, and an estimate needs usage rows and confirmed rates. All prices in the tests are invented.
 - `cf_events` refuses logs and traces until a redacted export is approved.
 - Seven of the nine queries use fields that the public documentation did not confirm (the five-minute time dimension, and wall time). A query is sent only if the provider's settings list all its fields.
@@ -189,14 +249,17 @@ Seven kinds of failure at 10, 50 and 100 % of the answers, with 12 faulty and 36
 
 ## Escalation and rollback
 
+The dataset store gets two new tables. Older code then refuses to open it, so keep a copy from before the upgrade.
+
 A person is needed when a cause is not named, a permission or dependency is involved, recovery is unconfirmed, or automation halts (`halted_*`). A halt ends only with a newer decision and returns to `observe`.
 
 Rollback: close the pull request. No resource exists. Only tests of other sessions import these folders, and `createHandlers` works as before without the new `monitoring` part.
 
 ## Next
 
-1. A person: merge pull request 111 before or with this one, so that `ownership.toml` names the new schemas and issues 35, 36, 37 and 47.
-2. Session B: grants behind `createHandlers({ monitoring })`, and a durable adapter for receipts with `past`.
-3. An authorized person: access to the Drive registers, and an export with its stable IDs. Until then every real specialist stays disabled.
-4. An independent person: incident cases and labels, written without looking at `tests/E/generate.ts` or `tests/E/patrol-cases.ts`.
-5. Someone with an approved account: confirm the sample interval field. Owner of the operational ledger: decide on a field for provider calls.
+1. Session F: name the seven new schemas in `ownership.toml`.
+2. A person: decide where the monitoring file lives and who may read it. Then grants behind `createHandlers({ monitoring })` (session B).
+3. An authorized person: export the registers of proposals and extensions with their stable IDs. `specialist-library --registers` reads them.
+4. A rights officer: decide about sources and versions. Until then every real specialist stays disabled.
+5. An independent person: incident cases and labels, written without looking at `tests/E/generate.ts` or `tests/E/patrol-cases.ts`.
+6. Someone with an approved account: confirm the sample interval field. Owner of the operational ledger: decide on a field for provider calls.

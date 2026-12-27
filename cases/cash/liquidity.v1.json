@@ -1,0 +1,992 @@
+{
+ "schema": "gefi.model.cash-cases.v1",
+ "model": "GF-M38 and GF-M49",
+ "model_version": "runway-1.0.0 and working-capital-1.0.0",
+ "author": "session-05 (AI)",
+ "independent_human_review": "absent",
+ "split": "development",
+ "blinded": false,
+ "cases": [
+  {
+   "case_id": "L01-gap-inside-the-month",
+   "topic": "cash_timing",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "10000",
+     "thresholdMinor": "2000",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": [
+      {
+       "id": "e0",
+       "date": "2026-01-10",
+       "amountMinor": "-15000",
+       "currency": "USD"
+      },
+      {
+       "id": "e1",
+       "date": "2026-01-20",
+       "amountMinor": "20000",
+       "currency": "USD"
+      }
+     ]
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.points.1.closingMinor": "-5000",
+    "projection.periods.0.closingMinor": "15000",
+    "projection.zeroCashCrossing": {
+     "status": "observed",
+     "date": "2026-01-10",
+     "pointIndex": 1
+    },
+    "projection.thresholdCrossing": {
+     "status": "observed",
+     "date": "2026-01-10",
+     "pointIndex": 1
+    }
+   },
+   "derivation": "10000 less 15000 is -5000 on the 10th. The client pays 20000 on the 20th, so the month ends at 15000 and looks healthy. The gap has to show all the same."
+  },
+  {
+   "case_id": "L02-spent-on-the-first-day",
+   "topic": "cash_timing",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "5000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": [
+      {
+       "id": "e0",
+       "date": "2026-01-01",
+       "amountMinor": "-5000",
+       "currency": "USD"
+      }
+     ]
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "0",
+    "projection.zeroCashCrossing": {
+     "status": "observed",
+     "date": "2026-01-01",
+     "pointIndex": 1
+    },
+    "projection.thresholdCrossing": {
+     "status": "not_reached",
+     "date": null,
+     "pointIndex": null
+    }
+   },
+   "derivation": "5000 less 5000 on 1 January is 0. The opening balance itself was above zero, so the second point is the first at zero. A threshold of 0 is not undercut by 0."
+  },
+  {
+   "case_id": "L03-raised-one-day-late",
+   "topic": "funding_timing",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 2,
+     "openingCashMinor": "10000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [
+     {
+      "id": "f0",
+      "date": "2026-02-01",
+      "amountMinor": "20000"
+     }
+    ],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "0",
+    "projection.periods.1.closingMinor": "10000",
+    "projection.zeroCashCrossing": {
+     "status": "observed",
+     "date": "2026-01-31",
+     "pointIndex": 1
+    }
+   },
+   "derivation": "The payment of 31 January empties the account. The money comes on 1 February: 0 + 20000 - 10000 = 10000. The empty day stays on record."
+  },
+  {
+   "case_id": "L04-raised-on-the-day",
+   "topic": "funding_timing",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 2,
+     "openingCashMinor": "10000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [
+     {
+      "id": "f0",
+      "date": "2026-01-31",
+      "amountMinor": "20000"
+     }
+    ],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "20000",
+    "projection.periods.1.closingMinor": "10000",
+    "projection.zeroCashCrossing": {
+     "status": "not_reached",
+     "date": null,
+     "pointIndex": null
+    }
+   },
+   "derivation": "Same amounts, one day earlier: 10000 + 20000 - 10000 = 20000 on 31 January, then 10000. The account is never empty."
+  },
+  {
+   "case_id": "L05-exact-funding-need",
+   "topic": "funding_requirement",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "20000",
+     "thresholdMinor": "5000",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [
+     {
+      "id": "f0",
+      "date": "2026-01-01",
+      "amountMinor": "15000"
+     }
+    ],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "25000",
+    "projection.periods.1.closingMinor": "15000",
+    "projection.periods.2.closingMinor": "5000",
+    "projection.thresholdCrossing": {
+     "status": "not_reached",
+     "date": null,
+     "pointIndex": null
+    },
+    "projection.zeroCashCrossing": {
+     "status": "not_reached",
+     "date": null,
+     "pointIndex": null
+    }
+   },
+   "derivation": "Without money the path is 10000, 0, -10000. The limit is 5000, so 15000 is missing. With it the path ends exactly on the limit, which is not below it."
+  },
+  {
+   "case_id": "L06-funding-need-less-one",
+   "topic": "funding_requirement",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 3,
+     "openingCashMinor": "20000",
+     "thresholdMinor": "5000",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [
+     {
+      "id": "f0",
+      "date": "2026-01-01",
+      "amountMinor": "14999"
+     }
+    ],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.2.closingMinor": "4999",
+    "projection.thresholdCrossing": {
+     "status": "observed",
+     "date": "2026-03-31",
+     "pointIndex": 4
+    },
+    "projection.zeroCashCrossing": {
+     "status": "not_reached",
+     "date": null,
+     "pointIndex": null
+    }
+   },
+   "derivation": "One cent less ends one cent below the limit. The points are the opening, the funding and three month ends, so March is number 4."
+  },
+  {
+   "case_id": "L07-earns-more-than-it-spends",
+   "topic": "liquidity",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "1000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "12000",
+     "monthlyPaymentsMinor": "10000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "3000",
+    "projection.currentNetBurnMinor": "-2000",
+    "projection.staticRunway": {
+     "status": "unbounded",
+     "numerator": null,
+     "denominator": null,
+     "unit": "months"
+    }
+   },
+   "derivation": "1000 + 12000 - 10000 = 3000. The burn is negative, so opening cash divided by it would be a meaningless negative number of months."
+  },
+  {
+   "case_id": "L08-receipt-one-day-outside",
+   "topic": "receivables",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-04-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "10000",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "7000",
+     "monthlyPaymentsMinor": "3000",
+     "growthPpm": 0,
+     "collectionDelayDays": 1,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2026-03-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "7000",
+    "projection.pendingReceiptsMinor": "7000"
+   },
+   "derivation": "Billed on 30 April and paid one day later, on 1 May, which is outside. 10000 - 3000 = 7000, and the 7000 are still to come."
+  },
+  {
+   "case_id": "L09-negative-delay",
+   "topic": "negative_values",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "0",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": -1,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INVALID_INTEGER"
+   },
+   "derivation": "Nobody pays before the bill in this model."
+  },
+  {
+   "case_id": "L10-no-horizon",
+   "topic": "incompatible_periods",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 0,
+     "openingCashMinor": "0",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INVALID_INTEGER"
+   },
+   "derivation": "A path over no month has no end balance."
+  },
+  {
+   "case_id": "L11-unknown-amount",
+   "topic": "missing_records",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "0",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": [
+      {
+       "id": "e0",
+       "date": "2026-01-10",
+       "amountMinor": null,
+       "currency": "USD"
+      }
+     ]
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INVALID_AMOUNT"
+   },
+   "derivation": "An amount that nobody knows is not zero."
+  },
+  {
+   "case_id": "L12-payments-left-out",
+   "topic": "missing_records",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "0",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INPUT_FIELDS"
+   },
+   "derivation": "A record that is not there is not zero either."
+  },
+  {
+   "case_id": "L13-overdrawn-at-the-start",
+   "topic": "negative_values",
+   "operation": "runway",
+   "convention": "aligned",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "-1",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "none",
+    "sourceObservedOn": "2025-12-31",
+    "maxAgeDays": 45,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "NEGATIVE_DOMAIN"
+   },
+   "derivation": "An overdraft is debt, which this model does not cover."
+  },
+  {
+   "case_id": "L14-suppliers-paid-early",
+   "topic": "payables",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "3000"
+    },
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "3000"
+   },
+   "expected": {
+    "closing": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "cashGeneratedMinor": "-3000",
+    "operatingIncomeBeforeOtherExpensesMinor": "0",
+    "openingWorkingCapitalMinor": "-3000",
+    "closingWorkingCapitalMinor": "0",
+    "incrementalFundingNeedMinor": "3000",
+    "fundingGapLevelMinor": "0",
+    "ratios.dpo": {
+     "status": "undefined",
+     "reason": "zero_denominator",
+     "numerator": null,
+     "denominator": null,
+     "unit": "days"
+    }
+   },
+   "derivation": "Paying old bills costs 3000 of cash and earns nothing. Working capital goes from -3000 to 0, so 3000 more is needed although the level is 0. Nothing was bought on credit, so days of payables have no meaning."
+  },
+  {
+   "case_id": "L15-nothing-happened",
+   "topic": "zero_values",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "closing": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "cashGeneratedMinor": "0",
+    "changeWorkingCapitalMinor": "0",
+    "ratios.dso.status": "undefined",
+    "ratios.cashConversionCycle.status": "undefined",
+    "cashEvent.amountMinor": "0"
+   },
+   "derivation": "Only zeros. The amounts are known and zero, and every ratio would divide by zero."
+  },
+  {
+   "case_id": "L16-written-off-not-paid",
+   "topic": "receivables",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "1000",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "1000",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "closing.receivablesMinor": "0",
+    "cashGeneratedMinor": "0",
+    "operatingIncomeBeforeOtherExpensesMinor": "-1000",
+    "changeWorkingCapitalMinor": "-1000"
+   },
+   "derivation": "The receivable is gone and no cash came. The loss of 1000 and the fall of working capital by 1000 cancel out in cash."
+  },
+  {
+   "case_id": "L17-opening-balance-unknown",
+   "topic": "missing_records",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": null,
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "error": "MISSING_OBSERVATION"
+   },
+   "derivation": "Known to be missing, which is not zero."
+  },
+  {
+   "case_id": "L18-negative-stock",
+   "topic": "negative_values",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "-1",
+     "payablesMinor": "0"
+    },
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "error": "NEGATIVE_DOMAIN"
+   },
+   "derivation": "There is no negative stock."
+  },
+  {
+   "case_id": "L19-supplier-paid-one-cent-too-much",
+   "topic": "payables",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "100"
+    },
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "101"
+   },
+   "expected": {
+    "error": "NEGATIVE_CLOSING_BALANCE"
+   },
+   "derivation": "100 owed and 101 paid would leave a payable of -1."
+  },
+  {
+   "case_id": "L20-sold-more-than-in-stock",
+   "topic": "negative_values",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "100",
+     "payablesMinor": "0"
+    },
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "101",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "error": "NEGATIVE_CLOSING_BALANCE"
+   },
+   "derivation": "100 in stock cannot supply 101."
+  },
+  {
+   "case_id": "L21-period-ends-before-it-starts",
+   "topic": "incompatible_periods",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "startDate": "2026-02-01",
+    "endExclusive": "2026-01-01",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "error": "INVALID_INTEGER"
+   },
+   "derivation": "The length would be -31 days."
+  },
+  {
+   "case_id": "L22-period-longer-than-a-year",
+   "topic": "incompatible_periods",
+   "operation": "working_capital",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "startDate": "2026-01-01",
+    "endExclusive": "2027-01-03",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "error": "INVALID_INTEGER"
+   },
+   "derivation": "365 days of 2026 and two of 2027 are 367. The limit is 366."
+  },
+  {
+   "case_id": "L23-periods-overlap",
+   "topic": "incompatible_periods",
+   "operation": "forecast",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "creditSalesMinor": "0",
+      "collectionsMinor": "0",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "0",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "0"
+     },
+     {
+      "startDate": "2026-01-31",
+      "endExclusive": "2026-03-01",
+      "creditSalesMinor": "0",
+      "collectionsMinor": "0",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "0",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "0"
+     }
+    ]
+   },
+   "expected": {
+    "error": "NONCONTIGUOUS_PERIODS"
+   },
+   "derivation": "31 January would be in both periods."
+  },
+  {
+   "case_id": "L24-two-periods-equal-one",
+   "topic": "incompatible_periods",
+   "operation": "forecast",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "500",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-16",
+      "creditSalesMinor": "300",
+      "collectionsMinor": "200",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "0",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "0"
+     },
+     {
+      "startDate": "2026-01-16",
+      "endExclusive": "2026-02-01",
+      "creditSalesMinor": "100",
+      "collectionsMinor": "600",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "0",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "0"
+     }
+    ]
+   },
+   "expected": {
+    "periods.0.closing.receivablesMinor": "600",
+    "periods.1.closing.receivablesMinor": "100",
+    "periods.0.cashGeneratedMinor": "200",
+    "periods.1.cashGeneratedMinor": "600",
+    "closing.receivablesMinor": "100"
+   },
+   "derivation": "500 + 300 - 200 = 600, then 600 + 100 - 600 = 100. In one step: 500 + 400 - 800 = 100, and the cash is 800 both ways."
+  },
+  {
+   "case_id": "L25-due-on-the-edges",
+   "topic": "receivables",
+   "operation": "collections",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "asOfDate": "2026-01-01",
+    "endExclusive": "2026-01-31",
+    "delayDays": 0,
+    "invoices": [
+     {
+      "id": "i0",
+      "dueDate": "2025-12-31",
+      "unpaidMinor": "100",
+      "currency": "USD"
+     },
+     {
+      "id": "i1",
+      "dueDate": "2026-01-01",
+      "unpaidMinor": "200",
+      "currency": "USD"
+     },
+     {
+      "id": "i2",
+      "dueDate": "2026-01-30",
+      "unpaidMinor": "400",
+      "currency": "USD"
+     },
+     {
+      "id": "i3",
+      "dueDate": "2026-01-31",
+      "unpaidMinor": "800",
+      "currency": "USD"
+     },
+     {
+      "id": "i4",
+      "dueDate": null,
+      "unpaidMinor": "1600",
+      "currency": "USD"
+     }
+    ]
+   },
+   "expected": {
+    "amountByStatusMinor": {
+     "scheduled": "600",
+     "deferred": "800",
+     "overdue_unresolved": "100",
+     "missing_due_date": "1600",
+     "settled": "0"
+    },
+    "openingReceivablesMinor": "3100"
+   },
+   "derivation": "The window holds 1 to 30 January. 200 + 400 = 600 are inside, 800 on the 31st come after it, 100 were due before it, and 1600 have no date."
+  },
+  {
+   "case_id": "L26-negative-invoice",
+   "topic": "negative_values",
+   "operation": "collections",
+   "convention": "aligned",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "asOfDate": "2026-01-01",
+    "endExclusive": "2026-01-31",
+    "delayDays": 0,
+    "invoices": [
+     {
+      "id": "i0",
+      "dueDate": "2026-01-10",
+      "unpaidMinor": "-1",
+      "currency": "USD"
+     }
+    ]
+   },
+   "expected": {
+    "error": "NEGATIVE_DOMAIN"
+   },
+   "derivation": "A credit note is not a receivable."
+  }
+ ]
+}

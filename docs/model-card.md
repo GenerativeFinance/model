@@ -36,4 +36,11 @@ The decision is in [`experiments/adaptation/no-go.json`](../experiments/adaptati
 [`current-evidence.json`](../experiments/adaptation/current-evidence.json). A test checks that the gate still gives the
 same answer for this evidence. [adaptation.md](adaptation.md) explains the gate.
 
+## Specialist definitions
+
+The product defines 92 financial models. `gefi-model specialist-library` writes a private page for each, with what is open
+at the top. These pages describe definitions. **None is a qualified financial model**, and none has decided source rights.
+Counts are in [`specialist-library.json`](../experiments/adaptation/specialist-library.json), and
+[data-policy.md](data-policy.md#specialist-library) explains the run.
+
 When a model is chosen, this card must also state its intended use, languages, known failures, licence and data sources.

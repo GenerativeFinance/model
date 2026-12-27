@@ -59,14 +59,18 @@ export class Credentials {
     this.#clock = clock;
   }
 
-  /** The record that this operation would use, after every check that needs no secret and no provider. */
-  async select(profile: Profile, rule: Rule, zone: string | null): Promise<CredentialRecord> {
+  /**
+   * The record that this operation would use, after every check that needs no secret and no provider. `began` is the
+   * generation that a running change used for its first request. It keeps that one while the vault lets it finish.
+   */
+  async select(profile: Profile, rule: Rule, zone: string | null, began?: number): Promise<CredentialRecord> {
     const role = roleFor(rule, profile.environment);
     const handle = profile.vault.find((v) => v.role === role)?.handle;
     if (!handle) throw new Denied("credential_unavailable");
     let r: CredentialRecord | null;
     try {
       r = await this.#vault.describe(handle);
+      if (began !== undefined && r?.generation !== began) r = (await this.#vault.finishing?.(handle, began)) ?? r;
     } catch {
       throw new Denied("credential_unavailable");
     }
@@ -90,9 +94,9 @@ export class Credentials {
     return r;
   }
 
-  /** Open the secret and make sure that the provider still accepts it. The caller must destroy the lease's secret. */
+  /** Open the secret and make sure that the provider still accepts it. A change never moves to another generation half way. The caller must destroy the lease's secret. */
   async lease(profile: Profile, rule: Rule, zone: string | null, expected?: number): Promise<Lease> {
-    const record = await this.select(profile, rule, zone);
+    const record = await this.select(profile, rule, zone, expected);
     if (expected !== undefined && record.generation !== expected) throw new Denied("credential_changed");
     let secret: Secret | null;
     try {

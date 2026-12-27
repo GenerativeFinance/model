@@ -1,0 +1,199 @@
+{
+  "$defs": {
+    "PastEvaluation": {
+      "additionalProperties": false,
+      "properties": {
+        "expires_at": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expires At"
+        },
+        "receipt_sha256": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null when it was only required and never done.",
+          "title": "Receipt Sha256"
+        },
+        "requirement": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Requirement",
+          "type": "string"
+        },
+        "standing": {
+          "enum": [
+            "current",
+            "expired",
+            "not_done",
+            "mock",
+            "unbound",
+            "not_passed"
+          ],
+          "title": "Standing",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "requirement",
+        "receipt_sha256",
+        "expires_at",
+        "standing"
+      ],
+      "title": "PastEvaluation",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:offer-evidence:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The facts for a marketplace review. It has no field for an approval, and it goes stale with `until`.",
+  "properties": {
+    "approved": {
+      "const": false,
+      "default": false,
+      "title": "Approved",
+      "type": "boolean"
+    },
+    "asked_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Asked At",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.offer-evidence.v1",
+      "default": "gefi.model.offer-evidence.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "evaluations": {
+      "description": "Of every version of this model for which the tenant has terms.",
+      "items": {
+        "$ref": "#/$defs/PastEvaluation"
+      },
+      "title": "Evaluations",
+      "type": "array"
+    },
+    "licence_id": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Licence Id"
+    },
+    "limitations": {
+      "description": "Of the licence. The profile has those of the model.",
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "model_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Model Id",
+      "type": "string"
+    },
+    "not_checked": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+        "type": "string"
+      },
+      "title": "Not Checked",
+      "type": "array"
+    },
+    "problems": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+        "type": "string"
+      },
+      "title": "Problems",
+      "type": "array"
+    },
+    "published": {
+      "const": false,
+      "default": false,
+      "title": "Published",
+      "type": "boolean"
+    },
+    "purpose": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Purpose",
+      "type": "string"
+    },
+    "revision": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Revision",
+      "type": "string"
+    },
+    "tenant": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Tenant",
+      "type": "string"
+    },
+    "until": {
+      "anyOf": [
+        {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The first moment at which the answer can change by itself.",
+      "title": "Until"
+    },
+    "version": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "tenant",
+    "model_id",
+    "version",
+    "purpose",
+    "problems",
+    "licence_id",
+    "limitations",
+    "evaluations",
+    "not_checked",
+    "revision",
+    "asked_at",
+    "until",
+    "approved",
+    "published"
+  ],
+  "title": "OfferEvidence",
+  "type": "object"
+}

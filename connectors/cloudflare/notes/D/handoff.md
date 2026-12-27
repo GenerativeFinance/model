@@ -9,18 +9,91 @@ credential was used. Nothing is qualified.**
 
 | What | Commit |
 |---|---|
-| `main` in both branches | `26e2416` |
-| First pull request, `cf/d-operations` | `f4434cadccf5f8f6d972e3e4cc8fb7a42571281a`, model PR 99 |
-| Second pull request, `cf/w4-d-lifecycle` | Depends on the first one and on the two branches below |
-| Session B, `cf/w4-b-step-authorization` | `feda7773d2eb3daffc01d8dd3677f027fedf6e68` |
-| Session F, `cf/w4-f-system-qualification` | `fcaeeced610e28880881ccfd8f373f10a12be5b2` |
+| `main` in this branch | `862463b16c0d1efc61406a0e97e96f60c8fbd441`. It holds model PR 99 and PR 103, the first two parts of this work, and the work of the other sessions up to PR 114 |
+| Wave 5, `cf/w5-d-release-and-quant` | model PR 109, a draft |
+| Recovered evaluation branch `claude/relaxed-edison-4cvwfi` | `9859e47455bcc415bbc27652bba82b3a6db5c4a0`, its eleven commits cherry-picked with `-x` |
 | GeFi, read only | `a81d26931d59006789e1157a0260df00c39da205` |
 
-`cf/w4-d-base` is only a merge of the first pull request and the branches of B and F. It makes the second pull request
-show nothing but the work of this session. Once those three are in `main`, point the second pull request at `main`.
+PR 109 needs no other open pull request. It also holds the evaluation work for #6, #17, #18, #40, #41 and #46. That part
+is described in `eval/QUALIFICATION.md` and touches nothing in `connectors/`.
 
-`release/connector.ts` imports Session A's contracts and Session B's state rules. The tests also import the code of
-Sessions B and F.
+## New in wave 5
+
+**Three ways in which the merged code was too trusting, all fixed.** Each has a test that fails on the old code.
+
+1. A rollback passed although the version in use was missing from the inventory.
+2. A deploy took over bindings and secrets although the list of versions was empty.
+3. A database whose migration history nobody had read counted as one without migrations.
+
+Also new: the inventory of Session C is joined with our records of each upload (`release/evidence.ts`). A stored build can
+be rehearsed offline (`release/certification/build.ts`). A release can name a build target for each component, which GeFi's
+regional siblings need. Changes that destroy messages, break serving code, take a whole zone, or soften a firewall or an
+Access policy are refused or shown as critical.
+
+## New in wave 6, on `cf/w6-d-evaluation-and-release`
+
+A separate draft pull request that builds on PR 109. None of this is covered by PR 109's CI, and PR 109's results do not
+include it.
+
+- **#124.** A release store that was put back from a backup stays closed until it fits the approvals, the inventory and
+  the migrations. See [restore.md](restore.md). The engine also reads Session C's `resourceEvidence` now.
+- **#123.** Each result of a study keeps its own question, and the disabled pack of GF-M38 exists. See
+  `eval/QUALIFICATION.md`.
+- **#134.** Forecast blocks no longer cross a missing quarter. See `cases/quant/FORECAST-SAMPLING.md`.
+- **#46.** A release manifest of a specialist with ten prerequisites. Session F's S0 to S5 result is one of them.
+  Session B's six points on it are fixed. Evidence now needs a list of accepted `signers`, a `verdict` in each decision,
+  and a rehearsal of exactly this pack.
+
+Checks of wave 6 with the review fixes of PR 109 merged, at `4911860` (only this file changed after it):
+
+| Check | Result |
+|---|---|
+| All connector tests, Node 22 | 1525 passed, 0 failed, 4 skipped |
+| Tests of this part, Node 22 and 24 | 179 passed, 0 failed |
+| Rehearsals of the engine | 235 of 235, the same evidence digest as on PR 109 |
+| Restore cases | 211 of 211: 25 accepted, 156 held, 30 denied. No effect twice |
+| Format, lint, types, schema check, generated files, build | No error |
+| Root Python tests | Passed, isolation and security in runs of their own (1230 passed, 5 skipped). Beside other suites, `tests/isolation` failed three times, with 2 to 11 failures |
+| Evaluation tests with a clone of GeFi | 60 passed, 3 skipped because numpy is not installed |
+| Other tests that need a clone, install of the wheel | `not_run` |
+
+In these failures, a control group was still there after a cancelled run. Later tests expect a clean machine and fail until
+that empty group is removed. It happens now and then when several suites share the machine.
+The tests belong to another session and were not changed.
+
+What other sessions need to know:
+
+| Session | Point |
+|---|---|
+| A | A host that wants restores noticed passes `gate` to `ReleaseBook`. Without it nothing changes |
+| B | The restore check reads the ledger's epoch and its revocations. After a restore the epoch has to move |
+| C | `eval studies report` prints a digest of the register. The snapshot of #121 was not available, so its digest is not linked yet |
+| E | A recommendation about a specialist ends with the evidence generation that it names (`studies.stands`) |
+| F | The release decision stays yours. The manifest reads your result and never makes one |
+
+## Changed after reviews of PR 109
+
+Session B at `c0b887f` and session F at `20b3e44`:
+
+- A migration that removes something is refused with `version_evidence_missing` when the serving version binds the database
+  but its record names no position. Before, that counted as compatible.
+- Removing, disabling or changing a rule that runs a managed ruleset (`execute`) is critical, and so is taking a group out
+  of a deny policy.
+- `dns_loop` ignores letter case and a dot at the end.
+- When a running version answers as another release, its record stays but carries `contradicted: true`. A migration then
+  treats its needs as unknown. A rollback may still lead past it, because that is the way out.
+
+Earlier:
+
+Session F had an agent read the diff at `a2cf6b6`, and Session B joined it with its own branch. Neither is an acceptance.
+
+- A change that a rule refuses is now reported as `denied/policy_denied`. Before, the caller heard `stale/source_changed`
+  and was sent to plan the same change again. `cf_validate` names the rule. Blockers that say the account moved on, such
+  as `remote_changed` or `newest_upload_from_elsewhere`, still give `source_changed`.
+- Moving an existing rule that skips checks to a place before a rule that blocks is now critical (`weakens_firewall`).
+- Session B's `cf/w5-b-security-assurance` refuses a settings change that leaves out a nested setting that is
+  set, and its ledger file has to be created again. That branch is in `main` now, and our tests pass with it.
+- The findings about the evaluation are answered in `eval/QUALIFICATION.md`.
 
 ## Decision
 
@@ -66,7 +139,7 @@ all `integration: mock`. A command is a request that changes something. An effec
 | Releases and settings | 50 | 57 | 1758 | 307 | 294 |
 | Recovery | 30 | 54 | 1722 | 313 | 313 |
 | Refused authority | 300 | 346 | 528 | 80 | 80 |
-| Process ended in the middle of a call | 100 | 174 | 1648 | 247 | 247 |
+| Process ended in the middle of a call | 100 | 175 | 1674 | 250 | 250 |
 
 - Refused authority: no attacked call sent a command. The commands in the table belong to steps that were allowed before
   the attack. The same seven calls work without an attack.
@@ -78,28 +151,36 @@ all `integration: mock`. A command is a request that changes something. An effec
 
 | Check | Result |
 |---|---|
-| Tests of this part, Node 22 and 24 | 135 passed, 0 failed |
-| Tests of Sessions A, B, C, E and F on this branch, Node 22 and 24 | 870 passed, 2 failed, 2 skipped. The base branch without this work fails the same two: `b-policy.test.ts` ("every reason has a public code") and `full-stack.test.ts` ("Session B refuses them until its port knows them") in `tests/F/integration` still describe Session B before its newest commit |
-| Together with Sessions A `3699a25`, B `1c46406` and F `738273b` | All 134 pass. Eight of F's integration tests fail, because its test host is still written for an older version of this code |
-| Type check, generated schemas and build of the whole package | No error |
-| Rehearsals of the engine | 230 of 230 as expected, 0 duplicate effects, evidence `5bcf9cc099f2c2e25ed8327039f2560b55efbbc317f271805a9f483b7d19a9ec` on both Node versions |
-| 34 safeguards of the connector path, each switched off once | 29 noticed by a test. The other five are a second line: the engine asks twice, or Session B's ledger, its policy or the health question refuses the same case. Counted at `4652a93`, before the last merge with Session B, and not repeated |
+| Tests of this part, Node 22 and 24 | 159 passed, 0 failed |
+| All connector tests with `main` merged, Node 22 | 1505 passed, 0 failed, 4 skipped |
+| Type check, generated files and types of the build | No error |
+| Rehearsals of the engine | 235 of 235 as expected, 0 duplicate effects, evidence `dffc5c7e4001d1d40e679028fa0cc9e8540779cd368e84c1444920d4813d9770`. Only the count of reads (4,466, now 4,534) differs from the evidence before the review fixes |
+| Stored synthetic build, manifest written by GeFi's own module | Released and taken back. 64 interruptions: 52 finish, 12 stop with a named step because nobody can know whether the command left. No effect twice |
+| 169 refusals in `plans/`, `changes/`, `release/`, each removed once | 168 noticed by a test. The last one is equivalent, because a second check gives the same refusal. Counted at `b094b04` and not repeated for the review fixes |
+| 34 safeguards of the connector path, each switched off once, in wave 4 | 29 noticed by a test. The other five are a second line: the engine asks twice, or Session B's ledger, its policy or the health question refuses the same case. Counted at `4652a93`, before the last merge with Session B, and not repeated |
 
-The root Python checks pass here, except nine cases in `tests/isolation/test_containment.py`. They fail in this container
-without this work as well, and this work changes nothing outside `connectors/`. CI has the last word.
+CI on `c0b887f` failed four tests of Session F. Its demo change shortened the retention of a queue from four days to one,
+which deletes messages, and this part refuses that without a plan for the data. Session F changed the demo in model PR 111.
+The refusal is unchanged.
+
+Root Python checks with `main` merged: formatting, lint, types and schema check pass. The tests pass without a clone of GeFi:
+the isolation tests in a run of their own (1123), all others in a full run. In that full run, 13 isolation tests failed and 6 had errors,
+because a second copy of them was stopped at the same time on this machine and left two empty control groups behind. With the clone, the
+evaluation tests for product, kernels, venture and corporate finance pass too (38). The other tests that need a clone are `not_run` on this merge.
 
 ## Not run
 
 | Check | Status | Needs |
 |---|---|---|
 | Deployment, readback and recovery in a real account | `not_run` | An approved isolated lab |
+| Restore of a real host's release store | `not_run` | A host. The rehearsal copies and puts back a store in memory |
 | Production rollout | `unavailable` | The lab first, then a separate decision and review. The rollout here is simulated |
 | Restore of a real D1 backup | `not_run` | The same lab |
 | Offline build with the product's pinned Wrangler | `not_run` | Its command is `wrangler deploy --dry-run`, and this session may not run `wrangler deploy` |
 | Comparison of the simulated providers with Cloudflare | `not_run` | The same lab |
 | Real release from GeFi's configuration | `unavailable` | The pinned configurations still hold placeholders instead of database IDs |
 | Migrations, secrets, removals, creations and security rules through `cf_apply` | `unavailable` | Refused on purpose. Their checks are in `changes/` |
-| Joining with Session C's inventory | `not_run` | An adapter from its snapshots to `Inventory` |
+| Joining with a scan of a real account | `not_run` | The same lab. With Session C's synthetic account it is tested |
 | Session A's third argument of `PlanPort.get` | `not_run` | Its pull request. This code does not need it |
 | Independent review | `not_run` | Somebody who did not write this |
 
@@ -114,14 +195,17 @@ write to the store could still add versions to `good/` and `origins/`, so the st
 
 An independent reviewer should look at these first, because a mistake there is the most expensive:
 
-1. `release/engine.ts`: what happens between a receipt and its command, and when an environment is freed.
-2. `release/connector.ts`: `#ready`, `#run` and `#refuse`. When does a call send, and what does the caller hear?
-3. `release/live.ts`: what counts as refused, and what as unknown.
-4. `release/approval.ts`: whether anything is missing from what an approval is bound to.
-5. `changes/state/migrations.ts`: whether any statement gets too harmless an effect.
-6. `release/simulated.ts` and Session F's simulator: whether they behave as Cloudflare's documentation says.
+1. `release/evidence.ts`: can a version that nobody can account for still pass as known?
+2. `release/engine.ts`: what happens between a receipt and its command, and when an environment is freed.
+3. `release/connector.ts`: `#ready`, `#run` and `#refuse`. When does a call send, and what does the caller hear?
+4. `release/live.ts`: what counts as refused, and what as unknown.
+5. `release/approval.ts`: whether anything is missing from what an approval is bound to.
+6. `changes/state/migrations.ts`: whether any statement gets too harmless an effect.
+7. `release/restore.ts` (wave 6): can an environment open while something is unexplained?
+8. `release/simulated.ts` and Session F's simulator: whether they behave as Cloudflare's documentation says.
 
 ## Rollback
 
-Revert the second pull request, then the first. No other session imports this code and nothing was created outside the
+Revert model PR 109. Without it the three faults above are back, so do not use the older code for a rollback. No other
+session imports the new files and nothing was created outside the
 repository. Stored plans and receipts of this part exist only in rehearsals.

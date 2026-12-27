@@ -1,0 +1,7 @@
+{
+  "integration": "mock",
+  "key_id": "synthetic-host-key",
+  "public_key": "a44443f7b1e2cb7d849ce25142eb31b08d93edbebeabe4938c12cbab8999941e",
+  "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEApERD97Hiy32EnOJRQusxsI2T7b6+q+STjBLLq4mZlB4=\n-----END PUBLIC KEY-----\n",
+  "noted": "cbcc3ab0c542ccfff58bcce080a6d2c4c8ab6a088e8a5fb4aa2f9ea90b43f4c6"
+}

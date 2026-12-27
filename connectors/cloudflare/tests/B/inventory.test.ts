@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { References } from "../../identity/profile.ts";
 import { shortfalls } from "../../inventory/coverage.ts";
@@ -12,6 +13,8 @@ import { type Snapshot as Inventory, verifySnapshot } from "../../inventory/snap
 import type { Assessment, Finding } from "../../posture/assess.ts";
 import { assessInventory, fromInventory, hoursOf, type InventoryNames } from "../../posture/from-inventory.ts";
 import { problems, validate } from "../../posture/review.ts";
+import { conclusion, unavailable, VALUES } from "../../posture/unavailable.ts";
+import { JURISDICTIONS } from "../../storage/read/index.ts";
 import { fail, FakeCloud, fixedClock, type Json, scan } from "../C/cloud.ts";
 import { type E, expectation, type Refs } from "./posture.cases.ts";
 import { NOW, profileOf } from "./world.ts";
@@ -75,6 +78,7 @@ const CASES: readonly [name: string, edit: (c: FakeCloud) => void, expected: rea
   ["a record past the proxy", (c) => void (dns(c)[1]!["proxied"] = false), ["dns-exposure api.example.com#A"]],
   ["two addresses of one name, both past the proxy, are one finding", (c) => { dns(c)[1]!["proxied"] = false; dns(c).push({ id: "rec-4", type: "A", name: "api.example.com", content: "203.0.113.9", proxied: false }); }, ["dns-exposure api.example.com#A"]],
   ["an open record with the origin of a hidden one", (c) => void dns(c).push({ id: "rec-4", type: "A", name: "mail.example.com", content: "203.0.113.1", proxied: false }), ["dns-origin-leak mail.example.com#A"]],
+  ["an open record with the stand-in address of a hidden one", (c) => void dns(c).push({ id: "rec-4", type: "A", name: "mail.example.com", content: "192.0.2.1", proxied: false }, { id: "rec-5", type: "A", name: "app.example.com", content: "192.0.2.1", proxied: true }), []],
   ["an open record with an origin of its own", (c) => void dns(c).push({ id: "rec-4", type: "A", name: "mail.example.com", content: "203.0.113.2", proxied: false }), []],
   ["a name that nobody listed", (c) => void dns(c).push({ id: "rec-4", type: "CNAME", name: "old.example.com", content: "x.example.net", proxied: true }), ["dns-unexpected old.example.com#CNAME"]],
   ["encryption without a check", setting("ssl", "full"), ["tls-policy mode"]],
@@ -86,6 +90,17 @@ const CASES: readonly [name: string, edit: (c: FakeCloud) => void, expected: rea
   ["a WAF rule that only logs", ruleset(CUSTOM, [{ action: "log" }], "account"), ["waf-coverage app.example.com#custom"], (e) => { e.waf_hosts = ["app.example.com"]; e.waf_phases = ["custom"]; }],
   ["an application open to everybody", (c) => void (policy(c)["include"] = [{ everyone: {} }]), ["access-policy admin.example.com#everyone"]],
   ["a bypass for everybody", (c) => void (policy(c)["decision"] = "bypass", policy(c)["include"] = [{ everyone: {} }]), ["access-policy admin.example.com#bypass"]],
+  // False alarms that the rules used to give, and mistakes that they used to miss.
+  ["everybody, as long as they are in a group", (c) => void (policy(c)["include"] = [{ everyone: {} }], policy(c)["require"] = [{ group: { id: "g" } }, { auth_method: { auth_method: "mfa" } }]), []],
+  ["everybody in one country", (c) => void (policy(c)["include"] = [{ everyone: {} }], policy(c)["require"] = [{ geo: { country_code: "DE" } }, { auth_method: { auth_method: "mfa" } }]), ["access-policy admin.example.com#everyone"]],
+  ["everybody except a few", (c) => void (policy(c)["include"] = [{ everyone: {} }], policy(c)["exclude"] = [{ group: { id: "g" } }]), ["access-policy admin.example.com#everyone"]],
+  ["a bypass for everybody at one address is still a bypass", (c) => void (policy(c)["decision"] = "bypass", policy(c)["include"] = [{ everyone: {} }], policy(c)["require"] = [{ ip: { ip: "192.0.2.1/32" } }]), ["access-policy admin.example.com#bypass"]],
+  ["any service token, if its caller has an address", (c) => void (policy(c)["decision"] = "non_identity", policy(c)["include"] = [{ any_valid_service_token: {} }], policy(c)["require"] = [{ ip: { ip: "192.0.2.1/32" } }]), []],
+  ["a policy with sessions of weeks in an application with short ones", (c) => void (policy(c)["session_duration"] = "730h"), ["access-policy admin.example.com#session"]],
+  ["a policy with short sessions in an application with long ones", (c) => void (policy(c)["session_duration"] = "1h", app(c)["session_duration"] = "730h"), []],
+  ["an alias that proves something to a mail provider", (c) => void dns(c).push({ id: "rec-4", type: "CNAME", name: "k1._domainkey.example.com", content: "dkim.example.net", proxied: false }), [], (e) => void e.hosts.push("k1._domainkey.example.com")],
+  ["an address under a name that only looks like a proof", (c) => void dns(c).push({ id: "rec-4", type: "A", name: "k1._domainkey.example.com", content: "203.0.113.8", proxied: false }), ["dns-exposure k1._domainkey.example.com#A"], (e) => void e.hosts.push("k1._domainkey.example.com")],
+  ["a database of the account that the project does not own", (c) => { c.rows("d1.list", A).push({ uuid: "other-db", name: "other", jurisdiction: "eu" }); c.rows("workers.settings", A, id("worker-a")).push({ type: "d1", name: "DB2", database_id: "other-db" }); }, ["worker-bindings DB2#foreign"], (e) => void e.bindings[0]!.names.push("DB2")],
   ["any service token", (c) => void (policy(c)["decision"] = "non_identity", policy(c)["include"] = [{ any_valid_service_token: {} }]), ["access-policy admin.example.com#any-token-1"]],
   ["no second factor", (c) => void (policy(c)["require"] = []), ["access-policy admin.example.com#mfa-1"]],
   ["a session of weeks", (c) => void (app(c)["session_duration"] = "730h"), ["access-policy admin.example.com#session"]],
@@ -287,4 +302,69 @@ test("what a WAF rule does beyond its action is read, and what is not understood
     ["effects of another version of the rules", ["skips:http_ratelimit", "acts"], all, null],
   ];
   for (const [name, effects, skips, logs] of cases) assert.deepEqual(waf(effects), [[skips, false], ["", false], ["", logs]], name);
+});
+
+test("an application that also guards something that cannot be shown makes no false alarm about it", async () => {
+  const { assessment, source, snapshot } = await run((c) => void (app(c)["self_hosted_domains"] = ["admin.example.com", "*.internal.example.com"]), (e) => void e.access_hosts.push("x.internal.example.com"));
+  assert.deepEqual(found(assessment), []);
+  assert.equal(state(assessment, "access-policy"), "not_assessed");
+  assert.deepEqual([snapshot.sections.access.coverage, snapshot.sections.access.items.length, source.omitted.map((o) => `${o.section} ${o.count}`)], ["partial", 1, ["access 1"]]);
+});
+
+test("evidence that nobody could give is named, with what it may hide and where the provider has it", async () => {
+  const one = await run();
+  assert.deepEqual(one.assessment.findings, []);
+  const missing = unavailable(one.snapshot, one.source);
+  assert.deepEqual(conclusion(one.assessment, missing), { state: "not_established", may_hide: "critical" }, "no finding is not the same as no problem");
+  const named = missing.map((m) => `${m.may_hide} ${m.section}.${m.evidence} ${m.why} ${m.source?.state ?? "-"}`);
+  for (const line of ["critical tls.certificate_days unknown_value not_registered", "critical tls.dns_only_enforced unknown_value not_registered", "low tls.hsts unknown_value not_read", "critical tokens.* coverage not_registered", "critical dependencies.* coverage own_files", "medium access.policies.require_mfa unknown_value withheld", "high api_shield.* coverage -"]) assert.ok(named.includes(line), `${line} in ${named.join("; ")}`);
+  assert.deepEqual(missing.map((m) => m.may_hide), missing.map((m) => m.may_hide).toSorted((a, b) => ["critical", "high", "medium", "low"].indexOf(a) - ["critical", "high", "medium", "low"].indexOf(b)));
+
+  // Every value that a rule could not judge is behind an entry of the list. No gap is silent.
+  const cases: ((c: FakeCloud) => void)[] = [
+    (c) => void c.list("r2.list", A, [{ name: id("r2-a"), jurisdiction: "eu" }]),
+    ruleset(CUSTOM, [{ action: "skip" }, { action: "block" }, { action: "execute" }]),
+    (c) => void (dns(c)[1]!["proxied"] = null),
+    (c) => void (c.fault = (r) => (r.operation === "access.policies" ? fail("denied") : r.operation === "dns.list" ? fail("unsupported") : undefined)),
+    (c) => void dns(c).push({ id: "rec-5", type: "HTTPS", name: "x.example.com", content: "x", proxied: false }),
+  ];
+  for (const [i, edit] of cases.entries()) {
+    const { snapshot, source, assessment } = await run(edit, (e) => void (e.waf_hosts = ["app.example.com"]));
+    const list = unavailable(snapshot, source);
+    const covered = new Set(list.flatMap((m) => m.rules));
+    for (const j of assessment.judgments.filter((x) => x.state === "not_assessed")) assert.ok(covered.has(j.rule), `case ${i}: ${j.rule} is not assessed and nobody says why`);
+    for (const m of list.filter((x) => ["dev_url", "cors"].includes(x.evidence))) assert.equal(m.count, 1, "only the bucket is asked, not the database");
+    if (i === 0) assert.ok(list.some((m) => m.evidence === "dev_url" && m.may_hide === "critical"));
+    if (i === 3) assert.ok(list.some((m) => m.section === "access" && m.why === "coverage"));
+    if (i === 4) assert.ok(list.some((m) => m.section === "dns" && m.why === "left_out" && m.count === 1));
+  }
+});
+
+test("the list of missing reads follows the connector's own registry", () => {
+  const { operations } = JSON.parse(readFileSync(new URL("../../registry/operations/snapshot.v1.json", import.meta.url), "utf8")) as { operations: { method: string; path: string }[] };
+  const paths = new Set(operations.filter((o) => o.method === "GET").map((o) => o.path));
+  for (const [section, values] of Object.entries(VALUES)) for (const [name, e] of Object.entries(values as Record<string, { source: { state: string; at: string } | null } | null>)) {
+    if (e?.source) assert.equal(paths.has(e.source.at), e.source.state !== "not_registered", `${section}.${name}: ${e.source.at}`);
+  }
+});
+
+test("only a complete check without open findings is clean", async () => {
+  const { assessment } = await run();
+  const all = (state: Assessment["judgments"][number]["state"]): Assessment => ({ ...assessment, judgments: assessment.judgments.map((j) => ({ ...j, state })) });
+  assert.equal(conclusion(all("pass"), []).state, "clean");
+  assert.equal(conclusion(all("excepted"), []).state, "clean");
+  assert.equal(conclusion(all("not_assessed"), []).state, "not_established");
+  const bad = (await run((c) => void (policy(c)["require"] = []))).assessment;
+  assert.equal(conclusion(bad, []).state, "findings");
+});
+
+test("every jurisdiction that the inventory knows has a place in the rules", async () => {
+  const inventory = await read(good());
+  const trusting = { ...rules, verifySnapshot: (v: unknown) => v as Inventory };
+  const region = (jurisdiction: string): unknown => {
+    const c: any = structuredClone(inventory);
+    c.nodes.find((n: any) => n.kind === "d1_database").attrs.jurisdiction = jurisdiction;
+    return fromInventory(profile, references, names, c, trusting).snapshot.sections.storage.items[0]!.jurisdiction;
+  };
+  assert.deepEqual([...JURISDICTIONS, "moon"].map(region), ["none", "eu", "us", "fedramp", "fedramp", null]);
 });

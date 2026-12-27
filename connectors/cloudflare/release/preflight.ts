@@ -1,7 +1,7 @@
 // Checks for deploying a Worker and for returning to an earlier version.
 import type { Inventory, PlannedChange, Version } from "../plans/plan.ts";
 import type { Preflight } from "../plans/validate.ts";
-import { appliedNames, schemaFit } from "../changes/state/migrations.ts";
+import { appliedNames, historyKnown, schemaFit } from "../changes/state/migrations.ts";
 import type { MigrationJournal } from "../changes/state/migrations.ts";
 import type { Manifest } from "./manifest.ts";
 
@@ -86,6 +86,7 @@ function schemaProblems(databases: Version["databases"], inventory: Inventory, j
     if (seen === null || seen.kind !== "d1_database") return ["binding_missing"];
     if (journal === undefined) return ["migration_files_missing"];
     if ((need.position === 0 ? null : need.journalDigest) !== (journal.prefixes[need.position] ?? null)) return ["migration_digest_mismatch"];
+    if (!historyKnown(seen.state)) return ["migration_state_unknown"];
     const applied = appliedNames(seen.state);
     if (applied.some((item, index) => item !== journal.migrations[index]?.name)) return ["migration_history_diverged"];
     const fit = schemaFit(journal, need.position, applied.length);
@@ -101,8 +102,11 @@ function rollbackProblems(change: PlannedChange, state: WorkerState, inventory: 
   if (wanted.worker !== state.worker) return ["artifact_other_worker"];
   if (at === -1) return ["rollback_version_missing"];
   const target = versions[at]!;
-  const newest = Math.min(...state.active.map((item) => versions.findIndex((version) => version.version === item.version)).filter((index) => index >= 0));
+  const serving = state.active.map((item) => versions.findIndex((version) => version.version === item.version));
   const found: string[] = [];
+  // A version in use that nobody can show may have changed anything on the way. Then every listed version counts as between.
+  if (serving.length === 0 || serving.includes(-1)) found.push("version_evidence_missing");
+  const newest = Math.max(0, Math.min(...serving));
   if (at >= 100) found.push("rollback_version_too_old");
   if (state.active.length === 1 && state.active[0]!.version === wanted.version) found.push("rollback_already_active");
   if (!context.knownGood.has(wanted.version)) found.push("rollback_version_never_verified");

@@ -232,6 +232,9 @@ def profile(catalogue: Catalogue, model_id: str = "SYN-1", **over: Any) -> Speci
                 evaluator="outsider",
                 integration=Integration.INTEGRATED,
                 expires_at=FAR,
+                verdict="passed",
+                binding_digest=H("binding"),
+                profile_digests=(H("runtime profile"),),
             ),
         ),
         "author": "writer",
@@ -277,7 +280,13 @@ def test_a_complete_profile_may_be_used_under_supervision_only() -> None:
         ({"datasets": ()}, "datasets_not_stated"),
         ({"aliases": ("SYN-2",)}, "alias_is_another_model"),
         ({"evaluations": ()}, "evaluation_not_defined"),
-        (receipt(receipt_digest=None, evaluator=None, expires_at=None), "evaluation_missing"),
+        ({"evaluations": (EvaluationNeed(requirement="numeric", oracle="cases"),)}, "evaluation_missing"),
+        (receipt(verdict=None), "evaluation_unbound"),
+        (receipt(binding_digest=None), "evaluation_unbound"),
+        (receipt(profile_digests=None), "evaluation_unbound"),
+        (receipt(profile_digests=()), "evaluation_unbound"),
+        (receipt(verdict="failed"), "evaluation_not_passed"),
+        (receipt(verdict="inconclusive"), "evaluation_not_passed"),
         (receipt(evaluator="Writer"), "evaluation_not_independent"),
         (receipt(evaluator="MODEL-OWNER"), "evaluation_not_independent"),
         (receipt(integration=Integration.MOCK), "evaluation_is_mock"),
@@ -356,6 +365,8 @@ def test_a_profile_cannot_state_that_it_is_enabled() -> None:
         profile(ONE, parent="SYN-2")
     with pytest.raises(ValueError, match="receipt"):
         EvaluationNeed(requirement="n", oracle="o", receipt_digest=H(1))
+    with pytest.raises(ValueError, match="come with a receipt"):
+        EvaluationNeed(requirement="n", oracle="o", verdict="passed")
 
 
 def test_four_hundred_records_are_quick() -> None:

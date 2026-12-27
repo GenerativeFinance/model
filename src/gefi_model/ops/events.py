@@ -53,8 +53,37 @@ class Run:
     started: AttemptStarted
     mock: bool
     finished: AttemptFinished | None = None
+    ended: int | None = None
     checkpoint: Checkpoint | None = None
     reviews: list[Reviewed] = field(default_factory=list)
+
+
+# The caps and the number of attempts are read from these columns, so all of them have to follow from the events.
+_VERIFIED = "run_id, repo, task_id, role, attempt, mock, outcome, machine_ms, hosted_microusd, ended"
+
+
+def _row(run: Run) -> tuple[Any, ...]:
+    """What `start` and `_finish` wrote about this run."""
+    machine, hosted = run.started.reserved_machine_ms, run.started.reserved_hosted_microusd
+    outcome = None
+    if run.finished is not None:
+        used, outcome = run.finished.usage, run.finished.outcome
+        machine = machine if used.machine_ms is None else used.machine_ms
+        hosted = _hosted(hosted, used.hosted_microusd, outcome)  # type: ignore[assignment]
+    about = run.correlation
+    return about.repo, about.task_id, run.started.role, about.attempt, run.mock, outcome, machine, hosted, run.ended
+
+
+def _hosted(reserved: int, used: int | None, outcome: Outcome) -> int | None:
+    """A run that never reported counts with all that it reserved. If a reported run reserved some and names no cost,
+    the cost is unknown, and that stops further hosted runs."""
+    if used is not None:
+        return used
+    return reserved if reserved == 0 or outcome in ("lost", "cancelled") else None
+
+
+def _seconds(at: str) -> int:
+    return int(parse_timestamp(at).timestamp())
 
 
 class EventLedger(ChainStore):
@@ -84,7 +113,7 @@ class EventLedger(ChainStore):
     def _now(self, conn: sqlite3.Connection) -> int:
         """Never earlier than the newest event: a clock that steps back must not revive a limit or a worker."""
         row = conn.execute("SELECT json_extract(body, '$.at') FROM chain ORDER BY seq DESC LIMIT 1").fetchone()
-        return max(int(self.clock()), int(parse_timestamp(row[0]).timestamp()) if row else 0)
+        return max(int(self.clock()), _seconds(row[0]) if row else 0)
 
     def _of(self, conn: sqlite3.Connection, run_id: str, *, still_open: bool) -> tuple[Correlation, Integration]:
         row = conn.execute(
@@ -198,20 +227,12 @@ class EventLedger(ChainStore):
         except ValidationError:
             raise Refused("event_invalid") from None
         self._append(conn, now, body, *self._of(conn, run_id, still_open=True))
-        # A run that never reported counts with its whole reservation. A reported run that names no hosted cost after
-        # reserving some leaves the cost unknown, and unknown stops further hosted runs.
+        reserved = conn.execute("SELECT hosted_microusd FROM runs WHERE run_id = ?", (run_id,)).fetchone()[0]
+        hosted = _hosted(reserved, usage.hosted_microusd, outcome)
         conn.execute(
-            "UPDATE runs SET ended = ?, outcome = ?, machine_ms = coalesce(?, machine_ms), hosted_microusd ="
-            " CASE WHEN ? IS NOT NULL THEN ? WHEN hosted_microusd = 0 OR ? THEN hosted_microusd END WHERE run_id = ?",
-            (
-                now,
-                outcome,
-                usage.machine_ms,
-                usage.hosted_microusd,
-                usage.hosted_microusd,
-                outcome in ("lost", "cancelled"),
-                run_id,
-            ),
+            "UPDATE runs SET ended = ?, outcome = ?, machine_ms = coalesce(?, machine_ms), hosted_microusd = ?"
+            " WHERE run_id = ?",
+            (now, outcome, usage.machine_ms, hosted, run_id),
         )
 
     def review(self, run_id: str, body: Reviewed) -> None:
@@ -335,15 +356,13 @@ class EventLedger(ChainStore):
         events = self.events(expected_head)
         runs = history(events)
         with self.connect() as conn:
-            stored = conn.execute("SELECT run_id, outcome, ended IS NULL FROM runs").fetchall()
+            stored = {row[0]: row[1:] for row in conn.execute(f"SELECT {_VERIFIED} FROM runs")}  # noqa: S608
             decided = {row[0] for row in conn.execute("SELECT task_id FROM tasks WHERE decision IS NOT NULL")}
-        table = {run_id: outcome for run_id, outcome, _ in stored}
-        derived = {run_id: run.finished.outcome if run.finished else None for run_id, run in runs.items()}
         closed = {e.correlation.task_id for e in events if e.correlation and e.body.kind == "task_closed"}
         # Retention may have removed events of closed tasks, so those rows alone may lack events.
-        if any(table.get(run_id, "") != outcome for run_id, outcome in derived.items()) or not closed <= decided:
+        if any(stored.get(run_id) != _row(run) for run_id, run in runs.items()) or not closed <= decided:
             raise Refused("chain_broken", file=self.path.name)
-        if any(is_open and run_id not in derived for run_id, _, is_open in stored):
+        if any(row[-1] is None and run_id not in runs for run_id, row in stored.items()):
             raise Refused("chain_broken", file=self.path.name)
 
 
@@ -358,7 +377,7 @@ def history(events: list[OpsEvent]) -> dict[str, Run]:
         elif (run := runs.get(run_id)) is None:
             continue  # Its beginning was removed by retention.
         elif isinstance(body, AttemptFinished):
-            run.finished = body
+            run.finished, run.ended = body, _seconds(event.at)
         elif isinstance(body, Checkpoint):
             run.checkpoint = body
         elif isinstance(body, Reviewed):

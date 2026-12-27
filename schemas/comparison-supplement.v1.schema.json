@@ -1,0 +1,329 @@
+{
+  "$defs": {
+    "ArmNotes": {
+      "additionalProperties": false,
+      "properties": {
+        "author": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Author",
+          "type": "string"
+        },
+        "domains": {
+          "additionalProperties": {
+            "$ref": "#/$defs/DomainNotes"
+          },
+          "propertyNames": {
+            "enum": [
+              "exact_money",
+              "quantitative",
+              "research",
+              "refusal"
+            ]
+          },
+          "title": "Domains",
+          "type": "object"
+        },
+        "security_problems": {
+          "anyOf": [
+            {
+              "items": {
+                "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null when nobody reviewed its security.",
+          "title": "Security Problems"
+        },
+        "shared_families": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Families used both to build it and to test it.",
+          "title": "Shared Families"
+        }
+      },
+      "required": [
+        "author",
+        "shared_families",
+        "security_problems",
+        "domains"
+      ],
+      "title": "ArmNotes",
+      "type": "object"
+    },
+    "DomainNotes": {
+      "additionalProperties": false,
+      "description": "What an evaluator measured in one domain beside the counts of the table. Null means not measured.",
+      "properties": {
+        "candidate_tokens": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Candidate Tokens"
+        },
+        "control_tokens": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Control Tokens"
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Effort"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "over_budget": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Over Budget"
+        },
+        "protected_losses": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Protected Losses"
+        }
+      },
+      "required": [
+        "protected_losses",
+        "over_budget",
+        "control_tokens",
+        "candidate_tokens",
+        "effort"
+      ],
+      "title": "DomainNotes",
+      "type": "object"
+    },
+    "Effort": {
+      "additionalProperties": false,
+      "description": "Everything that was spent, failed attempts included. Null means not measured, which is not zero.",
+      "properties": {
+        "accepted_tasks": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Accepted Tasks",
+          "type": "integer"
+        },
+        "attempts": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "energy_mj": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Energy Mj"
+        },
+        "machine_microusd": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Machine Microusd"
+        },
+        "peak_memory_mb": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Peak Memory Mb"
+        },
+        "review_microusd": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "People's time to check answers.",
+          "title": "Review Microusd"
+        },
+        "wall_ms": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Wall Ms"
+        }
+      },
+      "required": [
+        "attempts",
+        "accepted_tasks",
+        "wall_ms",
+        "peak_memory_mb",
+        "energy_mj",
+        "machine_microusd",
+        "review_microusd"
+      ],
+      "title": "Effort",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:comparison-supplement:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "arms": {
+      "maxProperties": 32,
+      "minProperties": 1,
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)": {
+          "$ref": "#/$defs/ArmNotes"
+        }
+      },
+      "title": "Arms",
+      "type": "object"
+    },
+    "contract": {
+      "const": "gefi.model.comparison-supplement.v1",
+      "default": "gefi.model.comparison-supplement.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "evaluator": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Evaluator",
+      "type": "string"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "minimum_gain_bps": {
+      "anyOf": [
+        {
+          "maximum": 10000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "From that plan.",
+      "title": "Minimum Gain Bps"
+    },
+    "plan_sha256": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Of the plan that was fixed before the results. Null without one.",
+      "title": "Plan Sha256"
+    },
+    "table_sha256": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Table Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "table_sha256",
+    "evaluator",
+    "plan_sha256",
+    "minimum_gain_bps",
+    "arms",
+    "expires_at",
+    "integration"
+  ],
+  "title": "ComparisonSupplement",
+  "type": "object"
+}

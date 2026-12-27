@@ -425,7 +425,7 @@ test("a recovery is proposed only for the job that ended badly, and says what it
   world.cloud.faults.set(3, "rejected");
   const bad = world.approved([
     { ref: "ref-kv", kind: "kv_namespace", action: "update", desired: { name: "cache-b" } },
-    { ref: "ref-queue", kind: "queue", action: "update", desired: { name: "queue-a", retentionSeconds: 60, deliveryDelaySeconds: 0 } },
+    { ref: "ref-queue", kind: "queue", action: "update", desired: { name: "queue-a", retentionSeconds: 604_800, deliveryDelaySeconds: 0 } },
   ]);
   refuses("recovery_other_plan", () => proposeRecovery(good.plan, bad.report, world.cloud));
   world.cloud.meddle("ref-kv", null);

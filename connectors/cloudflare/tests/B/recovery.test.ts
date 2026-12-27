@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { backUp, restore } from "../../audit/recovery.ts";
 import { OperatorActions, readRegister, Register } from "../../audit/register.ts";
-import { exportChain, gaps, trace, verifyExport } from "../../audit/review.ts";
+import { disagreements, exportChain, gaps, trace, verifyExport } from "../../audit/review.ts";
 import { digest } from "../../policy/canonical.ts";
 import { Ledger } from "../../policy/ledger.ts";
 import { ok, sign, World } from "./world.ts";
@@ -132,7 +132,7 @@ test("a crash leaves an attempt that recovery closes without repeating it", asyn
   assert.deepEqual(w.ledger.recover(), { cancelled: 0, unknown: 1, failed: 0 }, "also while halted");
   assert.equal(w.ledger.stateOf(first.attempt), "cancelled");
   assert.throws(() => w.ledger.finish(second.attempt, "succeeded"), { code: "attempt_unknown" }, "a late answer changes nothing");
-  assert.deepEqual(gaps(w.ledger), []);
+  assert.deepEqual([...gaps(w.ledger), ...disagreements(w.ledger)], []);
   assert.deepEqual(trace(w.events(), second.attempt).map((e) => [e.event, e.outcome]), [["admitted", "allowed"], ["dispatched", "allowed"], ["finished", "unknown"], ["finished", "denied"]]);
 });
 
@@ -172,4 +172,30 @@ test("withdrawals are signed, spelt correctly, final and possible during a halt"
   const old = { contract: "gefi.cloudflare.halt-release.v1", halt_seq: seq - 1 };
   assert.throws(() => w.ledger.releaseHalt(sign("operator", old)), { code: "halt_release_invalid" });
   assert.throws(() => w.ledger.releaseHalt(sign("operator", { contract: "gefi.model.halt-release.v1", halt_seq: seq })), { code: "halt_release_invalid" });
+});
+
+test("a restore looks at its own result, and keeps nothing if the halt, the epoch or a withdrawal is not in it", (t) => {
+  const w = world(t);
+  const register = new Register(join(w.dir, "register.jsonl"), null, w.clock);
+  register.note("epoch", String(w.ledger.status().epoch));
+  const noted = backUp(w.ledger, join(w.dir, "backup"), register.entries(), w.now);
+  new OperatorActions(w.ledger, register).withdraw(withdrawal("principal", "demo-two-agent"));
+  const target = join(w.dir, "restored.sqlite");
+  const again = () => restore(join(w.dir, "backup"), noted, target, register.entries(), w.keyring, w.clock);
+  /** A fault in the ledger itself, which no request can cause: it says that it did something, and did not. */
+  const faults: [string, () => { mock: { restore(): void } }][] = [
+    ["it is not halted", () => { const { status } = Ledger.prototype; return t.mock.method(Ledger.prototype, "status", function (this: Ledger) { return { ...status.call(this), halted: false }; }); }],
+    ["its epoch is older than the backup", () => { const { status } = Ledger.prototype; return t.mock.method(Ledger.prototype, "status", function (this: Ledger) { return { ...status.call(this), epoch: 0 }; }); }],
+    ["a withdrawal was not applied", () => t.mock.method(Ledger.prototype, "block", () => 1)],
+  ];
+  for (const [name, inject] of faults) {
+    const fault = inject();
+    try {
+      assert.throws(again, { code: "backup_invalid" }, name);
+    } finally {
+      fault.mock.restore();
+    }
+    assert.ok(!existsSync(target) && !existsSync(`${target}.restoring`), name);
+  }
+  assert.equal(again().withdrawals_replayed, 1);
 });

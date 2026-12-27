@@ -15,6 +15,7 @@ import { Ledger } from "../policy/ledger.ts";
 import { codeOf, Denied } from "../policy/reasons.ts";
 import { closed, DIGEST, int, list, nullable, type Of, oneOf, text } from "../policy/shape.ts";
 import { type Entry, highestEpoch, withdrawalsIn } from "./register.ts";
+import { disagreements } from "./review.ts";
 
 const FILE = "authority.sqlite";
 const COUNT = int(0, Number.MAX_SAFE_INTEGER);
@@ -46,6 +47,9 @@ export function backUp(ledger: Ledger, folder: string, register: readonly Entry[
     const copy = new Ledger(file, ledger.keyring, () => now); // Opening it checks its schema and every chain.
     let manifest: Manifest;
     try {
+      // A backup of an edited ledger would give the edit a digest that somebody notes. A withdrawal that is in the
+      // register and not yet in the ledger is no edit: it is written there first, and a restore applies it.
+      if (disagreements(copy).length > 0) throw new Denied("integrity_failed");
       const chains = copy.journal.chains().map((chain) => ({ chain, head: copy.journal.verify(chain)! }));
       manifest = MANIFEST({ contract: "gefi.cloudflare.backup.v1", created_at: now, sha256: sha256(raw), bytes: raw.length, epoch: copy.status().epoch, register_entries: register.length, register_head: headOf(register), chains });
     } finally {
