@@ -56,7 +56,7 @@ const DAY = 86_400;
 export function disagreements(ledger: Ledger, register: readonly Entry[] = []): string[] {
   const out: string[] = [];
   const say = (wrong: boolean, what: string): void => void (wrong && out.push(what));
-  const { approvals, plans, attempts, profiles, usage } = ledger.rows();
+  const { approvals, plans, steps, releases, claims, attempts, profiles, usage } = ledger.rows();
   const chains = ledger.journal.chains().map((c) => [c, ledger.journal.events(c).filter((e) => e.outcome !== "denied")] as const);
   const all = chains.flatMap(([, events]) => events);
 
@@ -81,7 +81,7 @@ export function disagreements(ledger: Ledger, register: readonly Entry[] = []): 
       const place = `${chain}/${e.environment}`;
       if (e.event === "approval_recorded") recorded.add(`${chain}/${e.approval_id}`);
       if (e.event === "profile_activated") active.set(place, `${e.profile_digest} ${e.epoch}`);
-      if (e.event === "admitted" || e.event === "release_reserved") calls.set(`${place}/${Math.floor(e.at / DAY)}`, (calls.get(`${place}/${Math.floor(e.at / DAY)}`) ?? 0) + 1);
+      if (["admitted", "release_reserved", "capabilities"].includes(e.event)) calls.set(`${place}/${Math.floor(e.at / DAY)}`, (calls.get(`${place}/${Math.floor(e.at / DAY)}`) ?? 0) + 1);
       if (e.event === "admitted") states.set(e.attempt!, "reserved");
       if (e.event === "admitted" && e.approval_id !== null) users.set(`${chain}/${e.approval_id}`, e.attempt!);
       if (e.event === "dispatched" || e.event === "step_sent") states.set(e.attempt!, "dispatched");
@@ -102,6 +102,30 @@ export function disagreements(ledger: Ledger, register: readonly Entry[] = []): 
     states.delete(String(a.attempt));
   }
   for (const attempt of states.keys()) out.push(`attempt ${attempt}: missing`);
+
+  // A step that was sent must never look like one that is still to come, and a stopped release never like an open one.
+  const sent = new Map(all.filter((e) => e.event === "step_sent").map((e) => [e.request_digest, e.attempt]));
+  const closed = new Map(all.filter((e) => e.event === "step_done" || e.event === "step_failed").map((e) => [e.request_digest, e.event === "step_done" ? "done" : "failed"]));
+  const settled = new Set(all.filter((e) => e.event === "reconciled" || e.event === "resolved_by_operator").map((e) => e.attempt));
+  const stopped_plans = new Set(all.filter((e) => e.event === "release_stopped").map((e) => e.plan_digest));
+  const over = new Set<unknown>();
+  for (const s of steps) {
+    const key = digest([String(s.plan_digest), Number(s.step)]);
+    const possible = !sent.has(key) ? ["pending"] : closed.has(key) ? [closed.get(key)] : settled.has(String(s.attempt)) ? ["done", "failed"] : ["sent", "unknown"];
+    say(!possible.includes(String(s.state)) || (sent.get(key) ?? null) !== s.attempt, `step ${s.plan_digest}/${s.step}: not as recorded`);
+    sent.delete(key);
+    if (s.state === "failed" || stopped_plans.has(String(s.plan_digest))) over.add(s.release);
+  }
+  for (const key of sent.keys()) out.push(`step ${key}: missing`);
+  const freed = new Set(chains.flatMap(([chain, events]) => events.filter((e) => e.event === "release_closed").map((e) => `${chain}/${e.environment}/${e.request_digest}`)));
+  for (const r of releases) {
+    const free = r.state === "closed" ? freed.has(`${r.project}/${r.environment}/${r.digest}`) : r.state === "recovered" ? releases.some((x) => x.repairs === r.release) : r.state !== "open" || !over.has(r.release);
+    say(!free, `release ${r.release}: not as recorded`);
+  }
+  // The events of a claim do not name its key, so they are counted.
+  for (const [state, outcome] of [["done", "succeeded"], ["unknown", "unknown"]] as const)
+    say(Number(claims.find((c) => c.state === state)?.n ?? 0) !== all.filter((e) => e.event === "claim_closed" && e.outcome === outcome).length, `claims ${state}: not as recorded`);
+
   for (const p of profiles) {
     const place = `${p.project}/${p.environment}`;
     say(active.get(place) !== `${p.digest} ${p.epoch}` || sha256(String(p.body)) !== p.digest, `profile ${place}: not as recorded`);

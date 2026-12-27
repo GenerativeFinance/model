@@ -10,6 +10,8 @@ import { test } from "node:test";
 import { backUp } from "../../audit/recovery.ts";
 import { OperatorActions, Register } from "../../audit/register.ts";
 import { disagreements } from "../../audit/review.ts";
+import { digest } from "../../policy/canonical.ts";
+import type { ChangeRequest } from "../../policy/documents.ts";
 import { Ledger } from "../../policy/ledger.ts";
 import { Releases, why } from "./release.ts";
 import { sign, World } from "./world.ts";
@@ -86,13 +88,60 @@ test("an edit that gives something back is named, and no backup is made of it", 
   }
 });
 
-test("the approval of a release belongs to its plan from the reservation on", async (t) => {
+test("a release, its steps, its approval and its calls are named when the file says something else", async (t) => {
   const x = new Releases();
   t.after(x.close);
   const m = x.single([50, 100]);
   assert.equal(why(await x.step(m)), "ok");
-  assert.deepEqual(disagreements(x.w.ledger), []);
-  const path = x.w.ledger.path;
-  const file = edited(path, join(x.w.dir, "edit.sqlite"), "UPDATE approvals SET used_by = NULL");
-  assert.deepEqual(opened(x.w, file, (l) => disagreements(l)), [`approval demo-gefi/${m.approval.approval_id}: its use is not as recorded`]);
+  const { ledger } = x.w;
+  assert.deepEqual(disagreements(ledger), []);
+  const { steps, releases, claims } = ledger.rows();
+  assert.deepEqual([steps.map((s) => s.state), releases.map((r) => r.state), claims.map((c) => c.state)], [["done", "done", "pending"], ["open"], ["done"]]);
+  const step = (n: number): string => `step ${steps[n]!.plan_digest}/${n}: not as recorded`;
+  const id = releases[0]!.release;
+  const cases: [string, (string | RegExp)[]][] = [
+    ["UPDATE approvals SET used_by = NULL", [`approval demo-gefi/${m.approval.approval_id}: its use is not as recorded`]],
+    ["UPDATE steps SET state = 'pending', attempt = NULL WHERE step = 1", [step(1)]],
+    ["UPDATE steps SET state = 'pending' WHERE step = 1", [step(1)]],
+    ["UPDATE steps SET state = 'failed' WHERE step = 1", [step(1), `release ${id}: not as recorded`]],
+    ["UPDATE steps SET attempt = 'x' WHERE step = 1", [step(1)]],
+    ["UPDATE steps SET state = 'done' WHERE step = 2", [step(2)]],
+    ["DELETE FROM steps WHERE step = 1", [/^step sha256:|^step [0-9a-f]{64}: missing$/]],
+    ["UPDATE releases SET state = 'closed'", [`release ${id}: not as recorded`]],
+    ["UPDATE releases SET state = 'recovered'", [`release ${id}: not as recorded`]],
+    ["DELETE FROM claims", ["claims done: not as recorded"]],
+    ["UPDATE claims SET state = 'unknown'", ["claims done: not as recorded", "claims unknown: not as recorded"]],
+    ["UPDATE usage SET calls = 1", [/^usage .*: less than recorded$/]], // One question about the profile and one admission.
+  ];
+  const check = (name: string, sql: string, expected: readonly (string | RegExp)[]): void => {
+    const found = opened(x.w, edited(ledger.path, join(x.w.dir, `${name}.sqlite`), sql), (l) => disagreements(l));
+    assert.equal(found.length, expected.length, `${sql}: ${found.join(", ")}`);
+    for (const [i, e] of expected.entries()) typeof e === "string" ? assert.equal(found[i], e, sql) : assert.match(found[i]!, e, sql);
+  };
+  for (const [i, [sql, expected]] of cases.entries()) check(`edit-${i}`, sql, expected);
+  ledger.stopRelease({ principal: { kind: "agent", id: "demo-gefi-agent" }, task: "task-one", session: "session-one" }, String(steps[0]!.plan_digest));
+  assert.deepEqual(disagreements(ledger), []);
+  check("stopped", "UPDATE releases SET state = 'open', reason = NULL", [`release ${id}: not as recorded`]);
+});
+
+test("a reservation costs a call too, and a step that a person settled does not become unknown again", (t) => {
+  const x = new Releases();
+  t.after(x.close);
+  const m = x.single([100]);
+  const { w } = x;
+  const part = { request: w.change(m.plan as never, m.approval) as unknown as ChangeRequest, plan: m.plan };
+  const caller = { principal: { kind: "agent", id: "demo-gefi-agent" }, task: "task-one", session: "session-one" } as const;
+  w.ledger.reserveRelease(caller, "demo-gefi", "dev", [part], (p, ref) => w.references.resolve(p, ref), () => m.plan.base_state_digest);
+  assert.deepEqual(disagreements(w.ledger), []);
+  const found = opened(w, edited(w.ledger.path, join(w.dir, "edit.sqlite"), "UPDATE usage SET calls = 0"), (l) => disagreements(l));
+  assert.match(found.join(), /^usage [^,]*: less than recorded$/);
+
+  const { attempt } = w.ledger.admit(caller, w.change(m.plan as never, m.approval) as never, (p, ref) => w.references.resolve(p, ref), m.plan as never);
+  const { grant } = w.ledger.stepsOf(digest(m.plan))[0]!;
+  w.ledger.sendStep(attempt, 1, w.profile().vault[1]!.handle, { operation: grant.operation, observed: grant.before_digest, bodies: [grant.body_digest!], result: null, newest: null, beside: null });
+  w.ledger.finish(attempt, "unknown");
+  x.operator("gefi.cloudflare.resolution.v1", { attempt, finding: "not_applied" });
+  assert.deepEqual([x.states(m)[0], disagreements(w.ledger)], ["failed", []]);
+  const back = edited(w.ledger.path, join(w.dir, "back.sqlite"), "UPDATE steps SET state = 'unknown' WHERE step = 0");
+  assert.match(opened(w, back, (l) => disagreements(l)).join(), /^step [0-9a-f]{64}\/0: not as recorded$/);
 });

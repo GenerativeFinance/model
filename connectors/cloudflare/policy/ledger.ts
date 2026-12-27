@@ -1052,11 +1052,14 @@ export class Ledger {
   }
 
   /** The rows that a decision is read from, to compare them with the audit chain. */
-  rows(): { approvals: Row[]; plans: Row[]; attempts: Row[]; profiles: Row[]; usage: Row[] } {
+  rows(): Record<"approvals" | "plans" | "steps" | "releases" | "claims" | "attempts" | "profiles" | "usage", Row[]> {
     const read = (query: string): Row[] => this.#db.prepare(query).all() as unknown as Row[];
     return {
       approvals: read("SELECT project, approval_id, digest, body, used_by FROM approvals"),
       plans: read("SELECT r.project, s.plan_digest, json_extract(s.bound, '$.approval_id') AS approval_id FROM sequences s JOIN releases r ON r.release = s.release"),
+      steps: read("SELECT s.release, t.plan_digest, t.step, t.state, t.attempt FROM steps t JOIN sequences s ON s.plan_digest = t.plan_digest"),
+      releases: read("SELECT release, project, environment, digest, state, repairs FROM releases"),
+      claims: read("SELECT state, count(*) AS n FROM claims GROUP BY state"),
       attempts: read("SELECT project, environment, attempt, state FROM attempts"),
       profiles: read("SELECT project, environment, digest, body, epoch FROM profiles"),
       usage: read("SELECT project, environment, day, calls FROM usage"),
