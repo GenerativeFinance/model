@@ -33,7 +33,7 @@ From any active state a task can also end as `cancelled`, `timed_out`, `supersed
 | No self-review | Writer, evaluator and operator must have different names |
 | No patch steers its own tests | A protected test, or a file that decides how tests run (`conftest.py`, `package.json`, `vitest.config.ts`), is refused. The authorized plan can name such a file exactly; a folder is not enough |
 | Tamper evidence | Events form a hash chain. Documents are stored under their digest |
-| No GitHub writes | The client can only send GET requests to one host, and accepts no credential |
+| No GitHub writes by any command | What the commands use can only send GET requests to one host, and accepts no credential |
 | No duplicate effects | A branch, commit, draft or notice has a key made of the task and the packet. It is recorded before it is sent, and the forge is asked before it is sent again |
 | No merge or approval | `ports.Forge` has no method for it, nor for marking ready, deleting or rewriting history |
 | No infrastructure change | The capability enum has reading and planning only. The connector's own policy decides each call again |
@@ -50,8 +50,12 @@ From any active state a task can also end as `cancelled`, `timed_out`, `supersed
 
 ## From a reviewed packet to a draft
 
-`controller/publication.py` works against a forge. The only one in this repository is `adapters/mocks/forge.py`, a local bare
-Git repository without a remote. There is no adapter that writes to GitHub.
+`controller/publication.py` works against a forge. There are two:
+
+| Forge | Where | State |
+|---|---|---|
+| `adapters/mocks/forge.py` | A local bare Git repository without a remote | Used by `rehearse` |
+| `adapters/github/forge.py` | One test repository on GitHub | Off. No command or setting makes one, and it has never met GitHub |
 
 1. An operator permits one exact packet. Another packet, a withdrawn permit or a moved base is refused.
 2. `publish` makes a branch, a commit and a draft. A repeated call or a crash at any point makes no second one.
@@ -66,6 +70,27 @@ have to agree. A grant names the agent, the tools, the profile and a number of c
 so it never replaces a decision there. See [ADR 0004](adr/0004-infrastructure-capabilities.md).
 
 `ports.RunGate` puts session 4's operating limits around each run: machine time, tries, health and the emergency halt.
+
+## The GitHub forge
+
+It needs a `forge-grant` of an owner: one repository with GitHub's own number, one account, one base branch, a number of
+writes and at most seven days. The product and this repository can never be granted. The person who runs it writes a small
+program that passes a token and the grant. The adapter then sends only what is in its closed list of routes:
+
+| Can | Cannot, because no route or body for it passes |
+|---|---|
+| Read branches, commits, files, pull requests, reviews and checks | Read secrets, settings or another repository |
+| Make a branch under `gefi/`, and move it forward | Touch another branch, force or delete |
+| Open a draft and add a comment | Mark it ready, review, approve or merge |
+
+- A write is sent once. If the answer is lost, `publish` asks what happened before it sends anything again.
+- The branch name comes from the task, and GitHub makes a branch only once. So two controllers cannot open two drafts for one
+  task. Leases on paths exist only inside one journal.
+- A skipped or neutral check is left out. It is no pass.
+- `attention` lists a branch of the workflow that has no known task, or whose task ended.
+
+Its tests run the whole path to a draft, with every crash and lost answer, against an imitation of GitHub's API over a local
+repository. Whether the real API answers the same is `not_run`. For that an owner names a test repository.
 
 ## Rehearsal
 
@@ -106,7 +131,7 @@ other sessions, and are available through the Python API. Use `task export`, `ta
 | Evaluator | Evaluation (#6) | Session 5's replay evaluator, not in `main` yet | Mock replay |
 | Operating limits | Isolation (#24) | `ops.Operations`, through `ports.RunGate` | Works |
 | Infrastructure | Connector (#80) | The connector's Python client | Simulated provider, mock |
-| Forge | Workspace (#12) | None that writes to GitHub | Local bare repository, mock |
+| Forge | Workspace (#12) | The GitHub forge, with an owner's grant for one test repository | Local bare repository, mock |
 
 Once a mock takes part, the task is marked `mock` for good, and its packet lists that as a qualification blocker.
 

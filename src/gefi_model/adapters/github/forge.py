@@ -1,0 +1,452 @@
+"""Drafts on GitHub, in one test repository that a person named. Off by default: nothing in this package builds one.
+
+`GitHubForge` implements `ports.Forge`. It needs a `ForgeGrant`, which names one repository, one account, one base
+branch and an end, and a `Sender` that the caller made with a token. No setting and no command creates either of them.
+
+Every request passes `ROUTES`, a closed list of a method and a path. No route can merge, approve, mark ready, delete,
+force or write to a branch outside `gefi/`. The product, this repository and any repository other than the granted one
+are refused before anything is sent.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import http.client
+import json
+import re
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Annotated, Any, ClassVar, Literal, Protocol, Self
+
+from pydantic import Field, model_validator
+
+from gefi_model.adapters.github.client import HOST, MAX_PAGES, GitHubReader, HttpsTransport, Response, _NoRedirect
+from gefi_model.contracts import Contract, Integration, Principal, parse_timestamp
+from gefi_model.contracts.common import Positive, RepoName, ShortText, Timestamp, inconsistent, require_order
+from gefi_model.controller.patch import changed_paths
+from gefi_model.errors import GefiModelError, PolicyError, ReasonCode
+from gefi_model.paths import normalize_path
+from gefi_model.pilots.tree import apply_patch
+from gefi_model.ports import CheckRun, CommitInfo, Pull, PullReview
+
+PREFIX = "gefi/"
+NEVER = frozenset({"generativefinance/gefi", "generativefinance/model"})
+"""The product and this repository. No grant can open them."""
+MAX_GRANT = timedelta(days=7)
+MAX_FILE_BYTES = 4 * 1024 * 1024
+MAX_LOG_BYTES = 64 * 1024
+
+_STATES: dict[str, Literal["pending", "passed", "failed"]] = {"success": "passed", "pending": "pending"}
+
+_SHA = r"[0-9a-f]{40}"
+_OURS = r"gefi/[A-Za-z0-9][A-Za-z0-9._-]{0,100}"
+_ANY_BRANCH = r"(?!.*(?:\.\.|//|@\{))[A-Za-z0-9][A-Za-z0-9._/-]{0,200}"
+ROUTES: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (method, re.compile(path))
+    for method, path in (
+        ("GET", ""),
+        ("GET", rf"git/ref/heads/{_ANY_BRANCH}"),
+        ("GET", rf"git/matching-refs/heads/{PREFIX}"),
+        ("GET", rf"git/(?:trees|blobs)/{_SHA}"),
+        ("GET", rf"commits/{_SHA}(?:/check-runs|/status)?"),
+        ("GET", r"pulls(?:/\d{1,9}/(?:files|reviews))?"),
+        ("GET", r"issues/\d{1,9}/comments"),
+        ("POST", r"git/(?:refs|blobs|trees|commits)"),
+        ("POST", r"pulls"),
+        ("POST", r"issues/\d{1,9}/comments"),
+        ("PATCH", rf"git/refs/heads/{_OURS}"),
+    )
+)
+
+
+class ForgeGrant(Contract):
+    """An owner's permission to try the workflow on one test repository. It permits drafts and nothing after them."""
+
+    CONTRACT: ClassVar[str] = "gefi.model.forge-grant.v1"
+    contract: Literal["gefi.model.forge-grant.v1"] = "gefi.model.forge-grant.v1"
+
+    purpose: Literal["test_repository"]
+    repo: RepoName
+    repository_id: Positive = Field(
+        description="GitHub's own number. A renamed or replaced repository has another one."
+    )
+    account: ShortText = Field(description="The login that writes. The token must belong to it.")
+    base_branch: ShortText
+    max_writes: Annotated[int, Field(ge=1, le=500)] = Field(description="Write requests that one forge may send.")
+    granted_by: Principal
+    identity_assurance: Literal["claimed"] = "claimed"
+    granted_at: Timestamp
+    expires_at: Timestamp
+
+    @model_validator(mode="after")
+    def _narrow(self) -> Self:
+        require_order(self.granted_at, self.expires_at, "the grant")
+        if parse_timestamp(self.expires_at) - parse_timestamp(self.granted_at) > MAX_GRANT:
+            raise inconsistent("a grant lasts at most seven days")
+        if self.granted_by.kind != "human" or self.granted_by.id.casefold() == self.account.casefold():
+            raise inconsistent("a person other than the writing account grants it")
+        if self.repo.casefold() in NEVER:
+            raise inconsistent("this repository can never be a test repository")
+        if self.base_branch.startswith(PREFIX) or not re.fullmatch(_ANY_BRANCH, self.base_branch):
+            raise inconsistent("the base is an ordinary branch")
+        return self
+
+
+class Sender(Protocol):
+    """One request to GitHub's API. `integration` says whether GitHub is real."""
+
+    @property
+    def integration(self) -> Integration: ...
+
+    def send(self, method: str, path: str, query: Mapping[str, str], body: Mapping[str, Any] | None) -> Response: ...
+
+
+class HttpsSender:
+    """HTTPS to api.github.com with a token. Only a person's own program makes one, and no test sends with it."""
+
+    integration = Integration.INTEGRATED
+
+    def __init__(self, token: Callable[[], str], timeout: float = 30) -> None:
+        self._token, self._timeout = token, timeout
+        self._opener = urllib.request.build_opener(_NoRedirect)
+
+    def send(self, method: str, path: str, query: Mapping[str, str], body: Mapping[str, Any] | None) -> Response:
+        url = urllib.parse.urlunsplit(("https", HOST, urllib.parse.quote(path), urllib.parse.urlencode(query), ""))
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "gefi-model",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Authorization": f"Bearer {self._token()}",
+        }
+        data = None if body is None else json.dumps(body).encode()
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(url, data=data, method=method, headers=headers)  # noqa: S310 - fixed scheme
+        try:
+            with self._opener.open(request, timeout=self._timeout) as reply:
+                return HttpsTransport._read(reply.status, reply.headers, reply)
+        except urllib.error.HTTPError as reply:
+            with reply:
+                return HttpsTransport._read(reply.code, reply.headers, reply)
+        except (OSError, http.client.HTTPException) as error:
+            # The request may have arrived. The caller asks the forge before it sends anything again.
+            raise GefiModelError(ReasonCode.UNAVAILABLE, f"no answer from GitHub: {type(error).__name__}") from None
+
+
+@dataclass(frozen=True)
+class _Guard:
+    """The only way to the sender: a request without a route is refused here, whoever asks."""
+
+    sender: Sender
+    repo: str
+
+    def send(
+        self, method: str, path: str, query: Mapping[str, str] | None = None, body: Mapping[str, Any] | None = None
+    ) -> Response:
+        if not any(method == verb and route.fullmatch(path) for verb, route in ROUTES):
+            raise PolicyError("route_denied", "no such request is allowed", detail={"method": method})
+        # A path of the closed list still carries a body, and two bodies could do more than the path says.
+        if method == "PATCH" and (body is None or set(body) != {"sha", "force"} or body["force"] is not False):
+            raise PolicyError("route_denied", "a branch only moves forward")
+        if path == "git/refs" and not re.fullmatch(rf"refs/heads/{_OURS}", str((body or {}).get("ref"))):
+            raise PolicyError("route_denied", "only branches of this workflow are made")
+        if (method, path) == ("POST", "pulls") and (body or {}).get("draft") is not True:
+            raise PolicyError("route_denied", "only drafts are opened")
+        return self.sender.send(method, f"/repos/{self.repo}/{path}".rstrip("/"), query or {}, body)
+
+    def get(self, path: str, query: Mapping[str, str]) -> Response:
+        """`client.Transport`, so that reads share the reader's paging, limits and retries."""
+        return self.send("GET", path.removeprefix(f"/repos/{self.repo}/").removeprefix(f"/repos/{self.repo}"), query)
+
+
+@dataclass(frozen=True)
+class _Entry:
+    mode: str
+    sha: str
+
+
+class GitHubForge:
+    def __init__(
+        self,
+        grant: ForgeGrant,
+        sender: Sender,
+        *,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        **reader: Any,
+    ) -> None:
+        self._grant, self._now = grant, now
+        self._guard = _Guard(sender, grant.repo)
+        self._reader = GitHubReader(self._guard, (grant.repo,), **reader)
+        self._left = grant.max_writes
+        self._checked = False
+
+    @property
+    def identity(self) -> str:
+        return self._grant.account
+
+    @property
+    def integration(self) -> Integration:
+        return self._guard.sender.integration
+
+    # Reading -----------------------------------------------------------------------------------------------------
+
+    def head(self, repo: str, branch: str) -> str | None:
+        self._open(repo)
+        try:
+            found = self._get(f"git/ref/heads/{branch}")
+        except GefiModelError as error:
+            if error.code == ReasonCode.NOT_FOUND:
+                return None
+            raise
+        return _text(found, "object", "sha")
+
+    def branches(self, repo: str) -> tuple[tuple[str, str], ...]:
+        self._open(repo)
+        refs = self._list(f"git/matching-refs/heads/{PREFIX}")
+        return tuple((_text(ref, "ref").removeprefix("refs/heads/"), _text(ref, "object", "sha")) for ref in refs)
+
+    def commit_info(self, repo: str, commit_sha: str) -> CommitInfo:
+        self._open(repo)
+        found = self._get(f"commits/{commit_sha}")
+        parents = [_text(parent, "sha") for parent in _of(found, list, "parents")]
+        # The name in a commit is free text. Only the account that GitHub links to it counts.
+        author = _login(found, "author")
+        return CommitInfo(
+            author if author == _login(found, "committer") else "", " ".join(parents), _text(found, "commit", "message")
+        )
+
+    def pulls(self, repo: str) -> tuple[Pull, ...]:
+        self._open(repo)
+        out = []
+        for item in self._list("pulls"):
+            number = _of(item, int, "number")
+            origin = (item.get("head") or {}).get("repo") or {}
+            branch = _text(item, "head", "ref")
+            if origin.get("id") != self._grant.repository_id:
+                branch = f"{(origin.get('owner') or {}).get('login', 'unknown')}:{branch}"  # A fork's own branch
+            files = self._list(f"pulls/{number}/files")
+            paths = [_text(f, "filename") for f in files]
+            paths += [f["previous_filename"] for f in files if isinstance(f.get("previous_filename"), str)]
+            out.append(
+                Pull(
+                    number, branch, _text(item, "base", "ref"), _text(item, "head", "sha"), _login(item, "user"),
+                    item.get("body") or "", item.get("draft") is True, tuple(dict.fromkeys(paths)),
+                )
+            )  # fmt: skip
+        return tuple(out)
+
+    def comments(self, repo: str, number: int) -> tuple[str, ...]:
+        self._open(repo)
+        found = self._list(f"issues/{number}/comments")
+        return tuple(item.get("body") or "" for item in found if _login(item, "user") == self.identity)
+
+    def checks(self, repo: str, commit_sha: str) -> tuple[CheckRun, ...]:
+        """Check runs and commit statuses. One that was skipped says nothing, so it is left out."""
+        self._open(repo)
+        out = []
+        for run in self._list(f"commits/{commit_sha}/check-runs", "check_runs"):
+            words = run.get("output") or {}
+            log = "\n".join(str(words.get(key) or "") for key in ("title", "summary", "text")).encode(
+                "utf-8", "replace"
+            )
+            conclusion = run.get("conclusion") if run.get("status") == "completed" else "pending"
+            if conclusion not in ("skipped", "neutral"):
+                out.append(CheckRun(_text(run, "name"), _STATES.get(str(conclusion), "failed"), log[:MAX_LOG_BYTES]))
+        for item in self._list(f"commits/{commit_sha}/status", "statuses"):
+            out.append(CheckRun(_text(item, "context"), _STATES.get(_text(item, "state"), "failed")))
+        return tuple(out)
+
+    def reviews(self, repo: str, number: int) -> tuple[PullReview, ...]:
+        self._open(repo)
+        verdicts: dict[str, Literal["approved", "changes_requested", "commented"]] = {
+            "APPROVED": "approved", "CHANGES_REQUESTED": "changes_requested",
+        }  # fmt: skip
+        return tuple(
+            PullReview(
+                _login(item, "user"), verdicts.get(_text(item, "state"), "commented"), item.get("commit_id") or "",
+                item.get("body") or "",
+            )
+            for item in self._list(f"pulls/{number}/reviews")
+        )  # fmt: skip
+
+    # Writing -----------------------------------------------------------------------------------------------------
+
+    def create_branch(self, repo: str, branch: str, commit_sha: str) -> None:
+        self._open(repo)
+        made = self._write("POST", "git/refs", {"ref": f"refs/heads/{branch}", "sha": commit_sha}, "the branch exists")
+        if _text(made, "object", "sha") != commit_sha:
+            raise _unexpected("the new branch points elsewhere")
+
+    def commit(self, repo: str, branch: str, parent: str, base_sha: str, patch: bytes, message: str) -> str:
+        """Blobs, a tree and a commit change nothing that anybody sees. Only the last request moves the branch."""
+        if self.head(repo, branch) != parent:
+            raise PolicyError(ReasonCode.CONFLICT, "the branch has moved")
+        root = _text(self._get(f"commits/{base_sha}"), "commit", "tree", "sha")
+        entries = []
+        for path, (mode, content) in self._patched(root, patch).items():
+            sha = None
+            if content is not None:
+                body = {"content": base64.b64encode(content).decode(), "encoding": "base64"}
+                sha = _text(self._write("POST", "git/blobs", body), "sha")
+            entries.append({"path": path, "mode": mode, "type": "blob", "sha": sha})
+        tree = _text(self._write("POST", "git/trees", {"base_tree": root, "tree": entries}), "sha")
+        described = {"message": message, "tree": tree, "parents": [parent]}
+        new = _text(self._write("POST", "git/commits", described), "sha")
+        # GitHub refuses a move that is not forward. The commit's only parent is `parent`, so nobody's work is lost.
+        moved = self._write(
+            "PATCH", f"git/refs/heads/{branch}", {"sha": new, "force": False}, "the branch has moved"
+        )  # fmt: skip
+        if _text(moved, "object", "sha") != new:
+            raise _unexpected("the branch points elsewhere")
+        return new
+
+    def open_draft(self, repo: str, branch: str, base: str, title: str, body: str) -> int:
+        self._open(repo)
+        if base != self._grant.base_branch:
+            raise PolicyError("base_denied", "the grant names another base branch")
+        made = self._write(
+            "POST",
+            "pulls",
+            {"title": title, "head": branch, "base": base, "body": body, "draft": True, "maintainer_can_modify": False},
+            "the branch already has an open pull request",
+        )
+        if made.get("draft") is not True:
+            raise _unexpected("the pull request is not a draft; a person has to look")
+        return _of(made, int, "number")
+
+    def comment(self, repo: str, number: int, body: str) -> None:
+        self._open(repo)
+        self._write("POST", f"issues/{number}/comments", {"body": body})
+
+    # Internals ---------------------------------------------------------------------------------------------------
+
+    def _open(self, repo: str) -> None:
+        """The grant is checked on every call. The repository behind the name is checked once."""
+        if repo.casefold() != self._grant.repo.casefold():
+            raise PolicyError(ReasonCode.REPOSITORY_DENIED, "the grant names another repository")
+        now = self._now()
+        if not parse_timestamp(self._grant.granted_at) <= now < parse_timestamp(self._grant.expires_at):
+            raise PolicyError(ReasonCode.EXPIRED, "the grant is not valid now")
+        if self._checked:
+            return
+        found = self._get("")
+        same = str(found.get("full_name")).casefold() == self._grant.repo.casefold()
+        if found.get("id") != self._grant.repository_id or not same:
+            raise PolicyError(ReasonCode.IDENTITY_MISMATCH, "this is not the repository that was granted")
+        if found.get("archived") is not False:
+            raise PolicyError(ReasonCode.REPOSITORY_DENIED, "the repository is archived")
+        self._checked = True
+
+    def _get(self, path: str) -> dict[str, Any]:
+        value = self._reader.get(self._grant.repo, path)
+        if not isinstance(value, dict):
+            raise _unexpected("GitHub did not return an object")
+        return value
+
+    def _list(self, path: str, key: str | None = None) -> list[dict[str, Any]]:
+        if key is None:
+            items = self._reader.pages(self._grant.repo, path)
+        else:
+            items = []
+            for page in range(1, MAX_PAGES + 1):
+                found = self._reader.get(self._grant.repo, path, {"per_page": "100", "page": str(page)})
+                part = _of(found, list, key)
+                items += part
+                if len(part) < 100:
+                    break
+            else:
+                raise GefiModelError("too_many_pages", f"more than {MAX_PAGES} pages", detail={"path": path})
+        if not all(isinstance(item, dict) for item in items):
+            raise _unexpected("GitHub sent a list of something else")
+        return items
+
+    def _write(self, method: str, path: str, body: Mapping[str, Any], conflict: str = "") -> dict[str, Any]:
+        """Sent once and never repeated here. `PublicationDesk` asks what happened before it tries again."""
+        if self._left <= 0:
+            raise PolicyError(ReasonCode.BUDGET_EXCEEDED, "the grant allows no more writes")
+        self._left -= 1
+        response = self._guard.send(method, path, None, body)
+        if response.status in (409, 422) and conflict:
+            raise PolicyError(ReasonCode.CONFLICT, conflict)
+        if response.status not in (200, 201):
+            raise GefiModelError("forge_error", f"GitHub answered {response.status}")
+        try:
+            value = json.loads(response.body)
+        except (ValueError, RecursionError):
+            value = None
+        if not isinstance(value, dict):
+            raise _unexpected("GitHub sent malformed JSON")
+        return value
+
+    def _patched(self, root: str, patch: bytes) -> dict[str, tuple[str, bytes | None]]:
+        """Apply the patch to the base's own files in an empty folder. Returns mode and content; None is a deletion."""
+        paths = changed_paths(patch)
+        out: dict[str, tuple[str, bytes | None]] = {}
+        with tempfile.TemporaryDirectory(prefix="gefi-forge-") as name:
+            folder = Path(name)
+            for path in paths:
+                entry = self._entry(root, path)
+                if entry is None:
+                    continue
+                if entry.mode != "100644":
+                    raise PolicyError("patch_does_not_apply", "the base holds something other than a plain file")
+                (folder / path).parent.mkdir(parents=True, exist_ok=True)
+                (folder / path).write_bytes(self._blob(entry.sha))
+            apply_patch(folder, patch)
+            for path in paths:
+                file = folder / path
+                out[path] = ("100644", file.read_bytes() if file.is_file() else None)
+        return out
+
+    def _entry(self, root: str, path: str) -> _Entry | None:
+        entry = _Entry("040000", root)
+        for part in normalize_path(path).split("/"):
+            if entry.mode != "040000":
+                return None
+            tree = self._get(f"git/trees/{entry.sha}")
+            if tree.get("truncated") is not False:
+                raise _unexpected("GitHub sent a shortened folder")
+            found = [item for item in _of(tree, list, "tree") if item.get("path") == part]
+            if not found:
+                return None
+            entry = _Entry(_text(found[0], "mode"), _text(found[0], "sha"))
+        return entry
+
+    def _blob(self, sha: str) -> bytes:
+        found = self._get(f"git/blobs/{sha}")
+        try:
+            content = base64.b64decode(_text(found, "content"))
+        except binascii.Error:
+            raise _unexpected("GitHub sent a malformed file") from None
+        if found.get("encoding") != "base64" or len(content) != found.get("size") or len(content) > MAX_FILE_BYTES:
+            raise _unexpected("GitHub sent an incomplete file")
+        return content
+
+
+def _unexpected(message: str) -> GefiModelError:
+    return GefiModelError("unexpected_response", message)
+
+
+def _of[T](value: Any, kind: type[T], *keys: str) -> T:
+    for key in keys:
+        value = value.get(key) if isinstance(value, dict) else None
+    if not isinstance(value, kind) or isinstance(value, bool):
+        raise _unexpected(f"GitHub's answer lacks {'.'.join(keys)}")
+    return value
+
+
+def _text(value: Any, *keys: str) -> str:
+    return _of(value, str, *keys)
+
+
+def _login(item: dict[str, Any], key: str) -> str:
+    """The account, or nothing for a deleted one. Nothing equals nobody."""
+    found = (item.get(key) or {}).get("login")
+    return found if isinstance(found, str) else ""

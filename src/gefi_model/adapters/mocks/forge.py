@@ -82,6 +82,11 @@ class LocalForge:
         text = _git(self.repository, "for-each-ref", "--format=%(objectname)", f"refs/heads/{branch}").strip()
         return text or None
 
+    def branches(self, repo: str) -> tuple[tuple[str, str], ...]:
+        self._mine(repo)
+        listed = _git(self.repository, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads/gefi/")
+        return tuple((name, sha) for name, _, sha in (line.partition(" ") for line in listed.splitlines()))
+
     def commit_info(self, repo: str, commit_sha: str) -> CommitInfo:
         self._mine(repo)
         author, parents, message = _git(

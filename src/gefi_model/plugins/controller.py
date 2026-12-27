@@ -17,6 +17,7 @@ from gefi_model.adapters.github import (
     snapshot_issue,
     task_from_snapshot,
 )
+from gefi_model.adapters.github.forge import ForgeGrant
 from gefi_model.adapters.mocks import TemplatePlanner
 from gefi_model.canonical import canonical_bytes, strict_loads
 from gefi_model.cli import emit, read_document
@@ -176,7 +177,7 @@ def _run_intake(args: argparse.Namespace, settings: Settings) -> int:
 PLUGIN = Plugin(
     name="controller",
     owner="workspace",
-    contracts=(IntakeSnapshot, *CONTROLLER_CONTRACTS),
+    contracts=(IntakeSnapshot, ForgeGrant, *CONTROLLER_CONTRACTS),
     commands=(
         Command("task", "run the engineering controller", _task_arguments, _run_task),
         Command("intake", "read a GitHub issue into a task (uses the network)", _intake_arguments, _run_intake),

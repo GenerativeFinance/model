@@ -212,6 +212,10 @@ class Forge(Component, Protocol):
 
     def head(self, repo: str, branch: str) -> str | None: ...
 
+    def branches(self, repo: str) -> tuple[tuple[str, str], ...]:
+        """Name and commit of every branch of this workflow, so that one left behind by a crash is found."""
+        ...
+
     def commit_info(self, repo: str, commit_sha: str) -> CommitInfo: ...
 
     def pulls(self, repo: str) -> tuple[Pull, ...]:

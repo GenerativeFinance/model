@@ -7,88 +7,21 @@ from pathlib import Path
 
 import factories
 import pytest
-from harness import FIXTURE_AUTHOR, MANIFEST, Clock, Crash, Harness, diff, make_task
+from harness import Crash, Harness, diff, make_task
+from publication_support import SECOND, SOURCE, Workflow, refused
 
-from gefi_model.adapters.mocks import TemplatePlanner
 from gefi_model.adapters.mocks.forge import LocalForge
-from gefi_model.contracts import FailureReason, Integration, Principal, Task
+from gefi_model.contracts import FailureReason, Integration, Principal
 from gefi_model.controller.attention import attention
-from gefi_model.controller.publication import PublicationDesk, Published, branch_of
+from gefi_model.controller.publication import PublicationDesk, branch_of
 from gefi_model.controller.states import State
 from gefi_model.errors import GefiModelError, PolicyError
-from gefi_model.ports import CheckRun, PullReview
-
-SOURCE = f"{factories.SCOPE}/round.ts"
-SECOND = "halfEven(x, 2)"
+from gefi_model.ports import CheckRun, Forge, PullReview
 
 
-def product(folder: Path) -> tuple[Path, str]:
-    clone = folder / "clone"
-    (clone / SOURCE).parent.mkdir(parents=True)
-    (clone / SOURCE).write_text("export const r = Math.round(x);\n")
-    (clone / "README.md").write_text("one\n")
-    who = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
-    for command in (("init", "-q"), ("add", "-A"), ("commit", "-qm", "base")):
-        subprocess.run(["git", "-C", clone, *who, *command], check=True, capture_output=True)
-    head = subprocess.run(["git", "-C", clone, "rev-parse", "HEAD"], check=True, capture_output=True, text=True)
-    return clone, head.stdout.strip()
-
-
-class Workflow:
-    def __init__(self, folder: Path) -> None:
-        self.h = Harness(folder / "journal.sqlite3", Clock())
-        clone, self.base = product(folder)
-        self.task: Task = make_task(attempts=3).model_copy(update={"base_sha": self.base})
-        self.forge = LocalForge.from_commit(self.task.repo, clone, self.base, folder / "forge.git")
-
-    @property
-    def desk(self) -> PublicationDesk:
-        return PublicationDesk(self.h.controller, self.forge)
-
-    def ready(self, new: str = "halfEven(x)", task: Task | None = None) -> str:
-        """Drive the task to a packet that waits for a person. Returns the packet's digest."""
-        c, task = self.h.controller, task or self.task
-        try:
-            c.view(task.task_id)
-        except GefiModelError:
-            c.submit(task)
-            c.scope(task.task_id)
-            c.plan(task.task_id, TemplatePlanner(MANIFEST.test_ids, self.h.clock), MANIFEST)
-            self.h.authorize(task.task_id)
-        lease = c.acquire(task.task_id, factories.WRITER)
-        return self.write(lease, new)
-
-    def write(self, lease, new: str) -> str:  # type: ignore[no-untyped-def]
-        c = self.h.controller
-        c.propose(lease, diff(new=new), FIXTURE_AUTHOR)
-        c.run_tests(lease, self.h.executor)
-        c.review(lease.task_id, self.h.evaluator)
-        view = c.hand_off(lease.task_id)
-        assert view.packet_digest is not None
-        return view.packet_digest
-
-    def permit(self, packet: str, task_id: str = "task-1", seconds: int = 3600) -> str:
-        return self.desk.permit(task_id, factories.HUMAN, packet_digest=packet, seconds=seconds)
-
-    def publish(self, packet: str) -> Published:
-        return self.desk.publish(self.permit(packet))
-
-    def file(self, commit: str) -> str:
-        shown = subprocess.run(
-            ["git", "-C", self.forge.repository, "show", f"{commit}:{SOURCE}"], check=True, capture_output=True
-        )
-        return shown.stdout.decode()
-
-
-@pytest.fixture
-def flow(tmp_path: Path) -> Workflow:
-    return Workflow(tmp_path)
-
-
-def refused(code: str, action, *arguments, **named) -> None:  # type: ignore[no-untyped-def]
-    with pytest.raises(GefiModelError) as error:
-        action(*arguments, **named)
-    assert error.value.code == code
+@pytest.fixture(params=["local", "github"])
+def flow(tmp_path: Path, request: pytest.FixtureRequest) -> Workflow:
+    return Workflow(tmp_path, request.param)
 
 
 def test_a_permitted_packet_becomes_one_draft_and_the_task_still_waits(flow: Workflow) -> None:
@@ -300,11 +233,10 @@ def test_the_local_forge_refuses_anything_that_is_not_local(flow: Workflow, tmp_
 
 
 def test_the_port_offers_no_way_to_decide() -> None:
-    from gefi_model.ports import Forge
 
     names = {name for name in vars(Forge) if not name.startswith("_")}
     assert names == {
-        "identity", "head", "commit_info", "pulls", "comments", "checks", "reviews",
+        "identity", "head", "branches", "commit_info", "pulls", "comments", "checks", "reviews",
         "create_branch", "commit", "open_draft", "comment",
     }  # fmt: skip
     assert issubclass(PolicyError, GefiModelError)

@@ -55,12 +55,12 @@ def make_task(task_id: str = "task-1", scope: str = factories.SCOPE, attempts: i
 
 
 class Harness:
-    def __init__(self, path: Path, clock: Clock | None = None) -> None:
+    def __init__(self, path: Path, clock: Clock | None = None, settings: Settings | None = None) -> None:
         self.path = path
         self.clock = clock or Clock()
         self.executor: ScriptedExecutor = ScriptedExecutor(clock=self.clock)
         self.evaluator: ScriptedEvaluator = ScriptedEvaluator(clock=self.clock)
-        self.settings = Settings(lease_seconds=900)
+        self.settings = settings or Settings(lease_seconds=900)
         self.crash_at: str | None = None
         self.open()
 

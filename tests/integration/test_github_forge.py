@@ -1,0 +1,259 @@
+"""What the GitHub forge refuses to send, and what it does with answers. GitHub itself never takes part. Mock."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import factories
+import pytest
+from harness import diff
+from publication_support import SANDBOX, SOURCE, Workflow, forge_grant, refused
+from pydantic import ValidationError
+
+from gefi_model.adapters.github import forge as module
+from gefi_model.adapters.github.client import Response
+from gefi_model.adapters.github.forge import ROUTES, GitHubForge, HttpsSender, _Guard
+from gefi_model.controller.attention import attention
+from gefi_model.controller.publication import branch_of
+from gefi_model.errors import GefiModelError
+from gefi_model.ports import CheckRun
+
+SHA = "a" * 40
+
+
+@pytest.fixture
+def flow(tmp_path: Path) -> Workflow:
+    return Workflow(tmp_path, "github")
+
+
+def again(flow: Workflow, **changes: object) -> GitHubForge:
+    return GitHubForge(forge_grant(**changes), flow.github, now=flow.h.clock, sleep=lambda seconds: None)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"repo": "GenerativeFinance/gefi"},
+        {"repo": "generativefinance/MODEL"},
+        {"purpose": "production"},
+        {"granted_by": factories.WRITER},
+        {"account": factories.HUMAN.id},
+        {"expires_at": "2099-01-01T00:00:00Z"},
+        {"base_branch": "gefi/task"},
+        {"base_branch": "a..b"},
+        {"max_writes": 0},
+    ],
+)
+def test_a_grant_is_narrow_or_it_is_none(changes: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        forge_grant(**changes)
+
+
+DENIED = [
+    ("PUT", "pulls/1/merge"), ("POST", "pulls/1/reviews"), ("POST", "merges"), ("DELETE", f"git/refs/heads/gefi/{SHA}"),
+    ("PATCH", "git/refs/heads/main"), ("PATCH", "pulls/1"), ("POST", "actions/workflows/1/dispatches"),
+    ("PUT", "contents/README.md"), ("GET", "actions/secrets"), ("GET", "../other/repo"),
+    ("GET", "git/ref/heads/a/../b"),
+    ("PATCH", ""), ("GET", "pulls/1/files\n"), ("POST", "issues/1/comments/../../../merges"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("method", "path"), DENIED)
+def test_requests_without_a_route_are_never_sent(flow: Workflow, method: str, path: str) -> None:
+    refused("route_denied", _Guard(flow.github, SANDBOX).send, method, path)
+    assert flow.github.requests == []
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("PATCH", "git/refs/heads/gefi/x", {"sha": SHA, "force": True}),
+        ("PATCH", "git/refs/heads/gefi/x", {"sha": SHA}),
+        ("POST", "git/refs", {"ref": "refs/heads/main", "sha": SHA}),
+        ("POST", "git/refs", {"ref": "refs/tags/v1", "sha": SHA}),
+        ("POST", "pulls", {"title": "t", "head": "gefi/x", "base": "main", "draft": False}),
+    ],
+)
+def test_a_body_cannot_do_more_than_its_route(flow: Workflow, method: str, path: str, body: dict[str, Any]) -> None:
+    refused("route_denied", _Guard(flow.github, SANDBOX).send, method, path, None, body)
+    assert flow.github.requests == []
+
+
+def test_the_routes_know_no_verb_that_removes_or_replaces() -> None:
+    assert {method for method, _ in ROUTES} == {"GET", "POST", "PATCH"}
+
+
+def test_the_grant_is_checked_before_anything_is_sent(flow: Workflow) -> None:
+    refused("repository_denied", flow.port.pulls, "example-owner/other")
+    flow.h.clock.advance(7 * 86_400)
+    refused("expired", flow.port.create_branch, SANDBOX, "gefi/x", flow.base)
+    assert flow.github.requests == []
+
+
+@pytest.mark.parametrize(
+    ("facts", "code"),
+    [
+        ({"id": 1}, "identity_mismatch"),
+        ({"full_name": "example-owner/renamed"}, "identity_mismatch"),
+        ({"archived": True}, "repository_denied"),
+        ({"archived": None}, "repository_denied"),
+    ],
+)
+def test_another_repository_behind_the_name_is_refused(flow: Workflow, facts: dict[str, Any], code: str) -> None:
+    flow.github.facts = facts
+    refused(code, flow.port.create_branch, SANDBOX, "gefi/x", flow.base)
+    assert flow.forge.calls == []
+
+
+def test_writes_are_counted_and_other_bases_refused(flow: Workflow) -> None:
+    port = again(flow, max_writes=1)
+    refused("base_denied", port.open_draft, SANDBOX, "gefi/x", "release", "t", "b")
+    port.create_branch(SANDBOX, "gefi/x", flow.base)
+    refused("budget_exceeded", port.create_branch, SANDBOX, "gefi/y", flow.base)
+    refused("conflict", flow.port.create_branch, SANDBOX, "gefi/x", flow.base)
+    assert flow.forge.calls == ["create_branch"]
+
+
+def test_a_commit_can_add_and_delete_files_and_touches_no_other(flow: Workflow) -> None:
+    patch = (
+        b"diff --git a/README.md b/README.md\ndeleted file mode 100644\n--- a/README.md\n+++ /dev/null\n"
+        b"@@ -1 +0,0 @@\n-one\n"
+        b"diff --git a/docs/new.md b/docs/new.md\nnew file mode 100644\n--- /dev/null\n+++ b/docs/new.md\n"
+        b"@@ -0,0 +1 @@\n+two\n"
+    )
+    flow.port.create_branch(SANDBOX, "gefi/x", flow.base)
+    new = flow.port.commit(SANDBOX, "gefi/x", flow.base, flow.base, patch, "Subject\n\nBody\n")
+    shown = subprocess.run(
+        ["git", "-C", flow.forge.repository, "ls-tree", "-r", "--name-only", new], check=True, capture_output=True
+    )
+    assert shown.stdout.decode().split() == ["docs/new.md", SOURCE]
+    assert flow.port.commit_info(SANDBOX, new).parent == flow.base
+    refused("conflict", flow.port.commit, SANDBOX, "gefi/x", flow.base, flow.base, patch, "again")
+    refused("patch_does_not_apply", flow.port.commit, SANDBOX, "gefi/x", new, flow.base, diff(old="other"), "m")
+
+
+def test_a_branch_that_moves_during_the_commit_is_not_overwritten(flow: Workflow) -> None:
+    flow.port.create_branch(SANDBOX, "gefi/x", flow.base)
+
+    def fault(point: str) -> None:
+        if point == "commit:before":
+            flow.forge.fault = lambda point: None
+            flow.forge.simulate_push("gefi/x", diff(new="1"), "colleague")
+
+    flow.forge.fault = fault
+    refused("conflict", flow.port.commit, SANDBOX, "gefi/x", flow.base, flow.base, diff(), "m")
+
+
+def test_a_write_is_sent_once_and_reads_are_repeated(flow: Workflow) -> None:
+    seen: list[str] = []
+
+    def fail(method: str, path: str) -> Response | None:
+        seen.append(f"{method} {path.rsplit('/', 1)[-1]}")
+        return Response(502) if method == "POST" or seen.count(seen[-1]) == 1 else None
+
+    flow.github.fail = fail
+    refused("forge_error", flow.port.create_branch, SANDBOX, "gefi/x", flow.base)
+    assert seen == ["GET workflow-sandbox", "GET workflow-sandbox", "POST refs"]
+
+
+def test_skipped_checks_prove_nothing_and_statuses_count(flow: Workflow) -> None:
+    runs = [
+        {"name": name, "status": status, "conclusion": conclusion, "output": None}
+        for name, status, conclusion in (
+            ("a", "completed", "skipped"), ("b", "completed", "neutral"), ("c", "completed", "cancelled"),
+            ("d", "queued", None), ("e", "completed", "success"), ("f", "completed", "timed_out"),
+        )
+    ]  # fmt: skip
+
+    def fail(method: str, path: str) -> Response | None:
+        found = {"check_runs": runs}
+        return Response(200, {}, json.dumps(found).encode()) if path.endswith("check-runs") else None
+
+    flow.github.fail = fail
+    flow.github.statuses[SHA] = [{"context": "x", "state": "error"}, {"context": "y", "state": "success"}]
+    found = {check.name: check.status for check in flow.port.checks(SANDBOX, SHA)}
+    assert found == {"c": "failed", "d": "pending", "e": "passed", "f": "failed", "x": "failed", "y": "passed"}
+
+
+def test_a_forks_branch_of_the_same_name_is_not_ours(flow: Workflow) -> None:
+    item = {
+        "number": 7, "draft": True, "body": None, "user": None, "base": {"ref": "main"},
+        "head": {"ref": "gefi/x", "sha": SHA, "repo": {"id": 9, "owner": {"login": "stranger"}}},
+    }  # fmt: skip
+    files = [{"filename": "new.md", "previous_filename": "old.md"}]
+
+    def fail(method: str, path: str) -> Response | None:
+        answer: Any = [item] if path.endswith("/pulls") else files if path.endswith("/files") else None
+        return Response(200, {}, json.dumps(answer).encode()) if answer else None
+
+    flow.github.fail = fail
+    (pull,) = flow.port.pulls(SANDBOX)
+    assert (pull.branch, pull.author, pull.paths) == ("stranger:gefi/x", "", ("new.md", "old.md"))
+
+
+@pytest.mark.parametrize("answer", [b"[]", b"nonsense", b'{"object": {"sha": 5}}'])
+def test_an_answer_of_another_shape_is_an_error(flow: Workflow, answer: bytes) -> None:
+    flow.port.branches(SANDBOX)
+    flow.github.fail = lambda method, path: Response(200, {}, answer)
+    refused("unexpected_response", flow.port.head, SANDBOX, "main")
+    refused("unexpected_response", flow.port.create_branch, SANDBOX, "gefi/x", flow.base)
+
+
+def test_lists_are_read_to_the_end(flow: Workflow) -> None:
+    flow.github.page = 2
+    for number in range(5):
+        flow.port.create_branch(SANDBOX, f"gefi/{number}", flow.base)
+    assert [name for name, _ in flow.port.branches(SANDBOX)] == [f"gefi/{number}" for number in range(5)]
+
+
+def test_a_branch_left_behind_is_reported(flow: Workflow) -> None:
+    done = flow.publish(flow.ready())
+    flow.port.create_branch(SANDBOX, "gefi/task-unknown", flow.base)
+    h, branches = flow.h, flow.port.branches(SANDBOX)
+    kinds = [(a.kind, a.detail) for a in attention(h.controller, flow.port.pulls(SANDBOX), branches=branches)]
+    assert ("orphaned_branch", "gefi/task-unknown") in kinds
+    h.controller.cancel("task-1", factories.HUMAN, "not needed")
+    flow.forge.simulate_close(done.number)
+    kinds = [(a.kind, a.detail) for a in attention(h.controller, (), branches=branches)]
+    assert ("orphaned_branch", branch_of(flow.task.digest())) in kinds
+
+
+def test_the_published_commit_carries_the_check_output_as_data(flow: Workflow) -> None:
+    done = flow.publish(flow.ready())
+    flow.forge.simulate_checks(done.head_sha, CheckRun("unit", "failed", b"not ok 3 - x"))
+    _, feedback = flow.desk.intake("task-1")
+    assert feedback.failed_checks[0].message == "The check unit failed in test 3"
+
+
+def test_the_live_sender_names_one_host_and_keeps_its_token_to_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[Any] = []
+
+    class Opener:
+        def open(self, request: Any, timeout: float) -> Any:
+            asked.append(request)
+            raise ConnectionResetError
+
+    monkeypatch.setattr("urllib.request.build_opener", lambda *handlers: Opener())
+    sender = HttpsSender(lambda: "invented-token")
+    query: Mapping[str, str] = {"page": "1"}
+    with pytest.raises(GefiModelError) as error:
+        sender.send("POST", "/repos/a/b/pulls", query, {"draft": True})
+    assert error.value.code == "unavailable"
+    assert "invented-token" not in str(error.value)
+    (request,) = asked
+    assert request.full_url == "https://api.github.com/repos/a/b/pulls?page=1"
+    assert request.get_header("Authorization") == "Bearer invented-token"
+
+
+def test_nothing_in_the_package_switches_it_on() -> None:
+    package = Path(module.__file__).parents[2]
+    users = [
+        path.relative_to(package).as_posix()
+        for path in package.rglob("*.py")
+        if any(name in path.read_text(encoding="utf-8") for name in ("GitHubForge(", "HttpsSender("))
+    ]
+    assert users == []
