@@ -30,6 +30,9 @@ _INTEGRITY = re.compile(r"sha256:[0-9a-f]{64}|sha512-[A-Za-z0-9+/]{86}==")
 _PYPI, _FILES, _NPM = "https://pypi.org/simple", "https://files.pythonhosted.org/", "https://registry.npmjs.org/"
 _SECTION = re.compile(r"^([a-zA-Z]+):", re.MULTILINE)
 _ENTRY = re.compile(r"^  '?([^\s'][^']*?)'?:(?: \{\})?$", re.MULTILINE)
+# Sections of pnpm-lock.yaml that do not change which bytes are installed, or that are read below.
+_KNOWN = {"lockfileVersion", "settings", "catalogs", "overrides", "importers", "packages", "snapshots", "time"}
+_KNOWN |= {"ignoredOptionalDependencies"}
 _LOCAL = re.compile(r"\b(?:file|link|git|git\+\w+|https?|ssh|github|workspace):[^\s'\"}]*")
 
 
@@ -110,9 +113,15 @@ class _Reader:
         if len(parts) != len(marks) or not re.match(r"lockfileVersion: '?9\.0'?\n", text) or "packages" not in parts:
             self.note("lock_unsupported", "Only version 9.0 of pnpm-lock.yaml is understood.")
             return
-        if any(_strange(parts[name]) for name in ("packages", "snapshots", "importers") if name in parts):
+        if re.search(r"^(?![a-zA-Z]+:)\S", text, re.MULTILINE) or any(
+            _strange(parts[name]) for name in ("packages", "snapshots", "importers") if name in parts
+        ):
             self.note("lock_unsupported", "The file is not laid out as pnpm writes it, so entries could be missed.")
             return
+        if "patchedDependencies" in parts or "(patch_hash=" in text:
+            self.note("source_forbidden", "A package is changed by a patch, so its digest says nothing about its code.")
+        if strange := sorted(parts.keys() - _KNOWN - {"patchedDependencies"}):
+            self.note("lock_unsupported", f"This reader does not know what {', '.join(strange)} changes.")
         for folder, body in _entries(parts.get("importers", "")):
             for target in _LOCAL.findall(re.sub(r"(?m)^ *specifier:.*$", "", body)):
                 inside = posixpath.normpath(posixpath.join(folder, target.partition(":")[2]))

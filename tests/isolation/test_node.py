@@ -85,6 +85,31 @@ def test_success_needs_every_test(tmp_path: Path) -> None:
     assert on_host(tmp_path, {"a.test.mjs": SUITE}, ids) == (0, dict(zip(ids, ("passed", "skipped"), strict=True)))
 
 
+HOOKS = """
+import { after, afterEach, describe, test } from "node:test";
+describe("ends badly", () => { after(() => { throw new Error("x"); }); test("inner", () => {}); });
+describe("each ends badly", () => { afterEach(() => { throw new Error("x"); }); test("inner", () => {}); });
+describe("ends well", () => { after(() => {}); test("inner", () => {}); });
+test("throws later", () => { setTimeout(() => { throw new Error("x"); }, 20); });
+test("nobody waits", () => { Promise.reject(new Error("x")); });
+"""
+
+
+def test_an_error_after_the_test_is_no_pass(tmp_path: Path) -> None:
+    wanted = {
+        "ends badly > inner": "failed",
+        "each ends badly > inner": "failed",
+        "ends well > inner": "passed",
+        "throws later": "failed",
+        "nobody waits": "failed",
+    }
+    outcomes = on_host(tmp_path, {"a.test.mjs": HOOKS}, [f"a.test.mjs::{name}" for name in wanted])[1]
+    assert outcomes == {f"a.test.mjs::{name}": outcome for name, outcome in wanted.items()}
+    # Node ends with 0 when only a hook of the whole file fails.
+    text = 'import { after, test } from "node:test"; after(() => { throw new Error("x"); }); test("ok", () => {});'
+    assert on_host(tmp_path, {"b.test.mjs": text}, ["b.test.mjs::ok"]) == (1, {"b.test.mjs::ok": "failed"})
+
+
 def test_types_are_removed_by_node_itself(tmp_path: Path) -> None:
     text = 'import { test } from "node:test";\nconst n: number = 1;\ntest("typed", () => { n satisfies number; });\n'
     assert on_host(tmp_path, {"b.test.mts": text}, ["b.test.mts::typed"]) == (0, {"b.test.mts::typed": "passed"})

@@ -198,6 +198,10 @@ def test_npm_lock_entries_that_cannot_be_trusted(changes: dict[str, Any], code: 
         ("\nsnapshots:", "\n   hidden@1.0.0:\n    resolution: {}\nsnapshots:", "lock_unsupported"),
         ("\nsnapshots:", '\n  "hidden@1.0.0": {resolution: {}}\nsnapshots:', "lock_unsupported"),
         ("\nsnapshots:", "\n---\nsnapshots:", "lock_unsupported"),
+        ("\nimporters:", "\npatchedDependencies:\n  '@s/alpha@1.0.0': abc\n\nimporters:", "source_forbidden"),
+        ("1.0.0(peer@1.0.0)':", "1.0.0(patch_hash=abc)(peer@1.0.0)':", "source_forbidden"),
+        ("\nimporters:", "\n'patchedDependencies':\n  '@s/alpha@1.0.0': abc\n\nimporters:", "lock_unsupported"),
+        ("\nimporters:", "\npnpmfileChecksum: abc\n\nimporters:", "lock_unsupported"),
     ],
 )
 def test_pnpm_lock_entries_that_cannot_be_trusted(old: str, new: str, code: str) -> None:
@@ -243,3 +247,10 @@ def test_component_lists() -> None:
     }  # fmt: skip
     for raw in (listed("pkg:deb/x@1"), listed(None), listed(kind="SPDX"), b"{}", b"no", b"[]"):
         assert sbom_packages(raw) is None
+
+
+def test_the_usual_sections_of_a_pnpm_lock_are_no_reason_to_refuse() -> None:
+    more = (
+        "\nsettings:\n  autoInstallPeers: true\n\noverrides:\n  peer: 1.0.0\n\ncatalogs:\n  default: {}\n\nimporters:"
+    )
+    assert codes({"pnpm-lock.yaml": PNPM.replace("\nimporters:", more, 1).encode()}, ALPHA) == []

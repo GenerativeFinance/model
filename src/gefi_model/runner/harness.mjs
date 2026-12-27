@@ -21,11 +21,14 @@ export default async function* report(events) {
   const wanted = process.env[VARIABLE];
   const waiting = new Map(); // nesting -> results whose outer names are not known yet
   const found = [];
+  let broken = false, failures = 0;
   for await (const { type, data } of events) {
     if (type !== "test:pass" && type !== "test:fail") continue;
     const inner = waiting.get(data.nesting + 1) ?? [];
     waiting.delete(data.nesting + 1);
     const mine = inner.map((item) => ({ ...item, name: `${data.name} > ${item.name}` }));
+    if (type === "test:fail" && data.details?.error?.failureType === "hookFailed") broken = true;
+    if (type === "test:fail") failures++;
     if (data.details?.type !== "suite") {
       const aside = data.skip !== undefined || data.todo !== undefined;
       mine.push({ name: data.name, code: type === "test:fail" && !aside ? FAILED : aside ? SKIPPED : PASSED });
@@ -37,7 +40,12 @@ export default async function* report(events) {
   }
   const hits = found.filter((item) => item.name === wanted);
   const code = hits.length === 1 ? hits[0].code : NOT_RUN; // absent, a suite, or two tests of one name
-  process.on("exit", () => { process.exitCode = code; });
+  // A hook that fails after the last test, or an error that nobody waited for, belongs to no test. For the first one Node
+  // can even end with 0. Neither may turn into a pass. A failure of another test with the same last name explains itself.
+  process.on("exit", (status) => {
+    const loose = failures === 0 && (process.exitCode ?? status) !== 0;
+    process.exitCode = code === PASSED && (broken || loose) ? FAILED : code;
+  });
 }
 
 function one(id) {
