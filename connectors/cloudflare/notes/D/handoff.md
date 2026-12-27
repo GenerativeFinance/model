@@ -148,10 +148,10 @@ all `integration: mock`. A command is a request that changes something. An effec
 
 | Check | Result |
 |---|---|
-| Tests of this part, Node 22 and 24 | 157 passed, 0 failed |
-| All connector tests with `main` merged, Node 22 | 1503 passed, 0 failed, 4 skipped |
+| Tests of this part, Node 22 and 24 | 159 passed, 0 failed |
+| All connector tests with `main` merged, Node 22 | 1505 passed, 0 failed, 4 skipped |
 | Type check, generated files and types of the build | No error |
-| Rehearsals of the engine | 235 of 235 as expected, 0 duplicate effects, evidence `c21f46568bba15b50589b1caad966a29b4d05ec24c7ba910ad3c334746f0e4cf` on both Node versions |
+| Rehearsals of the engine | 235 of 235 as expected, 0 duplicate effects, evidence `dffc5c7e4001d1d40e679028fa0cc9e8540779cd368e84c1444920d4813d9770`. Only the count of reads (4,466, now 4,534) differs from the evidence before the review fixes |
 | Stored synthetic build, manifest written by GeFi's own module | Released and taken back. 64 interruptions: 52 finish, 12 stop with a named step because nobody can know whether the command left. No effect twice |
 | 169 refusals in `plans/`, `changes/`, `release/`, each removed once | 168 noticed by a test. The last one is equivalent, because a second check gives the same refusal. Counted at `b094b04` and not repeated for the review fixes |
 | 34 safeguards of the connector path, each switched off once, in wave 4 | 29 noticed by a test. The other five are a second line: the engine asks twice, or Session B's ledger, its policy or the health question refuses the same case. Counted at `4652a93`, before the last merge with Session B, and not repeated |
