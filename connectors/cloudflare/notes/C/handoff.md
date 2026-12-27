@@ -1,3 +1,43 @@
+# Session C handoff, wave 5
+
+Refs #65, #66, #67, #68, #69 here, and #3, #9, #11, #15, #23, #35, #38 for the Python side. Branch `cf/w5-c-knowledge-graph`, based
+on `main` at `3a1b415` with [PR 108](https://github.com/GenerativeFinance/model/pull/108) merged into it.
+`integration: mock`: no live account was read, and no independent reviewer has accepted anything. Older handoffs follow below.
+
+## New
+
+| Part | Where | Evidence |
+| --- | --- | --- |
+| History that survives a restart, with a chain that shows tampering, truncation and rollback | [archive.ts](../../inventory/archive.ts) | `archive.test.ts` |
+| What serves traffic now, apart from what was uploaded last | [serving.ts](../../inventory/serving.ts) | `archive.test.ts`, `source.test.ts` |
+| Input for the posture rules | [posture.ts](../../inventory/posture.ts) | `posture.test.ts` |
+| Coverage by product, with 16 products that nobody reads yet | [report.ts](../../inventory/report.ts) | `posture.test.ts` |
+| 10,000 to 100,000 resources | [bench-archive.ts](../../tests/C/bench-archive.ts) | [evaluation.md](evaluation.md) |
+| Packages, Wrangler files, Git history, stale documents, model map | [adapters/repo](../../../../src/gefi_model/adapters/repo/README.md) | `tests/repo/test_graph.py` |
+| Research retrieval and cited briefs | [retrieval](../../../../src/gefi_model/retrieval/README.md) | `tests/repo/test_research.py` |
+
+## For the others
+
+| Session | Offered or needed |
+| --- | --- |
+| A | `INSPECT` still has no view for the ten kinds named in wave 4 |
+| A | Reads for Session B's rules need new registry rows: the preview address of a Worker, and the public address, custom domains and CORS of a bucket |
+| B | A ruleset now has `effects`, one entry for each rule beside `actions`: `skips:<phases>`, `acts`, `logs_only`, `none` or `unknown`. Which TLS setting failed is not recorded: an attribute for it made a failed read look like a change. HSTS and the existence of CNAME targets are still not recorded. `actions`, `selectors` and `content_digest` did not change |
+| B | `postureInput` builds `gefi.cloudflare.posture-snapshot.v2`. `left_out` and `limits` say what it could not fill. Tokens, environments and dependencies are always `absent`, and five sections are never complete |
+| D | `resourceEvidence(history, ref, at)` gives the snapshot digest, version and revision of a resource. Act only on `usable: true` |
+| E | `gefi-model map models` is repository evidence for the catalogue. It confirms 92 definitions and finds no list of 168 or 140. The research library needs sources that Session E admitted |
+| F | `workerSourceHandler` still has to be registered, and the host must enable `workers.scripts.content` |
+| 1 | `gefi.model.analyst-brief` and the research library are drafts. Registering them needs files in `schemas/` |
+
+## Limits and open checks
+
+- Revoking a scope hides its data and does not erase it from the archive file. Erasure means deleting the file.
+- One process holds the archive. After a failed write it stops answering until it is opened again.
+- `not_run`: any read of a real account, any real research source, independent review, a check of `postureInput` by
+  Session B (its merged rules do run on it in `posture.test.ts`), plans run on `resourceEvidence` by Session D.
+- A snapshot taken before `effects` existed differs from the next one in that attribute, so rulesets show up once as drift.
+- No new relation kinds were added to the inventory in this wave. The coverage report names what is missing.
+
 # Session C handoff, wave 4
 
 Refs #65, #66, #67, #68, #69; prepares #35, #36, #37, #38. Branch `cf/w4-c-resource-provenance`, based on `main` at `26e2416`.

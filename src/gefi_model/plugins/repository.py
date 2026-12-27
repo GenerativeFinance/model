@@ -16,7 +16,10 @@ from gefi_model.adapters.repo.build import CONTENT
 from gefi_model.adapters.repo.changes import compare
 from gefi_model.adapters.repo.files import pretty, write_atomic
 from gefi_model.adapters.repo.git import Git
+from gefi_model.adapters.repo.history import History, drift
+from gefi_model.adapters.repo.manifests import cloudflare_map, package_map
 from gefi_model.adapters.repo.query import CERTAINTY, REPOSITORY, Index, Span
+from gefi_model.adapters.repo.specialists import specialists
 from gefi_model.adapters.repo.store import Store
 from gefi_model.adapters.repo.upstream import reconcile, report
 from gefi_model.adapters.repo.upstream.bridge import Bridge
@@ -33,6 +36,8 @@ from gefi_model.planner.planner import IndexPlanner
 from gefi_model.plugins import Command, Plugin
 from gefi_model.retrieval import evaluate
 from gefi_model.retrieval.answer import Answer, ask, render
+from gefi_model.retrieval.research import Library, Scope
+from gefi_model.retrieval.research import render as render_brief
 
 LOCK = Path("contracts/gefi-lock.json")
 INVENTORY = Path(reconcile.__file__).with_name("inventory.json")
@@ -347,6 +352,84 @@ def _investigate(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _map_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("kind", choices=("packages", "cloudflare", "models", "drift"))
+    parser.add_argument("--model", help="one model id, experiment id or slug, for models")
+    _sha_option(parser)
+
+
+def _map(args: argparse.Namespace, settings: Settings) -> int:
+    index = opened(args, settings)
+    if args.kind == "models":
+        emit(specialists(index, args.model))
+    elif args.kind == "drift":
+        emit(drift(History(index)))
+    else:
+        emit(package_map(index) if args.kind == "packages" else cloudflare_map(index))
+    return 0
+
+
+def _history_options(parser: argparse.ArgumentParser) -> None:
+    chosen = parser.add_mutually_exclusive_group(required=True)
+    chosen.add_argument("--of", help="path, symbol, table or route")
+    chosen.add_argument("--pull", type=int)
+    chosen.add_argument("--issue", type=int)
+    chosen.add_argument("--since", help="full commit SHA; what landed after it")
+    parser.add_argument("--limit", type=int, default=20)
+    _sha_option(parser)
+
+
+def _history(args: argparse.Namespace, settings: Settings) -> int:
+    history = History(opened(args, settings))
+    if args.of is not None:
+        emit(history.of(args.of, args.limit))
+    elif args.pull is not None:
+        emit(history.pull(args.pull))
+    elif args.issue is not None:
+        emit(history.issue(args.issue))
+    else:
+        emit(history.between(args.since))
+    return 0
+
+
+def _brief_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("question")
+    parser.add_argument(
+        "--library", type=Path, required=True, help="admitted research; the repository holds fixtures only"
+    )
+    parser.add_argument("--workspace", required=True)
+    parser.add_argument("--as-of", help="what was known then; default now")
+    parser.add_argument("--now", help="time of the question; default the clock")
+    parser.add_argument("--limit", type=int, default=5)
+    parser.add_argument("--text", action="store_true")
+
+
+def _brief(args: argparse.Namespace, settings: Settings) -> int:
+    now = args.now or format_timestamp(datetime.now(UTC))
+    library, scope = (
+        Library.load(strict_loads(args.library.read_bytes())),
+        Scope(args.workspace, args.as_of or now, now),
+    )
+    brief = library.brief(args.question, scope, args.limit)
+    if args.text:
+        print(render_brief(library, brief, scope), end="")
+    else:
+        emit(brief)
+    return 1 if brief["failure"] else 0
+
+
+def _score_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--library", type=Path, required=True)
+    parser.add_argument("--questions", type=Path, required=True)
+    parser.add_argument("--limit", type=int, default=5)
+
+
+def _score(args: argparse.Namespace, settings: Settings) -> int:
+    library = Library.load(strict_loads(args.library.read_bytes()))
+    emit(evaluate.research(library, strict_loads(args.questions.read_bytes()), args.limit))
+    return 0
+
+
 PLUGIN = Plugin(
     name="repository",
     owner="session-2",
@@ -357,6 +440,14 @@ PLUGIN = Plugin(
         Command("locate", "find code by name or words (#9)", _locate_options, _locate),
         Command("impact", "what depends on a file, symbol, table or route (#9)", _impact_options, _impact),
         Command("diff-index", "moves, renames and stale references between two commits (#9)", _diff_options, _diff),
+        Command(
+            "map", "packages, Cloudflare files, models or stale documents of a commit (#9, #35)", _map_options, _map
+        ),
+        Command(
+            "history", "commits, pull requests and issues of a file or symbol (#9, #23)", _history_options, _history
+        ),
+        Command("research-brief", "cited analyst brief or abstention (#38)", _brief_options, _brief),
+        Command("research-eval", "score research retrieval on labelled questions (#38)", _score_options, _score),
         Command("ask", "cited answer or abstention (#11)", _ask_options, _ask),
         Command(
             "retrieval-eval",

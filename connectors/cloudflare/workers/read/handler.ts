@@ -9,7 +9,7 @@ import { evidenceOf, indexed, isStale, type CallScope, type HandlerOptions } fro
 import { Locator, type HandleBinding } from "../../inventory/identities.ts";
 import type { ResourceGraph } from "../../inventory/graph.ts";
 import type { Scope } from "../../inventory/scope.ts";
-import type { ResourceNode } from "../../inventory/types.ts";
+import { servingOf } from "../../inventory/serving.ts";
 import { moduleSetDigest } from "./source.ts";
 
 /** A build that a person reviewed, as the host's release records state it. */
@@ -19,8 +19,6 @@ export interface ReviewedBuild {
   /** Commit it was built from, if the record says. */
   readonly commit: string | null;
 }
-
-const VERSION_READS: readonly string[] = ["workers.versions", "workers.deployments"];
 
 export interface SourceHandlerOptions extends HandlerOptions {
   /**
@@ -98,23 +96,9 @@ function modulesOf(value: unknown): Readonly<Record<string, string>> | null {
  */
 function serving(graph: ResourceGraph, scope: Scope, worker: HandleBinding, commit: string | null): readonly string[] {
   const { node } = new Locator(graph, scope).locate(worker);
-  const [deployment] = node === null ? [] : graph.neighbours(node.ref, "out", "serves_via");
-  if (node === null || deployment === undefined) return ["active_version_unknown"];
-  // A version or deployment that was not read could be the one that serves.
-  const own = new Set([node.ref, deployment.ref]);
-  const { cells, gaps } = graph.snapshot;
-  const complete = VERSION_READS.every((operation) => cells.some((cell) => cell.operation === operation && cell.parent === node.ref && cell.state === "complete"));
-  if (!complete || gaps.some((gap) => gap.subject !== null && own.has(gap.subject) && VERSION_READS.includes(gap.operation ?? ""))) return ["versions_not_fully_read"];
-  const active = graph.edges(deployment.ref, "out", "activates").filter((edge) => edge.attrs["percentage"] !== 0).map((edge) => graph.node(edge.to) as ResourceNode);
-  const unresolved = graph.snapshot.unresolved.some((item) => item.from === deployment.ref && item.edge === "activates");
-  const share = graph.edges(deployment.ref, "out", "activates").reduce((sum, edge) => sum + Number(edge.attrs["percentage"]), 0);
-  if (active.length === 0 || unresolved || share !== 100) return ["active_version_unknown"];
-  if (active.length > 1) return ["several_active_versions"];
-  const number = (version: ResourceNode): number => (typeof version.attrs["number"] === "number" ? version.attrs["number"] : Number.NaN);
-  const version = active[0] as ResourceNode;
-  const newest = Math.max(...graph.neighbours(node.ref, "out", "has_version").map(number));
-  if (!(number(version) === newest)) return ["active_version_not_newest"];
-  const deployed = version.attrs["commit"];
-  if (typeof deployed !== "string" || commit === null) return ["build_link_missing"];
-  return deployed === commit ? [] : ["build_commit_differs"];
+  if (node === null) return ["active_version_unknown"];
+  const { active, doubts } = servingOf(graph, node.ref);
+  if (doubts.length > 0) return doubts.slice(0, 1);
+  if (commit === null) return ["build_link_missing"];
+  return active[0]?.commit === commit ? [] : ["build_commit_differs"];
 }

@@ -64,5 +64,46 @@ words that do not appear in the code, and word matching cannot bridge that. It i
 
 ## Not done
 
-- Questions about Git history are answered by `investigate` (#23), not by `ask`.
+- Questions about Git history are answered by `history` and `investigate` (#23), not by `ask`.
 - Live GitHub issues and pull requests are not read. Questions about them are refused.
+
+# Financial research retrieval (#38)
+
+```bash
+uv run gefi-model research-brief "What was Harbor revenue for fiscal 2025?" --library library.json --workspace desk --text
+uv run gefi-model research-eval --library library.json --questions questions.json
+```
+
+`research.py` finds sections of admitted research and writes a cited brief, or abstains. It does not admit sources: rights
+belong to Session 5 (#35). The library format and the brief are drafts (`.draft`) and not registered as contracts yet.
+
+1. **Filter first.** Workspace, right to read, date and withdrawal are applied before any text is compared. A hidden
+   source changes neither ranking nor word statistics. A withdrawn revision is not replaced by its older one.
+2. **Rank** by words (BM25), then add the best section of sources linked by `contradicts`, `supports`, `extends` or
+   `supersedes`. Below 60% coverage of the question it abstains.
+3. **Keep apart** source statements (exact quotes with section and line), values of recorded runs (run, field, digest), and
+   conflicts. A conflict is a stated contradiction, or different values for the same subject, metric, period and unit. It is
+   shown and never resolved.
+4. **Verify again** when the brief is shown: current rights, withdrawal, quote, run state and value.
+
+`check_draft` tests a text that a person or a model wrote: exact quote, right source, and no amount that its support lacks.
+It checks form. It cannot tell whether a sentence means what its quote says.
+
+## Measured
+
+26 synthetic questions in `tests/repo/research_cases.py`, five results, 2026-12-26. The author of the retriever wrote the
+questions and labels, so this is development evidence. Independent judgement is `not_run`.
+
+| Measure | Words only | With relations |
+|---|---|---|
+| Recall@5 | 69.5% | 86.9% |
+| Mean reciprocal rank | 88.2% | 88.2% |
+| False support, 9 questions to refuse | 0 | 0 |
+| Wrongly abstained, 17 answerable | 2 | 2 |
+| Conflicts shown, 3 expected | 3, none invented | 3, none invented |
+
+Both wrong abstentions are paraphrases (`q23`, `q24`), which word matching cannot bridge. `q09` misses a related source that
+shares no word with the question. With 5,000 added synthetic sources (25,000 sections) a brief takes 0.20 s at the median
+and 0.27 s at the 95th percentile (138 questions), after 2.0 s for the first.
+
+Real research has not been used. The two paths a caller must supply are the admitted library and the recorded runs.
