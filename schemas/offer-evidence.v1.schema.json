@@ -86,7 +86,7 @@
       "type": "string"
     },
     "evaluations": {
-      "description": "Of every version of this model.",
+      "description": "Of every version of this model for which the tenant has terms.",
       "items": {
         "$ref": "#/$defs/PastEvaluation"
       },

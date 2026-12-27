@@ -16,7 +16,7 @@ from gefi_model.knowledge.offer import Offer, OfferEvidence, VersionTerms
 OTHER = DatasetNeed(contract="syn.other.v1", use="computation", point_in_time=True)
 NOW, SOON, WHO = "2026-01-20T00:00:00Z", "2026-02-01T00:00:00Z", ("tenant-a", "SYN-1", "v1", "credit_review")
 
-ALLOWED = {"tools": frozenset({"ratio_reader"}), "engines": frozenset({H("engine")})}
+ALLOWED: dict[str, Any] = {"tools": frozenset({"ratio_reader"}), "engines": frozenset({H("engine")})}
 
 
 @pytest.fixture
@@ -145,3 +145,33 @@ def test_a_revoked_dataset_stops_every_specialist_that_depends_on_it(desk: Desk)
     assert after["SYN-1"] == ["dataset_not_admitted"]
     assert set(after["SYN-2"]) - set(before["SYN-2"]) == {"dependency_ineligible"}
     assert after["SYN-3"] == before["SYN-3"]
+
+
+@pytest.mark.parametrize("when", [NOW, "2026-01-10T00:00:00Z", "2026-01-20T00:02:00Z"])
+def test_a_stranger_learns_no_licence_at_any_time(desk: Desk, when: str) -> None:
+    """A question about another time ends early. It must not end before the tenant is checked."""
+    closed = offer(desk, terms=[terms(tenants=("tenant-b",))]).evidence(*WHO, when)
+    assert closed.problems
+    assert (closed.licence_id, closed.limitations, closed.evaluations) == (None, (), ())
+
+
+def test_versions_of_other_tenants_are_left_out_and_that_is_said(desk: Desk) -> None:
+    listed = [profile(ONE), profile(ONE, version="v0")]
+    old = terms(version="v0", tenants=("tenant-b",))
+    for given in ([terms()], [terms(), old]):
+        found = Offer(ONE, listed, desk.data, terms=given, **ALLOWED).evidence(*WHO, NOW)
+        assert {e.version for e in found.evaluations} == {"v1"}
+        assert "other_versions_withheld" in found.not_checked
+    both = [terms(), terms(version="v0")]
+    found = Offer(ONE, listed, desk.data, terms=both, **ALLOWED).evidence(*WHO, NOW)
+    assert {e.version for e in found.evaluations} == {"v0", "v1"}
+    assert "other_versions_withheld" not in found.not_checked
+
+
+def test_a_new_objection_changes_the_revision_without_a_write(desk: Desk) -> None:
+    objections: list[str] = []
+    ready = offer(desk, knowledge={("SYN-1", "v1"): lambda: objections})
+    before = ready.revision()
+    assert ready.revision() == before
+    objections.append("engine_or_its_terms_changed")
+    assert ready.revision() != before

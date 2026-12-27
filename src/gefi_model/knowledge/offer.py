@@ -98,7 +98,9 @@ class OfferEvidence(Contract):
     problems: tuple[Code, ...]
     licence_id: Identifier | None
     limitations: tuple[ShortText, ...] = Field(description="Of the licence. The profile has those of the model.")
-    evaluations: tuple[PastEvaluation, ...] = Field(description="Of every version of this model.")
+    evaluations: tuple[PastEvaluation, ...] = Field(
+        description="Of every version of this model for which the tenant has terms."
+    )
     not_checked: tuple[Code, ...]
     revision: Digest
     asked_at: Timestamp
@@ -162,8 +164,14 @@ class Offer:
     def evidence(self, tenant: str, model_id: str, version: str, purpose: str, now: str) -> OfferEvidence:
         """The same answer with its licence, history and end, for whoever reviews an offer."""
         problems = self.problems(tenant, model_id, version, purpose, now)
-        # A tenant that may not have the version does not learn its licence either.
-        held = None if "tenant_not_eligible" in problems else self._terms.get((model_id, version))
+        # A tenant that may not have a version does not learn its licence or history either. This looks at the terms
+        # themselves, because `problems` can end before it comes to the tenant.
+        mine = {v for (m, v), t in self._terms.items() if m == model_id and tenant in t.tenants}
+        held = self._terms[(model_id, version)] if version in mine else None
+        versions = {v for m, v in self._profiles if m == model_id}
+        unseen = [] if (model_id, version) in self._knowledge else ["knowledge_not_checked"]
+        if versions - mine:
+            unseen.append("other_versions_withheld")
         history = [] if held is None else [
             PastEvaluation(
                 version=v, requirement=n.requirement, receipt_sha256=n.receipt_digest, expires_at=n.expires_at,
@@ -173,7 +181,7 @@ class Offer:
                 else "mock" if n.integration is Integration.MOCK
                 else "expired" if n.expires_at <= now else "current",
             )
-            for (m, v), p in sorted(self._profiles.items()) if m == model_id for n in p.evaluations
+            for (m, v), p in sorted(self._profiles.items()) if m == model_id and v in mine for n in p.evaluations
         ]  # fmt: skip
         return OfferEvidence(
             tenant=tenant,
@@ -184,7 +192,7 @@ class Offer:
             licence_id=held.licence_id if held else None,
             limitations=held.limitations if held else (),
             evaluations=tuple(history),
-            not_checked=() if (model_id, version) in self._knowledge else ("knowledge_not_checked",),
+            not_checked=tuple(unseen),
             revision=self.revision(),
             asked_at=now,
             until=next((t for t in self.changes() if t > now), None),
@@ -214,7 +222,10 @@ class Offer:
         return tuple(sorted(t for t in found if t > since))
 
     def revision(self) -> str:
-        """Changes with every write to the stores and with every other catalogue, profile, tool or engine."""
+        """Changes with every write to the stores and with every other catalogue, profile, tool or engine.
+
+        What `knowledge` says is asked each time, since it can change without a write to these stores.
+        """
         heads = [
             store.db.execute("SELECT digest FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
             for store in (self._data.research, self._data)
@@ -225,6 +236,7 @@ class Offer:
                 "profiles": sorted(p.digest() for p in self._profiles.values()),
                 "terms": sorted(t.digest() for t in self._terms.values()),
                 "allowed": [sorted(self._tools), sorted(self._engines)],
+                "knowledge": [[*key, sorted(ask())] for key, ask in sorted(self._knowledge.items())],
                 "stores": [row[0] if row else None for row in heads],
             }
         )
