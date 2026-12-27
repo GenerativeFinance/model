@@ -71,6 +71,21 @@ Rejected experiments stay visible: `tried_before` finds the same change for the 
 They never become training data. `data.admit(refused_texts=...)` also refuses a copy of a rejected repair under another
 name.
 
+### Trials that are bounded and survive a restart
+
+`TrialBook` (`adaptation/trials.py`) runs one trial at a time. `not_ready` lists every reason why one may not start,
+before anything is spent:
+
+- The plan came first, names exactly these two states, has an evaluator who is not the author, and approved thresholds.
+- There are enough families that a perfect result could count, and none of the tasks was used in an earlier trial.
+- All runs of all arms, with every allowed retry, stay under the owner's ceiling for runs, tokens and cost.
+- The way back fits the present state, the lessons are usable, and the same change was not rejected before.
+
+The state before is stored before the trial starts. After a crash, `running` finds the unfinished trial, and `end`
+without a result undoes it. `lost` lists kept changes whose lesson was withdrawn later, and `undo_newest` takes them back
+one by one, newest first. A change that was undone counts as rejected. The book says which state should be in use. It
+installs nothing.
+
 `improvement-proposal.v1` (`adaptation/proposals.py`) ties a proposed change to the lessons and the error behind it, and
 names the regression tests that must pass. It carries out nothing.
 
