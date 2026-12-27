@@ -28,7 +28,7 @@
   {"id": "16ae6ec5462d", "what": "typeof body !== \"object\"", "behind": ["d6ca81345a41"], "why": "A body that is no object has no query."},
   {"id": "db06efb6036d", "what": "typeof variables !== \"object\"", "behind": ["d53409fcde9d"], "why": "Variables that are no object have no tag, and the tag must be the account or the zone."},
   {"id": "2a101c5a0175", "what": "!boundary", "behind": ["39162b7c407e"], "why": "Without a boundary, the text does not begin and end with it."},
-  {"id": "ccb1eb586caf", "what": "!text.startsWith(start)", "behind": ["d439905cf341"], "why": "What does not begin with the boundary does not have the head of the first part at its place."},
+  {"id": "ccb1eb586caf", "what": "!text.startsWith(start)", "why": "What does not begin with the boundary does not have the head of the first part at its place, and reading the length of a missing head throws."},
   {"id": "d439905cf341", "what": "!head", "why": "Without a head, reading its length throws, and the answer is null."},
   {"id": "519585d614ca", "what": "all === undefined", "behind": ["08092aa70b01"], "why": "Without a match, reading its length throws, and the whole body counts as none."},
   {"id": "98feee6c96f2", "what": "!isRecord(body)", "behind": ["3f3eb08aaa7f"], "why": "A body that is no object has no versions."},

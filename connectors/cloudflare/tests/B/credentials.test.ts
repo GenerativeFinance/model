@@ -212,3 +212,26 @@ test("only synthetic secrets are taken, and no error, file, log or printout show
   await x.life.revoke(x.withdrawal(1));
   assert.equal(x.vault.list(x.handle)[0]!.state, "withdrawn");
 });
+
+test("a record that a store hands out is compared field by field, and with the zone that is asked for", async (t) => {
+  const x = start(t);
+  const zone = x.profile.zones[0]!.id;
+  const good: CredentialRecord = { ...x.record, generation: 1 };
+  const select = (edit: Partial<CredentialRecord> | null, rule = "inspect:worker", asked: string | null = null, checked: number | null = NOW) =>
+    new Credentials({ describe: async () => (edit && { ...good, ...edit }), open: async () => null }, { verify: async () => ({ status: "active", expires_at: null }) }, x.w.ledger, x.w.clock, { checkedAt: async () => checked }).select(x.profile, RULES.get(rule)!, asked);
+  await select({});
+  await select({}, "inspect:dns_record", zone);
+  const wrong: [string, Partial<CredentialRecord>][] = [
+    ["another handle", { handle: x.profile.vault[1]!.handle }], ["another project", { project: "demo-two" }], ["another environment", { environment: "prod" }], ["another role", { role: "dev_writer" }],
+    ["another account", { account: "b".repeat(32) }], ["a foreign zone", { zones: [zone, "c".repeat(32)] }], ["a global key", { type: "global_key" as never }],
+  ];
+  for (const [name, edit] of wrong) await assert.rejects(select(edit), { code: "credential_mismatch" }, name);
+  await assert.rejects(select({ zones: [] }, "inspect:dns_record", zone), { code: "credential_mismatch" }, "it does not cover the zone");
+  await assert.rejects(select({}, "inspect:dns_record", null), { code: "credential_mismatch" }, "nobody said which zone");
+  await assert.rejects(select(null), { code: "credential_unavailable" });
+  for (const [name, at] of [["never compared", null], ["compared in the future", NOW + 1], ["compared too long ago", NOW - GRANT_CHECK_SECONDS]] as const) await assert.rejects(select({}, undefined, undefined, at), { code: "permission_missing" }, name);
+  // A profile without a credential for the role.
+  const none = { ...x.profile, vault: x.profile.vault.filter((v) => v.role !== "reader") };
+  await assert.rejects(x.credentials.select(none, RULES.get("inspect:worker")!, null), { code: "credential_unavailable" });
+  for (const size of [0, 16, 31, 33]) assert.throws(() => new LocalVault(":memory:", randomBytes(size), x.w.clock), { code: "credential_unavailable" }, String(size));
+});

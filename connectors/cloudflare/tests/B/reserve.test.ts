@@ -109,6 +109,8 @@ test("an attempt moves only forward: each call works in its own states and in no
       if (state === "reserved") ledger.finish(attempt, "cancelled");
       else if (state === "dispatched") ledger.finish(attempt, "succeeded");
       else {
+        // A look that settles steps has nothing to say about a change without them.
+        assert.equal(ledger.settleUnknown(plan.resource_key, () => ({ state: plan.desired_state_digest, newest: null, beside: null })), null);
         ledger.reconcilable(attempt);
         assert.equal(ledger.reconcile(attempt, plan.desired_state_digest), "applied");
       }
