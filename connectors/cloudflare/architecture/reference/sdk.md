@@ -10,7 +10,7 @@ Install the package from this repository; it is private and not published. Node 
 /** Starts a client and reads one Worker. `tests/A/reference.test.ts` runs this file, and the SDK guide shows it. */
 import { randomUUID } from "node:crypto";
 import { createConnector, RemoteReads } from "@generativefinance/cloudflare-connector";
-import type { CanaryConfig, HostContext, NetworkPort, Ports, Result } from "@generativefinance/cloudflare-connector";
+import type { CanaryConfig, CanaryLedger, HostContext, NetworkPort, Ports, Result } from "@generativefinance/cloudflare-connector";
 
 export interface Host {
   /** From the host's own login, never from a model. */
@@ -25,10 +25,10 @@ export const offline = ({ context, ports }: Host, ref: string): Promise<Result> 
 
 /**
  * Read-only canary. It needs the configuration that a person authorized, and the transport in both places: as the
- * connector's `remote` and as the call's `transport`. With the template as it is, every call ends with `remote_disabled`.
+ * connector's `remote` and as the call's `transport`. The real network also needs a ledger that outlives the process. With the template as it is, every call ends with `remote_disabled`.
  */
-export function canary({ context, ports }: Host, config: CanaryConfig, network: NetworkPort) {
-  const remote = new RemoteReads(config, network);
+export function canary({ context, ports }: Host, config: CanaryConfig, network: NetworkPort, ledger?: CanaryLedger) {
+  const remote = new RemoteReads(config, network, undefined, ledger);
   const connector = createConnector({ remote });
   const read = (tool: string, input: object) => connector.invoke(context, { tool, input }, { ...ports, transport: remote });
   return { read, evidence: () => remote.evidence };
@@ -43,9 +43,28 @@ A call never throws for a refusal. It returns `status`: `ok`, `partial` (look at
 1. Copy `architecture/canary.template.json` outside the repository. It is off and names no account.
 2. A person fills in the account, the zones, the operations and an authorization of at most 24 hours, and sets `enabled`.
 3. The host passes the transport as in `canary` above. `httpsNetwork()` is the only code here that opens a connection.
-4. Keep `remote.evidence`. It holds no identifiers, and `qualifies` is always `false`.
+4. The real network needs a ledger that outlives the process. `SqliteCanaryLedger` from the package path `./canary-store`
+   keeps one in a local file:
+
+```ts
+const ledger = new SqliteCanaryLedger(path);
+ledger.open(config, "live", (authorization, configDigest) => approvals.confirms(authorization.ref, configDigest));
+```
+
+   `approvals` stands for the host's own authority. A reference in a file proves nothing.
+5. Run `preflight`. It sends nothing, and lists the operations that could be sent, those that could not, and what is left.
+6. Keep `remote.evidence`. It holds no identifiers, and `qualifies` is always `false`.
 
 A canary cannot change anything. It stops for good after an HTTP 401 or a redirect, and gives up an operation after a 403.
+
+**The count belongs to the authorization.** Every request is reserved before it is sent, retries and pages too, over all
+clients and processes and after a restart. A request that was interrupted stays `unresolved` and counts. An edited
+configuration under the same reference is refused, so it needs a new authorization. If the ledger is missing, full, locked
+or changed by hand, nothing is sent. `ledger.revoke(ref)` ends a canary early.
+
+**A person has to decide** about the account and the operations, about every new authorization, and about what to do after
+a canary stopped. Do not delete or restore the file while its authorization is valid: that would give requests back. The
+file serves one machine. Two machines need two authorizations.
 
 ## Changes
 

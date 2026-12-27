@@ -33,7 +33,8 @@
    },
    "tools": {
     "read_file": "optional",
-    "search_code": "optional"
+    "search_code": "optional",
+    "propose_patch": "optional"
    },
    "figures": "free",
    "output": "text",

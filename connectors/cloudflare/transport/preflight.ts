@@ -14,7 +14,8 @@ import { CanaryConfig, RemoteReads } from "./remote.ts";
 export type PreflightCode =
   | "config_invalid" | "operation_not_eligible" | "canary_off" | "authorization_missing" | "account_missing" | "not_started" | "expired" | "ends_soon"
   | "zone_missing" | "zone_unused" | "requests_too_few" | "no_credential_check" | "operation_quarantined" | "port_missing"
-  | "transport_not_connected" | "config_differs" | "network_is_mock" | "stopped" | "operation_forbidden" | "budget_spent";
+  | "transport_not_connected" | "config_differs" | "network_is_mock" | "ledger_missing" | "ledger_not_durable" | "ledger_refuses"
+  | "stopped" | "operation_forbidden" | "budget_spent";
 export interface PreflightFinding {
   readonly code: PreflightCode;
   /** A blocker makes every call, or the named operation, end in a refusal. */
@@ -31,10 +32,15 @@ export interface Preflight {
   readonly config_digest: string | null;
   readonly registry: string;
   readonly minutes_left: number | null;
+  /** Requests that no client of this authorization has reserved yet. Null when that is not known. */
+  readonly requests_left: number | null;
+  /** What could be sent now, and what could not. */
+  readonly operations: { readonly allowed: readonly string[]; readonly excluded: readonly string[] };
   readonly findings: readonly PreflightFinding[];
 }
 
 const PORTS = ["policy", "journal", "redactor", "budget", "credentials"] as const satisfies readonly (keyof Ports)[];
+const LEDGER: ReadonlySet<string> = new Set(["approval_required", "approval_mismatch", "dependency_failed"]);
 const SOON_MS = 5 * 60_000;
 const needsZone = (id: string): boolean => {
   const operation = OPERATIONS.get(id);
@@ -82,13 +88,26 @@ export function preflight(raw: unknown, connector: ConnectorConfig = {}, ports: 
     if (config && digest(remote.config as unknown as Json) !== digest(config as unknown as Json)) add("config_differs", "remote", "The transport was built from another configuration than this one.");
     if (remote.integration === "mock") add("network_is_mock", "network", "Nothing leaves the machine. Right for a rehearsal, and no evidence about Cloudflare.", false);
     const { stopped, requests } = remote.evidence;
-    if (stopped) add("stopped", "remote", `The canary ended with \`${stopped}\`. Find the cause before a new one.`);
+    if (!remote.durable) {
+      if (remote.integration === "mock") add("ledger_not_durable", "ledger", "The count ends with this client. Right for a rehearsal.", false);
+      else add("ledger_missing", "ledger", "Give `RemoteReads` a ledger that outlives the process, such as `SqliteCanaryLedger`.");
+    }
+    if (stopped && LEDGER.has(stopped)) add("ledger_refuses", "ledger", `The ledger says \`${stopped}\`. Open it for exactly this configuration after the approval was checked.`);
+    else if (stopped) add("stopped", "remote", `The canary ended with \`${stopped}\`. Find the cause before a new one.`);
     else if (requests.length >= remote.config.limits.requests) add("budget_spent", "limits.requests", "Every allowed request was used.");
     else for (const id of remote.config.operations) if (remote.refusal(id) === "provider_forbidden") add("operation_forbidden", id, "The credential lacks the permission. It is not tried again.");
   }
+  const connected = remote instanceof RemoteReads && !findings.some((each) => each.code === "config_differs" || each.code === "ledger_refuses") ? remote : null;
+  const known = connected && (connected.durable || connected.integration === "mock");
+  const blocked = new Set(findings.filter((each) => each.blocks).map((each) => each.at));
+  const listed = config?.operations ?? [];
+  // A blocker that names no operation holds for all of them.
+  const allowed = [...blocked].some((at) => !listed.includes(at)) ? [] : listed.filter((id) => !blocked.has(id) && connected?.refusal(id) === null);
   return {
     contract: "gefi.cloudflare.canary-preflight.v1", ready: findings.every((each) => !each.blocks), sent: false,
     config_digest: config && digest(config as unknown as Json), registry: REGISTRY_DIGEST,
-    minutes_left: config?.authorization ? Math.max(0, Math.floor((Date.parse(config.authorization.expires_at) - now) / 60_000)) : null, findings,
+    minutes_left: config?.authorization ? Math.max(0, Math.floor((Date.parse(config.authorization.expires_at) - now) / 60_000)) : null,
+    requests_left: known && connected ? Math.max(0, connected.config.limits.requests - connected.evidence.requests.length) : null,
+    operations: { allowed, excluded: listed.filter((id) => !allowed.includes(id)) }, findings,
   };
 }

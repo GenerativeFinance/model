@@ -5,6 +5,7 @@ import type { Answer, ConnectorError, Kind, NetworkPort, Ports, ProviderRequest,
 import {
   ACCOUNT_ID, common, demoContext, demoPorts, DemoPolicy, foreignContext, FOREIGN_ACCOUNT_ID, ManualClock, ok, respond, RESOURCES, WORKER_SETTINGS, ZONE_ID,
 } from "../../testing.ts";
+import { VolatileLedger } from "../../transport/canary.ts";
 import { Deadline } from "../../transport/clock.ts";
 import { CursorSealer } from "../../transport/cursor.ts";
 import { Gateway } from "../../transport/gateway.ts";
@@ -149,6 +150,22 @@ test("the transport checks the finished request itself", async (t) => {
   assert.equal(network.sent.length, 1);
 });
 
+test("a cursor that is not valid costs no request, also where the provider has no pages", async () => {
+  const list = (cursor?: string) => ({ tool: "cf_list", input: { ...common(), kind: "worker", page: { limit: 1, ...(cursor && { cursor }) } } });
+  const { run, network } = setup(() => ok([{ id: "worker-a" }, { id: "worker-b" }]), config({ operations: ["workers.scripts.list"] }));
+  const worker = RESOURCES.find((each) => each.ref === "ref-a")!;
+  const context = demoContext({ resources: [...RESOURCES, { ...worker, ref: "ref-second", nativeId: "worker-b" }] });
+  const first = (await run(list(), context)) as Answer;
+  const { nextCursor } = first.coverage!;
+  assert.ok(nextCursor);
+  const middle = Math.floor(nextCursor.length / 2);
+  const altered = nextCursor.slice(0, middle) + (nextCursor[middle] === "A" ? "B" : "A") + nextCursor.slice(middle + 1);
+  assert.equal(reason(await run(list(altered), context)), "cursor_invalid");
+  assert.equal(network.sent.length, 1);
+  assert.equal(reason(await run(list(nextCursor), context)), "ok");
+  assert.equal(network.sent.length, 2);
+});
+
 test("a redirect ends the canary, and its target is never asked", async () => {
   for (const status of [301, 302, 307, 308, 0]) {
     const { run, network, remote } = setup(() => respond(status, "", { location: "https://example.com/" }));
@@ -206,10 +223,18 @@ test("the real network is refused unless this connector was given it", async () 
   const fetched = mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ success: true, errors: [], messages: [], result: WORKER_SETTINGS }), { headers: { "content-type": "application/json" } }));
   try {
     const clock = new ManualClock(20_000);
-    const remote = new RemoteReads(config(), httpsNetwork(), clock);
+    const ledger = new (class extends VolatileLedger {
+      override readonly durable = true as never;
+    })();
+    const remote = new RemoteReads(config(), httpsNetwork(), clock, ledger);
     const ports = demoPorts(remote, { credentials: { headersFor: async () => ({ authorization: `Bearer ${TOKEN}` }) } });
     assert.equal(reason(await createConnector({ clock }).invoke(demoContext(), summary, ports)), "remote_disabled");
-    const other = new RemoteReads(config(), httpsNetwork(), clock);
+    // Without a ledger that outlives the process the real network is not used at all.
+    for (const kept of [undefined, new VolatileLedger()]) {
+      const loose = new RemoteReads(config(), httpsNetwork(), clock, kept);
+      assert.equal(reason(await createConnector({ clock, remote: loose }).invoke(demoContext(), summary, { ...ports, transport: loose })), "dependency_missing");
+    }
+    const other = new RemoteReads(config(), httpsNetwork(), clock, ledger);
     assert.equal(reason(await createConnector({ clock, remote: other }).invoke(demoContext(), summary, ports)), "remote_disabled");
     assert.equal(fetched.mock.callCount(), 0);
     // `fetch` is replaced here, so nothing leaves the machine although the label says live.

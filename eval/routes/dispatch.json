@@ -451,10 +451,10 @@
    }
   }
  },
- "bindings_digest": "623c0b749c1fc235a9a732ca1bff8d028509b50731124b473abc8e952db1fe18",
+ "bindings_digest": "03f88883f4617ff18086a2389122e0f0ebd3306b40eaff67a391947e14e80dfc",
  "cases_digest": "a647c7e76ad1675ff86f8e05e8314f1dd0ee2b1b63c89776a237e2de3d374a4f",
  "decision": "keep_rule",
- "digest": "e55b1b4e7c1d62d11a29cf1836948e37a1ec845ae9fb2f0c5d5832671e25cc20",
+ "digest": "e72a00ab5c8e9c28d4acb904cf147e5cf2a4897e5fc9ea4f2f853c84db73beb4",
  "evidence_class": "synthetic",
  "provenance": {
   "author": "inference",

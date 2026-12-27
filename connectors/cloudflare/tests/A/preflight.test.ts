@@ -29,7 +29,8 @@ test("a complete rehearsal is ready, and the check itself touches nothing", asyn
   const h = host();
   const report = h.look();
   assert.deepEqual([report.ready, report.sent, report.minutes_left, blockers(report)], [true, false, 60, []]);
-  assert.deepEqual(report.findings.map((each) => each.code), ["network_is_mock"]);
+  assert.deepEqual(report.findings.map((each) => each.code), ["network_is_mock", "ledger_not_durable"]);
+  assert.deepEqual([report.requests_left, report.operations], [20, { allowed: ["accounts.tokens.verify", "workers.settings.get"], excluded: [] }]);
   assert.equal(h.touched(), 0);
   assert.equal((await h.run()).status, "ok");
 });
@@ -77,6 +78,7 @@ test("each blocker is also what the transport refuses", async (t) => {
     const h = host(good(), () => respond(403, refusal));
     await h.run();
     assert.deepEqual(blockers(h.look()), ["operation_forbidden@workers.settings.get"]);
+    assert.deepEqual([h.look().requests_left, h.look().operations], [19, { allowed: ["accounts.tokens.verify"], excluded: ["workers.settings.get"] }]);
   });
 });
 
@@ -96,5 +98,5 @@ test("zones, quarantine, time and another configuration", () => {
 test("advice does not block", () => {
   const report = host(good({ operations: ["workers.settings.get", "workers.scripts.list"], zone_ids: [ZONE_ID], limits: { ...template.limits, requests: 1 } })).look();
   assert.equal(report.ready, true);
-  assert.deepEqual(report.findings.filter((each) => !each.blocks).map((each) => each.code).sort(), ["network_is_mock", "no_credential_check", "requests_too_few", "zone_unused"]);
+  assert.deepEqual(report.findings.filter((each) => !each.blocks).map((each) => each.code).sort(), ["ledger_not_durable", "network_is_mock", "no_credential_check", "requests_too_few", "zone_unused"]);
 });

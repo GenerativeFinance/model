@@ -10,6 +10,8 @@ Branch `cf/w6-a-specialist-runtime`, draft pull request 128.
 | --- | --- |
 | Proposed reads | `registry/proposals.ts` and `registry/operations/proposals.v1.json`: Worker preview address, managed and custom bucket domains, bucket CORS. Reviewed rows with their open questions. Not registered, so no tool can call them |
 | Canary preflight | `preflight` in `transport/preflight.ts` lists what a canary still lacks. It sends nothing. The transport stays off |
+| Canary limits (#118) | The count belongs to the authorization: `transport/canary.ts` is the interface, `./canary-store` keeps it in a local SQLite file for all processes of one machine. The real network is refused without it. A person still has to authorize any live canary |
+| Cursors | A cursor that is not valid costs no provider request, also for lists that we page ourselves |
 | Schema check | The drift command also compares the proposals. No drift from `cloudflare/api-schemas` `194ec6f` |
 | Specialist runtime | `src/gefi_model/routing/`: one runtime for eight areas. See `src/gefi_model/adapters/inference/README.md` |
 | Routing evidence | `gefi.model.routing-evidence.v1`, read by session E's comparison in a test. No second decision engine |
@@ -28,6 +30,9 @@ For the other sessions:
 
 - **E**: an evaluation receipt now needs `verdict`, `binding_digest` and `profile_digests`. `EvaluationNeed` has none of
   them, so its receipts count as open (`evaluation_unbound`) until they are added.
+- **B**: `SqliteCanaryLedger.open` takes the host's own check of the approval as a function. Which of your approvals confirms a
+  canary is open.
+- **F**: `CanaryRequest` has a `reservation` and the outcome `unresolved`, and `CanaryEvidence` has `request_limit`.
 - **E**: a cost that nobody measured is null. Your comparison then says over budget, which is right.
 
 ## Wave 5, state on 2026-12-26
