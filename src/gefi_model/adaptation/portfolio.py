@@ -91,6 +91,8 @@ class Limits(Model):
     most_cost_ratio_percent: Annotated[int, Field(ge=100, le=10_000)] = Field(
         description="Highest cost for each accepted task, compared with the present approach."
     )
+    most_ms_per_attempt: Count | None = Field(default=None, description="Slower is refused. Faster earns nothing.")
+    most_memory_mb: Count | None = None
 
 
 class Row(Model):
@@ -175,10 +177,16 @@ def _cost(item: Candidate, domain: Domain, before: Effort | None, limits: Limits
         spent = mine.per_accepted_task()
     if mine is None or spent is None or None in (mine.wall_ms, mine.peak_memory_mb):
         return ["cost_not_measured"]
+    found = []
+    if limits.most_ms_per_attempt is not None and (mine.wall_ms or 0) > limits.most_ms_per_attempt * mine.attempts:
+        found.append("too_slow")
+    if limits.most_memory_mb is not None and (mine.peak_memory_mb or 0) > limits.most_memory_mb:
+        found.append("too_much_memory")
     old = before.per_accepted_task() if before else None
     if old is None:
-        return ["present_cost_not_measured"]
-    return ["cost_too_high"] if spent * 100 > max(old, 1) * limits.most_cost_ratio_percent else []
+        return [*found, "present_cost_not_measured"]
+    dear = spent * 100 > max(old, 1) * limits.most_cost_ratio_percent
+    return [*found, "cost_too_high"] if dear else found
 
 
 def decide_portfolio(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from gefi_model.adaptation.cli import COMMANDS as ADAPTATION
 from gefi_model.adaptation.contracts import CONTRACTS as STUDY
+from gefi_model.adaptation.evidence import ComparisonSupplement
 from gefi_model.adaptation.improvement import ImprovementExperiment, ImprovementOutcome, RollbackManifest
 from gefi_model.adaptation.portfolio import PortfolioDecision
 from gefi_model.adapters.drive.cli import COMMANDS as DRIVE
@@ -25,7 +26,7 @@ WAVE_5 = (
     ImprovementOutcome,
     RollbackManifest,
 )
-WAVE_6 = (SpecialistCard, SpecialistAssembly, ProductTerms)
+WAVE_6 = (SpecialistCard, SpecialistAssembly, ProductTerms, ComparisonSupplement)
 PLUGIN = Plugin(
     name="knowledge",
     owner="knowledge",
