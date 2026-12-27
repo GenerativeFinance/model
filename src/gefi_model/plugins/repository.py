@@ -40,6 +40,7 @@ from gefi_model.diagnosis.contracts import Investigation, Symptom
 from gefi_model.diagnosis.investigate import investigate
 from gefi_model.diagnosis.pins import find
 from gefi_model.diagnosis.plan import replay_plan
+from gefi_model.diagnosis.proposal import propose
 from gefi_model.errors import GefiModelError, ReasonCode
 from gefi_model.planner.planner import IndexPlanner
 from gefi_model.plugins import Command, Plugin
@@ -331,6 +332,7 @@ def _investigate_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--check", help="CI check, to look for the good commit")
     parser.add_argument("--message", help="failure message")
     parser.add_argument("--plan", action="store_true", help="also print the replays that would test the hypotheses")
+    parser.add_argument("--proposal", action="store_true", help="print a cited task for an engineer instead")
     parser.add_argument("--seen-at", help="when the failure was seen, UTC; default is the time of the failing commit")
     _repo_option(parser)
 
@@ -360,6 +362,9 @@ def _investigate(args: argparse.Namespace, settings: Settings) -> int:
         seen_at=args.seen_at or format_timestamp(datetime.fromtimestamp(committed, UTC)),
     )  # fmt: skip
     found = investigate(git, good, args.bad, bad, symptom, good_index=good_index, confounders=doubts)
+    if args.proposal:
+        emit(propose(git, bad, found))
+        return 0
     emit({"investigation": found.to_wire(), "plan": replay_plan(found)} if args.plan else found.to_wire())
     return 0
 

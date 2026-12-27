@@ -25,7 +25,9 @@ from gefi_model.diagnosis.contracts import Investigation, Symptom
 from gefi_model.diagnosis.dependencies import package_changes, reader
 from gefi_model.diagnosis.investigate import investigate
 from gefi_model.diagnosis.plan import CutoffError, check_cutoff, known_causes, replay_plan
+from gefi_model.diagnosis.proposal import propose
 from gefi_model.diagnosis.symbols import compare
+from gefi_model.errors import GefiModelError
 
 LOCK = "uv.lock"
 
@@ -304,3 +306,78 @@ def test_the_log_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     (tmp_path / "log.txt").write_text(LOGS["cargo"][0])
     assert main(["ci-log", str(tmp_path / "log.txt")]) == 0
     assert json.loads(capsys.readouterr().out)["state"] == "failed"
+
+
+def test_a_task_keeps_symptom_likely_and_reproduced_apart(tmp_path: Path) -> None:
+    here = lab("neighbour-also-changed", tmp_path)
+    args = (here.git, here.good, here.bad, here.bad_index, here.symptom)
+    cause = CI + "ledger.py"
+    likely = propose(here.git, here.bad_index, investigate(*args, good_index=here.good_index))
+    assert (likely["status"], likely["level"], likely["next"]) == ("proposed", "likely_cause", "replay")
+    assert likely["reproduced_cause"] == []
+    assert cause in {p for c in likely["likely_causes"] for p in c["paths"]}
+    for source in (s for c in [likely["symptom"], *likely["likely_causes"]] for s in c["sources"]):
+        place = source["locator"]
+        assert here.git.ls_tree(here.bad, place["path"])[place["path"]][1] == place["blob_sha"]
+        assert source["retrieved_at"] == here.symptom.seen_at
+    assert any("No replay" in u for u in likely["unknown"])
+
+    shown = investigate(*args, good_index=here.good_index, replayer=Scripted(lambda reverted: cause in reverted))
+    done = propose(here.git, here.bad_index, shown)
+    assert (done["level"], [c["paths"] for c in done["reproduced_cause"]]) == ("reproduced_cause", [[cause]])
+    assert done["likely_causes"] == []
+    # The replays were simulated. That is no ground for a repair.
+    assert (done["next"], done["integration"]) == ("find_evidence", "mock")
+    assert any("simulated" in u for u in done["unknown"])
+    assert propose(here.git, here.bad_index, shown) == done
+
+
+def test_without_a_good_commit_the_task_is_to_find_evidence(tmp_path: Path) -> None:
+    here = lab("neighbour-also-changed", tmp_path)
+    found = investigate(here.git, None, here.bad, here.bad_index, here.symptom)
+    task = propose(here.git, here.bad_index, found)
+    assert (task["status"], task["level"], task["next"]) == ("needs_evidence", "symptom_only", "find_evidence")
+    assert task["likely_causes"] == task["reproduced_cause"] == []
+    assert task["unknown"][0].startswith("base_unavailable")
+    with pytest.raises(GefiModelError, match="index_of_another_commit"):
+        propose(here.git, here.good_index, found)
+
+
+def test_a_deleted_cause_is_cited_where_it_was(tmp_path: Path) -> None:
+    two = Two(tmp_path, {**BASE, CI + "extra.py": "def extra():\n    return 1\n"}, {CI + "extra.py": None})
+    found = two.look("test_total")
+    task = propose(two.git, two.bad_index, found.model_copy(update={"hypotheses": tuple(
+        h.model_copy(update={"score": 9}) for h in found.hypotheses)}))  # fmt: skip
+    (source,) = task["likely_causes"][0]["sources"]
+    assert (source["commit_sha"], source["gone_at"]) == (two.good, two.bad)
+
+
+def test_a_failure_replayed_as_of_an_earlier_day_knows_less(tmp_path: Path) -> None:
+    """The same failure at two cutoffs. What was learned later must not reach the earlier answer."""
+    here = lab("neighbour-also-changed", tmp_path)
+    cause = CI + "ledger.py"
+    records = [
+        {"fingerprint": "fp", "confirmed_at": "2000-01-01T00:00:00Z", "cause": [CI + "mailer.py"]},
+        {"fingerprint": "fp", "confirmed_at": "2999-01-01T00:00:00Z", "cause": [cause]},
+        {"fingerprint": "fp", "cause": [cause]},
+    ]
+    assert known_causes(records, "fp", here.symptom.seen_at) == {CI + "mailer.py": 1}
+    early = here.symptom.model_copy(update={"seen_at": "2000-01-01T00:00:00Z"})
+    found = investigate(here.git, here.good, here.bad, here.bad_index, early, good_index=here.good_index)
+    assert (found.status, found.failure and found.failure.code) == ("abstained", "after_cutoff")
+    assert propose(here.git, here.bad_index, found)["level"] == "symptom_only"
+
+
+def test_a_change_that_passes_only_together_with_another_is_not_named_alone(tmp_path: Path) -> None:
+    """Counterfactual: reverting either file is not enough, and reverting an unrelated one shows nothing."""
+    here = lab("neighbour-also-changed", tmp_path)
+    paths = sorted(here.git.changes(here.good, here.bad))
+    both = set(paths[:2])
+    found = investigate(
+        here.git, here.good, here.bad, here.bad_index, here.symptom, good_index=here.good_index,
+        replayer=Scripted(lambda reverted: both <= reverted), budget=30,
+    )  # fmt: skip
+    task = propose(here.git, here.bad_index, found)
+    named = {p for c in task["reproduced_cause"] for p in c["paths"]}
+    assert named == (both if found.status == "confirmed" else set())
+    assert all(len(p) == 1 or set(p) == both for p in task["refuted"])
