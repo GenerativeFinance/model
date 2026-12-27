@@ -17,7 +17,7 @@ from typing import Any
 from gefi_model.canonical import canonical_bytes, digest, sha256_hex, strict_loads
 from gefi_model.errors import GefiModelError, ReasonCode
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 GENESIS = "0" * 64
 _DDL = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
@@ -44,6 +44,18 @@ CREATE TRIGGER events_append_only_update BEFORE UPDATE ON events BEGIN SELECT RA
 CREATE TRIGGER events_append_only_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'append only'); END;
 CREATE TRIGGER documents_append_only_update BEFORE UPDATE ON documents BEGIN SELECT RAISE(ABORT, 'append only'); END;
 CREATE TRIGGER documents_append_only_delete BEFORE DELETE ON documents BEGIN SELECT RAISE(ABORT, 'append only'); END;
+"""
+
+# Added in version 2. A version 1 journal gets these tables when it is opened; nothing in it changes.
+_DDL_2 = """
+CREATE TABLE permits (
+  digest TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks, kind TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0,
+  withdrawn INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE TABLE effects (
+  key TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks, kind TEXT NOT NULL, attempt INTEGER NOT NULL,
+  token INTEGER NOT NULL, status TEXT NOT NULL, deadline INTEGER NOT NULL, tries INTEGER NOT NULL, result TEXT
+) STRICT;
 """
 
 Clock = Callable[[], datetime]
@@ -118,9 +130,12 @@ class Journal:
                 for statement in _statements(_DDL):
                     self._connection.execute(statement)
                 self._connection.execute("INSERT INTO meta VALUES ('token', 0), ('time', 0)")
-                self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-            elif version != SCHEMA_VERSION:
+            elif version not in range(1, SCHEMA_VERSION + 1):
                 raise GefiModelError(ReasonCode.CONFLICT, f"journal version {version} is not supported")
+            if version < 2:
+                for statement in _statements(_DDL_2):
+                    self._connection.execute(statement)
+                self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             self._connection.execute("COMMIT")
         except BaseException:
             self._connection.execute("ROLLBACK")

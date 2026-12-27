@@ -1,4 +1,6 @@
-"""`gefi-model drive-sync` and `drive-rights`. Everything they need lives in the private state directory.
+"""`gefi-model drive-sync`, `drive-rights`, `drive-purge` and `knowledge-status`.
+
+Everything they need lives in the private state directory.
 
 `<state_dir>/knowledge/` holds `policy.json` (who has which role), `guard.json` (from the evaluation custodian) and
 `scopes/<alias>.json` (what may be read). The databases are created beside them.
@@ -17,10 +19,12 @@ from gefi_model.adapters.drive.source import DriveReader, FixtureDrive, GoogleDr
 from gefi_model.config import Settings
 from gefi_model.errors import GefiModelError
 from gefi_model.knowledge.contracts import RightsDecision
+from gefi_model.knowledge.encryption import encryption
 from gefi_model.knowledge.holdout import HoldoutGuard
 from gefi_model.knowledge.policy import AdmissionPolicy, Refused, identifier, require
 from gefi_model.knowledge.research import ResearchStore
-from gefi_model.knowledge.storage import private_location
+from gefi_model.knowledge.status import report, separation
+from gefi_model.knowledge.storage import private_location, utc_now
 from gefi_model.plugins import Command
 
 
@@ -51,6 +55,9 @@ def _sync(args: argparse.Namespace, settings: Settings) -> int:
     policy, guard = AdmissionPolicy.load(home / "policy.json"), HoldoutGuard.load(home / "guard.json")
     reader: DriveReader
     if args.live:
+        shown_by = encryption(home, policy, now=utc_now())
+        # Real research may only land where its storage is encrypted, or where a rights officer says that it is.
+        require(args.dry_run or shown_by != "not_shown", "encryption_not_shown")
         token = sys.stdin.readline().strip()
         require(token, "drive_token_missing")
         reader = GoogleDrive(lambda: token)
@@ -94,7 +101,33 @@ def _rights(args: argparse.Namespace, settings: Settings) -> int:
     return 0 if all(item["ok"] for item in results) else 1
 
 
+def _purge(args: argparse.Namespace, settings: Settings) -> int:
+    home = _home(settings)
+    require((home / "drive.db").exists() and (home / "research.db").exists(), "nothing_to_purge")
+    with ResearchStore(home / "research.db", AdmissionPolicy.load(home / "policy.json")) as research:
+        index = DriveIndex(home / "drive.db", research, guard=None)
+        _emit({"files_purged": len(index.purge_withdrawn())})
+        index.close()
+    return 0
+
+
+def _status(args: argparse.Namespace, settings: Settings) -> int:
+    home = _home(settings)
+    require((home / "research.db").exists(), "knowledge_not_configured")
+    policy, apart = AdmissionPolicy.load(home / "policy.json"), separation(home)
+    with ResearchStore(home / "research.db", policy, guard=HoldoutGuard.load(home / "guard.json")) as research:
+        shown = encryption(home, policy, now=research.now)
+        _emit({"knowledge": report(research), "separation": apart, "encryption": shown})
+    return 1 if apart["problems"] else 0
+
+
+def _nothing(parser: argparse.ArgumentParser) -> None:
+    del parser
+
+
 COMMANDS = (
+    Command("drive-purge", "erase imported text whose right or source was withdrawn", _nothing, _purge),
+    Command("knowledge-status", "count fresh, stale, usable and disputed knowledge", _nothing, _status),
     Command("drive-sync", "import approved Drive research, read-only", _configure_sync, _sync),
     Command("drive-rights", "record a rights officer's decisions", _configure_rights, _rights),
 )

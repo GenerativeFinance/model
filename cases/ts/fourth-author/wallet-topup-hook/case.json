@@ -1,0 +1,8 @@
+{
+  "id": "wallet-topup-hook",
+  "defect_class": "duplicate_settlement",
+  "layer": "persistence",
+  "path": "topup-webhook.ts",
+  "anchor": "UPDATE wallets SET balance_minor = balance_minor + ?",
+  "summary": "A repeated delivery of the same top-up event credits the wallet again because no processed top-up is looked up or uniquely recorded."
+}

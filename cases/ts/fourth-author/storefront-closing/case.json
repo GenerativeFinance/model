@@ -1,0 +1,8 @@
+{
+  "id": "storefront-closing",
+  "defect_class": "ui_only_authorization",
+  "layer": "server_authorization",
+  "path": "storefront-actions.ts",
+  "anchor": "SET state = 'closed'",
+  "summary": "The close button is rendered for owners only, but the closeStorefront action runs for every signed-in staff member."
+}

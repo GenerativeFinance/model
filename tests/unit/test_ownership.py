@@ -18,7 +18,8 @@ def test_six_sessions_with_distinct_valid_paths() -> None:
 
 def test_each_child_issue_is_listed_once() -> None:
     issues = [i for entry in [*DATA["sessions"].values(), DATA["unassigned"]] for i in entry["issues"]]
-    assert sorted(issues) == list(range(2, 27))
+    # 1 and 34 are epics. The connector's issues, 48 to 85, are divided by epic 48.
+    assert sorted(issues) == [*range(2, 27), *range(35, 48)]
 
 
 def test_every_tracked_file_has_an_owner() -> None:

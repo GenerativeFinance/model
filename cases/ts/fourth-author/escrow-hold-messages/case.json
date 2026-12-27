@@ -1,0 +1,8 @@
+{
+  "id": "escrow-hold-messages",
+  "defect_class": "contract_mismatch",
+  "layer": "schema",
+  "path": "hold-consumer.ts",
+  "anchor": "message.body.releaseAt",
+  "summary": "The producer sends releaseAt in epoch seconds while the consumer compares it with milliseconds, so every hold is released at once."
+}

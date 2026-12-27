@@ -113,7 +113,7 @@ test('an approval that runs out between two steps stops the rest, and the traffi
 
 test('an approval of somebody without the right, or a withdrawn one, sends nothing', async (t) => {
   const s = await stack(t);
-  const [part] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 86_400, deliveryDelaySeconds: 5 })) as [Part];
+  const [part] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 691_200, deliveryDelaySeconds: 5 })) as [Part];
   assert.throws(() => s.approve(part, 900, 'stranger'));
   refused(await s.apply(part));
   s.approve(part);
@@ -124,7 +124,7 @@ test('an approval of somebody without the right, or a withdrawn one, sends nothi
 });
 
 const SETTINGS: readonly (readonly [Alias, Record<string, any>, string])[] = [
-  ['queue-a', { name: 'queue-a', retentionSeconds: 86_400, deliveryDelaySeconds: 5 }, 'ok'],
+  ['queue-a', { name: 'queue-a', retentionSeconds: 691_200, deliveryDelaySeconds: 5 }, 'ok'],
   ['kv-a', { name: 'cache-b' }, 'ok'],
   ['worker-a', { observability: true, logpush: true }, 'ok'],
   ['route-a', { pattern: 'zone-a.example/v2/*', worker: 'worker-a' }, 'ok'],
@@ -148,7 +148,7 @@ test('one setting of each family is changed once, and a repeated call sends noth
 
 test('a setting outside dev runs as well', async (t) => {
   const s = await stack(t, { environment: 'staging' });
-  const [part] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 86_400, deliveryDelaySeconds: 5 })) as [Part];
+  const [part] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 691_200, deliveryDelaySeconds: 5 })) as [Part];
   s.approve(part);
   assert.equal(why(await s.apply(part)), 'ok', s.denied() ?? '');
   assert.equal(s.effects().length, 1);
@@ -165,7 +165,7 @@ test('somebody else was faster: another deployment, a newer upload, or another s
   });
   await t.test('setting', async (u) => {
     const s = await stack(u);
-    const [part] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 86_400, deliveryDelaySeconds: 5 })) as [Part];
+    const [part] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 691_200, deliveryDelaySeconds: 5 })) as [Part];
     s.approve(part);
     const queue = s.own('queues', s.profile.resources.find((r) => r.alias === 'queue-a')!.id);
     queue.body = { ...queue.body, settings: { delivery_delay: 60, message_retention_period: 345_600 } };
@@ -216,14 +216,14 @@ test('an upload without an answer is never sent again, and nothing more of the r
 
 test('a setting that the provider applied by half is not called done, and nothing else runs until a person looked', async (t) => {
   const s = await stack(t, { faults: [{ kind: 'partial_apply', operation: 'storage_change.patch.queues' }] });
-  const [part] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 86_400, deliveryDelaySeconds: 5 })) as [Part];
+  const [part] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 691_200, deliveryDelaySeconds: 5 })) as [Part];
   s.approve(part);
   const half = await s.apply(part);
   assert.notEqual(why(half), 'ok', JSON.stringify(half));
   assert.deepEqual(s.provider.effects.map((e) => [e.operation, e.complete]), [['storage_change.patch.queues', false]]);
   const job = (await s.job(part)).data;
   assert.ok(['unknown', 'failed', 'stopped'].includes(job.state), job.state);
-  const [next] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 172_800, deliveryDelaySeconds: 5 })) as [Part];
+  const [next] = s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 1_036_800, deliveryDelaySeconds: 5 })) as [Part];
   s.approve(next);
   refused(await s.apply(next));
   assert.equal(s.effects().length, 1);

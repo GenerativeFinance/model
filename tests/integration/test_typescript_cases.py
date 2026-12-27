@@ -12,7 +12,7 @@ import pytest
 from node_support import node_or_skip
 
 ROOT = Path(__file__).resolve().parents[2] / "cases" / "ts"
-SETS = {"first-author": ROOT, "second-author": ROOT / "second-author", "third-author": ROOT / "third-author"}
+SETS = {"first-author": ROOT, **{name: ROOT / name for name in ("second-author", "third-author", "fourth-author")}}
 
 
 def run(executable: str, test: Path, variant: str) -> tuple[int, str]:

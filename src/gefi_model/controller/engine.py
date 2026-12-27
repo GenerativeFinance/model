@@ -59,7 +59,7 @@ from gefi_model.controller.states import ACTIVE, Event, State, next_state
 from gefi_model.errors import GefiModelError, PolicyError, ReasonCode
 from gefi_model.paths import any_overlap
 from gefi_model.policy.checks import check_plan, check_request, check_result, check_review, check_task
-from gefi_model.ports import Blobs, Evaluator, Executor, Planner, RetrievedSource, TestManifest, TestReport
+from gefi_model.ports import Blobs, Evaluator, Executor, Planner, RetrievedSource, RunGate, TestManifest, TestReport
 
 SERVICE = Principal(kind="service", id="gefi-controller")
 MAX_APPROVAL_SECONDS = 86_400
@@ -115,11 +115,13 @@ class Controller:
         settings: Settings,
         *,
         operators: frozenset[str],
+        gate: RunGate | None = None,
         fault: Callable[[str], None] = lambda point: None,
     ) -> None:
         self._journal = journal
         self._settings = settings
         self._operators = operators
+        self._gate = gate
         self._fault = fault  # Tests raise from here to simulate a crash at a named point.
         self._registry = ContractRegistry((*CORE_CONTRACTS, *CONTROLLER_CONTRACTS))
 
@@ -384,17 +386,24 @@ class Controller:
             check_request(request, task, plan, tx.moment)
             tx.put(request.canonical())
             blobs = self._blobs(tx, proposal.candidate)
+            run_id = f"{request.request_id}-{lease.token}"
+            if self._gate is not None:
+                # Last, so that a refusal undoes everything above and uses up nothing.
+                role = self._writing_step(plan).role
+                self._gate.start(task, run_id, role, digest(proposal.candidate.to_wire()), step.budget.wall_seconds)
             self._start(tx, row, key, "tests", request.request_id, deadline, lease.token)
             started = tx.now
         self._fault("tests:started")
         result = self._execute(executor, request, blobs, started)
         self._fault("tests:executed")
+        stopped = self._close_run(run_id, result)
         with self._journal.transaction() as tx:
             row = self._begin(tx, lease.task_id)
             self._claim(tx, key, tx.put(result.canonical()))
             self._check_lease(tx, lease)
             manifest = self._manifest(tx, row)
             report, failure = self._judge(request, result, manifest)
+            failure = failure or stopped
             receipt = self._receipt(tx, proposal, request, result, report, failure, started)
             identity = tx.put(receipt.canonical())
             mock = self._mock(row, result.integration)
@@ -805,6 +814,19 @@ class Controller:
                 code="interrupted", message="An operation stopped without a result and was not run again"
             )
             self._retry_or_fail(tx, row, Event.ATTEMPT_FAILED, SERVICE, why)
+
+    def _close_run(self, run_id: str, result: ToolResult) -> FailureReason | None:
+        """Settle the run with the gate. A run that was halted or declared lost meanwhile does not count."""
+        if self._gate is None:
+            return None
+        outcome: Any = result.status if result.status in ("succeeded", "timed_out") else "failed"
+        try:
+            self._gate.finish(run_id, outcome, result.usage.wall_ms)
+        except GefiModelError as error:
+            return _failure(error)
+        except Exception as error:  # noqa: BLE001 - an unsettled run must not count as a good one
+            return FailureReason(code="run_gate_error", message=type(error).__name__)
+        return None
 
     def _execute(self, executor: Executor, request: ToolRequest, blobs: Blobs, started: int) -> ToolResult:
         """Run the executor. Any fault becomes a failed result, because the command may already have run."""

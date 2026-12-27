@@ -140,6 +140,7 @@ the context, by the context's own handles.
 To scan through a real transport, map `ProviderRequest { operation, path, query }` to HTTP:
 
 - `d1.schema` sends a template id. The transport puts in the fixed statement `SCHEMA_STATEMENT`. No SQL comes from a caller.
+  Session B reviewed template `sqlite_schema/2` and will allow exactly that body when this path is connected to its policy.
 - `workers.source` returns `{ content_type, bytes }`.
 - `r2.objects` needs its own read-only S3 principal, bound to the bucket.
 - Answers arrive without the Cloudflare envelope. `info` holds the paging data.

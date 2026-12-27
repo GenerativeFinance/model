@@ -1,0 +1,8 @@
+{
+  "id": "bill-approval-desk",
+  "defect_class": "stale_permission",
+  "layer": "server_authorization",
+  "path": "bill-approvals.ts",
+  "anchor": "const approver = await memberFromCache(env, session);",
+  "summary": "The approval trusts a membership held in KV for an hour, so a removed or demoted approver can still approve bills."
+}

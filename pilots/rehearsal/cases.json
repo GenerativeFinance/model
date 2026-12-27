@@ -1,0 +1,101 @@
+{
+ "version": 1,
+ "repo": "GenerativeFinance/gefi",
+ "cases": [
+  {
+   "case_id": "bug-repair",
+   "title": "roundHalfEven rounds halves up instead of to the even neighbour",
+   "description": "roundHalfEven in the money package returns 3 for 250 cents. It has to return 2, because halves go to the even neighbour. Negative amounts follow the same rule.",
+   "allowed_paths": [
+    "platform/packages/money/src/round.mjs"
+   ],
+   "checks": [
+    {
+     "name": "money",
+     "path": "platform/ci/checks/money.test.mjs",
+     "sha256": "46c211f665ecb44660704cc30efba04fe50129fa0acaf1cabf142ec8aa9af49c",
+     "tests": 3,
+     "names_sha256": "98a5d25c861abce688e06baab1b10254ba990f5b6a40a9ba4394b42b26cddbc2",
+     "fails_before": [
+      2
+     ]
+    }
+   ],
+   "ci_only": [
+    {
+     "name": "money-negative",
+     "path": "platform/ci/checks/money-negative.test.mjs",
+     "sha256": "1e86f6e2b0e1e78c57dc3ddf427e3d3c2f7fd3ea4a30431ba91bdda0f6a4c198",
+     "tests": 1,
+     "names_sha256": "d9c8246d466d52f83e39c836c4ef7e2cc8d2cb6f2a3ddceab0160830824bf785",
+     "fails_before": [
+      1
+     ]
+    }
+   ],
+   "candidates": [
+    {
+     "platform/packages/money/src/round.mjs": "/** Rounds an amount in cents to whole units, halves to the even neighbour. */\nexport function roundHalfEven(cents) {\n  const units = Math.floor(cents / 100);\n  const rest = cents - units * 100;\n  return rest > 50 || (rest === 50 && units % 2 === 1) ? units + 1 : units;\n}\n\n/** Formats whole units with their currency. */\nexport function format(units, currency) {\n  return `${units} ${currency}`;\n}\n"
+    },
+    {
+     "platform/packages/money/src/round.mjs": "/** Rounds an amount in cents to whole units, halves to the even neighbour. */\nexport function roundHalfEven(cents) {\n  const units = Math.floor(cents / 100);\n  const rest = cents - units * 100;\n  return rest > 50 || (rest === 50 && units % 2 !== 0) ? units + 1 : units;\n}\n\n/** Formats whole units with their currency. */\nexport function format(units, currency) {\n  return `${units} ${currency}`;\n}\n"
+    }
+   ]
+  },
+  {
+   "case_id": "documentation",
+   "title": "The page about rounding is wrong and has a dead link",
+   "description": "docs/rounding.md says that halves are rounded up. The link to round.mjs leads nowhere. Correct both.",
+   "allowed_paths": [
+    "platform/docs"
+   ],
+   "checks": [
+    {
+     "name": "docs",
+     "path": "platform/ci/checks/docs.test.mjs",
+     "sha256": "c64de502ea7a0bda41aac8861cb4733f1346eea403b1804c7a67702c5c3cfcd4",
+     "tests": 2,
+     "names_sha256": "a2b96940551395658c6cd0a076bbb81371d9ffa33dd9b5a7767f8b3daeec4069",
+     "fails_before": [
+      1,
+      2
+     ]
+    }
+   ],
+   "ci_only": [],
+   "candidates": [
+    {
+     "platform/docs/rounding.md": "# Rounding of amounts\n\nAmounts are kept in cents. `roundHalfEven` turns them into whole units and rounds\nhalves to the even neighbour, so that repeated rounding does not drift.\n\nThe code is in [round.mjs](../packages/money/src/round.mjs).\n"
+    }
+   ]
+  },
+  {
+   "case_id": "dependency-upgrade",
+   "title": "Upgrade invented-decimal to 2.2.1",
+   "description": "package.json and pnpm-lock.yaml pin invented-decimal 2.1.0. Move both to 2.2.1. No other dependency may change.",
+   "allowed_paths": [
+    "platform/package.json",
+    "platform/pnpm-lock.yaml"
+   ],
+   "checks": [
+    {
+     "name": "lock",
+     "path": "platform/ci/checks/lock.test.mjs",
+     "sha256": "589095151f6e503fe87e994b7e6f0d1601d0a5067186a44ecd496c1deda12941",
+     "tests": 4,
+     "names_sha256": "029dc918bb5d63c9b1a2dac50ddcc9f73be59d86d0ced4d57b5a47d35cbc1360",
+     "fails_before": [
+      3
+     ]
+    }
+   ],
+   "ci_only": [],
+   "candidates": [
+    {
+     "platform/package.json": "{\n  \"name\": \"rehearsal\",\n  \"private\": true,\n  \"dependencies\": {\n    \"invented-decimal\": \"2.2.1\",\n    \"invented-dates\": \"4.0.3\"\n  }\n}\n",
+     "platform/pnpm-lock.yaml": "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      invented-dates:\n        specifier: 4.0.3\n        version: 4.0.3\n      invented-decimal:\n        specifier: 2.2.1\n        version: 2.2.1\n\npackages:\n\n  invented-dates@4.0.3:\n    resolution: {integrity: sha512-aW52ZW50ZWQtZGF0ZXNANC4wLjM=}\n\n  invented-decimal@2.2.1:\n    resolution: {integrity: sha512-aW52ZW50ZWQtZGVjaW1hbEAyLjIuMQ==}\n"
+    }
+   ]
+  }
+ ]
+}

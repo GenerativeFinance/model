@@ -4,7 +4,7 @@ version = 1
 
 [sessions.workspace]
 number = 1
-issues = [2, 12, 14, 16]
+issues = [2, 12, 14, 16, 42, 43, 45]
 paths = [
   ".github", ".gitignore", ".python-version", "AGENTS.md", "CONTRIBUTING.md", "README.md", "SECURITY.md",
   "ownership.toml", "pyproject.toml", "uv.lock",
@@ -15,16 +15,17 @@ paths = [
   "src/gefi_model/paths.py", "src/gefi_model/ports.py", "src/gefi_model/contracts",
   "src/gefi_model/plugins/__init__.py", "src/gefi_model/plugins/controller.py",
   "src/gefi_model/plugins/typescript.py", "src/gefi_model/plugins/repair01.py",
+  "src/gefi_model/plugins/rehearsal.py",
   "src/gefi_model/adapters/__init__.py", "src/gefi_model/adapters/github", "src/gefi_model/adapters/mocks",
   "src/gefi_model/controller", "src/gefi_model/profiles/__init__.py", "src/gefi_model/profiles/typescript",
   "src/gefi_model/pilots", "src/gefi_model/policy/__init__.py", "src/gefi_model/policy/checks.py",
-  "cases/ts", "pilots/repair-01",
+  "cases/ts", "pilots/repair-01", "pilots/rehearsal",
   "tests",
 ]
 
 [sessions.repository]
 number = 2
-issues = [3, 9, 11, 15, 23]
+issues = [3, 9, 11, 15, 23, 38]
 paths = [
   "contracts/gefi-lock.json", "docs/upstream.md",
   "src/gefi_model/adapters/repo", "src/gefi_model/adapters/ci", "src/gefi_model/retrieval",
@@ -35,7 +36,7 @@ paths = [
 
 [sessions.knowledge]
 number = 3
-issues = [4, 8, 21, 26]
+issues = [4, 8, 21, 26, 35, 36, 37, 47]
 paths = [
   "docs/data-policy.md", "docs/drive-import.md", "docs/lesson-review.md", "docs/adaptation.md", "docs/model-card.md",
   "experiments/adaptation",
@@ -43,6 +44,9 @@ paths = [
   "schemas/admission-decision.v1.schema.json", "schemas/import-manifest.v1.schema.json",
   "schemas/lesson.v1.schema.json", "schemas/model-manifest.v1.schema.json",
   "schemas/experiment-plan.v1.schema.json", "schemas/adaptation-decision.v1.schema.json",
+  "schemas/specialist-profile.v1.schema.json", "schemas/dated-view.v1.schema.json",
+  "schemas/portfolio-decision.v1.schema.json", "schemas/improvement-experiment.v1.schema.json",
+  "schemas/improvement-outcome.v1.schema.json", "schemas/rollback-manifest.v1.schema.json",
   "src/gefi_model/adapters/drive", "src/gefi_model/knowledge", "src/gefi_model/experience",
   "src/gefi_model/adaptation", "src/gefi_model/plugins/knowledge.py",
   "tests/knowledge_support.py", "tests/drive_support.py", "tests/knowledge", "tests/drive", "tests/experience", "tests/adaptation",
@@ -50,16 +54,20 @@ paths = [
 
 [sessions.isolation]
 number = 4
-issues = [5, 13, 19, 20, 24]
+issues = [5, 13, 19, 20, 24, 44]
 paths = [
   "docs/threat-model.md", "policy", "src/gefi_model/policy", "src/gefi_model/runner",
   "src/gefi_model/profiles/protocols", "src/gefi_model/plugins/isolation.py", "cases/federation", "tests/isolation",
   "docs/runbook.md", "src/gefi_model/ops", "src/gefi_model/profiles/operations", "cases/jobs",
+  "schemas/federated-authority.v1.schema.json", "schemas/federated-decision.v1.schema.json",
+  "schemas/federated-evidence.v1.schema.json", "schemas/federated-institution-view.v1.schema.json",
+  "schemas/image-contract.v1.schema.json", "schemas/machine-contract.v1.schema.json",
+  "schemas/machine-qualification.v1.schema.json", "schemas/run-verification.v1.schema.json",
 ]
 
 [sessions.evaluation]
 number = 5
-issues = [6, 17, 18]
+issues = [6, 17, 18, 40, 41, 46]
 paths = [
   "eval", "src/gefi_model/evaluation", "src/gefi_model/profiles/corporate", "src/gefi_model/profiles/quant",
   "src/gefi_model/plugins/evaluation.py", "cases/cash", "cases/quant", "tests/evaluation",
@@ -67,7 +75,7 @@ paths = [
 
 [sessions.inference]
 number = 6
-issues = [7, 10, 22, 25]
+issues = [7, 10, 22, 25, 39]
 paths = [
   "profiles", "src/gefi_model/adapters/inference", "src/gefi_model/routing", "src/gefi_model/plugins/inference.py",
   "eval/routes", "experiments/capacity", "tests/inference",

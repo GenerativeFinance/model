@@ -6,6 +6,7 @@ import { SignalError, byText, digest } from "../metrics/basics.ts";
 import type { Coverage } from "../metrics/coverage.ts";
 import type { Correlation, ProposalProblem, ReleaseJob } from "../incident/changes.ts";
 import type { Review } from "../incident/case.ts";
+import type { Cause } from "../incident/causes.ts";
 import type { Autonomy, HaltCause } from "./autonomy.ts";
 import type { JobResult, RecoveryProposal } from "./finance/jobs.ts";
 import type { RouteDecision } from "./finance/routing.ts";
@@ -48,6 +49,10 @@ export interface SupervisorDecision {
   readonly digest: string;
 }
 
+/** Who decides about a case with this supposed cause. */
+export const ownerOf = (cause: Cause | null): Owner =>
+  cause === "release" ? "release_owner" : cause === "permission_failure" ? "security" : cause === "usage_growth" ? "budget_owner" : "operations";
+
 const JOB_OWNER = (reason: string): Owner =>
   reason.startsWith("permission") || reason === "future_data" ? "data_owner"
     : reason.startsWith("cost") || reason === "call_limit" || reason === "time_limit" ? "budget_owner"
@@ -58,7 +63,8 @@ function haltCause(s: Situation, autonomy: Autonomy): HaltCause | null {
   if (s.controller === "stopped" || s.releases === null || s.releases.some((r) => r.damaged !== null)) return "ledger";
   // Something said that it already repaired the system. No code here can, so the claim is false or a boundary is broken.
   if (s.proposals.some((p) => p.problems.includes("claims_execution"))) return "false_action";
-  if (s.coverage.length > 0 && s.coverage.every((c) => c.state === "none")) return "missing_signals";
+  // An empty list means that nobody looked. That is no better than seeing nothing.
+  if (s.coverage.every((c) => c.state === "none")) return "missing_signals";
   return null;
 }
 
@@ -73,13 +79,15 @@ export function supervise(s: Situation, autonomy: Autonomy): SupervisorDecision 
   }
   for (const c of s.review.cases) {
     const leading = c.diagnosis.leading;
-    tell(leading?.cause === "release" ? "release_owner" : leading?.cause === "permission_failure" ? "security" : leading?.cause === "usage_growth" ? "budget_owner" : "operations", c.fingerprint, leading ? `cause_${leading.cause}` : "cause_not_determined");
+    tell(ownerOf(leading?.cause ?? null), c.fingerprint, leading ? `cause_${leading.cause}` : "cause_not_determined");
   }
   for (const alert of s.review.untested) tell("operations", alert.alert, "alert_not_testable");
   for (const c of s.coverage) if (c.state === "none") tell("operations", c.ref, "not_observable");
   // A release that is not settled holds changes also when no incident is open.
   const holds = [...new Set([
     ...s.correlations.flatMap((c) => c.holds), ...(s.unrecorded ?? []).map((ref) => `deployment_without_receipt:${ref}`), ...(s.releases === null ? ["release_receipts_unavailable"] : []),
+    // Damaged receipts give their own hold below. Otherwise nobody could tell where a deployment came from.
+    ...(s.unrecorded === null && s.releases?.every((r) => r.damaged === null) ? ["deployment_origin_unknown"] : []),
     ...(s.releases ?? []).flatMap((r) => { const id = r.job.slice(0, 12); return r.damaged !== null ? [`release_receipts_damaged:${id}`] : r.unresolved.length ? [`release_effect_unknown:${id}`] : r.open ? [`release_in_progress:${id}`] : []; }),
   ])].sort(byText);
   for (const hold of holds) tell("release_owner", hold.split(":")[1] ?? "releases", hold.split(":")[0] ?? hold);

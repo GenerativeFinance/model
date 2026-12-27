@@ -1,0 +1,8 @@
+{
+  "id": "invoice-detail-api",
+  "defect_class": "cross_tenant_access",
+  "layer": "persistence",
+  "path": "invoices.ts",
+  "anchor": "FROM invoices WHERE id = ?",
+  "summary": "The invoice detail query selects by id alone, so any signed-in user can read an invoice of another organization."
+}

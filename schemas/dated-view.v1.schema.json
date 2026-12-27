@@ -1,0 +1,220 @@
+{
+  "$defs": {
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "ViewRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "description": "`received` uses what had been admitted. `published` trusts the date a source gives, and is a reconstruction.",
+          "enum": [
+            "received",
+            "published"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "closed": {
+          "default": [],
+          "description": "Days without an expected value, for example holidays.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Closed",
+          "type": "array"
+        },
+        "cutoff": {
+          "description": "Nothing that became known after this moment may be used.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Cutoff",
+          "type": "string"
+        },
+        "entities": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 20000,
+          "minItems": 1,
+          "title": "Entities",
+          "type": "array"
+        },
+        "fields": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Fields",
+          "type": "array"
+        },
+        "max_age_days": {
+          "maximum": 36500,
+          "minimum": 1,
+          "title": "Max Age Days",
+          "type": "integer"
+        },
+        "periods": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5000,
+          "minItems": 1,
+          "title": "Periods",
+          "type": "array"
+        },
+        "purpose": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "input",
+            "target"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "transformation": {
+          "default": "none",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Transformation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "purpose",
+        "cutoff",
+        "basis",
+        "entities",
+        "fields",
+        "periods",
+        "closed",
+        "max_age_days",
+        "transformation"
+      ],
+      "title": "ViewRequest",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:dated-view:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What was selected, what was left out and why. It holds digests and counts, and no value.",
+  "properties": {
+    "contract": {
+      "const": "gefi.model.dated-view.v1",
+      "default": "gefi.model.dated-view.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "dataset_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "deliveries": {
+      "description": "Every delivery that was looked at, not only those chosen.",
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "title": "Deliveries",
+      "type": "array"
+    },
+    "excluded": {
+      "additionalProperties": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "description": "Reasons, for example `after_cutoff`.",
+      "title": "Excluded",
+      "type": "object"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "missing": {
+      "description": "Expected values that nobody has reported.",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Missing",
+      "type": "integer"
+    },
+    "permission_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Permission Digest",
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/ViewRequest"
+    },
+    "retracted": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Retracted",
+      "type": "integer"
+    },
+    "selected": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Selected",
+      "type": "integer"
+    },
+    "stale": {
+      "description": "Entity and field whose newest value is too old at the cutoff.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Stale",
+      "type": "array"
+    },
+    "superseded": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Superseded",
+      "type": "integer"
+    },
+    "tenant": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Tenant",
+      "type": "string"
+    },
+    "view_sha256": {
+      "description": "Digest of the selected rows only.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "View Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "dataset_id",
+    "tenant",
+    "request",
+    "view_sha256",
+    "deliveries",
+    "selected",
+    "superseded",
+    "excluded",
+    "missing",
+    "retracted",
+    "stale",
+    "permission_digest",
+    "integration"
+  ],
+  "title": "DatedView",
+  "type": "object"
+}
