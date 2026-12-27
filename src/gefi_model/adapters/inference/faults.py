@@ -36,9 +36,9 @@ _PREFIXES: dict[Kind, tuple[str, ...]] = {
         "runtime_unknown_field", "runtime_not_given", "chat_template", "accelerator_missing", "memory_plan_",
         "insufficient_memory", "insufficient_storage", "exceeds_gpu", "context_exceeds_model", "limits_", "stop_",
         "only_concurrency", "output_limit_leaves", "file_", "model_", "endpoint_", "private_path", "gguf_file",
-        "llama_backend_needs", "record_", "timestamp", "model_directory", "candidate", "evidence_", "product_repo",
-        "accelerators_", "active_below", "apple_gpu", "artifact_", "cache_group", "grants_", "hardware_", "upstream_",
-        "workload_", "socket_path",
+        "llama_backend_needs", "record_", "timestamp", "model_directory", "candidate", "evaluation_", "evidence_",
+        "product_repo", "accelerators_", "active_below", "apple_gpu", "artifact_", "cache_group", "grants_",
+        "hardware_", "upstream_", "workload_", "socket_path",
     ),
     "capacity": (
         "host_busy", "host_lock", "session_busy", "insufficient_available", "memory_pressure", "available_memory",

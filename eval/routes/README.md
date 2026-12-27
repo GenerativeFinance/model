@@ -86,3 +86,21 @@ weights exist. `rerank_sources` can reorder a Session 2 search result without to
 GEFI_MODEL_PRODUCT_REPO=<gefi checkout> uv run gefi-model inference retrieval \
   platform/ci/intelligence/repo_index/benchmarks/tasks-4583b4ff.json --out result.json
 ```
+
+## Go or no-go per domain (issue #47)
+
+`portfolio.json` compares the approaches on the 78 synthetic test questions, domain by domain, against the rule router.
+
+```bash
+uv run gefi-model inference portfolio --decided-at 2026-12-26T00:00:00Z --out eval/routes/portfolio.json
+```
+
+| Approach | Decision | Gained and lost against the rules | Why |
+|---|---|---|---|
+| Rules, then letter groups (`cascade`) | no-go | clarification +5, refusal −5 | It asks back where the rules refused. The total hides this: 28 right for both |
+| Letter groups alone | no-go | 24 gained, 11 lost | Offers an operation for 11 more questions that have none |
+| Embeddings, language model | no-go | not run | No approved weights |
+
+An approach that is worse in one domain is blocked in all, because the domain is known only after routing. The error rate is
+shared by all 32 comparisons. A domain therefore needs at least 11 improved questions and no lost one, and most have only
+six. Speed and cost never decide. The author of the router wrote the cases, so nothing here can change a route.

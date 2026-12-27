@@ -18,7 +18,7 @@ from gefi_model.adapters.inference.clearance import DATA_CLASSES
 from gefi_model.adapters.inference.contract import request
 from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
 from gefi_model.adapters.inference.mlx import MlxBackend
-from gefi_model.adapters.inference.profiling import hardware, matrix, measure, memory, models
+from gefi_model.adapters.inference.profiling import approval, hardware, hosting, matrix, measure, memory, models
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal, strict_loads
 from gefi_model.adapters.inference.session import Backend, Budget, InferenceSession
 from gefi_model.config import Settings
@@ -151,6 +151,20 @@ def configure(parser: argparse.ArgumentParser) -> None:
     money = add("finance-routing", "Compare ways to route financial questions on synthetic cases. Loads no model.")
     money.add_argument("--catalogue", type=Path, default=Path("eval/routes/finance-catalogue.json"))
     money.add_argument("--cases", type=Path, default=Path("eval/routes/finance-cases.json"))
+    fit = add("selection", "Estimate which models fit on each host together. Recommends none: quality is unknown.")
+    fit.add_argument("--candidates", type=Path, default=Path("profiles/model-candidates.json"))
+    fit.add_argument("--host", type=Path, action="append", required=True, help="hardware profile; repeatable")
+    config = add("evaluation-config", "Write what an authorized MLX evaluation would run. Starts nothing.")
+    config.add_argument("--candidates", type=Path, default=Path("profiles/model-candidates.json"))
+    ready = add("readiness", "List what still blocks an evaluation. Exit code 3 while anything does.")
+    ready.add_argument("--evaluation", type=Path, default=Path("profiles/mlx-evaluation.json"))
+    ready.add_argument("--candidates", type=Path, default=Path("profiles/model-candidates.json"))
+    ready.add_argument("--host", type=Path, help="hardware profile of the machine")
+    ready.add_argument("--profile", type=Path, action="append", default=[], help="approved profile; repeatable")
+    choice = add("portfolio", "Decide per domain whether an approach may replace the control, on synthetic cases.")
+    choice.add_argument("--catalogue", type=Path, default=Path("eval/routes/finance-catalogue.json"))
+    choice.add_argument("--cases", type=Path, default=Path("eval/routes/finance-cases.json"))
+    choice.add_argument("--decided-at", help="UTC time of the decision; now when absent")
     add("capacity", "Simulate the host topologies. Declared assumptions, no hardware claims.")
     add("fleet", "Simulate one to four Macs against a single worker. Declared assumptions, no hardware claims.")
 
@@ -176,6 +190,19 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
     elif args.action == "finance-routing":
         value, timing = finance_eval.run(_read(args.catalogue), _read(args.cases))
         sys.stderr.write(json.dumps({"timing_on_this_machine": timing}) + "\n")
+    elif args.action == "selection":
+        value = hosting.selection(_read(args.candidates), [hardware.validate(_read(path)) for path in args.host])
+    elif args.action == "evaluation-config":
+        value = hosting.evaluation(_read(args.candidates), contexts=matrix.CONTEXTS)
+    elif args.action == "readiness":
+        host = hardware.validate(_read(args.host)) if args.host else None
+        found = hosting.blockers(
+            _read(args.evaluation), _read(args.candidates), host, [approval.validate(_read(p)) for p in args.profile]
+        )
+        _finish({"blockers": found, "ready": not any(found.values())}, args.out)
+        return 3 if any(found.values()) else 0
+    elif args.action == "portfolio":
+        value = finance_eval.compare(_read(args.catalogue), _read(args.cases), decided_at=args.decided_at or _now())
     elif args.action == "fleet":
         value = fleet.compare()
     else:

@@ -1,0 +1,286 @@
+{
+ "candidates_digest": "8d7cc673fa46193b6b71520bd7b1b76d7cbb5dcd0a6700935f16c0516575b4f8",
+ "digest": "0de0ccf22c5058cebcadf15d7d96b49670f3eb73c9a49e0bf18d7784b0dcfaab",
+ "evidence_class": "estimate",
+ "hosts": [
+  {
+   "host": "mac-mini-m5-pro-24g",
+   "host_evidence": "declared",
+   "largest_sets": [
+    {
+     "gpu_limit_bytes": 17188459118,
+     "gpu_required_bytes": 6378577440,
+     "headroom_bytes": 5432582624,
+     "models": [
+      "qwen3-embedding-0.6b",
+      "qwen3-reranker-0.6b"
+     ]
+    },
+    {
+     "gpu_limit_bytes": 17188459118,
+     "gpu_required_bytes": 11016506272,
+     "headroom_bytes": 794653792,
+     "models": [
+      "qwen3-embedding-0.6b",
+      "qwen3.5-9b"
+     ]
+    },
+    {
+     "gpu_limit_bytes": 17188459118,
+     "gpu_required_bytes": 11016508864,
+     "headroom_bytes": 794651200,
+     "models": [
+      "qwen3-reranker-0.6b",
+      "qwen3.5-9b"
+     ]
+    }
+   ],
+   "models": {
+    "gpt-oss-20b": {
+     "headroom_bytes": -2314818208,
+     "largest_context_tokens": 0,
+     "reasons": [
+      "insufficient_memory"
+     ],
+     "scheme": "MXFP4",
+     "status": "refused",
+     "task": "chat"
+    },
+    "qwen3-coder-30b-a3b-instruct": {
+     "headroom_bytes": -9398484960,
+     "largest_context_tokens": 0,
+     "reasons": [
+      "insufficient_memory",
+      "exceeds_gpu_wired_limit"
+     ],
+     "scheme": "Q4_K_M",
+     "status": "refused",
+     "task": "chat"
+    },
+    "qwen3-embedding-0.6b": {
+     "headroom_bytes": 7682348544,
+     "largest_context_tokens": 32768,
+     "reasons": [],
+     "scheme": "Q8_0",
+     "status": "fits",
+     "task": "embedding"
+    },
+    "qwen3-reranker-0.6b": {
+     "headroom_bytes": 7682345952,
+     "largest_context_tokens": 40960,
+     "reasons": [],
+     "scheme": "Q8_0",
+     "status": "fits",
+     "task": "reranking"
+    },
+    "qwen3.5-9b": {
+     "headroom_bytes": 3983941216,
+     "largest_context_tokens": 137216,
+     "reasons": [],
+     "scheme": "Q4_K_M",
+     "status": "fits",
+     "task": "chat"
+    }
+   }
+  },
+  {
+   "host": "mac-mini-m5-pro-48g",
+   "host_evidence": "declared",
+   "largest_sets": [
+    {
+     "gpu_limit_bytes": 34376918237,
+     "gpu_required_bytes": 28331774560,
+     "headroom_bytes": 9249189280,
+     "models": [
+      "gpt-oss-20b",
+      "qwen3-embedding-0.6b",
+      "qwen3-reranker-0.6b",
+      "qwen3.5-9b"
+     ]
+    },
+    {
+     "gpu_limit_bytes": 34376918237,
+     "gpu_required_bytes": 27588222464,
+     "headroom_bytes": 9992741376,
+     "models": [
+      "qwen3-coder-30b-a3b-instruct",
+      "qwen3-embedding-0.6b",
+      "qwen3-reranker-0.6b"
+     ]
+    },
+    {
+     "gpu_limit_bytes": 34376918237,
+     "gpu_required_bytes": 32226151296,
+     "headroom_bytes": 5354812544,
+     "models": [
+      "qwen3-coder-30b-a3b-instruct",
+      "qwen3-embedding-0.6b",
+      "qwen3.5-9b"
+     ]
+    },
+    {
+     "gpu_limit_bytes": 34376918237,
+     "gpu_required_bytes": 32226153888,
+     "headroom_bytes": 5354809952,
+     "models": [
+      "qwen3-coder-30b-a3b-instruct",
+      "qwen3-reranker-0.6b",
+      "qwen3.5-9b"
+     ]
+    }
+   ],
+   "models": {
+    "gpt-oss-20b": {
+     "headroom_bytes": 23454985568,
+     "largest_context_tokens": 131072,
+     "reasons": [],
+     "scheme": "MXFP4",
+     "status": "fits",
+     "task": "chat"
+    },
+    "qwen3-coder-30b-a3b-instruct": {
+     "headroom_bytes": 16371318816,
+     "largest_context_tokens": 149504,
+     "reasons": [],
+     "scheme": "Q4_K_M",
+     "status": "fits",
+     "task": "chat"
+    },
+    "qwen3-embedding-0.6b": {
+     "headroom_bytes": 33452152320,
+     "largest_context_tokens": 32768,
+     "reasons": [],
+     "scheme": "Q8_0",
+     "status": "fits",
+     "task": "embedding"
+    },
+    "qwen3-reranker-0.6b": {
+     "headroom_bytes": 33452149728,
+     "largest_context_tokens": 40960,
+     "reasons": [],
+     "scheme": "Q8_0",
+     "status": "fits",
+     "task": "reranking"
+    },
+    "qwen3.5-9b": {
+     "headroom_bytes": 29753744992,
+     "largest_context_tokens": 262144,
+     "reasons": [],
+     "scheme": "Q4_K_M",
+     "status": "fits",
+     "task": "chat"
+    }
+   }
+  },
+  {
+   "host": "mac-mini-m5-pro-64g",
+   "host_evidence": "declared",
+   "largest_sets": [
+    {
+     "gpu_limit_bytes": 45835890982,
+     "gpu_required_bytes": 41714200736,
+     "headroom_bytes": 13046632288,
+     "models": [
+      "gpt-oss-20b",
+      "qwen3-coder-30b-a3b-instruct",
+      "qwen3-embedding-0.6b",
+      "qwen3-reranker-0.6b"
+     ]
+    },
+    {
+     "gpu_limit_bytes": 45835890982,
+     "gpu_required_bytes": 43162842144,
+     "headroom_bytes": 11597990880,
+     "models": [
+      "gpt-oss-20b",
+      "qwen3-coder-30b-a3b-instruct",
+      "qwen3.5-9b"
+     ]
+    },
+    {
+     "gpu_limit_bytes": 45835890982,
+     "gpu_required_bytes": 28331774560,
+     "headroom_bytes": 26429058464,
+     "models": [
+      "gpt-oss-20b",
+      "qwen3-embedding-0.6b",
+      "qwen3-reranker-0.6b",
+      "qwen3.5-9b"
+     ]
+    },
+    {
+     "gpu_limit_bytes": 45835890982,
+     "gpu_required_bytes": 35415441312,
+     "headroom_bytes": 19345391712,
+     "models": [
+      "qwen3-coder-30b-a3b-instruct",
+      "qwen3-embedding-0.6b",
+      "qwen3-reranker-0.6b",
+      "qwen3.5-9b"
+     ]
+    }
+   ],
+   "models": {
+    "gpt-oss-20b": {
+     "headroom_bytes": 40634854752,
+     "largest_context_tokens": 131072,
+     "reasons": [],
+     "scheme": "MXFP4",
+     "status": "fits",
+     "task": "chat"
+    },
+    "qwen3-coder-30b-a3b-instruct": {
+     "headroom_bytes": 33551188000,
+     "largest_context_tokens": 262144,
+     "reasons": [],
+     "scheme": "Q4_K_M",
+     "status": "fits",
+     "task": "chat"
+    },
+    "qwen3-embedding-0.6b": {
+     "headroom_bytes": 50632021504,
+     "largest_context_tokens": 32768,
+     "reasons": [],
+     "scheme": "Q8_0",
+     "status": "fits",
+     "task": "embedding"
+    },
+    "qwen3-reranker-0.6b": {
+     "headroom_bytes": 50632018912,
+     "largest_context_tokens": 40960,
+     "reasons": [],
+     "scheme": "Q8_0",
+     "status": "fits",
+     "task": "reranking"
+    },
+    "qwen3.5-9b": {
+     "headroom_bytes": 46933614176,
+     "largest_context_tokens": 262144,
+     "reasons": [],
+     "scheme": "Q4_K_M",
+     "status": "fits",
+     "task": "chat"
+    }
+   }
+  }
+ ],
+ "recommendation": null,
+ "runtime": "llama_cpp",
+ "schema": "gefi.model.local-selection.v1",
+ "why_none": "quality_speed_and_rights_unknown",
+ "workload": {
+  "concurrency": 1,
+  "context_tokens": 16384,
+  "default_gpu_share_milli": 667,
+  "editor_bytes": 2147483648,
+  "kv_bytes_per_element_milli": 2000,
+  "margin_bytes": 2147483648,
+  "os_bytes": 5368709120,
+  "prompt_cache_bytes": 0,
+  "runtime_fixed_bytes": 536870912,
+  "sandbox_bytes": 4294967296,
+  "schema": "gefi.model.workload.v1",
+  "scratch_per_sequence_bytes": 1073741824,
+  "source": "assumed"
+ }
+}

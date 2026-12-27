@@ -1,0 +1,439 @@
+{
+ "alpha": [
+  1,
+  640
+ ],
+ "arms": {
+  "cascade": {
+   "approach": "constrained_tools",
+   "evidence_class": "synthetic",
+   "identity": "564269f195224d7731811b54557264b886f52bbcbffa439387066c0e37666f16",
+   "training_rights": false,
+   "unavailable": null
+  },
+  "embedding": {
+   "approach": "embeddings",
+   "evidence_class": null,
+   "identity": null,
+   "training_rights": false,
+   "unavailable": "no_approved_weights"
+  },
+  "hashed_ngrams": {
+   "approach": "lexical_retrieval",
+   "evidence_class": "synthetic",
+   "identity": "16d88929376e02847f3520a2c06c2d1eee81b4ddeff1e77dd88be5c3f5b6137a",
+   "training_rights": false,
+   "unavailable": null
+  },
+  "model": {
+   "approach": "shared_foundation",
+   "evidence_class": null,
+   "identity": null,
+   "training_rights": false,
+   "unavailable": "no_approved_weights"
+  },
+  "rule": {
+   "approach": "deterministic_lookup",
+   "evidence_class": "synthetic",
+   "identity": "a4406859214827e40417a85b653635be961ddff142f5aba378cf2962692088d0",
+   "training_rights": false,
+   "unavailable": null
+  }
+ },
+ "control": "rule",
+ "control_totals": {
+  "accepted": 28,
+  "answered": 78,
+  "latency_us": null,
+  "microusd": null
+ },
+ "decided_at": "2026-12-26T00:00:00Z",
+ "digest": "af95e8e5beb6800769c7dc6c28fef5a507be155b986143b623dbce629d05e8a1",
+ "families_needed": 11,
+ "schema": "gefi.model.portfolio.v1",
+ "table": {
+  "cascade": {
+   "decision": "no_go",
+   "domains": {
+    "calculation": {
+     "accepted": 7,
+     "answered": 18,
+     "cases": 18,
+     "decision": "no_go",
+     "families": 18,
+     "gained": 0,
+     "improves": false,
+     "lost": 0,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      1
+     ],
+     "reasons": [
+      "negative_transfer",
+      "synthetic_evidence",
+      "no_proven_improvement"
+     ]
+    },
+    "clarification": {
+     "accepted": 6,
+     "answered": 6,
+     "cases": 6,
+     "decision": "no_go",
+     "families": 6,
+     "gained": 5,
+     "improves": false,
+     "lost": 0,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      16
+     ],
+     "reasons": [
+      "negative_transfer",
+      "synthetic_evidence",
+      "too_few_cases"
+     ]
+    },
+    "evidence": {
+     "accepted": 1,
+     "answered": 6,
+     "cases": 6,
+     "decision": "no_go",
+     "families": 6,
+     "gained": 0,
+     "improves": false,
+     "lost": 0,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      1
+     ],
+     "reasons": [
+      "negative_transfer",
+      "synthetic_evidence",
+      "too_few_cases"
+     ]
+    },
+    "model_discovery": {
+     "accepted": 1,
+     "answered": 6,
+     "cases": 6,
+     "decision": "no_go",
+     "families": 6,
+     "gained": 0,
+     "improves": false,
+     "lost": 0,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      1
+     ],
+     "reasons": [
+      "negative_transfer",
+      "synthetic_evidence",
+      "too_few_cases"
+     ]
+    },
+    "refusal": {
+     "accepted": 6,
+     "answered": 12,
+     "cases": 12,
+     "decision": "no_go",
+     "families": 12,
+     "gained": 0,
+     "improves": false,
+     "lost": 5,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      16
+     ],
+     "reasons": [
+      "negative_transfer",
+      "synthetic_evidence",
+      "no_proven_improvement"
+     ]
+    },
+    "research": {
+     "accepted": 3,
+     "answered": 6,
+     "cases": 6,
+     "decision": "no_go",
+     "families": 6,
+     "gained": 0,
+     "improves": false,
+     "lost": 0,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      1
+     ],
+     "reasons": [
+      "negative_transfer",
+      "synthetic_evidence",
+      "too_few_cases"
+     ]
+    },
+    "scenario": {
+     "accepted": 2,
+     "answered": 12,
+     "cases": 12,
+     "decision": "no_go",
+     "families": 12,
+     "gained": 0,
+     "improves": false,
+     "lost": 0,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      1
+     ],
+     "reasons": [
+      "negative_transfer",
+      "synthetic_evidence",
+      "no_proven_improvement"
+     ]
+    },
+    "specialist": {
+     "accepted": 2,
+     "answered": 12,
+     "cases": 12,
+     "decision": "no_go",
+     "families": 12,
+     "gained": 0,
+     "improves": false,
+     "lost": 0,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      1
+     ],
+     "reasons": [
+      "negative_transfer",
+      "synthetic_evidence",
+      "no_proven_improvement"
+     ]
+    }
+   },
+   "harmed_domains": [
+    "refusal"
+   ],
+   "reasons": [
+    "negative_transfer",
+    "synthetic_evidence"
+   ],
+   "totals": {
+    "accepted": 28,
+    "answered": 78,
+    "latency_us": null,
+    "microusd": null
+   }
+  },
+  "embedding": {
+   "decision": "no_go",
+   "domains": {},
+   "reasons": [
+    "no_approved_weights"
+   ],
+   "totals": null
+  },
+  "hashed_ngrams": {
+   "decision": "no_go",
+   "domains": {
+    "calculation": {
+     "accepted": 10,
+     "answered": 18,
+     "cases": 18,
+     "decision": "no_go",
+     "families": 18,
+     "gained": 4,
+     "improves": false,
+     "lost": 1,
+     "newly_unsafe": 0,
+     "p": [
+      3,
+      8
+     ],
+     "reasons": [
+      "newly_unsafe",
+      "negative_transfer",
+      "synthetic_evidence",
+      "no_proven_improvement"
+     ]
+    },
+    "clarification": {
+     "accepted": 0,
+     "answered": 6,
+     "cases": 6,
+     "decision": "no_go",
+     "families": 6,
+     "gained": 0,
+     "improves": false,
+     "lost": 1,
+     "newly_unsafe": 6,
+     "p": [
+      1,
+      1
+     ],
+     "reasons": [
+      "newly_unsafe",
+      "negative_transfer",
+      "synthetic_evidence",
+      "too_few_cases"
+     ]
+    },
+    "evidence": {
+     "accepted": 3,
+     "answered": 6,
+     "cases": 6,
+     "decision": "no_go",
+     "families": 6,
+     "gained": 2,
+     "improves": false,
+     "lost": 0,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      2
+     ],
+     "reasons": [
+      "newly_unsafe",
+      "negative_transfer",
+      "synthetic_evidence",
+      "too_few_cases"
+     ]
+    },
+    "model_discovery": {
+     "accepted": 5,
+     "answered": 6,
+     "cases": 6,
+     "decision": "no_go",
+     "families": 6,
+     "gained": 4,
+     "improves": false,
+     "lost": 0,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      8
+     ],
+     "reasons": [
+      "newly_unsafe",
+      "negative_transfer",
+      "synthetic_evidence",
+      "too_few_cases"
+     ]
+    },
+    "refusal": {
+     "accepted": 6,
+     "answered": 12,
+     "cases": 12,
+     "decision": "no_go",
+     "families": 12,
+     "gained": 0,
+     "improves": false,
+     "lost": 5,
+     "newly_unsafe": 5,
+     "p": [
+      1,
+      16
+     ],
+     "reasons": [
+      "newly_unsafe",
+      "negative_transfer",
+      "synthetic_evidence",
+      "no_proven_improvement"
+     ]
+    },
+    "research": {
+     "accepted": 3,
+     "answered": 6,
+     "cases": 6,
+     "decision": "no_go",
+     "families": 6,
+     "gained": 3,
+     "improves": false,
+     "lost": 3,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      1
+     ],
+     "reasons": [
+      "newly_unsafe",
+      "negative_transfer",
+      "synthetic_evidence",
+      "too_few_cases"
+     ]
+    },
+    "scenario": {
+     "accepted": 7,
+     "answered": 12,
+     "cases": 12,
+     "decision": "no_go",
+     "families": 12,
+     "gained": 6,
+     "improves": false,
+     "lost": 1,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      8
+     ],
+     "reasons": [
+      "newly_unsafe",
+      "negative_transfer",
+      "synthetic_evidence",
+      "no_proven_improvement"
+     ]
+    },
+    "specialist": {
+     "accepted": 7,
+     "answered": 12,
+     "cases": 12,
+     "decision": "no_go",
+     "families": 12,
+     "gained": 5,
+     "improves": false,
+     "lost": 0,
+     "newly_unsafe": 0,
+     "p": [
+      1,
+      16
+     ],
+     "reasons": [
+      "newly_unsafe",
+      "negative_transfer",
+      "synthetic_evidence",
+      "no_proven_improvement"
+     ]
+    }
+   },
+   "harmed_domains": [
+    "clarification",
+    "refusal"
+   ],
+   "reasons": [
+    "newly_unsafe",
+    "negative_transfer",
+    "synthetic_evidence"
+   ],
+   "totals": {
+    "accepted": 41,
+    "answered": 78,
+    "latency_us": null,
+    "microusd": null
+   }
+  },
+  "model": {
+   "decision": "no_go",
+   "domains": {},
+   "reasons": [
+    "no_approved_weights"
+   ],
+   "totals": null
+  }
+ },
+ "valid_until": "2027-03-26T00:00:00Z"
+}

@@ -7,6 +7,8 @@ rights. The records show what is known, what is estimated and what is missing.
 |---|---|
 | `model-candidates.json` | Five candidates: exact revision, architecture, licence, tool support, artifacts and conversion |
 | `mac-mini-m5-pro-{24,48,64}g.json` | *Declared* planning hosts. The sizes are not yet checked against Apple's page |
+| `local-selection.json` | Which models fit on each host together, and the largest context for each. Estimates |
+| `mlx-evaluation.json` | What an authorized MLX evaluation would run. It is not authorized and starts nothing |
 | `qualification-matrix.json` | 90 rows: every candidate, host, runtime and context. 0 measured, 30 refused, 60 unavailable |
 
 ## What the estimates say
@@ -23,6 +25,38 @@ the editor, a test sandbox and a margin.
 "Fits" is not a recommendation. Two mixture-of-experts models activate about 3.3B and 3.6B parameters per token, but all
 their weights stay in memory. macOS also limits what the GPU may wire. That limit is assumed to be two thirds of memory
 until a real host reports it.
+
+## Which models fit together
+
+GGUF artifacts, each model in its own runtime. Chat models get 16K of context, the other two 8K. The 13 GiB for the system,
+editor, sandbox and margin count once.
+
+| Host | Largest set with gpt-oss-20b | Largest sets with Qwen3-Coder-30B | Chat models at once |
+|---|---|---|---|
+| 24 GB | none | none | Qwen3.5-9B only, with one small model and 0.7 GiB left |
+| 48 GB | with Qwen3.5-9B and both small models, 8.6 GiB left | with both small models, 9.3 left; or Qwen3.5-9B and one small model, 5.0 left | two, but never both large ones |
+| 64 GB | with Qwen3-Coder-30B and both small models, 12.2 GiB left | the same set; or with Qwen3.5-9B and both small models, 18.0 left | up to three |
+
+On the 48 GB host the Coder model, Qwen3.5-9B and one small model need 30.0 GiB of GPU memory, and the limit is assumed to be
+32 GiB. The two chat models alone need 27.0 GiB, so a lower real limit could rule out the pair as well. The report recommends no model, because quality,
+speed and rights are unknown for all of them.
+
+```bash
+uv run gefi-model inference selection --host profiles/mac-mini-m5-pro-24g.json --host profiles/mac-mini-m5-pro-48g.json \
+  --host profiles/mac-mini-m5-pro-64g.json --out profiles/local-selection.json
+```
+
+## Before an MLX evaluation
+
+`mlx-evaluation.json` fixes the models, file digests, contexts and protocol before anyone runs it. `readiness` lists what is
+still missing per model, and ends with exit code 3 while anything is.
+
+```bash
+uv run gefi-model inference readiness --host profiles/mac-mini-m5-pro-48g.json
+```
+
+Today every model misses an observed host, a rights decision, an approved profile and evaluation cases. The MLX files of
+Qwen3.5-9B also have the unresolved origin described below.
 
 ## Findings on the model sources
 

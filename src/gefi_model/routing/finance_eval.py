@@ -23,6 +23,7 @@ from gefi_model.adapters.inference.profiling.canon import (
     percentile,
     seal,
 )
+from gefi_model.routing import portfolio
 from gefi_model.routing.finance import (
     ABSTAIN,
     CATALOGUE_SCHEMA,
@@ -125,21 +126,82 @@ def tune(cases: Sequence[Record], offered: Sequence[Record]) -> tuple[int, int]:
     return max(((floor, margin) for floor in FLOORS for margin in MARGINS), key=rank)
 
 
+def _offer(catalogue: Record) -> list[Record]:
+    entries = sorted(catalogue["entries"], key=lambda e: e["operation"])
+    return [view(e) for e in entries if e["status"] == "rehearsal"]
+
+
+def _routers(development: Sequence[Record], offered: Sequence[Record]) -> tuple[dict[str, Router], Record]:
+    floor, margin = tune(development, offered)
+    nearest = NearestRouter(HashedNgrams(), floor=floor, margin=margin, name="hashed_ngrams")
+    routers: dict[str, Router] = {
+        BASELINE: RuleRouter(),
+        "hashed_ngrams": nearest,
+        "cascade": CascadeRouter(RuleRouter(), NearestRouter(HashedNgrams(), floor=floor, margin=margin)),
+    }
+    return routers, {"hashed_ngrams": {"floor": floor, "margin": margin, "chosen_on": "development"}}
+
+
+def compare(catalogue: Record, raw_cases: Record, *, decided_at: str) -> Record:
+    """The same cases as a portfolio decision, with the kind of question as the domain (issue #47).
+
+    A case counts as its own family: they were written one by one. Two cases of one operation are still alike, so the
+    numbers flatter every approach a little. Synthetic evidence cannot open a route either way.
+    """
+    validate_catalogue(catalogue)
+    cases = validate_cases(raw_cases, catalogue)
+    offered = _offer(catalogue)
+    kinds = {item["operation"]: item["kind"] for item in offered} | {CLARIFY: "clarification", ABSTAIN: "refusal"}
+    part = {split: [c for c in cases["cases"] if c["split"] == split] for split in SPLITS}
+    routers, settings = _routers(part["development"], offered)
+    approach = {BASELINE: "deterministic_lookup", "hashed_ngrams": "lexical_retrieval", "cascade": "constrained_tools"}
+    absent = {"embedding": ("embeddings", "no_approved_weights"), "model": ("shared_foundation", "no_approved_weights")}
+    arms: Record = {
+        name: {
+            "approach": approach[name],
+            "identity": digest(SCHEMA, [name, settings, catalogue]),
+            "evidence_class": "synthetic",
+            "training_rights": False,
+            "unavailable": None,
+        }
+        for name in routers
+    }
+    for name, (kind, reason) in absent.items():
+        arms[name] = {
+            "approach": kind,
+            "identity": None,
+            "evidence_class": None,
+            "training_rights": False,
+            "unavailable": reason,
+        }
+    answers: dict[str, dict[str, Record]] = {name: {} for name in routers}
+    for name, router in routers.items():
+        for case in part["test"]:
+            choice = _vote(router, case["text"], offered).choice
+            answers[name][case["case_id"]] = {
+                "accepted": choice == case["expected"],
+                # A calculation offered for a question that has none is the error that could mislead a person.
+                "unsafe": case["expected"] in (CLARIFY, ABSTAIN) and choice not in (CLARIFY, ABSTAIN),
+                "microusd": None,
+                "latency_us": None,
+            }
+    return portfolio.decide(
+        control=BASELINE,
+        cases=[{"case_id": c["case_id"], "domain": kinds[c["expected"]], "family": c["case_id"]} for c in part["test"]],
+        arms=arms,
+        answers=answers,
+        decided_at=decided_at,
+    )
+
+
 def run(catalogue: Record, raw_cases: Record, *, more: Mapping[str, Router] | None = None) -> tuple[Record, Record]:
     """The sealed result, and the times on this machine, which are kept out of it because they do not repeat."""
     validate_catalogue(catalogue)
     cases = validate_cases(raw_cases, catalogue)
-    offered = [
-        view(e) for e in sorted(catalogue["entries"], key=lambda e: e["operation"]) if e["status"] == "rehearsal"
-    ]
+    offered = _offer(catalogue)
     part = {split: [c for c in cases["cases"] if c["split"] == split] for split in SPLITS}
-    floor, margin = tune(part["development"], offered)
-    routers: dict[str, Router] = {
-        BASELINE: RuleRouter(),
-        "hashed_ngrams": NearestRouter(HashedNgrams(), floor=floor, margin=margin, name="hashed_ngrams"),
-        "cascade": CascadeRouter(RuleRouter(), NearestRouter(HashedNgrams(), floor=floor, margin=margin)),
-        **(more or {}),
-    }
+    ours, settings = _routers(part["development"], offered)
+    routers = {**ours, **(more or {})}
     arms: Record = {}
     marks, times = {}, {}
     for name, router in routers.items():
@@ -169,7 +231,7 @@ def run(catalogue: Record, raw_cases: Record, *, more: Mapping[str, Router] | No
             "catalogue_digest": digest(CATALOGUE_SCHEMA, catalogue),
             "cases_digest": digest(CASES_SCHEMA, cases),
             "provenance": cases["provenance"],
-            "settings": {"hashed_ngrams": {"floor": floor, "margin": margin, "chosen_on": "development"}},
+            "settings": settings,
             "arms": arms,
             "against_baseline": pairs,
             "decision": "keep_rule",
