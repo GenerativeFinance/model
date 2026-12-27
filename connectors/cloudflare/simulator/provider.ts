@@ -7,7 +7,7 @@
 
 import { createHash } from 'node:crypto';
 import schema from '../registry/operations/snapshot.v1.json' with { type: 'json' };
-import { isWrite, OPERATIONS, type Operation } from './operations.ts';
+import { isWrite, OPERATIONS, PROTOCOLS, type Operation } from './operations.ts';
 import { createWorld, EPOCH, fakeId, fakeUuid, INJECTION, sha256, type Json, type JsonObject, type Resource, type Token, type World } from './world.ts';
 
 export interface ProviderRequest {
@@ -131,7 +131,7 @@ export class SimulatedProvider {
   constructor(scenario: Scenario) {
     for (const { kind, operation } of scenario.faults ?? []) {
       if (!FAULT_KINDS.includes(kind)) throw new Error(`the simulator has no fault ${kind}`);
-      if (operation !== '*' && !OPERATIONS.some((each) => each.id === operation)) throw new Error(`the simulator has no operation ${operation}`);
+      if (operation !== '*' && ![...OPERATIONS, ...PROTOCOLS].some((each) => each.id === operation)) throw new Error(`the simulator has no operation ${operation}`);
     }
     this.scenario = scenario;
     this.world = createWorld(scenario.extraScripts ?? 0);

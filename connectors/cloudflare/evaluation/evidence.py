@@ -24,14 +24,21 @@ from typing import Any
 EXPECTED = Path(__file__).with_name("expected.json")
 #: Why a test did not run. The first pattern that is found in the reason counts. Anything else is unexpected.
 REASONS: tuple[tuple[str, str], ...] = (
-    ("product_clone_missing", r"GEFI_MODEL_PRODUCT_REPO|GEFI_REPO|clone of the product|product repository"),
+    (
+        "product_clone_missing",
+        r"GEFI_MODEL_PRODUCT_REPO|GEFI_REPO|clone of the product|product repository|product checkout"
+        r"|the checkout does",
+    ),
     ("model_runtime_missing", r"GEFI_TINY_MODELS|GEFI_LLAMA_SERVER|GEFI_MLX_PYTHON"),
     ("human_evaluation_missing", r"human (?:label|evaluation|review)|independent (?:label|review)er"),
     ("optional_service_missing", r"PostgreSQL|wrangler"),
     ("host_cannot", r"this host|unprivileged namespaces|shared-kernel|Linux names|OpenSSL 3|\broot\b"),
     ("optional_program_missing", r"[Nn]eeds Node|[Nn]ode is not installed|\brustc\b|\bcargo\b"),
-    ("optional_package_missing", r"could not import|No module named"),
-    ("optional_part_missing", r"not_run: |is not in this tree|_(?:TREES?|SRC) is not set|_PYTHON"),
+    ("optional_package_missing", r"could not import|No module named|needs numpy"),
+    (
+        "optional_part_missing",
+        r"not_run: |is not in this tree|is not merged here|is not here$|_(?:TREES?|SRC) is not set|_PYTHON",
+    ),
 )  # fmt: skip
 
 
@@ -167,6 +174,8 @@ def judge(suites: Mapping[str, Suite], expected: Mapping[str, Any], places: Iter
     problems = []
     floors: Mapping[str, int] = expected["least_passed"]
     may_skip: Mapping[str, list[str]] = expected["may_skip"]
+    # Suites of branches that are not merged yet. They may be absent, and they have to pass as soon as they are there.
+    floors = {**{name: least for name, least in expected.get("when_present", {}).items() if name in suites}, **floors}
     for name, least in sorted(floors.items()):
         if not any(name.startswith(place) for place in places):
             continue

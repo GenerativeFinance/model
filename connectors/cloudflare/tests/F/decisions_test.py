@@ -410,6 +410,27 @@ class SpecialistTest(unittest.TestCase):
             with self.subTest(changes), self.assertRaises(ValueError):
                 record(**changes)
 
+    def test_a_caller_who_leaves_out_rights_or_the_claim_gets_no_approval(self) -> None:
+        """Session D's manifest calls the scoring in its first form, from before both were asked for."""
+        runs = [run(stage) for stage in Stage]
+        found = specialist_receipt(
+            receipt_id="first-form",
+            subject=digest("specialist"),
+            model=MODEL,
+            generation=1,
+            owner=OWNER,
+            evaluator=JUDGE,
+            runs=runs,
+            book=book(*({r.holdout: r for r in runs if r.holdout}.values())),
+            replayed={r.digest: [] for r in runs},
+            withdrawn=[],
+            valid=VALID,
+            criteria=ALL,
+        )
+        missing = {"criteria_for_another_claim", "s0_data_rights_not_asked"}
+        self.assertEqual(found.outcome, "not_qualified")
+        self.assertLessEqual(missing, codes(found))
+
     def test_rights_have_to_be_asked_and_given(self) -> None:
         self.assertEqual(codes(receipt(rights={})), {f"s{i}_data_rights_not_asked" for i in range(6)})
         denied = receipt(rights={digest("data"): ["source_revoked"]})

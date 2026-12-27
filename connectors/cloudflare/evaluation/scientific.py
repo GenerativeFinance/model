@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from fractions import Fraction
 from math import ceil, sqrt
+from types import MappingProxyType
 from typing import Literal
 
 from gefi_model.canonical import digest
@@ -384,16 +385,16 @@ def specialist_receipt(
     runs: Sequence[Run],
     book: Sequence[CustodyEntry],
     replayed: Mapping[str, Sequence[str]],
-    rights: Mapping[str, Sequence[str]],
     withdrawn: Iterable[str],
     valid: tuple[str, str],
-    claim: str,
+    rights: Mapping[str, Sequence[str]] = MappingProxyType({}),
+    claim: str = "",
     criteria: Criteria = PROPOSED,
 ) -> QualificationReceipt:
     """All six stages in one receipt. `replayed` has, for each run digest, what `replay` found. `withdrawn` has digests.
 
     `rights` has, for each dataset digest, the open points about its use for evaluation. A dataset that nobody asked
-    about is not in it, and that blocks like a refusal.
+    about is not in it, and that blocks like a refusal. So a caller who leaves out `rights` or `claim` gets no approval.
 
     A withdrawal of a run, of its data or of a holdout ends every receipt that rests on it. A new generation has to run
     all stages again: an older run never counts for it.

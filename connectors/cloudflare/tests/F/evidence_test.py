@@ -98,6 +98,7 @@ unittest.main()
 
 LISTED: dict[str, Any] = {
     "least_passed": {"repository_python/tests_unit": 1, "repository_python/tests_repo": 1},
+    "when_present": {"repository_python/tests_later": 2},
     "may_skip": {"tests/repo/test_b.py": ["product_clone_missing"]},
 }
 
@@ -121,6 +122,13 @@ class JudgeTest(unittest.TestCase):
             ((unit, repo, ("tests/unit/test_a.py", "fail")), "repository_python/tests_unit: 1 failed, 0 cancelled"),
         ):
             self.assertEqual(self.asked(*cases), [problem])
+
+    def test_a_suite_of_an_open_branch_may_be_absent_but_not_weak(self) -> None:
+        both = (("tests/unit/test_a.py", "pass"), ("tests/repo/test_b.py", "pass"))
+        later = ("tests/later/test_d.py", "pass")
+        self.assertEqual(self.asked(*both), [])
+        self.assertEqual(self.asked(*both, later, later), [])
+        self.assertEqual(self.asked(*both, later), ["repository_python/tests_later: 1 tests passed, and 2 have to"])
 
     def test_the_command_fails_without_a_report_and_names_what_is_unmeasured(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

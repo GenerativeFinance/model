@@ -9,7 +9,8 @@ Both jobs, `check` and `connector`, end with a step that writes a table to the r
 skipped tests of each suite, and the reasons. The step fails if
 
 - a suite of [expected.json](../../evaluation/expected.json) is missing, empty or has fewer passed tests than listed,
-- a suite exists that is not listed,
+- a suite exists that is not listed. A suite of a branch that is not merged stands under `when_present`: it may be absent, and has to
+  reach its number once it is there,
 - a file skips a test for a reason that is not listed for that file,
 - a test was cancelled, or a report is cut off or does not add up.
 
