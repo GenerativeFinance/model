@@ -1,0 +1,254 @@
+{
+  "$defs": {
+    "DatasetNeed": {
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Contract",
+          "type": "string"
+        },
+        "point_in_time": {
+          "description": "Whether the input needs a dated view.",
+          "title": "Point In Time",
+          "type": "boolean"
+        },
+        "use": {
+          "enum": [
+            "computation",
+            "retrieval",
+            "research"
+          ],
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract",
+        "use",
+        "point_in_time"
+      ],
+      "title": "DatasetNeed",
+      "type": "object"
+    },
+    "EvaluationNeed": {
+      "additionalProperties": false,
+      "properties": {
+        "evaluator": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evaluator"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        },
+        "integration": {
+          "$ref": "#/$defs/Integration",
+          "default": "mock"
+        },
+        "oracle": {
+          "description": "Who or what gives the independent reference.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Oracle",
+          "type": "string"
+        },
+        "receipt_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Receipt Digest"
+        },
+        "requirement": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Requirement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requirement",
+        "oracle",
+        "receipt_digest",
+        "evaluator",
+        "integration",
+        "expires_at"
+      ],
+      "title": "EvaluationNeed",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "Knowledge": {
+      "additionalProperties": false,
+      "properties": {
+        "claim_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "claim_sha256": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Claim Sha256",
+          "type": "string"
+        },
+        "concept": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Concept",
+          "type": "string"
+        }
+      },
+      "required": [
+        "concept",
+        "claim_id",
+        "claim_sha256"
+      ],
+      "title": "Knowledge",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:specialist-assembly:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "assembled_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Assembled At",
+      "type": "string"
+    },
+    "author": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Author",
+      "type": "string"
+    },
+    "basis_sha256": {
+      "description": "The engine's code, shapes, units, limits and permitted use.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Basis Sha256",
+      "type": "string"
+    },
+    "concepts": {
+      "description": "What a user of the model has to know, as a person listed it.",
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Concepts",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.specialist-assembly.v1",
+      "default": "gefi.model.specialist-assembly.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "datasets": {
+      "items": {
+        "$ref": "#/$defs/DatasetNeed"
+      },
+      "maxItems": 32,
+      "title": "Datasets",
+      "type": "array"
+    },
+    "definition": {
+      "description": "Version of the definition on the card.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Definition",
+      "type": "string"
+    },
+    "engine_version": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Engine Version",
+      "type": "string"
+    },
+    "evaluations": {
+      "items": {
+        "$ref": "#/$defs/EvaluationNeed"
+      },
+      "maxItems": 16,
+      "title": "Evaluations",
+      "type": "array"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "knowledge": {
+      "items": {
+        "$ref": "#/$defs/Knowledge"
+      },
+      "maxItems": 256,
+      "title": "Knowledge",
+      "type": "array"
+    },
+    "model_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Model Id",
+      "type": "string"
+    },
+    "owner": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Owner",
+      "type": "string"
+    },
+    "tools": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Tools",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "model_id",
+    "definition",
+    "engine_version",
+    "basis_sha256",
+    "concepts",
+    "knowledge",
+    "datasets",
+    "evaluations",
+    "tools",
+    "author",
+    "owner",
+    "integration",
+    "assembled_at"
+  ],
+  "title": "SpecialistAssembly",
+  "type": "object"
+}

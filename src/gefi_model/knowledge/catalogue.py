@@ -24,7 +24,6 @@ from gefi_model.contracts.common import (
     Identifier,
     Integration,
     Model,
-    ShortText,
     Timestamp,
     inconsistent,
     require_unique,
@@ -44,6 +43,9 @@ MAX_CHAIN = 32
 COLUMNS = ("model_id", "kind", "parent_id", "version", "domain", "title", "status")
 ProfileCheck = Callable[[str, str], list[str]]
 """`(source_id, revision) -> problems`, normally from `ResearchStore.source_problems` with one use."""
+
+
+Statement = Annotated[str, Field(min_length=1, max_length=4_000)]
 
 
 class SourceClaim(Model):
@@ -97,8 +99,8 @@ class SpecialistProfile(Contract):
     aliases: Annotated[tuple[Identifier, ...], Field(max_length=16)] = ()
     domain: Identifier
     sources: Annotated[tuple[SourceClaim, ...], Field(min_length=1, max_length=16)]
-    scope: ShortText = Field(description="The mathematics it covers.")
-    limitations: Annotated[tuple[ShortText, ...], Field(min_length=1, max_length=16)]
+    scope: Statement = Field(description="The mathematics it covers.")
+    limitations: Annotated[tuple[Statement, ...], Field(min_length=1, max_length=64)]
     engine: Engine | None = None
     datasets: Annotated[tuple[DatasetNeed, ...], Field(max_length=32)] = ()
     input_contract: Identifier | None = None
@@ -143,7 +145,10 @@ class Row:
 
 @dataclass(frozen=True)
 class Export:
-    """What one source says. `complete` means that its reader promises to have sent every row."""
+    """What one source says. `complete` means that its reader promises to have sent every row of the kinds in `covers`.
+
+    A source that lists only originals says nothing about proposals. Their number stays unknown, not zero.
+    """
 
     source_id: str
     revision: str
@@ -151,6 +156,7 @@ class Export:
     complete: bool
     rows: tuple[Row, ...]
     staged: tuple[tuple[int, str], ...]
+    covers: frozenset[Kind] = frozenset(KINDS)
 
 
 def identity_key(model_id: str) -> str:
@@ -160,7 +166,13 @@ def identity_key(model_id: str) -> str:
 
 
 def read_export(
-    table: Sequence[Sequence[str]], *, source_id: str, revision: str, authority: Authority, complete: bool
+    table: Sequence[Sequence[str]],
+    *,
+    source_id: str,
+    revision: str,
+    authority: Authority,
+    complete: bool,
+    covers: Iterable[Kind] = KINDS,
 ) -> Export:
     """Read a crosswalk. Every row is accepted or staged with a reason. An unknown column refuses the whole table.
 
@@ -195,7 +207,9 @@ def read_export(
                 sha256=digest(values),
             )
         )
-    return Export(source_id, revision, authority, complete, tuple(rows), tuple(staged))
+    kinds = frozenset(covers)
+    require(kinds and all(row.kind in kinds for row in rows), "kind_not_covered")
+    return Export(source_id, revision, authority, complete, tuple(rows), tuple(staged), kinds)
 
 
 def _row_problem(cells: Sequence[str]) -> str | None:
@@ -368,12 +382,12 @@ def reconcile(catalogue: Catalogue, claimed: Mapping[Kind, int] | None = None) -
     entry is named or made up.
     """
     wanted = dict(claimed or CLAIMED)
-    complete = any(e.complete and e.authority != "public_issue" for e in catalogue.exports)
+    counted = {k for e in catalogue.exports if e.complete and e.authority != "public_issue" for k in e.covers}
     usable = [e.row.kind for e in catalogue.entries.values() if "sources_disagree_on_kind" not in e.problems]
     counts = Counter(usable)
     kinds = {}
     for kind in KINDS:
-        found = counts[kind] if complete else None
+        found = counts[kind] if kind in counted else None
         difference = None if found is None else found - wanted[kind]
         state = "unavailable" if found is None else "agrees" if difference == 0 else "drift"
         kinds[kind] = {"claimed": wanted[kind], "found": found, "difference": difference, "state": state}
@@ -382,8 +396,8 @@ def reconcile(catalogue: Catalogue, claimed: Mapping[Kind, int] | None = None) -
         "kinds": kinds,
         "kind_disputed": len(catalogue.entries) - len(usable),
         "staged_rows": sum(len(e.staged) for e in catalogue.exports),
-        "seen_without_complete_export": 0 if complete else len(catalogue.entries),
-        "established": complete
+        "seen_without_complete_export": sum(e.row.kind not in counted for e in catalogue.entries.values()),
+        "established": counted == set(KINDS)
         and all(item["state"] == "agrees" for item in kinds.values())
         and not any(catalogue.problems(model_id) for model_id in catalogue.entries),
     }

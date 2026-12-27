@@ -8,8 +8,11 @@ from gefi_model.adaptation.improvement import ImprovementExperiment, Improvement
 from gefi_model.adaptation.portfolio import PortfolioDecision
 from gefi_model.adapters.drive.cli import COMMANDS as DRIVE
 from gefi_model.experience.contracts import Lesson
+from gefi_model.knowledge.assembly import SpecialistAssembly
 from gefi_model.knowledge.catalogue import SpecialistProfile
+from gefi_model.knowledge.cli import COMMANDS as LIBRARY
 from gefi_model.knowledge.contracts import CONTRACTS
+from gefi_model.knowledge.library import SpecialistCard
 from gefi_model.knowledge.tabular import DatedView
 from gefi_model.plugins import Plugin
 
@@ -21,6 +24,10 @@ WAVE_5 = (
     ImprovementOutcome,
     RollbackManifest,
 )
+WAVE_6 = (SpecialistCard, SpecialistAssembly)
 PLUGIN = Plugin(
-    name="knowledge", owner="knowledge", contracts=(*CONTRACTS, Lesson, *STUDY, *WAVE_5), commands=(*DRIVE, *ADAPTATION)
+    name="knowledge",
+    owner="knowledge",
+    contracts=(*CONTRACTS, Lesson, *STUDY, *WAVE_5, *WAVE_6),
+    commands=(*DRIVE, *ADAPTATION, *LIBRARY),
 )

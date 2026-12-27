@@ -292,11 +292,11 @@
     },
     "limitations": {
       "items": {
-        "maxLength": 500,
+        "maxLength": 4000,
         "minLength": 1,
         "type": "string"
       },
-      "maxItems": 16,
+      "maxItems": 64,
       "minItems": 1,
       "title": "Limitations",
       "type": "array"
@@ -339,7 +339,7 @@
     },
     "scope": {
       "description": "The mathematics it covers.",
-      "maxLength": 500,
+      "maxLength": 4000,
       "minLength": 1,
       "title": "Scope",
       "type": "string"

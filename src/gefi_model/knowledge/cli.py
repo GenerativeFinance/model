@@ -1,0 +1,104 @@
+"""`gefi-model specialist-library`: compile the cards and compare every register, as often as wanted.
+
+The cards and the catalogue are written to the private state directory. Only the receipt goes to stdout.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+from gefi_model.canonical import strict_loads
+from gefi_model.config import Settings
+from gefi_model.knowledge.catalogue import Export, compile_catalogue, read_export
+from gefi_model.knowledge.library import Read, read_product, receipt
+from gefi_model.knowledge.policy import Refused, require
+from gefi_model.knowledge.storage import private_location
+from gefi_model.knowledge.tabular import read_csv
+from gefi_model.plugins import Command
+
+_COMMIT = re.compile(r"[0-9a-f]{40}")
+REGISTER = {"file", "source_id", "revision", "authority", "complete", "covers"}
+
+
+def git_reader(repo: Path, commit: str) -> Read:
+    """Read files of one commit from a local clone. It fetches nothing and runs no code of the clone."""
+    require(_COMMIT.fullmatch(commit) and repo.is_dir(), "product_clone_missing")
+
+    def read(path: str) -> bytes | None:
+        require(path and "\0" not in path and not path.startswith(("/", "-")), "path_invalid")
+        command = ["git", "--no-replace-objects", "-C", str(repo), "cat-file", "blob", f"{commit}:{path}"]
+        done = subprocess.run(command, capture_output=True, check=False, timeout=60)  # noqa: S603
+        return done.stdout if done.returncode == 0 else None
+
+    return read
+
+
+def _document(path: Path, code: str) -> Any:
+    try:
+        return strict_loads(path.read_bytes())
+    except (OSError, ValueError):
+        raise Refused(code) from None
+
+
+def read_registers(path: Path) -> list[Export]:
+    """Exports beside a list that says what each one is. A person who may read the register writes the list."""
+    listed = _document(path, "register_list_unreadable")
+    require(isinstance(listed, list) and all(isinstance(i, dict) and set(i) == REGISTER for i in listed),
+            "register_list_malformed")  # fmt: skip
+    found = []
+    for item in listed:
+        name = item["file"]
+        require(isinstance(name, str) and Path(name).name == name, "register_list_malformed")
+        try:
+            raw = (path.parent / name).read_bytes()
+        except OSError:
+            raise Refused("register_unreadable") from None
+        require(isinstance(item["complete"], bool) and isinstance(item["covers"], list), "register_list_malformed")
+        fields = {k: item[k] for k in ("source_id", "revision", "authority", "complete", "covers")}
+        found.append(read_export(read_csv(raw), **fields))
+    return found
+
+
+def _configure(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--map", type=Path, required=True, help="output of `gefi-model map models` for one commit")
+    parser.add_argument("--repo", type=Path, help="local GeFi clone, read only (default: GEFI_MODEL_PRODUCT_REPO)")
+    parser.add_argument("--registers", type=Path, help="JSON list of register exports beside it")
+    parser.add_argument("--previous", type=Path, help="an earlier receipt to compare with")
+
+
+def _run(args: argparse.Namespace, settings: Settings) -> int:
+    document = _document(args.map, "product_map_malformed")
+    require(isinstance(document, dict), "product_map_malformed")
+    repo = args.repo or settings.product_repo
+    if repo is None:
+        raise Refused("product_clone_missing")
+    library = read_product(document, git_reader(repo, str(document.get("commit"))))
+    exports = [library.export, *(read_registers(args.registers) if args.registers else [])]
+    catalogue = compile_catalogue(exports)
+    previous = _document(args.previous, "previous_receipt_malformed") if args.previous else None
+    made = receipt(library, catalogue, previous)
+    home = private_location(settings.state_dir / "library")
+    home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    entries = {
+        m: {"kind": e.row.kind, "parent": e.row.parent_id, "version": e.row.version, "problems": catalogue.problems(m)}
+        for m, e in catalogue.entries.items()
+    }
+    for name, value in (
+        ("cards.json", {i: card.to_wire() for i, card in library.cards.items()}),
+        ("catalogue.json", {"entries": entries, "duplicates": list(catalogue.duplicates)}),
+        ("receipt.json", made),
+    ):
+        path = home / name
+        path.write_text(json.dumps(value, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+        path.chmod(0o600)
+    sys.stdout.write(json.dumps({k: v for k, v in made.items() if k != "ids"}, indent=2, sort_keys=True) + "\n")
+    return 0 if not library.refused else 1
+
+
+COMMANDS = (Command("specialist-library", "compile specialist cards and reconcile the registers", _configure, _run),)
