@@ -26,6 +26,7 @@ from gefi_model.runner.catalogue import HARNESSES, Catalogue, Command
 from gefi_model.runner.dependencies import LOCKS, check_locks
 from gefi_model.runner.evidence import RECEIPT, REPORT
 from gefi_model.runner.images import Image, ImageRegistry, fingerprint
+from gefi_model.runner.interference import interferes
 from gefi_model.runner.journal import Journal, RunKey
 from gefi_model.runner.trees import materialize
 
@@ -136,6 +137,8 @@ class Supervisor:
         record: RunRecord | None = None
         try:
             try:
+                if self.journal.cancelled(run_id):  # before a ticket is spent
+                    raise Denied("run_cancelled")
                 proven = self.check_boundary()
                 run = self._ledger.redeem_ticket(ticket_id, command_digest=self._catalogue.digest)
                 checked = self._check(run, manifest)
@@ -166,6 +169,9 @@ class Supervisor:
             if held is None or sha256_hex(held) != item.sha256 or item.path in run.files:
                 raise Denied("test_manifest_mismatch")
         command = self._catalogue.get(run.ticket["command"])
+        kept = [item.path for item in parsed.protected]
+        if interferes(run.files, lambda path: self._source.read(path, None), kept, parsed.test_ids, command.harness):
+            raise Denied("test_manifest_mismatch")
         image = self._images.get(command.image)
         needed = "approved" if self.boundary is Boundary.CERTIFIED_VM else "synthetic_fixture"
         if image is None or image.status != needed:
@@ -225,10 +231,17 @@ class Supervisor:
             ),
         )
 
+        newest = self._clock()
+
         def stop() -> str | None:
-            return (
-                "run_cancelled" if self.journal.cancelled(run_id) else self._ledger.still_authorized(run.grant_digest)
-            )
+            nonlocal newest
+            now = self._clock()
+            if now < newest:
+                return "clock_moved_backwards"  # The end of the grant would otherwise move away.
+            newest = now
+            if self.journal.cancelled(run_id):
+                return "run_cancelled"
+            return self._ledger.still_authorized(run.grant_digest)
 
         if reason := stop():
             raise Denied(reason)
@@ -259,6 +272,7 @@ class Supervisor:
             "guarantees_proven": sorted(proven),
             "exit_code": result.exit_code,
             "tests": _outcomes(checked.manifest.test_ids, result),
+            "tests_reported_by": "guest",
             "log": {
                 "sha256": sha256_hex(result.log),
                 "bytes": len(result.log),
@@ -308,6 +322,7 @@ def _outcomes(test_ids: Sequence[str], result: GuestResult) -> list[dict[str, st
         claimed = None
     if (
         result.state != "exited"
+        or result.exit_code not in (0, 1)  # A harness that failed did not write the report that is there.
         or not isinstance(claimed, dict)
         or set(claimed) != set(test_ids)
         or not all(value in allowed for value in claimed.values() if isinstance(value, str))

@@ -6,8 +6,11 @@ says that it has arrived and then waits to be killed.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import signal
+import sqlite3
+import subprocess
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -23,7 +26,7 @@ from gefi_model.runner import supervisor as module
 from gefi_model.runner.boundary import GUARANTEES
 from gefi_model.runner.journal import Journal
 from gefi_model.runner.namespaces import ControlGroups, NamespaceBackend
-from gefi_model.runner.supervisor import Supervisor
+from gefi_model.runner.supervisor import RunRecord, Supervisor
 
 SLOW = "import os, time\ndef rounded(value):\n    if os.fork() == 0: os.setsid()\n    time.sleep(60)\n"
 
@@ -172,6 +175,51 @@ def test_recovery_that_fails_starts_nothing_and_can_be_tried_again(
                 bench.supervise()
     bench.supervisor = bench.supervise()
     assert bench.supervisor.recovered == [run_id]
+
+
+@pytest.mark.parametrize("full", ["state", "scratch"])
+def test_a_full_disk_gives_no_result_and_leaves_nothing(bench: Bench, full: str) -> None:
+    """The journal, or the copy of the files, finds no space. The ticket stays spent and nothing keeps running."""
+    manifest = bench.manifest()
+    ticket = bench.ticket({"app/calc.py": "x = 1\n" * 1000}, manifest)
+    bench.supervisor.close()
+    place = bench.folder / full
+    subprocess.run(["mount", "-t", "tmpfs", "-o", "size=128k,mode=711", "none", str(place)], check=True)
+    try:
+        bench.supervisor = bench.supervise()
+        bench.supervisor._proven = frozenset(GUARANTEES)
+
+        def fill(*_: Any) -> None:
+            with contextlib.suppress(OSError), (place / "ballast").open("wb", buffering=0) as handle:
+                while True:
+                    handle.write(bytes(4096))
+
+        if full == "scratch":
+            fill()
+            with pytest.raises(OSError, match="No space left"):
+                bench.supervisor.run(bench.key(), ticket, manifest)
+        else:
+            original = bench.supervisor._record
+
+            def record(*args: Any) -> RunRecord:
+                made = original(*args)
+                fill()
+                return made
+
+            bench.supervisor._record = record  # type: ignore[method-assign, assignment]
+            with pytest.raises(sqlite3.OperationalError):
+                bench.supervisor.run(bench.key(), ticket, manifest)
+        assert leftovers() == []
+        (place / "ballast").unlink()
+        assert bench.left_behind() == []
+        assert len(bench.restart().recovered) == int(full == "state")
+        (receipt,) = bench.supervisor.journal.receipts()
+        assert (receipt["state"], receipt["reason"]) == ("refused", "run_interrupted")
+        bench.supervisor._proven = frozenset(GUARANTEES)
+        assert bench.supervisor.run(bench.key("request-2"), ticket, manifest).receipt["reason"] == "ticket_consumed"
+        bench.supervisor.close()
+    finally:
+        subprocess.run(["umount", str(place)], check=True)
 
 
 def test_a_proof_that_was_killed_is_swept_by_the_next(bench: Bench, backend: NamespaceBackend) -> None:

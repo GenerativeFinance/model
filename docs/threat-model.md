@@ -66,6 +66,8 @@ to a network, a credential, a host socket, the ledger file or a Git remote.
 | Model output | Exhausts budget by retrying or overwriting | Budgets are cumulative, stored in the ledger, and refused calls are charged | `call-budget`, `propose-rewrites-spend-budget` |
 | Approval | Replay, or reuse after the change was edited | Approval names one digest of grant, candidate, tests, command and image, and is spent once | `run-*`, `ticket-*` |
 | Artifact parsers | Archive bomb, link, device file | The host opens no archive. Files are taken one at a time under limits | `test_containment.py`, `test_other_artifacts_*` |
+| Candidate | A new file hides a protected test, or configures pytest for it | Refused before a start | `test_runner.py`, `test_a_candidate_cannot_*` |
+| Test process | Writes the outcome of another test, or stops the harness and leaves a report | Process 1 ends all others before it writes, and its exit code says whether the report counts | `test_forgery.py` |
 | Lock files | A candidate asks for another package, source or bytes than the reviewed image holds | Compared offline with the image contract before a start | `test_dependencies.py`, `test_images.py` |
 | Run records | A receipt, artifact or journal is edited afterwards | Hash chain, digests checked when read, comparison with independent facts | `test_evidence.py` |
 | Host failure | The supervisor dies and leaves a guest, or a run happens twice | The next one ends orphans first. Tickets stay spent | `test_interruption.py` |
@@ -142,8 +144,9 @@ whole file was put back to an earlier state. For that, note the head somewhere e
 - **A worktree is not a sandbox.** Nothing in `gefi_model.policy` contains a running process. The runner does, within the
   limits in [policy/runner.md](../policy/runner.md).
 - A local administrator can change the code, the database and the clock.
-- **Hostile code can forge its own test report.** It runs in the process that reports. In Rust, build scripts and macros
-  can do it too, and `Cargo.lock` does not show which crates have them.
+- **Hostile code can forge the outcome of a test that runs it.** It shares that test's process, and the receipt says that
+  only the guest saw the tests. The harness keeps it from reporting for another test, but files that it leaves in `/tmp`
+  stay. In Rust, build scripts and macros can forge every outcome, and `Cargo.lock` does not show which crates have them.
 - **An image that changed during a run** voids the run, and so do packages that its contract does not name. Changes are
   found by change times. An administrator who sets the clock or writes the disk directly can hide one.
 - **A simulated host contains nothing.** Its receipts are never verified.

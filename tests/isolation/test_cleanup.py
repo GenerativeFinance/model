@@ -167,6 +167,21 @@ def test_a_call_newer_than_the_filter_is_absent(backend: NamespaceBackend, folde
     assert lines == [f"{number} -1 {1 if number == 425 else 38}" for number in (457, 458, 462, 467, 999, 425, 435)]
 
 
+def test_a_crash_starts_no_program_of_the_host(backend: NamespaceBackend, folder: Path) -> None:
+    """A host may pass core dumps to a program that runs as root. A limit of 0 does not stop that. A limit of 1 does."""
+    program = """
+        import os, resource
+        for limits in ((0, 0), (0, 1), (1, 1)):
+            try: resource.setrlimit(resource.RLIMIT_CORE, limits); print("changed", limits)
+            except ValueError: pass  # how Python says EPERM here
+        resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
+        print(resource.getrlimit(resource.RLIMIT_CORE), resource.getrlimit(resource.RLIMIT_NOFILE), flush=True)
+        os.abort()
+    """
+    result = guest(backend, folder, program)
+    assert (result.exit_code, result.log) == (-11, b"(1, 1) (64, 64)\n")
+
+
 # What a dead supervisor's proof left behind
 
 

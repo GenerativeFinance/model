@@ -36,6 +36,15 @@ _TICK = 0.05
 _PROOF_FOLDER = "gefi-proof-"
 
 
+def missing_controls() -> list[str]:
+    """What this host lacks for the prototype. An empty list proves nothing: that takes `NamespaceBackend.prove`."""
+    if sys.platform != "linux" or os.uname().machine != "x86_64":
+        return ["Linux on x86_64"]
+    missing = [] if os.geteuid() == 0 else ["root"]
+    groups = (name for name in CONTROLLERS if not os.access(CGROUPS / name / "cgroup.procs", os.W_OK))
+    return missing + [f"a writable version 1 control group for {name}" for name in groups]
+
+
 def _started(pid: int) -> int | None:
     """When a process began, in clock ticks since boot. Together with its number that names it for good."""
     try:
@@ -160,8 +169,7 @@ class NamespaceBackend:
         self.setup_failure: str | None = None  # why the last guest could not start, for the operator
 
     def _available(self) -> None:
-        usable = sys.platform == "linux" and os.uname().machine == "x86_64" and os.geteuid() == 0
-        if not usable or not all(os.access(CGROUPS / name / "cgroup.procs", os.W_OK) for name in CONTROLLERS):
+        if missing_controls():
             raise Denied("isolation_unavailable")
 
     def reap(self, run_id: str) -> None:

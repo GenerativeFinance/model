@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS runs (run_id TEXT PRIMARY KEY, request_id TEXT NOT NU
   task_id TEXT NOT NULL, fencing_token INTEGER NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0,
   receipt_digest TEXT, receipt BLOB)
 """
+_EARLY = "CREATE TABLE IF NOT EXISTS cancelled_early (request_id TEXT PRIMARY KEY)"
 _CHAIN = (
     "CREATE TABLE chain (seq INTEGER PRIMARY KEY, digest TEXT NOT NULL UNIQUE, run_id TEXT NOT NULL,"
     " body BLOB NOT NULL)",
@@ -74,6 +75,7 @@ class Journal:
     def _open(self) -> None:
         with self._transaction() as conn:
             conn.execute(_SCHEMA)
+            conn.execute(_EARLY)
             if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'chain'").fetchone() is None:
                 for statement in _CHAIN:
                     conn.execute(statement)
@@ -158,9 +160,11 @@ class Journal:
             if newest is not None and key.fencing_token < newest:
                 raise Denied("fencing_token_stale")
             run_id = secrets.token_hex(12)
+            early = conn.execute("DELETE FROM cancelled_early WHERE request_id = ?", (key.request_id,)).rowcount
             conn.execute(
-                "INSERT INTO runs (run_id, request_id, request_digest, task_id, fencing_token) VALUES (?, ?, ?, ?, ?)",
-                (run_id, key.request_id, key.request_digest, key.task_id, key.fencing_token),
+                "INSERT INTO runs (run_id, request_id, request_digest, task_id, fencing_token, cancelled)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (run_id, key.request_id, key.request_digest, key.task_id, key.fencing_token, early),
             )
             _link(conn, "opened", run_id)
         return run_id, None
@@ -180,8 +184,14 @@ class Journal:
                 _link(conn, "closed", run_id)
 
     def cancel(self, request_id: str) -> None:
-        with self._connect() as conn:
+        """Ends the open run of this request. If the request never had a run, its first one will not start."""
+        with self._transaction() as conn:
             conn.execute("UPDATE runs SET cancelled = 1 WHERE request_id = ? AND receipt IS NULL", (request_id,))
+            conn.execute(
+                "INSERT OR IGNORE INTO cancelled_early SELECT ? WHERE NOT EXISTS"
+                " (SELECT 1 FROM runs WHERE request_id = ?)",
+                (request_id, request_id),
+            )
 
     def cancelled(self, run_id: str) -> bool:
         with self._connect() as conn:

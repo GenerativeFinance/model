@@ -128,6 +128,12 @@ def test_a_file_that_does_not_load_has_not_passed(tmp_path: Path) -> None:
         assert on_host(tmp_path, {"a.mjs": text}, ["a.mjs::ok"])[1] == {"a.mjs::ok": "failed"}
 
 
+def test_a_harness_that_fails_says_that_no_report_counts() -> None:
+    """There is no /in on the host. The host believes a report only after 0 and 1."""
+    done = subprocess.run([str(NODE), str(HARNESSES["node-test"])], capture_output=True, check=False, timeout=60)
+    assert done.returncode == 3
+
+
 # In a guest
 
 CALC = "export const rounded = (value) => Math.round(value);\n"

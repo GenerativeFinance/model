@@ -9,12 +9,16 @@ supervisor runs only synthetic fixtures below `CERTIFIED_VM`. Raising that is a 
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
-import tempfile
-from collections.abc import Callable, Mapping
+import re
+import shutil
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
+from time import monotonic
 from typing import Annotated, Any, ClassVar, Literal, Protocol, Self
 
 from pydantic import Field, model_validator
@@ -26,10 +30,21 @@ from gefi_model.policy.grants import parse_as
 from gefi_model.policy.ledger import seconds
 from gefi_model.policy.signing import Keyring
 from gefi_model.runner import proofs
-from gefi_model.runner.boundary import GUARANTEES, Boundary, GuestLimits, GuestResult, GuestSpec, StopReason
+from gefi_model.runner.boundary import (
+    ENDED,
+    GUARANTEES,
+    SLACK_MS,
+    Boundary,
+    GuestLimits,
+    GuestResult,
+    GuestSpec,
+    StopReason,
+)
 
 MAX_RECORD_SECONDS = 90 * 86_400
 _MIB = 1024 * 1024
+_PROOFS = Path("/tmp/gefi-machine-proof-")  # noqa: S108 - one place for every supervisor, with a random name
+_PROOF_MACHINE = re.compile(r"proof([0-9a-f]{16})[0-9a-f]{16}")
 
 
 class SharedFolder(Model):
@@ -109,6 +124,22 @@ class Observed:
     scratch_mb: int
 
 
+def expected(machine: MachineContract) -> Observed:
+    return Observed(
+        kernel_digest=machine.kernel_digest,
+        kernel_arguments=machine.kernel_arguments,
+        initial_ramdisk_digest=machine.initial_ramdisk_digest,
+        root_disk_digest=machine.root_disk_digest,
+        root_disk_read_only=True,
+        network_devices=0,
+        shared_folders={folder.name: True for folder in machine.shared_folders},
+        vsock=machine.vsock,
+        memory_mb=machine.memory_mb,
+        processors=machine.processors,
+        scratch_mb=machine.scratch_mb,
+    )
+
+
 class Launcher(Protocol):
     @property
     def name(self) -> str: ...
@@ -135,6 +166,10 @@ class Launcher(Protocol):
 
     def exists(self, run_id: str) -> bool:
         """Ask the host, not the launcher's memory."""
+        ...
+
+    def machines(self) -> Sequence[str]:
+        """The run ids of all machines of this launcher that the host has, also those of an earlier process."""
         ...
 
 
@@ -179,22 +214,6 @@ class MachineBackend:
         ):
             raise Denied("machine_not_qualified")
 
-    def _expected(self) -> Observed:
-        machine = self._machine
-        return Observed(
-            kernel_digest=machine.kernel_digest,
-            kernel_arguments=machine.kernel_arguments,
-            initial_ramdisk_digest=machine.initial_ramdisk_digest,
-            root_disk_digest=machine.root_disk_digest,
-            root_disk_read_only=True,
-            network_devices=0,
-            shared_folders={folder.name: True for folder in machine.shared_folders},
-            vsock=machine.vsock,
-            memory_mb=machine.memory_mb,
-            processors=machine.processors,
-            scratch_mb=machine.scratch_mb,
-        )
-
     def reap(self, run_id: str) -> None:
         self._launcher.destroy(run_id)
         if self._launcher.exists(run_id):
@@ -211,27 +230,38 @@ class MachineBackend:
         try:
             if self._launcher.exists(spec.run_id):
                 raise Denied("containment_unproven")  # One machine per run, and never one that was used before.
-            if self._launcher.create(spec.run_id, self._machine) != self._expected():
+            if self._launcher.create(spec.run_id, self._machine) != expected(self._machine):
                 raise Denied("machine_mismatch")
             if reason := stop():
                 raise Denied(reason)
+            started = monotonic()
             result = self._launcher.start(spec.run_id, spec, stop)
+            took = int((monotonic() - started) * 1000)
+            ended = stop() if result.state == "exited" else None  # A launcher may forget to ask.
         finally:
             self.reap(spec.run_id)
-        return _bounded(result, limits)
+        return _bounded(replace(result, wall_ms=max(took, result.wall_ms or 0), state=ended or result.state), limits)
+
+    def _sweep(self) -> None:
+        """End what proofs of dead supervisors left behind. No journal knows about them."""
+        for run_id in self._launcher.machines():
+            named = _PROOF_MACHINE.fullmatch(run_id)
+            if named and not _in_use(_PROOFS.with_name(_PROOFS.name + named[1])):
+                self.reap(run_id)
+        for folder in _PROOFS.parent.glob(f"{_PROOFS.name}*"):
+            if folder.lstat().st_uid == os.geteuid() and not _in_use(folder):
+                shutil.rmtree(folder)
 
     def prove(self) -> frozenset[str]:
         """The same attempts as in the shared-kernel prototype, made inside a machine of this contract."""
         self._qualified()
+        self._sweep()
         if self.boundary == Boundary.TEST_DOUBLE:
             return frozenset()  # An invented machine shows nothing about a real one.
-        with tempfile.TemporaryDirectory(prefix="gefi-machine-proof-", dir="/tmp") as folder:
-            base = Path(folder)
-            base.chmod(0o711)
-            with proofs.targets(base) as described:
-                outside = proofs.outside(described)
-                jobs = {"escapes": proofs.ESCAPES, **proofs.EXHAUSTIONS}
-                results = {name: self._probe(base, described, name, program) for name, program in jobs.items()}
+        with proof_folder() as base, proofs.targets(base) as described:
+            outside = proofs.outside(described)
+            jobs = {"escapes": proofs.ESCAPES, **proofs.EXHAUSTIONS}
+            results = {name: self._probe(base, described, name, program) for name, program in jobs.items()}
         return frozenset(proofs.judge(results, outside)) & frozenset(GUARANTEES)
 
     def _probe(self, base: Path, described: dict[str, object], name: str, program: str) -> GuestResult:
@@ -242,14 +272,64 @@ class MachineBackend:
         (work / "probe.py").write_text(program)
         (inputs / "targets.json").write_text(json.dumps(described))
         argv = (self._python, "-I", "-B", "/work/probe.py")
-        run_id = "proof" + os.urandom(8).hex()
+        run_id = "proof" + base.name.removeprefix(_PROOFS.name) + os.urandom(8).hex()
         spec = GuestSpec(run_id, self._image, work, inputs, argv, {"PATH": "/usr/bin"}, proofs.LIMITS[name])
         return self.run(spec, lambda: None)
 
 
+def _in_use(folder: Path) -> bool:
+    """Whether the supervisor that made this folder still lives. The system drops the lock of a dead one."""
+    try:
+        descriptor = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return False
+    try:
+        if os.fstat(descriptor).st_uid != os.geteuid():
+            return False
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(descriptor)
+    return False
+
+
+@contextmanager
+def proof_folder() -> Iterator[Path]:
+    """A folder that its supervisor holds locked. The machines of a proof carry its name."""
+    folder = _PROOFS.with_name(_PROOFS.name + os.urandom(8).hex())
+    folder.mkdir(mode=0o711)
+    try:
+        descriptor = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        raise Denied("supervisor_busy") from None
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        if not folder.exists():  # Another supervisor swept it before the lock was there.
+            raise Denied("supervisor_busy")
+        folder.chmod(0o711)
+        yield folder
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+        os.close(descriptor)
+
+
 def _bounded(result: GuestResult, limits: GuestLimits) -> GuestResult:
-    """The host applies the output limits again. A launcher may only add to them, not replace them."""
+    """The host applies the limits again. A launcher may only add to them, not replace them."""
+    code = result.exit_code
+    if result.state not in {"exited", *ENDED} or (
+        result.state == "exited" and (type(code) is not int or not 0 <= code <= 255)
+    ):
+        raise Denied("artifact_integrity_failed")
     kept: dict[str, Any] = {"log": result.log[: limits.output_bytes]}
+    if result.state == "exited":
+        for used, limit, state in (
+            (result.wall_ms, limits.wall_seconds * 1000 + SLACK_MS, "wall_exceeded"),
+            (result.cpu_ms, limits.cpu_seconds * 1000 + SLACK_MS, "cpu_exceeded"),
+            (result.peak_memory_bytes, limits.memory_bytes, "memory_exceeded"),
+        ):
+            if used is not None and used > limit:
+                kept["state"] = state
     if len(result.log) > limits.output_bytes:
         kept |= {"log_truncated": True, "state": "output_exceeded"}
     if (
