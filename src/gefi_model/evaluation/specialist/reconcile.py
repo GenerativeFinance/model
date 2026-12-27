@@ -13,6 +13,7 @@ from typing import Any
 from gefi_model.contracts.receipts import QualificationReceipt
 
 from ..canonical import EvalError, digest
+from .manifest import rests_on
 
 Json = dict[str, Any]
 SCHEMA = "gefi.model.evidence-reconciliation.v1"
@@ -55,8 +56,7 @@ def _declared(model: Json | None, versions: Collection[str]) -> list[str]:
 
 def receipt_state(receipt: QualificationReceipt, *, now: str, withdrawn: Collection[str] = ()) -> str:
     """The first reason why a receipt cannot stand, or `qualified`. The order goes from the record to its content."""
-    own = receipt.digest()
-    if own in withdrawn or receipt.subject.digest in withdrawn or {e.digest for e in receipt.evidence} & set(withdrawn):
+    if rests_on(receipt) & set(withdrawn):
         return "withdrawn"
     if receipt.integration.value != "integrated":
         return "mock"

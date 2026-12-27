@@ -209,6 +209,12 @@ def _review(m: Json, pack: Json, seen: Evidence, now: str) -> list[str]:
     evaluators = {r.evaluator.id.casefold() for r in seen.receipts if r.digest() == m["evaluation"]["receipt"]}
     if held.reviewer.id.casefold() in {str(pack["owner"]).casefold(), *evaluators}:
         out.append("not_independent")
+    # The receipt did not change, so a no from another person stands beside any yes, whichever came first.
+    if any(
+        r.verdict == "rejected" and r.execution_receipt_digest == m["evaluation"]["receipt"] and r.digest() != named
+        for r in seen.reviews
+    ):
+        out.append("another_review_rejects")
     return out
 
 
@@ -377,6 +383,12 @@ def subject_of(manifest: Json) -> str:
     return digest({k: v for k, v in manifest.items() if k != "deployment_approval"})
 
 
+def rests_on(receipt: QualificationReceipt) -> set[str]:
+    """Everything whose withdrawal ends a receipt, with the receipt itself."""
+    cited = {d for e in receipt.evidence for d in (e.digest(), e.content_sha256)}
+    return {receipt.digest(), receipt.subject.digest, receipt.suite_digest, *cited}
+
+
 def assess(manifest: Json, pack: Json, seen: Evidence, *, now: str) -> Json:
     own = check(manifest)
     if manifest["pack"] != check_pack(pack):
@@ -387,7 +399,14 @@ def assess(manifest: Json, pack: Json, seen: Evidence, *, now: str) -> Json:
         manifest["independent_review"]["review"],
         *manifest["deployment_approval"].values(),
         manifest["rollback"]["rehearsal"],
+        manifest["security"]["register"],
     }
+    for receipt in seen.receipts:
+        if receipt.digest() == manifest["evaluation"]["receipt"]:
+            named |= rests_on(receipt)
+    # A withdrawn decision about the rights counts as long as somebody still brings it.
+    subjects = {(kind, pack[kind]["id"]) for kind in ("licence", "source")}
+    named |= {digest(r) for r in seen.rights if (r.get("kind"), r.get("subject")) in subjects}
     rows = {}
     for name in PREREQUISITES:
         reasons = CHECKS[name](manifest, pack, seen, now)

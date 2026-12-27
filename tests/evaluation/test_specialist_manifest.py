@@ -16,7 +16,8 @@ from typing import Any
 
 import pytest
 
-from gefi_model.contracts.common import EvidenceClass, FailureReason, Integration, Principal
+from gefi_model.contracts.common import DataClass, EvidenceClass, FailureReason, Integration, Principal
+from gefi_model.contracts.evidence import EvidenceReference, FixtureLocator
 from gefi_model.contracts.receipts import (
     CandidateBinding,
     Metric,
@@ -285,6 +286,45 @@ def test_an_approval_ends_when_the_manifest_changes() -> None:
     changed["monitoring"]["on_call"] = "somebody-else"
     reasons = found(changed, seen, "deployment_approval")[1]
     assert reasons == ["approval_for_another_manifest", "deployment_for_another_manifest"]
+
+
+def test_a_no_from_another_reviewer_is_not_outvoted() -> None:
+    m, seen = complete()
+    why = (FailureReason(code="wrong", message="invented"),)
+    for at in ("2039-12-01T00:00:00Z", "2040-01-05T00:00:00Z"):
+        no = review(seen.receipts[0], verdict="rejected", reasons=why, reviewer=person("second"), reviewed_at=at)
+        both = replace(seen, reviews=(*seen.reviews, no))
+        assert found(m, both, "independent_review") == ("blocked", ["another_review_rejects"])
+    elsewhere = review(receipt(receipt_id="other"), verdict="rejected", reasons=why, reviewer=person("second"))
+    after = assess(m, PACK, replace(seen, reviews=(*seen.reviews, elsewhere)), now=NOW)
+    assert after["prerequisites"]["independent_review"]["state"] == "met"
+
+
+CITED = EvidenceReference(
+    reference_id="invented-source",
+    title="Invented source",
+    locator=FixtureLocator(kind="fixture", fixture_id="invented"),
+    content_sha256="7" * 64,
+    data_class=DataClass.SYNTHETIC,
+    evidence_class=EvidenceClass.SYNTHETIC_BENCHMARK,
+    retrieved_at=FROM,
+)
+
+
+@pytest.mark.parametrize("what", ["suite", "source", "reference", "register", "licence", "source_right"])
+def test_a_withdrawal_reaches_everything_below_the_evidence(what: str) -> None:
+    m, seen = complete(receipt(evidence=(CITED,)))
+    assert assess(m, PACK, seen, now=NOW)["withdrawn"] == []
+    gone = {
+        "suite": seen.receipts[0].suite_digest,
+        "source": CITED.content_sha256,
+        "reference": CITED.digest(),
+        "register": digest(REGISTER),
+        "licence": digest(seen.rights[0]),
+        "source_right": digest(seen.rights[1]),
+    }[what]
+    out = assess(m, PACK, replace(seen, withdrawn=[gone]), now=NOW)
+    assert (out["state"], out["withdrawn"]) == ("disabled", [gone])
 
 
 def _swap(**change: Any) -> Callable[[Evidence], Evidence]:

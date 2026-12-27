@@ -7,6 +7,7 @@ from copy import deepcopy
 from typing import Any
 
 import pytest
+from evaluation.test_specialist_manifest import CITED
 from evaluation.test_studies import BASE, COMMIT, ENGINE, PLACE, models, read
 
 from gefi_model.contracts.common import EvidenceClass, Integration, Principal
@@ -139,8 +140,8 @@ def test_only_a_current_real_and_complete_receipt_stands(state: str, changes: Js
 
 
 def test_a_withdrawn_receipt_and_two_opposite_ones() -> None:
-    good, bad = receipt(), receipt(**REFUSAL)
-    for name in (good.digest(), "d" * 64):
+    good, bad = receipt(evidence=(CITED,)), receipt(**REFUSAL)
+    for name in (good.digest(), "d" * 64, good.suite_digest, CITED.content_sha256, CITED.digest()):
         gone = compared(None, None, ("GF-M31", good), withdrawn=[name])
         assert about(gone, "GF-M31")["open"] == ["receipt:withdrawn"]
     both = about(compared(None, None, ("GF-M31", good), ("GF-M31", bad)), "GF-M31")
