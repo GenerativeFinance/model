@@ -18,12 +18,14 @@ from gefi_model.contracts import (
     QualificationSubject,
 )
 from gefi_model.errors import GefiModelError, ReasonCode
+from gefi_model.profiles.typescript.change import review_change
 from gefi_model.profiles.typescript.finding import DefectClass
 from gefi_model.profiles.typescript.rules import Context, run_rules
 from gefi_model.profiles.typescript.source import SourceFile
 from gefi_model.profiles.typescript.specialist import PROFILE, profile_digest
 
 _LINE_TOLERANCE = 2
+_NEARBY = 10
 
 
 @dataclass(frozen=True)
@@ -123,6 +125,45 @@ def evaluate(cases: tuple[Case, ...], context: Context | None = None) -> Result:
                 quiet += len(alarms) == before
     suite = [[c.case_id, v, f.path, f.text] for c in cases for v, files in c.variants.items() for f in files]
     return Result(dict(sorted(scores.items())), tuple(missed), tuple(alarms), clean, quiet, digest(suite))
+
+
+@dataclass(frozen=True)
+class ChangeResult:
+    """How the change reader did when each corrected twin is changed into its defective one."""
+
+    cases: int
+    at_the_line: int
+    """A note in the right file, within two lines of the defect."""
+    nearby: int
+    """A note in the right file, within ten lines."""
+    notes: int
+    notes_on_the_correction: int
+    """Notes when the change goes the other way and takes the defect out. Each one costs a reviewer time."""
+    missed: tuple[str, ...]
+
+    def to_json(self) -> dict[str, object]:
+        return {
+            "cases": self.cases, "at_the_line": self.at_the_line, "nearby": self.nearby, "notes": self.notes,
+            "notes_on_the_correction": self.notes_on_the_correction, "missed": list(self.missed),
+        }  # fmt: skip
+
+
+def evaluate_changes(cases: tuple[Case, ...]) -> ChangeResult:
+    exact = near = notes = reverse = count = 0
+    missed = []
+    for case in cases:
+        line = expected_line(case)
+        if case.defect is None or line is None or "clean" not in case.variants:
+            continue
+        clean, seeded = ({f.path: f.text for f in case.variants[name]} for name in ("clean", "seeded"))
+        found = review_change(clean, seeded)
+        distance = min((abs(n.line - line) for n in found if n.path == case.path), default=None)
+        count, notes, reverse = count + 1, notes + len(found), reverse + len(review_change(seeded, clean))
+        exact += distance is not None and distance <= _LINE_TOLERANCE
+        near += distance is not None and distance <= _NEARBY
+        if distance is None or distance > _NEARBY:
+            missed.append(f"{case.case_id}: {case.defect}")
+    return ChangeResult(count, exact, near, notes, reverse, tuple(missed))
 
 
 def qualification(result: Result, suite_id: str, valid_from: str, valid_until: str) -> QualificationReceipt:

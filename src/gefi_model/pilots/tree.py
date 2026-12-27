@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-import difflib
 import os
 import subprocess
 from pathlib import Path
 
 from gefi_model.canonical import sha256_hex
+from gefi_model.controller.patch import make_patch
 from gefi_model.errors import GefiModelError, PolicyError, ReasonCode
 from gefi_model.ports import TestManifest
 
+__all__ = ["apply_patch", "check_protected", "git", "make_patch", "materialise", "read_file"]
 _ENVIRONMENT = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0"}
 
 
@@ -74,10 +75,3 @@ def check_protected(tree: Path, manifest: TestManifest) -> None:
             raise PolicyError(
                 "protected_test_changed", "a protected test is not the frozen one", detail={"path": item.path}
             )
-
-
-def make_patch(path: str, before: bytes, after: bytes) -> bytes:
-    """A Git diff that replaces one file's text."""
-    old, new = (text.decode("utf-8").splitlines(keepends=True) for text in (before, after))
-    body = "".join(difflib.unified_diff(old, new, f"a/{path}", f"b/{path}"))
-    return f"diff --git a/{path} b/{path}\n{body}".encode() if body else b""

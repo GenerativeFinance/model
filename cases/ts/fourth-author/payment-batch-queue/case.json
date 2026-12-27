@@ -1,0 +1,8 @@
+{
+  "id": "payment-batch-queue",
+  "defect_class": "stale_permission",
+  "layer": "server_authorization",
+  "path": "batch-consumer.ts",
+  "anchor": "const role = job.requesterRole;",
+  "summary": "The consumer releases a batch on the role copied into the message when it was queued, not on the role the requester holds now."
+}

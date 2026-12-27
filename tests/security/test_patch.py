@@ -83,3 +83,22 @@ def test_real_git_output_is_understood(tmp_path: Path) -> None:
     git("add", "-A")
     patch = git("diff", "--cached", "--no-renames")
     assert changed_paths(patch) == ("app/(workspace)/[id]/page.tsx", "gone.ts", "new.ts", "tail.ts")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/conftest.py", "src/a/pytest.ini", "src/package.json", "src/Vitest.config.ts", "src/vitest.workspace.ts",
+        "src/tsconfig.test.json", "src/Cargo.toml", "src/build.rs", "src/.cargo/config.toml", "src/x.pth", "src/.npmrc",
+    ],
+)  # fmt: skip
+def test_a_patch_cannot_steer_its_own_tests(path: str) -> None:
+    with pytest.raises(GefiModelError) as refused:
+        check_patch(diff(path), ("src",), ())
+    assert refused.value.code == "test_runner_modified"
+    assert check_patch(diff(path), ("src", path), ()) == (path,), "the authorized plan names this file"
+
+
+def test_ordinary_files_with_similar_names_pass() -> None:
+    for path in ("src/package.ts", "src/conftest.md", "src/config.ts", "src/rebuild.rs", "src/vite.ts"):
+        assert check_patch(diff(path), ("src",), ()) == (path,)

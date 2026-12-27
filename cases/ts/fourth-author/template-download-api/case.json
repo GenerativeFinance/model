@@ -1,0 +1,8 @@
+{
+  "id": "template-download-api",
+  "defect_class": "incomplete_entitlement_check",
+  "layer": "persistence",
+  "path": "template-download.ts",
+  "anchor": "FROM licenses WHERE org_id = ? AND template_id = ?",
+  "summary": "A download needs only a license row to exist; its expiry and revocation are never looked at."
+}

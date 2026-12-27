@@ -13,7 +13,8 @@ from gefi_model.contracts import Integration, ModelIdentity
 from gefi_model.errors import GefiModelError
 from gefi_model.ports import InferenceRequest, InferenceResponse
 from gefi_model.profiles.typescript import Context, DefectClass, SourceSet, product_context, review
-from gefi_model.profiles.typescript.evaluate import evaluate, load_cases, qualification
+from gefi_model.profiles.typescript.change import review_change
+from gefi_model.profiles.typescript.evaluate import evaluate, evaluate_changes, load_cases, qualification
 from gefi_model.profiles.typescript.knowledge import KNOWLEDGE
 from gefi_model.profiles.typescript.ownership import AREAS, PRODUCT_PIN, PRODUCT_REPO, area_for
 
@@ -77,7 +78,7 @@ def test_every_defect_class_has_knowledge_and_a_development_case() -> None:
 
 @pytest.mark.parametrize(
     ("directory", "found", "seeded", "most_alarms"),
-    [("", 14, 14, 0), ("second-author", 16, 26, 11), ("third-author", 2, 13, 7)],
+    [("", 14, 14, 0), ("second-author", 26, 26, 0), ("third-author", 13, 13, 0), ("fourth-author", 3, 26, 6)],
 )
 def test_scores_on_development_cases_do_not_get_worse(
     directory: str, found: int, seeded: int, most_alarms: int
@@ -86,6 +87,59 @@ def test_scores_on_development_cases_do_not_get_worse(
     assert total.seeded == seeded
     assert total.found >= found
     assert total.false_alarms <= most_alarms
+
+
+@pytest.mark.parametrize(
+    ("directory", "at_the_line", "nearby", "cases", "most_on_the_correction"),
+    [
+        ("", 14, 14, 14, 3),
+        ("second-author", 23, 25, 26, 12),
+        ("third-author", 12, 13, 13, 6),
+        ("fourth-author", 21, 25, 26, 16),
+    ],
+)
+def test_change_scores_do_not_get_worse(
+    directory: str, at_the_line: int, nearby: int, cases: int, most_on_the_correction: int
+) -> None:
+    result = evaluate_changes(load_cases(CASES / directory))
+    assert result.cases == cases
+    assert result.at_the_line >= at_the_line
+    assert result.nearby >= nearby
+    assert result.notes_on_the_correction <= most_on_the_correction
+
+
+BEFORE = """export async function pay(db, session, id) {
+  requireRole(session, "finance");
+  const row = await db.one("SELECT * FROM payouts WHERE id = ? AND org_id = ?", id, session.orgId);
+  if (row.status !== "approved") throw new Error("not_approved");
+  return send(row, { orgId: session.orgId });
+}
+"""
+
+
+@pytest.mark.parametrize(
+    ("was", "now", "kind", "line"),
+    [
+        ('  requireRole(session, "finance");\n', "", "guard_call_removed", 2),
+        (" AND org_id = ?", "", "check_removed", 3),
+        ('  if (row.status !== "approved") throw new Error("not_approved");\n', "", "check_removed", 4),
+        ('row.status !== "approved"', 'row.status === "paid"', "check_changed", 4),
+        ("{ orgId: session.orgId }", "{}", "scope_removed", 5),
+    ],
+)
+def test_a_change_that_takes_a_check_away_is_noted(was: str, now: str, kind: str, line: int) -> None:
+    after = BEFORE.replace(was, now)
+    assert after != BEFORE
+    assert (kind, line) in {(n.kind, n.line) for n in review_change({"a.ts": BEFORE}, {"a.ts": after})}
+
+
+def test_a_check_that_moved_or_only_changed_its_layout_is_quiet() -> None:
+    guard = '  if (row.status !== "approved") throw new Error("not_approved");\n'
+    helper = "export function approved(row) {\n" + guard + "}\n"
+    moved = BEFORE.replace(guard, "  approved(row);\n")
+    assert review_change({"a.ts": BEFORE, "b.ts": ""}, {"a.ts": moved, "b.ts": helper}) == ()
+    assert review_change({"a.ts": BEFORE}, {"a.ts": "// Pays out.\n" + BEFORE.replace("  ", "    ")}) == ()
+    assert review_change({"a.test.ts": BEFORE}, {"a.test.ts": ""}) == ()
 
 
 def test_the_receipt_is_never_a_qualification() -> None:

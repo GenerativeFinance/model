@@ -49,3 +49,9 @@ For a change under `connectors/cloudflare`, run these there as well:
 npm ci --ignore-scripts
 npm run check
 ```
+
+And from the root, for the connector's Python files:
+
+```bash
+./connectors/cloudflare/evaluation/python.sh
+```

@@ -6,6 +6,7 @@ import tempfile
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Protocol
 
 from gefi_model.canonical import digest, sha256_hex
 from gefi_model.contracts import (
@@ -43,11 +44,43 @@ def _blob(blobs: Blobs, identity: str) -> bytes:
     return content
 
 
+class Bench(Protocol):
+    """Runs the frozen suites on one base commit, each time in a new tree."""
+
+    @property
+    def base_sha(self) -> str: ...
+
+    @property
+    def suites(self) -> tuple[SuiteFile, ...]: ...
+
+    @property
+    def sandbox(self) -> Sandbox: ...
+
+    def trial(
+        self, patch: bytes = b"", manifest: TestManifest | None = None
+    ) -> tuple[tuple[TestOutcome, ...], bool, int]:
+        """Outcomes, whether every failure was an assertion, and milliseconds."""
+        ...
+
+
 class Workbench:
     """Builds a new tree for every run, so nothing carries over from one run to the next."""
 
     def __init__(self, pilot: Pilot, clone: Path, sandbox: Sandbox) -> None:
         self.pilot, self.clone, self.sandbox = pilot, clone, sandbox
+
+    @property
+    def base_sha(self) -> str:
+        return self.pilot.spec.failing_sha
+
+    @property
+    def suites(self) -> tuple[SuiteFile, ...]:
+        return self.pilot.spec.existing, self.pilot.spec.regression
+
+    def trial(
+        self, patch: bytes = b"", manifest: TestManifest | None = None
+    ) -> tuple[tuple[TestOutcome, ...], bool, int]:
+        return self.run(self.base_sha, self.suites, patch, manifest)
 
     def run(
         self, commit: str, suites: tuple[SuiteFile, ...], patch: bytes = b"", manifest: TestManifest | None = None
@@ -84,17 +117,16 @@ class Workbench:
 class PilotExecutor:
     integration = Integration.INTEGRATED
 
-    def __init__(self, bench: Workbench, clock: Clock = _now) -> None:
+    def __init__(self, bench: Bench, clock: Clock = _now) -> None:
         self._bench, self._clock = bench, clock
 
     def execute(self, request: ToolRequest, blobs: Blobs) -> ToolResult:
         started = self._clock()
-        spec = self._bench.pilot.spec
-        if request.tool != "run-tests" or request.base_sha != spec.failing_sha:
+        if request.tool != "run-tests" or request.base_sha != self._bench.base_sha:
             raise PolicyError(ReasonCode.CAPABILITY_DENIED, "this runner tests one pilot at its frozen base")
         manifest = TestManifest.model_validate_json(_blob(blobs, request.arguments["test_manifest_digest"]))
         patch = _blob(blobs, request.arguments["patch_digest"])
-        tests, _, elapsed = self._bench.run(spec.failing_sha, (spec.existing, spec.regression), patch, manifest)
+        tests, _, elapsed = self._bench.trial(patch, manifest)
         passed = all(t.outcome == "passed" for t in tests)
         sandbox = self._bench.sandbox
         return ToolResult(
@@ -122,7 +154,7 @@ class PilotReplay:
 
     integration = Integration.MOCK
 
-    def __init__(self, bench: Workbench, clock: Clock = _now, reviewer: str = "pilot-replay") -> None:
+    def __init__(self, bench: Bench, clock: Clock = _now, reviewer: str = "pilot-replay") -> None:
         self._bench, self._clock = bench, clock
         self._principal = Principal(kind="service", id=reviewer)
 
@@ -134,16 +166,15 @@ class PilotReplay:
         self, candidate: CandidateBinding, blobs: Blobs, execution: ExecutionReceipt
     ) -> tuple[ExecutionReceipt | None, ReviewReceipt]:
         started = self._clock()
-        spec, sandbox = self._bench.pilot.spec, self._bench.sandbox
-        if candidate.base_sha != spec.failing_sha:
+        sandbox = self._bench.sandbox
+        if candidate.base_sha != self._bench.base_sha:
             raise PolicyError(ReasonCode.IDENTITY_MISMATCH, "the candidate has another base")
         manifest = TestManifest.model_validate_json(_blob(blobs, candidate.test_manifest_digest))
-        suites = (spec.existing, spec.regression)
-        before, asserted, first = self._bench.run(spec.failing_sha, suites)
+        before, asserted, first = self._bench.trial()
         why = None
-        if failing(before) != expected_failures(spec.existing, spec.regression) or not asserted:
+        if failing(before) != expected_failures(*self._bench.suites) or not asserted:
             why = FailureReason(code="defect_not_reproduced", message="The base does not fail as recorded")
-        tests, _, second = self._bench.run(spec.failing_sha, suites, _blob(blobs, candidate.patch_digest), manifest)
+        tests, _, second = self._bench.trial(_blob(blobs, candidate.patch_digest), manifest)
         if why is None and any(t.outcome != "passed" for t in tests):
             why = FailureReason(code="tests_failed", message="At least one test did not pass in the replay")
         finished = self._clock()

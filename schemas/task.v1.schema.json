@@ -48,7 +48,7 @@
       "type": "object"
     },
     "Capability": {
-      "description": "Everything an agent can ask for. Push, merge, deploy, network and secrets are not expressible.",
+      "description": "Everything an agent can ask for. Push, merge, deploy, network and secrets are not expressible.\n\nThe two `infra_` values cover reading and planning through a connector that has its own policy. Changing\ninfrastructure has no value here, because a person approves each change at the connector.",
       "enum": [
         "repo_read",
         "issue_read",
@@ -56,7 +56,9 @@
         "model_infer",
         "patch_propose",
         "test_execute",
-        "review_write"
+        "review_write",
+        "infra_read",
+        "infra_plan"
       ],
       "title": "Capability",
       "type": "string"

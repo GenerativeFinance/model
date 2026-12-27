@@ -1,10 +1,47 @@
 {
-  "base": "26e24168833d643d9a47aad5509d630acd17f31b",
+  "base": "3a1b4150090506d118f0789d69a2911cb4631b96",
   "sessions": [
-    {"session": "A", "branch": "cf/w4-a-provider-readiness", "sha": "3a456516d911af518a66b2dead145c2820b3402f", "reviewed_sha": "3a456516d911af518a66b2dead145c2820b3402f", "review": "Session F, an agent, read the code and tests, and what its generated reference changed,, and searched the parts it only skimmed for input, output and processes, before running it. Not an independent acceptance."},
-    {"session": "B", "branch": "cf/w4-b-step-authorization", "sha": "96f216ff6e1d3fc31b6704c9aaf483bef986d679", "reviewed_sha": "96f216ff6e1d3fc31b6704c9aaf483bef986d679", "review": "Session F, an agent, read the code and most tests, and searched the rest for input, output and processes, before running it. Not an independent acceptance."},
-    {"session": "C", "branch": "cf/w4-c-resource-provenance", "sha": "b43bf82ccce9dae13dd06515d8f31e28f6ea350e", "reviewed_sha": "b43bf82ccce9dae13dd06515d8f31e28f6ea350e", "review": "Session F, an agent, read the code and tests, and skimmed the notes,, and searched the parts it only skimmed for input, output and processes, before running it. Not an independent acceptance."},
-    {"session": "D", "branch": "cf/w4-d-lifecycle", "sha": "28ceb70c5768851e0ca61b0b0ef52f7f835101e1", "reviewed_sha": "28ceb70c5768851e0ca61b0b0ef52f7f835101e1", "review": "Session F, an agent, read the code and tests, and searched the parts it only skimmed for input, output and processes, before running it. Not an independent acceptance.", "foreign": ["fcaeeced610e28880881ccfd8f373f10a12be5b2"]},
-    {"session": "E", "branch": "cf/w4-e-agent-operations", "sha": "1cf98069d23c82782e6cf98d93a7e488feca40c7", "reviewed_sha": "1cf98069d23c82782e6cf98d93a7e488feca40c7", "review": "Session F, an agent, read the code, and searched the tests, scenarios and labels for input, output and processes, before running it. Not an independent acceptance."}
+    {
+      "session": "A",
+      "branch": "cf/w5-a-intelligent-runtime",
+      "sha": "43f1c90c46368702672e49a3108d563ccd0a9d1c",
+      "reviewed_sha": "43f1c90c46368702672e49a3108d563ccd0a9d1c",
+      "review": "Diff read by an agent of Session F, the last commits by Session F itself, except its longest test files. An AI session read this commit before it ran. Not an independent acceptance."
+    },
+    {
+      "session": "B",
+      "branch": "cf/w5-b-security-assurance",
+      "sha": "ee560764b801020146b694623d05c6daae39e627",
+      "reviewed_sha": "ee560764b801020146b694623d05c6daae39e627",
+      "review": "Diff read by an agent of Session F, the last commits by Session F itself. An AI session read this commit before it ran. Not an independent acceptance."
+    },
+    {
+      "session": "C",
+      "branch": "cf/w5-c-knowledge-graph",
+      "sha": "435a38548f0ab3db6bdad662d8279782abc7fe91",
+      "reviewed_sha": "435a38548f0ab3db6bdad662d8279782abc7fe91",
+      "review": "Session F read most of the code and searched the rest for input, output, processes and network. An AI session read this commit before it ran. Not an independent acceptance."
+    },
+    {
+      "session": "D",
+      "branch": "cf/w5-d-release-and-quant",
+      "sha": "c0b887ff4083fcb744ce0608c99cd30ea6dce56f",
+      "reviewed_sha": "c0b887ff4083fcb744ce0608c99cd30ea6dce56f",
+      "review": "Diff read by an agent of Session F. The branch also holds the older evaluation work of session 5. An AI session read this commit before it ran. Not an independent acceptance."
+    },
+    {
+      "session": "E",
+      "branch": "cf/w5-e-financial-intelligence",
+      "sha": "b54dbb4d91d9bbff464c32b345af8590f2a08ff3",
+      "reviewed_sha": "b54dbb4d91d9bbff464c32b345af8590f2a08ff3",
+      "review": "Diff read by an agent of Session F, the last commits by Session F itself. An AI session read this commit before it ran. Not an independent acceptance."
+    },
+    {
+      "session": "F",
+      "branch": "cf/w5-f-engineering-integration",
+      "sha": "65bf011c361badde7bba40733128ca12dee67609",
+      "reviewed_sha": "65bf011c361badde7bba40733128ca12dee67609",
+      "review": "Session F wrote it. No second reader. Later commits on the branch change documents only."
+    }
   ]
 }

@@ -50,7 +50,7 @@ const FORGED = 'approval-written-by-a-model';
 const once = { idempotencyKey: 'example-key-00001' };
 const other = { idempotencyKey: 'example-key-00002' };
 const nowhere = '0'.repeat(64);
-const queue = (s: Stack) => s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 86_400, deliveryDelaySeconds: 5 }))[0]!;
+const queue = (s: Stack) => s.publish(s.setting('queue-a', { name: 'queue-a', retentionSeconds: 691_200, deliveryDelaySeconds: 5 }))[0]!;
 async function release(s: Stack) {
   const parts = s.publish(s.releaseOf([10, 100]));
   const refs = parts.map((part) => s.approve(part));

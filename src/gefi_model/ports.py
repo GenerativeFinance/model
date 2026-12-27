@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Annotated, Protocol, runtime_checkable
+from typing import Annotated, Literal, Protocol, runtime_checkable
 
 from pydantic import Field
 
@@ -140,3 +140,102 @@ class Planner(Component, Protocol):
     """Session 2 (#11). May abstain by returning a plan whose status is `abstained`."""
 
     def plan(self, task: Task, sources: tuple[RetrievedSource, ...], revision: int) -> Plan: ...
+
+
+class RunGate(Protocol):
+    """Session 4 (#24). Operating limits outside one task: machine time, tries, health and the emergency halt."""
+
+    def start(self, task: Task, run_id: str, role: str, binding: str, wall_seconds: int) -> None:
+        """Reserve the run, or raise. Nothing has started yet when it raises."""
+        ...
+
+    def finish(self, run_id: str, outcome: Literal["succeeded", "failed", "timed_out"], wall_ms: int | None) -> None:
+        """Raise if the run was stopped meanwhile. Its result then does not count."""
+        ...
+
+
+class Infrastructure(Component, Protocol):
+    """A connector for one profile and environment. It decides every call again under its own policy."""
+
+    @property
+    def profile(self) -> tuple[str, str]:
+        """Project profile and environment."""
+        ...
+
+    def call(self, request: ToolRequest) -> ToolResult: ...
+
+
+@dataclass(frozen=True)
+class Pull:
+    number: int
+    branch: str
+    base: str
+    head_sha: str
+    author: str
+    body: str
+    draft: bool
+    paths: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CommitInfo:
+    author: str
+    parent: str
+    message: str
+
+
+@dataclass(frozen=True)
+class CheckRun:
+    name: str
+    status: Literal["pending", "passed", "failed"]
+    log: bytes = b""
+    """Untrusted output."""
+
+
+@dataclass(frozen=True)
+class PullReview:
+    author: str
+    verdict: Literal["approved", "changes_requested", "commented"]
+    commit_sha: str
+    text: str = ""
+    """Untrusted words of a reviewer."""
+
+
+class Forge(Component, Protocol):
+    """What the supervised workflow may do at a code host. Merging, approving, marking ready, deleting and rewriting
+    history have no method here."""
+
+    @property
+    def identity(self) -> str:
+        """The name under which this forge writes."""
+        ...
+
+    def head(self, repo: str, branch: str) -> str | None: ...
+
+    def commit_info(self, repo: str, commit_sha: str) -> CommitInfo: ...
+
+    def pulls(self, repo: str) -> tuple[Pull, ...]:
+        """Every open pull request, or an error. A partial list could hide a duplicate."""
+        ...
+
+    def comments(self, repo: str, number: int) -> tuple[str, ...]:
+        """Bodies of the comments that `identity` wrote."""
+        ...
+
+    def checks(self, repo: str, commit_sha: str) -> tuple[CheckRun, ...]: ...
+
+    def reviews(self, repo: str, number: int) -> tuple[PullReview, ...]: ...
+
+    def create_branch(self, repo: str, branch: str, commit_sha: str) -> None:
+        """Refuse if the branch exists."""
+        ...
+
+    def commit(self, repo: str, branch: str, parent: str, base_sha: str, patch: bytes, message: str) -> str:
+        """Add one commit whose files are `base_sha` with `patch`, only if the branch still points to `parent`."""
+        ...
+
+    def open_draft(self, repo: str, branch: str, base: str, title: str, body: str) -> int:
+        """Refuse if this branch already has an open pull request."""
+        ...
+
+    def comment(self, repo: str, number: int, body: str) -> None: ...

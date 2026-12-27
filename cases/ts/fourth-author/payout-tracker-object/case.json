@@ -1,0 +1,8 @@
+{
+  "id": "payout-tracker-object",
+  "defect_class": "unordered_event",
+  "layer": "persistence",
+  "path": "payout-tracker.ts",
+  "anchor": "receivedAt < current.receivedAt",
+  "summary": "The tracker compares local arrival times, not the provider sequence, so an old payout event that arrives late replaces the newer state."
+}

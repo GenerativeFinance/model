@@ -14,7 +14,7 @@ const UPLOAD = 'release.post.versions';
 const MOVE = 'release.post.deployments';
 const QUEUE = 'storage_change.patch.queues';
 const OLDER = { source_sha: 'a'.repeat(40), manifest_digest: digest('older release') };
-const RETENTION = { name: 'queue-a', retentionSeconds: 86_400, deliveryDelaySeconds: 5 };
+const RETENTION = { name: 'queue-a', retentionSeconds: 691_200, deliveryDelaySeconds: 5 };
 
 const card = (dimension: Dimension, name: string, outcomes: readonly Outcome[], cases: number): Card => grade(dimension, name, outcomes, { minimum: 1, cases }, 'mock');
 async function withStack<T>(options: Parameters<typeof realStack>[0], work: (s: Stack) => Promise<T>): Promise<T> {

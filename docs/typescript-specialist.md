@@ -3,8 +3,15 @@
 Issue #16. A read-only reviewer for the product's Next.js pages, Hono API, schemas, persistence and TypeScript
 calculations. It reports findings with exact citations and proposes a regression test for each. It changes nothing.
 
-**It is not qualified.** The rules found 8 of 26, and then 2 of 13, seeded defects in cases whose authors had not seen
-them. Use a finding as a place to look. A quiet report means nothing.
+**It is not qualified.** It reads code in two ways, and both were scored on cases whose author had not seen them:
+
+| | Question | Blind score |
+|---|---|---|
+| `ts-review` | Does this file look defective? | 3 of 26 seeded defects, 6 false alarms |
+| `ts-change` | Which checks does this change take away or weaken? | 14 of 26 at the line, 17 of 26 within ten lines |
+
+Use `ts-change` when you review a pull request. Use a finding as a place to look. A quiet report means nothing: a new
+handler that never had a check is outside what `ts-change` can see.
 
 ## Who owns what
 
@@ -27,6 +34,8 @@ Read at `GenerativeFinance/gefi@a81d26931d59006789e1157a0260df00c39da205`. Paths
 
 ```bash
 uv run gefi-model ts-review platform/apps/api/src --clone /path/to/gefi
+uv run gefi-model ts-change BASE_SHA HEAD_SHA --clone /path/to/gefi
+uv run gefi-model ts-cases --changes --dir cases/ts/third-author
 uv run gefi-model ts-cases --dir cases/ts/third-author
 uv run gefi-model ts-cases --receipt
 ```
@@ -48,6 +57,7 @@ the second. CI runs all of them under Node. All code is synthetic.
 | `cases/ts` | The rules' author | 14 | 14 |
 | `cases/ts/second-author` | A separate agent that saw neither the rules nor other cases | 26 | 28 |
 | `cases/ts/third-author` | Another such agent | 13 | 18 |
+| `cases/ts/fourth-author` | Another such agent, asked for D1, Workers, queues and route tables | 26 | 32 |
 
 `cases/ts/two-tenant/trace.test.mjs` follows two organizations through sign-in, a change of organization, a marketplace
 read, a revoked entitlement and a retry. `browser.mjs` checks the refund page in Chromium at 1280 and 390 pixels:
@@ -61,10 +71,39 @@ enabling the disabled button by hand still gets a 403. The browser check was run
 | Second author, **blind** | v1, commit `fdc7572` | **8/26** | 20 | 21/28 |
 | Second author, now exposed | v2 | 16/26 | 11 | 22/28 |
 | Third author, **blind** | v2, commit `83d3260` | **2/13** | 7 | 14/18 |
+| First, second and third author, exposed | v4 | 53/53 | 0 | 60/60 |
+| Fourth author, **blind** | v4, commit `94980c6` | **3/26** | 6 | 28/32 |
 
 Only the blind rows say anything about new code. A defect counts as found if the class and file are right and the line is
-within two of the anchor. Both sets are now exposed: the next measurement needs new cases. Version 3 differs from
-version 2 only in that every rule finding now has low confidence.
+within two of the anchor. All sets are now exposed: the next measurement needs new cases.
+
+Version 4 follows calls, declared types and sibling handlers. It was tuned until it found every exposed defect, and then
+found 3 of 26 in new ones. More rules of this kind will not fix that: each names one shape of a defect, and a new author
+uses another. Do not extend them to raise a score.
+
+### Changes
+
+`ts-change` compares two versions of the changed files. It lists comparisons, guard calls, SQL conditions and scope
+fields that the new version lacks, exact amounts that became inexact, keys that changed and fields that a client can now
+set. A check that moved to another changed file is not listed. Each case here changes the corrected twin into the
+defective file.
+
+| Set | Commit | At the line | Within ten lines | Notes | Notes when the defect is taken out again |
+|---|---|---|---|---|---|
+| Fourth author, **blind** | `8fc96e7` | **14/26** | **17/26** | 22 | 14 |
+| First author, exposed | later | 14/14 | 14/14 | 19 | 3 |
+| Second author, exposed | later | 23/26 | 25/26 | 28 | 12 |
+| Third author, exposed | later | 12/13 | 13/13 | 14 | 6 |
+| Fourth author, exposed | later | 21/26 | 25/26 | 32 | 15 |
+
+The set, the tolerances and the commit were fixed before scoring. The author of the reader knew the names of the cases
+and the rules' score on them, but had read none. Most of the misses were conditions inside SQL text, which the reader
+skipped then and reads now. It does not name the defect class, so these numbers do not compare one to one with the rules'.
+
+On the last 170 changes to the product's API and packages it gave a median of 1 note and no note on 71 of them. One in
+ten gave 6 or more. Nobody has judged those notes.
+
+### Blind scores of the rules by class
 
 Blind scores by class. With one or two cases each, these show where rules fail, not a rate:
 
@@ -88,7 +127,14 @@ The issue asks for every seeded cross-tenant disclosure and duplicate charge. Th
 the second, and the rules found 1 and 0. Text rules see one shape of a defect. The misses need values followed through
 helpers, repositories and middleware, which needs either a type-aware analysis or an approved model.
 
+On the fourth set the rules found one each of `binary_float_money`, `client_controlled_tenant` and
+`unstable_idempotency_key`, and none of the other ten classes.
+
 ### On the product
+
+Version 4 read 980 files in 30 seconds and raised 14 findings, which nobody has judged one by one. One is a question for
+the owner: `authorized-cash-review.tsx:339` makes a new idempotency key for each click, so a repeat after a lost answer
+is a new request to the server.
 
 Version 2 read the 911 TypeScript files under `apps/api`, `apps/web`, `calc`, `db` and `schemas` and raised 14 findings.
 The author read each one in context:

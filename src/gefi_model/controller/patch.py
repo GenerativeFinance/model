@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import re
 
 from gefi_model.errors import ContractError, PolicyError, ReasonCode
@@ -99,12 +100,39 @@ def changed_paths(patch: bytes) -> tuple[str, ...]:
     return tuple(paths)
 
 
+_RUNS_TESTS = re.compile(
+    r"(^|/)(conftest\.py|pytest\.ini|tox\.ini|setup\.(cfg|py)|pyproject\.toml|(site|user)customize\.py|[^/]+\.pth"
+    r"|package(-lock)?\.json|pnpm-(lock|workspace)\.yaml|yarn\.lock|[jt]sconfig[^/]*\.json|\.(npmrc|pnpmfile\.cjs|babelrc[^/]*)"
+    r"|(vitest|vite|jest|babel|playwright)[^/]*\.(config|workspace)\.[a-z]+|\.mocharc[^/]*"
+    r"|cargo\.(toml|lock)|build\.rs|rust-toolchain(\.toml)?|\.cargo/.+|makefile)$",
+    re.IGNORECASE,
+)
+"""Files that decide how tests run or what they import. A patch could pass its own tests by changing one."""
+
+
 def check_patch(patch: bytes, allowed: tuple[str, ...], protected: tuple[str, ...]) -> tuple[str, ...]:
-    """Return the changed paths if all are in scope and none is a protected test file."""
+    """Return the changed paths if all are in scope and none decides how the patch itself is judged.
+
+    A file that steers the test run is allowed only when `allowed` names exactly this file. A folder around it is not
+    enough: the operator who authorized the plan would not have seen it.
+    """
     paths = changed_paths(patch)
     if bad := outside_scope(paths, allowed):
         raise PolicyError(ReasonCode.PATH_OUT_OF_SCOPE, "patch leaves the allowed paths", detail={"paths": bad})
     shielded = {p.casefold() for p in protected}
     if touched := [p for p in paths if p.casefold() in shielded]:
         raise PolicyError("protected_test_modified", "patch changes a protected test", detail={"paths": touched})
+    named = {p.casefold() for p in allowed}
+    if steering := [p for p in paths if _RUNS_TESTS.search(p) and p.casefold() not in named]:
+        raise PolicyError(
+            "test_runner_modified", "patch changes how tests run, and the plan does not name the file",
+            detail={"paths": steering},
+        )  # fmt: skip
     return paths
+
+
+def make_patch(path: str, before: bytes, after: bytes) -> bytes:
+    """A Git diff that replaces one file's text."""
+    old, new = (text.decode("utf-8").splitlines(keepends=True) for text in (before, after))
+    body = "".join(difflib.unified_diff(old, new, f"a/{path}", f"b/{path}"))
+    return f"diff --git a/{path} b/{path}\n{body}".encode() if body else b""

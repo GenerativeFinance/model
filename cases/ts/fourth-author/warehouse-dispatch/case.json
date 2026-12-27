@@ -1,0 +1,8 @@
+{
+  "id": "warehouse-dispatch",
+  "defect_class": "display_status_as_settlement",
+  "layer": "calculation",
+  "path": "dispatch-worker.ts",
+  "anchor": "badgeFor(order).tone === 'positive'",
+  "summary": "Goods are dispatched when the order badge looks positive, though the badge is already positive for a transfer the buyer only says was sent."
+}

@@ -1,0 +1,8 @@
+{
+  "id": "seller-payout-worker",
+  "defect_class": "missing_server_authorization",
+  "layer": "server_authorization",
+  "path": "route-table.ts",
+  "anchor": "path: '/v1/settlement-account'",
+  "summary": "The settlement account route has no permission entry, and the dispatcher only checks routes that declare one, so any member can redirect payouts."
+}

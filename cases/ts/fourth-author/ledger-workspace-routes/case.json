@@ -1,0 +1,8 @@
+{
+  "id": "ledger-workspace-routes",
+  "defect_class": "client_controlled_tenant",
+  "layer": "server_authorization",
+  "path": "workspace-context.ts",
+  "anchor": "c.req.header('x-workspace-id') ?? login.workspace_id",
+  "summary": "The middleware takes the workspace from a request header before the one bound to the login, and every ledger query is scoped by it."
+}

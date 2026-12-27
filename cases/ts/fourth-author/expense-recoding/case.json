@@ -1,0 +1,8 @@
+{
+  "id": "expense-recoding",
+  "defect_class": "cross_tenant_access",
+  "layer": "persistence",
+  "path": "expense-repository.ts",
+  "anchor": "WHERE id IN (${marks}) AND locked = 0",
+  "summary": "The bulk recode update filters by expense ids only, so ids from another organization are changed as well."
+}
