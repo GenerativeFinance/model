@@ -132,6 +132,37 @@ an operator lets one proposal go on to that decision. `stop` ends the proposal, 
 A task without a team works as before. The kinds of knowledge are a declaration for the code that builds a request: the
 controller stores no sources of its own, so it cannot check them.
 
+## Questions to a specialist runtime
+
+`ConsultationDesk` puts a question to a specialist of the local runtime, inside one authorized plan step. The desk knows the
+runtime only through `ports.Specialists`. [plugins/specialists.py](../src/gefi_model/plugins/specialists.py) joins it to Session 6's
+`SpecialistRuntime`.
+
+1. An operator permits named specialists, the agents that may ask, the tools a specialist may propose, and a number of calls.
+2. An agent asks. A question has no time in it, so the same question is one document and is answered once. The file types or a router name
+   the specialist. The name has to be on the permit.
+3. The service runs it. The call, its most expensive use of tokens and a fencing token are committed before it starts. Writers and
+   questions share the token budget of the plan. The operations gate, if there is one, can refuse or void the run.
+4. The answer counts only if it names this request, this specialist, the same binding and a model, and stays inside the reservation. A
+   reviewer's question about a proposal never counts if the model that wrote the proposal answers it.
+5. A specialist's patch becomes a candidate through `propose`, which applies every rule for a patch. The packet names the model and the
+   question.
+
+| What happens | Result |
+|---|---|
+| No specialist, several, no model, a refusal, a fault or a stop | `needs_person`. An operator chooses a specialist or closes the question |
+| A crash while a call runs | The call stays counted. After its deadline, `run` makes a new counted call. A late answer is refused |
+| A crash after the answer was recorded | `run` returns it and asks nobody |
+| A reviewer of the task disputes an answer (`escalate`) | The answer cannot be used until an operator keeps or closes it |
+| An operator closes the question, withdraws the permit or cancels the task | The runtime stops at its next event, and no other model starts |
+| The proposal changes | Open questions close. An earlier answer is outdated. A disputed one still waits for an operator |
+
+No packet goes to a person while a question is open. An answer approves nothing, and one from a simulated session makes the task a mock.
+A specialist's time limit has to fit into the step: Session 6 allows 300 seconds.
+
+`gefi-model specialists list` shows the specialists, their limits and the evaluations that are still open. `gefi-model specialists assign`
+shows who would get a task. Neither loads a model. No command runs a real model, because none is approved.
+
 ## Documents of other sessions
 
 `controller/peers.py` reads these documents and imports no other session's package. A plugin or a test joins the parts.

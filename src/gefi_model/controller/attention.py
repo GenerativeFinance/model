@@ -24,6 +24,7 @@ Kind = Literal[
     "orphaned_pull",  # Our pull request belongs to a task that has ended without acceptance.
     "attempts_used_up",
     "waits_for_person",
+    "question_open",  # A question to a specialist needs an operator: nobody could answer it, or its answer is disputed.
     "escalated",  # A specialist raised a condition that only an operator can answer.
 ]
 # States in which the next step belongs to a person, so waiting is not abandonment.
@@ -87,6 +88,11 @@ def attention(
                 (name, tx.now),
             ):
                 found.append(Attention("effect_in_doubt", name, effect["kind"]))
+            for question in tx.sql.execute(
+                "SELECT key FROM effects WHERE task_id = ? AND status IN ('needs_person', 'escalated') ORDER BY key",
+                (name,),
+            ):
+                found.append(Attention("question_open", name, question["key"]))
             task = c._load(tx, Task, row["task_digest"])
             paths = task.allowed_paths
             if row["plan_digest"]:

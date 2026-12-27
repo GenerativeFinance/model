@@ -178,6 +178,26 @@ def require_clear(tx: Transaction, row: sqlite3.Row) -> None:
             raise PolicyError(code, "the team is not done with this proposal", detail={"open": list(names)})
 
 
+def require_settled(tx: Transaction, row: sqlite3.Row) -> None:
+    """A packet does not go to a person while a question to a specialist is open or its answer is disputed."""
+    found = tx.sql.execute(
+        "SELECT key FROM effects WHERE task_id = ? AND kind = 'consultation' AND status NOT IN ('done', 'closed')"
+        " ORDER BY key",
+        (row["task_id"],),
+    ).fetchall()
+    if found:
+        raise PolicyError("consultation_open", "a question is not settled", detail={"open": [f["key"] for f in found]})
+
+
+def drop_questions(tx: Transaction, task_id: str) -> None:
+    """Another proposal stands, so nobody waits for these answers. A dispute stays until an operator settles it."""
+    tx.sql.execute(
+        "UPDATE effects SET status = 'closed' WHERE task_id = ? AND kind = 'consultation'"
+        " AND status IN ('ready', 'started', 'needs_person')",
+        (task_id,),
+    )
+
+
 def standing(tx: Transaction, row: sqlite3.Row, team: TeamAssignment) -> Standing:
     proposal = _read(tx, Proposal, row["proposal_digest"])
     opinions = tuple(o for o in _all(tx, row, OPINION, Opinion) if o.proposal_digest == row["proposal_digest"])
