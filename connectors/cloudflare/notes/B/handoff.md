@@ -11,7 +11,7 @@ vault, machine, institution, network or paid call.
 |---|---|
 | Base, `main` with PR 114 merged | `862463b16c0d1efc61406a0e97e96f60c8fbd441` |
 | Branch | `cf/w6-b-trusted-execution` |
-| Code that was tested | `@@CODE@@` |
+| Code that was tested | `6429552102ff6ee871eb1791e0f851db894f47a1` |
 
 Other sessions' files were not changed.
 
@@ -62,15 +62,15 @@ Linux x86-64, at the revision above, `integration: mock`.
 
 | Check | Result |
 |---|---|
-| Connector, `npm run check` | @@NPM@@ |
-| Python | @@PY@@ |
-| With the open branches merged | @@JOINT@@ |
+| Connector, `npm run check` | not finished at this commit |
+| Python | ruff, mypy and the schema check are clean. pytest without the guest isolation tests: 2,627 passed, 148 skipped in two parts. The guest isolation tests passed at the merged tree (390) and run once more at the end. |
+| With the open branches merged | Sessions A, C, D, E and F at `b39c35d`, `4227a34`, `e05dd9c`, `0cf81d9`, `47c90a7`: no text conflict; ruff, mypy, tsc and the schema check clean; pytest without the guest isolation tests 3,637 passed, 227 skipped, 1 failed. The failure is between Sessions D and F: `test_the_receipt_of_session_f_fits` calls a function that has two new required arguments. Both were told. |
 | Attacks | 6,508 cases from 310 patterns: 0 unauthorized provider calls, 0 leaks. 423 legitimate requests: none refused. |
 | Signatures and digests | The live comparison of TypeScript with Python at this branch passed in both directions. |
 
 ## Removed safeguards
 
-@@SAFE@@
+The complete run at this revision has not finished at this commit.
 
 **What this does not show.** The program only takes out conditions that refuse something, and moves limits by one step.
 It says nothing about a safeguard that was never written.
