@@ -21,6 +21,7 @@ from gefi_model.errors import GefiModelError
 from gefi_model.ops import backup as backup_module
 from gefi_model.ops import publish
 from gefi_model.ops.backup import read_backup, restore
+from gefi_model.ops.contracts import Withdrawn
 from gefi_model.ops.drill import Site
 from gefi_model.ops.service import Operations
 
@@ -302,3 +303,41 @@ def test_a_lock_on_a_file_that_was_removed_meanwhile_does_not_count(
     gone = 1_000
     with pytest.raises(GefiModelError, match="same target"), publish.staged(tmp_path / "b1", "partial"):
         pytest.fail("work began without a lock")
+
+
+REAL = """
+import sys
+from pathlib import Path
+from gefi_model.errors import GefiModelError
+from gefi_model.ops.drill import Site
+site = Site(Path(sys.argv[1]))
+ops = site.operations(sys.argv[2])
+for number in range(int(sys.argv[3])):
+    print("ready", flush=True)
+    sys.stdin.readline()
+    try:
+        print(site.back_up(f"b{number}", ops), flush=True)
+    except GefiModelError as error:
+        print(error.code, flush=True)
+"""
+
+
+def test_two_real_backups_at_once_give_one_that_verifies(site: Site, ops: Operations) -> None:
+    head = ops.withdraw(Withdrawn(system="research", node="lesson", identity="lesson-a"), actor="op", reason="rights")
+    command = [sys.executable, "-c", REAL, str(site.root), head, "5"]
+    racers = [subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) for _ in range(2)]
+    try:
+        for number in range(5):
+            assert [racer.stdout.readline().strip() for racer in racers] == ["ready"] * 2  # type: ignore[union-attr]
+            for racer in racers:
+                racer.stdin.write("go\n")  # type: ignore[union-attr]
+                racer.stdin.flush()  # type: ignore[union-attr]
+            said = sorted(racer.stdout.readline().strip() for racer in racers)  # type: ignore[union-attr]
+            (manifest,) = (word for word in said if len(word) == 64)
+            assert {*said} - {manifest} <= {"target_busy", "target_not_empty"}
+            read_backup(site.root / f"b{number}", manifest)
+    finally:
+        for racer in racers:
+            racer.kill()
+            racer.communicate()
+    assert hidden(site) == set()
