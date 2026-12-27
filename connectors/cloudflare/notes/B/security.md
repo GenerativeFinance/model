@@ -299,16 +299,29 @@ access and refuses references of other projects. It never tests an address.
 It checks its digest, project, environment and plane, and uses the time of its oldest read. What the inventory does not
 record is `null`, and what cannot be shown lowers the coverage of its section and is counted in `source.omitted`.
 
-| The inventory does not record | So this stays `not_assessed` |
+| The inventory of `main` does not record | So this stays `not_assessed` |
 |---|---|
 | Hosts of WAF rules | `waf-coverage`, when a rule could apply |
-| What a skip leaves out, overrides that only log. PR 113 adds them as `effects`, which is read when it is there. | `waf-coverage` and `waf-log-only` |
 | HSTS, days left on a certificate | part of `tls-policy` |
-| `preview_urls` of a Worker, the public address and CORS of a bucket | part of `worker-bindings`, `storage-public`, `storage-cors` |
+| `preview_urls` of a Worker, the public address, domains and CORS of a bucket | part of `worker-bindings`, `storage-public`, `storage-cors` |
 | Whether the target of a DNS record exists | `dns-dangling` |
 | Which method an Access policy requires | the second factor in `access-policy` |
 | Operations that API Shield found but nobody saved | `api-shield` |
 | Tokens, environments, packages | their rules |
+
+**When the reader of [PR 160](https://github.com/GenerativeFinance/model/pull/160) is there**, these fields are used. One that is absent stays `null`.
+
+| Field of the inventory | Here | Stays open |
+|---|---|---|
+| `zone.hsts` | `hsts`. An age of zero counts as off. | No age |
+| `worker.preview_urls`, `workers_dev` | the same | |
+| `r2_bucket.public_address` | `dev_url` | |
+| `r2_bucket.public_domains` and its `hosts` links | `custom_domains`, only when the number fits the names | A domain in a zone that nobody granted. The bucket is public, and `storage-public` then says `not_assessed`, not that all is well. |
+| `r2_bucket.cors` | `none`, `listed` or `any`. One rule for everybody decides. | A pattern. It can mean the project's names or everybody's. |
+| `security_policy.scopes` | `all`, or the names after `hosts:` | `within:`, because the rule sees only some requests, and `unlisted` |
+| Links `points_to` | `missing` or `owned` | Any other state |
+
+This was tried once with that reader and a simulated account at `6700760a80b87e1c68228404057e1ba8071e9dd2`. All seven arrived.
 
 **What was not available.** `unavailable(snapshot, source)` in `posture/unavailable.ts` lists each section and value that
 the inventory does not have, with the rules that need it. `conclusion(assessment, missing)` says `clean` only when
@@ -345,7 +358,8 @@ The defects, for their owners to end by the migration:
 | Coverage | `complete` when every read is complete and nothing is left out. An unread value is `null` in its item. | C: `tls`, `waf`, `workers` and `storage` are always partial |
 | WAF effects | `skips`, `log_only` | C: the same. F: always unknown |
 | Second factor | `null` only when a method is required | C: `null` when anything is required. F: always `null` |
-| `target`, `hsts`, `certificate_days`, `dns_only_enforced`, `hosts`, `preview_urls`, `dev_url`, `custom_domains`, `cors` | no source: `null` or `unknown` | the same |
+| `certificate_days`, `dns_only_enforced` | no source: `null` | the same |
+| `target`, `hsts`, `hosts`, `preview_urls`, `dev_url`, `custom_domains`, `cors` | from the reader of PR 160, otherwise `null` or `unknown` | always `null` or `unknown` |
 
 Order of the migration: C changes its callers (#65) and runs the fixture, F changes `cf_assess` (#79) and runs it, B runs both on one
 temporary checkout, and then each owner removes its converter. `tests/B/parity.test.ts` works before and after: it takes each

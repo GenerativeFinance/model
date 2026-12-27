@@ -200,7 +200,8 @@ function claimsAgree(rows: readonly Row[], events: readonly StoredEvent[]): bool
     const mine = canonical([c.state!, c.request_digest!, c.response === null ? null : digest(strictParse(String(c.response), "integrity_failed"))]);
     const wanted = known.get(key);
     known.delete(key);
-    if (wanted === undefined ? c.state !== "running" && unnamed[c.state === "done" ? "succeeded" : "unknown"]-- <= 0 : wanted !== mine) return false;
+    if (wanted !== undefined && wanted !== mine) return false;
+    if (wanted === undefined && c.state !== "running") unnamed[c.state === "done" ? "succeeded" : "unknown"]--;
   }
   return known.size === 0 && unnamed.succeeded === 0 && unnamed.unknown === 0;
 }
