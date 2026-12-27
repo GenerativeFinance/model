@@ -26,6 +26,7 @@ from gefi_model.runner.catalogue import HARNESSES, Catalogue, Command
 from gefi_model.runner.dependencies import LOCKS, check_locks
 from gefi_model.runner.evidence import RECEIPT, REPORT
 from gefi_model.runner.images import Image, ImageRegistry, fingerprint
+from gefi_model.runner.interference import interferes
 from gefi_model.runner.journal import Journal, RunKey
 from gefi_model.runner.trees import materialize
 
@@ -166,6 +167,9 @@ class Supervisor:
             if held is None or sha256_hex(held) != item.sha256 or item.path in run.files:
                 raise Denied("test_manifest_mismatch")
         command = self._catalogue.get(run.ticket["command"])
+        kept = [item.path for item in parsed.protected]
+        if interferes(run.files, lambda path: self._source.read(path, None), kept, parsed.test_ids, command.harness):
+            raise Denied("test_manifest_mismatch")
         image = self._images.get(command.image)
         needed = "approved" if self.boundary is Boundary.CERTIFIED_VM else "synthetic_fixture"
         if image is None or image.status != needed:

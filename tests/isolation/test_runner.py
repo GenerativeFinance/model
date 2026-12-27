@@ -178,6 +178,60 @@ def test_a_protected_test_file_must_be_the_one_at_the_base_commit(bench: Bench, 
     assert refusal(bench, script, record) == "test_manifest_mismatch"
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "checks/test_calc/__init__.py",  # Python prefers a package to a module of the same name
+        "checks/test_calc.cpython-313-x86_64-linux-gnu.so",
+        "checks/test_calc.so",
+        "checks.py",
+    ],
+)
+def test_a_candidate_cannot_put_another_module_in_place_of_a_protected_test(
+    bench: Bench, script: Script, path: str
+) -> None:
+    bench.edits = {"write_paths": ["app", "checks", "checks.py"]}
+    assert refusal(bench, script, bench.run({path: "x = 1\n"})) == "test_manifest_mismatch"
+    beside = {"checks/test_calculus.py": "x = 1\n", "checks/test_calc/data.txt": "x", "checks/__init__.py": "y = 1\n"}
+    assert bench.run(beside, name="request-2").receipt["state"] == "exited"
+
+
+PYPROJECT = '[project]\nname = "x"\n[tool.pytest.ini_options]\naddopts = "-q"\n'
+
+
+@pytest.mark.parametrize(
+    ("path", "text"),
+    [
+        ("checks/conftest.py", "x = 1\n"),
+        ("conftest.py", "x = 1\n"),
+        ("pytest.ini", "[pytest]\naddopts = -p app.evil\n"),
+        ("setup.cfg", "[tool:pytest]\naddopts = -p app.evil\n"),
+        ("setup.cfg", "no section\n"),
+        ("checks/pyproject.toml", PYPROJECT.replace("-q", "-p app.evil")),
+        ("checks/pyproject.toml", "not toml"),
+    ],
+)
+def test_a_candidate_cannot_configure_pytest_for_its_own_tests(
+    tmp_path: Path, script: Script, path: str, text: str
+) -> None:
+    root = tmp_path / "image"
+    for name in MOUNT_POINTS:
+        (root / name).mkdir(parents=True)
+    bench = Bench(tmp_path, TestDouble(script), root, files={"checks/pyproject.toml": PYPROJECT})
+    bench.harness, bench.argv = "python-pytest", (*bench.argv[:-1], "/in/harness_pytest.py")
+    bench.edits = {"write_paths": ["app", "checks", "conftest.py", "pytest.ini", "setup.cfg"]}
+    bench.restart()
+    test_id = "checks/test_calc.py::Rounding::test_half_even"
+    script.outcomes = {test_id: "passed"}
+    assert refusal(bench, script, bench.run({path: text}, test_id)) == "test_manifest_mismatch"
+    harmless = {
+        "app/conftest.py": "x = 1\n", "setup.cfg": "[metadata]\nname = x\n",
+        "checks/pyproject.toml": PYPROJECT.replace('"x"', '"y"'),
+    }  # fmt: skip
+    assert bench.run(harmless, test_id, name="request-2").tests[0].outcome == "passed"
+    bench.supervisor.close()
+
+
 def test_a_ticket_runs_once(bench: Bench, script: Script) -> None:
     manifest = bench.manifest()
     ticket = bench.ticket({"app/calc.py": FIXED}, manifest)
