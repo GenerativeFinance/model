@@ -22,6 +22,7 @@ import { bodyDigest, deploymentBody, GatewayProvider, handle, servingDigest, set
 import type { Origins, Serving } from "./live.ts";
 import { treeDigest } from "./manifest.ts";
 import type { Built, Identity } from "./manifest.ts";
+import type { RestoreGate } from "./restore.ts";
 import { VERSION_EVIDENCE } from "./evidence.ts";
 import type { VersionEvidence } from "./evidence.ts";
 import type { Provider, Step } from "./provider.ts";
@@ -60,6 +61,8 @@ export interface Host {
   readonly preflights: (knownGood: ReadonlyMap<string, Identity>) => Readonly<Record<string, Preflight>>;
   /** A release is over before its last step. Once the call is back, the host ends it in Session B's ledger as well. */
   readonly ended: (planDigest: string) => void;
+  /** For a host that can put its store back from a backup. Its witness must not be a part of that backup. */
+  readonly gate?: RestoreGate;
 }
 /** What belongs to a plan and is not in it. */
 export interface Extras {
@@ -105,6 +108,7 @@ export class ReleaseBook {
   constructor(host: Host) {
     this.#host = host;
     this.#journal = new Journal(host.store);
+    host.gate?.watch(this.#journal, host.clock());
   }
 
   // Plans ------------------------------------------------------------------------------------------------------------
@@ -245,8 +249,10 @@ export class ReleaseBook {
    * asked anything, and its approval stays good for the next one.
    */
   #ready(entry: Entry, approvalRef: string): void {
+    this.#awake();
     if (this.#receipts(entry).some((item) => item.to === "dispatched" && item.change === entry.ref)) return;
     const report = readJob(entry.plan, this.#ports(entry, NOBODY));
+    if (this.#host.gate?.outdated(entry.plan) === "plan_from_before_restore" && report?.state !== "verified") throw new ConnectorError("source_changed");
     if (report !== null && ["failed", "halted", "recovering"].includes(report.state)) throw new ConnectorError(this.#over(entry));
     const holder = this.#journal.holder(scopeOf(entry.plan));
     if (holder !== null && holder !== entry.plan.planDigest && holder !== entry.recovers) throw new ConnectorError("in_progress");
@@ -254,6 +260,11 @@ export class ReleaseBook {
     const now = this.#host.clock();
     if (entry.release.some((item) => typeof checkApproval({ part: item }, entry.plan, authority, now) === "string" && !this.#confirmed(entry, item))) throw new ConnectorError("approval_required");
     if (!entry.release.slice(0, entry.position).every((item) => this.#confirmed(entry, item))) throw new ConnectorError("in_progress");
+  }
+
+  /** After a restore nothing goes on, not even reading for a job, until the store was compared with the world. */
+  #awake(): void {
+    if ((this.#host.gate?.closed() ?? null) !== null) throw new ConnectorError("dependency_failed");
   }
 
   #validate(entry: Entry) {
@@ -303,9 +314,9 @@ export class ReleaseBook {
     };
   }
   #ports<P>(entry: Entry, provider: P, approvalRef?: string): Omit<Ports, "provider"> & { readonly provider: P } {
-    const { policy, budget, clock } = this.#host;
+    const { policy, budget, clock, gate } = this.#host;
     const knownGood = this.knownGood();
-    return { provider, journal: this.#journal, authority: this.#authority(entry, approvalRef), budget, clock, policy, preflights: Object.values(this.#host.preflights(knownGood)), release: entry.identity, knownGood };
+    return { provider, journal: this.#journal, authority: this.#authority(entry, approvalRef), budget, clock, policy, preflights: Object.values(this.#host.preflights(knownGood)), release: entry.identity, knownGood, fence: gate };
   }
   #receipts(entry: Entry): readonly Receipt[] {
     return this.#journal.read(entry.plan.planDigest);
@@ -460,9 +471,10 @@ export class ReleaseBook {
     this.#stop(entry);
   }
   #stop(entry: Entry): void {
-    const { store, clock, ended } = this.#host;
+    const { store, clock, ended, gate } = this.#host;
     const now = clock();
     store.putOnce(`stops/${entry.plan.planDigest}`, now);
+    if ((gate?.closed() ?? null) !== null) return ended(entry.planDigest); // The mark is enough. Nothing else is written now.
     // A call that is still at work sees the mark before its next command. Otherwise the job ends here.
     const release = this.#journal.lease(entry.plan.planDigest, now, later(now, LEASE_SECONDS));
     if (release !== null) {

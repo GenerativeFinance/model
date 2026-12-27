@@ -9,6 +9,7 @@ import type { JsonObject } from "../../plans/core.ts";
 import type { Part } from "../../release/connector.ts";
 import { sign } from "../B/world.ts";
 import type { Signer } from "../B/world.ts";
+import { restores } from "./restore-cases.ts";
 import { stack, why } from "./stack.ts";
 import type { Alias, Options, Stack } from "./stack.ts";
 
@@ -17,6 +18,8 @@ export interface Outcome {
   readonly reads: number;
   readonly commands: number;
   readonly effects: number;
+  /** How long the part took that the case is about, if that is not the whole case. */
+  readonly ms?: number;
 }
 export interface Case {
   readonly id: string;
@@ -490,24 +493,29 @@ export const GROUPS: Readonly<Record<string, { readonly required: number; readon
   recovery: { required: 30, cases: recoveries },
   authorization: { required: 300, cases: negatives },
   interruption: { required: 100, cases: interruptions },
+  restore: { required: 100, cases: restores },
 };
 
-export async function runGroup(name: string) {
+/** `part` of `parts` takes every nth case, so that a large group can run in several processes. */
+export async function runGroup(name: string, part = 0, parts = 1) {
   const { required, cases } = GROUPS[name]!;
-  const all = await cases();
+  const all = (await cases()).filter((_, index) => index % parts === part);
   const failed: { id: string; error: string }[] = [];
   const ends: Record<string, number> = {};
   const total = { reads: 0, commands: 0, effects: 0 };
+  const times: number[] = [];
   for (const { id, run } of all) {
     try {
+      const began = performance.now();
       const done = await run();
+      times.push(done.ms ?? performance.now() - began);
       ends[done.end] = (ends[done.end] ?? 0) + 1;
       for (const key of ["reads", "commands", "effects"] as const) total[key] += done[key];
     } catch (error) {
       failed.push({ id, error: error instanceof Error ? error.message : String(error) });
     }
   }
-  return { group: name, integration: "mock", required, run: all.length, distinct: new Set(all.map((item) => item.id)).size, passed: all.length - failed.length, providerCalls: total, ends, failed };
+  return { group: name, integration: "mock", required, run: all.length, distinct: new Set(all.map((item) => item.id)).size, passed: all.length - failed.length, providerCalls: total, p95Ms: Math.round((times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1] ?? 0) * 10) / 10, ends, failed };
 }
 
 if (import.meta.main ?? process.argv[1] === import.meta.filename) {

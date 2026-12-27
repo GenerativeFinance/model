@@ -147,6 +147,11 @@ export class Journal {
     return receipts;
   }
 
+  /** Every job in the store, by name. */
+  jobs(): readonly string[] {
+    return [...new Set(this.#store.list("jobs").map((name) => name.split("/")[0]!))].sort();
+  }
+
   append(job: string, entry: Entry): Receipt {
     const past = this.read(job);
     const last = past.at(-1) ?? null;

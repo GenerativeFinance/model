@@ -8,6 +8,8 @@ import type { MigrationJournal } from "../changes/state/migrations.ts";
 import { shortfalls } from "../inventory/coverage.ts";
 import { InventoryError } from "../inventory/errors.ts";
 import type { ResourceGraph } from "../inventory/graph.ts";
+import { servingOf } from "../inventory/serving.ts";
+import type { ResourceEvidence } from "../inventory/serving.ts";
 import { Locator } from "../inventory/identities.ts";
 import type { HandleBinding, PlanResource } from "../inventory/identities.ts";
 import { refFor } from "../inventory/identity.ts";
@@ -50,6 +52,8 @@ export type VersionGap =
 export interface Joined extends Inventory {
   /** Reasons, newest version first. `versions` stops before the first version that has one. */
   gaps(ref: string): readonly VersionGap[];
+  /** Every version by name, newest first, also those that nobody can show. */
+  names(ref: string): readonly string[];
 }
 
 interface Line {
@@ -102,12 +106,9 @@ export function joinInventory(source: JoinSource): Joined {
             : typeof commit === "string" && commit !== found.sourceSha ? "version_evidence_differs_from_source" : null;
       return { name, node, evidence: gap === null ? found : null, gap };
     });
-    const deployment = graph.neighbours(worker.ref, "out", "serves_via");
-    const shares = deployment.length !== 1 ? [] : graph.edges(deployment[0]!.ref, "out", "activates").map((edge) => {
-      const line = lines.find((item) => item.node.ref === edge.to);
-      return { version: line?.name ?? null, percent: edge.attrs["percentage"] };
-    });
-    const known = shares.length > 0 && shares.every((item) => item.version !== null && typeof item.percent === "number") && shares.reduce((sum, item) => sum + Number(item.percent), 0) === 100;
+    // Session C decides what serves. `active` is empty when that is not known.
+    const shares = servingOf(graph, worker.ref).active.map(({ ref: one, percentage }) => ({ version: lines.find((item) => item.node.ref === one)?.name ?? null, percent: percentage }));
+    const known = shares.length > 0 && shares.every((item) => item.version !== null);
     return { lines, whole, serving: known ? (shares as { version: string; percent: number }[]).sort((a, b) => b.percent - a.percent || (a.version < b.version ? -1 : 1)) : null };
   };
 
@@ -167,7 +168,7 @@ export function joinInventory(source: JoinSource): Joined {
   return {
     observe: (ref) => translate(asked(() => resources.observe(ref))),
     named: (kind, name) => translate(asked(() => resources.named(kind, name))),
-    versions, gaps,
+    versions, gaps, names: (ref) => read(ref).lines.flatMap((line) => line.name ?? []),
   };
 }
 
@@ -197,6 +198,18 @@ export function evidencePreflight(inventory: Joined): Preflight {
     }
     if (COMPARED.has(change.action) && Object.keys(change.desired as JsonObject).some((name) => !Object.hasOwn(state, name))) return ["state_not_observed"];
     return [];
+  };
+}
+
+/** Refuses a change of a resource that Session C's history does not call usable at this moment, and says why. */
+export function usablePreflight(evidence: (ref: string) => ResourceEvidence): Preflight {
+  return (change) => {
+    if (change.expected === null) return [];
+    const { state, expired, usable, serving } = evidence(change.ref);
+    if (usable) return [];
+    if (state === "absent") return ["target_missing"];
+    if (state !== "present") return ["state_not_observed"];
+    return [...(expired ? ["inventory_stale"] : []), ...(serving === null ? [] : ["serving_unknown"])];
   };
 }
 
