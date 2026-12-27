@@ -82,7 +82,8 @@ function protectedBy(phase: Waf["phase"], host: string, rules: readonly Waf[]): 
   const doubtful = (r: Waf): boolean => r.hosts === null || r.enabled === null;
   for (const r of rules.filter((x) => x.phase === phase && x.action !== "skip" && x.action !== "log" && x.log_only !== true && applies(x))) {
     const skips = rules.filter((s) => {
-      if (s.action !== "skip" || !applies(s) || place(s) >= place(r)) return false;
+      // Two rules with one number contradict each other. Then the skip counts, so that nothing is taken for protected.
+      if (s.action !== "skip" || !applies(s) || place(s) > place(r)) return false;
       if (s.phase !== phase) return phase !== "custom" && s.skips.includes(phase);
       return s.skips.includes("remaining") && s.level === r.level; // It does not reach the other level.
     });

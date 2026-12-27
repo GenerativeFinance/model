@@ -1,4 +1,7 @@
 [
+  {"id": "e0877de1472f", "class": "equivalent", "what": "!existsSync(path)", "why": "A file that is not there cannot be opened for reading only, and the next lines give the same answer."},
+  {"id": "0462fcc73fb7", "class": "redundant", "what": "canonical(names(old)) !== canonical(names(fresh))", "why": "A file with other tables is unknown and was refused before. Without that as well, copying a table that the new file lacks fails."},
+  {"id": "df48ae81fe1b", "class": "unproven", "what": "digest(was) !== digest(is)", "why": "It guards the copy against a fault of SQLite or of this code. No input is known that makes the two differ."},
   {"id": "b4e9c5e3efb9", "class": "redundant", "what": "target.type !== \"resource\"", "behind": ["4bb527472a4b"], "why": "Every change is admitted for a resource, never for a scope: the comparison of target and rule comes first."},
   {"id": "39967806cea4", "class": "redundant", "what": "request.approval_id === null", "behind": ["8c24df6c9301"], "why": "No approval has the name null, so the lookup finds none and gives the same refusal."},
   {"id": "84ad500b02af", "class": "redundant", "what": "reviewer === caller.principal.id", "behind": ["3f6dac00f212"], "why": "A caller is never among the reviewers of a profile: parseProfile refuses such a profile."},
@@ -32,7 +35,6 @@
   {"id": "d439905cf341", "class": "redundant", "what": "!head", "why": "Without a head, reading its length throws, and the answer is null."},
   {"id": "519585d614ca", "class": "redundant", "what": "all === undefined", "behind": ["08092aa70b01"], "why": "Without a match, reading its length throws, and the whole body counts as none."},
   {"id": "98feee6c96f2", "class": "redundant", "what": "!isRecord(body)", "behind": ["3f3eb08aaa7f"], "why": "A body that is no object has no versions."},
-  {"id": "c6d6df007a80", "class": "redundant", "what": "!allowed", "behind": ["ff0d564f88e3"], "why": "Without a list of operations, the next expression throws. No such change is admitted before."},
   {"id": "31cbd8c63435", "class": "redundant", "what": "moves.length === 0", "behind": ["1acc3ce37b3d"], "why": "Without a move, the share stays at nothing, and it must reach 100."},
   {"id": "c1daa5eec53e", "class": "redundant", "what": "!rule", "why": "Every kind that a change can have also has an inspect rule. Without one, choosing the credential throws, and nothing is read."},
   {"id": "1993bff7b273", "class": "equivalent", "what": "![\"ok\", \"refused\", \"unavailable\", \"unknown\"].includes(reply.outcome)", "why": "Any outcome but ok counts as failed or unknown, so an invented one can only make the answer worse."},
