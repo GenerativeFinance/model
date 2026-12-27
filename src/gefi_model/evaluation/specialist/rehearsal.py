@@ -205,9 +205,13 @@ def interruptions() -> Json:
 
 def rollback_manifest(release: Release) -> Json:
     """All that somebody else needs. It carries no journal and no secret."""
-    started = next(e["body"] for e in reversed(release.events) if e["kind"] == "move_started")
+    at = max(i for i, e in enumerate(release.events) if e["kind"] == "move_started")
+    started = release.events[at]["body"]
+    # A withdrawal switches a release off before the way back begins, so `from` can be empty. This one was left.
+    left = next((e["body"]["pack"] for e in reversed(release.events[:at]) if e["kind"] == "activated"), None)
     body = {
         "schema": "gefi.model.specialist-rollback.v1",
+        "left": left,
         "from": started["from_pack"],
         "to": started["pack"],
         "packs": [release.packs[d] for d in sorted(release.packs)],
@@ -241,7 +245,12 @@ def second_operator() -> Json:
         release, _ = story(case, held, Path(first))
         manifest = rollback_manifest(release)
     with tempfile.TemporaryDirectory(prefix="gefi-rehearsal-") as second:
-        return {**reproduce(manifest, "operator-2", Path(second)), "manifest_digest": manifest["digest"]}
+        return {
+            **reproduce(manifest, "operator-2", Path(second)),
+            "manifest_digest": manifest["digest"],
+            "left": manifest["left"],
+            "to": manifest["to"],
+        }
 
 
 # ---------------------------------------------------------------- figures

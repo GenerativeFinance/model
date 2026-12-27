@@ -2,7 +2,9 @@
 
 `write` fills in everything that follows from the pack. `assess` checks ten prerequisites, each against its evidence.
 An evidence that is not there makes its prerequisite `unavailable`, never `met`. The scientific part is the receipt that
-Session F's S0 to S5 scoring writes. It is read through the shared contract, and its stages are counted here again.
+Session F's S0 to S5 scoring writes. It is read through the shared contract. Here every stage
+only has to be measured with at least one pass. Whether that is enough is the rule of that scoring, and its outcome has
+to say `qualified`.
 
 The best answer is `prerequisites_met_release_still_disabled`. No code in this repository can switch a specialist on.
 """
@@ -16,7 +18,8 @@ from typing import Any
 from gefi_model.contracts.common import EvidenceClass, Integration
 from gefi_model.contracts.receipts import QualificationReceipt, ReviewReceipt
 
-from ..canonical import EvalError, digest
+from ..canonical import EvalError, digest, same_name
+from ..plan import instant
 from .pack import PARTS, SUITE, check_pack, pinned
 
 Json = dict[str, Any]
@@ -43,6 +46,20 @@ PREREQUISITES = (
 )
 # Sections of Session E's operator report that a specialist cannot be run without.
 SIGNALS = ("cost", "incidents", "qualification", "specialist_jobs")
+SIGNAL_MAX_AGE_SECONDS = 3600
+"""Proposed, not approved by an operator. A signal that is older does not show that anybody would notice today."""
+_DECISION = {"kind", "subject", "verdict", "by", "decided_at", "valid_until"}
+# The rows of the product's register that are not deferred, at the pinned commit. One that is gone was not passed.
+GATES = frozenset(
+    {
+        *("P0-oidc-mfa-session-csrf", "P0-tenant-isolation", "P0-durable-postgresql", "P0-encryption-secrets"),
+        *("P0-data-classification-retention", "P0-provider-agreements", "P0-threat-model-incident-response"),
+        *("P0-scanning-sbom", "P0-audit-integrity-operator-access", "P0-backup-restore-dr"),
+        *("P0-external-identity-isolation-test", "P1-sandboxed-runtime", "P1-resource-limits", "P1-signed-artifacts"),
+        *("P1-secrets-isolation-egress", "P1-malicious-model-corpus", "P1-artifact-scanning-output-validation"),
+        *("S-1215-durable-postgresql", "S-1219-deploy-authentication", "S-1220-release-images"),
+    }
+)
 _REAL = (EvidenceClass.PRODUCTION_MEASURED, EvidenceClass.REPRODUCED)
 _FIELDS = {"schema", "pack", *PREREQUISITES, "execution"}
 _PARTS: dict[str, set[str]] = {
@@ -71,12 +88,14 @@ class Evidence:
     """`{subject, kind, decision, uses, decided_by, valid_from, valid_until}` for the licence and for the source."""
     stored: dict[str, Json] = field(default_factory=dict)
     """`{digest: {bytes_digest, size, signed_by}}` of what a reader really found in the store."""
+    signers: Collection[str] = ()
+    """Who may sign an artifact. Without a list, no signature counts."""
     offered: Json | None = None
     """What the runtime image says about itself."""
     register: Json | None = None
     """The product's register of release gates."""
     decisions: tuple[Json, ...] = ()
-    """`{kind, subject, by, decided_at, valid_until}` for `approval` and `deployment`, both by people."""
+    """`{kind, subject, verdict, by, decided_at, valid_until}` for `approval` and `deployment`, both by people."""
     watched: Json | None = None
     """`{signal: observed_at}` from the monitoring that would watch this specialist."""
     rehearsals: tuple[Json, ...] = ()
@@ -159,6 +178,8 @@ def _evaluation(m: Json, pack: Json, seen: Evidence, now: str) -> list[str]:
         out.append("evaluated_by_the_owner")
     measured = {x.name for x in held.metrics if x.denominator}
     out += [f"stage_not_measured:{s}" for s in STAGES if f"specialist.{s}" not in measured]
+    empty = {x.name for x in held.metrics if x.denominator and not x.numerator}
+    out += [f"stage_without_a_pass:{s}" for s in STAGES if f"specialist.{s}" in empty]
     # Another receipt for the same pack that says no is not outvoted by the one that was picked.
     if any(
         r.subject.digest == digest(pack) and r.outcome == "not_qualified" and r.valid_from >= held.valid_from
@@ -226,6 +247,8 @@ def _artifacts(m: Json, pack: Json, seen: Evidence, now: str) -> list[str]:
             out.append(f"{name}_has_other_bytes")
         elif not found["signed_by"]:
             out.append(f"{name}_unsigned")
+        elif found["signed_by"] not in seen.signers:
+            out.append(f"{name}_signed_by_somebody_else")
     return out
 
 
@@ -245,10 +268,11 @@ def _security(m: Json, pack: Json, seen: Evidence, now: str) -> list[str]:
         return ["unavailable:register"]
     if digest(seen.register) != m["security"]["register"]:
         return ["register_changed_since"]
-    rows = [r for r in seen.register["rows"] if r["priority"] != "P2"]
-    if not rows:
-        return ["unavailable:gates"]
-    return [f"gate:{r['id']}:{r['result']}" for r in rows if r["result"] != "passed"]
+    rows = [r for r in seen.register["rows"] if r["priority"] != "P2" or r["id"] in GATES]
+    absent = sorted(GATES - {r["id"] for r in rows})
+    return [f"gate:{r['id']}:{r['result']}" for r in rows if r["result"] != "passed"] + [
+        f"unavailable:gate:{name}" for name in absent
+    ]
 
 
 def _approval(m: Json, pack: Json, seen: Evidence, now: str) -> list[str]:
@@ -260,16 +284,29 @@ def _approval(m: Json, pack: Json, seen: Evidence, now: str) -> list[str]:
         if named is None or held is None:
             out.append(f"unavailable:{kind}")
             continue
-        people.append(held["by"]["id"].casefold())
+        if set(held) != _DECISION:
+            out.append(f"{kind}_fields")
+            continue
+        people.append(held["by"]["id"])
+        # A no that came with or after the yes is not outvoted by the one that was picked.
+        later = [
+            d
+            for d in seen.decisions
+            if (d.get("kind"), d.get("subject")) == (kind, own)
+            and d.get("verdict") != "approved"
+            and str(d.get("decided_at")) >= held["decided_at"]
+        ]
         checks = {
             "is_another_decision": held["kind"] != kind,
+            "not_approved": held["verdict"] != "approved",
+            "refused_since": bool(later) and held["verdict"] == "approved",
             "for_another_manifest": held["subject"] != own,
             "stale": not held["decided_at"] <= now < held["valid_until"],
             "not_by_a_person": held["by"]["kind"] != "human",
-            "by_the_owner": held["by"]["id"].casefold() == str(pack["owner"]).casefold(),
+            "by_the_owner": same_name(held["by"]["id"], str(pack["owner"])),
         }
         out += [f"{kind}_{why}" for why, bad in checks.items() if bad]
-    if len(people) == 2 and people[0] == people[1]:
+    if len(people) == 2 and same_name(*people):
         out.append("one_person_decided_both")
     return out
 
@@ -283,7 +320,13 @@ def _monitoring(m: Json, pack: Json, seen: Evidence, now: str) -> list[str]:
         out.append("nobody_on_call")
     if seen.watched is None:
         return [*out, "unavailable:monitoring"]
-    return out + [f"unavailable:signal:{s}" for s in wanted["signals"] if not seen.watched.get(s)]
+    for name in wanted["signals"]:
+        at = seen.watched.get(name)
+        if not at:
+            out.append(f"unavailable:signal:{name}")
+        elif not 0 <= (instant(now) - instant(at)).total_seconds() <= SIGNAL_MAX_AGE_SECONDS:
+            out.append(f"signal_not_current:{name}")
+    return out
 
 
 def _rollback(m: Json, pack: Json, seen: Evidence, now: str) -> list[str]:
@@ -297,8 +340,11 @@ def _rollback(m: Json, pack: Json, seen: Evidence, now: str) -> list[str]:
     held = next((r for r in seen.rehearsals if r.get("manifest_digest") == m["rollback"]["rehearsal"]), None)
     if m["rollback"]["rehearsal"] is None or held is None:
         out.append("unavailable:rehearsal")
-    elif held["state"] != "passed":
-        out.append("rehearsal_failed")
+    else:
+        if held["state"] != "passed":
+            out.append("rehearsal_failed")
+        if (held.get("left"), held.get("to")) != (digest(pack), before):
+            out.append("rehearsal_of_another_release")
     return out
 
 

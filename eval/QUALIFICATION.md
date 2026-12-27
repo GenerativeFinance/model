@@ -158,6 +158,11 @@ was derived by the author of the code. An independent derivation by a second per
 | Manifest of a specialist release | Ten prerequisites. With all of them met in a rehearsal it still says `denied` | No real record exists |
 | Sampling of forecast errors | See [the decision](../cases/quant/FORECAST-SAMPLING.md) | Older forecast results no longer count |
 
+Session B read the manifest at `e05dd9c`. Six points held and are fixed: a stage with 0 of 20 counted as measured, a refusal
+counted as consent, a rehearsal of any release and a signal of any age were accepted, anybody could sign, and a gate that had
+left the register was not missed. Open for the user: may the person who reviews the science also approve the release? Today
+the code allows it. The age limit for signals (one hour) is a proposal.
+
 ### Which claims the product's studies support
 
 Command: `uv run gefi-model eval studies report --commit 61d787a315a1883012273075efe56de12951be94`. The register there has

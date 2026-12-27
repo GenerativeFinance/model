@@ -43,9 +43,9 @@ RUNTIME = {
     "tokenizer": "a" * 64,
     "built_for": PACK["parts"]["model"],
 }
-REGISTER = {"rows": [{"id": "P0-invented", "priority": "P0", "result": "passed"}]}
+REGISTER = {"rows": [{"id": g, "priority": g[:2], "result": "passed"} for g in sorted(release.GATES)]}
 MONITORING = {"signals": list(release.SIGNALS), "stop": "disable_specialist", "on_call": "synthetic-operator"}
-REHEARSED = {"manifest_digest": "b" * 64, "state": "passed"}
+REHEARSED = rehearsal.second_operator()  # The real result of the simulated rollback from this pack.
 
 
 def person(name: str) -> Principal:
@@ -98,7 +98,8 @@ def right(kind: str, **changes: Any) -> Json:
 
 def decided(kind: str, subject: str, **changes: Any) -> Json:
     by = {"id": f"synthetic-{kind}", "kind": "human"}
-    return {"kind": kind, "subject": subject, "by": by, "decided_at": FROM, "valid_until": UNTIL, **changes}
+    body = {"kind": kind, "subject": subject, "verdict": "approved", "by": by}
+    return {**body, "decided_at": FROM, "valid_until": UNTIL, **changes}
 
 
 def complete(
@@ -109,6 +110,7 @@ def complete(
     approval: Json | None = None,
     deployment: Json | None = None,
     pack: Json = PACK,
+    register: Json = REGISTER,
 ) -> tuple[Json, Evidence]:
     held = given or receipt()
     checked = review(held, **(seen_by or {}))
@@ -117,7 +119,7 @@ def complete(
         "runtime": {**RUNTIME, **(runtime or {})},
         "receipt": held,
         "review": checked,
-        "register": REGISTER,
+        "register": register,
         "monitoring": monitoring or MONITORING,
         "rehearsal": REHEARSED["manifest_digest"],
     }
@@ -133,7 +135,8 @@ def complete(
         rights=(right("licence"), right("source")),
         stored={d: {"bytes_digest": d, "size": 10, "signed_by": "synthetic-builder"} for d in pack["parts"].values()},
         offered={"image": pack["parts"]["image"], **RUNTIME},
-        register=REGISTER,
+        signers=("synthetic-builder",),
+        register=register,
         decisions=decisions,
         watched=dict.fromkeys(release.SIGNALS, NOW),
         rehearsals=(REHEARSED,),
@@ -194,6 +197,10 @@ NO = {"outcome": "not_qualified", "blockers": (FailureReason(code="s2_wrong", me
             {"metrics": tuple(Metric(name=f"specialist.{s}", numerator=1, denominator=1) for s in release.STAGES[:5])},
             "stage_not_measured:s5_change_control",
         ),
+        (
+            {"metrics": tuple(Metric(name=f"specialist.{s}", numerator=0, denominator=20) for s in release.STAGES)},
+            "stage_without_a_pass:s3_blinded_competence",
+        ),
     ],
 )
 def test_a_receipt_that_does_not_fit_blocks(change: Json, reason: str) -> None:
@@ -228,6 +235,9 @@ def test_a_review_that_does_not_fit_blocks(change: Json, reason: str) -> None:
     [
         ({"approval": {"subject": "f" * 64}}, "approval_for_another_manifest"),
         ({"approval": {"valid_until": NOW}}, "approval_stale"),
+        ({"approval": {"verdict": "rejected"}}, "approval_not_approved"),
+        ({"deployment": {"verdict": "rejected"}}, "deployment_not_approved"),
+        ({"deployment": {"note": "under conditions"}}, "deployment_fields"),
         ({"approval": {"by": {"id": "bot", "kind": "agent"}}}, "approval_not_by_a_person"),
         ({"approval": {"by": {"id": PACK["owner"], "kind": "human"}}}, "approval_by_the_owner"),
         ({"deployment": {"by": {"id": "Synthetic-Approval", "kind": "human"}}}, "one_person_decided_both"),
@@ -249,6 +259,26 @@ def test_one_decision_alone_is_not_enough() -> None:
         )
 
 
+def test_a_later_refusal_is_not_outvoted_by_an_approval() -> None:
+    m, seen = complete()
+    subject = release.subject_of(m)
+    refusal = decided("approval", subject, verdict="rejected", decided_at="2040-01-05T00:00:00Z")
+    after = replace(seen, decisions=(*seen.decisions, refusal))
+    assert found(m, after, "deployment_approval")[1] == ["approval_refused_since"]
+    earlier = {**refusal, "decided_at": "2039-12-05T00:00:00Z"}
+    out = assess(m, PACK, replace(seen, decisions=(*seen.decisions, earlier)), now=NOW)
+    assert out["prerequisites"]["deployment_approval"] == {"state": "met", "reasons": []}
+
+
+def test_a_gate_that_left_the_register_is_not_passed() -> None:
+    short = {"rows": REGISTER["rows"][1:]}
+    m, seen = complete(register=short)
+    gone = REGISTER["rows"][0]["id"]
+    assert found(m, seen, "security") == ("unavailable", [f"unavailable:gate:{gone}"])
+    deferred = {"rows": [{**REGISTER["rows"][0], "priority": "P2", "result": "not_run"}, *short["rows"]]}
+    assert found(*complete(register=deferred), "security")[1] == [f"gate:{gone}:not_run"]
+
+
 def test_an_approval_ends_when_the_manifest_changes() -> None:
     m, seen = complete()
     changed = deepcopy(m)
@@ -261,6 +291,7 @@ def _swap(**change: Any) -> Callable[[Evidence], Evidence]:
     return lambda seen: replace(seen, **change)
 
 
+ALL = dict.fromkeys(release.SIGNALS, NOW)
 IMAGE = PACK["parts"]["image"]
 
 
@@ -288,6 +319,11 @@ IMAGE = PACK["parts"]["image"]
         ("security", _swap(register={"rows": []}), "register_changed_since"),
         ("monitoring", _swap(watched=None), "unavailable:monitoring"),
         ("monitoring", _swap(watched={"cost": NOW}), "unavailable:signal:incidents"),
+        ("monitoring", _swap(watched={**ALL, "cost": "1999-01-01T00:00:00Z"}), "signal_not_current:cost"),
+        ("monitoring", _swap(watched={**ALL, "cost": "2040-01-10T00:00:01Z"}), "signal_not_current:cost"),
+        ("rollback", _swap(rehearsals=({**REHEARSED, "left": "9" * 64},)), "rehearsal_of_another_release"),
+        ("rollback", _swap(rehearsals=({**REHEARSED, "to": "9" * 64},)), "rehearsal_of_another_release"),
+        ("rollback", _swap(rehearsals=({**REHEARSED, "to": None},)), "rehearsal_of_another_release"),
         ("rollback", _swap(rehearsals=()), "unavailable:rehearsal"),
         ("rollback", _swap(rehearsals=({**REHEARSED, "state": "failed"},)), "rehearsal_failed"),
     ],
@@ -306,6 +342,7 @@ def test_artifacts_are_what_was_found_and_not_what_was_written() -> None:
         ({"bytes_digest": "0" * 64}, "model_has_other_bytes"),
         ({"size": 0}, "model_has_other_bytes"),
         ({"signed_by": None}, "model_unsigned"),
+        ({"signed_by": "anybody"}, "model_signed_by_somebody_else"),
     ):
         stored = {**seen.stored, weights: {**seen.stored[weights], **change}}
         assert found(m, replace(seen, stored=stored), "artifacts")[1] == [reason]
@@ -340,7 +377,7 @@ def test_time_alone_ends_a_release() -> None:
     out = assess(m, PACK, seen, now=UNTIL)
     assert out["state"] == "disabled"
     blocked = {k for k, v in out["prerequisites"].items() if v["state"] == "blocked"}
-    assert blocked == {"evaluation", "data_rights", "independent_review", "deployment_approval"}
+    assert blocked == {"evaluation", "data_rights", "independent_review", "deployment_approval", "monitoring"}
 
 
 @pytest.mark.parametrize(
