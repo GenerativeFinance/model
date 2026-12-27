@@ -273,6 +273,22 @@ def test_unpaid_denials_are_counted_after_rows_stop(world: World) -> None:
     assert world.ledger.status()["unbudgeted_denials"] == MAX_UNBUDGETED_ROWS + 3
 
 
+def test_the_last_unpaid_denial_that_still_gets_a_row(world: World) -> None:
+    edit(world, "UPDATE control SET unbudgeted = 1023")  # One below MAX_UNBUDGETED_ROWS
+    rows = len(world.ledger.audit_records())
+    for _ in range(2):
+        refused("grant_unknown", world.invoke, "f" * 64, "repo_read", path="docs/readme.md")
+    assert len(world.ledger.audit_records()) == rows + 1
+
+
+def test_a_proposal_may_use_all_of_its_bytes_and_no_more(world: World) -> None:
+    limit = 200  # `proposal_bytes` of the grants in world.py
+    grant = world.register()
+    much, all_of_it = "x" * (limit + 1), "x" * limit
+    refused("proposal_budget_exhausted", world.invoke, grant, "patch_propose", path="app/main.py", content=much)
+    world.invoke(grant, "patch_propose", path="app/main.py", content=all_of_it)
+
+
 def test_ledger_file_is_private(world: World) -> None:
     assert world.path.stat().st_mode & 0o777 == 0o600
 

@@ -120,3 +120,22 @@ def test_a_host_that_signs_again_is_caught_by_its_checkpoints(folder: Path) -> N
     for event in lines:
         anew.append({**event, "previous": digest(anew[-1]) if anew else None, "actor": "somebody"})
     assert refit(anew) == ["rewritten demo-gefi"]
+
+
+def test_a_count_begins_at_zero_and_a_place_in_a_chain_at_one() -> None:
+    head = {"chain": "demo", "seq": 1, "digest": "a" * 64}
+    assert archive._heads([head]) == {"demo": (1, "a" * 64)}
+    assert archive._count(0) == 0
+    for value in (-1, True, 1.0, "1", None):
+        with pytest.raises(archive._Bad):
+            archive._count(value)
+    with pytest.raises(archive._Bad):
+        archive._heads([{**head, "seq": 0}])
+
+
+def test_a_chain_without_events_is_not_listed(folder: Path) -> None:
+    manifest = json.loads((folder / "manifest.json").read_text("utf-8"))
+    manifest["body"]["chains"][0]["events"] = 0
+    (folder / "manifest.json").write_bytes(canonical_bytes(manifest))
+    found = archive.check_archive(folder, KEYS, digest(manifest["body"]), _Accepts())
+    assert [f"{item.kind} {item.about}" for item in found] == ["manifest manifest.json"]
