@@ -37,9 +37,9 @@ Folders are below `src/gefi_model/` unless they start with another name.
 | #1 Epic | all | all |  | – | P | – | – | Every child is open. Next: a person accepts the first children below |
 | #2 Workspace, contracts | `contracts/`, `ports.py`, `plugins/` | `tests/unit`, `tests/contract` | 27 | 111 | T | T | O | Built. ADR 0004 is new. Next: a person accepts or rejects the four ADRs, and chooses a licence |
 | #3 Compatibility manifest | `adapters/repo`, `docs/upstream.md` | `tests/repo` | 32 | 113 | T | T | L | Built, and extended with Git history and package maps. Next: compare with a list of issues that somebody else made |
-| #4 Source admission | `knowledge/`, `docs/data-policy.md` | `tests/knowledge`, `tests/drive` | 31 | 110 | T | T | D | Built. 110 adds rights for each tenant and use. Next: repair the tenant gap in `datasets.check()`, then one real rights decision |
+| #4 Source admission | `knowledge/`, `docs/data-policy.md` | `tests/knowledge`, `tests/drive` | 31 | 110 | T | T | D | Built. 110 adds rights for each tenant and use. Next: one real rights decision |
 | #5 Capability broker | `policy/`, `docs/threat-model.md` | `tests/security`, `tests/isolation` | 86 | – | T | T | O | Built. 114 adds signatures that a verifier cannot make. Next: the owner chooses where keys live |
-| #6 Blinded benchmark | `eval/`, `src/gefi_model/evaluation` (109) | `tests/evaluation` in 109 | – | 109 | P | – | L M | 109 brings the harness into review. All 24 protected slots are empty. Next: repair the replay's patch reading (found here), then the custodian writes the tasks |
+| #6 Blinded benchmark | `eval/`, `src/gefi_model/evaluation` (109) | `tests/evaluation` in 109 | – | 109 | P | – | L M | 109 brings the harness into review. All 24 protected slots are empty. Next: close two ways to a false pass in the replay and the synthetic check (reproduced and reported), then the custodian writes the tasks |
 | #7 Apple hardware | `profiles/` | `tests/inference` | 33 | – | P | P | H M | Built, nothing measured. Next: an owner approves one computer and one model |
 | #8 Drive importer | `docs/drive-import.md` | `tests/knowledge`, `tests/drive` | 31 | 110 | T | P | D O | Built. 110 refuses a live import until encryption is shown. Next: one approved folder, and the decision on `pypdf` |
 | #9 Repository index | `adapters/repo` | `tests/repo` | 32 | 113 | T | T | L | Built. Next: a frozen set that people labelled |
@@ -69,14 +69,14 @@ No specialist model exists, and nothing here shows financial knowledge.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | #34 Epic | all | all |  | 110 | – | P | – | Every child is open. Next: one specialist with a clean identity |
 | #35 Research IDs | `knowledge/catalogue.py` (110) | `tests/knowledge` in 110 | – | 110, 113 | P | – | D | 110 compares registers. 92 originals agree in four lists of the product; 168 proposals and 140 extensions have no list that was available. Next: an authorized register |
-| #36 Data permissions | `knowledge/datasets.py` (110) | `tests/knowledge`, `tests/drive` | 31 | 110 | P | P | D | 110 admits data for each tenant and use. Next: the tenant gap of #4, then one real data owner's decision |
+| #36 Data permissions | `knowledge/datasets.py` (110) | `tests/knowledge`, `tests/drive` | 31 | 110 | P | P | D | 110 admits data for each tenant, purpose and use. Next: one real data owner's decision |
 | #37 Dated views | `knowledge/datasets.py`, `tabular.py` (110) | `tests/knowledge`, `tests/drive` | – | 110 | P | P | D | 110 has dated views and vintages on synthetic tables. Next: one licensed series |
 | #38 Research brief | `retrieval/research.py` (113) | `tests/repo` | – | 113 | P | P | L D | 113 has briefs with checked citations. Next: a real admitted source and independent questions |
 | #39 Tool proposals | `routing/finance.py` (112), `automation/finance` (E) | `tests/inference` | – | 112 | P | T | L M | 112 routes to one permitted operation, asks or abstains. Next: refuse "minus" before a figure (reported), then independent questions |
 | #40 Venture pilot | `evaluation/venture` (109) | `tests/evaluation` in 109 | – | 109 | P | – | L | 109 has the rehearsal of a venture case. Next: an independent expected outcome |
 | #41 Forecasts | `evaluation/forecast` (109) | `tests/evaluation` in 109 | – | 109 | P | – | L D | 109 has a forecast harness with baselines. Next: real history with rights, and intervals that allow for serial dependence |
 | #42 S0 to S5 | `evaluation/scientific.py`, `decisions.py` (F) | `F/decisions_test.py` | 104 | 111 | T | T | O L | Six stages, separate decisions, custody, replay and stability. S3's 90% is a proposal; S0, S1, S4 and S5 have no number. Next: the owner decides the numbers, a custodian is named |
-| #43 Marketplace | `evaluation/marketplace.py` (F) | `F/marketplace_test.py` | – | 111 | P | T | O L | New read model `evaluation/marketplace.py`. The shelf is empty. Next: the product's readers for licences and appeals, and the Hono and Next.js consumers |
+| #43 Marketplace | `evaluation/marketplace.py` (F) | `F/marketplace_test.py` | – | 111 | P | T | O L | New read model `evaluation/marketplace.py`, tested with the real catalogue of 110. The shelf is empty. Next: the product's readers for licences and appeals, and the Hono and Next.js consumers |
 | #44 Federated experiments | `profiles/protocols/study.py` (114) | `tests/isolation`, `cases/federation` | 88 | 114 | P | P | O D | 114 reviews consent, eligibility and aggregation records and always withholds. Next: a real decision for one group |
 | #45 Session integration | `controller/publication.py`, `pilots/rehearsal.py` | `tests/integration` | 28 | 111 | T | P | M O | Three supervised rehearsals, recovery and duplicate protection. Next: as #12 |
 | #46 Disabled release | `evaluation/specialist` (109), `evaluation/decisions.py` (F) | `tests/evaluation` in 109 | 94 | 109 | P | – | S L | 109 rehearses a disabled release. Next: a specialist to release, and a second operator |
@@ -116,7 +116,7 @@ No specialist model exists, and nothing here shows financial knowledge.
 | #75 E18 | `metrics/` | `E/` | 92, 104 | 110 | T | T | C | 110 adds use against limits. Next: a comparison with real analytics |
 | #76 E19 | `events/` | `E/` | 92, 104 | 110 | T | T | D | Built. Next: real logs under a data owner's decision |
 | #77 E20 | `cost/` | `E/` | 92, 104 | 110 | T | T | D | 110 divides shared cost by measured use. Next: reviewed rates |
-| #78 E21 | `incident/` | `E/` | 92, 104 | 110 | T | T | L | 110 compares a deployment with other services. Services without data count as calm, reported. Next: repair |
+| #78 E21 | `incident/` | `E/` | 92, 104 | 110 | T | T | L | 110 compares a deployment with other services, and says so when one was not measured. Next: windows by somebody else |
 | #79 F23 | `mcp/` | `F/` | 96, 104 | 111 | T | T | C | All 18 tools have real handlers. HTTP is specified only. Next: a session with an official remote client |
 | #80 F24 | `clients/` | `F/` | 96, 104 | 111 | P | T | M O | Python, Claude Code and Codex clients, controller and local adapters run against the simulator. Next: a model that chooses calls |
 | #81 F25 | `simulator/` | `F/` | 96, 104 | 111 | T | T | C | Built. Next: a comparison with Cloudflare |
@@ -156,9 +156,9 @@ These need the least. Each still needs a named person who did not write the code
 | Draft | Session | Revision that was read |
 | --- | --- | --- |
 | [108](https://github.com/GenerativeFinance/model/pull/108), contained in 113 | C | `59f86c3b72fa4f328e51f3102adba8cbc0fc2f1b` |
-| [109](https://github.com/GenerativeFinance/model/pull/109) | D | `a2cf6b69cb243b65874245ef7439cb7cfbf48fa7` |
-| [110](https://github.com/GenerativeFinance/model/pull/110) | E | `b2571c8be77ab83a9dc9ab108cf564784d4b5139` |
-| [111](https://github.com/GenerativeFinance/model/pull/111) | F | the commit that holds this file |
-| [112](https://github.com/GenerativeFinance/model/pull/112) | A | `e66032a367b188f5ea208cade4728b28deccd750` |
-| [113](https://github.com/GenerativeFinance/model/pull/113) | C | `cd0658f660f29cfb50844f1bcdbc6b9525772626` |
-| [114](https://github.com/GenerativeFinance/model/pull/114) | B | `e656946ddbf14922b92b0c409c5eccc29649e443` |
+| [109](https://github.com/GenerativeFinance/model/pull/109) | D | `b094b0416f2e06481e968c6babfe049f3188088b` |
+| [110](https://github.com/GenerativeFinance/model/pull/110) | E | `a167b6a01232c6b74865f170be464f142d9a4fc7` |
+| [111](https://github.com/GenerativeFinance/model/pull/111) | F | `a5a294b44f750b33ebfc68dccf2ae55a73f2c5c4` |
+| [112](https://github.com/GenerativeFinance/model/pull/112) | A | `7562b6bc2eb56a44429f6b806a6d8990c87babf8` |
+| [113](https://github.com/GenerativeFinance/model/pull/113) | C | `435a38548f0ab3db6bdad662d8279782abc7fe91` |
+| [114](https://github.com/GenerativeFinance/model/pull/114) | B | `b31b316ff7cea0b820d3ce2162846e99cebd8831` |
