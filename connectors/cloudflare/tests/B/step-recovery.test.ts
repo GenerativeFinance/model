@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { backUp, restore } from "../../audit/recovery.ts";
 import { Register } from "../../audit/register.ts";
+import { disagreements } from "../../audit/review.ts";
 import { digest } from "../../policy/canonical.ts";
 import { Ledger } from "../../policy/ledger.ts";
 import { DEPLOYMENT } from "../../policy/state.ts";
@@ -63,6 +64,7 @@ test("a killed process leaves its step unknown, and nobody sends it again", asyn
   const m = x.single([50, 100]);
   assert.equal(sent(await race(x, () => [m], 1, true)).length, 1);
   assert.equal(x.states(m)[0], "sent");
+  assert.deepEqual(disagreements(x.w.ledger), [], "a step on its way is no contradiction");
   const requests = x.cloud.requests.length;
   const attempt = async (code: string): Promise<void> => {
     assert.notEqual(why(await x.step(m)), "ok");

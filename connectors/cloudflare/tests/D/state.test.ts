@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { migrationPreflight, readJournal, reconcileHistory, rehearse, schemaFit } from "../../changes/state/migrations.ts";
+import { migrationPreflight, migrationTarget, readJournal, reconcileHistory, rehearse, schemaFit } from "../../changes/state/migrations.ts";
 import type { MigrationJournal } from "../../changes/state/migrations.ts";
 import { digest, later } from "../../plans/core.ts";
 import type { ChangeRequest } from "../../plans/plan.ts";
@@ -126,4 +126,52 @@ test("a removal needs a clearance that somebody else gave for this target", () =
   assert.deepEqual(removal({ clearedBy: "planner" }), ["retention_self_cleared"]);
   assert.deepEqual(removal({ holdUntil: "2026-06-01T00:00:00Z" }), ["retention_hold"]);
   assert.deepEqual(removal({ clearedAt: "2025-01-01T00:00:00Z" }), ["retention_clearance_too_old"]);
+});
+
+test("a shorter retention deletes messages, so it needs a plan for the data, and a queue in use keeps its name", () => {
+  const world = new World();
+  const queue = (desired: object, more = {}) => {
+    const plan = world.plan([{ ref: "ref-queue", kind: "queue", action: "update", desired: { name: "queue-a", retentionSeconds: 345_600, deliveryDelaySeconds: 0, ...desired } }], more);
+    return [plan.risk, ...validatePlan(plan, world.cloud, world.policy, world.now, world.preflights()).blockers.map((item) => item.code)];
+  };
+  assert.deepEqual(queue({ retentionSeconds: 604_800 }), ["low"]);
+  assert.deepEqual(queue({ retentionSeconds: 345_599 }), ["critical", "data_recovery_plan_missing"]);
+  assert.deepEqual(queue({ retentionSeconds: 60 }, { dataRecoveryPlan: digest("accepted loss") }), ["critical"]);
+  assert.deepEqual(queue({ name: "queue-b" }), ["low", "still_in_use"]);
+});
+
+test("a migration waits until the code that serves is one, known, and does not need what it removes", () => {
+  const world = new World({ applied: 4 });
+  const drop = (): string[] => {
+    const change = { ref: "ref-db", kind: "d1_database", action: "migrate", restore: world.restore(4), desired: migrationTarget(world.journals["ref-db"]!, 4) };
+    return validatePlan(world.plan([change], { dataRecoveryPlan: digest("data") }), world.cloud, world.policy, world.now, world.preflights()).blockers.map((item) => item.code);
+  };
+  assert.deepEqual(drop(), ["running_code_incompatible"]);
+  const [old] = world.cloud.versions("ref-a");
+  const serve = (...versions: { version: string; databases: unknown }[]) => {
+    world.cloud.versions = () => versions as never;
+    world.cloud.meddle("ref-a", { state: { ...(world.cloud.observe("ref-a")!.state as object), active: versions.map((item) => ({ version: item.version, percent: 100 / versions.length })) } as never });
+  };
+  // It binds the database and names no position, so nobody knows what it needs.
+  serve({ ...old!, databases: [] });
+  assert.deepEqual(drop(), ["version_evidence_missing"]);
+  const apart = { databases: [], bindings: old!.bindings.filter((item) => item.type !== "d1_database") };
+  serve({ ...old!, ...apart });
+  assert.deepEqual(drop(), []);
+  // The running version answered as another release, so its record proves nothing.
+  serve({ ...old!, ...apart, contradicted: true } as never);
+  assert.deepEqual(drop(), ["version_evidence_missing"]);
+  serve({ ...old!, ...apart });
+  // Something else that uses the database has no versions, and none are asked for.
+  const users = world.cloud.observe("ref-db")!.dependents;
+  world.cloud.meddle("ref-db", { dependents: [...users, "ref-queue"] });
+  const asked: string[] = [];
+  const known = world.cloud.versions;
+  world.cloud.versions = (ref) => (asked.push(ref), known(ref));
+  assert.deepEqual(drop(), []);
+  assert.equal(asked.includes("ref-queue"), false);
+  serve({ ...old!, ...apart }, { ...old!, version: "ref-version-a2", ...apart });
+  assert.deepEqual(drop(), ["split_in_progress"]);
+  world.cloud.versions = () => [];
+  assert.deepEqual(drop(), ["version_evidence_missing"]);
 });

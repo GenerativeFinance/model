@@ -175,7 +175,9 @@ class Bench:
     def patch(self, files: dict[str, str]) -> bytes:
         """A real unified diff, made in a copy so that the original stays untouched."""
         copy = self.folder / f"copy-{self.serial}-{len(list(self.folder.iterdir()))}"
-        subprocess.run(["git", "clone", "-q", str(self.repository), str(copy)], check=True, capture_output=True)
+        # With hard links, `git add` in the copy would set the time of an object in the original.
+        argv = ["git", "clone", "-q", "--no-hardlinks", str(self.repository), str(copy)]
+        subprocess.run(argv, check=True, capture_output=True)
         for path, text in files.items():
             (copy / path).parent.mkdir(parents=True, exist_ok=True)
             (copy / path).write_text(text)

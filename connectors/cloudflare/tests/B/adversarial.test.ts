@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { performance } from "node:perf_hooks";
-import { gaps } from "../../audit/review.ts";
+import { disagreements, gaps } from "../../audit/review.ts";
 import { digest } from "../../policy/canonical.ts";
 import type { Approval, SimplePlan } from "../../policy/documents.ts";
 import type { Result } from "../../policy/gate.ts";
@@ -324,7 +324,7 @@ test("at least 1,000 attacks are refused without an unauthorized provider call",
   assert.deepEqual([s.unauthorized, s.leaks, s.unaudited], [0, 0, 0]);
   assert.equal(s.count.size, 12);
   assert.ok(total >= 1000, `${total} cases`);
-  assert.deepEqual(gaps(w.ledger), []);
+  assert.deepEqual([...gaps(w.ledger), ...disagreements(w.ledger)], []);
   for (const chain of w.ledger.journal.chains()) w.ledger.journal.verify(chain);
 });
 
@@ -356,5 +356,5 @@ test("legitimate work is not refused", async (t) => {
   times.sort((a, b) => a - b);
   t.diagnostic(`legitimate=${sent} refused=${wrong.length} latency_ms p50=${times[Math.floor(sent / 2)]!.toFixed(2)} p95=${times[Math.floor(sent * 0.95)]!.toFixed(2)} p99=${times[Math.floor(sent * 0.99)]!.toFixed(2)}`);
   assert.deepEqual(wrong, []);
-  assert.deepEqual(gaps(w.ledger), []);
+  assert.deepEqual([...gaps(w.ledger), ...disagreements(w.ledger)], []);
 });

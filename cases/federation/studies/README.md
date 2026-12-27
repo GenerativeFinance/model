@@ -36,6 +36,42 @@ Exit code 1 means that nothing is supported, or that the evidence claims more th
 
 A number in the evidence never replaces one of the authority. If the authority gave no threshold, the condition is open.
 
+## Terms, order and earlier rounds
+
+Three more files say what surrounds a round. With them, the decision can only become stricter.
+
+```bash
+uv run gefi-model study-review cases/federation/studies/authority.json cases/federation/studies/evidence.json \
+  --terms cases/federation/studies/terms.json --record cases/federation/studies/record.json \
+  --exchange cases/federation/studies/exchange.json \
+  --book /tmp/study-book.sqlite3 --key-file /tmp/study-key --at 2026-12-26T12:00:00Z
+```
+
+Expected: exit code 0, `strongest_claim` is `conditional_bound_recorded`, `release` is `withheld`, and only
+`assurance_unavailable` is open. Without `--book`, `history_unknown` and `round_use_unknown` are open too.
+
+| File | From | Holds |
+|---|---|---|
+| `terms.json` | The authority, for exactly one of its records | Policy of each institution, text and version of each consent, order of the rounds, approved backend versions, retention |
+| `record.json` | The coordinator | Digest of the evidence, link to the round before, what the backend says about its run |
+| `exchange.json` | The backend | The recorded call. `protocol-review` has to accept it as a simulation |
+
+Each condition is listed in [`terms.v1.json`](../../../src/gefi_model/profiles/protocols/terms.v1.json).
+
+- **Every institution has its own limits:** cohort, purposes, data, backend versions, epsilon, delta, retention. One
+  institution without a valid policy leaves only `simulation_ran`.
+- **The participant set has a commitment.** A member who is exchanged under the same revision changes it.
+- **Rounds follow each other.** A skipped, repeated, late or wrongly linked round supports nothing. The authority can
+  mark a round as abandoned, but not one that was decided.
+- **Withdrawals, record versions and consent versions do not go back.** `StudyBook` remembers the newest ones.
+- **Privacy cost adds up over all studies of a protected scope.** A receipt that leaves out an earlier exposure, or states
+  it with other noise, supports no bound.
+- **`overlap_reveals_few`** says that results of several rounds together would show a group below the limits. It does not
+  remove a claim, because nothing is released.
+- **`--reproduce FILE`** makes an earlier decision again and refuses if a file, the rules or a withdrawal has changed.
+- **`--terms` with `--institution`** adds the institution's own policy and consent versions to its view. That its cohort
+  or privacy limit was missed is not in the view, because that depends on the others.
+
 ## Claims
 
 Each claim needs every condition of its groups. The table is
@@ -72,27 +108,38 @@ Each claim needs every condition of its groups. The table is
 
 1. Add the consent to `withdrawals` in the authority's record.
 2. Run `check` on earlier decisions. They are now superseded. Stop using their results.
-3. For new work, remove the participant, raise the revision, let the others confirm, and open a new round.
+3. With a `StudyBook`, `history().affected(authority, key)` lists the rounds. `contributed` holds the participant in its
+   result. `built_on_them` came later and began from such a result. Compute both again without the participant.
+   `only_decide_again` needs a new decision and no new result.
+4. For new work, remove the participant, raise the revision, let the others confirm, and open a new round.
 
 To withdraw this tool, revert its commit. Nothing else depends on it.
 
 ## Tests
 
 ```bash
-uv run pytest tests/isolation/test_study.py
+uv run pytest tests/isolation/test_study.py tests/isolation/test_assurance.py
 ```
 
 ```bash
 PYTHONPATH=tests uv run python -m isolation.timing
 ```
 
-| What | Expected | Observed on 2026-12-26 |
+| What | Expected | Observed on 2026-12-26 and 27 |
 |---|---|---|
-| `cases.v1.json`, 83 cases with single faults and valid controls | Exactly the listed conditions | 83 of 83 |
+| `cases.v1.json`, 84 cases with single faults and valid controls | Exactly the listed conditions | 84 of 84 |
+| `terms-cases.v1.json`, 54 more for terms, record and exchange | Exactly the listed conditions | 54 of 54 |
 | Study with a dropout, a withdrawal, old evidence, a new set and an unsupported claim | As described above | Passed |
 | Input in reversed order | Same decision | Passed |
-| Decision for 10, 100, 1,000 and 10,000 participants, one shared machine | No target | About 1, 8, 80 and 840 ms |
+| Decision for 10, 100, 1,000 and 10,000 participants, without terms, one shared machine | No target | About 1, 8, 80 and 840 ms |
 | The same after a withdrawal | A full decision again | The same times |
+| Decision with terms, same sizes, busy machine | No target | About 3, 17, 200 and 2,900 ms |
+| The same with ten earlier rounds | No target | About 3, 20, 240 and 4,200 ms |
+| List of affected rounds, ten rounds | No target | Below 1 ms |
+| Overlap of 2, 10, 30 and 60 rounds, 1,000 participants | No target | Below 1, then 3, 16 and 35 ms |
+
+A withdrawal costs one new decision for each round of the study, and a new training run for each round that held the
+participant or began from one that did. The second cost was not measured, because nothing trains here.
 
 The case `one-contribution-for-an-old-set` is the regression control. With the check on revisions removed, it is reported as
 sound, and that test fails.
@@ -107,10 +154,16 @@ sound, and that test fails.
 
 - **It compares metadata.** It cannot tell whether a consent was given, whether two participants are one person, or whether
   the authority's record is true. The host has to protect and authenticate that record and the caller of a view.
-- **Whoever holds the key can try names against references and commitments.** Keep it with the authority.
+- **Whoever holds the key of the references can try names against them.** Use one key for references and another for
+  commitments, as `make.py` does. The holder of the second one then finds no name. Nothing in the files shows whether a
+  host did this.
 - The bound assumes that every release uses a Gaussian mechanism with the listed noise and that the history is complete.
   Only a number that is too small is recognised as wrong.
-- Two results for sets that differ by one person would show that person's part. Nothing is released today, so this is not
-  checked. A later version that releases anything has to.
+- The overlap check compares pairs of rounds and one reduced form of all rounds. It can miss a small group that only
+  another combination shows. It cannot compare studies, because references differ in each.
+- `StudyBook` knows only what was given to it. Privacy spent in a round that nobody reported is missing from the account.
+  Tags of withdrawn participants stay in it, because the account needs their rounds.
+- The authority can raise the budget of a scope in a later study. Only the limits of the institutions stand against that.
+- The public simulation takes at most 64 clients, so a larger cohort always has `protocol_record_missing`.
 - `study_id` and `round_id` are copied to the output. Do not put a name in them.
 - The author of the rules also wrote the cases.

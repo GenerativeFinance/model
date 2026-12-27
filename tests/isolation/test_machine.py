@@ -33,6 +33,8 @@ MACHINE: Json = {
     "product_version": "0",
     "architecture": "arm64",
     "kernel_digest": A,
+    "kernel_arguments": ["root=/dev/vda", "ro"],
+    "initial_ramdisk_digest": None,
     "root_disk_digest": B,
     "root_disk_read_only": True,
     "network_devices": 0,
@@ -43,7 +45,19 @@ MACHINE: Json = {
     "processors": 2,
     "scratch_mb": 64,
 }
-SEEN = Observed(A, B, True, 0, dict.fromkeys(("image", "work", "in"), True), "control_only", 512, 2, 64)
+SEEN = Observed(
+    A,
+    ("root=/dev/vda", "ro"),
+    None,
+    B,
+    True,
+    0,
+    dict.fromkeys(("image", "work", "in"), True),
+    "control_only",
+    512,
+    2,
+    64,
+)
 
 
 def machine(**changes: Any) -> MachineContract:
@@ -146,6 +160,8 @@ def test_a_machine_with_an_open_door_cannot_be_declared(changes: Json) -> None:
 def test_the_strongest_boundary_it_claims_is_uncertified(launcher: SyntheticLauncher) -> None:
     made = backend(launcher, signed())
     assert made.boundary == Boundary.TEST_DOUBLE, "no machine was started, so there is no boundary at all"
+    launcher.synthetic = None  # type: ignore[assignment]  # an answer that is not a clear no
+    assert made.boundary == Boundary.TEST_DOUBLE
     launcher.synthetic = False
     real = made.boundary
     assert (real, real < Boundary.CERTIFIED_VM) == (Boundary.UNCERTIFIED_VM, True)
@@ -193,6 +209,9 @@ def test_a_record_is_read_again_before_every_start(launcher: SyntheticLauncher) 
     "change",
     [
         {"kernel_digest": B},
+        {"kernel_arguments": ("root=/dev/vda", "rw")},
+        {"kernel_arguments": ("ro", "root=/dev/vda")},
+        {"initial_ramdisk_digest": A},
         {"root_disk_digest": A},
         {"root_disk_read_only": False},
         {"network_devices": 1},
@@ -208,6 +227,18 @@ def test_a_machine_that_differs_from_its_contract_never_starts(launcher: Synthet
     launcher.observed = replace(SEEN, **change)
     refused("machine_mismatch", backend(launcher, signed()).run, SPEC, lambda: None)
     assert (launcher.log, launcher.machines) == (["create", "destroy"], set())
+
+
+def test_what_boots_comes_from_the_contract(launcher: SyntheticLauncher) -> None:
+    for change in ({"kernel_arguments": ["ro"]}, {"initial_ramdisk_digest": A}):
+        other = machine(**change)
+        made = backend(launcher, signed(machine_digest=other.digest()), machine=other)
+        launcher.observed = SEEN
+        refused("machine_mismatch", made.run, SPEC, lambda: None)
+        launcher.observed = replace(
+            SEEN, kernel_arguments=other.kernel_arguments, initial_ramdisk_digest=other.initial_ramdisk_digest
+        )
+        assert made.run(SPEC, lambda: None).state == "exited"
 
 
 def test_every_end_destroys_the_machine_and_looks_again(launcher: SyntheticLauncher) -> None:
@@ -259,6 +290,8 @@ def test_a_guarantee_counts_only_if_the_attempt_fails_inside(launcher: Synthetic
 
     launcher.answer = answer
     made = backend(launcher, signed())
+    assert made.prove() == set(), "a launcher that starts nothing proves nothing, whatever it answers"
+    launcher.synthetic = False
     assert made.prove() == set(GUARANTEES)
     contained["network: x"] = True  # type: ignore[assignment]
     states["memory"] = "exited"

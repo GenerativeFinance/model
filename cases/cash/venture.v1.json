@@ -1,0 +1,913 @@
+{
+  "schema": "gefi.model.venture-cases.v1",
+  "gefi_pin": "a81d26931d59006789e1157a0260df00c39da205",
+  "author": "session-5 (AI), by hand from the inputs, before the first run",
+  "split": "development",
+  "blinded": false,
+  "independent_human_review": "absent",
+  "manifest": {
+    "schema": "gefi.model.venture-composition.v1",
+    "composition_id": "venture-base",
+    "workspace": "synthetic-workspace-a",
+    "company": "synthetic-company-a",
+    "scenario_id": "base",
+    "currency": "USD",
+    "minor_digits": 2,
+    "basis_date": "2026-01-01",
+    "nodes": [
+      {
+        "node": "startup",
+        "model_id": "GF-M31",
+        "model_version": "startup-1.0.0",
+        "workspace": "synthetic-workspace-a",
+        "company": "synthetic-company-a",
+        "input_digest": "",
+        "input": {
+          "currency": "USD",
+          "minorDigits": 2,
+          "startDate": "2026-01-01",
+          "openingCashMinor": "400000",
+          "thresholdMinor": "100000",
+          "openingInvoices": [
+            {
+              "id": "old1",
+              "dueDate": "2025-12-31",
+              "unpaidMinor": "50000",
+              "currency": "USD"
+            }
+          ],
+          "openingCustomers": 10,
+          "monthlyPriceMinor": "10000",
+          "churnPpm": 100000,
+          "grossMarginPpm": 800000,
+          "collectionDelayDays": 30,
+          "periods": [
+            {
+              "leads": 50,
+              "conversionPpm": 100000,
+              "operatingExpenseMinor": "200000"
+            },
+            {
+              "leads": 50,
+              "conversionPpm": 100000,
+              "operatingExpenseMinor": "200000"
+            },
+            {
+              "leads": 50,
+              "conversionPpm": 100000,
+              "operatingExpenseMinor": "200000"
+            }
+          ],
+          "hires": [
+            {
+              "id": "engineer",
+              "startDate": "2026-02-15",
+              "endExclusive": null,
+              "monthlyCostMinor": "56000"
+            }
+          ],
+          "funding": [
+            {
+              "id": "seed",
+              "date": "2026-02-10",
+              "amountMinor": "500000"
+            }
+          ],
+          "scenarioId": "base",
+          "sourceObservedOn": "2025-12-31",
+          "maxAgeDays": 45,
+          "stalePolicy": "block",
+          "contractPolicy": "monthly_postpaid_no_deferred_revenue",
+          "financingPolicy": "equity_only_no_debt"
+        }
+      },
+      {
+        "node": "valuation",
+        "model_id": "GF-M32",
+        "model_version": "vc-valuation-1.0.0",
+        "workspace": "synthetic-workspace-a",
+        "company": "synthetic-company-a",
+        "input_digest": "",
+        "input": {
+          "currency": "USD",
+          "minorDigits": 2,
+          "valuationDate": "2026-01-01",
+          "exitDate": "2031-01-01",
+          "investmentMinor": "500000",
+          "exitMetricMinor": "10000000",
+          "metricBasis": "revenue",
+          "exitMultiplePpm": 5000000,
+          "exitNetDebtMinor": "0",
+          "equityPolicy": "enterprise_less_net_debt_floor_zero",
+          "target": {
+            "kind": "moic",
+            "valuePpm": 10000000,
+            "dayCount": "not_applicable"
+          },
+          "dilutionRounds": [
+            {
+              "date": "2028-01-01",
+              "dilutionPpm": 200000
+            }
+          ]
+        }
+      },
+      {
+        "node": "runway",
+        "model_id": "GF-M38",
+        "model_version": "runway-1.0.0",
+        "workspace": "synthetic-workspace-a",
+        "company": "synthetic-company-a",
+        "input_digest": "",
+        "input": {
+          "cash": {
+            "currency": "USD",
+            "minorDigits": 2,
+            "startDate": "2026-01-01",
+            "horizonMonths": 3,
+            "openingCashMinor": "400000",
+            "thresholdMinor": "100000",
+            "monthlyReceiptsMinor": "0",
+            "monthlyPaymentsMinor": "0",
+            "growthPpm": 0,
+            "collectionDelayDays": 0,
+            "events": []
+          },
+          "hires": [
+            {
+              "id": "engineer",
+              "startDate": "2026-02-15",
+              "endExclusive": null,
+              "monthlyCostMinor": "56000"
+            }
+          ],
+          "funding": [
+            {
+              "id": "seed",
+              "date": "2026-02-10",
+              "amountMinor": "500000"
+            }
+          ],
+          "fundingScenarioId": "base",
+          "sourceObservedOn": "2025-12-31",
+          "maxAgeDays": 45,
+          "stalePolicy": "block"
+        }
+      }
+    ],
+    "depends": [
+      [
+        "startup",
+        "runway"
+      ]
+    ],
+    "round": {
+      "funding_ids": [
+        "seed"
+      ]
+    },
+    "exit_metric": {
+      "period_start": "2030-01-01",
+      "period_end_exclusive": "2031-01-01"
+    },
+    "flows": [
+      {
+        "id": "seed",
+        "kind": "equity_funding",
+        "owner": "startup"
+      },
+      {
+        "id": "engineer",
+        "kind": "hire",
+        "owner": "startup"
+      }
+    ],
+    "disclosures": {
+      "opening_cash_source": "Invented balance.",
+      "forecast_basis": "Invented drivers. Not a prediction.",
+      "funding_status": "Assumed, not committed.",
+      "exit_metric_basis": "Assumption. No model produced it.",
+      "target_return_basis": "Assumption of the investor."
+    },
+    "links": [
+      [
+        "startup.opening_cash",
+        "runway.opening_cash"
+      ],
+      [
+        "startup.closing_cash",
+        "runway.closing_cash"
+      ],
+      [
+        "startup.hiring_cost",
+        "runway.hiring_cost"
+      ],
+      [
+        "startup.zero_cash_date",
+        "runway.zero_cash_date"
+      ],
+      [
+        "startup.funding",
+        "runway.funding"
+      ],
+      [
+        "startup.round",
+        "valuation.investment"
+      ],
+      [
+        "valuation.pre_money_and_investment",
+        "valuation.post_money"
+      ]
+    ]
+  },
+  "cases": [
+    {
+      "case_id": "V01-clean",
+      "changes": [],
+      "expected": {
+        "findings": [],
+        "stopped": [],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {
+          "startup": {
+            "periods.0.activeCustomers": 15,
+            "periods.1.activeCustomers": 18,
+            "periods.2.activeCustomers": 21,
+            "periods.0.recognizedRevenueMinor": "150000",
+            "periods.1.recognizedRevenueMinor": "180000",
+            "periods.2.recognizedRevenueMinor": "210000",
+            "periods.0.costOfRevenueMinor": "30000",
+            "periods.1.costOfRevenueMinor": "36000",
+            "periods.2.costOfRevenueMinor": "42000",
+            "periods.0.receiptsMinor": "50000",
+            "periods.1.receiptsMinor": "0",
+            "periods.2.receiptsMinor": "330000",
+            "periods.0.hiringCostMinor": "0",
+            "periods.1.hiringCostMinor": "28000",
+            "periods.2.hiringCostMinor": "56000",
+            "periods.0.netIncomeMinor": "-80000",
+            "periods.1.netIncomeMinor": "-84000",
+            "periods.2.netIncomeMinor": "-88000",
+            "periods.0.closingReceivablesMinor": "150000",
+            "periods.1.closingReceivablesMinor": "330000",
+            "periods.2.closingReceivablesMinor": "210000",
+            "periods.0.closingCashMinor": "220000",
+            "periods.1.closingCashMinor": "456000",
+            "periods.2.closingCashMinor": "488000",
+            "periods.2.closingEquityMinor": "698000",
+            "additionalFundingToThresholdMinor": "0",
+            "projection.zeroCashCrossing.date": null
+          },
+          "runway": {
+            "projection.periods.0.closingMinor": "220000",
+            "projection.periods.1.closingMinor": "456000",
+            "projection.periods.2.closingMinor": "488000",
+            "hiringCostByPeriodMinor": [
+              "0",
+              "28000",
+              "56000"
+            ],
+            "projection.zeroCashCrossing.date": null
+          },
+          "valuation": {
+            "impliedPostMoneyMinor": "4000000",
+            "impliedPreMoneyMinor": "3500000",
+            "requiredCurrentOwnership": {
+              "numerator": "1",
+              "denominator": "8"
+            },
+            "requiredExitOwnership": {
+              "numerator": "1",
+              "denominator": "10"
+            }
+          }
+        }
+      },
+      "derivation": "Customers 10+5, 9+4+5 and 8+4+4+5: 4.5 rounds to 4 both times, and 3.6 to 4. Each invoice is paid 30 days after month end, so January and February are paid in March and March stays open. Feb hiring is 14 of 28 days. 400000+50000-230000=220000, +500000-264000=456000, +330000-298000=488000. Exit equity 50000000 x 0.8 / 10 = 4000000 post-money, less 500000."
+    },
+    {
+      "case_id": "V02-late-funding",
+      "changes": [
+        [
+          "nodes.0.input.funding",
+          [
+            {
+              "id": "seed",
+              "date": "2026-03-15",
+              "amountMinor": "500000"
+            }
+          ]
+        ],
+        [
+          "nodes.2.input.funding",
+          [
+            {
+              "id": "seed",
+              "date": "2026-03-15",
+              "amountMinor": "500000"
+            }
+          ]
+        ]
+      ],
+      "expected": {
+        "findings": [],
+        "stopped": [],
+        "unreconciled": [],
+        "warnings": [
+          "funding_after_cash_ran_out"
+        ],
+        "amounts": {
+          "startup": {
+            "periods.1.closingCashMinor": "-44000",
+            "periods.2.closingCashMinor": "488000",
+            "projection.zeroCashCrossing.date": "2026-02-28",
+            "additionalFundingToThresholdMinor": "144000"
+          },
+          "runway": {
+            "projection.zeroCashCrossing.date": "2026-02-28"
+          }
+        }
+      },
+      "derivation": "Without the round February closes at 220000-264000=-44000, so 144000 more is needed to stay at 100000."
+    },
+    {
+      "case_id": "V03-late-in-one-model",
+      "changes": [
+        [
+          "nodes.2.input.funding",
+          [
+            {
+              "id": "seed",
+              "date": "2026-03-15",
+              "amountMinor": "500000"
+            }
+          ]
+        ]
+      ],
+      "expected": {
+        "findings": [],
+        "stopped": [],
+        "unreconciled": [
+          "closing_cash",
+          "zero_cash_date"
+        ],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "Only GF-M38 gets the money in March. Totals agree, February and the crossing do not."
+    },
+    {
+      "case_id": "V04-one-cent",
+      "changes": [
+        [
+          "nodes.2.input.cash.openingCashMinor",
+          "400001"
+        ]
+      ],
+      "expected": {
+        "findings": [],
+        "stopped": [],
+        "unreconciled": [
+          "closing_cash",
+          "opening_cash"
+        ],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "One cent of opening cash stays in every later balance."
+    },
+    {
+      "case_id": "V05-sign",
+      "changes": [
+        [
+          "nodes.2.input.funding.0.amountMinor",
+          "-500000"
+        ]
+      ],
+      "expected": {
+        "findings": [
+          "engine_refused"
+        ],
+        "stopped": [
+          "closing_cash",
+          "funding",
+          "hiring_cost",
+          "opening_cash",
+          "zero_cash_date"
+        ],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "GF-M38 refuses negative funding. Its comparisons stop and the valuation goes on."
+    },
+    {
+      "case_id": "V06-funding-twice",
+      "changes": [
+        [
+          "nodes.2.input.cash.events",
+          [
+            {
+              "id": "bank",
+              "date": "2026-02-10",
+              "amountMinor": "500000",
+              "currency": "USD"
+            }
+          ]
+        ]
+      ],
+      "expected": {
+        "findings": [
+          "double_counted"
+        ],
+        "stopped": [
+          "closing_cash",
+          "funding",
+          "hiring_cost",
+          "opening_cash",
+          "zero_cash_date"
+        ],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "The same round as funding and as a bank receipt."
+    },
+    {
+      "case_id": "V07-two-owners",
+      "changes": [
+        [
+          "flows",
+          [
+            {
+              "id": "seed",
+              "kind": "equity_funding",
+              "owner": "startup"
+            },
+            {
+              "id": "engineer",
+              "kind": "hire",
+              "owner": "startup"
+            },
+            {
+              "id": "seed",
+              "kind": "equity_funding",
+              "owner": "runway"
+            }
+          ]
+        ]
+      ],
+      "expected": {
+        "findings": [
+          "double_counted"
+        ],
+        "stopped": [
+          "closing_cash",
+          "funding",
+          "hiring_cost",
+          "opening_cash",
+          "round",
+          "zero_cash_date"
+        ],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "One round, two owners."
+    },
+    {
+      "case_id": "V08-hire-twice",
+      "changes": [
+        [
+          "nodes.2.input.cash.events",
+          [
+            {
+              "id": "engineer",
+              "date": "2026-02-28",
+              "amountMinor": "-28000",
+              "currency": "USD"
+            }
+          ]
+        ]
+      ],
+      "expected": {
+        "findings": [
+          "double_counted"
+        ],
+        "stopped": [
+          "closing_cash",
+          "funding",
+          "hiring_cost",
+          "opening_cash",
+          "zero_cash_date"
+        ],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "The hire is also an event."
+    },
+    {
+      "case_id": "V09-repeated-tranche",
+      "changes": [
+        [
+          "nodes.0.input.funding",
+          [
+            {
+              "id": "seed",
+              "date": "2026-02-10",
+              "amountMinor": "500000"
+            },
+            {
+              "id": "seed2",
+              "date": "2026-02-10",
+              "amountMinor": "500000"
+            }
+          ]
+        ],
+        [
+          "flows",
+          [
+            {
+              "id": "seed",
+              "kind": "equity_funding",
+              "owner": "startup"
+            },
+            {
+              "id": "engineer",
+              "kind": "hire",
+              "owner": "startup"
+            },
+            {
+              "id": "seed2",
+              "kind": "equity_funding",
+              "owner": "startup"
+            }
+          ]
+        ]
+      ],
+      "expected": {
+        "findings": [
+          "double_counted"
+        ],
+        "stopped": [
+          "closing_cash",
+          "funding",
+          "hiring_cost",
+          "opening_cash",
+          "round",
+          "zero_cash_date"
+        ],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "Same day and same amount under another name, and nobody says that these are two tranches."
+    },
+    {
+      "case_id": "V10-other-basis-date",
+      "changes": [
+        [
+          "nodes.2.input.cash.startDate",
+          "2026-02-01"
+        ]
+      ],
+      "expected": {
+        "findings": [
+          "engine_refused",
+          "mixed_periods"
+        ],
+        "stopped": [
+          "closing_cash",
+          "funding",
+          "hiring_cost",
+          "opening_cash",
+          "zero_cash_date"
+        ],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "GF-M38 starts a month later. It also refuses the January cash as outside its horizon; that second finding was added after the first run, no amount was."
+    },
+    {
+      "case_id": "V11-other-horizon",
+      "changes": [
+        [
+          "nodes.2.input.cash.horizonMonths",
+          4
+        ]
+      ],
+      "expected": {
+        "findings": [
+          "mixed_periods"
+        ],
+        "stopped": [
+          "closing_cash",
+          "funding",
+          "hiring_cost",
+          "opening_cash",
+          "zero_cash_date"
+        ],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "Three months against four."
+    },
+    {
+      "case_id": "V12-monthly-exit-metric",
+      "changes": [
+        [
+          "exit_metric",
+          {
+            "period_start": "2030-12-01",
+            "period_end_exclusive": "2031-01-01"
+          }
+        ]
+      ],
+      "expected": {
+        "findings": [
+          "mixed_periods"
+        ],
+        "stopped": [
+          "round",
+          "value"
+        ],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "A monthly figure under a yearly multiple."
+    },
+    {
+      "case_id": "V13-no-exit-basis",
+      "changes": [
+        [
+          "disclosures.exit_metric_basis",
+          ""
+        ]
+      ],
+      "expected": {
+        "findings": [],
+        "stopped": [
+          "value"
+        ],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "The valuation has no stated basis. The cash comparisons do not depend on it."
+    },
+    {
+      "case_id": "V14-no-funding-status",
+      "changes": [
+        [
+          "disclosures.funding_status",
+          ""
+        ]
+      ],
+      "expected": {
+        "findings": [],
+        "stopped": [
+          "funding",
+          "round"
+        ],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "Nobody said whether the round is committed."
+    },
+    {
+      "case_id": "V15-other-currency",
+      "changes": [
+        [
+          "nodes.1.input.currency",
+          "EUR"
+        ]
+      ],
+      "expected": {
+        "findings": [
+          "currency_mismatch"
+        ],
+        "stopped": [
+          "round",
+          "value"
+        ],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "Euros next to dollars. Nothing is converted."
+    },
+    {
+      "case_id": "V16-other-scale",
+      "changes": [
+        [
+          "nodes.1.input.minorDigits",
+          0
+        ]
+      ],
+      "expected": {
+        "findings": [
+          "scale_mismatch"
+        ],
+        "stopped": [
+          "round",
+          "value"
+        ],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "Dollars next to cents."
+    },
+    {
+      "case_id": "V17-investment-differs",
+      "changes": [
+        [
+          "nodes.1.input.investmentMinor",
+          "500001"
+        ]
+      ],
+      "expected": {
+        "findings": [],
+        "stopped": [],
+        "unreconciled": [
+          "round"
+        ],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "The valuation prices a round that is one cent larger. It still adds up in itself."
+    },
+    {
+      "case_id": "V18-no-exit-equity",
+      "changes": [
+        [
+          "nodes.1.input.exitNetDebtMinor",
+          "50000000"
+        ]
+      ],
+      "expected": {
+        "findings": [],
+        "stopped": [],
+        "unreconciled": [],
+        "warnings": [
+          "valuation_undefined"
+        ],
+        "amounts": {
+          "valuation": {
+            "computationStatus": "undefined",
+            "impliedPostMoneyMinor": null,
+            "impliedPreMoneyMinor": null
+          }
+        }
+      },
+      "derivation": "Debt takes the whole exit value. There is no price, which is not a price of zero."
+    },
+    {
+      "case_id": "V19-impossible-round",
+      "changes": [
+        [
+          "nodes.1.input.exitMetricMinor",
+          "1000000"
+        ]
+      ],
+      "expected": {
+        "findings": [],
+        "stopped": [],
+        "unreconciled": [],
+        "warnings": [
+          "round_cannot_reach_its_target"
+        ],
+        "amounts": {
+          "valuation": {
+            "impliedPostMoneyMinor": "400000",
+            "impliedPreMoneyMinor": "-100000",
+            "requiredCurrentOwnership": {
+              "numerator": "5",
+              "denominator": "4"
+            }
+          }
+        }
+      },
+      "derivation": "5000000 x 0.8 / 10 = 400000, less than the 500000 invested: 125% of the company."
+    },
+    {
+      "case_id": "V20-other-scenario",
+      "changes": [
+        [
+          "nodes.2.input.fundingScenarioId",
+          "downside"
+        ]
+      ],
+      "expected": {
+        "findings": [
+          "scenario_mismatch"
+        ],
+        "stopped": [
+          "closing_cash",
+          "funding",
+          "hiring_cost",
+          "opening_cash",
+          "zero_cash_date"
+        ],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "A downside runway next to a base plan."
+    },
+    {
+      "case_id": "V21-stale-source",
+      "changes": [
+        [
+          "nodes.0.input.sourceObservedOn",
+          "2025-10-01"
+        ]
+      ],
+      "expected": {
+        "findings": [
+          "engine_refused"
+        ],
+        "stopped": [
+          "closing_cash",
+          "funding",
+          "hiring_cost",
+          "opening_cash",
+          "round",
+          "zero_cash_date"
+        ],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "The balance is 92 days old and 45 are allowed. GF-M38 needs the cash of GF-M31, so it has no answer either."
+    },
+    {
+      "case_id": "V22-year-target",
+      "changes": [
+        [
+          "nodes.1.input.target",
+          {
+            "kind": "annual_rate",
+            "valuePpm": 1000000,
+            "dayCount": "ACT/365F_whole_years"
+          }
+        ],
+        [
+          "nodes.1.input.exitDate",
+          "2028-12-31"
+        ],
+        [
+          "exit_metric",
+          {
+            "period_start": "2027-12-01",
+            "period_end_exclusive": "2028-12-01"
+          }
+        ]
+      ],
+      "expected": {
+        "findings": [],
+        "stopped": [],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {
+          "valuation": {
+            "impliedPostMoneyMinor": "5000000",
+            "impliedPreMoneyMinor": "4500000"
+          }
+        }
+      },
+      "derivation": "1095 days are three years of 365. Doubling each year is a multiple of 8: 50000000 x 0.8 / 8 = 5000000."
+    },
+    {
+      "case_id": "V23-operating-cash-twice",
+      "changes": [
+        [
+          "nodes.2.input.cash.monthlyPaymentsMinor",
+          "200000"
+        ]
+      ],
+      "expected": {
+        "findings": [
+          "double_counted"
+        ],
+        "stopped": [
+          "closing_cash",
+          "funding",
+          "hiring_cost",
+          "opening_cash",
+          "zero_cash_date"
+        ],
+        "unreconciled": [],
+        "warnings": [],
+        "amounts": {}
+      },
+      "derivation": "The expense comes from GF-M31 and again as a monthly payment."
+    }
+  ]
+}

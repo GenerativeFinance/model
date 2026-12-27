@@ -3,7 +3,9 @@
  * version 2, and a handler that carries out the next step. A test can replace any part of the handler with a worse one.
  * integration: mock
  */
+import assert from "node:assert/strict";
 import type { ConnectorConfig, HandlerScope, HostContext, Json, Ports, ProviderRequest, ResourceBinding, Result, ToolHandlers } from "../../index.ts";
+import { disagreements } from "../../audit/review.ts";
 import * as a from "../../index.ts";
 import { ok as answer } from "../../testing.ts";
 import type { Profile } from "../../identity/profile.ts";
@@ -91,7 +93,18 @@ export class Releases {
     const clock = { now: () => this.w.now * 1000, random: () => 0.5, after: (ms: number, f: () => void) => { const timer = setTimeout(f, ms); return () => clearTimeout(timer); } };
     this.connector = a.createConnector({ clock, enabledOperations: CHANGE_OPERATIONS, ...config });
   }
-  close = (): void => this.w.close();
+  /** Every test of a release ends with a comparison of its tables and its events. */
+  close = (): void => {
+    let found: string[] = [];
+    try {
+      this.w.ledger.status();
+      found = disagreements(this.w.ledger);
+    } catch {
+      // The test closed the ledger itself.
+    }
+    this.w.close();
+    assert.deepEqual(found, []);
+  };
   /** Everything that a new process has: the file, and nothing from memory. */
   build(ledger?: Ledger): void {
     const { w } = this;

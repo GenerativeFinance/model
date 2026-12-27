@@ -1,0 +1,303 @@
+{
+  "$defs": {
+    "BackendVersion": {
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Backend",
+          "type": "string"
+        },
+        "version": {
+          "description": "Product revision that the backend was built from.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "backend",
+        "version"
+      ],
+      "title": "BackendVersion",
+      "type": "object"
+    },
+    "ConsentVersion": {
+      "additionalProperties": false,
+      "description": "Which text a participant agreed to, and how often the consent was given again since.",
+      "properties": {
+        "consent_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Consent Id",
+          "type": "string"
+        },
+        "record_version": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Record Version",
+          "type": "integer"
+        },
+        "text_version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Text Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "consent_id",
+        "text_version",
+        "record_version"
+      ],
+      "title": "ConsentVersion",
+      "type": "object"
+    },
+    "InstitutionPolicy": {
+      "additionalProperties": false,
+      "description": "What one institution allows for its own participants. It can only narrow what the study may do.",
+      "properties": {
+        "attestation": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Digest of the record that the institution keeps, or null.",
+          "title": "Attestation"
+        },
+        "backends": {
+          "items": {
+            "$ref": "#/$defs/BackendVersion"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Backends",
+          "type": "array"
+        },
+        "data_scopes": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Data Scopes",
+          "type": "array"
+        },
+        "delta": {
+          "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,12})?$(?!\\n)",
+          "title": "Delta",
+          "type": "string"
+        },
+        "epsilon": {
+          "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,12})?$(?!\\n)",
+          "title": "Epsilon",
+          "type": "string"
+        },
+        "expires_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "institution": {
+          "description": "From `reference`. Never a name.",
+          "pattern": "^i_[0-9a-f]{32}$(?!\\n)",
+          "title": "Institution",
+          "type": "string"
+        },
+        "maximum_retention_days": {
+          "maximum": 3650,
+          "minimum": 1,
+          "title": "Maximum Retention Days",
+          "type": "integer"
+        },
+        "minimum_contributors": {
+          "maximum": 10000,
+          "minimum": 3,
+          "title": "Minimum Contributors",
+          "type": "integer"
+        },
+        "minimum_institutions": {
+          "maximum": 10000,
+          "minimum": 3,
+          "title": "Minimum Institutions",
+          "type": "integer"
+        },
+        "not_before": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Not Before",
+          "type": "string"
+        },
+        "policy_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Policy Id",
+          "type": "string"
+        },
+        "purposes": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Purposes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "policy_id",
+        "institution",
+        "purposes",
+        "data_scopes",
+        "backends",
+        "minimum_contributors",
+        "minimum_institutions",
+        "epsilon",
+        "delta",
+        "maximum_retention_days",
+        "not_before",
+        "expires_at",
+        "attestation"
+      ],
+      "title": "InstitutionPolicy",
+      "type": "object"
+    },
+    "RoundPlan": {
+      "additionalProperties": false,
+      "properties": {
+        "abandoned": {
+          "description": "Ended without a result. No result may be decided for it later.",
+          "title": "Abandoned",
+          "type": "boolean"
+        },
+        "number": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Number",
+          "type": "integer"
+        },
+        "previous_round": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The last round before it that was not abandoned.",
+          "title": "Previous Round"
+        },
+        "round_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Round Id",
+          "type": "string"
+        },
+        "set_commitment": {
+          "description": "From `set_commitment`. It changes with every member.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Set Commitment",
+          "type": "string"
+        }
+      },
+      "required": [
+        "round_id",
+        "number",
+        "previous_round",
+        "set_commitment",
+        "abandoned"
+      ],
+      "title": "RoundPlan",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:federated-terms:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "authority_commitment": {
+      "description": "Of the one authority record that these terms belong to.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Authority Commitment",
+      "type": "string"
+    },
+    "backends": {
+      "items": {
+        "$ref": "#/$defs/BackendVersion"
+      },
+      "maxItems": 32,
+      "title": "Backends",
+      "type": "array"
+    },
+    "consent_text_version": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Consent Text Version",
+      "type": "string"
+    },
+    "consents": {
+      "items": {
+        "$ref": "#/$defs/ConsentVersion"
+      },
+      "maxItems": 10000,
+      "title": "Consents",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.federated-terms.v1",
+      "default": "gefi.model.federated-terms.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "institutions": {
+      "items": {
+        "$ref": "#/$defs/InstitutionPolicy"
+      },
+      "maxItems": 10000,
+      "title": "Institutions",
+      "type": "array"
+    },
+    "origin": {
+      "const": "synthetic",
+      "title": "Origin",
+      "type": "string"
+    },
+    "retention_days": {
+      "maximum": 3650,
+      "minimum": 1,
+      "title": "Retention Days",
+      "type": "integer"
+    },
+    "rounds": {
+      "items": {
+        "$ref": "#/$defs/RoundPlan"
+      },
+      "maxItems": 1000,
+      "title": "Rounds",
+      "type": "array"
+    },
+    "study_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Study Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "origin",
+    "study_id",
+    "authority_commitment",
+    "consent_text_version",
+    "retention_days",
+    "backends",
+    "institutions",
+    "consents",
+    "rounds"
+  ],
+  "title": "StudyTerms",
+  "type": "object"
+}

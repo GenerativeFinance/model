@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
 from collections.abc import Iterator
 from pathlib import Path
@@ -14,7 +15,7 @@ from isolation.test_dependencies import ALPHA, NPM, ONE, TWO
 
 from gefi_model.canonical import sha256_hex
 from gefi_model.policy.common import Denied
-from gefi_model.runner.boundary import GuestResult, TestDouble
+from gefi_model.runner.boundary import GuestResult, GuestSpec, StopReason, TestDouble
 from gefi_model.runner.catalogue import Catalogue, Command
 from gefi_model.runner.images import MOUNT_POINTS, Image, ImageContract, ImageRegistry, host_platform, tree_digest
 
@@ -50,6 +51,9 @@ def root(tmp_path: Path) -> Path:
     made = tmp_path / "image"
     for name in MOUNT_POINTS:
         (made / name).mkdir(parents=True)
+    alpha = made / "app/node_modules/@s/alpha"
+    alpha.mkdir(parents=True)
+    (alpha / "package.json").write_text('{"name": "@s/alpha", "version": "1.0.0"}')
     return made
 
 
@@ -110,6 +114,47 @@ def test_an_approved_image_needs_a_contract_for_exactly_it(root: Path, monkeypat
     assert code(registry(root, good).verified, "i") == "image_contract_mismatch"
 
 
+def test_an_image_that_changes_during_a_run_makes_the_run_worthless(tmp_path: Path, root: Path) -> None:
+    program = root / "app/program"
+    program.write_text("reviewed")
+    times = (program.stat().st_atime_ns, program.stat().st_mtime_ns)
+
+    def edited(spec: GuestSpec, stop: StopReason) -> GuestResult:
+        """Another program for the length of the run, and the reviewed one again before anybody looks."""
+        program.write_text("replaced")
+        program.write_text("reviewed")
+        os.utime(program, ns=times)
+        return GuestResult("exited", 0)
+
+    def swapped(spec: GuestSpec, stop: StopReason) -> GuestResult:
+        program.rename(root / "app/aside")
+        (root / "app/aside").rename(program)
+        return GuestResult("exited", 0)
+
+    before = tree_digest(root)
+    for number, change in enumerate((edited, swapped)):
+        place = tmp_path / str(number)
+        place.mkdir()
+        bench = Bench(place, TestDouble(change), root)
+        receipt = bench.run().receipt
+        bench.supervisor.close()
+        assert (receipt["state"], receipt["reason"], receipt["tests"]) == ("refused", "image_not_approved", [])
+    assert tree_digest(root) == before, "the digest alone shows nothing"
+
+
+def test_the_image_must_hold_what_its_contract_lists(root: Path) -> None:
+    held = contract(root)
+
+    def said(**changes: Any) -> str:
+        fresh = contract(root, **changes)
+        return code(registry(root, fresh, status="synthetic_fixture", reviewed_by=None).verified, "i")
+
+    assert registry(root, held, status="synthetic_fixture", reviewed_by=None).verified("i") == root
+    assert said(packages=[]) == "image_contract_mismatch"
+    (root / "app/node_modules/@s/alpha/package.json").write_text('{"name": "@s/alpha", "version": "1.0.1"}')
+    assert said() == "image_contract_mismatch"
+
+
 def test_the_image_list_takes_no_entry_without_a_contract(root: Path, tmp_path: Path) -> None:
     held = body(root, **REVIEWED)
     entry = {"digest": held["image_digest"], "status": "approved", "reviewed_by": "reviewer-1", "contract": held}
@@ -134,7 +179,8 @@ def test_an_approval_binds_the_contract_and_the_harness(root: Path) -> None:
         return Catalogue({"t": Command(("/x",), "i", {}, **command)}, images).digest("t")
 
     values = {named(None), named(contract(root)), named(contract(root, image_id="b")), named(None, harness="node-test")}
-    assert len(values) == 4
+    values |= {named(None, harness="python-pytest"), named(None, harness="rust-libtest")}
+    assert len(values) == 6
     assert None not in values
     with pytest.raises(Denied, match="command_not_allowlisted"):
         Command(("/x",), "i", {}, "shell")  # type: ignore[arg-type]

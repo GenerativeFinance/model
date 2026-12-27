@@ -53,11 +53,11 @@ class StudyRefused(PolicyError):
         super().__init__(code, matrix()["refusals"][code])
 
 
-def _seconds(timestamp: str) -> int:
+def seconds(timestamp: str) -> int:
     return int(parse_timestamp(timestamp).timestamp())
 
 
-def _stamp(moment: int) -> str:
+def stamped(moment: int) -> str:
     return format_timestamp(datetime.fromtimestamp(moment, UTC))
 
 
@@ -103,8 +103,8 @@ def _member_problems(
         found.add("consent_out_of_scope")
     if consent.set_revision != authority.participants.revision or (policy and consent.policy_id != policy.policy_id):
         found.add("consent_stale")
-    begins, ends = _seconds(consent.not_before), _seconds(consent.expires_at)
-    if not begins <= now < ends or (round_ is not None and not begins <= _seconds(round_.opened_at) < ends):
+    begins, ends = seconds(consent.not_before), seconds(consent.expires_at)
+    if not begins <= now < ends or (round_ is not None and not begins <= seconds(round_.opened_at) < ends):
         found.add("consent_not_in_force")
     return found
 
@@ -114,13 +114,13 @@ def _binding(
 ) -> set[str]:
     study, revision, policy = authority.study, authority.participants.revision, authority.policy
     found = set()
-    if not _seconds(authority.as_of) <= now < _seconds(authority.expires_at):
+    if not seconds(authority.as_of) <= now < seconds(authority.expires_at):
         found.add("authority_expired")
     if evidence.study_id != study.study_id:
         found.add("study_mismatch")
     if round_ is None:
         found.add("round_unknown")
-    elif round_.closed_at is None or not _seconds(round_.opened_at) <= _seconds(round_.closed_at) <= now:
+    elif round_.closed_at is None or not seconds(round_.opened_at) <= seconds(round_.closed_at) <= now:
         found.add("round_not_closed")
     if used not in (None, mine):
         found.add("round_reused")
@@ -168,6 +168,8 @@ def _backend(authority: StudyAuthority, evidence: StudyEvidence) -> set[str]:
         found.add("backend_unsupported")
     if claimed.mode not in modes or authority.study.mode != claimed.mode:
         found.add("mode_unsupported")
+    if claimed.verification == "failed":
+        found.add("verification_failed")
     if claimed.verification == "verified":
         found.add("verification_claim_refused")
     return found
@@ -255,7 +257,7 @@ def evaluate(
     if not withdrawn <= {item.consent_id for item in authority.consents}:
         codes.add("withdrawal_unmatched")
     approval = authority.study.approval
-    if approval is None or now >= _seconds(approval.expires_at):
+    if approval is None or now >= seconds(approval.expires_at):
         codes.add("study_approval_missing")
 
     unmet = _unmet(codes)
@@ -266,18 +268,18 @@ def evaluate(
         if groups is not None and not open_groups & set(groups)
     )
     ends = [
-        _seconds(authority.expires_at),
-        *(_seconds(item.expires_at) for name, item in consents.items() if name in roster),
+        seconds(authority.expires_at),
+        *(seconds(item.expires_at) for name, item in consents.items() if name in roster),
     ]
-    ends += [_seconds(approval.expires_at)] if approval else []
+    ends += [seconds(approval.expires_at)] if approval else []
     return StudyDecision(
         study_id=authority.study.study_id,
         round_id=evidence.round_id,
         authority_commitment=commitment(key, "authority", authority.to_wire()),
         evidence_commitment=mine,
         matrix_digest=digest(matrix()),
-        evaluated_at=_stamp(now),
-        valid_until=_stamp(min(ends)) if now < min(ends) else None,
+        evaluated_at=stamped(now),
+        valid_until=stamped(min(ends)) if now < min(ends) else None,
         strongest_claim=supported[-1] if supported else None,
         supported_claims=supported,
         refused_claims=tuple(sorted(set(evidence.claims) - set(supported))),
@@ -304,13 +306,13 @@ def check(
 
     Any change of a participant, a consent, a withdrawal, the evidence or the rules ends an earlier decision.
     """
-    again = evaluate(authority, evidence, key=key, now=_seconds(decision.evaluated_at), used=used)
+    again = evaluate(authority, evidence, key=key, now=seconds(decision.evaluated_at), used=used)
     bound = ("authority_commitment", "evidence_commitment", "matrix_digest")
     if any(getattr(again, name) != getattr(decision, name) for name in bound):
         raise StudyRefused("decision_superseded")
     if again != decision:
         raise StudyRefused("decision_altered")
-    if decision.valid_until is None or not _seconds(decision.evaluated_at) <= now < _seconds(decision.valid_until):
+    if decision.valid_until is None or not seconds(decision.evaluated_at) <= now < seconds(decision.valid_until):
         raise StudyRefused("decision_expired")
 
 
@@ -359,7 +361,7 @@ def institution_view(
         study_id=authority.study.study_id,
         round_id=evidence.round_id,
         own_commitment=commitment(key, "institution", slice_),
-        evaluated_at=_stamp(now),
+        evaluated_at=stamped(now),
         own_participants=len(own),
         own_contributions=len(rows),
         unmet=_unmet(codes),

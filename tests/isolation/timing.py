@@ -15,7 +15,10 @@ from isolation.world import KEYS, World
 
 from gefi_model.policy.common import Denied
 from gefi_model.policy.signing import OpenSsl, sign
+from gefi_model.profiles.protocols.assess import assess
 from gefi_model.profiles.protocols.eligibility import evaluate, institution_view
+from gefi_model.profiles.protocols.history import ROUND, History, groups
+from gefi_model.profiles.protocols.overlap import exposes_few
 from gefi_model.profiles.protocols.study import ConsentWithdrawal
 
 SIZES = (10, 100, 1000, 10_000)
@@ -86,6 +89,57 @@ def study() -> dict[str, Any]:
     return found
 
 
+def assurance() -> dict[str, Any]:
+    """The decision with terms, and what a withdrawal costs: a new decision and the list of affected rounds."""
+    found: dict[str, Any] = {}
+    for size in SIZES:
+        authority, evidence = control.documents(size=size, institutions=5)
+        terms, record, _ = control.companions(authority, evidence, cohort=5)
+        # The public simulation takes at most 64 clients, so no exchange fits a larger cohort. It is left out.
+        documents = (authority, evidence, terms, record, None)
+        gone = authority.model_copy(
+            update={"withdrawals": (ConsentWithdrawal(consent_id="consent-0", at="2026-12-26T09:00:00Z"),)}
+        )
+        pairs = [(row.participant, row.institution) for row in evidence.contributions]
+        entry = {
+            "contract": ROUND, "study_id": "study-1", "evidence": "", "accounted": False, "scope": None,
+            "contributors": groups(control.KEY, "study-1", pairs),
+        }  # fmt: skip
+        history = History(tuple(entry | {"round_id": f"round-{n}", "number": n} for n in range(1, 11)))
+        rounds = max(3, 200 // size)
+        found[str(size)] = {
+            "decision": measure(lambda d=documents: assess(*d, key=control.KEY, now=NOW), rounds),  # type: ignore[misc]
+            "decision_after_ten_rounds": measure(
+                lambda d=documents, h=history: assess(*d, key=control.KEY, now=NOW, history=h),  # type: ignore[misc]
+                rounds,
+            ),
+            "decision_after_a_withdrawal": measure(
+                lambda d=(gone, *documents[1:]): assess(*d, key=control.KEY, now=NOW),  # type: ignore[misc]
+                rounds,
+            ),
+            "affected_rounds_of_ten": measure(
+                lambda a=gone, h=history: h.affected(a, control.KEY),  # type: ignore[misc]
+                rounds,
+            ),
+        }
+    return found
+
+
+def overlaps() -> dict[str, Any]:
+    """A thousand participants, of whom others are missing in each round."""
+    found = {}
+    for count in (2, 10, 30, 60):
+        sets = [{f"p{n}": f"i{n % 5}" for n in range(1000) if n % (count + 7) != skip} for skip in range(count)]
+        found[str(count)] = measure(lambda s=sets: exposes_few(s, 3, 3), 3)  # type: ignore[misc]
+    return found
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temporary:
-        print(json.dumps({"broker": broker(Path(temporary)), "study_by_participants": study()}, indent=2))
+        report = {
+            "broker": broker(Path(temporary)),
+            "study_by_participants": study(),
+            "assurance_by_participants": assurance(),
+            "overlap_by_rounds": overlaps(),
+        }
+        print(json.dumps(report, indent=2))

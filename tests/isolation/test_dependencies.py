@@ -242,8 +242,8 @@ def test_component_lists() -> None:
     def listed(*purls: Any, kind: str = "CycloneDX") -> bytes:
         return json.dumps({"bomFormat": kind, "components": [{"purl": purl} for purl in purls]}).encode()
 
-    assert sbom_packages(listed("pkg:npm/%40s/alpha@1.0.0", "pkg:pypi/alpha@1.0")) == {
-        ("npm", "@s/alpha@1.0.0"), ("pypi", "alpha@1.0"),
+    assert sbom_packages(listed("pkg:npm/%40s/alpha@1.0.0", "pkg:pypi/alpha@1.0", "pkg:cargo/syn@2.0.1")) == {
+        ("npm", "@s/alpha@1.0.0"), ("pypi", "alpha@1.0"), ("cargo", "syn@2.0.1"),
     }  # fmt: skip
     for raw in (listed("pkg:deb/x@1"), listed(None), listed(kind="SPDX"), b"{}", b"no", b"[]"):
         assert sbom_packages(raw) is None
@@ -254,3 +254,54 @@ def test_the_usual_sections_of_a_pnpm_lock_are_no_reason_to_refuse() -> None:
         "\nsettings:\n  autoInstallPeers: true\n\noverrides:\n  peer: 1.0.0\n\ncatalogs:\n  default: {}\n\nimporters:"
     )
     assert codes({"pnpm-lock.yaml": PNPM.replace("\nimporters:", more, 1).encode()}, ALPHA) == []
+
+
+CRATE = "registry+https://github.com/rust-lang/crates.io-index"
+CARGO = f"""version = 4
+
+[[package]]
+name = "demo"
+version = "0.1.0"
+dependencies = ["syn"]
+
+[[package]]
+name = "syn"
+version = "2.0.1+meta"
+source = "{CRATE}"
+checksum = "{"a" * 64}"
+"""
+SYN = LockedPackage(ecosystem="cargo", package="syn@2.0.1+meta", integrity=A)
+
+
+def test_a_cargo_lock_against_an_image() -> None:
+    assert codes({"x/Cargo.lock": CARGO.encode()}, SYN) == []
+    assert codes({"x/Cargo.lock": CARGO.encode()}) == ["package_missing"]
+    assert codes({"x/Cargo.lock": CARGO.encode()}, SYN.model_copy(update={"integrity": B})) == ["integrity_differs"]
+    alone = CARGO.partition('[[package]]\nname = "syn"')[0]
+    assert codes({"Cargo.lock": alone.encode()}) == [], "a workspace without any foreign package is no empty file"
+    assert codes({"Cargo.lock": b"version = 4\npackage = []\n"}) == ["lock_unreadable"]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "code"),
+    [
+        ("version = 4", "version = 2", "lock_unsupported"),
+        ("version = 4\n", "", "lock_unsupported"),
+        ("version = 4", "version = 5", "lock_unsupported"),
+        ("version = 4", "version = 4\nroot = 1", "lock_unsupported"),
+        ("version = 4", "version = 4\n[metadata]\nx = 1", "lock_unsupported"),
+        (CRATE, "git+https://example.invalid/syn?rev=1#abc", "source_forbidden"),
+        (CRATE, "registry+https://example.invalid/index", "source_forbidden"),
+        (CRATE, "sparse+https://example.invalid/", "source_forbidden"),
+        (f'source = "{CRATE}"\n', "", "source_forbidden"),
+        (f'checksum = "{"a" * 64}"\n', "", "integrity_missing"),
+        ("a" * 64, "a" * 63, "integrity_missing"),
+        ('dependencies = ["syn"]', 'replace = "syn 1.0.0"', "source_forbidden"),
+        ('checksum = "', 'replace = "syn 1.0.0"\nchecksum = "', "source_forbidden"),
+        ("version = 4", 'version = 4\n[[patch.unused]]\nname = "x"\nversion = "1.0.0"', "source_forbidden"),
+        ("[[package]]\nname", "[[package]]\nname_", "lock_unreadable"),
+    ],
+)
+def test_cargo_lock_entries_that_cannot_be_trusted(old: str, new: str, code: str) -> None:
+    assert old in CARGO
+    assert code in codes({"Cargo.lock": CARGO.replace(old, new, 1).encode()}, SYN)

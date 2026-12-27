@@ -151,7 +151,7 @@ Everything here is an adapter on the host's side. It was tested with made-up sec
 | Part | What it does |
 |---|---|
 | `LocalVault` in `identity/store.ts` | Keeps each generation sealed with AES-256-GCM. A generation goes `staged`, `current`, `retiring`, `withdrawn`, and never back. It takes synthetic secrets only. |
-| `Lifecycle.admit` in `identity/rotation.ts` | Asks what a new token may really do before it is used. If that differs from its record, it is thrown away and the old one stays. The old one may overlap for at most an hour, so that a request which is under way can finish. A change that needs another request stops with `credential_changed`: rotate when no change is running. |
+| `Lifecycle.admit` in `identity/rotation.ts` | Asks what a new token may really do before it is used. If that differs from its record, it is thrown away and the old one stays. The old one overlaps for a minute, which is longer than any request may take. A request or a change that has begun ends with the generation it began with. A new one gets the new generation. |
 | `Lifecycle.recheck` and `due` | Look at the current tokens again, and name those that end soon. One that holds more or less than recorded is erased. A missing answer, or a part of one, erases nothing. A credential whose last check is older than a day is refused. |
 | `Lifecycle.revoke` and `confirm` | Withdraw a generation in the register first, then ask the provider. Until the provider agrees, it is listed as unconfirmed. |
 
@@ -165,6 +165,15 @@ A real host has to implement `TokenAdmin` and `Vault`. Neither exists here, and 
   `examine` compares the ledger with it and says `damaged`, `rewritten`, `cut`, `missing`, `unprotected` or `unreadable`.
   Several processes may write it, and the register too. A lock beside the file (`.lock`) puts them in order.
   Keep the head of that file somewhere else: whoever can replace both files and that head is not noticed.
+- **Agreement** (`disagreements` in `audit/review.ts`): names every approval, attempt, release, step, profile, halt, epoch,
+  withdrawal or daily count of calls in the tables that the chains or the register do not show. A chain can be whole while an approval
+  was set back to unused, and opening the ledger does not find that. `backUp` refuses such a ledger. Run it with
+  `examine`. It does not compare costs. Claims are only counted, because no event names their key.
+- **Archive** (`audit/archive.ts`): a folder with every chain, the checkpoints and a signed list of its files. `makeArchive`
+  returns a digest. Note it elsewhere. `checkArchive` needs the folder and the public key, and no ledger. `checkArchives` takes
+  a row of them with the noted digest of the last one, and checks that they follow each other without a gap.
+  `python -m gefi_model.policy.archive FOLDER KEY_ID PUBLIC_KEY_HEX NOTED_DIGEST` does the same with other code.
+  An archive holds digests, names and references, and no evidence bodies. Keep it as private as the ledger.
 - **Move away from shared secrets**: add an `ed25519` key for each person beside the old one, then begin with
   `new Keyring(keys, { publicOnly: true })`. It refuses to start while a shared secret is left. `Keyring.shared` lists
   them. No new package is needed. Python reads the same signatures (`src/gefi_model/policy/signing.py`).
@@ -215,9 +224,18 @@ given again.
 needs both and a path that does not exist. The result is halted, with every withdrawal applied again. Budgets and
 attempts from after the backup are lost: compare with the provider's audit log before you release the halt.
 
-**A ledger of another version.** The ledger refuses a file whose tables differ from its own with `integrity_failed`. That
-looks the same as damage. A file from before wave 5 lacks the column `beside` in `steps`. There is no migration. No real
-ledger exists yet, so begin with a new file.
+**A ledger of another version.** The ledger refuses a file whose tables differ from its own. `ledgerFormat(file)` in
+`audit/migrate.ts` tells whether it is the version before (`wave-4`), `current`, `unknown`, which may be damage, or `unreadable`.
+`migrate` copies a file of the version before into a new one, and only when it is asked to. The old file stays as it is.
+The new one is halted, its epoch is raised, and work that was running ends as after a crash. Nothing else is migrated.
+
+**A line that was cut short.** If a process dies while it writes to the register or the checkpoints, the last line can be
+incomplete. Reading refuses such a file. `dropUnfinished(path, read)` puts the cut line into a file of its own and keeps
+the rest, if the rest is valid. It never removes a whole line.
+
+**A clock that jumps.** `boundedClock` in `policy/clock.ts` compares the wall clock with the time that has passed since
+the start. If they disagree by more than its limit, it has no answer any more until the process starts again. Then every
+request is refused with `clock_moved_backwards`. A halt, a withdrawal and the end of running work are still recorded.
 
 **Escalate** to the project owner for a new reviewer, a wider profile or a lasting exception. This code has no way to
 grant any of these itself.
@@ -270,6 +288,15 @@ record is `null`, and what cannot be shown lowers the coverage of its section an
 | Which method an Access policy requires | the second factor in `access-policy` |
 | Operations that API Shield found but nobody saved | `api-shield` |
 | Tokens, environments, packages | their rules |
+
+**What was not available.** `unavailable(snapshot, source)` in `posture/unavailable.ts` lists each section and value that
+the inventory does not have, with the rules that need it. `conclusion(assessment, missing)` says `clean` only when
+every rule passed. Without findings but with gaps it says `not_established`, and `may_hide` names the worst severity that
+the gaps could hide.
+
+**One converter.** `posture/from-inventory.ts` is the only way from an inventory to a snapshot. Sessions C and F each have
+one of their own, and they were compared on 33 labelled accounts: this one finds all that the others find, and lacks three
+false alarms of theirs. They remove theirs after this is merged.
 
 **Before anyone acts on a finding** (`posture/review.ts`): `validate` runs the rules again on the same evidence, so an
 edited or invented finding is refused. `problems` groups findings that one change would end, worst first, and drops none.

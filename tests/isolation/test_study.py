@@ -56,11 +56,11 @@ def refused(code: str, call: Callable[[], Any]) -> GefiModelError:
 
 
 def person(number: int) -> str:
-    return reference(KEY, control.STUDY, "participant", f"synthetic participant {number}")
+    return reference(control.REFERENCE_KEY, control.STUDY, "participant", f"synthetic participant {number}")
 
 
 def house(number: int) -> str:
-    return reference(KEY, control.STUDY, "institution", f"synthetic institution {number}")
+    return reference(control.REFERENCE_KEY, control.STUDY, "institution", f"synthetic institution {number}")
 
 
 def _value(value: Any) -> Any:
@@ -129,8 +129,8 @@ def test_the_matrix_denies_by_default() -> None:
 
 
 def test_the_control_files_are_what_the_script_writes() -> None:
-    for name, document in zip(("authority", "evidence"), control.documents(), strict=True):
-        assert json.loads((FOLDER / f"{name}.json").read_text()) == document.to_wire()
+    for name, document in zip(control.FILES, control.everything(), strict=True):
+        assert json.loads((FOLDER / name).read_text()) == document.to_wire()
 
 
 @pytest.mark.parametrize("case", CASES[:1] + CASES[20:40], ids=lambda case: case["id"])

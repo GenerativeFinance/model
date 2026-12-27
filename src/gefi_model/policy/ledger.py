@@ -11,6 +11,7 @@ import json
 import os
 import secrets
 import sqlite3
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
@@ -285,24 +286,77 @@ class Ledger:
         return [{**json.loads(body), "digest": identity} for identity, body in rows]
 
     def verify_audit(self, expected_head: str | None = None) -> str | None:
-        """Recompute the chain and return its head.
+        """Recompute the chain, compare the other tables with it, and return its head.
 
         A chain alone cannot show a cut tail, so pass a head recorded elsewhere when you have one.
         """
         previous: str | None = None
         heads: set[str] = set()
         try:
-            for number, row in enumerate(self.audit_records(), 1):
-                body = {key: value for key, value in row.items() if key != "digest"}
-                if body["seq"] != number or body["previous"] != previous or digest(body) != row["digest"]:
+            with self.connect() as conn:
+                conn.execute("BEGIN")  # One moment for all reads, or a writer in between would look like an edit.
+                bodies = []
+                for number, (identity, raw) in enumerate(
+                    conn.execute("SELECT digest, body FROM audit ORDER BY seq").fetchall(), 1
+                ):
+                    body = json.loads(raw)
+                    if body["seq"] != number or body["previous"] != previous or digest(body) != identity:
+                        raise Denied("ledger_integrity_failed")
+                    previous = str(identity)
+                    heads.add(previous)
+                    bodies.append(body)
+                if not _agrees(conn, bodies):
                     raise Denied("ledger_integrity_failed")
-                previous = str(row["digest"])
-                heads.add(previous)
         except (sqlite3.DatabaseError, ValueError, KeyError, TypeError):
             raise Denied("ledger_integrity_failed") from None
         if expected_head is not None and expected_head not in heads:
             raise Denied("ledger_integrity_failed")
         return previous
+
+
+def _agrees(conn: sqlite3.Connection, events: list[dict[str, Any]]) -> bool:
+    """Whether the tables say what the chain says. Every chain is whole after somebody set an approval back to unused.
+
+    A row names no approval or ticket, so they are counted for each grant. What a grant has spent is checked for its
+    calls only, and only for the least that it can be. Grants that `block_grants` revoked are in the trust register.
+    """
+    stopped, stops, releases = True, 1, 0  # A new ledger begins halted.
+    counts: Counter[tuple[str, str]] = Counter()
+    for event in events:
+        if event["outcome"] != "allowed":
+            continue
+        operation = event["operation"]
+        if operation == "engage_halt":
+            stopped, stops = True, stops + (not stopped)
+        elif operation == "release_halt":
+            stopped, releases = False, releases + 1
+        elif event["grant_digest"] is not None:
+            counts[operation, event["grant_digest"]] += 1
+    halted, sequence, epoch = conn.execute("SELECT halted, halt_seq, epoch FROM control").fetchone()
+    if (bool(halted), sequence) != (stopped, stops) or epoch < 1 + releases:
+        return False
+    known = {row[0]: row[1:] for row in conn.execute(_GRANT_ROWS)}
+    if known.keys() != {grant for operation, grant in counts if operation == "register_grant"}:
+        return False
+    for grant, (revoked, calls, approvals, consumed, tickets, redeemed) in known.items():
+        runs = counts["test_execute", grant]
+        if (
+            (counts["revoke_grant", grant] and not revoked)
+            or approvals != counts["record_approval", grant]
+            or not consumed == tickets == runs
+            or redeemed != counts["redeem_ticket", grant]
+            or calls < sum(counts[operation, grant] for operation in _SPENDS_A_CALL)
+        ):
+            return False
+    return True
+
+
+_SPENDS_A_CALL = ("repo_read", "patch_propose", "test_execute", "candidate", "replace_candidate")
+_GRANT_ROWS = """SELECT digest, revoked, calls,
+  (SELECT count(*) FROM approvals WHERE grant_digest = digest),
+  (SELECT count(*) FROM approvals WHERE grant_digest = digest AND consumed = 1),
+  (SELECT count(*) FROM tickets WHERE grant_digest = digest),
+  (SELECT count(*) FROM tickets WHERE grant_digest = digest AND redeemed = 1) FROM grants"""
 
 
 class Transaction:

@@ -273,6 +273,22 @@ def test_unpaid_denials_are_counted_after_rows_stop(world: World) -> None:
     assert world.ledger.status()["unbudgeted_denials"] == MAX_UNBUDGETED_ROWS + 3
 
 
+def test_the_last_unpaid_denial_that_still_gets_a_row(world: World) -> None:
+    edit(world, "UPDATE control SET unbudgeted = 1023")  # One below MAX_UNBUDGETED_ROWS
+    rows = len(world.ledger.audit_records())
+    for _ in range(2):
+        refused("grant_unknown", world.invoke, "f" * 64, "repo_read", path="docs/readme.md")
+    assert len(world.ledger.audit_records()) == rows + 1
+
+
+def test_a_proposal_may_use_all_of_its_bytes_and_no_more(world: World) -> None:
+    limit = 200  # `proposal_bytes` of the grants in world.py
+    grant = world.register()
+    much, all_of_it = "x" * (limit + 1), "x" * limit
+    refused("proposal_budget_exhausted", world.invoke, grant, "patch_propose", path="app/main.py", content=much)
+    world.invoke(grant, "patch_propose", path="app/main.py", content=all_of_it)
+
+
 def test_ledger_file_is_private(world: World) -> None:
     assert world.path.stat().st_mode & 0o777 == 0o600
 
@@ -376,3 +392,43 @@ def test_git_bytes_that_do_not_match_their_identity_are_refused(repo: Repo, monk
     )
     refused("source_integrity_failed", source.read, "a1.md", 100)
     refused("source_integrity_failed", source.tree, ("a1.md",), 100)
+
+
+def test_a_table_that_says_something_else_than_the_chain_is_refused(world: World) -> None:
+    """The chain stays whole and every trigger is put back. Without the comparison, each edit gives something back."""
+    grant, other = world.register(), world.register(world.grant_body() | {"grant_id": "grant-2", "task_id": "task-2"})
+    world.invoke(grant, "patch_propose", path="app/main.py", content="x")
+    candidate = world.candidate(grant)
+    world.approve(world.approval_body(grant, candidate))
+    ticket = world.invoke(grant, "test_execute", command="unit-tests", candidate_digest=candidate)["ticket_id"]
+    world.ledger.redeem_ticket(ticket, command_digest=world.commands.get)
+    world.revoke(other)
+    sequence = world.ledger.status()["halt_seq"]
+    world.ledger.engage_halt(minimum_epoch=7)
+    world.open()
+    whole = world.path.read_bytes()
+    for change in (
+        "UPDATE control SET halted = 0",
+        f"UPDATE control SET halted = 0, halt_seq = {sequence}",  # noqa: S608
+        "UPDATE control SET halt_seq = halt_seq + 1",
+        "UPDATE control SET epoch = 1",
+        "UPDATE approvals SET consumed = 0",
+        "DELETE FROM approvals",
+        "UPDATE tickets SET redeemed = 0",
+        "DELETE FROM tickets",
+        "UPDATE grants SET revoked = 0",
+        "UPDATE grants SET calls = calls - 1",
+        "DELETE FROM grants WHERE grant_id = 'grant-2'",
+        "INSERT INTO grants (digest, grant_id, issuer, body) VALUES ('x', 'x', 'x', 'x')",
+    ):
+        with closing(sqlite3.connect(world.path)) as conn:
+            triggers = conn.execute("SELECT name, sql FROM sqlite_master WHERE type = 'trigger'").fetchall()
+            for name, _ in triggers:
+                conn.execute(f"DROP TRIGGER {name}")
+            assert conn.execute(change).rowcount > 0, change
+            for _, made in triggers:
+                conn.execute(made)
+            conn.commit()
+        refused("ledger_integrity_failed", world.open)
+        world.path.write_bytes(whole)
+        world.open()

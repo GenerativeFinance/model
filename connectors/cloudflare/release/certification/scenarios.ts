@@ -194,7 +194,7 @@ function operation(id: string, expected: JsonObject, act: (world: World) => Json
     },
   };
 }
-const queueOf = (name: string): Json => ({ name, retentionSeconds: 3600, deliveryDelaySeconds: 0 });
+const queueOf = (name: string): Json => ({ name, retentionSeconds: 604_800, deliveryDelaySeconds: 0 });
 const pipeline: readonly Partial<ChangeRequest>[] = [
   { ref: "ref-new-consumer", kind: "queue_consumer", action: "create", desired: { queue: "ref-new-queue", worker: "ref-a", deadLetterQueue: "ref-new-dead", maxRetries: 3, maxBatchSize: 10 } },
   { ref: "ref-new-queue", kind: "queue", action: "create", desired: queueOf("jobs") },
@@ -258,6 +258,30 @@ export const OPERATIONS: readonly Scenario[] = [
     const { plan, report } = world.approved([migrate(world, 1, 3, { restore: null })]);
     return { end: outcome(report), applied: applied(world), blockers: blockers(world, plan) };
   }, { applied: 1 }),
+  // Nobody can say whether the files ran. The environment stays held until a person has looked.
+  operation("migration-never-arrived", { end: "failed:effect_not_observed", applied: 1, commands: 1, unresolved: 1, next: "waits_release_in_progress", restoresData: false }, (world) => {
+    world.cloud.faults.set(1, "lost_before");
+    const { plan, report } = world.approved([migrate(world, 1, 3)]);
+    const other = world.plan([{ ref: "ref-new-kv", kind: "kv_namespace", action: "create", desired: { name: "fresh" } }]);
+    const next = `waits_${world.run(other, world.approve(other)).waiting}`;
+    return { end: outcome(report), applied: applied(world), commands: world.cloud.commands, unresolved: report.unresolved.length, next, restoresData: proposeRecovery(plan, report, world.cloud).restoresData };
+  }, { applied: 1 }),
+  operation("two-plans-for-one-migration", { first: "verified:read_back", second: "failed:remote_changed", applied: 3, commands: 1 }, (world) => {
+    const [one, two] = [migrate(world, 1, 3), migrate(world, 1, 3, { estimate: { microusd: 2000, source: "synthetic-rates" } })].map((change) => world.plan([change])) as [ChangePlan, ChangePlan];
+    const approvals = world.approve(two);
+    world.run(two);
+    const first = outcome(world.run(one, world.approve(one)));
+    return { first, second: outcome(world.run(two, approvals)), applied: applied(world), commands: world.cloud.commands };
+  }, { applied: 1 }),
+  operation("migration-that-breaks-running-code", { end: "failed:validation_failed", commands: 0, blockers: ["running_code_incompatible"] },
+    (world) => single(migrate(world, 4, 5), { dataRecoveryPlan: digest("data plan") })(world), { applied: 4 }),
+  operation("settings-changed-while-waiting", { end: "failed:remote_changed", commands: 0, retention: 1_209_600 }, (world) => {
+    const plan = world.plan([{ ref: "ref-queue", kind: "queue", action: "update", desired: queueOf("queue-a") }]);
+    world.run(plan);
+    world.cloud.meddle("ref-queue", { state: { name: "queue-a", retentionSeconds: 1_209_600, deliveryDelaySeconds: 0 } });
+    const report = world.run(plan, world.approve(plan));
+    return { end: outcome(report), commands: world.cloud.commands, retention: (world.cloud.observe("ref-queue")!.state as JsonObject)["retentionSeconds"]! };
+  }),
   operation("dns-waits-for-old-answers", { first: "verifying:waits_propagation_pending", then: "verified:read_back", commands: 1 }, (world) => {
     const plan = world.plan([{ ref: "ref-dns", kind: "dns_record", action: "update", desired: DNS }]);
     const envelope = world.approve(plan);
@@ -331,6 +355,18 @@ export const RECOVERIES: readonly Scenario[] = [
     const plan = goBack(world, broken);
     const report = world.run(plan, world.approve(plan, { recovers: broken.plan.planDigest }));
     return { end: outcome(report), traffic: traffic(world), order: plan.changes.map((item) => item.ref) };
+  }),
+  // One Worker is back and the other is not. That is neither the old release nor the new one, and it is not called done.
+  recovery("rollback-of-two-stops-halfway", { end: "failed:provider_rejected", first: "failed:recovery_failed", traffic: { a: "old:100", b: "new:100" }, next: "release_in_progress", kept: true }, (world) => {
+    world.cloud.unhealthy.set("ref-b", { ok: false });
+    const broken = world.approved(world.releaseOf([100]));
+    world.cloud.unhealthy.clear();
+    const plan = goBack(world, broken);
+    world.cloud.faults.set(world.cloud.commands + 2, "rejected");
+    const report = world.run(plan, world.approve(plan, { recovers: broken.plan.planDigest }));
+    const other = world.plan([{ ref: "ref-new-kv", kind: "kv_namespace", action: "create", desired: { name: "fresh" } }]);
+    const next = world.run(other, world.approve(other)).waiting;
+    return { end: outcome(report), first: endOf(world, broken.plan), traffic: traffic(world), next, kept: world.cloud.observe("ref-db") !== null };
   }),
   recovery("rollback-answer-lost", { end: "verified:read_back", traffic: OLD, commands: 3 }, (world) => {
     const broken = brokenRelease(world);

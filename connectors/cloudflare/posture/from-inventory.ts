@@ -56,6 +56,14 @@ const THEIRS: Partial<Record<Kind, ResourceKind>> = {
 }; // prettier-ignore
 
 type Item<S extends Section> = Items[S];
+type Include = Item<"access">["policies"][number]["include"][number];
+/** Everybody has to meet each `require` rule. So a policy reaches no further than any one of these, whatever it includes. */
+const NARROW: readonly Include[] = ["email", "group", "domain", "ip", "token"];
+const WIDE: readonly Include[] = ["everyone", "any_token"];
+function reach(include: readonly Include[], selectors: readonly string[]): Include[] {
+  const limit = selectors.filter((s) => s.startsWith("require:")).map((s) => pick(s.slice(8), SELECTORS)).find((s) => s !== null && NARROW.includes(s));
+  return [...new Set(limit ? include.map((i) => (WIDE.includes(i) ? limit : i)) : include)];
+}
 const words = (node: ResourceNode, name: string): readonly string[] | null => (Array.isArray(node.attrs[name]) ? (node.attrs[name] as readonly string[]) : null);
 const word = (node: ResourceNode, name: string): string | null => (typeof node.attrs[name] === "string" ? (node.attrs[name] as string) : null);
 const flag = (node: ResourceNode, name: string): boolean | null => (typeof node.attrs[name] === "boolean" ? (node.attrs[name] as boolean) : null);
@@ -74,7 +82,7 @@ const SELECTORS = {
   email_domain: "domain", ip: "ip", ip_list: "ip", service_token: "token", linked_app_token: "token",
 } as const;
 const BINDINGS = { d1: "d1", r2_bucket: "r2", kv_namespace: "kv", queue: "queue", service: "service", secret_text: "secret_text", plain_text: "plain_text", json: "plain_text" } as const;
-const REGIONS = { eu: "eu", us: "us", fedramp: "fedramp", default: "none" } as const;
+const REGIONS = { eu: "eu", us: "us", fedramp: "fedramp", "fedramp-high": "fedramp", default: "none" } as const;
 
 /** Whole hours of a duration such as `24h` or `1h30m`, rounded up. Null when it is written in another way. */
 export function hoursOf(duration: string | null): number | null {
@@ -129,12 +137,15 @@ export function fromInventory(profile: Profile, references: References, names: I
   const omitted: Omission[] = [];
   const items = Object.fromEntries(SECTIONS.map((s) => [s, []])) as unknown as { [K in Section]: Item<K>[] };
   /** Null: this one cannot be shown, and the section says so. */
-  function put<S extends Section, T>(section: S, from: readonly T[], make: (one: T) => readonly Item<S>[] | Omission["why"]): void {
+  function put<S extends Section, T>(section: S, from: readonly T[], make: (one: T) => readonly Item<S>[] | Omission["why"], also: (one: T) => boolean = () => false): void {
     const counts = new Map<Omission["why"], number>();
     for (const one of from) {
       const made = make(one);
       if (typeof made === "string") counts.set(made, (counts.get(made) ?? 0) + 1);
-      else items[section].push(...made);
+      else {
+        items[section].push(...made);
+        if (also(one)) counts.set("not_representable", (counts.get("not_representable") ?? 0) + 1); // A part of it cannot be shown.
+      }
     }
     for (const [why, count] of counts) omitted.push({ section, why, count });
   }
@@ -144,7 +155,9 @@ export function fromInventory(profile: Profile, references: References, names: I
     const type = word(n, "type");
     if (!type || !RECORDS.has(type)) return "not_representable";
     const content = word(n, "content_digest");
-    const item = { ref: ours.get(n.ref) ?? zoneRef.get(n.zone!)!, name: n.label.toLowerCase(), type, proxied: flag(n, "proxied"), target: "unknown", origin: content === null ? null : `org_${sha256(`posture-origin\0${content}`).slice(0, 40)}` } as Item<"dns">;
+    // A stand-in address, for a name that a Worker answers, is no origin. Two records with the same one share nothing.
+    const place = word(n, "content_class") === "placeholder_address" ? `${n.ref}\0${content}` : content;
+    const item = { ref: ours.get(n.ref) ?? zoneRef.get(n.zone!)!, name: n.label.toLowerCase(), type, proxied: flag(n, "proxied"), target: "unknown", origin: content === null ? null : `org_${sha256(`posture-origin\0${place}`).slice(0, 40)}` } as Item<"dns">;
     return fits("dns", item) ? [item] : "not_representable";
   });
   put("tls", mine.filter((n) => n.kind === "zone"), (n) => {
@@ -180,12 +193,16 @@ export function fromInventory(profile: Profile, references: References, names: I
       if (!decision || precedence === null || include.length === 0 || include.includes(null)) return null;
       // A required method is known by its kind only. It may be a second factor, and it may be a password.
       const factor = selectors!.some((s) => ["require:auth_method", "require:auth_context", "require:external_evaluation"].includes(s)) ? null : false;
-      return { order: precedence, decision, include: [...new Set(include as Item<"access">["policies"][number]["include"][number][])], require_mfa: factor };
+      return { order: precedence, decision, include: reach(include as Include[], selectors!), require_mfa: factor };
     });
     if (list.includes(null)) return "not_representable";
-    const made = hosts.map((host) => ({ ref: ours.get(app.ref) ?? accountRef, host, session_hours: hoursOf(word(app, "session_duration")), policies: list }) as Item<"access">);
+    // The duration of a policy comes before that of its application. The longest one that lets somebody in counts.
+    const own = attached.filter(({ to }) => ["allow", "non_identity"].includes(word(to, "decision")!)).map(({ to }) => word(to, "session_duration") ?? word(app, "session_duration"));
+    const sessions = (own.length > 0 ? own : [word(app, "session_duration")]).map(hoursOf);
+    const session_hours = sessions.includes(null) ? null : Math.max(...(sessions as number[]));
+    const made = hosts.map((host) => ({ ref: ours.get(app.ref) ?? accountRef, host, session_hours, policies: list }) as Item<"access">);
     return made.every((i) => fits("access", i)) ? made : "not_representable";
-  });
+  }, (app) => inventory.gaps.some((g) => g.subject === app.ref && g.code === "link_missing" && g.kind === "domain")); // It also guards a path or a pattern.
   put("api_shield", policies("api_operation"), (n) => {
     const [method, endpoint] = [word(n, "method"), word(n, "endpoint")];
     if (!method || method === "other" || !endpoint || endpoint.includes("{masked}")) return "not_representable";
@@ -197,8 +214,10 @@ export function fromInventory(profile: Profile, references: References, names: I
     if (!ref) return "not_in_profile";
     const bindings = (out.get(n.ref) ?? []).filter((e) => e.kind === "has_binding").map(({ to: b }) => {
       const target = (out.get(b.ref) ?? []).find((e) => e.kind === "targets")?.to;
-      // Without a known target nobody can say whose it is. `ref: null` keeps that open. It is no proof of a foreign one.
-      return { name: b.label, type: pick(word(b, "type"), BINDINGS) ?? ("other" as const), ref: (target && ours.get(target.ref)) ?? null, owned: true };
+      const ref = (target && ours.get(target.ref)) ?? null;
+      // The profile says what belongs to the project. A target that was seen and is not in it is somebody else's. Without
+      // a known target nobody can say whose it is: `ref: null` keeps that open, and is no proof of a foreign one.
+      return { name: b.label, type: pick(word(b, "type"), BINDINGS) ?? ("other" as const), ref, owned: target === undefined || ref !== null };
     });
     const item: Item<"workers"> = { ref, workers_dev: flag(n, "workers_dev"), preview_urls: null, bindings };
     return fits("workers", item) ? [item] : "not_representable";

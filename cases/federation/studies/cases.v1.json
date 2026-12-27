@@ -37,6 +37,7 @@
     {"id": "simulation-called-production", "set": [["evidence.aggregation.mode", "production"], ["authority.study.mode", "production"]], "strongest": null, "unmet": ["mode_unsupported"]},
     {"id": "simulation-for-a-research-study", "set": [["authority.study.mode", "research"]], "strongest": null, "unmet": ["mode_unsupported"]},
     {"id": "says-it-was-verified", "set": [["evidence.aggregation.verification", "verified"]], "strongest": null, "unmet": ["verification_claim_refused"]},
+    {"id": "says-its-check-failed", "set": [["evidence.aggregation.verification", "failed"]], "strongest": null, "unmet": ["verification_failed"]},
     {"id": "no-study-approval", "set": [["authority.study.approval", null]], "strongest": "simulation_ran", "unmet": ["study_approval_missing"]},
     {"id": "study-approval-ended", "set": [["authority.study.approval.expires_at", "2026-12-26T12:00:00Z"]], "strongest": "simulation_ran", "unmet": ["study_approval_missing"]},
     {"id": "no-consent", "set": [["authority.consents.3", "@delete"]], "strongest": "simulation_ran", "unmet": ["consent_missing"]},

@@ -22,7 +22,7 @@ from gefi_model.cli import main
 from gefi_model.contracts.common import Integration
 from gefi_model.errors import GefiModelError
 from gefi_model.ops import backup as backup_module
-from gefi_model.ops.backup import back_up, file_of, restore
+from gefi_model.ops.backup import COMPONENTS, KNOWLEDGE, back_up, file_of, restore
 from gefi_model.ops.common import REASONS
 from gefi_model.ops.contracts import (
     AttemptStarted,
@@ -531,7 +531,10 @@ def test_a_lost_part_leaves_checked_state_readable_but_starts_nothing(
 
 
 def test_state_that_outgrows_its_limit_stops_new_work(site: Site, ops: Operations) -> None:
-    ops.limits = limits(site, max_state_bytes=1000)
+    used = ops.ledger.path.stat().st_size + ops.events.path.stat().st_size
+    ops.limits = limits(site, max_state_bytes=used)
+    assert ops.health().mode == "ready"
+    ops.limits = limits(site, max_state_bytes=used - 1)
     assert [c.code for c in ops.health().checks if c.status != "ok"] == ["state_too_large"]
 
 
@@ -964,3 +967,40 @@ def test_every_refusal_has_a_registered_reason() -> None:
     source = "".join(path.read_text() for path in Path(backup_module.__file__).parent.glob("*.py"))
     used = set(re.findall(r'Refused\(\s*"([a-z_]+)"', source)) | {"state_locked", "chain_broken"}
     assert used == set(REASONS)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "machine_ms = 0",
+        "hosted_microusd = NULL",
+        "ended = ended - 86400",
+        "task_id = 'task-9'",
+        "role = 'reviewer'",
+        "attempt = 5",
+        "repo = 'GenerativeFinance/gefi'",
+        "mock = 0",
+    ],
+)
+def test_a_row_that_a_limit_is_read_from_has_to_follow_from_the_events(ops: Operations, change: str) -> None:
+    """Without this, an edited row gives back machine time, money or attempts, and every check is still ok."""
+    start(ops, "run-1")
+    ops.events.finish("run-1", "failed", Usage(machine_ms=36_000, hosted_microusd=0))
+    start(ops, "run-2")
+    ops.events.close_stale(ops.limits)  # type: ignore[arg-type]
+    ops.events.verify()
+    damage(ops.events.path, f"UPDATE runs SET {change} WHERE run_id = 'run-1'")  # noqa: S608
+    refused("chain_broken", ops.events.verify)
+    refused("not_ready", lambda: start(ops, "run-3", "task-3"))
+
+
+def test_every_allowed_component_can_be_backed_up_and_all_knowledge_left_out(site: Site, ops: Operations) -> None:
+    for name in COMPONENTS:
+        if not (path := file_of(site.folder, name)).exists():
+            damage(path, "CREATE TABLE t (x)")
+    manifest = site.back_up("b1", ops)
+    shutil.rmtree(site.folder)
+    request = replace(site.restore_request("b1", manifest, ops.noted_trust_head), omit=KNOWLEDGE)
+    receipt = restore(request, open_ledger=site.ledger, open_targets=lambda folder: (), clock=site.clock)
+    assert set(receipt.omitted) == KNOWLEDGE
+    assert set(state_files(site.folder)) == set(COMPONENTS) - KNOWLEDGE

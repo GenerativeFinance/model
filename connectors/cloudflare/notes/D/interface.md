@@ -72,6 +72,8 @@ What a caller sees:
 
 - `partial` with the gap `health_awaited`: the step is in effect, and its health is not known yet.
 - `unknown_effect`: something may have changed. Reading settles it later. Nobody else gets the environment until then.
+- A plan that validation refuses arrives as `denied/policy_denied`, and as `stale/source_changed` only when the account
+  moved on and a new plan can help. `cf_validate` lists the blockers.
 - Most refusals of the ledger, such as a reservation that is missing or an environment in use, arrive as `denied/policy_denied`.
 - An idempotency key is used up by a refused call as well. The next attempt needs a new one.
 
@@ -89,6 +91,36 @@ Limits of this path:
 - The covered fields of each kind in `release/families.ts` and in `SETTINGS` of `policy/state.ts` have to be the same.
 - Approvals for a release have to last until its last step, soaks included.
 - The gradual rollout is simulated. No production rollout is supported.
+
+## What exists, and what is in it
+
+The provider lists its versions but does not say what is in them. `joinInventory` in `release/evidence.ts` therefore joins
+two sources: Session C's scan says what exists and what serves, and the connector's own record of each upload says what a
+version holds (bundle, configuration, bindings, database positions, origin of the secrets, commit).
+
+- `versions(ref)` runs from the newest version to the first one without a record, and stops there. `gaps(ref)` says why.
+- A plan to deploy or roll back is refused with `version_evidence_missing` while a version in use, the target or one in
+  between has no record. An incomplete read, two versions with one number, a record of another Worker and a commit that
+  contradicts the provider all count as no record.
+- Fields that the scan does not hold are left out, and `evidencePreflight` refuses a setting that depends on one
+  (`state_not_observed`). A snapshot that is too old, or from the future, is refused as `inventory_stale`.
+- `contradicted: true` on a record means that the running version answered as another release than the one uploaded. Show
+  its bundle and bindings as a claim, not as a fact.
+- For a version from before this connector, `reviewedEvidence` takes a full comparison with a reviewed build. A partial
+  comparison is refused.
+
+A host uses it like this: `planInventory` of Session C, `joinInventory` around it, `versionEvidence` of `ReleaseBook` as
+the source of records, and `evidencePreflight` beside the other checks.
+
+Creating a resource cannot be planned this way yet. Session C refuses a handle that nobody assigned, and there is no
+handle for what does not exist. `cf_apply` refuses creations anyway.
+
+## Rehearse a stored build
+
+`rehearseBuild` in `release/certification/build.ts` reads the folder that GeFi's `verify` job stores. It compares every
+byte with the manifest, plans the release and carries it out in memory. Then it ends the process at every receipt, once
+before and once after it is stored, and at last goes back to the version before. It starts no process and runs no Wrangler.
+Regional siblings that share a file have a target each: `{ "api-eu": "eu", "api-us": "us", api: "prod" }`.
 
 ## Ports
 
@@ -111,6 +143,12 @@ Limits of this path:
 
 | Code | Meaning | What to do |
 |---|---|---|
+| `version_evidence_missing` | Nobody can show what a version holds | Compare it with a reviewed build, or correct forward |
+| `migration_state_unknown` | Nobody read which migrations ran. That is not the same as none | Give the scan the ledger export |
+| `running_code_incompatible` | A file removes or renames what the serving code needs | See the limit below |
+| `state_not_observed`, `inventory_stale` | The snapshot lacks a field or is too old | Scan again |
+| `still_in_use` | The resource is bound by name elsewhere | Change its users first |
+| `route_too_broad`, `dns_loop` | A route for all hosts, or a record that points at itself | Correct the request |
 | `stale_base`, `remote_changed` | Somebody changed the resource | Read again and make a new plan |
 | `release_in_progress` | Another job owns the environment | Finish that job, or recover it |
 | `effect_not_observed` | The answer was lost and nothing is visible | A person looks at the provider before anything else |
@@ -122,6 +160,8 @@ Limits of this path:
 | `secret_changed_since` | A secret changed after the wanted version | Correct forward. There is no force flag |
 | `binding_placeholder` | The configuration still has a placeholder instead of an ID | Fill it in the product repository |
 | `journal_damaged` | A receipt is not what was written | Stop. Keep the files for investigation |
+| `restore_not_reconciled` | The release store was put back, and nobody has shown yet that it fits. The tools answer `unavailable/dependency_failed` | See [restore.md](restore.md) |
+| `plan_from_before_restore` | The plan is older than the last opening after a restore | Make a new plan |
 
 Escalate to a person whenever a report has entries under `unresolved`. Do not rerun with a new plan to find out.
 
@@ -156,4 +196,11 @@ until both count. Taken from a simulated run:
 - The rehearsal of a migration uses SQLite in memory. D1 has its own limits and can behave differently.
 - The rule check finds only plain expressions that block every request. A person still reads each firewall rule.
 - Costs are the estimates in the plan. They are set aside and never measured.
+- A migration that removes or renames something is refused while code built for an earlier position serves. A release is
+  refused while the database is behind it. So the last step of an expand and contract change cannot be done here: GeFi's
+  manifest has no field with which a build could say that it no longer needs the old form.
+- Two routes with overlapping patterns are not noticed, because `Inventory` cannot list all routes.
+- A change of Worker settings sends the fields it covers. Cloudflare's documentation does not say whether a nested field
+  that is left out, such as `head_sampling_rate`, is kept. The readback sees covered fields only. An isolated lab has to
+  settle this first.
 - `FileStore` needs a local file system with hard links and one host.

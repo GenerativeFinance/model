@@ -1,0 +1,35 @@
+{
+  "schema": "gefi.model.eval-navigation.v1",
+  "gefi_pin": "a81d26931d59006789e1157a0260df00c39da205",
+  "note": "Public development answers. Keep this folder out of every retrieval corpus.",
+  "tasks": [
+    {
+      "id": "round-even",
+      "path": "platform/services/quant-engine/gefi_quant/cash.py",
+      "line_starts": "def round_even(",
+      "absent_in": null,
+      "absent_text": null
+    },
+    {
+      "id": "display-currency",
+      "path": "platform/packages/calc/src/cash-flow.ts",
+      "line_starts": "  if (displayCurrency !== undefined && displayCurrency !== code)",
+      "absent_in": null,
+      "absent_text": null
+    },
+    {
+      "id": "cohort-limit",
+      "path": "platform/services/secure-aggregation/src/main.rs",
+      "line_starts": "const MAX_COHORT: usize = 64;",
+      "absent_in": null,
+      "absent_text": null
+    },
+    {
+      "id": "azure-deployment",
+      "path": null,
+      "line_starts": null,
+      "absent_in": ".github/workflows",
+      "absent_text": "azure"
+    }
+  ]
+}
