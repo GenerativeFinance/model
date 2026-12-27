@@ -14,7 +14,7 @@ from typing import Any
 from gefi_model.adapters.repo.files import seal
 from gefi_model.adapters.repo.git import Git
 
-LANG = {".ts": "typescript", ".tsx": "typescript", ".mjs": "typescript", ".py": "python", ".sql": "sql"}
+LANG = {".ts": "typescript", ".tsx": "typescript", ".mjs": "typescript", ".py": "python", ".sql": "sql", ".rs": "rust"}
 TS = re.compile(r"^(export )?(?:async )?(function|const|class|interface|type) (\w+)")
 SQL = re.compile(r'^CREATE TABLE "?(\w+)"?')
 

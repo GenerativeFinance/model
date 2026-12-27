@@ -15,10 +15,13 @@ from gefi_model.adapters.ci.explain import explain
 from gefi_model.adapters.repo.build import CONTENT
 from gefi_model.adapters.repo.changes import compare
 from gefi_model.adapters.repo.files import pretty, write_atomic
+from gefi_model.adapters.repo.financial import implementations
 from gefi_model.adapters.repo.git import Git
 from gefi_model.adapters.repo.history import History, drift
+from gefi_model.adapters.repo.links import Links
 from gefi_model.adapters.repo.manifests import cloudflare_map, package_map
 from gefi_model.adapters.repo.query import CERTAINTY, REPOSITORY, Index, Span
+from gefi_model.adapters.repo.questions import FACETS, Desk
 from gefi_model.adapters.repo.specialists import specialists
 from gefi_model.adapters.repo.store import Store
 from gefi_model.adapters.repo.upstream import reconcile, report
@@ -353,7 +356,7 @@ def _investigate(args: argparse.Namespace, settings: Settings) -> int:
 
 
 def _map_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("kind", choices=("packages", "cloudflare", "models", "drift"))
+    parser.add_argument("kind", choices=("packages", "cloudflare", "models", "drift", "implementations", "services"))
     parser.add_argument("--model", help="one model id, experiment id or slug, for models")
     _sha_option(parser)
 
@@ -362,11 +365,31 @@ def _map(args: argparse.Namespace, settings: Settings) -> int:
     index = opened(args, settings)
     if args.kind == "models":
         emit(specialists(index, args.model))
+    elif args.kind == "implementations":
+        emit(implementations(index, args.model))
+    elif args.kind == "services":
+        links = Links(index)
+        emit({"commit": index.commit, "components": links.components(), "endpoints": links.endpoints()})
     elif args.kind == "drift":
         emit(drift(History(index)))
     else:
         emit(package_map(index) if args.kind == "packages" else cloudflare_map(index))
     return 0
+
+
+def _where_options(parser: argparse.ArgumentParser) -> None:
+    chosen = parser.add_mutually_exclusive_group(required=True)
+    chosen.add_argument("question", nargs="?", help="a sentence; name a model, or a path or symbol in backticks")
+    chosen.add_argument("--of", help="model id, experiment id, path, symbol, table or route")
+    parser.add_argument("--facet", action="append", choices=FACETS, help="with --of; default all")
+    _sha_option(parser)
+
+
+def _where(args: argparse.Namespace, settings: Settings) -> int:
+    desk = Desk(opened(args, settings))
+    found = desk.about(args.of, args.facet or FACETS) if args.of else desk.ask(args.question)
+    emit(found)
+    return 0 if found["status"] == "ok" else 1
 
 
 def _history_options(parser: argparse.ArgumentParser) -> None:
@@ -437,6 +460,9 @@ PLUGIN = Plugin(
     commands=(
         Command("upstream", "GeFi compatibility lock (#3)", _upstream_options, _upstream),
         Command("index", "build, inspect or roll back the commit index (#9)", _index_options, _index),
+        Command(
+            "where", "what calculates, exposes, shows, tests and hosts something (#9, #38)", _where_options, _where
+        ),
         Command("locate", "find code by name or words (#9)", _locate_options, _locate),
         Command("impact", "what depends on a file, symbol, table or route (#9)", _impact_options, _impact),
         Command("diff-index", "moves, renames and stale references between two commits (#9)", _diff_options, _diff),
