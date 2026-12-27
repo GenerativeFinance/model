@@ -180,28 +180,35 @@ def _splits(rows: Sequence[Observation], past: list[Observation], rule: TableRul
 def _corrections(
     rows: Sequence[Observation], past: list[Observation], rule: TableRule, found: dict[str, set[str]]
 ) -> None:
-    """Rules that hold in each file must also hold after a correction that repeats only some of the values."""
+    """Rules that hold in each file must also hold after a correction that repeats only some of the values.
+
+    A row that comes late, but is dated before the newest one, stays in force for whatever was not reported since. So
+    every later moment is checked as well. The new rows are not blamed for what was wrong without them.
+    """
     if not rule.orders and not rule.totals:
         return
-    groups: dict[Group, list[Observation]] = defaultdict(list)
+    groups: dict[Group, list[tuple[Observation, bool]]] = defaultdict(list)
     touched = {(r.entity, r.period) for r in rows}
-    for row in (*past, *rows):
-        if (row.entity, row.period) in touched:
-            groups[row.entity, row.period].append(row)
-    new = {(r.key, r.known_at, r.record_id) for r in rows}
+    for source, is_new in ((past, False), (rows, True)):
+        for row in source:
+            if (row.entity, row.period) in touched:
+                groups[row.entity, row.period].append((row, is_new))
     for members in groups.values():
-        moments = sorted({r.known_at for r in members})
+        moments = sorted({r.known_at for r, _ in members})
         state: dict[str, str | None] = {}
+        without: dict[str, str | None] = {}
+        records: set[str] = set()
         for moment in moments:
-            now = [r for r in members if r.known_at == moment]
-            state.update((r.field, r.value) for r in now)
-            records = {r.record_id for r in now if (r.key, r.known_at, r.record_id) in new}
+            now = [(r, is_new) for r, is_new in members if r.known_at == moment]
+            fresh = {r.record_id for r, is_new in now if is_new}
+            state.update((r.field, r.value) for r, _ in now)
+            without.update((r.field, r.value) for r, is_new in now if not is_new)
+            records |= fresh
             if not records or moment == moments[0]:
                 continue
-            if not _orders_hold(state, rule):
-                found["correction_breaks_order"].update(records)
-            if not _totals_hold(state, rule):
-                found["correction_breaks_total"].update(records)
+            for code, hold in (("correction_breaks_order", _orders_hold), ("correction_breaks_total", _totals_hold)):
+                if not hold(state, rule) and (fresh or hold(without, rule)):
+                    found[code].update(fresh or records)
 
 
 def _orders_hold(state: dict[str, str | None], rule: TableRule) -> bool:

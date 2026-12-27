@@ -240,8 +240,8 @@ changes when the history does. `waiting` lists all this without a value, and `in
 |---|---|
 | `scale_suspected` | All values of one unit and period are at least 32 times larger or smaller than those around them |
 | `corporate_action_suspected` | All prices changed overnight by the same whole factor, from 2 to 20 |
-| `correction_breaks_order`, `correction_breaks_total` | With the values that were not corrected, the table no longer fits |
-| `currency_not_in_origin` | Derived data has a currency that its origin does not have |
+| `correction_breaks_order`, `correction_breaks_total` | With the values that were not corrected, before or after it, the table no longer fits |
+| `currency_not_in_origin` | Derived data has a currency that the views it was made from did not take |
 | `period_irregular`, `period_gap` | A period does not follow the monthly, quarterly or yearly rhythm, or one is missing |
 | `entity_missing`, `field_missing` | Someone or something from the last period is absent in the next one |
 | `delivery_stale` | The newest period is older than the terms allow |

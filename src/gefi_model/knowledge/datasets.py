@@ -330,7 +330,9 @@ class DatasetStore(Store):
         if origins := self.origins(row["id"]):
             stored = [self.row("SELECT body FROM views WHERE id = ?", v)["body"] for v in origins]
             behind = [DatedView.model_validate_json(body) for body in stored]
-            units = frozenset(r.unit for body in behind for d in body.deliveries for r in self.delivery(d).rows)
+            # Only what each view selected. A delivery can hold other currencies that the view never took.
+            chosen = [select([self.delivery(d) for d in body.deliveries], body.request)[0] for body in behind]
+            units = frozenset(r.unit for rows in chosen for r in rows)
         return inspect(
             _stored(row),
             history,
