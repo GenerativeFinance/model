@@ -54,7 +54,7 @@ uv run pytest tests/evaluation/test_forecast_resampling.py
 | Check | Result |
 |---|---|
 | Registered study, two horizons with answers | Both still `better_on_this_synthetic_sample`. The intervals changed |
-| Two runs with one seed | Equal, digest `f822514b6420` for the reference method |
+| Two runs with one seed | Equal, digest `88cc7826fa04` for the reference method |
 | 24 quarters, 2,000 draws | 7 ms, 94 kB at the peak |
 | 240 quarters with the same number of draws (the interval alone, not a study) | 41 ms, 119 kB at the peak |
 | 25 faults put into the rule and its use | All 25 noticed |

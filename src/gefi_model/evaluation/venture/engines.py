@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -58,6 +59,26 @@ class ReferenceEngine:
             return {"value": self._calls[model](value)}
         except cash.Refused as error:
             return {"error": error.code}
+
+
+def pinned_at(product: Path, commit: str) -> None:
+    """Whether the kernels of a commit are the pinned ones. It reads the commit and does not check it out."""
+    for name, wanted in PINNED.items():
+        if sha256_hex(blob(product, commit, f"{FOLDER}/{name}.py")) != wanted:
+            raise EvalError("kernel_not_pinned", f"{name} at {commit[:12]}")
+
+
+def blob(product: Path, commit: str, path: str) -> bytes:
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise EvalError("product_commit")
+    done = subprocess.run(  # noqa: S603 - fixed arguments, no shell
+        ["git", "-C", str(product), "cat-file", "blob", f"{commit}:{path}"],  # noqa: S607
+        capture_output=True,
+        timeout=60,
+    )
+    if done.returncode:
+        raise EvalError("product_blob_unavailable", f"{path} at {commit[:12]}")
+    return done.stdout
 
 
 class ProductEngine:

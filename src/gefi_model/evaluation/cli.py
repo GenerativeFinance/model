@@ -10,7 +10,7 @@ from typing import Any
 
 from gefi_model.config import Settings
 
-from . import navigation, qualification, receipts, synthetic
+from . import GEFI_PIN, navigation, qualification, receipts, synthetic
 from .canonical import EvalError, digest, dump_pretty, load
 from .historical import replay_all
 from .paired import adjust, compare
@@ -46,6 +46,9 @@ def configure(parser: argparse.ArgumentParser) -> None:
     ahead.add_argument("mode", choices=("reference", "nowcast", "scenarios", "diagnose"))
     release = parts.add_parser("specialist", help="rehearsal of a specialist release that stays disabled")
     release.add_argument("mode", choices=("stories", "interruptions", "second-operator", "measure", "readiness"))
+    studies = parts.add_parser("studies", help="which claims each study supports, from the product's register")
+    studies.add_argument("mode", choices=("report", "runway"))
+    studies.add_argument("--commit", default=GEFI_PIN, help="product commit, read without a checkout")
     quant = parts.add_parser("quant", help="quantitative checks on the control candidate")
     quant.add_argument("mode", choices=("control", "faults"))
     quant.add_argument("--tolerance-digest", help="digest declared before the run; default is the committed file's")
@@ -98,6 +101,8 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
         return _forecast(args.mode, settings)
     if args.part == "specialist":
         return _specialist(args.mode, settings)
+    if args.part == "studies":
+        return _studies(args.mode, args.commit, _product(settings))
     from .quant import checks, control
 
     declared = args.tolerance_digest or digest(checks.tolerances())
@@ -206,6 +211,26 @@ def _specialist(mode: str, settings: Settings) -> dict[str, Any]:
         "measure": rehearsal.measure,
     }
     return modes[mode]()
+
+
+def _studies(mode: str, commit: str, product: Path) -> dict[str, Any]:
+    from .specialist import runway, studies
+    from .venture import engines, runner
+    from .venture.compose import seal
+
+    path = "platform/docs/financial/model-evidence-register.json"
+    view = studies.read_register(engines.blob(product, commit, path), commit=commit)
+    if mode == "report":
+        return studies.report(view)
+    engines.pinned_at(product, commit)
+    base = seal(runner.load_cases()["manifest"])
+    engine = engines.ProductEngine(product)
+    try:
+        pack = runway.assemble(base, engine, view, workspace=base["workspace"], engine_commit=commit)
+        runway.replay(pack, base, engine, view, workspace=base["workspace"])
+    finally:
+        engine.close()
+    return {"pack": pack, "blockers": runway.blockers(pack)}
 
 
 def _replay(product: Path, wanted: list[str] | None) -> dict[str, Any]:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import os
 import random
+import subprocess
 import sys
 from collections.abc import Iterator
 from fractions import Fraction
@@ -21,10 +22,11 @@ from gefi_model.evaluation.forecast import harness, methods, scenarios
 from gefi_model.evaluation.forecast.data import generate
 from gefi_model.evaluation.historical import git, replay_all
 from gefi_model.evaluation.quant import control, reference
-from gefi_model.evaluation.specialist import pack, rehearsal
+from gefi_model.evaluation.specialist import pack, rehearsal, runway, studies
 from gefi_model.evaluation.venture import engines
 from gefi_model.evaluation.venture import runner as venture
 from gefi_model.evaluation.venture import scenarios as futures
+from gefi_model.evaluation.venture.compose import seal
 
 pytestmark = pytest.mark.requires_gefi
 
@@ -211,6 +213,40 @@ def test_venture_kernels_meet_every_hand_value(product: Path) -> None:
         assert (timing["state"], timing["calls"]) == ("passed", {"cold": 3, "replay": 0})
     finally:
         engine.close()
+
+
+OBSERVED = "61d787a315a1883012273075efe56de12951be94"
+REGISTER = "platform/docs/financial/model-evidence-register.json"
+
+
+@pytest.mark.parametrize("commit", [GEFI_PIN, OBSERVED])
+def test_the_five_opposite_pairs_of_the_product_are_five_open_questions(product: Path, commit: str) -> None:
+    if subprocess.run(["git", "-C", str(product), "cat-file", "-e", f"{commit}^{{commit}}"], check=False).returncode:
+        pytest.skip(f"the checkout does not hold {commit[:12]}")
+    view = studies.read_register(engines.blob(product, commit, REGISTER), commit=commit)
+    found = studies.report(view)
+    assert sorted((r["results"][0]["experiment_id"], r["results"][1]["name"]) for r in found["affected"]) == [
+        ("GF-M49", "gfm49-forecast-accuracy"),
+        ("GF-M64", "gfm64-dated-paper-hedge"),
+        ("GF-M64", "gfm64-svi-synthetic-holdout"),
+        ("GF-M80", "gfm80-deterministic-review"),
+        ("GF-M92", "gfm92-truncation-intervals"),
+    ]
+    assert {r["class"] for r in found["affected"]} == {"different_question"}
+    open_points = {r["experiment_id"]: r["open"] for r in found["standing"]}
+    assert "routed_without_admitted_evidence" in open_points["GF-M39"]
+    assert open_points["GF-M38"] == ["dependencies:incomplete"]
+
+    engines.pinned_at(product, commit)
+    engine = engines.ProductEngine(product)
+    base = seal(venture.load_cases()["manifest"])
+    try:
+        pack = runway.assemble(base, engine, view, workspace=base["workspace"], engine_commit=commit)
+        assert runway.replay(pack, base, engine, view, workspace=base["workspace"]) == pack
+    finally:
+        engine.close()
+    assert (pack["authority"], pack["state"], pack["qualified"]) == ("product_kernel", "disabled", False)
+    assert "runway:dependencies_incomplete" in runway.blockers(pack)
 
 
 def test_venture_faults_are_seen_although_the_models_agree(product: Path) -> None:
