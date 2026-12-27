@@ -42,20 +42,21 @@ include it.
 - **#134.** Forecast blocks no longer cross a missing quarter. See `cases/quant/FORECAST-SAMPLING.md`.
 - **#46.** A release manifest of a specialist with ten prerequisites. Session F's S0 to S5 result is one of them.
 
-Checks of wave 6, at `00514c9` (only this section changed after it):
+Checks of wave 6 with the review fixes of PR 109 merged, at `9a2b6c7` (only this file changed after it):
 
 | Check | Result |
 |---|---|
-| All connector tests, Node 22 | 1523 passed, 0 failed, 4 skipped |
-| Tests of this part, Node 22 and 24 | 177 passed, 0 failed |
-| Rehearsals of the engine | 235 of 235, the same evidence digest as in wave 5 |
+| All connector tests, Node 22 | 1525 passed, 0 failed, 4 skipped |
+| Tests of this part, Node 22 and 24 | 179 passed, 0 failed |
+| Rehearsals of the engine | 235 of 235, the same evidence digest as on PR 109 |
 | Restore cases | 211 of 211: 25 accepted, 156 held, 30 denied. No effect twice |
 | Format, lint, types, schema check, generated files, build | No error |
-| Root Python tests | Passed. In the shared run, 1 test of cancellation and 1 of the time limit in `tests/isolation` failed while two other suites used the same four cores. Alone, isolation and security pass: 1230 passed, 5 skipped |
-| Evaluation tests with a clone of GeFi | 30 passed |
+| Root Python tests | Passed, isolation and security in runs of their own (three times 1230 passed, 5 skipped). Beside other suites, `tests/isolation` failed twice, first 2 tests, then 11 and 4 errors |
+| Evaluation tests with a clone of GeFi | 60 passed, 3 skipped because numpy is not installed |
 | Other tests that need a clone, install of the wheel | `not_run` |
 
-In that failure, a control group was still there right after the time limit, and the next test took it for its own run.
+In both failures, a control group was still there after a cancelled run. Later tests expect a clean machine and fail until
+that empty group is removed. It happens now and then when several suites share the machine.
 The tests belong to another session and were not changed.
 
 What other sessions need to know:
