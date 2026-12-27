@@ -37,7 +37,7 @@ from gefi_model.adapters.inference.profiling.canon import (
     when,
 )
 from gefi_model.routing import consistency
-from gefi_model.routing.figures import WORDS
+from gefi_model.routing.figures import WORDS, readable
 
 QUESTION_SCHEMA = "gefi.model.finance-question.v1"
 CATALOGUE_SCHEMA = "gefi.model.finance-catalogue.v1"
@@ -164,7 +164,7 @@ def validate_question(raw: Any) -> Record:
         need_str(query[name], f"query_{name}", LABEL)
     need_int(query["askedAt"], "query_asked_at")
     text = raw["text"]
-    if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT:
+    if not isinstance(text, str) or len(text) > MAX_TEXT or not readable(text):
         raise Refusal("question_text_invalid")
     try:
         found = hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -276,7 +276,7 @@ def _conflicts(entry: Record, asked: Record, also: Sequence[Record]) -> list[str
         n for n, spec in entry["inputs"].items() if spec.get("minimum", {"amount": "0"})["amount"].startswith("-")
     ]
     return consistency.conflicts(
-        asked["text"],
+        readable(asked["text"]),
         period=query["period"] if "period" in needs else None,
         currency=query["currency"] if "currency" in needs else None,
         inputs=asked["inputs"],
@@ -339,7 +339,7 @@ def route(
     if not entries:
         return answer("abstained", None, ["nothing_permitted"])
     try:
-        vote = router.vote(asked["text"], [view(entries[name]) for name in sorted(entries)])
+        vote = router.vote(readable(asked["text"]), [view(entries[name]) for name in sorted(entries)])
     except Refusal as refusal:
         return answer("abstained", None, [f"router_failed:{refusal.reason}"])
     if vote.choice == ABSTAIN:
@@ -352,7 +352,9 @@ def route(
     if entry is None:
         return answer("abstained", vote, ["choice_not_offered"])
     problems = _input_problems(entry, asked) + _data_problems(entry, asked, vintages, now)
-    if entry["kind"] != "model_discovery" and consistency.other_version(asked["text"], entry["engine_version"]):
+    if entry["kind"] != "model_discovery" and consistency.other_version(
+        readable(asked["text"]), entry["engine_version"]
+    ):
         problems.append("version_not_offered")
     if problems:
         return answer("abstained", vote, problems)

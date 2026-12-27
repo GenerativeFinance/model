@@ -115,6 +115,12 @@ result = host.runtime.run(asked)
 `integration: mock`. Rebuild it with `uv run gefi-model inference rehearse --out eval/routes/specialist-examples.json`.
 Fields may be added to `gefi.model.specialist-result.v1`; none is renamed or removed under that name.
 
+## Before a model runs
+
+`qualify.py` answers three questions without approving anything: what each candidate lacks on a machine (`inference
+hardware`), what would stop a profile from loading (`inference diagnose`), and whether an approved model keeps its
+limits (`inference capabilities`). See `profiles/README.md` and `profiles/apple-silicon-benchmark.md`.
+
 ## Limits
 
 - Attaching to a llama.cpp server that someone else started is possible but labelled `attached`: we cannot prove which

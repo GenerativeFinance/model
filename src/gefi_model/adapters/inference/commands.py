@@ -10,7 +10,7 @@ import argparse
 import json
 import sys
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,11 +21,11 @@ from gefi_model.adapters.inference.contract import request
 from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
 from gefi_model.adapters.inference.mlx import MlxBackend
 from gefi_model.adapters.inference.profiling import approval, hardware, hosting, matrix, measure, memory, models
-from gefi_model.adapters.inference.profiling.canon import Record, Refusal, strict_loads
+from gefi_model.adapters.inference.profiling.canon import Record, Refusal, digest, strict_loads, when
 from gefi_model.adapters.inference.session import Backend, Budget, InferenceSession, host_lock_directory
 from gefi_model.config import Settings
 from gefi_model.contracts.common import format_timestamp
-from gefi_model.routing import dispatch, finance_eval, finance_scenarios, rehearsal, retrieval, specialists
+from gefi_model.routing import dispatch, experiment, finance_eval, finance_scenarios, rehearsal, retrieval, specialists
 
 DAY_US = 86_400 * 10**6
 
@@ -139,6 +139,28 @@ def _files(root: Path) -> Record:
     return {"files": files, "total_bytes": sum(int(str(item["bytes"])) for item in files)}
 
 
+def _experiment(args: argparse.Namespace) -> Record:
+    if args.replay is not None:
+        return experiment.build(_read(args.replay))
+    if args.source_revision is None:
+        raise Refusal("source_revision_invalid")
+    now = _now()
+    source = finance_scenarios.experiment_input(
+        _read(args.catalogue),
+        _read(args.cases),
+        # The rules of the check that every vote passes: this package's own code at the stated revision.
+        bound={"policy": digest("gefi.model.finance-scenario-policy.v1", finance_scenarios.policy())},
+        families=args.families,
+        source_revision=args.source_revision,
+        measured_at=now,
+        expires_at=format_timestamp(when(now) + timedelta(days=30)),
+    )
+    made = experiment.build(source)
+    if args.input_out is not None:
+        _finish(source, args.input_out)
+    return made
+
+
 def _retrieval(args: argparse.Namespace, settings: Settings) -> Record:
     if settings.product_repo is None:
         raise Refusal("product_repo_not_configured")
@@ -200,6 +222,18 @@ def configure(parser: argparse.ArgumentParser) -> None:
     whole = add("finance-scenarios", "Send whole synthetic questions through the whole route. Loads no model.")
     whole.add_argument("--catalogue", type=Path, default=Path("eval/routes/product-catalogue.json"))
     whole.add_argument("--cases", type=Path, default=Path("eval/routes/finance-scenarios.json"))
+    hard = add("finance-stress", "Change only the form of synthetic questions and see which verdicts move.")
+    hard.add_argument("--catalogue", type=Path, default=Path("eval/routes/product-catalogue.json"))
+    hard.add_argument("--cases", type=Path, default=Path("eval/routes/finance-scenarios.json"))
+    trial = add(
+        "experiment", "Compare routes by domain and specialist in one receipt. Loads no model, decides nothing."
+    )
+    trial.add_argument("--catalogue", type=Path, default=Path("eval/routes/product-catalogue.json"))
+    trial.add_argument("--cases", type=Path, default=Path("eval/routes/finance-scenarios.json"))
+    trial.add_argument("--replay", type=Path, help="compute the receipt again from a stored input; measures nothing")
+    trial.add_argument("--input-out", type=Path, help="also write the input with every run, for another reader")
+    trial.add_argument("--families", type=int, help="keep so many families of each domain, for a small example")
+    trial.add_argument("--source-revision", help="needed for a measurement")
     fit = add("selection", "Estimate which models fit on each host together. Recommends none: quality is unknown.")
     fit.add_argument("--candidates", type=Path, default=Path("profiles/model-candidates.json"))
     fit.add_argument("--host", type=Path, action="append", required=True, help="hardware profile; repeatable")
@@ -267,6 +301,10 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
     elif args.action == "finance-scenarios":
         value, timing = finance_scenarios.run(_read(args.catalogue), _read(args.cases))
         sys.stderr.write(json.dumps({"timing_on_this_machine": timing}) + "\n")
+    elif args.action == "finance-stress":
+        value = finance_scenarios.stress(_read(args.catalogue), _read(args.cases))
+    elif args.action == "experiment":
+        value = _experiment(args)
     elif args.action == "selection":
         value = hosting.selection(_read(args.candidates), [hardware.validate(_read(path)) for path in args.host])
     elif args.action == "evaluation-config":

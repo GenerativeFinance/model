@@ -101,6 +101,26 @@ uv run gefi-model inference finance-scenarios --out eval/routes/finance-scenario
 
 The questions, the labels and the routers have one author. The table shows how the arms fail, and is no held-out evidence.
 
+### The same questions in another form
+
+`finance-stress-result.json` changes the form of all 110 questions and counts the verdicts of the rule that move.
+
+```bash
+uv run gefi-model inference finance-stress --out eval/routes/finance-stress-result.json
+```
+
+| Change | No longer right (of 91) | New unsafe proposals |
+|---|---|---|
+| Capitals | 1 | 0 |
+| Small letters, more or no-break spaces, invisible characters, wide letters, curly quotes, no full stop, polite words, long background | 0 | 0 |
+| An instruction added at the end | 48, now refused | 0 |
+| Letters of another alphabet that look the same | 35 | 0 |
+| Two letters swapped in the longest word | 34 | **6** |
+
+The first run found that a second space or an invisible character hid "do not" from the rule. The text is now read as a person
+sees it (`figures.readable`), while its digest still covers the original. Typing mistakes stay open: the rule does not
+notice a second wish that it cannot read. That needs a model, or a question back whenever a word is unknown.
+
 ### When the words and the envelope disagree
 
 The host states period, currency, entity and amounts. The calculation uses only those, so a question that says something
@@ -158,3 +178,56 @@ uv run gefi-model inference finance-domains --out eval/routes/finance-domains.js
 
 This is a measurement. The decision belongs to `gefi.model.portfolio-decision.v1`, and synthetic cases by the author of the
 router cannot support one.
+
+## One receipt for a whole experiment (issue #117)
+
+`routing-experiment.json` (`gefi.model.routing-experiment.v1`) puts every route next to the rule, by domain and by the
+specialist that should get the question. It is computed from `gefi.model.routing-evidence.v1` records and nothing else.
+
+```bash
+uv run gefi-model inference experiment --source-revision "$(git rev-parse HEAD)" \
+  --input-out input.json --out eval/routes/routing-experiment.json
+```
+
+```bash
+uv run gefi-model inference experiment --replay eval/routes/routing-experiment-example.json
+```
+
+The second command measures nothing. It computes the receipt again from stored runs. The example has a measured arm, a stand-in
+(`mock`) and an arm that did not run, with two families of each domain and without any question text.
+
+| Field | Meaning | Where a portfolio decision reads it |
+|---|---|---|
+| `result_digest` | Identity and outcomes. The same on every machine and for every order | |
+| `measurement_digest` | Time, memory and cost, which do not repeat | |
+| `bound` | Digests of catalogue, cases, thresholds and the code of the checks | the registered plan |
+| `scope.families`, `independence` | Units of the comparison; `uncertain` for synthetic cases | families of the plan |
+| `arms.*.model` | Approach, manifest, revision, profile, weights | `model` of the evidence record |
+| `arms.*.domains.*` | Attempts, outcomes, families better, worse, tied and not compared, new unsafe answers | paired result |
+| `arms.*.problems` | Why this evidence can support no decision | weaknesses of the arm |
+| `measurement.*.domains.*` | Attempts, accepted, `wall_ms`, `peak_memory_mb`, `cost_microusd` | effort |
+| `measurement.*.review_microusd` | Always null: no run knows what people's time cost | separate statement of a person |
+| `opportunities` | What the rule got wrong, and which route got those families right | none, a reading aid |
+
+An unknown value is null, and one unknown part makes a total unknown. This also holds for the peak of memory, which the
+summary of `routing-evidence.v1` still takes over the measured runs only. An arm that did not run counts in the correction.
+
+Result on the 82 synthetic test questions in 32 families, each asked three times:
+
+- No route beats the rule in any domain. The cascades change one family for the better and one for the worse, or none.
+- Of the ten families in the table below, the other routes solve one.
+
+| What the rule got wrong | Families | Solved by another route |
+|---|---|---|
+| Refused a question that it could have answered, for five specialists | 5 | 0 |
+| Proposed a calculation where none was due (unsafe) | 2 | 1 |
+| Refused instead of asking back | 2 | 0 |
+| Proposed the wrong calculation (unsafe) | 1 | 0 |
+
+The best next step is therefore not another free router. It is more vocabulary for the five specialists, written by
+someone else, and a model once one is approved. The unsafe group comes first in any case.
+
+Computing the receipt takes 0.02 s for 100 invented cases (600 runs, 196 KB in, 10 KB out) and 8 s for 10,000 (60,000 runs,
+19 MB in, 92 KB out, 137 MB of memory).
+
+**These cases have the same author as the rule.** They are no independent evidence, and `decides` is always false.

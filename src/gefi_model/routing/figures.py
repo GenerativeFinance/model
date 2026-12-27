@@ -47,8 +47,21 @@ _BPS = ("basis point", "basis points", "bps", "bp")
 _GROUPED = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
 
 
+def _seen(text: str) -> str:
+    """Without the characters that nobody sees, such as a zero-width space. They would split a word in two."""
+    return "".join(char for char in text if unicodedata.category(char) != "Cf")
+
+
 def _plain(text: str) -> str:
-    return unicodedata.normalize("NFKC", text).translate(_DASHES)
+    return unicodedata.normalize("NFKC", _seen(text)).translate(_DASHES)
+
+
+def readable(text: str) -> str:
+    """The text as a person reads it: one plain space between words, ordinary letters, nothing invisible. Text that was
+    copied from a page or a document often differs from what was typed, and a rule must not miss "do not" for it.
+    A fraction such as one half keeps its sign, because written out it would be another number."""
+    usual = (c if unicodedata.category(c) == "No" else unicodedata.normalize("NFKC", c) for c in _seen(text))
+    return " ".join("".join(usual).split())
 
 
 def _sign(hit: re.Match[str], plain: str) -> str:

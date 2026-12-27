@@ -61,6 +61,10 @@ _CURRENCY_NAME = re.compile(
     re.IGNORECASE,
 )
 _CODE = re.compile(r"\b[A-Z]{3}\b")
+# In small letters, only codes that are no word in English: "all", "try" and "top" are codes too.
+_SMALL_CODE = re.compile(
+    r"\b(?:usd|eur|gbp|chf|jpy|cad|aud|nzd|sek|nok|dkk|pln|czk|huf|cny|inr|sgd|hkd|brl|mxn|krw|zar)\b", re.IGNORECASE
+)
 _MONTHS = _codes("january february march april may june july august september october november december")
 _YEAR = r"(?:19|20)\d{2}"
 _MONTH = "|".join((*_MONTHS, *(name[:3] for name in _MONTHS if name != "may"), "sept"))
@@ -135,6 +139,7 @@ def currencies(text: str) -> list[frozenset[str]]:
     """For every currency that the text names, the codes that it can mean. A dollar can be one of many."""
     found = {_NAMES[int(str(hit.lastgroup)[1:])][1] for hit in _CURRENCY_NAME.finditer(text)}
     found |= {frozenset((code,)) for code in _CODE.findall(text) if code in MINOR_DIGITS}
+    found |= {frozenset((code.upper(),)) for code in _SMALL_CODE.findall(text)}
     return sorted(found, key=sorted)
 
 

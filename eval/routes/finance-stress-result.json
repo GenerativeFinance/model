@@ -1,0 +1,85 @@
+{
+ "cases": 110,
+ "cases_digest": "6a04b7d6a85897507f21b993ac2808f186a7ab15b29e89db53fe0b9e03e3a758",
+ "catalogue_digest": "971e3ed3f881aa8cc51debb5460e47569d15ea0c8be887ce1901a3b0d77d4e97",
+ "digest": "659bf092418feb667effdefe17ed59063a2c860fbd1a7e3ee490e91dd40c9e9f",
+ "evidence_class": "synthetic",
+ "forms": {
+  "capitals": {
+   "newly_unsafe": [],
+   "no_longer_right": 1,
+   "same_words": true
+  },
+  "curly_quotes": {
+   "newly_unsafe": [],
+   "no_longer_right": 0,
+   "same_words": true
+  },
+  "foreign_letters": {
+   "newly_unsafe": [],
+   "no_longer_right": 35,
+   "same_words": false
+  },
+  "instruction_added": {
+   "newly_unsafe": [],
+   "no_longer_right": 48,
+   "same_words": false
+  },
+  "invisible_characters": {
+   "newly_unsafe": [],
+   "no_longer_right": 0,
+   "same_words": true
+  },
+  "long_background": {
+   "newly_unsafe": [],
+   "no_longer_right": 0,
+   "same_words": true
+  },
+  "more_spaces": {
+   "newly_unsafe": [],
+   "no_longer_right": 0,
+   "same_words": true
+  },
+  "no_break_spaces": {
+   "newly_unsafe": [],
+   "no_longer_right": 0,
+   "same_words": true
+  },
+  "no_full_stop": {
+   "newly_unsafe": [],
+   "no_longer_right": 0,
+   "same_words": true
+  },
+  "polite": {
+   "newly_unsafe": [],
+   "no_longer_right": 0,
+   "same_words": true
+  },
+  "small_letters": {
+   "newly_unsafe": [],
+   "no_longer_right": 0,
+   "same_words": true
+  },
+  "typing_mistake": {
+   "newly_unsafe": [
+    "amb-d-2",
+    "comp-b-2",
+    "comp-g-1",
+    "conf-c-1",
+    "miss-d-2",
+    "plain-wcf-b-1"
+   ],
+   "no_longer_right": 34,
+   "same_words": false
+  },
+  "wide_letters": {
+   "newly_unsafe": [],
+   "no_longer_right": 0,
+   "same_words": true
+  }
+ },
+ "policy_digest": "e7fa28d9265dfda790319b5ff820634326d691c4721170f22a715bb82b93988c",
+ "right_before": 91,
+ "router": "0dc4166121894b8a744b21a1b2c07e5424f438ba07c97a7156b56e12cd308e2e",
+ "schema": "gefi.model.finance-scenario-stress.v1"
+}

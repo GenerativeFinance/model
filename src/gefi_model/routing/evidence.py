@@ -49,16 +49,29 @@ def interval(successes: int, trials: int, alpha: Fraction = CONFIDENCE_ALPHA) ->
     """The exact Clopper-Pearson interval in thousandths, rounded outwards."""
     need_int(successes, "successes", 0, need_int(trials, "trials"))
 
-    def tail(rate_milli: int, counts: range) -> Fraction:
-        # Whole numbers until the end: the common denominator is 1000**trials.
-        ways = sum(comb(trials, k) * rate_milli**k * (1000 - rate_milli) ** (trials - k) for k in counts)
-        return Fraction(ways, 1000**trials)
+    whole: int = 1000**trials
+
+    def seldom(rate_milli: int, least: int) -> bool:
+        """Whether `least` or more successes have at most the probability alpha / 2. Whole numbers throughout: each
+        term follows from the one before, and the sum stops as soon as it is too large."""
+        other = 1000 - rate_milli
+        if other == 0:
+            return False
+        limit: int = whole * alpha.numerator // (2 * alpha.denominator)
+        term: int = comb(trials, least) * rate_milli**least * other ** (trials - least)
+        total = term
+        for k in range(least, trials):
+            if total > limit or not term:
+                break
+            term = term * ((trials - k) * rate_milli) // ((k + 1) * other)
+            total += term
+        return total <= limit
 
     low, high = 0, 1000
     if successes:  # the largest rate that would give so many successes too seldom
-        low = _last(lambda rate: tail(rate, range(successes, trials + 1)) <= alpha / 2)
-    if successes < trials:
-        high = 1000 - _last(lambda rate: tail(1000 - rate, range(successes + 1)) <= alpha / 2)
+        low = _last(lambda rate: seldom(rate, successes))
+    if successes < trials:  # the same for the failures
+        high = 1000 - _last(lambda rate: seldom(rate, trials - successes))
     return [low, high]
 
 
