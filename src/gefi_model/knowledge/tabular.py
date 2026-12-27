@@ -56,10 +56,18 @@ class TotalRule(Model):
     parts: Annotated[tuple[Identifier, ...], Field(min_length=1, max_length=64)]
 
 
+class OrderRule(Model):
+    """Values that never fall in this order for one entity, period and time of knowledge, such as low, close, high."""
+
+    ascending: Annotated[tuple[Identifier, ...], Field(min_length=2, max_length=16)]
+
+
 class TableRule(Model):
     contract: Identifier
     fields: Annotated[tuple[FieldRule, ...], Field(min_length=1, max_length=256)]
     totals: Annotated[tuple[TotalRule, ...], Field(max_length=32)] = ()
+    orders: Annotated[tuple[OrderRule, ...], Field(max_length=32)] = ()
+    measured: bool = Field(default=False, description="A measured value cannot be known before its period.")
 
     @model_validator(mode="after")
     def _known(self) -> Self:
@@ -71,6 +79,12 @@ class TableRule(Model):
                 raise inconsistent("a total and its parts are different fields of the table")
             if len({units[name] for name in (rule.total, *rule.parts)}) != 1:
                 raise inconsistent("a total has the unit of its parts")
+        for order in self.orders:
+            require_unique(order.ascending, "ordered field")
+            if len({units.get(name) for name in order.ascending} | {None}) != 2 or not set(order.ascending) <= set(
+                names
+            ):
+                raise inconsistent("ordered values are fields of the table with one unit")
         return self
 
 
@@ -178,6 +192,9 @@ def check_rows(table: object, rule: TableRule, *, received_at: str) -> Checked:
             bad[number] = reason
             continue
         record, entity, name, period, value, unit, known_at, _ = cells
+        if rule.measured and known_at[:10] < period:
+            bad[number] = "known_before_period"
+            continue
         good[number] = Observation(
             record_id=record,
             entity=entity,
@@ -188,6 +205,7 @@ def check_rows(table: object, rule: TableRule, *, received_at: str) -> Checked:
             known_at=known_at,
         )
     _compare(good, bad)
+    _orders(good, bad, rule)
     _totals(good, bad, rule)
     return Checked(rows=tuple(good[n] for n in sorted(good)), quarantined=tuple(sorted(bad.items())))
 
@@ -217,6 +235,19 @@ def _compare(good: dict[int, Observation], bad: dict[int, str]) -> None:
         if len(numbers) > 1:
             same = len({good[n].value for n in numbers}) == 1
             _drop(good, bad, numbers, "possible_double_entry" if same else "conflicting_values")
+
+
+def _orders(good: dict[int, Observation], bad: dict[int, str], rule: TableRule) -> None:
+    """Which value of a pair is wrong cannot be known, so every value of the broken order is set aside."""
+    index = {(r.entity, r.period, r.known_at, r.field): n for n, r in good.items() if r.value is not None}
+    wrong = set()
+    for order in rule.orders:
+        for group in {key[:3] for key in index}:
+            numbers = [n for name in order.ascending if (n := index.get((*group, name))) is not None]
+            values = [Decimal(good[n].value or 0) for n in numbers]
+            if values != sorted(values):
+                wrong.update(numbers)
+    _drop(good, bad, sorted(wrong), "order_inconsistent")
 
 
 def _totals(good: dict[int, Observation], bad: dict[int, str], rule: TableRule) -> None:

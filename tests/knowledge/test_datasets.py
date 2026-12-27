@@ -14,7 +14,8 @@ from knowledge_support import FAR, FakeClock, refuses, right, source, store
 from gefi_model.canonical import sha256_hex
 from gefi_model.contracts.common import Integration
 from gefi_model.knowledge.catalogue import DatasetNeed
-from gefi_model.knowledge.datasets import Access, DatasetStore, DataUse, Receipt
+from gefi_model.knowledge.datasets import Access, DatasetStore, Receipt
+from gefi_model.knowledge.products import DataUse
 from gefi_model.knowledge.research import ResearchStore
 from gefi_model.knowledge.tabular import COLUMNS, FieldRule, TableRule, TotalRule, ViewRequest, check_rows
 

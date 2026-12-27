@@ -1,0 +1,82 @@
+{
+  "$id": "urn:gefi:model:data-product-terms:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What the owner of a data product allows. The rights of each source still apply, and the narrower one wins.",
+  "properties": {
+    "contract": {
+      "const": "gefi.model.data-product-terms.v1",
+      "default": "gefi.model.data-product-terms.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "keep_days": {
+      "description": "A delivery expires this long after receipt.",
+      "maximum": 36500,
+      "minimum": 1,
+      "title": "Keep Days",
+      "type": "integer"
+    },
+    "kind": {
+      "enum": [
+        "time_series",
+        "financial_statements",
+        "corporate_finance",
+        "market_observations",
+        "scenario_assumptions",
+        "research_derived",
+        "model_evaluation"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "max_age_days": {
+      "description": "No view may accept older values.",
+      "maximum": 36500,
+      "minimum": 1,
+      "title": "Max Age Days",
+      "type": "integer"
+    },
+    "restricted": {
+      "description": "Field, and every clearance that a reader needs for it.",
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Restricted",
+      "type": "object"
+    },
+    "uses": {
+      "items": {
+        "enum": [
+          "research",
+          "retrieval",
+          "computation",
+          "export",
+          "training"
+        ],
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Uses",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "kind",
+    "uses",
+    "restricted",
+    "max_age_days",
+    "keep_days"
+  ],
+  "title": "ProductTerms",
+  "type": "object"
+}

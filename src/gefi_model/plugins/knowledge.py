@@ -13,6 +13,7 @@ from gefi_model.knowledge.catalogue import SpecialistProfile
 from gefi_model.knowledge.cli import COMMANDS as LIBRARY
 from gefi_model.knowledge.contracts import CONTRACTS
 from gefi_model.knowledge.library import SpecialistCard
+from gefi_model.knowledge.products import ProductTerms
 from gefi_model.knowledge.tabular import DatedView
 from gefi_model.plugins import Plugin
 
@@ -24,7 +25,7 @@ WAVE_5 = (
     ImprovementOutcome,
     RollbackManifest,
 )
-WAVE_6 = (SpecialistCard, SpecialistAssembly)
+WAVE_6 = (SpecialistCard, SpecialistAssembly, ProductTerms)
 PLUGIN = Plugin(
     name="knowledge",
     owner="knowledge",
