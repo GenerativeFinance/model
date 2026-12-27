@@ -91,6 +91,27 @@ def test_rows_that_were_set_aside_keep_a_package_waiting() -> None:
     assert not found["ready_for_review"]
 
 
+@pytest.mark.parametrize(
+    "pair",
+    [
+        ({"Agent": "team a"}, {"Agent": "team_a"}),
+        ({"Agent": "a:1", "Wave": "f"}, {"Agent": "a", "Wave": "1:f"}),
+        ({"Wave": ""}, {"Wave": "-"}),
+    ],
+)
+def test_two_names_that_become_one_are_set_aside(pair: tuple[dict[str, str], dict[str, str]]) -> None:
+    raw = table(RESOURCE_COLUMNS, resource(1, **pair[0]), resource(1, **pair[1]), resource(2))
+    found = check(stated(raw, 3), raw)["registers"]["register-a"]
+    assert (found["staged"], len(found["entries"]), found["problems"]) == ({"ambiguous_identity": 2}, 1, [])
+
+
+def test_one_file_is_not_two_registers() -> None:
+    listed = [stated(GOOD, 2, source_id=name) for name in ("register-a", "register-b")]
+    found = check_package(listed, {i.source_id: GOOD for i in listed}, key=KEY, now=NOW)
+    assert [r["problems"] for r in found["registers"].values()] == [["same_content_as_another"]] * 2
+    assert not found["ready_for_review"]
+
+
 def test_a_register_that_did_not_come_is_absent_and_not_empty() -> None:
     found = check(stated(GOOD, 2), GOOD, expected=["register-a", "register-b"])
     assert (found["absent"], found["ready_for_review"]) == (["register-b"], False)
@@ -158,6 +179,12 @@ def test_the_command_keeps_the_last_good_package(tmp_path: Path, capsys: pytest.
 
     assert run(GOOD)[0] == 0
     kept = (tmp_path / "state/library/intake.json").read_bytes()
+    (folder / ".DS_Store").touch()
+    assert run(GOOD)[0] == 0
+    (folder / "b.csv").touch()
+    code, shown = run(GOOD)
+    assert (code, shown["unlisted_files"]) == (1, 1)
+    (folder / "b.csv").unlink()
     raw = table(RESOURCE_COLUMNS, resource(1), resource(3))
     code, shown = run(raw)
     assert (code, shown["registers"][0]["problems"]) == (1, ["same_revision_other_content"])

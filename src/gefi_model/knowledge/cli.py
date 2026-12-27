@@ -133,7 +133,7 @@ def _intake(args: argparse.Namespace, settings: Settings) -> int:
     folder = private_location(args.package)
     package = _document(folder / "package.json", "package_unreadable")
     require(isinstance(package, dict) and set(package) == {"expected", "registers"}, "package_malformed")
-    listed, files = [], {}
+    listed, files, named = [], {}, {"package.json"}
     try:
         for entry in package["registers"]:
             item = {**entry}
@@ -141,6 +141,7 @@ def _intake(args: argparse.Namespace, settings: Settings) -> int:
             require(isinstance(name, str) and Path(name).name == name and name != "package.json", "package_malformed")
             register = RegisterFile.model_validate_json(json.dumps(item))
             listed.append(register)
+            named.add(name)
             if (folder / name).is_file():
                 files[register.source_id] = (folder / name).read_bytes()
         expected = [str(name) for name in package["expected"]]
@@ -153,7 +154,17 @@ def _intake(args: argparse.Namespace, settings: Settings) -> int:
         secret.touch(mode=0o600)
         secret.write_bytes(secrets.token_bytes(32))
     previous = _document(last, "previous_report_malformed") if last.exists() else None
-    report = check_package(listed, files, key=secret.read_bytes(), now=utc_now(), expected=expected, previous=previous)
+    # Only the names are looked at. A name that begins with a dot is the file manager's own.
+    unlisted = sum(entry.name not in named and not entry.name.startswith(".") for entry in folder.iterdir())
+    report = check_package(
+        listed,
+        files,
+        key=secret.read_bytes(),
+        now=utc_now(),
+        expected=expected,
+        previous=previous,
+        unlisted=unlisted,
+    )
     # A package with problems must not become the measure for the next one.
     target = last if report["ready_for_review"] else home / "intake-refused.json"
     target.write_text(json.dumps(report, indent=1, sort_keys=True) + "\n", encoding="utf-8")

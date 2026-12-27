@@ -323,7 +323,10 @@ expected. The command compares this with the bytes, with the last good package a
 nothing, prints counts and codes, and keeps the report private.
 
 - Problems: `file_absent`, `content_differs_from_statement`, `row_count_differs`, `revision_ambiguous`, `not_complete`,
-  `same_revision_other_content`, `older_than_previous`, `exported_in_the_future` and the codes of the readers.
+  `same_revision_other_content`, `same_content_as_another`, `older_than_previous`, `exported_in_the_future`,
+  `rows_unaccounted` and the codes of the readers.
+- Rows whose identities become one name, such as the agents `team a` and `team_a`, are set aside as
+  `ambiguous_identity`. A file in the folder that `package.json` does not describe keeps the package waiting.
 - An expected register that did not come is `absent`. Its entries are unknown, not zero, and none is made up.
 - `ready_for_review` is no admission. A rights officer and a reviewer still decide.
 - Each domain has its own knowledge system: financial research, engineering knowledge, model evaluation and approved
