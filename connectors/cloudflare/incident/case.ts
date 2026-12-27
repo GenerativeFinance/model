@@ -86,6 +86,17 @@ export class CaseRegister {
     this.#reopenFor = reopenFor;
   }
 
+  /** Puts back what `entries` gave before a restart. */
+  restore(entries: readonly Readonly<Entry>[]): void {
+    if (this.#entries.size) throw new SignalError("conflict", "register_not_empty");
+    for (const entry of entries) this.#entries.set(entry.fingerprint, { ...entry });
+  }
+
+  entries(): readonly Readonly<Entry>[] { return [...this.#entries.values()].map((e) => ({ ...e })); }
+
+  /** Takes a case out of memory. It is not closed by this: trouble that comes back is a new case. */
+  forget(fingerprint: string): void { this.#entries.delete(fingerprint); }
+
   /**
    * One shared symptom at the same resource makes it the same case. The supposed cause may change while a case is open,
    * and more symptoms may join it, so neither decides.

@@ -134,12 +134,17 @@ export interface RecoveryCheck {
   readonly simulated: boolean;
 }
 
+/** The part of the snapshot before a change that a comparison needs. */
+export interface Baseline extends Pick<Snapshot, "project" | "env" | "window"> {
+  readonly services: ReadonlyMap<string, { readonly verdict: { readonly state: HealthVerdict["state"] } }>;
+}
+
 /**
  * Compares a later snapshot with the case. Recovery needs a full window after the change, a healthy verdict for each
  * affected service, and an observer other than the one who acted. Anything missing leaves it unconfirmed.
  */
 export function verifyRecovery(
-  file: CaseFile, before: Snapshot, after: Snapshot, changedAt: number,
+  file: CaseFile, before: Baseline, after: Snapshot, changedAt: number,
   who: { readonly actor: string; readonly observer: string }, simulated: boolean,
 ): RecoveryCheck {
   const done = (result: Recovery, reasons: readonly string[]): RecoveryCheck => ({ result, reasons, simulated });

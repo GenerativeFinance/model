@@ -28,6 +28,13 @@ export interface DecisionPort {
   stands(reference: string): Promise<boolean>;
 }
 
+/** Keeps a halt beyond the end of the process. Both calls are done when they return. */
+export interface HaltMemory {
+  halted(): { readonly cause: HaltCause; readonly at: number } | null;
+  /** The first halt stays until null removes it. */
+  remember(halt: { readonly cause: HaltCause; readonly at: number } | null): void;
+}
+
 /** What the phase gate needs before `enabled`. Simulated evidence can never open it. */
 export interface PhaseEvidence {
   readonly simulated: boolean;
@@ -60,7 +67,8 @@ const NEXT: Readonly<Record<Mode, readonly Mode[]>> = {
 
 /**
  * Who may do what, right now. It starts in `observe`. Anything can halt it, and only a fresh decision of an operator ends
- * a halt, back to `observe`. Moving up is one step at a time.
+ * a halt, back to `observe`. Moving up is one step at a time. With a memory, a restart does not end a halt, and a memory
+ * that cannot be read is a reason to halt.
  */
 export class Autonomy {
   #mode: Mode = "observe";
@@ -69,11 +77,15 @@ export class Autonomy {
   readonly #runbooks: string;
   readonly #scope: string;
   readonly #decisions: DecisionPort;
+  readonly #memory: HaltMemory | null;
 
-  constructor(runbooks: string, scope: string, decisions: DecisionPort) {
+  constructor(runbooks: string, scope: string, decisions: DecisionPort, memory: HaltMemory | null = null) {
     this.#runbooks = runbooks;
     this.#scope = scope;
     this.#decisions = decisions;
+    this.#memory = memory;
+    try { this.#halt = memory?.halted() ?? null; } catch { this.#halt = { cause: "ledger", at: 0 }; }
+    if (this.#halt) this.#mode = "halted";
   }
 
   get mode(): Mode { return this.#mode; }
@@ -87,6 +99,8 @@ export class Autonomy {
     this.#halt ??= { cause, at };
     this.#mode = "halted";
     this.#decision = null;
+    // It is halted here in any case. What could not be stored is halted again by the next failure to store.
+    try { this.#memory?.remember(this.#halt); } catch { /* See above. */ }
   }
 
   async change(decision: OperatorDecision, now: number, evidence: PhaseEvidence | null = null): Promise<void> {
@@ -103,6 +117,9 @@ export class Autonomy {
     if (!(await this.#decisions.consume(decision))) throw new SignalError("denied", "decision_not_verified");
     // Something may have halted it while the decision was checked. That halt is newer, so it stands.
     if (this.#halt !== halted || this.#mode !== from) throw new SignalError("conflict", "mode_changed");
+    if (halted) {
+      try { this.#memory?.remember(null); } catch { throw new SignalError("unavailable", "halt_not_cleared"); }
+    }
     this.#halt = null;
     this.#mode = decision.to;
     this.#decision = decision;

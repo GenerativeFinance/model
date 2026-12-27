@@ -3,18 +3,23 @@
  * writes drafts for people. It holds no writer and no runbook, so a repair can only come from a person elsewhere.
  *
  * Recovery needs two full good windows that do not overlap. A word that something was repaired counts for nothing.
+ *
+ * With a memory it goes on after a restart where it stopped. Each round is stored before it is returned, so whoever tells
+ * people asks `last` after a restart and may tell something twice, but never loses it.
  */
-import { HOUR, SignalError, byText, digest, type Window } from "../metrics/basics.ts";
+import { DAY, HOUR, SignalError, byText, digest, type Window } from "../metrics/basics.ts";
 import { coverageOf } from "../metrics/coverage.ts";
-import { CaseRegister, review, type CaseFile } from "../incident/case.ts";
+import { CaseRegister, review, type CaseFile, type Entry } from "../incident/case.ts";
 import { correlate, reviewProposal, type ProposalProblem, type ReleaseJob } from "../incident/changes.ts";
 import { draftIssue, type IssueDraft } from "../incident/draft.ts";
 import { deploymentImpact, type Impact } from "../incident/impact.ts";
 import type { Snapshot } from "../incident/observe.ts";
-import { planRemediation, verifyRecovery, type DeclaredService, type RecoveryCheck, type RemediationPlan } from "../incident/remediation.ts";
+import { planRemediation, verifyRecovery, type Baseline, type DeclaredService, type RecoveryCheck, type RemediationPlan } from "../incident/remediation.ts";
 import type { Alert } from "../incident/symptoms.ts";
 import type { Autonomy, HaltCause } from "./autonomy.ts";
+import { pack, unpack } from "./store.ts";
 import { ownerOf, type Escalation, type Owner } from "./supervisor.ts";
+import { indicatorsOf, type Indicators } from "./watch.ts";
 
 /** `unconfirmed`: the symptoms are gone, but the evidence does not show a recovery. */
 export type Stage = "watching" | "unconfirmed" | "verifying" | "stable" | "relapsed";
@@ -59,6 +64,8 @@ export interface PatrolRound {
   readonly services: Readonly<Record<string, string>>;
   readonly cases: readonly PatrolCase[];
   readonly escalations: readonly Escalation[];
+  /** Null when nothing was read. */
+  readonly indicators: Indicators | null;
   readonly effects: 0;
   readonly digest: string;
 }
@@ -66,7 +73,7 @@ export interface PatrolRound {
 interface Track {
   readonly fingerprint: string;
   file: CaseFile;
-  before: Snapshot;
+  before: Baseline;
   readonly since: number;
   sickAt: number;
   good: number;
@@ -84,9 +91,30 @@ export interface PatrolParts {
   readonly actor: string;
   readonly observer: string;
   readonly blindRoundsBeforeHalt: number;
+  readonly memory?: PatrolMemory;
+  /** Most cases that are followed. A further one is still reported, and people are told that it is not followed. */
+  readonly mostCases?: number;
 }
 
-const GOOD_WINDOWS = 2, OVERDUE = 2 * HOUR, REMIND = 4 * HOUR;
+export interface PatrolMemory {
+  /** Null when nothing was stored yet. Throws when it cannot be trusted. */
+  load(): string | null;
+  save(body: string): void;
+}
+
+interface Stored {
+  readonly contract: "gefi.cloudflare.patrol-memory.v1";
+  readonly at: number;
+  readonly blind: number;
+  readonly told: readonly (readonly [string, number])[];
+  readonly tracks: readonly Track[];
+  readonly entries: readonly Entry[];
+  readonly last: PatrolRound;
+}
+
+const GOOD_WINDOWS = 2, OVERDUE = 2 * HOUR, REMIND = 4 * HOUR, FORGET = 7 * DAY, MOST_CASES = 200;
+/** Nobody looked for longer than this. What happened in between is not known, so good windows before it do not count. */
+const PAUSE = 2 * HOUR, KEEPS_COMING_BACK = 3;
 
 export class Patrol {
   readonly #parts: PatrolParts;
@@ -94,16 +122,71 @@ export class Patrol {
   readonly #told = new Map<string, number>();
   #blind = 0;
   #at = -Infinity;
+  #last: PatrolRound | null = null;
+  /** The memory could not be read. It is left as it is until a person ends the halt. */
+  #lost = false;
+  #new = false;
 
   constructor(parts: PatrolParts) {
     if (parts.actor === parts.observer) throw new SignalError("invalid", "observer_is_actor");
     this.#parts = parts;
+    try { this.#recall(parts.memory?.load() ?? null); } catch {
+      // Whatever it followed is lost. A person has to know that before it starts from nothing.
+      this.#lost = true;
+      parts.autonomy.halt("ledger", 0);
+    }
+    this.#new = parts.memory !== undefined && this.#last === null;
+  }
+
+  /** The last round, also after a restart. */
+  get last(): PatrolRound | null { return this.#last; }
+
+  #recall(text: string | null): void {
+    if (text === null) return;
+    const found = unpack(text) as Stored;
+    if (found.contract !== "gefi.cloudflare.patrol-memory.v1") throw new SignalError("internal", "memory_damaged");
+    this.#parts.register.restore(found.entries);
+    for (const track of found.tracks) this.#tracks.set(track.fingerprint, track);
+    for (const [key, at] of found.told) this.#told.set(key, at);
+    this.#blind = found.blind; this.#at = found.at; this.#last = found.last;
+  }
+
+  #store(round: PatrolRound): void {
+    const { memory } = this.#parts;
+    this.#last = round;
+    if (!memory || (this.#lost && this.#parts.autonomy.mode === "halted")) return;
+    this.#lost = false;
+    const body: Stored = {
+      contract: "gefi.cloudflare.patrol-memory.v1", at: this.#at, blind: this.#blind, told: [...this.#told], tracks: [...this.#tracks.values()], entries: this.#parts.register.entries(), last: round,
+    };
+    memory.save(pack(body));
+  }
+
+  /** Keeps the memory small. A case that was stable for a week is let go, and so is every reminder that has run out. */
+  #tidy(at: number): void {
+    for (const [key, told] of this.#told) if (at - told >= REMIND) this.#told.delete(key);
+    for (const track of this.#tracks.values()) if (track.stage === "stable" && at - track.sickAt >= FORGET) this.#drop(track.fingerprint);
+  }
+
+  #drop(fingerprint: string): void {
+    this.#tracks.delete(fingerprint);
+    this.#parts.register.forget(fingerprint);
+  }
+
+  /** Whether there is room for one more case. The oldest stable case makes room. An open one never does. */
+  #room(): boolean {
+    if (this.#tracks.size < (this.#parts.mostCases ?? MOST_CASES)) return true;
+    const [oldest] = [...this.#tracks.values()].filter((t) => t.stage === "stable").sort((a, b) => a.sickAt - b.sickAt);
+    if (oldest) this.#drop(oldest.fingerprint);
+    return oldest !== undefined;
   }
 
   async round(ask: PatrolRequest): Promise<PatrolRound> {
     const { autonomy } = this.#parts;
     if (ask.at <= this.#at) throw new SignalError("invalid", "round_not_later");
+    const pause = ask.at - this.#at;
     this.#at = ask.at;
+    this.#tidy(ask.at);
     const escalations: Escalation[] = [];
     const tell = (to: Owner, subject: string, reason: string): void => {
       const key = `${to}|${subject}|${reason}`, before = this.#told.get(key);
@@ -111,12 +194,23 @@ export class Patrol {
       this.#told.set(key, ask.at);
       escalations.push({ to, subject, reason });
     };
-    const finish = (services: PatrolRound["services"], cases: readonly PatrolCase[]): PatrolRound => {
+    if (Number.isFinite(pause) && pause > PAUSE) tell("operations", "monitoring", "rounds_missed");
+    // Also said when the file is gone. Otherwise open cases would vanish without a word.
+    if (this.#new) { tell("operations", "monitoring", "started_without_memory"); this.#new = false; }
+    const finish = (services: PatrolRound["services"], cases: readonly PatrolCase[], indicators: Indicators | null = null): PatrolRound => {
+      const round = conclude(services, cases, indicators);
+      try { this.#store(round); return round; } catch {
+        // Without a memory the next process would tell everything again, or miss a relapse.
+        autonomy.halt("ledger", ask.at);
+        return (this.#last = conclude(services, cases, indicators));
+      }
+    };
+    const conclude = (services: PatrolRound["services"], cases: readonly PatrolCase[], indicators: Indicators | null): PatrolRound => {
       const halted = autonomy.mode === "halted";
       if (halted) tell("operations", "automation", `halted_${autonomy.haltedBy ?? "internal"}`);
       const body = {
         at: ask.at, state: halted ? "halted" : "observed", cause: halted ? autonomy.haltedBy : null, services, cases,
-        escalations: escalations.sort((a, b) => byText(a.to, b.to) || byText(a.subject, b.subject) || byText(a.reason, b.reason)), effects: 0,
+        escalations: escalations.sort((a, b) => byText(a.to, b.to) || byText(a.subject, b.subject) || byText(a.reason, b.reason)), indicators, effects: 0,
       } as const;
       return { ...body, digest: digest(body) };
     };
@@ -138,6 +232,8 @@ export class Patrol {
     this.#blind = workers.every((f) => f.verdict.state === "unknown") ? this.#blind + 1 : 0;
     if (this.#blind >= this.#parts.blindRoundsBeforeHalt) autonomy.halt("missing_signals", ask.at);
 
+    const indicators = indicatorsOf(snapshot, refused, ask.at);
+    for (const d of indicators.dependencies) if (d.state === "unknown" || d.state === "not_observable") tell("operations", d.ref, "dependency_not_observable");
     const found = review(snapshot, ask.alerts ?? []);
     for (const alert of found.untested) tell("operations", alert.alert, "alert_not_testable");
     const cases: PatrolCase[] = [], present = new Set<string>();
@@ -148,16 +244,19 @@ export class Patrol {
       present.add(fingerprint);
       const back = known !== undefined && (known.stage === "verifying" || known.stage === "stable");
       const track: Track = {
-        fingerprint, file, before: snapshot, since: known?.since ?? ask.at, sickAt: ask.at, good: 0, last: null,
+        fingerprint, file, before: baselineOf(snapshot), since: known?.since ?? ask.at, sickAt: ask.at, good: 0, last: null,
         stage: back || known?.stage === "relapsed" ? "relapsed" : "watching", relapses: (known?.relapses ?? 0) + Number(back),
       };
-      this.#tracks.set(fingerprint, track);
+      const followed = known !== undefined || this.#room();
+      if (followed) this.#tracks.set(fingerprint, track);
+      else { this.#parts.register.forget(fingerprint); tell("operations", "monitoring", "too_many_cases"); }
+      if (back && track.relapses >= KEEPS_COMING_BACK) tell("operations", fingerprint, "keeps_coming_back");
       // A cause that was found later needs a new draft, because the first one said that it is unknown.
       const learned = file.diagnosis.leading !== null && file.diagnosis.leading.cause !== known?.file.diagnosis.leading?.cause;
-      cases.push(this.#open(track, snapshot, ask, known === undefined || back || learned, tell));
+      cases.push(this.#open(track, snapshot, ask, followed && (known === undefined || back || learned), tell));
     }
     for (const track of this.#tracks.values()) if (!present.has(track.fingerprint)) cases.push(this.#gone(track, snapshot, tell));
-    return finish(services, cases.sort((a, b) => byText(a.case, b.case)));
+    return finish(services, cases.sort((a, b) => byText(a.case, b.case)), indicators);
   }
 
   #open(track: Track, snapshot: Snapshot, ask: PatrolRequest, news: boolean, tell: (to: Owner, subject: string, reason: string) => void): PatrolCase {
@@ -190,6 +289,8 @@ export class Patrol {
     if (recovery.result !== "recovered") {
       if (track.stage === "stable" || track.stage === "verifying") tell("operations", track.fingerprint, "recovery_in_doubt");
       track.stage = "unconfirmed"; track.good = 0; track.last = null;
+    } else if (track.stage === "verifying" && track.last !== null && snapshot.window.from - track.last.to > PAUSE) {
+      track.good = 1; track.last = snapshot.window;
     } else if (track.last === null || snapshot.window.from >= track.last.to) {
       track.good += 1; track.last = snapshot.window;
       track.stage = track.good >= GOOD_WINDOWS ? "stable" : "verifying";
@@ -201,6 +302,9 @@ export class Patrol {
     };
   }
 }
+
+const baselineOf = ({ project, env, window, services }: Snapshot): Baseline =>
+  ({ project, env, window, services: new Map([...services].map(([ref, f]) => [ref, { verdict: { state: f.verdict.state } }])) });
 
 function withoutChange(plan: RemediationPlan): RemediationPlan {
   const { digest: _, ...rest } = plan;
