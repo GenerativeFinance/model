@@ -39,9 +39,9 @@
     },
     "D": {
       "session": "D",
-      "sha": "e05dd9cbfff3357b1365ccad2b5ff8d59a70cbb8",
-      "review": "An AI agent of Session F read the release, specialist, venture and command code before it ran, and searched the rest for processes, files, connections and deletions. Forecast and capability code was only searched. Not an independent acceptance. It contains pull request 109 up to 20b3e44.",
-      "files": 173,
+      "sha": "b4508d95353040bc59193daaeab9d52021103cbf",
+      "review": "An AI agent of Session F read the release, specialist, venture and command code before it ran, and searched the rest for processes, files, connections and deletions. Forecast and capability code was only searched. Not an independent acceptance. It contains pull request 109.",
+      "files": 174,
       "outside_owned_paths": [],
       "status": "combined"
     },
@@ -55,16 +55,16 @@
     },
     "F": {
       "session": "F",
-      "sha": "75d97cce042a5066264ef1108c47a1ac17595a6c",
+      "sha": "e97e5740e3003947b26031fd8badc37359500a2b",
       "review": "its author",
-      "files": 142,
+      "files": 144,
       "outside_owned_paths": [],
       "status": "combined"
     }
   },
   "problems": [],
   "inputs": {
-    "tree": "5a480da61d310d11a5e13cef5eab8e7c849529ec",
+    "tree": "67eef707a2176e98660b5d930a94ad532cf12354",
     "locks": {
       "uv.lock": "8093ae55364db3ff654fd490269f6265d1a9d0e2aa260d76333cdf892166dac1",
       "connectors/cloudflare/package-lock.json": "b718ec17d6cfe82d97992d0d6e64e43a288b0944325fefe516b53e75bf17a4fb"
@@ -100,7 +100,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 78,
+      "seconds": 75,
       "command": "b402292ab602695b593bfab3209ebb93ae885e08991f55435cd1ebc0d4dcbabd"
     },
     "C": {
@@ -111,18 +111,18 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 70,
+      "seconds": 64,
       "command": "ca1d344746aa456f1afea2b1f92096596a562f739247ebc515fdfff3337b64ed"
     },
     "D": {
       "status": "passed",
-      "selected": 177,
-      "passed": 177,
+      "selected": 179,
+      "passed": 179,
       "failed": 0,
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 84,
+      "seconds": 80,
       "command": "588b1d5eb8a274f1b1d1c1573f33fe1cedda18b61c27744535a09266654f1885"
     },
     "E": {
@@ -133,7 +133,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 51,
+      "seconds": 48,
       "command": "8ff0dcc5ae732c31c4c9da7f180a9a033eb5fd6eacb67bf37eb770868fb00b82"
     },
     "F": {
@@ -144,7 +144,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 8,
+      "seconds": 7,
       "command": "efc34f9d8a2d31a9b3db7f8573c83fc98b5c9909dc9e2a30338e0758ce9bd106"
     }
   },
@@ -194,7 +194,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 8,
+      "seconds": 9,
       "command": "ffab8364dc6184b379d389a32b93ed44973150e5e8be1c7798ff9d775b64c111"
     },
     "core-suite": {
@@ -238,7 +238,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 2,
+      "seconds": 1,
       "command": "d55f94d8263de786760cbf982b7389c0f9bb8a5594dac8186b994409656cd5f5"
     },
     "full-stack": {
@@ -260,7 +260,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 4,
+      "seconds": 3,
       "command": "0490fc2aa46aa9a295bc8c7ed74f17161d7d42fdbfb3fd693920159e3c198a99"
     },
     "stack-suite": {
@@ -293,7 +293,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 2,
+      "seconds": 1,
       "command": "4746910d74c415df5b67bf1b1aa3694052cf5095246ba426f75d92e5401f39ab"
     }
   },
@@ -354,18 +354,18 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 1,
+      "seconds": 0,
       "command": "fbd70f73b4e6d4b40c82a63b8c9f596b034b7b6640198b891a608651911a2e8b"
     },
     "marketplace": {
       "status": "passed",
-      "selected": 19,
-      "passed": 19,
+      "selected": 20,
+      "passed": 20,
       "failed": 0,
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 2,
+      "seconds": 1,
       "command": "a0fe5b181756b65c24a68cc5d6b7f2c7aae89526f049293b8b0a9051ff0b2dc7"
     },
     "offer": {
@@ -420,7 +420,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 6,
+      "seconds": 2,
       "command": "0af187ec98dee6af5481377868341d08b67df7d5c9ccabb5de408486ec017b95"
     },
     "tests_contract": {
@@ -447,7 +447,7 @@
       "skip_reasons": {
         "could not import 'pypdf': No module named 'pypdf'": 1
       },
-      "seconds": 5,
+      "seconds": 3,
       "command": "22f3249f713bffe6008ca81a9769fcd0dc9cac3505cfb87b93a89e1805d8f1f3",
       "skipped_in": {
         "tests/drive/test_parsers.py": [
@@ -457,8 +457,8 @@
     },
     "tests_evaluation": {
       "status": "passed",
-      "selected": 491,
-      "passed": 487,
+      "selected": 530,
+      "passed": 526,
       "failed": 0,
       "cancelled": 0,
       "skipped": 4,
@@ -470,7 +470,7 @@
         "the checkout does not hold 61d787a315a1": 1,
         "the product oracle needs numpy; run with `uv run --with numpy`": 3
       },
-      "seconds": 148,
+      "seconds": 147,
       "command": "4ed9be3ef1d71c2fff4eaabdaffb929ec8f198e7a91451dba94dbe87de3be33a",
       "skipped_in": {
         "tests/evaluation/test_with_gefi.py": [
@@ -487,7 +487,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 1,
+      "seconds": 2,
       "command": "897ea482f95cf40d67868eff6e5746561f987da7d80501a34da89c34070003a7"
     },
     "tests_inference": {
@@ -514,13 +514,13 @@
     },
     "tests_integration": {
       "status": "passed",
-      "selected": 276,
-      "passed": 276,
+      "selected": 285,
+      "passed": 285,
       "failed": 0,
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 61,
+      "seconds": 60,
       "command": "d6c45a3980cd9c1f9d65ef9b51cc3f28bdce223adfe44660e14da7d87cbd742a"
     },
     "tests_isolation": {
@@ -563,7 +563,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 111,
+      "seconds": 109,
       "command": "913f0f73bd1bc7e9f6c58641e39e28bbfc3d2dc67af56421ca2e18958f710966"
     },
     "tests_security": {
@@ -585,7 +585,7 @@
       "cancelled": 0,
       "skipped": 0,
       "skips": {},
-      "seconds": 4,
+      "seconds": 3,
       "command": "9d367177aa76402270b95219ac93f61159edefb94c9b08d4abf6c46343e8aaba"
     }
   },

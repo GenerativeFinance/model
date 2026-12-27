@@ -6,8 +6,7 @@ was used. Nothing is qualified, merged or deployed by this work, and [no issue c
 ## Summary
 
 - `main` at `862463b` holds the work of wave 5 of all sessions except D. Its hosted CI is green.
-- The open branches of all six sessions merge with `main` without a conflict. All their tests pass together. There is one exception: the newest commit of 109
-  conflicts with 136, which contains the older one. Each of the two passes with all the others.
+- The open branches of all six sessions merge with `main` without a conflict. All their tests pass together.
 - **One question goes through all six sessions**: catalogue, rights, routing, calculation, scientific status, marketplace. It ends as
   `simulated`, and every wrong input stops it before a model or an engine is asked. See the [walkthrough](walkthrough.md).
 - **The controller takes patches from Session A's specialist runtime and context from Session C.** Both are checked again. It also
@@ -27,9 +26,9 @@ Base: `main` at `862463b16c0d1efc61406a0e97e96f60c8fbd441`. F is the commit that
 | A | `cf/w5-a-intelligent-runtime` | `5c3b99b53b9e54cca641b54a8debc5aec60be77a` | [115](https://github.com/GenerativeFinance/model/pull/115) |
 | B | `cf/w6-b-trusted-execution` | `2f13199e807d5261c5294483e8099f4beed04523` | none yet |
 | C | `cf/w6-c-financial-knowledge-graph` | `4227a34a9ca69b60ed5aa81d7dda88ea4ccb1455` | none yet |
-| D | `cf/w6-d-evaluation-and-release` | `e05dd9cbfff3357b1365ccad2b5ff8d59a70cbb8` | [136](https://github.com/GenerativeFinance/model/pull/136) |
+| D | `cf/w6-d-evaluation-and-release` | `b4508d95353040bc59193daaeab9d52021103cbf` | [136](https://github.com/GenerativeFinance/model/pull/136) |
 | E | `cf/w6-e-specialist-library` | `0cf81d984e3eb643b56fe9f3f95cc47f478d28ad` | [135](https://github.com/GenerativeFinance/model/pull/135) |
-| F | `cf/w6-f-unified-platform` | `75d97cce042a5066264ef1108c47a1ac17595a6c` | this one |
+| F | `cf/w6-f-unified-platform` | `e97e5740e3003947b26031fd8badc37359500a2b` | this one |
 
 AI agents of Session F read the branches before they ran. [pins.json](../../evaluation/pins.json) says how closely for each. That is no
 independent review.
@@ -44,13 +43,11 @@ python3 evaluation/integrate.py --pins evaluation/pins.json --own FULL_COMMIT --
 
 | Suite, all branches together | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
-| Connector, the sessions' own tests | 1,490 | 0 | 0 |
+| Connector, the sessions' own tests | 1,492 | 0 | 0 |
 | Connector, tests over session boundaries | 186 | 0 | 0 |
-| Connector, Python | 113 | 0 | 0 |
-| Repository, Python, with a clone of the product | 4,234 | 0 | 23 |
+| Connector, Python | 114 | 0 | 0 |
+| Repository, Python, with a clone of the product | 4,282 | 0 | 23 |
 | TypeScript check, generated contracts and architecture | passed | | |
-
-The same run with 109 at `3799f47` in place of 136: 5,808 passed, 0 failed, 23 skipped. The tool named two open points in that run. Both were wrong limits in `expected.json`, which are corrected.
 
 The skipped tests, by the reason that they give:
 
@@ -61,9 +58,10 @@ The skipped tests, by the reason that they give:
 - 1: the checkout does not hold 61d787a315a1
 - 1: random traces need capture.mts and a local PostgreSQL
 
-This branch without the others, on the same day: the repository's Python 2,769 passed and 153 skipped, of these 129 for a clone of the
-product; the connector's `npm run check` 1,532 passed and 3 skipped; its Python 113 passed. The wheel installs in an empty environment,
-and `doctor` and `validate` run there. The combined run took 4 minutes on this computer with four cores. On GitHub each job has 15.
+This branch without the others, on the same day: the repository's Python 2,778 passed and 153 skipped (added up from parts; the parts
+that the last commit does not touch ran at `0968153`), of these 129 for a clone of the
+product; the connector's `npm run check` 1,532 passed and 3 skipped; its Python 114 passed. The wheel installs in an empty environment,
+and `doctor` and `validate` run there. The combined run took 5 minutes on this computer with four cores. On GitHub each job has 15.
 
 ## For a reviewer
 
@@ -81,7 +79,6 @@ Each needs a named person who wrote none of the code. Everything can be repeated
 
 | # | For | Finding |
 | --- | --- | --- |
-| 0 | D | 109 at `3799f47` and 136 at `e05dd9c` conflict in `eval/QUALIFICATION.md` and `src/gefi_model/evaluation/cli.py` |
 | 1 | B | Exclusive folders for backup and restore (#132) |
 | 2 | E | Overlap of input and target under two dataset names (#133) |
 | 3 | Owner | Nothing protects `main`. The jobs `check` and `connector` are not required |
@@ -90,6 +87,13 @@ Each needs a named person who wrote none of the code. Everything can be repeated
 The faults that Session F's readers found in the branches were sent to their owners, who pushed repairs on the same day. The last ones are
 Session A's: an altered page token now costs no read (#59), the canary's budget belongs to its authorization and survives a restart (#118),
 and `engineering-general` can propose a patch.
+
+Session B's agents read this branch too. What held is repaired, each point with a test:
+
+- A release approval named the configurations and not the model's name, version, owner and purposes. It now covers all of them.
+- In the GitHub forge a grant that ended during a commit still let the branch move, a patch could bring a workflow file, a draft could name
+  a stranger's branch, and a comment could go to any issue. All four are refused.
+- Anybody's review could ask for a revision and use up an attempt. Now only people count whom the grant names.
 
 ## Not run
 
@@ -107,7 +111,7 @@ and `engineering-general` can propose a patch.
 
 1. [115](https://github.com/GenerativeFinance/model/pull/115) (A): two lines of documentation.
 2. The pull request of this branch (F). It has the owners of the new schemas that B and E add, and the list of expected suites.
-3. [109](https://github.com/GenerativeFinance/model/pull/109) (D), then [136](https://github.com/GenerativeFinance/model/pull/136), after D merged 109 into it.
+3. [109](https://github.com/GenerativeFinance/model/pull/109) (D), then [136](https://github.com/GenerativeFinance/model/pull/136), which contains it.
 4. B, after a security review. C needs B's converter, which is in `main` already.
 5. [135](https://github.com/GenerativeFinance/model/pull/135) (E), C and [128](https://github.com/GenerativeFinance/model/pull/128) (A), in any order.
 
@@ -118,7 +122,7 @@ After each merge, `main` runs both jobs again. After the last one, remove `optio
 
 | Priority | Work | Issue |
 | --- | --- | --- |
-| 1 | The findings 0 to 2 above | #109, #132, #133 |
+| 1 | The findings 1 and 2 above | #132, #133 |
 | 2 | A plugin that starts A's runtime behind the controller, once 128 is in `main`. Today a test joins them | #12, #39 |
 | 3 | The product's readers for licences and appeals, and its Hono and Next.js consumers | #43 |
 | 4 | Run the change reader and the review pipeline with an approved model on blind cases | #16 |
@@ -131,4 +135,4 @@ After each merge, `main` runs both jobs again. After the last one, remove `optio
 - The simulator ignored a fault with an unknown name, so such a test would have passed without the fault. It refuses now. No kept test
   had such a name.
 - The first list of expected skips would have failed this branch in CI, and its number for D's suite would have failed 109. Judging this
-  branch alone with the CI command showed the one, and the run with 109 the other.
+  branch alone with the CI command showed the one, and a run with 109 in place of 136 the other.
