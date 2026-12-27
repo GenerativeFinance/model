@@ -628,6 +628,35 @@ class DatasetStore(Store):
             found.update(self.research.descendants(f"dataset:{row['id']}"))
         return tuple(sorted(found))
 
+    def owns(self, access: Access, identity: str) -> bool:
+        """Whether a view or a delivery belongs to this tenant."""
+        for table in ("views", "deliveries"):
+            row = self.row(
+                f"SELECT 1 FROM {table} t JOIN datasets d ON d.id = t.dataset WHERE t.id = ? AND d.tenant = ?",  # noqa: S608 - fixed names
+                identity,
+                access.tenant,
+            )
+            if row:
+                return True
+        return False
+
+    def narrow(self, access: Access, dataset_id: str, purposes: frozenset[str]) -> None:
+        """Take purposes away. It works at once and for every view, and it can never add one."""
+        self.research.policy.check("rights_officers", access.principal)
+        with self.transaction():
+            now = frozenset(strict_loads(self._dataset(access, dataset_id)["purposes"]))
+            require(purposes < now, "purposes_not_narrower")
+            stored = canonical_bytes(sorted(purposes)).decode()
+            self.db.execute("UPDATE datasets SET purposes = ? WHERE id = ?", (stored, dataset_id))
+            self._audit(access.principal, "purposes_narrowed", dataset_id, {"left": digest(sorted(purposes))})
+
+    def changes(self) -> tuple[str, ...]:
+        """Every known time at which a right, a source or data ends."""
+        db = self.research.db
+        found = {row[0] for row in db.execute("SELECT fresh_until FROM revisions")}
+        found |= {row[0] for row in db.execute("SELECT expires_at FROM rights WHERE decision = 'granted'")}
+        return tuple(sorted(found | self.expiries()))
+
     def expiries(self) -> frozenset[str]:
         """The moments at which data ends by its own terms."""
         rows = self.db.execute("SELECT dataset, received_at FROM deliveries WHERE rows IS NOT NULL").fetchall()

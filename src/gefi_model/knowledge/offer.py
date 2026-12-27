@@ -138,6 +138,15 @@ class Offer:
             data.research.policy.check("rights_officers", item.decided_by)
         self._catalogue, self._data, self._tools, self._engines = catalogue, data, tools, engines
         self._knowledge = dict(knowledge or {})
+        # Records are immutable, so their digest is made once and not at every question.
+        self._given = digest(
+            {
+                "catalogue": catalogue.digest,
+                "profiles": sorted(p.digest() for p in listed),
+                "terms": sorted(t.digest() for t in given),
+                "allowed": [sorted(tools), sorted(engines)],
+            }
+        )
 
     def problems(self, tenant: str, model_id: str, version: str, purpose: str, now: str) -> list[str]:
         """Rights are only known for the present, so a question about another time is a problem and not an answer.
@@ -226,9 +235,7 @@ class Offer:
         # An answer may be asked up to the tolerance early, so times that have just passed still count.
         since = format_timestamp(parse_timestamp(research.now) - TOLERANCE)
         found = {n.expires_at for p in self._profiles.values() for n in p.evaluations if n.expires_at}
-        found |= {row[0] for row in research.db.execute("SELECT fresh_until FROM revisions")}
-        found |= {row[0] for row in research.db.execute("SELECT expires_at FROM rights WHERE decision = 'granted'")}
-        found |= self._data.expiries()
+        found |= set(self._data.changes())
         found |= {t for v in self._terms.values() for t in (v.not_before, v.expires_at, v.withdrawn_at) if t}
         return tuple(sorted(t for t in found if t > since))
 
@@ -241,13 +248,13 @@ class Offer:
             store.db.execute("SELECT digest FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
             for store in (self._data.research, self._data)
         ]
+        return digest({"fixed": self.fixed(), "stores": [row[0] if row else None for row in heads]})
+
+    def fixed(self) -> str:
+        """The part of the revision that no store holds: catalogue, profiles, terms, tools, engines and knowledge."""
         return digest(
             {
-                "catalogue": self._catalogue.digest,
-                "profiles": sorted(p.digest() for p in self._profiles.values()),
-                "terms": sorted(t.digest() for t in self._terms.values()),
-                "allowed": [sorted(self._tools), sorted(self._engines)],
+                "given": self._given,
                 "knowledge": [[*key, sorted(ask())] for key, ask in sorted(self._knowledge.items())],
-                "stores": [row[0] if row else None for row in heads],
             }
         )

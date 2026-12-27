@@ -1,0 +1,368 @@
+{
+  "example": {
+    "catalogue_sha256": "b9938bf3d2d8874738efe4a7530d26a42cb5f4846e83f2b75503a7904ecf611f",
+    "contract": "gefi.model.rights-state.v1",
+    "data_head": "c9062d8ed7643e263249e97e19e3afa53b562670442c8d059c239841fa386f33",
+    "evaluated_at": "2026-02-01T00:00:00Z",
+    "integration": "mock",
+    "next_change": "2026-02-10T00:00:00Z",
+    "purpose": "credit_review",
+    "reasons": [],
+    "research_head": "e1bd944e1fcd14592891c2f3837bd188baa7c605bb2502cfcecc5fac0e2483fb",
+    "state": "allowed",
+    "subject": {
+      "identity": "f9d46f8eb578e4d736743da54f803b8264b1931d500489e922836b4f54fc9c19",
+      "kind": "view"
+    },
+    "tenant": "tenant-a",
+    "use": "computation"
+  },
+  "fixture": "gefi.model.rights-cases.v1",
+  "integration": "mock",
+  "note": "Invented records. The specialist is never allowed, because mock data qualifies nothing.",
+  "steps": [
+    {
+      "at": "2026-02-01T00:00:00Z",
+      "change": "nothing",
+      "subjects": {
+        "brief": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": true,
+          "reasons": []
+        },
+        "input_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": true,
+          "reasons": []
+        },
+        "other_tenant_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": true,
+          "reasons": []
+        },
+        "specialist": {
+          "after": "denied",
+          "before": "denied",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "version_terms_are_mock",
+            "dataset_is_mock"
+          ]
+        },
+        "target_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": true,
+          "reasons": []
+        }
+      }
+    },
+    {
+      "at": "2026-02-01T00:00:00Z",
+      "change": "source_revoked",
+      "subjects": {
+        "brief": {
+          "after": "denied",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "derivative_revoked"
+          ]
+        },
+        "input_view": {
+          "after": "denied",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "derivative_revoked"
+          ]
+        },
+        "other_tenant_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        },
+        "specialist": {
+          "after": "denied",
+          "before": "denied",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "version_terms_are_mock",
+            "dataset_is_mock"
+          ]
+        },
+        "target_view": {
+          "after": "denied",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "derivative_revoked"
+          ]
+        }
+      }
+    },
+    {
+      "at": "2026-02-01T00:00:00Z",
+      "change": "use_denied",
+      "subjects": {
+        "brief": {
+          "after": "denied",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "right_denied_commercial",
+            "permission_changed"
+          ]
+        },
+        "input_view": {
+          "after": "denied",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "right_denied_commercial",
+            "permission_changed"
+          ]
+        },
+        "other_tenant_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        },
+        "specialist": {
+          "after": "denied",
+          "before": "denied",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "version_terms_are_mock",
+            "dataset_is_mock"
+          ]
+        },
+        "target_view": {
+          "after": "denied",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "right_denied_commercial",
+            "permission_changed"
+          ]
+        }
+      }
+    },
+    {
+      "at": "2026-02-01T00:00:00Z",
+      "change": "purpose_narrowed",
+      "subjects": {
+        "brief": {
+          "after": "denied",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "purpose_not_permitted"
+          ]
+        },
+        "input_view": {
+          "after": "denied",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "purpose_not_permitted"
+          ]
+        },
+        "other_tenant_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        },
+        "specialist": {
+          "after": "denied",
+          "before": "denied",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "version_terms_are_mock",
+            "dataset_not_admitted"
+          ]
+        },
+        "target_view": {
+          "after": "denied",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "purpose_not_permitted"
+          ]
+        }
+      }
+    },
+    {
+      "at": "2026-02-10T00:00:00Z",
+      "change": "grant_expired",
+      "subjects": {
+        "brief": {
+          "after": "denied",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "right_expired_storage",
+            "right_expired_commercial"
+          ]
+        },
+        "input_view": {
+          "after": "denied",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "right_expired_storage",
+            "right_expired_commercial"
+          ]
+        },
+        "other_tenant_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        },
+        "specialist": {
+          "after": "denied",
+          "before": "denied",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "version_terms_are_mock",
+            "dataset_is_mock"
+          ]
+        },
+        "target_view": {
+          "after": "denied",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "right_expired_storage",
+            "right_expired_commercial"
+          ]
+        }
+      }
+    },
+    {
+      "at": "2026-02-01T00:00:00Z",
+      "change": "target_corrected",
+      "subjects": {
+        "brief": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        },
+        "input_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        },
+        "other_tenant_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        },
+        "specialist": {
+          "after": "denied",
+          "before": "denied",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "version_terms_are_mock",
+            "dataset_is_mock"
+          ]
+        },
+        "target_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        }
+      }
+    },
+    {
+      "at": "2026-02-01T00:00:00Z",
+      "change": "version_withdrawn",
+      "subjects": {
+        "brief": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        },
+        "input_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        },
+        "other_tenant_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        },
+        "specialist": {
+          "after": "denied",
+          "before": "denied",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "version_withdrawn",
+            "version_terms_are_mock",
+            "dataset_is_mock"
+          ]
+        },
+        "target_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        }
+      }
+    },
+    {
+      "at": "2026-02-01T00:00:00Z",
+      "change": "version_terms_absent",
+      "subjects": {
+        "brief": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        },
+        "input_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        },
+        "other_tenant_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        },
+        "specialist": {
+          "after": "denied",
+          "before": "denied",
+          "kept_answer_still_current": false,
+          "reasons": [
+            "version_terms_missing",
+            "dataset_is_mock"
+          ]
+        },
+        "target_view": {
+          "after": "allowed",
+          "before": "allowed",
+          "kept_answer_still_current": false,
+          "reasons": []
+        }
+      }
+    }
+  ]
+}

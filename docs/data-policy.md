@@ -207,6 +207,28 @@ another date. Sums are followed only where the table rule states them. `experime
 holds a passing, an unverified and a refused example of each kind
 (`uv run python tests/knowledge/pairing_cases.py` writes it again).
 
+### One state of rights for every reader
+
+`knowledge/rights.py` answers for one tenant, purpose and use whether a view, a specialist or something built from
+knowledge (a brief, an answer, a cache) may be read now. The answer is a `rights-state.v1`.
+
+| Field | Meaning |
+|---|---|
+| `state`, `reasons` | `allowed`, `denied` or `unavailable`. The last two always have a reason |
+| `catalogue_sha256`, `research_head`, `data_head` | The one revision of all stores that was read |
+| `evaluated_at`, `next_change` | From when, and the first moment at which it can change by itself |
+
+- Ask `current` before **every** use of a kept answer. It is false after any write, at `next_change`, when the clock went
+  back and when a store cannot be read. Then ask `state` again. A list of future dates alone would miss a withdrawal.
+- `unavailable` is not `denied`, and neither is an answer to serve. `changed_meanwhile` comes after three interrupted
+  tries, `store_unavailable` at once. Ask again later.
+- What another tenant owns looks as if it did not exist. `summary` is the only form for a reader outside the tenant.
+- `affected` names all that stands on a dataset. `narrow` lets a rights officer take purposes away, never add one.
+- A withdrawal deletes no record of what was read before. A correction of a target leaves the input as it was.
+
+`experiments/adaptation/rights-cases.v1.json` has the expected states of a whole chain before and after eight changes.
+With 400 specialists and 1,000 observations, checking a kept answer took 1 ms (95th percentile) and none stayed stale.
+
 ### Data products
 
 `knowledge/products.py` has seven kinds with a small standard table each: time series, statements, corporate finance,
