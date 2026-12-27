@@ -269,7 +269,7 @@ access and refuses references of other projects. It never tests an address.
 - A proposal has a digest and always needs a person. It is not a plan and cannot be executed.
 - A finding has a severity, a confidence, the digests of its evidence and what must be true before a remedy. The answer
   also says how much of each section was read. A rule that needs two sections is only as complete as the weaker one.
-- The rules cover DNS exposure and origin leaks, TLS, WAF coverage and reach, Access policies and their order, API Shield,
+- The rules cover DNS exposure, origin leaks and dangling names, TLS, WAF coverage and reach, Access policies, their order and reach, API Shield,
   bindings to other projects, credentials, public storage, residency, inherited settings and package advisories.
 - Agents ask with `cf_assess`. It takes two digests, and the host's store must return exactly those documents.
 - WAF expressions are not interpreted. A rule whose hosts are not known gives `not_assessed` for the hosts it could affect.
@@ -294,9 +294,47 @@ the inventory does not have, with the rules that need it. `conclusion(assessment
 every rule passed. Without findings but with gaps it says `not_established`, and `may_hide` names the worst severity that
 the gaps could hide.
 
-**One converter.** `posture/from-inventory.ts` is the only way from an inventory to a snapshot. Sessions C and F each have
-one of their own, and they were compared on 33 labelled accounts: this one finds all that the others find, and lacks three
-false alarms of theirs. They remove theirs after this is merged.
+**One converter.** `posture/from-inventory.ts` is the canonical way from an inventory to a snapshot. Sessions C and F each still
+have one of their own. `tests/B/parity/posture.v1.json` compares all three on 52 invented accounts for two projects: full, partial,
+denied, revoked and stale. Its SHA-256 is `1461a3b0a766d09ad8e40f46ff56cc4dd64b434091f8f18136e66e88fc7bcd05`. The file holds no code, so C and F can run it against their own callers.
+
+The author of the rules named the cases, recorded what the canonical converter gives, and read each answer against its name.
+Independent labels are `not_run`. In each scope:
+
+| Compared with the canonical one | `inventory/posture.ts` (C) | `mcp/evidence.ts` (F) |
+|---|---|---|
+| Equivalent: the same findings, and no rule that passes only there | 39 | 41 |
+| Stricter: a finding is lost, and its rule stays open | 9 | 8 |
+| Unsupported: `workers_dev` is never read, and is given as unknown | 1 | 0 |
+| Defect | 3 | 3 |
+
+The defects, for their owners to end by the migration:
+
+- **Both** ignore that a required group narrows "everybody", which gives a false critical finding.
+- **Both** ignore the duration of an Access policy, which comes before that of its application. A session of weeks is not reported.
+- **C** drops the seconds of a duration, so `24h0m30s` counts as 24 hours.
+- **F** drops a ruleset of an unknown phase without a count. `waf-coverage` and `waf-log-only` then pass.
+
+| Field of the snapshot | From the inventory | Before the migration |
+|---|---|---|
+| Names of account and zones | `InventoryNames`, from the host's scope | C and F: `Scope` |
+| `ref` | `References.all(profile)`, matched by `refFor` | C: `HandleBinding[]`. F: `ResourceBinding[]` |
+| `ref` of something in a granted zone that the profile does not list | the zone's own reference | left out and counted |
+| Omissions | `source.omitted`: section, reason, count | C: `left_out`. F: `leftOut`. Neither has a reason. |
+| Coverage | `complete` when every read is complete and nothing is left out. An unread value is `null` in its item. | C: `tls`, `waf`, `workers` and `storage` are always partial |
+| WAF effects | `skips`, `log_only` | C: the same. F: always unknown |
+| Second factor | `null` only when a method is required | C: `null` when anything is required. F: always `null` |
+| `target`, `hsts`, `certificate_days`, `dns_only_enforced`, `hosts`, `preview_urls`, `dev_url`, `custom_domains`, `cors` | no source: `null` or `unknown` | the same |
+
+Order of the migration: C changes its callers (#65) and runs the fixture, F changes `cf_assess` (#79) and runs it, B runs both on one
+temporary checkout, and then each owner removes its converter. Until then the comparison stays in `tests/B/parity.test.ts`. A new
+difference fails there. On one shared machine the canonical converter needed 5.6 ms (p95) for 100 records and 82 ms for 1,000, with a
+peak of 111 and 166 MB for the whole process.
+
+**Relations between records and what protects a host.** `access-reach` fails when a host behind Access can be reached past the proxy,
+also when the owner lists the name as DNS only. `dns-dangling` covers `CNAME`, `NS`, `MX` and `SRV`. `storage-public` also reports a
+domain of a listed public bucket that nobody listed. The inventory does not say yet whether a target exists or which domains a bucket
+has, so on a real scan the last two stay `not_assessed`.
 
 **Before anyone acts on a finding** (`posture/review.ts`): `validate` runs the rules again on the same evidence, so an
 edited or invented finding is refused. `problems` groups findings that one change would end, worst first, and drops none.

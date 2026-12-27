@@ -1,0 +1,493 @@
+{
+  "contract": "gefi.cloudflare.posture-parity.v1",
+  "note": "Invented data. The author of the rules named the cases, recorded what the canonical converter gives, and read each answer against its name. Independent labels are not_run.",
+  "scopes": {"one":{"project":"demo-gefi","domain":"example.com"},"two":{"project":"demo-two","domain":"example.org"}},
+  "policy": {"contract":"gefi.cloudflare.posture-policy.v2","version":1,"owner":"demo-owner","max_age_hours":24,"dns_only":["mail.{domain}"],"hosts":["app.{domain}","api.{domain}","admin.{domain}","mail.{domain}"],"tls_min":"1.2","waf_phases":["custom"],"waf_hosts":[],"access_hosts":["admin.{domain}"],"public_paths":[],"session_hours":24,"certificate_days":14,"api_operations":["GET /v1/items"],"bindings":[{"worker":"@worker-a","names":["JOBS","MODE","DB","DB2"]},{"worker":"@frozen-a","names":[]}],"public_buckets":[],"residency":"eu","token_days":90,"advisories":[],"exceptions":[]},
+  "coverage": {"dns":"complete","tls":"complete","waf":"complete","access":"complete","api_shield":"partial","workers":"complete","storage":"partial","tokens":"absent","environments":"absent","dependencies":"absent"},
+  "account": {
+    "settings": {"ssl":"strict","min_tls_version":"1.2","tls_1_3":"on","always_use_https":"on","automatic_https_rewrites":"on","opportunistic_encryption":"on"},
+    "lists": [
+      {"list":"workers.list","at":"account","rows":[{"id":"$worker-a"},{"id":"$frozen-a"}]},
+      {"list":"workers.settings","at":"account","parent":"$worker-a","rows":[{"type":"queue","name":"JOBS","queue_name":"jobs"},{"type":"plain_text","name":"MODE"},{"type":"d1","name":"DB","database_id":"$d1-a"}]},
+      {"list":"workers.settings","at":"account","parent":"$frozen-a","rows":[]},
+      {"list":"workers.domains","at":"account","rows":[{"id":"dom-1","hostname":"admin.{domain}","zone_id":"$zone","service":"$worker-a","enabled":true}]},
+      {"list":"queues.list","at":"account","rows":[{"queue_id":"$queue-a","queue_name":"jobs","settings":{}}]},
+      {"list":"d1.list","at":"account","rows":[{"uuid":"$d1-a","name":"main","jurisdiction":"eu"}]},
+      {"list":"dns.list","at":"zone","rows":[{"id":"$dns-a","type":"CNAME","name":"app.{domain}","content":"shop.pages.dev","proxied":true}]},
+      {"list":"access.policies","at":"account","rows":[{"id":"ap-1","decision":"allow","include":[{"group":{"id":"g"}}],"require":[{"auth_method":{"auth_method":"mfa"}}]}]},
+      {"list":"access.apps","at":"account","rows":[{"id":"$app-a","type":"self_hosted","domain":"admin.{domain}","session_duration":"8h","policies":[{"id":"ap-1","reusable":true}]}]},
+      {"list":"api_shield.operations","at":"zone","rows":[{"operation_id":"op-1","method":"GET","endpoint":"/v1/items"}]}
+    ]
+  },
+  "cases": [
+    {
+      "name": "nothing wrong",
+      "group": "full",
+      "edits": [],
+      "findings": [],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "the same account, listed in the other order",
+      "group": "full",
+      "edits": [{"do":"reverse"},{"do":"set","list":"dns.list","at":"zone","row":0,"with":{"proxied":false}}],
+      "findings": ["dns-exposure app.{domain}#CNAME high"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "the listed record past the proxy",
+      "group": "full",
+      "edits": [{"do":"set","list":"dns.list","at":"zone","row":0,"with":{"proxied":false}}],
+      "findings": ["dns-exposure app.{domain}#CNAME high"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "a record that the profile does not list, past the proxy",
+      "group": "full",
+      "edits": [{"do":"add","list":"dns.list","at":"zone","rows":[{"id":"rec-2","type":"A","name":"api.{domain}","content":"203.0.113.1","proxied":false}]}],
+      "findings": ["dns-exposure api.{domain}#A high"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {"inventory":{"disposition":"stricter","lost":["dns-exposure api.{domain}#A high"],"why":"It shows only resources that have a handle. The rest is counted, and the section is partial, so no rule passes."},"mcp":{"disposition":"stricter","lost":["dns-exposure api.{domain}#A high"],"why":"It shows only resources that have a handle. The rest is counted, and the section is partial, so no rule passes."}}
+    },
+    {
+      "name": "a name that nobody listed",
+      "group": "full",
+      "edits": [{"do":"add","list":"dns.list","at":"zone","rows":[{"id":"rec-2","type":"A","name":"old.{domain}","content":"203.0.113.1","proxied":true}]}],
+      "findings": ["dns-unexpected old.{domain}#A medium"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {"inventory":{"disposition":"stricter","lost":["dns-unexpected old.{domain}#A medium"],"why":"It shows only resources that have a handle. The rest is counted, and the section is partial, so no rule passes."},"mcp":{"disposition":"stricter","lost":["dns-unexpected old.{domain}#A medium"],"why":"It shows only resources that have a handle. The rest is counted, and the section is partial, so no rule passes."}}
+    },
+    {
+      "name": "an open record with the origin of a hidden one",
+      "group": "full",
+      "edits": [{"do":"set","list":"dns.list","at":"zone","row":0,"with":{"type":"A","content":"203.0.113.1"}},{"do":"add","list":"dns.list","at":"zone","rows":[{"id":"rec-2","type":"A","name":"mail.{domain}","content":"203.0.113.1","proxied":false}]}],
+      "findings": ["dns-origin-leak mail.{domain}#A high"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {"inventory":{"disposition":"stricter","lost":["dns-origin-leak mail.{domain}#A high"],"why":"It shows only resources that have a handle. The rest is counted, and the section is partial, so no rule passes."},"mcp":{"disposition":"stricter","lost":["dns-origin-leak mail.{domain}#A high"],"why":"It shows only resources that have a handle. The rest is counted, and the section is partial, so no rule passes."}}
+    },
+    {
+      "name": "a host behind Access whose record is past the proxy",
+      "group": "full",
+      "edits": [{"do":"set","list":"dns.list","at":"zone","row":0,"with":{"name":"admin.{domain}","proxied":false}}],
+      "findings": ["access-reach admin.{domain} critical","dns-exposure admin.{domain}#CNAME high"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {"inventory":{"disposition":"stricter","lost":["access-reach admin.{domain} critical"],"why":"TLS is always partial here, and the rule also needs TLS."}}
+    },
+    {
+      "name": "encryption that does not check the origin",
+      "group": "full",
+      "edits": [{"do":"setting","name":"ssl","value":"flexible"}],
+      "findings": ["tls-policy mode critical"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "encryption by origin pull",
+      "group": "full",
+      "edits": [{"do":"setting","name":"ssl","value":"origin_pull"}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "an old TLS version, and no redirect",
+      "group": "full",
+      "edits": [{"do":"setting","name":"min_tls_version","value":"1.0"},{"do":"setting","name":"always_use_https","value":"off"}],
+      "findings": ["tls-policy always-https medium","tls-policy min-version high"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "a required WAF phase without any rule",
+      "group": "full",
+      "edits": [{"do":"expect","with":{"waf_hosts":["app.{domain}"]}}],
+      "findings": ["waf-coverage app.{domain}#custom medium"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {"inventory":{"disposition":"stricter","lost":["waf-coverage app.{domain}#custom medium"],"why":"WAF is always partial here, so nothing is called missing."}}
+    },
+    {
+      "name": "a WAF rule that is off",
+      "group": "full",
+      "edits": [{"do":"expect","with":{"waf_hosts":["app.{domain}"]}},{"do":"ruleset","at":"zone","phase":"http_request_firewall_custom","rules":[{"action":"block","enabled":false}]}],
+      "findings": ["waf-coverage app.{domain}#custom medium"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {"inventory":{"disposition":"stricter","lost":["waf-coverage app.{domain}#custom medium"],"why":"Rulesets have no handle, so none of their rules is seen. The section is partial."},"mcp":{"disposition":"stricter","lost":["waf-coverage app.{domain}#custom medium"],"why":"Rulesets have no handle, so none of their rules is seen. The section is partial."}}
+    },
+    {
+      "name": "a managed ruleset that acts, and one that only logs",
+      "group": "full",
+      "edits": [{"do":"ruleset","at":"zone","phase":"http_request_firewall_managed","rules":[{"action":"execute","action_parameters":{"id":"x"}},{"action":"execute","action_parameters":{"id":"y","overrides":{"action":"log"}}}]}],
+      "findings": ["waf-log-only zone-managed-2 medium"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {"inventory":{"disposition":"stricter","lost":["waf-log-only zone-managed-2 medium"],"why":"Rulesets have no handle, so none of their rules is seen. The section is partial."},"mcp":{"disposition":"stricter","lost":["waf-log-only zone-managed-2 medium"],"why":"Rulesets have no handle, so none of their rules is seen. The section is partial."}}
+    },
+    {
+      "name": "a WAF rule whose hosts are not known",
+      "group": "full",
+      "edits": [{"do":"expect","with":{"waf_hosts":["app.{domain}"]}},{"do":"ruleset","at":"zone","phase":"http_request_firewall_custom","rules":[{"action":"block","expression":"true"}]}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "an application open to everybody",
+      "group": "full",
+      "edits": [{"do":"set","list":"access.policies","at":"account","row":0,"with":{"include":[{"everyone":{}}]}}],
+      "findings": ["access-policy admin.{domain}#everyone critical"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "everybody, as long as they are in a group",
+      "group": "full",
+      "edits": [{"do":"set","list":"access.policies","at":"account","row":0,"with":{"include":[{"everyone":{}}],"require":[{"group":{"id":"g"}}]}}],
+      "findings": ["access-policy admin.{domain}#mfa-1 medium"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {"inventory":{"disposition":"defect","lost":["access-policy admin.{domain}#mfa-1 medium"],"extra":["access-policy admin.{domain}#everyone critical"],"why":"A required group narrows everybody. It is not read, so this is a false alarm."},"mcp":{"disposition":"defect","lost":["access-policy admin.{domain}#mfa-1 medium"],"extra":["access-policy admin.{domain}#everyone critical"],"why":"A required group narrows everybody. It is not read, so this is a false alarm."}}
+    },
+    {
+      "name": "a bypass for everybody",
+      "group": "full",
+      "edits": [{"do":"set","list":"access.policies","at":"account","row":0,"with":{"decision":"bypass","include":[{"everyone":{}}]}}],
+      "findings": ["access-policy admin.{domain}#bypass critical"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "any service token",
+      "group": "full",
+      "edits": [{"do":"set","list":"access.policies","at":"account","row":0,"with":{"decision":"non_identity","include":[{"any_valid_service_token":{}}]}}],
+      "findings": ["access-policy admin.{domain}#any-token-1 high"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "no second factor",
+      "group": "full",
+      "edits": [{"do":"set","list":"access.policies","at":"account","row":0,"with":{"require":[]}}],
+      "findings": ["access-policy admin.{domain}#mfa-1 medium"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {"mcp":{"disposition":"stricter","lost":["access-policy admin.{domain}#mfa-1 medium"],"why":"It never says whether a second factor is required."}}
+    },
+    {
+      "name": "a policy with sessions of weeks in an application with short ones",
+      "group": "full",
+      "edits": [{"do":"set","list":"access.policies","at":"account","row":0,"with":{"session_duration":"730h"}}],
+      "findings": ["access-policy admin.{domain}#session low"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {"inventory":{"disposition":"defect","lost":["access-policy admin.{domain}#session low"],"why":"The duration of a policy comes before that of its application. It is not read, and nothing says so."},"mcp":{"disposition":"defect","lost":["access-policy admin.{domain}#session low"],"why":"The duration of a policy comes before that of its application. It is not read, and nothing says so."}}
+    },
+    {
+      "name": "an application with a session just over the limit",
+      "group": "full",
+      "edits": [{"do":"set","list":"access.apps","at":"account","row":0,"with":{"session_duration":"24h0m30s"}}],
+      "findings": ["access-policy admin.{domain}#session low"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {"inventory":{"disposition":"defect","lost":["access-policy admin.{domain}#session low"],"why":"Seconds of a duration are dropped, so it is rounded down."}}
+    },
+    {
+      "name": "a host without an application",
+      "group": "full",
+      "edits": [{"do":"replace","list":"access.apps","at":"account","rows":[]}],
+      "findings": ["access-policy admin.{domain}#application critical"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "a binding that nobody listed",
+      "group": "full",
+      "edits": [{"do":"add","list":"workers.settings","at":"account","parent":"$worker-a","rows":[{"type":"secret_text","name":"EXTRA"}]}],
+      "findings": ["worker-bindings EXTRA#unexpected high"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "a binding to a database of another project",
+      "group": "full",
+      "edits": [{"do":"add","list":"d1.list","at":"account","rows":[{"uuid":"other-db","name":"other","jurisdiction":"eu"}]},{"do":"add","list":"workers.settings","at":"account","parent":"$worker-a","rows":[{"type":"d1","name":"DB2","database_id":"other-db"}]}],
+      "findings": ["worker-bindings DB2#foreign critical"],
+      "omitted": ["storage not_in_profile 1"],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "two databases with one name",
+      "group": "full",
+      "edits": [{"do":"add","list":"d1.list","at":"account","rows":[{"uuid":"other-db","name":"main","jurisdiction":"default"}]}],
+      "findings": [],
+      "omitted": ["storage not_in_profile 1"],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "a database outside the jurisdiction",
+      "group": "full",
+      "edits": [{"do":"set","list":"d1.list","at":"account","row":0,"with":{"jurisdiction":"default"}}],
+      "findings": ["binding-residency DB#residency high","regional-isolation jurisdiction high"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "a bucket whose public address nobody read",
+      "group": "full",
+      "edits": [{"do":"replace","list":"r2.list","at":"account","rows":[{"name":"$r2-a","jurisdiction":"eu"}]}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "a Worker with its public address on",
+      "group": "full",
+      "edits": [{"do":"node","kind":"worker","attrs":{"workers_dev":true}}],
+      "findings": ["worker-bindings workers_dev#public medium","worker-bindings workers_dev#public medium"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {"inventory":{"disposition":"unsupported","lost":["worker-bindings workers_dev#public medium","worker-bindings workers_dev#public medium"],"why":"It never reads the public address of a Worker, and says that it is unknown."}}
+    },
+    {
+      "name": "TLS settings that are missing",
+      "group": "partial",
+      "edits": [{"do":"node","kind":"zone","attrs":{"tls_settings":null}}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "one TLS setting that says nothing known",
+      "group": "partial",
+      "edits": [{"do":"setting","name":"ssl","value":"future_mode"}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "a skip with an effect that nobody knows",
+      "group": "partial",
+      "edits": [{"do":"expect","with":{"waf_hosts":["app.{domain}"]}},{"do":"ruleset","at":"zone","phase":"http_request_firewall_custom","rules":[{"action":"skip"},{"action":"block"}]},{"do":"node","kind":"security_policy","type":"ruleset","attrs":{"effects":["future","none"]}}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "WAF rules without their effects",
+      "group": "partial",
+      "edits": [{"do":"expect","with":{"waf_hosts":["app.{domain}"]}},{"do":"ruleset","at":"zone","phase":"http_request_firewall_managed","rules":[{"action":"execute","action_parameters":{"id":"x"}}]},{"do":"node","kind":"security_policy","type":"ruleset","attrs":{"effects":null}}],
+      "findings": ["waf-coverage app.{domain}#custom medium"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {"inventory":{"disposition":"stricter","lost":["waf-coverage app.{domain}#custom medium"],"why":"Rulesets have no handle, so none of their rules is seen. The section is partial."},"mcp":{"disposition":"stricter","lost":["waf-coverage app.{domain}#custom medium"],"why":"Rulesets have no handle, so none of their rules is seen. The section is partial."}}
+    },
+    {
+      "name": "an unknown WAF action",
+      "group": "partial",
+      "edits": [{"do":"expect","with":{"waf_hosts":["app.{domain}"]}},{"do":"ruleset","at":"zone","phase":"http_request_firewall_custom","rules":[{"action":"block"},{"action":"vanish"}]}],
+      "findings": [],
+      "omitted": ["waf not_representable 1"],
+      "coverage": {"waf":"partial"},
+      "differences": {}
+    },
+    {
+      "name": "a WAF phase that nobody knows",
+      "group": "partial",
+      "edits": [{"do":"ruleset","at":"zone","phase":"http_request_future","rules":[]}],
+      "findings": [],
+      "omitted": ["waf not_representable 1"],
+      "coverage": {"waf":"partial"},
+      "differences": {"mcp":{"disposition":"defect","looser":["waf-coverage","waf-log-only"],"why":"A ruleset of an unknown phase is dropped without a count, and two WAF rules pass."}}
+    },
+    {
+      "name": "a record of a rare type",
+      "group": "partial",
+      "edits": [{"do":"add","list":"dns.list","at":"zone","rows":[{"id":"rec-2","type":"HTTPS","name":"app.{domain}","content":"x","proxied":false}]}],
+      "findings": [],
+      "omitted": ["dns not_representable 1"],
+      "coverage": {"dns":"partial"},
+      "differences": {}
+    },
+    {
+      "name": "an application for a path",
+      "group": "partial",
+      "edits": [{"do":"set","list":"access.apps","at":"account","row":0,"with":{"domain":"admin.{domain}/private"}}],
+      "findings": [],
+      "omitted": ["access not_representable 1"],
+      "coverage": {"access":"partial"},
+      "differences": {}
+    },
+    {
+      "name": "a selector of unclear reach",
+      "group": "partial",
+      "edits": [{"do":"set","list":"access.policies","at":"account","row":0,"with":{"include":[{"login_method":{"id":"x"}}]}}],
+      "findings": [],
+      "omitted": ["access not_representable 1"],
+      "coverage": {"access":"partial"},
+      "differences": {}
+    },
+    {
+      "name": "a binding whose target was not listed",
+      "group": "partial",
+      "edits": [{"do":"add","list":"workers.settings","at":"account","parent":"$worker-a","rows":[{"type":"d1","name":"DB2","database_id":"unlisted"}]}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "DNS",
+      "group": "denied",
+      "edits": [{"do":"refuse","operation":"dns.list","code":"denied"}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {"dns":"denied"},
+      "differences": {}
+    },
+    {
+      "name": "the zone",
+      "group": "denied",
+      "edits": [{"do":"refuse","operation":"zones.get","code":"denied"}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {"dns":"absent","tls":"denied","waf":"absent","api_shield":"absent"},
+      "differences": {}
+    },
+    {
+      "name": "bucket metadata",
+      "group": "denied",
+      "edits": [{"do":"refuse","operation":"r2.list","code":"denied"}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "databases, in the middle of the storage section",
+      "group": "denied",
+      "edits": [{"do":"refuse","operation":"d1.list","code":"denied"}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "settings of Workers",
+      "group": "denied",
+      "edits": [{"do":"refuse","operation":"workers.settings","code":"denied"}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {"workers":"partial"},
+      "differences": {}
+    },
+    {
+      "name": "Access applications",
+      "group": "denied",
+      "edits": [{"do":"refuse","operation":"access.apps","code":"denied"}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {"access":"denied"},
+      "differences": {}
+    },
+    {
+      "name": "Access policies",
+      "group": "denied",
+      "edits": [{"do":"refuse","operation":"access.policies","code":"denied"}],
+      "findings": [],
+      "omitted": ["access not_representable 1"],
+      "coverage": {"access":"denied"},
+      "differences": {}
+    },
+    {
+      "name": "account rulesets, by a timeout",
+      "group": "denied",
+      "edits": [{"do":"expect","with":{"waf_hosts":["app.{domain}"]}},{"do":"refuse","operation":"rulesets.account_list","code":"timeout"}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {"waf":"absent"},
+      "differences": {}
+    },
+    {
+      "name": "rules of one ruleset",
+      "group": "denied",
+      "edits": [{"do":"expect","with":{"waf_hosts":["app.{domain}"]}},{"do":"ruleset","at":"zone","phase":"http_request_firewall_custom","rules":[{"action":"block"}]},{"do":"refuse","operation":"rulesets.zone_get","code":"denied"}],
+      "findings": [],
+      "omitted": ["waf not_read 1"],
+      "coverage": {"waf":"partial"},
+      "differences": {}
+    },
+    {
+      "name": "Access, not in the plan",
+      "group": "denied",
+      "edits": [{"do":"refuse","operation":"access.apps","code":"not_entitled"},{"do":"refuse","operation":"access.policies","code":"not_entitled"}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {"access":"unentitled"},
+      "differences": {}
+    },
+    {
+      "name": "the database left the project after the scan",
+      "group": "revoked",
+      "edits": [{"do":"withdraw","alias":"d1-a"}],
+      "findings": ["worker-bindings DB#foreign critical"],
+      "omitted": ["storage not_in_profile 1"],
+      "coverage": {},
+      "differences": {}
+    },
+    {
+      "name": "the Worker left the project after the scan",
+      "group": "revoked",
+      "edits": [{"do":"withdraw","alias":"worker-a"},{"do":"expect","with":{"bindings":[]}}],
+      "findings": [],
+      "omitted": ["workers not_in_profile 1"],
+      "coverage": {"workers":"partial"},
+      "differences": {}
+    },
+    {
+      "name": "the record left the project after the scan, and is past the proxy",
+      "group": "revoked",
+      "edits": [{"do":"withdraw","alias":"dns-a"},{"do":"set","list":"dns.list","at":"zone","row":0,"with":{"proxied":false}}],
+      "findings": ["dns-exposure app.{domain}#CNAME high"],
+      "omitted": [],
+      "coverage": {},
+      "differences": {"inventory":{"disposition":"stricter","lost":["dns-exposure app.{domain}#CNAME high"],"why":"It shows only resources that have a handle. The rest is counted, and the section is partial, so no rule passes."},"mcp":{"disposition":"stricter","lost":["dns-exposure app.{domain}#CNAME high"],"why":"It shows only resources that have a handle. The rest is counted, and the section is partial, so no rule passes."}}
+    },
+    {
+      "name": "a scan of the day before yesterday",
+      "group": "stale",
+      "edits": [{"do":"age","hours":48}],
+      "findings": [],
+      "omitted": [],
+      "coverage": {},
+      "differences": {},
+      "refused": "snapshot_stale"
+    }
+  ]
+}
