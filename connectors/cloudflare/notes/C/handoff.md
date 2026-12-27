@@ -10,8 +10,8 @@ source was read, and nobody independent has reviewed this. Older handoffs follow
 | Source | Pin |
 | --- | --- |
 | `GenerativeFinance/gefi`, read only | `61d787a315a1883012273075efe56de12951be94` |
-| Session A's runtime, read as text | `42b3328` ([PR 128](https://github.com/GenerativeFinance/model/pull/128)) |
-| `main` of this repository, merged in | `a0b1133`, with Session B's final converter. `posture.test.ts` passes on it |
+| Session A's runtime, read as text before it was merged | `42b3328` ([PR 128](https://github.com/GenerativeFinance/model/pull/128)) |
+| `main` of this repository, merged in | `4c9f476c974109ff6f2253f5543d0bc2fff55165`, with the wave 6 work of Sessions A, B, D and E |
 | Session D's join of inventory and versions, read as text | `origin/cf/w5-d-release-and-quant` ([PR 109](https://github.com/GenerativeFinance/model/pull/109)) |
 
 ## New
@@ -54,8 +54,8 @@ ref have to be named in `owners`.
 
 ## Limits and open checks
 
-- `not_run`: reads of a real account, real research sources, independent review, the code of Sessions A and D from their
-  open branches, use of the context by a model.
+- All checks ran on the merge with `main`: 4,096 Python and 1,627 connector tests passed.
+- `not_run`: reads of a real account, real research sources, independent review, use of the context by a model.
 - The model graph follows links that are written down. Status says that parts are connected, not that a result is right.
 - The repository holds no list of 168 proposals or 140 extensions. They are reported as short, and none was made up.
 - No read exists for tail consumers and alert policies. A picture says so under `monitoring`.
