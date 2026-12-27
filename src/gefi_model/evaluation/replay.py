@@ -33,9 +33,11 @@ from .canonical import EvalError, canonical_bytes, digest, sha256_hex
 
 # Files that decide which tests run or what a pass means. A patch can add one far from every protected test.
 _RUNNER_FILES = re.compile(
-    r"(^|/)(conftest\.py|pytest\.ini|tox\.ini|setup\.cfg|pyproject\.toml|sitecustomize\.py|usercustomize\.py|[^/]+\.pth"
-    r"|package\.json|tsconfig[^/]*\.json|(vitest|vite|jest)[^/]*\.config\.[a-z]+|\.npmrc|\.mocharc[^/]*"
-    r"|cargo\.toml|build\.rs|\.cargo/.+)$"
+    r"(^|/)(conftest\.py|\.?pytest\.(ini|toml)|tox\.ini|setup\.(cfg|py)|pyproject\.toml|(site|user)customize\.py|[^/]+\.pth"
+    r"|package(-lock)?\.json|pnpm-(lock|workspace)\.yaml|yarn\.lock|[jt]sconfig[^/]*\.json"
+    r"|\.(npmrc|pnpmfile\.cjs|babelrc[^/]*|mocharc[^/]*)|node_modules/.+"
+    r"|(vitest|vite|jest|babel|playwright)[^/]*\.(config|workspace|projects)\.[a-z]+"
+    r"|cargo\.(toml|lock)|build\.rs|rust-toolchain(\.toml)?|\.cargo/.+|makefile)$"
 )
 
 
@@ -257,6 +259,7 @@ class ReplayEvaluator:
                 usage=result.usage,
                 evidence_class=EvidenceClass.FAILED if failure else reproduced,
                 integration=result.integration,
+                exposed_to_fix=execution.exposed_to_fix,
                 started_at=result.started_at,
                 finished_at=result.finished_at,
             )

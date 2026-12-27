@@ -67,6 +67,24 @@ def test_refused_before_any_call(change: tuple[str, Any], code: str) -> None:
     assert error.value.code == code
 
 
+@pytest.mark.parametrize("gone", ["runway.cash.events", "runway.cash", "runway.funding", "startup.periods"])
+def test_an_input_without_a_needed_field_is_refused_with_a_code(gone: str) -> None:
+    held = deepcopy(manifest())
+    node, *path = gone.split(".")
+    found = next(n for n in held["nodes"] if n["node"] == node)
+    place = found["input"]
+    for key in path[:-1]:
+        place = place[key]
+    kept = place[path[-1]]
+    for wrong in (None, "text"):
+        place.pop(path[-1], None)
+        if wrong is not None and isinstance(kept, list):
+            place[path[-1]] = wrong
+        found["input_digest"] = digest(found["input"])
+        with pytest.raises(EvalError, match="input_field_missing"):
+            venture.compose(held, ENGINE, workspace=SPACE)
+
+
 def test_another_workspace_cannot_read_it() -> None:
     with pytest.raises(EvalError) as error:
         venture.compose(manifest(), ENGINE, workspace="synthetic-workspace-b")

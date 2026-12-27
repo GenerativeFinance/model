@@ -104,6 +104,8 @@ version holds (bundle, configuration, bindings, database positions, origin of th
   contradicts the provider all count as no record.
 - Fields that the scan does not hold are left out, and `evidencePreflight` refuses a setting that depends on one
   (`state_not_observed`). A snapshot that is too old, or from the future, is refused as `inventory_stale`.
+- `contradicted: true` on a record means that the running version answered as another release than the one uploaded. Show
+  its bundle and bindings as a claim, not as a fact.
 - For a version from before this connector, `reviewedEvidence` takes a full comparison with a reviewed build. A partial
   comparison is refused.
 

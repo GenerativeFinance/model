@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .canonical import EvalError
+from .canonical import EvalError, same_name
 from .plan import schema
 from .schema import require
 from .stats import clopper_pearson_bps
@@ -72,7 +72,7 @@ def index(
     plan: dict[str, Any], outcomes: list[dict[str, Any]], arm: str, evaluator: str, subject_owner: str
 ) -> dict[str, dict[str, Any]]:
     """Validate observations for one arm. Unknown, repeated or self-scored rows are refused."""
-    if evaluator == subject_owner:
+    if same_name(evaluator, subject_owner):
         raise EvalError("self_evaluation_refused", evaluator)
     slots = {slot["slot_id"] for slot in plan["slots"]}
     rule, rows = schema("outcome"), {}

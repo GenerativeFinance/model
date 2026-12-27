@@ -86,6 +86,9 @@ def test_guessing_on_an_unanswerable_task_fails() -> None:
     ("rows", "changes", "code"),
     [
         (outcomes(), {"subject_owner": EVALUATOR}, "self_evaluation_refused"),
+        (outcomes(), {"subject_owner": "Evaluator-1"}, "self_evaluation_refused"),
+        (outcomes(), {"subject_owner": " \uff45valuator-1 "}, "self_evaluation_refused"),
+        ([{k: v for k, v in outcomes()[0].items() if k != "exposed_to_fix"}], {}, "schema_violation"),
         (outcomes("other"), {}, "arm_mismatch"),
         (outcomes(), {"evaluator": "someone"}, "evaluator_mismatch"),
         ([*outcomes(), outcomes()[0]], {}, "outcome_duplicate"),
@@ -133,6 +136,26 @@ def test_a_partial_wave_cannot_show_improvement() -> None:
     assert result["missing_pairs"] == [NAMES[0]]
     low, high = (Fraction(x) for x in result["net_difference_bounds"])
     assert high - low == Fraction(2, 24)
+
+
+@pytest.mark.parametrize(
+    "gap",
+    [
+        {"state": "unavailable", "oracle_passed": None},
+        {"usage": {"wall_ms": None, "cpu_ms": 900, "model_tokens": 100, "tool_calls": 3, "cost_microusd": 0}},
+    ],
+)
+def test_an_outage_on_either_side_is_a_gap_and_not_a_win_or_a_loss(gap: dict[str, Any]) -> None:
+    """Twelve rows that nobody observed would otherwise read as twelve repairs by the other arm."""
+    hurt = [{**row, **gap} if i < 12 else row for i, row in enumerate(outcomes("arm-a"))]
+    result = compare(PLAN, marks(hurt), marks(outcomes("arm-b"), "arm-b"), seed=3)
+    assert (result["reading"], result["gained"], result["missing_pairs"]) == ("inconclusive", [], sorted(NAMES[:12]))
+    mirrored = [{**row, "arm": "arm-b"} for row in hurt]
+    result = compare(PLAN, marks(outcomes("arm-a")), marks(mirrored, "arm-b"), seed=3)
+    assert (result["reading"], result["lost"]) == ("inconclusive", [])
+    # A row that also failed for a reason somebody saw is a loss, not a gap.
+    failed = [{**row, "regressions": 1} if i < 12 else row for i, row in enumerate(mirrored)]
+    assert compare(PLAN, marks(outcomes("arm-a")), marks(failed, "arm-b"), seed=3)["reading"] == "regression"
 
 
 def test_holm_covers_every_comparison() -> None:

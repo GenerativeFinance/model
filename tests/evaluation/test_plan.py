@@ -99,7 +99,7 @@ ANSWER = "the scanner treats a closing tag as the start of a regular expression 
 def scan(prompt: str = "find the bug", text: str = "unrelated", when: str | None = "2026-01-01T00:00:00Z") -> list[str]:
     slot = next(s for s in DEVELOPMENT if s["slot_id"] == "reproduction-d1")
     documents = [{"id": "doc", "text": text, "available_at": when, "lineage": None}]
-    report = contamination.scan(slot, prompt, ANSWER, documents, ("CANARY-7f",))
+    report = contamination.scan(slot, prompt, ANSWER, documents, ("CANARY-7f",), subject_digest="0" * 64)
     assert ANSWER not in json.dumps(report)
     return [item["code"] for item in report["findings"]]
 

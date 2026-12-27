@@ -393,6 +393,10 @@ export class ReleaseBook {
         contract: VERSION_EVIDENCE, version, ref: change.ref, bundleDigest, configDigest, lifecycleDigest, bindings, databases,
         origin: this.#origins.of(version), sourceSha: entry.identity.source_sha, manifestDigest: entry.identity.manifest_digest, plan: entry.plan.planDigest,
       }));
+      // The record of the upload stays, because the way back leads past it. That it answered otherwise is said beside it.
+      if (this.#receipts(entry).some((one) => one.reason === "version_mismatch" && one.change === item.change)) {
+        this.#host.store.putOnce(`contradicted/${sha256(version)}`, canonical({ version }));
+      }
     }
   }
   /** A version is good for a rollback once the whole job that brought it was verified. */
@@ -406,7 +410,9 @@ export class ReleaseBook {
   /** What a version holds, for the inventory. Only for versions that this connector uploaded. It does not say that one is good. */
   versionEvidence(version: string): VersionEvidence | null {
     const text = this.#host.store.get(`evidence/${sha256(version)}`);
-    return text === null ? null : (JSON.parse(text) as VersionEvidence);
+    if (text === null) return null;
+    const contradicted = this.#host.store.get(`contradicted/${sha256(version)}`) !== null;
+    return { ...(JSON.parse(text) as VersionEvidence), ...(contradicted ? { contradicted } : {}) };
   }
   knownGood(): ReadonlyMap<string, Identity> {
     const { store } = this.#host;

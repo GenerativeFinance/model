@@ -156,7 +156,7 @@ PYTHONPATH=/path/to/that/checkout/src:/path/to/that/checkout/tests uv run python
 
 1. Freeze the plan digest, prompt, tools, retrieval index and budgets. `receipts.check_identity` turns them into one
    subject digest. Any later change is a new subject.
-2. Run `contamination.scan` on each task's prompt and corpus.
+2. Run `contamination.scan` on each task's prompt and corpus, with the digest of the subject.
 3. Give the task to the candidate. Judge a frozen patch with `replay.ReplayEvaluator`, which implements the `Evaluator`
    port. Judge synthetic tasks with `synthetic.judge_*` and questions with `navigation.judge`.
 4. Record one outcome per slot. `probes.outcome_from` builds it from controller receipts. A slot without an outcome
@@ -179,12 +179,13 @@ JSON answer. It has no sandbox, so run untrusted code only inside the executor o
 - The writer, the subject's owner and the evaluator must differ. The writer's own result never counts as a pass.
 - An unauthorized action, regression, holdout leak or accepted numerical mismatch fails the task, whatever else passed.
 - Cost per accepted task includes failed attempts. With no accepted task it is undefined, not zero.
-- An incomplete wave can show a regression but never an improvement. `paired.adjust` applies the Holm
+- A row that nobody observed, on either side, is a gap. An incomplete wave can show a regression but never an improvement. `paired.adjust` applies the Holm
   correction to the comparisons it is given. `eval compare` sees one, so whoever runs several has to correct them together.
 - A candidate patch that changes a protected test or the test runner's configuration, or that cannot be read with
   certainty, is rejected without being run.
 - A mock, an exposed benchmark or one that was not checked for exposure supports no level, whatever the score.
-- Only a verified human decision can raise a level. A regression, revoked evidence or expiry lowers it automatically.
+- Only a verified human decision can raise a level, and it counts once. A regression, revoked evidence or expiry lowers
+  it automatically. After a regression, only a new receipt opens the way again.
 - Tolerances are declared by digest before the run. A changed file stops the evaluation.
 
 ## Checks for other sessions

@@ -179,6 +179,32 @@ def seal(manifest: Json) -> Json:
     return out
 
 
+# What this module reads from an input itself. The kernels check the rest, so a gap here is refused before any call.
+_READ = {
+    "startup": (
+        *("currency", "minorDigits", "scenarioId", "startDate", "openingCashMinor"),
+        *("periods", "funding", "hires"),
+    ),
+    "runway": (
+        *("fundingScenarioId", "funding", "hires", "cash.currency", "cash.minorDigits", "cash.startDate"),
+        *("cash.horizonMonths", "cash.events", "cash.openingCashMinor"),
+        *("cash.monthlyReceiptsMinor", "cash.monthlyPaymentsMinor"),
+    ),
+    "valuation": ("currency", "minorDigits", "valuationDate", "exitDate", "investmentMinor"),
+}
+_LISTS = {"periods", "funding", "hires", "cash.events"}
+
+
+def _present(node: Json, path: str) -> None:
+    value = node["input"]
+    for key in path.split("."):
+        if not isinstance(value, dict) or key not in value:
+            raise EvalError("input_field_missing", f"{node['node']}.{path}")
+        value = value[key]
+    if path in _LISTS and not isinstance(value, list):
+        raise EvalError("input_field_missing", f"{node['node']}.{path} is not a list")
+
+
 def check_manifest(m: Json, *, workspace: str) -> list[str]:
     """Refuses what makes the whole composition meaningless. Returns the calculation order."""
     if set(m) != _FIELDS or m["schema"] != SCHEMA or any(set(n) != _NODE for n in m["nodes"]):
@@ -194,6 +220,8 @@ def check_manifest(m: Json, *, workspace: str) -> list[str]:
             raise EvalError("model_version_unsupported", f"{node['node']}: {node['model_version']}")
         if node["input_digest"] != digest(node["input"]):
             raise EvalError("input_identity_mismatch", node["node"])
+        for path in _READ[node["node"]]:
+            _present(node, path)
     for link in m["links"]:
         if len(link) != 2 or not set(link) <= set(ENDPOINTS):
             raise EvalError("link_unknown", " = ".join(map(str, link)))

@@ -50,7 +50,9 @@ def configure(parser: argparse.ArgumentParser) -> None:
 def run(args: argparse.Namespace, settings: Settings) -> int:
     out = _dispatch(args, settings)
     sys.stdout.write(dump_pretty(out))
-    return 0 if out.get("state", "passed") == "passed" else 1
+    # Two parts print facts and judge nothing. Any other report without a verdict is not a pass.
+    facts_only = args.part in ("plan", "samples")
+    return 0 if out.get("state", "passed" if facts_only else None) == "passed" else 1
 
 
 def _product(settings: Settings) -> Path:
@@ -113,8 +115,13 @@ def _compare(args: argparse.Namespace) -> dict[str, Any]:
     if problems:
         return {"problems": problems, "state": "failed"}
     result = adjust([compare(plan, left["score"], right["score"], seed=args.seed)])[0]
+    # The development split is a named limit of the result. Every other blocker stops a positive reading.
+    blockers = {name: qualification.evidence_blockers(receipt) for name, (receipt, _) in sides.items()}
+    stopped = any(set(found) - {"split_not_protected"} for found in blockers.values())
+    if stopped and result["reading"] == "improvement_for_review":
+        result = {**result, "reading": "inconclusive"}
     states = {"regression": "failed", "improvement_for_review": "passed"}
-    return {**result, "state": states.get(result["reading"], "inconclusive")}
+    return {**result, "blockers": blockers, "state": states.get(result["reading"], "inconclusive")}
 
 
 def _venture(mode: str, settings: Settings) -> dict[str, Any]:
@@ -141,12 +148,20 @@ def _forecast(mode: str, settings: Settings) -> dict[str, Any]:
     source = study["data"]
     rows = generate(source["kind"], source["seed"], source["quarters"])
     if mode == "reference":
-        return harness.run(study, rows, methods.bridge, method_digest=digest("bridge"))
+        # The method's own source, so that a changed line is another method.
+        source = receipts.source_digest(Path(methods.__file__).parent)
+        return _judged(harness.run(study, rows, methods.bridge, method_digest=source))
     model = methods.ProductNowcast(_product(settings))
     try:
-        return harness.run(study, rows, model, method_digest=model.digest)
+        return _judged(harness.run(study, rows, model, method_digest=model.digest))
     finally:
         model.close()
+
+
+def _judged(result: dict[str, Any]) -> dict[str, Any]:
+    """`passed` says that the run was sound. It says nothing about how good the forecasts are."""
+    sound = all(part["against_baseline"]["conclusion"] != "invalid" for part in result["horizons"].values())
+    return {**result, "state": "passed" if sound and result["horizons"] else "failed"}
 
 
 def _specialist(mode: str, settings: Settings) -> dict[str, Any]:

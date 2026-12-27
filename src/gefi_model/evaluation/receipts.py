@@ -14,6 +14,7 @@ from typing import Any
 
 from . import PROTOCOL
 from .canonical import EvalError, digest, sha256_hex
+from .contamination import check_report
 from .plan import instant, plan_digest, schema
 from .schema import require
 from .scoring import score
@@ -60,6 +61,14 @@ def check_identity(identity: dict[str, Any]) -> str:
     return digest(identity)
 
 
+def _mocked(outcomes: list[dict[str, Any]]) -> list[str]:
+    return sorted(o["slot_id"] for o in outcomes if o["integration"] != "integrated")
+
+
+def _exposed(outcomes: list[dict[str, Any]]) -> list[str]:
+    return sorted(o["slot_id"] for o in outcomes if o["exposed_to_fix"])
+
+
 def build(
     plan: dict[str, Any],
     outcomes: list[dict[str, Any]],
@@ -94,6 +103,10 @@ def build(
     known = {slot["slot_id"] for slot in plan["slots"]}
     if any(report["slot_id"] not in known for report in contamination):
         raise EvalError("slot_unknown", "contamination report")
+    if len({report["slot_id"] for report in contamination}) != len(contamination):
+        raise EvalError("contamination_duplicate")
+    for report in contamination:
+        check_report(report, subject)
     result = score(
         plan,
         outcomes,
@@ -103,8 +116,12 @@ def build(
         split=split,
         abstentions=abstentions,
     )
-    scanned = {report["slot_id"] for report in contamination}
-    exposed = sorted(r["slot_id"] for r in contamination if r["state"] != "no_exposure_found")
+    if integration == "integrated" and _mocked(outcomes):
+        raise EvalError("outcome_is_mock", _mocked(outcomes)[0])
+    # An arm that retrieves documents was not checked by a scan of none.
+    empty = identity["retrieval_digest"] is not None
+    scanned = {report["slot_id"] for report in contamination if report["corpus_documents"] or not empty}
+    exposed = sorted({r["slot_id"] for r in contamination if r["findings"]} | set(_exposed(outcomes)))
     unscanned = sorted(o["slot_id"] for o in outcomes if o["slot_id"] not in scanned)
     body = {
         "schema": "gefi.model.eval-receipt.v1",
@@ -155,6 +172,13 @@ def verify(
         problems.append("outcomes_digest_mismatch")
     if receipt.get("independent_human_acceptance") != "absent":
         problems.append("receipt_claims_human_acceptance")
+    if problems:
+        return problems
+    if receipt["integration"] == "integrated" and any(o.get("integration") != "integrated" for o in outcomes):
+        problems.append("outcome_is_mock")
+    exposed = {o["slot_id"] for o in outcomes if o.get("exposed_to_fix") is not False}
+    if exposed - set(receipt["contamination"]["exposed"]):
+        problems.append("exposure_not_reported")
     if problems:
         return problems
     try:

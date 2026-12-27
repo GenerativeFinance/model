@@ -152,8 +152,16 @@ test("a migration waits until the code that serves is one, known, and does not n
     world.cloud.versions = () => versions as never;
     world.cloud.meddle("ref-a", { state: { ...(world.cloud.observe("ref-a")!.state as object), active: versions.map((item) => ({ version: item.version, percent: 100 / versions.length })) } as never });
   };
+  // It binds the database and names no position, so nobody knows what it needs.
   serve({ ...old!, databases: [] });
+  assert.deepEqual(drop(), ["version_evidence_missing"]);
+  const apart = { databases: [], bindings: old!.bindings.filter((item) => item.type !== "d1_database") };
+  serve({ ...old!, ...apart });
   assert.deepEqual(drop(), []);
+  // The running version answered as another release, so its record proves nothing.
+  serve({ ...old!, ...apart, contradicted: true } as never);
+  assert.deepEqual(drop(), ["version_evidence_missing"]);
+  serve({ ...old!, ...apart });
   // Something else that uses the database has no versions, and none are asked for.
   const users = world.cloud.observe("ref-db")!.dependents;
   world.cloud.meddle("ref-db", { dependents: [...users, "ref-queue"] });
@@ -162,7 +170,7 @@ test("a migration waits until the code that serves is one, known, and does not n
   world.cloud.versions = (ref) => (asked.push(ref), known(ref));
   assert.deepEqual(drop(), []);
   assert.equal(asked.includes("ref-queue"), false);
-  serve({ ...old!, databases: [] }, { ...old!, version: "ref-version-a2", databases: [] });
+  serve({ ...old!, ...apart }, { ...old!, version: "ref-version-a2", ...apart });
   assert.deepEqual(drop(), ["split_in_progress"]);
   world.cloud.versions = () => [];
   assert.deepEqual(drop(), ["version_evidence_missing"]);

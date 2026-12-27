@@ -122,8 +122,8 @@ export function joinInventory(source: JoinSource): Joined {
     const end = lines.findIndex((line) => line.gap !== null);
     const shown = lines.slice(0, end === -1 ? lines.length : end).map((line) => line.evidence!);
     const origins = [...new Set(shown.map((item) => item.origin))].reverse();
-    return shown.map(({ version, bundleDigest, configDigest, lifecycleDigest, bindings: bound, databases, origin }) =>
-      ({ version, bundleDigest, configDigest, lifecycleDigest, bindings: bound, databases, secretRevision: origins.indexOf(origin) + 1 }));
+    return shown.map(({ version, bundleDigest, configDigest, lifecycleDigest, bindings: bound, databases, origin, contradicted }) =>
+      ({ version, bundleDigest, configDigest, lifecycleDigest, bindings: bound, databases, secretRevision: origins.indexOf(origin) + 1, ...(contradicted === true ? { contradicted } : {}) }));
   };
 
   /** Fields that the snapshot does not have are left out. `evidencePreflight` refuses a change that needs one of them. */

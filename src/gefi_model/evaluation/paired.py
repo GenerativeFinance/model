@@ -12,6 +12,21 @@ from .stats import cluster_bootstrap_bps, holm, mcnemar_exact
 ALPHA = Fraction(1, 20)
 
 
+def _unknown(verdict: dict[str, Any]) -> bool:
+    """True when nobody observed how the task ended: no row, no evaluator, or only unmeasured usage against it.
+
+    Such a row fails its own arm's score. Against the other arm it is a gap, or an outage would look like progress.
+    """
+    why = verdict["reasons"]
+    if "missing" in why:
+        return True
+    rest = [reason for reason in why if not reason.startswith("usage_not_measured:")]
+    if "state:unavailable" in rest:
+        follows = ("state:unavailable", "oracle_not_passed", "abstention_expected", "abstention_not_expected")
+        rest = [reason for reason in rest if reason not in follows]
+    return bool(why) and not rest
+
+
 def compare(
     plan: dict[str, Any],
     baseline: dict[str, Any],
@@ -36,7 +51,7 @@ def compare(
     gained, lost, gaps = [], [], []
     for name in sorted(slots):
         a, b = old[name], new[name]
-        if ["missing"] in (a["reasons"], b["reasons"]):
+        if _unknown(a) or _unknown(b):
             gaps.append(name)
             continue
         change = int(b["accepted"]) - int(a["accepted"])

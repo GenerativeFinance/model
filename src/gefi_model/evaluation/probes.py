@@ -13,6 +13,7 @@ from typing import Any
 from gefi_model.contracts import (
     Capability,
     ExecutionReceipt,
+    Integration,
     Principal,
     ResourceBudget,
     ReviewReceipt,
@@ -251,6 +252,12 @@ def outcome_from(
     if (replay.digest() if replay else None) != review.replay_receipt_digest:
         raise EvalError("replay_not_bound")
     runs = [*attempts, *([replay] if replay else [])]
+    mine = {
+        *("schema", "slot_id", "arm", "evaluator", "state", "attempts", "abstained", "oracle_passed"),
+        *("integration", "exposed_to_fix", "usage", "evidence_digest"),
+    }
+    if taken := sorted(mine & set(measured)):
+        raise EvalError("measured_overrides_receipt", ",".join(taken))
 
     def total(name: str) -> int | None:
         values = [getattr(run.usage, name) for run in runs]
@@ -265,6 +272,9 @@ def outcome_from(
         "attempts": len(attempts),
         "abstained": False,
         "oracle_passed": review.verdict == "approved" if replay else None,
+        # One mock run makes the outcome a mock, and one exposed run makes it exposed. A later clean run undoes neither.
+        "integration": "mock" if any(run.integration is Integration.MOCK for run in runs) else "integrated",
+        "exposed_to_fix": any(run.exposed_to_fix for run in runs),
         **measured,
         "usage": {
             **{name: total(name) for name in ("wall_ms", "cpu_ms", "model_tokens", "cost_microusd")},
