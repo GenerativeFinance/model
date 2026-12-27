@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from gefi_model.adapters.inference import clearance
 from gefi_model.adapters.inference.contract import request
 from gefi_model.adapters.inference.mock import MockBackend
 from gefi_model.adapters.inference.profiling import approval, hardware, measure, memory
@@ -178,6 +179,11 @@ def private_dir(parent: Any, name: Any = "state") -> Any:
     return path
 
 
+def cleared(prof: Any, *classes: str, **changes: Any) -> Record:
+    window = {"approved_at": "2026-12-01T00:00:00Z", "expires_at": "2027-01-31T00:00:00Z", **changes}
+    return clearance.build(prof, classes, approver="synthetic-reviewer", reference="synthetic", **window)
+
+
 def session(
     state_dir: Any,
     *,
@@ -194,8 +200,10 @@ def session(
     **changes: Any,
 ) -> Any:
     model, machine, clock = model or entry(), machine or host(), clock or Clock()
+    prof = prof or profile(model, machine)
+    changes.setdefault("clearance", lambda: cleared(prof, *clearance.DATA_CLASSES))
     return InferenceSession(
-        profile=prof or profile(model, machine),
+        profile=prof,
         entry=model,
         hardware=machine,
         revocations=lambda: revocations,
@@ -244,7 +252,7 @@ class Measured:
     def load(self) -> Record:
         return {"load_us": 1, "peak_memory_bytes": GIB, "peak_memory_source": "synthetic"}
 
-    def generate(self, _: Any) -> Record:
+    def generate(self, _: Any, *, data_class: Any = None) -> Record:
         self.clock.advance(60 * 10**6)
         usage = {"prompt_tokens": 9, "completion_tokens": 9, "first_token_us": 1000, "latency_us": 60 * 10**6}
         return {"usage": {**usage, "peak_memory_bytes": GIB}}

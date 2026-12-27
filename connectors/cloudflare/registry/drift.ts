@@ -32,6 +32,7 @@ function compare(before: OperationSnapshot, after: OperationSnapshot): Drift[] {
     else if (earlier && !same(earlier, parameter)) add("argument_changed", name);
   }
   for (const name of old.keys()) if (!now.has(name)) add("argument_removed", name);
+  if (before.pathDigest !== after.pathDigest) add("argument_changed", "path");
   const headers = after.requiredHeaders.filter((name) => !before.requiredHeaders.includes(name));
   if (headers.length) add("required_argument_added", `header ${headers.join(", ")}`);
   if (!same(before.requestTypes, after.requestTypes) || !same(before.responseTypes, after.responseTypes)) {

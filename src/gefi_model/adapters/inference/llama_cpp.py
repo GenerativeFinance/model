@@ -14,6 +14,7 @@ cache, automatic slot count, the web UI and open CORS. Router mode, `-hf` downlo
 from __future__ import annotations
 
 import hashlib
+import math
 import subprocess
 import time
 from collections.abc import Generator, Sequence
@@ -25,6 +26,31 @@ from gefi_model.adapters.inference.launch import RuntimeProcess
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal
 from gefi_model.adapters.inference.profiling.hardware import process_peak_bytes
 from gefi_model.adapters.inference.transport import Endpoint, HttpTransport
+
+
+def _rows(value: Any) -> list[Record]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+        raise Refusal("transport_event_malformed")
+    return value
+
+
+def _table(value: Any) -> Record:
+    return _rows([value])[0] if value else {}
+
+
+def _text(value: Any) -> str:
+    if not isinstance(value, str):
+        raise Refusal("transport_event_malformed")
+    return value
+
+
+def _scaled(value: Any) -> int:
+    if type(value) not in (int, float) or not math.isfinite(value):  # 1e999 is valid JSON and reads as infinity
+        raise ValueError("score")
+    scaled: int = round(value * 10**6)
+    return scaled
 
 
 class LlamaCppBackend:
@@ -129,12 +155,12 @@ class LlamaCppBackend:
         if tools:
             body["tools"] = wire_tools(tools)
         status, rendered = self._link().call("POST", "/apply-template", body, timeout=timeout)
-        if status != 200 or not isinstance(rendered.get("prompt"), str):
+        if status != 200 or not isinstance(rendered, dict) or not isinstance(rendered.get("prompt"), str):
             raise Refusal("prompt_template_failed")
         status, tokens = self._link().call(
             "POST", "/tokenize", {"content": rendered["prompt"], "add_special": True}, timeout=timeout
         )
-        if status != 200 or not isinstance(tokens.get("tokens"), list):
+        if status != 200 or not isinstance(tokens, dict) or not isinstance(tokens.get("tokens"), list):
             raise Refusal("prompt_tokenize_failed")
         return len(tokens["tokens"])
 
@@ -159,19 +185,24 @@ class LlamaCppBackend:
         finish, usage = None, None
         for event in self._link().events("/v1/chat/completions", body, timeout=timeout):
             usage = event.get("usage") or usage
-            for choice in event.get("choices", []):
-                delta = choice.get("delta") or {}
-                if delta.get("reasoning_content"):
-                    yield {"type": "reasoning", "text": delta["reasoning_content"]}
-                if delta.get("content"):
-                    yield {"type": "text", "text": delta["content"]}
-                for part in delta.get("tool_calls") or []:
-                    call = calls.setdefault(part.get("index", 0), {"name": "", "arguments": ""})
+            for choice in _rows(event.get("choices")):
+                if choice.get("index", 0) != 0:  # one reply was asked for; two would be woven into each other
+                    raise Refusal("transport_event_malformed")
+                delta = _table(choice.get("delta"))
+                for name, kind in (("reasoning_content", "reasoning"), ("content", "text")):
+                    if delta.get(name):
+                        yield {"type": kind, "text": _text(delta[name])}
+                for part in _rows(delta.get("tool_calls")):
+                    index = part.get("index", 0)
+                    if type(index) is not int:
+                        raise Refusal("transport_event_malformed")
+                    call = calls.setdefault(index, {"name": "", "arguments": ""})
+                    function = _table(part.get("function"))
                     for name in ("name", "arguments"):
-                        call[name] += (part.get("function") or {}).get(name) or ""
+                        call[name] += _text(function.get(name) or "")
                     yield {"type": "progress"}
                 finish = choice.get("finish_reason") or finish
-        if not usage or finish is None:
+        if not isinstance(usage, dict) or not isinstance(finish, str):
             raise Refusal("usage_or_finish_reason_missing")
         for index in sorted(calls):
             yield {"type": "call", **calls[index]}
@@ -185,19 +216,25 @@ class LlamaCppBackend:
     def embed(self, texts: Sequence[str], timeout: float) -> list[list[int]]:
         """One vector per text, as scaled integers so that results can be digested."""
         status, reply = self._link().call("POST", "/v1/embeddings", {"input": list(texts)}, timeout=timeout)
-        rows = sorted(reply.get("data", []), key=lambda r: r["index"]) if status == 200 else []
-        if [row["index"] for row in rows] != list(range(len(texts))):
-            raise Refusal("embedding_response_malformed")
-        return [[round(value * 10**6) for value in row["embedding"]] for row in rows]
+        try:
+            found = {row["index"]: [_scaled(v) for v in row["embedding"]] for row in reply["data"]}
+            if status != 200 or len(reply["data"]) != len(texts) or len({len(v) for v in found.values()}) > 1:
+                raise ValueError
+            return [found[index] for index in range(len(texts))]
+        except (KeyError, TypeError, ValueError) as error:
+            raise Refusal("embedding_response_malformed") from error
 
     def rerank(self, query: str, documents: Sequence[str], timeout: float) -> list[int]:
         status, reply = self._link().call(
             "POST", "/v1/rerank", {"query": query, "documents": list(documents)}, timeout=timeout
         )
-        rows = {row["index"]: row["relevance_score"] for row in reply.get("results", [])} if status == 200 else {}
-        if set(rows) != set(range(len(documents))):
-            raise Refusal("rerank_response_malformed")
-        return [round(rows[index] * 10**6) for index in range(len(documents))]
+        try:
+            found = {row["index"]: _scaled(row["relevance_score"]) for row in reply["results"]}
+            if status != 200 or len(reply["results"]) != len(documents):
+                raise ValueError
+            return [found[index] for index in range(len(documents))]
+        except (KeyError, TypeError, ValueError) as error:
+            raise Refusal("rerank_response_malformed") from error
 
     def cancel(self) -> None:
         if self.transport:

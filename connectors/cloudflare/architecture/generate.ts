@@ -64,7 +64,11 @@ ${table(["Part", "Version", "Where it is pinned"], [
 ${table(["Document", "Read by this version", "Notes"], [
   ["Tools, results", "1", "A digest per tool is in `contracts/v1/generated/manifest.json`"], ["`gefi.cloudflare.plan`", "1, 2", "Version 2 adds steps. Every other version is refused"],
   ["`gefi.cloudflare.canary`", "1", "Off in the template"],
+  ["`source-revision`, `inventory-coverage`, `deployment-evidence`", "1", "What one observation proves. See `contracts/v1/evidence.ts`"],
 ])}
+
+\`readable(document)\` says whether a stored document is read, newer or retired. \`compareManifests(before, after)\` lists what
+changed between two versions of \`contracts/v1/generated/manifest.json\` and what breaks a caller.
 `,
   "sdk.md": `${note}# TypeScript SDK
 
@@ -92,6 +96,18 @@ A canary cannot change anything. It stops for good after an HTTP 401 or a redire
 
 They stay off until a host enables single operations, and run only against a mock. A plan with steps allows exactly its
 steps: see [change-contract.md](../change-contract.md).
+
+## Find out why a call is refused
+
+\`diagnose(config, ports)\` names the missing ports of each tool and the reason for each operation that is off.
+\`explain({ kind, view }, config, ports)\` does it for one read. Both only look; they call no port and send nothing.
+
+## Entry points
+
+${table(["Import", "What it holds"], [
+  ["`@generativefinance/cloudflare-connector`", "The connector and all contracts"], ["`…/contracts`", "Contracts only, without the Cloudflare SDK"],
+  ["`…/schemas/<name>.json`", "JSON Schemas, such as `cf_list.input.json` and `manifest.json`"], ["`…/operations.json`", "The reviewed provider operations"], ["`…/testing`", "Fixtures and in-memory ports"],
+])}
 
 ## Tools
 

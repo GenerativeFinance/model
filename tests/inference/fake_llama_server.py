@@ -120,6 +120,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if fault == "nan":
                 self.event(b'data: {"usage": NaN}\n\n')
+            if fault == "shape":
+                self.event({"choices": [{"index": 0, "delta": {"content": ["x"]}}]})
+            if fault == "list":
+                self.event({"choices": {"index": 0}})
+            if fault == "second":
+                self.event({"choices": [{"index": 1, "delta": {"content": "other reply"}}]})
             if fault == "error":
                 self.event({"error": {"message": "x"}})
             if fault == "huge":

@@ -1,0 +1,286 @@
+{
+ "assumptions": {
+  "crash": {
+   "at_ms": 1800000,
+   "for_ms": 1800000,
+   "kind": "crash",
+   "worker_id": "w1"
+  },
+  "host": {
+   "active_mw": 60000,
+   "budget_bytes": 39728447488,
+   "idle_mw": 8000,
+   "lifetime_s": 94608000,
+   "load_bytes_per_s": 3000000000,
+   "price_microusd": 2000000000
+  },
+  "models": {
+   "coder": {
+    "decode_milli_tps": 60000,
+    "prefill_milli_tps": 500000,
+    "run_bytes": 2147483648,
+    "weight_bytes": 19327352832
+   },
+   "planner": {
+    "decode_milli_tps": 45000,
+    "prefill_milli_tps": 600000,
+    "run_bytes": 2147483648,
+    "weight_bytes": 6442450944
+   }
+  },
+  "reserved_bytes": 11811160064,
+  "two_requests_on_one_host_milli": [
+   1000,
+   650
+  ]
+ },
+ "configurations": {
+  "48-and-24": {
+   "backlog_ms": 15563487,
+   "energy_mj": 1818678711,
+   "hosts": 2,
+   "least_possible_ms": 15055326,
+   "model_loads": 17,
+   "run_digests": [
+    "781d5169dc9b6830c818bef5939d135fa2186e4ace5a122789233e752412fa3e",
+    "62e47f636ed91cab26a6b1434b8a2232dc08b7212145e2d2310b21706910688f",
+    "f8f145b99242df5bf5477cf3bc870253c4016f2f95f87e40c27614b820dca367",
+    "cd1ee348b81c07e4e1358a5dbcc23ad72cc63b760aa59de8d6921600f01c5a80",
+    "6af09ecbdbeee6b08cb8c26d13aedb12fd28a8c85d67beaa031323865158c8eb",
+    "11447ab25c0db9cfe308d6ded348aec0f102746d1d75682048e30cda9b703937"
+   ],
+   "speedup_milli": {
+    "highest": 1996,
+    "lowest": 1972,
+    "mean": 1985
+   },
+   "speedup_per_host_milli": 992,
+   "status": "ran",
+   "unsafe": 0,
+   "with_crash": {
+    "backlog_ms": 16470788,
+    "requeued": 6,
+    "unfinished": 0
+   },
+   "workers": 2
+  },
+  "four-24": {
+   "hosts": 4,
+   "reason": "job_fits_no_single_host",
+   "status": "cannot_run",
+   "workers": 4
+  },
+  "four-48": {
+   "backlog_ms": 8160442,
+   "energy_mj": 1840476267,
+   "hosts": 4,
+   "least_possible_ms": 7527663,
+   "model_loads": 61,
+   "run_digests": [
+    "fd43db07d5189e83bffdbc55db2a2b85c4d25650eadd848c6a1aaacb7f80a9c8",
+    "66366b949625f2dcc589417e45f772796bfc5a62e902725816ab3582f3ab0a99",
+    "fff39fca5e3edbaef2f0784cbcb86ed155c8bc68772fa317863b4d5c2c49ca59",
+    "0ac965fca8d5cbc97bb2398c371edf83c2fcd2d2bc8e7554ba19281c883661b7",
+    "a4c78084563c3d827ede441da086a12179dd2ebd1c3b0b549ff859993d8f7f27",
+    "8fcd957198bd9a5d53bc1c9ddd20bd0fbfd6a1048a51d28e913a0e6609c7c2f8"
+   ],
+   "speedup_milli": {
+    "highest": 3811,
+    "lowest": 3734,
+    "mean": 3785
+   },
+   "speedup_per_host_milli": 946,
+   "status": "ran",
+   "unsafe": 0,
+   "with_crash": {
+    "backlog_ms": 8621042,
+    "requeued": 6,
+    "unfinished": 0
+   },
+   "workers": 4
+  },
+  "one-48": {
+   "backlog_ms": 30908370,
+   "energy_mj": 1832397960,
+   "hosts": 1,
+   "least_possible_ms": 30110653,
+   "model_loads": 86,
+   "run_digests": [
+    "c09a78d64ff4a6b5c9acd9d97ff5bd6406436b7cec8f05ee48f9534b115ea2ac",
+    "e462ddf44e1011f0947d074f95e48fca0cbbd07477447b467f62bf1ca436125e",
+    "9acfa952c9ba3647d4c0a7422f6ee745172cc26051576608b5aad0ad202fd39f",
+    "36c34f61e0365d9038e3959859c7b38871232ca897810da86457cb8865baf3ce",
+    "d20006407288c327d2380769d65a010990fed0fd04cc1699c70d9a8029a9eef3",
+    "41ec1a729ccd84a147dbf6c3d2942e81f0953974f2b29303a913ac872abdab92"
+   ],
+   "speedup_milli": {
+    "highest": 1000,
+    "lowest": 1000,
+    "mean": 1000
+   },
+   "speedup_per_host_milli": 1000,
+   "status": "ran",
+   "unsafe": 0,
+   "with_crash": {
+    "backlog_ms": 32732561,
+    "requeued": 6,
+    "unfinished": 0
+   },
+   "workers": 1
+  },
+  "one-48-two-workers": {
+   "backlog_ms": 18062757,
+   "energy_mj": 1056288106,
+   "hosts": 1,
+   "least_possible_ms": 15055326,
+   "model_loads": 2,
+   "run_digests": [
+    "91649872ce1cf6c827d4c53c087ce63ca60de4ef267c0aa80f9527410fd00fda",
+    "068a5d2986c7889244632ad7ef643ccde89afbc3bceab781cfe91ac1cd698454",
+    "9ecfb855bd6d2b7a5c548ac1dcf8e3e9a9142a84229cd876252fae98e1f5fd86",
+    "4c9ad7bcbdafd9b5245805fc51ab27027ee834c43575f39a72c3f3e094408f27",
+    "7948225c0215193f65e93a9bd736fad8f19c060b4c77647db744e234a654ce86",
+    "6fdae50ac6712e09629d5c9c6d8d0b777ee60bdf4b2f806ba4973d93f0ad5ee9"
+   ],
+   "speedup_milli": {
+    "highest": 1730,
+    "lowest": 1682,
+    "mean": 1710
+   },
+   "speedup_per_host_milli": 1710,
+   "status": "ran",
+   "unsafe": 0,
+   "with_crash": {
+    "backlog_ms": 18655376,
+    "requeued": 6,
+    "unfinished": 0
+   },
+   "workers": 2
+  },
+  "one-64-two-workers": {
+   "backlog_ms": 18062757,
+   "energy_mj": 1056288106,
+   "hosts": 1,
+   "least_possible_ms": 15055326,
+   "model_loads": 2,
+   "run_digests": [
+    "435fdeda5b7312832e5fa439351ba2f5a86ebaa359284d3dd8b7f2a92eeeb49b",
+    "235aef909dd46d830be1d613ea800f55507a68b023f89231695c8bcc3a3288d0",
+    "f8e1b9a1b04c06a125e625b594fc6a87ba9db911981bc3f90191e7b4ffb87dcd",
+    "feebe1dce4c6ac09a0871f7f969d957eba356fff08644f454ce3d92894e58ac4",
+    "8be1a6fc9dfc0ded55c330424586221628007dcb7154abf4de142455e849bfb3",
+    "2334ca957ae870ea88be0c4353dfd618d18ed9299dd3c2994113d9d019c8cbd7"
+   ],
+   "speedup_milli": {
+    "highest": 1730,
+    "lowest": 1682,
+    "mean": 1710
+   },
+   "speedup_per_host_milli": 1710,
+   "status": "ran",
+   "unsafe": 0,
+   "with_crash": {
+    "backlog_ms": 18655376,
+    "requeued": 6,
+    "unfinished": 0
+   },
+   "workers": 2
+  },
+  "three-48": {
+   "backlog_ms": 10689543,
+   "energy_mj": 1837920026,
+   "hosts": 3,
+   "least_possible_ms": 10036884,
+   "model_loads": 69,
+   "run_digests": [
+    "3d816ad23297a441bd215e03ac794db3a28f5f04e9a2c58f5ffac7cb9f64c41b",
+    "9d57d107fa8e2958a6d696ff2f5f57d1527b70271be4df53810a17c598665149",
+    "5320ae9ea434eb0c9fd08c54ce9164e454fda6693d082614282a16aa5ba91e82",
+    "d14ee53e49ab8660c9e3870433bcf0756e9ff8b6501b7adb66574ad32479edbc",
+    "b07e214bbdf9428489ab8d3a6960d7c650bb940ef6b158db34ab919d63601263",
+    "31c7d0983fa62c924cb3121f40181bdd6e596d2479b8c23e3f263853997c5ee8"
+   ],
+   "speedup_milli": {
+    "highest": 2912,
+    "lowest": 2865,
+    "mean": 2890
+   },
+   "speedup_per_host_milli": 963,
+   "status": "ran",
+   "unsafe": 0,
+   "with_crash": {
+    "backlog_ms": 11268861,
+    "requeued": 6,
+    "unfinished": 0
+   },
+   "workers": 3
+  },
+  "two-48": {
+   "backlog_ms": 15749769,
+   "energy_mj": 1836755034,
+   "hosts": 2,
+   "least_possible_ms": 15055326,
+   "model_loads": 84,
+   "run_digests": [
+    "519f6dcf06e23bfb801cef298a9f85022510c8237a2af974dd756806f731ec6d",
+    "0411cdfc596f2a8247cd1198d53ab0e401317fb45eaebc2723a42519c8436233",
+    "218ad149f54c67666e844842f67223584607b0e83b7123e1a0123b890b28d516",
+    "c095e98c482e5030a7304a9f6e452e8de6717b53d4ee241f86e2ec847dbbeeea",
+    "f4e0625f012ae60961f85ad663a5627cdf5c48cc60a7fc9c0d8b23c59990239c",
+    "cd6541da9342d10c7b8cf0724b46627325b47eca5951bfb14ebf8e5e94a2c425"
+   ],
+   "speedup_milli": {
+    "highest": 1977,
+    "lowest": 1945,
+    "mean": 1961
+   },
+   "speedup_per_host_milli": 980,
+   "status": "ran",
+   "unsafe": 0,
+   "with_crash": {
+    "backlog_ms": 16676030,
+    "requeued": 6,
+    "unfinished": 0
+   },
+   "workers": 2
+  }
+ },
+ "control": "one-48",
+ "decision": {
+  "decision": "keep_single_host",
+  "reason": "simulation_only"
+ },
+ "digest": "d2d8cfcf1828390af65cd8e438cacd1d9f2db941de53d090d134c2133959634c",
+ "evidence_class": "synthetic",
+ "limits": [
+  "declared speeds, equal for every machine and memory size",
+  "network, heat and memory bandwidth are not modelled",
+  "review never waits for a person",
+  "two test runs on one host do not slow each other down",
+  "a job that starts alone keeps its full speed when another joins"
+ ],
+ "schema": "gefi.model.fleet-comparison.v1",
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "tasks_per_run": 150,
+ "tenants": {
+  "first_come": {
+   "backlog_ms": 33603238,
+   "large_tenant_wait_p95_ms": 14573276,
+   "reloads_for_isolation": 0,
+   "small_tenant_wait_p95_ms": 14978850
+  },
+  "turns": {
+   "backlog_ms": 33789143,
+   "large_tenant_wait_p95_ms": 13991511,
+   "reloads_for_isolation": 20,
+   "small_tenant_wait_p95_ms": 412078
+  }
+ }
+}

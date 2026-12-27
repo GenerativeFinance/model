@@ -50,7 +50,7 @@ test("every kind and view is either mapped or refused", () => {
   for (const kind of KINDS) {
     for (const view of VIEWS) if (tupleOf({ tool: "cf_inspect", input: { ...common(), ref: "ref-a", view } } as ToolCall, [kind])) mapped += 1;
   }
-  assert.equal(mapped, 32);
+  assert.equal(mapped, 39);
   assert.equal(TOOL_NAMES.length, 18);
 });
 
@@ -63,7 +63,7 @@ test("each kind of schema drift is found, and what breaks is blocked", async (t)
   const cases: readonly [string, Partial<OperationSnapshot>, string, boolean][] = [
     ["role removed", { permissions: [] }, "permission_removed", true],
     ["role added", { permissions: [...permissions, "Extra Read"] }, "permission_added", false],
-    ["required argument", { query: [{ name: "region", required: true, min: null, max: null }] }, "required_argument_added", true],
+    ["required argument", { query: [{ name: "region", required: true, min: null, max: null, schemaDigest: "0".repeat(64) }] }, "required_argument_added", true],
     ["JSON swapped for multipart", { responseTypes: ["multipart/form-data"] }, "content_type_changed", true],
     ["deprecated", { deprecated: true }, "deprecated", true],
     ["response shape", { responseDigest: "0".repeat(64) }, "response_changed", true],
@@ -100,4 +100,35 @@ test("the schema reader follows references and ignores wording", () => {
   assert.notEqual(read().responseDigest, read({ type: "number" }).responseDigest);
   assert.equal(new SpecReader(document()).operation("x", "POST", "/accounts/{a}"), null);
   assert.equal(digest(read()), digest(read()));
+});
+
+test("no change of a reviewed fact goes unnoticed, for any operation", () => {
+  const zero = "0".repeat(64);
+  const changes: readonly ((o: OperationSnapshot) => Partial<OperationSnapshot> | null)[] = [
+    (o) => ({ responseDigest: zero === o.responseDigest ? "1" : zero }), (o) => ({ pathDigest: zero === o.pathDigest ? "1" : zero }),
+    (o) => ({ permissions: [...o.permissions, "Extra Read"] }), (o) => (o.permissions.length ? { permissions: o.permissions.slice(1) } : null),
+    (o) => (o.deprecated ? null : { deprecated: true }), (o) => ({ requiredHeaders: [...o.requiredHeaders, "x-new"] }), (o) => ({ responseTypes: [...o.responseTypes, "text/x"] }),
+    (o) => ({ query: [...o.query, { name: "zz", required: true, min: null, max: null, schemaDigest: zero }] }),
+    (o) => (o.query.length ? { query: o.query.map((q, i) => (i ? q : { ...q, schemaDigest: zero })) } : null), (o) => (o.query.length ? { query: o.query.slice(1) } : null),
+  ];
+  for (const operation of snapshot.operations) {
+    changes.forEach((make, index) => {
+      const over = make(operation);
+      if (!over) return;
+      const after = { ...snapshot, operations: snapshot.operations.map((o) => (o === operation ? { ...o, ...over } : o)) };
+      assert.ok(findDrift(snapshot, after).some((each) => each.id === operation.id), `${operation.id}, change ${index}`);
+    });
+  }
+});
+
+test("the type and the values of an argument are part of the review", () => {
+  const read = (query: object, path: object = { type: "string" }, name = "account_id") => new SpecReader({
+    info: { version: "1" },
+    paths: { [`/accounts/{${name}}`]: { get: { parameters: [{ in: "path", name, schema: path }, { in: "query", name: "status", schema: query }], responses: {} } } },
+  }).operation("x", "GET", "/accounts/{account_id}")!;
+  const base = read({ type: "string", enum: ["a", "b"] });
+  assert.notEqual(read({ type: "string", enum: ["a"] }).query[0]!.schemaDigest, base.query[0]!.schemaDigest);
+  assert.equal(read({ type: "string", enum: ["a", "b"], description: "new words" }).query[0]!.schemaDigest, base.query[0]!.schemaDigest);
+  assert.notEqual(read({ type: "string", enum: ["a", "b"] }, { type: "integer" }).pathDigest, base.pathDigest);
+  assert.equal(read({ type: "string", enum: ["a", "b"] }, { type: "string" }, "id").pathDigest, base.pathDigest, "the name in the schema does not matter");
 });

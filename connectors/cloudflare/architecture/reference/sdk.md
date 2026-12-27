@@ -52,6 +52,21 @@ A canary cannot change anything. It stops for good after an HTTP 401 or a redire
 They stay off until a host enables single operations, and run only against a mock. A plan with steps allows exactly its
 steps: see [change-contract.md](../change-contract.md).
 
+## Find out why a call is refused
+
+`diagnose(config, ports)` names the missing ports of each tool and the reason for each operation that is off.
+`explain({ kind, view }, config, ports)` does it for one read. Both only look; they call no port and send nothing.
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@generativefinance/cloudflare-connector` | The connector and all contracts |
+| `…/contracts` | Contracts only, without the Cloudflare SDK |
+| `…/schemas/<name>.json` | JSON Schemas, such as `cf_list.input.json` and `manifest.json` |
+| `…/operations.json` | The reviewed provider operations |
+| `…/testing` | Fixtures and in-memory ports |
+
 ## Tools
 
 | Tool | Purpose | Privileges | Changes |

@@ -22,9 +22,10 @@ from inference import support as s
 
 from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
 from gefi_model.adapters.inference.mlx import MlxBackend
-from gefi_model.adapters.inference.profiling import memory
+from gefi_model.adapters.inference.profiling import measure, memory
 from gefi_model.adapters.inference.profiling.canon import Refusal
 from gefi_model.adapters.inference.profiling.hardware import binary_identity, probe, sample_pressure, sha256_file
+from gefi_model.routing.finance_routers import ModelRouter
 
 MODELS, LLAMA, MLX = (os.environ.get(name, "") for name in ("GEFI_TINY_MODELS", "GEFI_LLAMA_SERVER", "GEFI_MLX_PYTHON"))
 ARCHITECTURE = {
@@ -69,7 +70,7 @@ class Conformance(unittest.TestCase):
         self.addCleanup(holder.cleanup)
         self.dir = holder.name
 
-    def open(self, script: Any, timeout_ms: Any = 20000) -> Any:
+    def open(self, script: Any, timeout_ms: Any = 20000, load: bool = True, context: int = 1024) -> Any:
         root = Path(MODELS) / script / self.folder
         files = [{"path": p.name, "sha256": sha256_file(p), "bytes": p.stat().st_size} for p in sorted(root.iterdir())]
         model = s.entry(
@@ -80,7 +81,7 @@ class Conformance(unittest.TestCase):
             self.dir, runtimes=[{"kind": kind, "status": "present", "version": version, "artifact_sha256": artifact}]
         )
         limits = {
-            "context_tokens": 1024,
+            "context_tokens": context,
             "max_output_tokens": 512,
             "request_timeout_ms": timeout_ms,
             "load_timeout_ms": 60000,
@@ -89,7 +90,7 @@ class Conformance(unittest.TestCase):
             model,
             machine,
             limits=limits,
-            load=LOAD,
+            load={**LOAD, "context_tokens": context},
             stop={"min_available_bytes": 256 * MIB},
             runtime={"kind": kind, "version": version, "artifact_sha256": artifact, "backend": "cpu"},
         )
@@ -105,7 +106,9 @@ class Conformance(unittest.TestCase):
         import time
 
         session.clock_us = lambda: time.monotonic_ns() // 1000
-        session.load()
+        self.profile, self.machine = prof, machine
+        if load:
+            session.load()
         self.addCleanup(session.unload)
         return session
 
@@ -161,6 +164,39 @@ class Conformance(unittest.TestCase):
         stream.close()
         assert session.generate(s.ask("go", max_output_tokens=4))["usage"]["completion_tokens"] == 4
 
+    def test_the_measurement_protocol_reads_tokens_time_and_memory(self) -> None:
+        """A short run. The receipt says so itself, so it can never stand in for the 30-minute protocol."""
+        session = self.open("endless", load=False)
+        short = {"warm_repeats": 2, "sustained_us": 10**6, "drift_window": 2, "max_drift_milli": 1000}
+        receipt = measure.run(
+            session,
+            profile=self.profile,
+            hardware=self.machine,
+            requests=[s.ask("go", max_output_tokens=32)],
+            clock_us=session.clock_us,
+            sample=sample_pressure,
+            observed_at=s.NOW,
+            source_revision="0" * 40,
+            protocol={**short, "max_requests": 20},
+        )
+        measure.verify(receipt)
+        assert receipt["aborted"] is None
+        assert {item["completion_tokens"] for item in receipt["sustained"]} == {32}
+        assert receipt["summary"]["sustained_throughput_milli_p50"] > 0
+        assert receipt["memory"]["observed_peak_bytes"] > 0
+        assert "measurement_protocol_weakened" in measure.usable(receipt, self.profile)
+
+    def test_a_model_that_answers_with_text_cannot_route_a_financial_question(self) -> None:
+        offered = [{"operation": "cash_runway", "kind": "calculation", "description": "Months of cash left."}]
+        router = ModelRouter(self.open("text", context=4096), max_output_tokens=32)
+        self.refuses("tool_call_missing", router.vote, "How long does our cash last?", offered)
+        router.session.unload()  # one model at a time on a host
+        # The scripted model always proposes `read_file`. It was not offered, so the session refuses it.
+        router = ModelRouter(self.open("tool", context=4096), max_output_tokens=64)
+        with pytest.raises(Refusal) as caught:
+            router.vote("How long does our cash last?", offered)
+        assert caught.value.reason.startswith("tool_")
+
     def test_context_limit(self) -> None:
         self.refuses("context_exceeded", self.open("text").generate, s.ask("x" * 1000, max_output_tokens=512))
 
@@ -169,7 +205,13 @@ class Conformance(unittest.TestCase):
 class RealLlamaCpp(Conformance):
     __test__ = True
     folder = fmt = "gguf"
-    broken_reasons = ("transport_server_error", "tool_arguments_malformed", "tool_call_missing", "transport_status:500")
+    broken_reasons = (
+        "transport_server_error",
+        "tool_arguments_malformed",
+        "tool_call_missing",
+        "tool_call_truncated",  # build f99016f closes the arguments itself and reports the length limit
+        "transport_status:500",
+    )
 
     def runtime(self) -> Any:
         text = subprocess.run([LLAMA, "--version"], capture_output=True, text=True, check=True)

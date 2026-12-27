@@ -6,7 +6,7 @@ no real machine.
 
 One engineering task is an inference job, then a test job, then human review. A rejected task repeats up to its limit.
 Simplifications: a job's speed is fixed when it starts, from the load on its host at that moment, and the prompt cache
-is not modelled.
+is not modelled. A job that starts alone keeps its full speed when others join, which favours sharing a host a little.
 """
 
 from __future__ import annotations
@@ -84,11 +84,14 @@ def scenario(
     faults: Sequence[Record] = (),
     lease_ms: int = 60_000,
     test_bytes: int = 4 << 30,
+    fair: bool = True,
 ) -> Record:
     """`workers` is {worker_id: {host_id, kinds, slots, models}}.
 
-    `batch_milli[n-1]` is the speed of each of n parallel requests. `contention_milli` is the inference speed while
-    tests run on the same host, and the speed of tests while inference runs there. Both in thousandths.
+    `batch_milli[n-1]` is the speed of each of n parallel requests on one host, in one worker or in several. A task may
+    name its `tenant`; without `fair` the queue is not told and treats all tasks alike. `contention_milli` is the
+    inference speed while tests run on the same host, and the speed of tests while inference runs there. Both in
+    thousandths.
     """
     for item in hosts.values():
         need_keys(item, "host", HOST)
@@ -101,8 +104,10 @@ def scenario(
             raise Refusal("fault_malformed")
     need_int(contention_milli, "contention_milli", 1, 1000)
     batch = batch_milli or [1000]
-    if any(item["slots"] > len(batch) for item in workers.values() if "inference" in item["kinds"]):
-        raise Refusal("batch_speed_missing")
+    for host in hosts:
+        here = sum(w["slots"] for w in workers.values() if w["host_id"] == host and "inference" in w["kinds"])
+        if here > len(batch):
+            raise Refusal("batch_speed_missing")
     return {
         "schema": SCENARIO_SCHEMA,
         "name": name,
@@ -118,6 +123,7 @@ def scenario(
         "faults": list(faults),
         "lease_ms": lease_ms,
         "test_bytes": test_bytes,
+        "fair": fair,
     }
 
 
@@ -172,11 +178,11 @@ class _Worker:
         load_ms = 0
         if manifest["kind"] == "inference":
             model = sim.scenario["models"][task["model"]]
-            if lease["load"] in ("cold", "swap"):
+            if lease["load"] in ("cold", "swap", "clean"):
                 speed = host["load_bytes_per_s"] // (10 if sim.now < self.slow_until else 1)
                 load_ms = ceil_div(manifest["weight_bytes"] * 1000, speed)
             self.resident = manifest["profile_digest"]
-            share = sim.scenario["batch_milli"][len(self.running)] * contended
+            share = sim.scenario["batch_milli"][sim.requests(self.spec["host_id"])] * contended
             work = ceil_div(task["prompt_tokens"] * 10**6, model["prefill_milli_tps"]) + ceil_div(
                 task["output_tokens"] * 10**6, model["decode_milli_tps"]
             )
@@ -272,7 +278,7 @@ class _Simulation:
         self.spans: list[Span] = []
         self.active: dict[Tag, tuple[str, int]] = {}
         self.refusals: list[str] = []
-        self.loads = {"resident": 0, "cold": 0, "swap": 0, "none": 0, "evict": 0}
+        self.loads = {"resident": 0, "cold": 0, "swap": 0, "clean": 0, "none": 0, "evict": 0}
         self.review_free = [0] * raw["reviewers"]
         self.done: dict[str, tuple[bool, int]] = {}
         self.review_waits: list[int] = []
@@ -336,6 +342,15 @@ class _Simulation:
             for item in w.running.values()
         )
 
+    def requests(self, host_id: str) -> int:
+        """Inference requests that run on a host now."""
+        return sum(
+            item["kind"] == "inference"
+            for w in self.workers.values()
+            if w.spec["host_id"] == host_id
+            for item in w.running.values()
+        )
+
     def note_start(self, tag: tuple[str, int], worker: _Worker, load: str) -> None:
         self.loads[load] += 1
         self.active[tag] = (worker.spec["host_id"], self.now)
@@ -358,7 +373,8 @@ class _Simulation:
                 profile_digest=self.profiles[task["model"]] if inference else None,
                 lease_ms=self.scenario["lease_ms"],
                 max_attempts=5,
-            )
+            ),
+            tenant=task.get("tenant", "default") if self.scenario["fair"] else "default",
         )
         self.wake()
 
@@ -404,12 +420,16 @@ class _Simulation:
     def report(self, end: int) -> Record:
         hosts, rates, jobs = self.scenario["hosts"], self.scenario["rates"], self.coordinator.jobs()
         waits: dict[str, list[int]] = {"inference": [], "execution": []}
+        tenants: dict[str, list[int]] = {}
         seen: set[str] = set()
         submitted = {row["job_id"]: row["submitted_ms"] for row in jobs}
         for event in self.coordinator.events("leased"):
             if event["job_id"] not in seen:
                 seen.add(event["job_id"])
-                waits[event["job_id"].rsplit(".", 1)[1]].append(event["at_ms"] - submitted[event["job_id"]])
+                wait = event["at_ms"] - submitted[event["job_id"]]
+                waits[event["job_id"].rsplit(".", 1)[1]].append(wait)
+                owner = self.tasks[event["job_id"].rsplit(".", 2)[0]].get("tenant", "default")
+                tenants.setdefault(owner, []).append(wait)
         busy = {host: _union([(a, b) for _, _, h, a, b in self.spans if h == host]) for host in hosts}
         energy = sum(
             ceil_div(item["idle_mw"] * end + (item["active_mw"] - item["idle_mw"]) * busy[host], 1000)
@@ -436,6 +456,7 @@ class _Simulation:
             "end_ms": end,
             "tasks": {"planned": len(self.tasks), "finished": len(self.done), "accepted": accepted},
             "queue_ms": {kind: {"p50": percentile(v, 500), "p95": percentile(v, 950)} for kind, v in waits.items()},
+            "tenant_queue_p95_ms": {name: percentile(v, 950) for name, v in sorted(tenants.items())},
             "review_wait_ms": {"p50": percentile(self.review_waits, 500), "p95": percentile(self.review_waits, 950)},
             "task_ms": {"p50": percentile(times, 500), "p95": percentile(times, 950)},
             "accepted_per_day_milli": accepted * 86_400_000_000 // end if end else 0,

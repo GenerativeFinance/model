@@ -129,7 +129,10 @@ class LlamaCpp(unittest.TestCase):
             "die": "transport_interrupted",
             "error": "transport_server_error",
             "huge": "transport_response_too_large",
-            "nan": "json_non_finite:NaN",
+            "nan": "transport_event_malformed",
+            "shape": "transport_event_malformed",
+            "list": "transport_event_malformed",
+            "second": "transport_event_malformed",
             "nousage": "usage_or_finish_reason_missing",
         }
         for fault, reason in cases.items():
@@ -137,7 +140,7 @@ class LlamaCpp(unittest.TestCase):
                 session = self.session()
                 session.load()
                 self.refuses(reason, session.generate, s.ask(fault))
-                assert (session.loaded is None) == reason.startswith("transport_")
+                assert session.loaded is None, "all of these may be retried, and only on a fresh runtime"
                 session.unload()
 
     def test_a_server_that_only_pings_hits_the_deadline(self) -> None:

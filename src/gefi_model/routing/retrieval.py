@@ -117,21 +117,21 @@ class SessionModel:
     identity together with the approved profile.
     """
 
-    def __init__(self, session: InferenceSession, query_prefix: str = "") -> None:
-        self.session, self.query_prefix = session, query_prefix
+    def __init__(self, session: InferenceSession, query_prefix: str = "", data_class: str | None = None) -> None:
+        self.session, self.query_prefix, self.data_class = session, query_prefix, data_class
         self.identity = digest(
             "gefi.model.retrieval-model.v1", {"profile": session.profile["digest"], "query_prefix": query_prefix}
         )
         self.evidence_class = "measured" if session.backend.measurement == "measured" else "synthetic"
 
     def embed(self, texts: Sequence[str]) -> list[list[int]]:
-        return self.session.embed(texts)
+        return self.session.embed(texts, data_class=self.data_class)
 
     def embed_query(self, text: str) -> list[int]:
-        return self.session.embed([self.query_prefix + text])[0]
+        return self.session.embed([self.query_prefix + text], data_class=self.data_class)[0]
 
     def rerank(self, query: str, documents: Sequence[str]) -> list[int]:
-        return self.session.rerank(query, documents)
+        return self.session.rerank(query, documents, data_class=self.data_class)
 
 
 def rerank(ranking: list[str], query: str, corpus: Corpus, model: Reranker) -> list[str]:

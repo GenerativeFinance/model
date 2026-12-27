@@ -10,6 +10,9 @@
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
     "./testing": { "types": "./dist/testing.d.ts", "default": "./dist/testing.js" },
+    "./contracts": { "types": "./dist/contracts/v1/index.d.ts", "default": "./dist/contracts/v1/index.js" },
+    "./schemas/*.json": "./contracts/v1/generated/*.json",
+    "./operations.json": "./registry/operations/snapshot.v1.json",
     "./package.json": "./package.json"
   },
   "files": ["dist", "contracts/v1/generated", "registry/operations"],

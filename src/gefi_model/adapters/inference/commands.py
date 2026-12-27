@@ -13,16 +13,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from gefi_model.adapters.inference.capacity import compare
+from gefi_model.adapters.inference.capacity import compare, fleet
+from gefi_model.adapters.inference.clearance import DATA_CLASSES
 from gefi_model.adapters.inference.contract import request
 from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
 from gefi_model.adapters.inference.mlx import MlxBackend
-from gefi_model.adapters.inference.profiling import hardware, matrix, measure, memory, models
+from gefi_model.adapters.inference.profiling import approval, hardware, hosting, matrix, measure, memory, models
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal, strict_loads
 from gefi_model.adapters.inference.session import Backend, Budget, InferenceSession
 from gefi_model.config import Settings
 from gefi_model.contracts.common import format_timestamp
-from gefi_model.routing import retrieval
+from gefi_model.routing import finance_eval, retrieval
 
 DAY_US = 86_400 * 10**6
 
@@ -79,6 +80,7 @@ def _measure(args: argparse.Namespace) -> Record:
         sample=hardware.sample_pressure,
         now=_now,
         models_dir=args.models_dir,
+        clearance=lambda: None if args.clearance is None else _read(args.clearance),
     )
     prompts = [
         request([{"role": "user", "content": item["prompt"]}], max_output_tokens=item["max_output_tokens"])
@@ -93,6 +95,7 @@ def _measure(args: argparse.Namespace) -> Record:
         sample=hardware.sample_pressure,
         observed_at=_now(),
         source_revision=args.source_revision,
+        data_class=args.data_class,
     )
 
 
@@ -139,11 +142,30 @@ def configure(parser: argparse.ArgumentParser) -> None:
         run.add_argument(f"--{name}", type=Path, required=True)
     run.add_argument("--executable", type=Path, help="llama-server")
     run.add_argument("--python", type=Path, help="interpreter of the MLX environment")
+    run.add_argument("--data-class", choices=DATA_CLASSES, help="of the requests; without it they count as restricted")
+    run.add_argument("--clearance", type=Path, help="needed for anything but public requests")
     run.add_argument("--label", default="this-host")
     run.add_argument("--source-revision", required=True)
     search = add("retrieval", "Score lexical and graph retrieval on a published GeFi task file. Loads no model.")
     search.add_argument("tasks", help="path inside the product repository")
+    money = add("finance-routing", "Compare ways to route financial questions on synthetic cases. Loads no model.")
+    money.add_argument("--catalogue", type=Path, default=Path("eval/routes/finance-catalogue.json"))
+    money.add_argument("--cases", type=Path, default=Path("eval/routes/finance-cases.json"))
+    fit = add("selection", "Estimate which models fit on each host together. Recommends none: quality is unknown.")
+    fit.add_argument("--candidates", type=Path, default=Path("profiles/model-candidates.json"))
+    fit.add_argument("--host", type=Path, action="append", required=True, help="hardware profile; repeatable")
+    config = add("evaluation-config", "Write what an authorized MLX evaluation would run. Starts nothing.")
+    config.add_argument("--candidates", type=Path, default=Path("profiles/model-candidates.json"))
+    ready = add("readiness", "List what still blocks an evaluation. Exit code 3 while anything does.")
+    ready.add_argument("--evaluation", type=Path, default=Path("profiles/mlx-evaluation.json"))
+    ready.add_argument("--candidates", type=Path, default=Path("profiles/model-candidates.json"))
+    ready.add_argument("--host", type=Path, help="hardware profile of the machine")
+    ready.add_argument("--profile", type=Path, action="append", default=[], help="approved profile; repeatable")
+    choice = add("finance-domains", "Compare the approaches to financial questions domain by domain. Decides nothing.")
+    choice.add_argument("--catalogue", type=Path, default=Path("eval/routes/finance-catalogue.json"))
+    choice.add_argument("--cases", type=Path, default=Path("eval/routes/finance-cases.json"))
     add("capacity", "Simulate the host topologies. Declared assumptions, no hardware claims.")
+    add("fleet", "Simulate one to four Macs against a single worker. Declared assumptions, no hardware claims.")
 
 
 def run(args: argparse.Namespace, settings: Settings) -> int:
@@ -164,6 +186,24 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
         value = _measure(args)
     elif args.action == "retrieval":
         value = _retrieval(args, settings)
+    elif args.action == "finance-routing":
+        value, timing = finance_eval.run(_read(args.catalogue), _read(args.cases))
+        sys.stderr.write(json.dumps({"timing_on_this_machine": timing}) + "\n")
+    elif args.action == "selection":
+        value = hosting.selection(_read(args.candidates), [hardware.validate(_read(path)) for path in args.host])
+    elif args.action == "evaluation-config":
+        value = hosting.evaluation(_read(args.candidates), contexts=matrix.CONTEXTS)
+    elif args.action == "readiness":
+        host = hardware.validate(_read(args.host)) if args.host else None
+        found = hosting.blockers(
+            _read(args.evaluation), _read(args.candidates), host, [approval.validate(_read(p)) for p in args.profile]
+        )
+        _finish({"blockers": found, "ready": not any(found.values())}, args.out)
+        return 3 if any(found.values()) else 0
+    elif args.action == "finance-domains":
+        value = finance_eval.compare(_read(args.catalogue), _read(args.cases))
+    elif args.action == "fleet":
+        value = fleet.compare()
     else:
         value = compare.compare()
         if any(item["unsafe"] for item in value["topologies"].values()):

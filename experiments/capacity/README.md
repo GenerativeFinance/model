@@ -27,12 +27,49 @@
 
 Not modelled: heat, network time, and whether the model or arrangement changes the acceptance rate.
 
+## One worker against one to four Macs
+
+`fleet.json` gives each arrangement the same backlog of 150 tasks, six times. Every speed is declared and equal for all
+machines. Review never waits. **No Mac was measured.**
+
+| Arrangement | Backlog finished in | Against one worker | With a 30-minute crash |
+|---|---|---|---|
+| One 48 GB Mac, one worker (control) | 8.6 h | 1.00 | 9.1 h |
+| One 48 GB Mac, two workers, one model each | 5.0 h | 1.71 | 5.2 h |
+| One 64 GB Mac, the same | 5.0 h | 1.71 | 5.2 h |
+| 48 GB and 24 GB, small model on the second | 4.3 h | 1.99 | 4.6 h |
+| Two 48 GB | 4.4 h | 1.96 | 4.6 h |
+| Three 48 GB | 3.0 h | 2.89 | 3.1 h |
+| Four 48 GB | 2.3 h | 3.79 | 2.4 h |
+| Four 24 GB | cannot run: the larger model fits on none | | |
+
+- **A second worker on the same Mac is worth measuring before a second Mac.** Its gain rests on two assumptions: each of
+  two simultaneous requests keeps 65% of its speed, and two test runs do not slow each other down.
+- **More memory alone gives no speed here**, because both models already fit in 48 GB. It would allow a larger one.
+- **A small second Mac is enough for the small model** in this mix. With other work it is not.
+- **Good scaling with a backlog says nothing about need.** With normal arrivals the machines are mostly idle, as above.
+- **Turns protect a small tenant.** When another tenant queues everything at once, its 95th-percentile wait is 7 minutes
+  with turns and 4.2 hours without. The price is 20 model loads and 0.6% more time.
+
+Every run is checked against a lower bound on the time (`least_ms`), and none had an overlapping or a double completion.
+
+```bash
+uv run gefi-model inference fleet --out experiments/capacity/fleet.json
+```
+
 ## Job queue
 
 `Coordinator` is a durable queue on one host. The operator, not the worker, declares each worker's host, memory and models.
 Messages are signed and numbered. A lease carries a fencing number, and the worker stops itself before the coordinator lets
 the lease expire, so a lost worker never overlaps its replacement. It is a library: it opens no network port. Clocks may
 drift but are assumed to run at about the same rate.
+
+- **Backpressure:** the queue closes at a high mark and opens at a low one (`queue_busy`). Each tenant can have a limit of
+  waiting and of running jobs. `pressure()` tells a caller how full it is, without naming anyone.
+- **Turns:** the tenant with the fewest running jobs goes first, then the one served longest ago.
+- **Isolation:** a worker process runs one tenant at a time. A model that served another tenant is loaded again
+  (`clean`), because its cache may hold that tenant's text.
+- **Late work:** a job submitted with `start_within_ms` expires if nobody started it by then.
 
 ```bash
 uv run gefi-model inference capacity --out experiments/capacity/simulated.json
