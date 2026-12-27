@@ -161,6 +161,8 @@ def conclude(
             reasons.append("result_for_other_state")
         if result.integration is not experiment.integration:
             reasons.append("mock_and_real_mixed")
+        elif result.integration is not Integration.INTEGRATED:
+            reasons.append("evidence_is_mock")
         if result.disposition != "useful":
             reasons.append(f"result_{result.disposition}")
     for lesson in experiment.lessons:

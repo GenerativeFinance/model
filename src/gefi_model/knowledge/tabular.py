@@ -12,7 +12,7 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from typing import Annotated, Any, ClassVar, Literal, Self
 
 from pydantic import Field, model_validator
@@ -229,11 +229,17 @@ def _totals(good: dict[int, Observation], bad: dict[int, str], rule: TableRule) 
             rows = [good[n] for n in parts if n is not None]
             if len(rows) < len(parts) or any(r.value is None for r in rows):
                 _mark(bad, number, "total_not_checkable")
-            elif sum((Decimal(r.value or 0) for r in rows), Decimal(0)) != Decimal(good[number].value or 0):
+            elif _total(rows) != Decimal(good[number].value or 0):
                 for n in (number, *(p for p in parts if p is not None)):
                     _mark(bad, n, "total_inconsistent")
     for number in [n for n in good if n in bad]:
         good.pop(number)
+
+
+def _total(rows: Iterable[Observation]) -> Decimal:
+    """The exact sum. An amount has up to 33 digits, and the default of 28 would round it."""
+    with localcontext(prec=50):
+        return sum((Decimal(r.value or 0) for r in rows), Decimal(0))
 
 
 def _mark(bad: dict[int, str], number: int, reason: str) -> None:

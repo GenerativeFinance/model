@@ -14,6 +14,7 @@ from typing import Any, Literal
 
 from gefi_model.canonical import canonical_bytes, digest, sha256_hex, strict_loads
 from gefi_model.contracts.common import Integration
+from gefi_model.knowledge.catalogue import DatasetNeed
 from gefi_model.knowledge.policy import Refused, identifier, require, same
 from gefi_model.knowledge.research import ResearchStore
 from gefi_model.knowledge.storage import Clock, Store
@@ -199,7 +200,12 @@ class DatasetStore(Store):
         found = self.db.execute(
             "SELECT id FROM deliveries WHERE dataset = ? AND state IN ('admitted', 'purged') ORDER BY id", (dataset_id,)
         ).fetchall()
-        return {row["id"]: self.research.node_problems(f"dataset:{row['id']}", RIGHTS_USE[use]) for row in found}
+        return {row["id"]: self._delivery_problems(row["id"], RIGHTS_USE[use]) for row in found}
+
+    def _delivery_problems(self, delivery_id: str, use: str) -> list[str]:
+        """A right that is granted again does not bring erased rows back."""
+        gone = self.row("SELECT 1 FROM deliveries WHERE id = ? AND rows IS NULL", delivery_id)
+        return self.research.node_problems(f"dataset:{delivery_id}", use) + (["delivery_purged"] if gone else [])
 
     def _permissions(self, deliveries: tuple[str, ...]) -> str:
         """All six rights of every source used. Any later change needs a new view."""
@@ -289,6 +295,8 @@ class DatasetStore(Store):
         body, use = self.view(access, view_id)
         self.permitted(access, body.dataset_id, use, body.request.purpose)
         problems = self.research.node_problems(f"dataset:{view_id}", RIGHTS_USE[use])
+        if any("delivery_purged" in self._delivery_problems(d, RIGHTS_USE[use]) for d in body.deliveries):
+            problems.append("delivery_purged")
         if body.permission_digest != self._permissions(body.deliveries):
             problems.append("permission_changed")
         for name, wrong in (
@@ -356,18 +364,40 @@ class DatasetStore(Store):
                     gone.append(row["id"])
         return gone
 
-    def check(self) -> Callable[[str, str], list[str]]:
-        """For `catalogue.Checks.dataset`: whether an input contract has an admitted dataset that may be used now."""
+    def check(self, tenant: str, purpose: str) -> Callable[[DatasetNeed], list[str]]:
+        """For `catalogue.Checks.dataset`: whether this tenant has data for an input contract that may be used now.
 
-        def answer(contract: str, use: str) -> list[str]:
-            wanted = {"computation": "commercial", "retrieval": "rag", "research": "rag"}.get(use)
-            require(wanted, "use_unknown")
+        A need for a dated view is met only by a frozen `received` view that is usable now. Synthetic data never counts.
+        """
+        access = Access("catalogue", tenant, frozenset({purpose}))
+
+        def answer(need: DatasetNeed) -> list[str]:
+            closest = "dataset_not_admitted"
             for row in self.db.execute(
-                "SELECT v.id, d.rule FROM deliveries v JOIN datasets d ON d.id = v.dataset WHERE v.state = 'admitted'"
+                "SELECT id, rule, purposes FROM datasets WHERE tenant = ? ORDER BY id", (tenant,)
             ).fetchall():
                 rule = TableRule.model_validate_json(row["rule"])
-                if rule.contract == contract and not self.research.node_problems(f"dataset:{row['id']}", wanted):
+                if rule.contract != need.contract or purpose not in strict_loads(row["purposes"]):
+                    continue
+                if all(self.permitted(access, row["id"], need.use, purpose).values()):
+                    continue
+                if self.integration is not Integration.INTEGRATED:
+                    closest = "dataset_is_mock"
+                elif need.point_in_time and not self._dated(access, row["id"], need.use):
+                    closest = "dated_view_missing"
+                else:
                     return []
-            return ["dataset_not_admitted"]
+            return [closest]
 
         return answer
+
+    def _dated(self, access: Access, dataset_id: str, use: DataUse) -> bool:
+        for row in self.db.execute(
+            "SELECT id FROM views WHERE dataset = ? AND use = ? ORDER BY id", (dataset_id, use)
+        ).fetchall():
+            body, _ = self.view(access, row["id"])
+            asked = body.request
+            real = body.integration is Integration.INTEGRATED and asked.purpose in access.purposes
+            if real and (asked.basis, asked.role) == ("received", "input") and not self.problems(access, row["id"]):
+                return True
+        return False

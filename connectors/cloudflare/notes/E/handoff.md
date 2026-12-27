@@ -25,7 +25,7 @@ Branch `cf/w5-e-financial-intelligence`, from `3a1b415`. It has a cloud part and
 
 A case that falls apart keeps both parts, and a cause that is found later gives a new draft.
 
-**A rollback is offered only when errors rose after the deployment and only there.** A database, dependency or permission fault right after a harmless deployment no longer leads to one.
+**A rollback is offered only when errors rose after the deployment and only there.** If another service could not be measured, the finding is `not_compared` and no rollback is offered. A database, dependency or permission fault right after a harmless deployment no longer leads to one.
 
 **Changes to rules that existed before.**
 
@@ -85,7 +85,7 @@ uv sync --locked
 cd connectors/cloudflare && npm ci --ignore-scripts && npx tsc -p tsconfig.json && node --test "tests/E/*.test.ts"
 ```
 
-**Wave 5, all observed on this branch:** all 191 tests of E pass and none is skipped. All suites of the connector together: 1327 passed, 5 skipped. The strict type check, the generated files and the build pass. On the Python side 1835 tests passed and 132 were skipped, most of them because the product repository is not available. `ruff`, `mypy` and the schema check are clean.
+**Wave 5, all observed on this branch:** all 192 tests of E pass and none is skipped. All suites of the connector together: 1328 passed, 5 skipped. The strict type check, the generated files and the build pass. On the Python side 1843 tests passed and 132 were skipped, most of them because the product repository is not available. `ruff`, `mypy` and the schema check are clean.
 
 **Wave 4:** A scratch script broke 193 single conditions in the new files, one at a time. The first run found 56 that the unit tests did not notice. After more tests, 12 were left: exact limits of a time window, conditions that another line repeats, and one that only the scenario sets notice. Tests for two of them were added. The script is not in the repository.
 
@@ -176,9 +176,11 @@ Seven kinds of failure at 10, 50 and 100 % of the answers, with 12 faulty and 36
 - The queries in `metrics/templates.ts` cover more than the register of pull request 91 (memory, wall time, queue operations). They need its review before `invoke` can use them.
 - Database errors as a metric exist only in Cloudflare's SQL API, which the register does not list. They are reported as unavailable. The incident rules find database errors in logs, and logs have no approved source yet.
 - `unavailable`: Google Drive (no connector in this session), the registers behind the claimed 92, 168 and 140 catalogue entries, the product repository, database errors (no permitted route).
-- The new Python contracts have no JSON schema in `schemas/`. Session 1 has to extend `ownership.toml` first.
+- Six new Python contracts now have a JSON schema. Session F names their paths and issues in `ownership.toml` on pull request 111, which is not merged.
 - Encryption is detected from the system's mount and device information. This was tested with invented files only.
 - `Patrol` keeps its cases in memory.
+- Session F's review of b2571c8 had seven findings. All held and are repaired with tests: data checks without a tenant, uncited sources, unmeasured services in the rollback check, mock evidence that could be kept, erased rows after a renewed right, long ancestries, and rounded totals. This was no independent acceptance.
+- `knowledge/offer.py` answers the one question of the marketplace read model of session F (pull request 111).
 - `status.release_terms` supplies session C's retrieval library (pull request 113), except for a workspace, which research sources do not have. Session C also reports that the product defines 92 models and lists no 168 proposals or 140 extensions. This was not checked here.
 - `cf_cost` always refuses: bills need an authorized source, and an estimate needs usage rows and confirmed rates. All prices in the tests are invented.
 - `cf_events` refuses logs and traces until a redacted export is approved.
@@ -193,7 +195,7 @@ Rollback: close the pull request. No resource exists. Only tests of other sessio
 
 ## Next
 
-1. Session 1: paths and issues 35, 36, 37 and 47 for the knowledge session, so that the two contracts can be registered.
+1. A person: merge pull request 111 before or with this one, so that `ownership.toml` names the new schemas and issues 35, 36, 37 and 47.
 2. Session B: grants behind `createHandlers({ monitoring })`, and a durable adapter for receipts with `past`.
 3. An authorized person: access to the Drive registers, and an export with its stable IDs. Until then every real specialist stays disabled.
 4. An independent person: incident cases and labels, written without looking at `tests/E/generate.ts` or `tests/E/patrol-cases.ts`.

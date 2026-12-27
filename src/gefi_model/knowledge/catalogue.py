@@ -246,19 +246,22 @@ class Catalogue:
 
     def problems(self, model_id: str) -> list[str]:
         """What is wrong with an identity, with everything inherited from its parents."""
-        found: list[str] = []
-        current, first = self.entries.get(model_id), True
-        if current is None:
+        line = self.lineage(model_id)
+        if not line:
             return ["model_unknown"]
-        seen = {model_id}
-        while current is not None:
-            found += [p if first else f"parent_{p}" for p in current.problems]
-            parent = current.row.parent_id
-            if parent is None or parent in seen or len(seen) > MAX_CHAIN:
-                break
-            seen.add(parent)
-            current, first = self.entries.get(parent), False
+        found = [*line[0].problems, *(f"parent_{p}" for entry in line[1:] for p in entry.problems)]
+        if len(line) > MAX_CHAIN:
+            found.append("ancestry_too_long")
         return list(dict.fromkeys(found))
+
+    def lineage(self, model_id: str) -> tuple[Entry, ...]:
+        """The entry and its parents, nearest first. It stops one step after `MAX_CHAIN`, which is a problem itself."""
+        found: dict[str, Entry] = {}
+        current = self.entries.get(model_id)
+        while current is not None and current.model_id not in found and len(found) <= MAX_CHAIN:
+            found[current.model_id] = current
+            current = self.entries.get(current.row.parent_id or "")
+        return tuple(found.values())
 
     def affected(self, model_id: str) -> list[str]:
         """The ID with every extension below it. A change to one touches all of these and nothing else."""
@@ -391,8 +394,8 @@ class Checks:
     """The owners of the other answers. A missing one makes a specialist ineligible; it is never skipped."""
 
     source: ProfileCheck | None = None
-    dataset: Callable[[str, str], list[str]] | None = None
-    """`(contract, use) -> problems`."""
+    dataset: Callable[[DatasetNeed], list[str]] | None = None
+    """Problems of one need, for one tenant and purpose: `DatasetStore.check(tenant, purpose)`."""
     tools: frozenset[str] = frozenset()
     engines: frozenset[str] = frozenset()
     """Digests of the engines that the product owner has registered."""
@@ -456,8 +459,11 @@ def _eligibility(
         problems.append(f"lifecycle_{profile.lifecycle}")
     if profile.integration is Integration.MOCK:
         problems.append("profile_is_mock")
-    for claim in profile.sources:
-        found = checks.source(claim.source_id, claim.revision) if checks.source else ["source_check_unavailable"]
+    # Also what the profile does not cite: its identity rests on every source, and on those of its parents.
+    rests_on = {(s.source_id, s.revision) for s in profile.sources}
+    rests_on |= {(r.source_id, r.revision) for e in catalogue.lineage(profile.model_id) for r in e.claims}
+    for source_id, revision in sorted(rests_on):
+        found = checks.source(source_id, revision) if checks.source else ["source_check_unavailable"]
         problems += found[:1]
     if profile.engine is None:
         problems.append("engine_missing")
@@ -470,7 +476,7 @@ def _eligibility(
     if not profile.datasets:
         problems.append("datasets_not_stated")
     for need in profile.datasets:
-        found = checks.dataset(need.contract, need.use) if checks.dataset else ["dataset_check_unavailable"]
+        found = checks.dataset(need) if checks.dataset else ["dataset_check_unavailable"]
         problems += found[:1]
     problems += _evaluation_problems(profile, now)
     for name in profile.dependencies:

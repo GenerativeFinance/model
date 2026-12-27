@@ -113,6 +113,9 @@ workspace, so that field is null and must not be read as shared.
   the count is null and the state is `unavailable`. **This is the present state**: no export has been read.
 - `eligibility` is computed at each call. A profile has no field that could enable it. Anything not proven disables:
   identity, source rights, engine, datasets, contracts, tools, and an independent evaluation that is current and real.
+  Every source behind the identity counts, also one that the profile does not cite.
+- `knowledge/offer.py` answers for one tenant, model, version and purpose. `changes` names the later times at which an
+  answer can change by itself, and `revision` changes with every write. An empty list grants nothing.
 
 ## Financial datasets
 
@@ -128,6 +131,8 @@ workspace, so that field is null and must not be read as shared.
 - One delivery is one file with its own source record. Its bytes must match the registered digest.
 - A bad row is set aside with a reason. Whoever admits the delivery names the digest of the rows that were left out.
 - Each dataset has one tenant and fixed purposes. For another tenant it looks as if it did not exist.
+- A specialist's need is met only by data of the same tenant and purpose. A dated need also takes a frozen `received`
+  view that is usable now. Synthetic data never meets a need, and a renewed right does not bring erased rows back.
 - Amounts are decimal text in the one unit that the field allows. Two values for one moment give no value.
 - A view fixes the cutoff, the purpose, the entities, fields and periods, and records digests, exclusions, missing,
   retracted and stale values. It holds no value itself.

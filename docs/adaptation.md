@@ -131,7 +131,7 @@ result, measured against the route it replaces. Each approval works once.
 - **Rollback** restores the newest earlier route that is still allowed, with its original receipts, as a new generation.
   If it is interrupted, the route stays as it was and the call can be repeated.
 - **Revocation** stops the active route at once. There is no silent switch to another model; a person rolls back.
-- An integrated registry refuses mock manifests and results.
+- An integrated registry refuses mock manifests and results. `conclude` and `route_at` do not act on them either.
 
 ## Limits
 

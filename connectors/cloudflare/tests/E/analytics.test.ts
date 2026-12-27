@@ -9,6 +9,7 @@ import { ruleFromUsage } from "../../cost/analysis.ts";
 import { estimate, type RateCard } from "../../cost/charges.ts";
 import { money, text } from "../../cost/money.ts";
 import { deploymentImpact } from "../../incident/impact.ts";
+import type { ServiceFacts } from "../../incident/observe.ts";
 import { look } from "./evaluate.ts";
 import { NOW, World, scope, type CaseSpec, type Fault } from "./world.ts";
 import { reliability } from "./reliability.ts";
@@ -121,6 +122,20 @@ test("an impact without the numbers for it stays undetermined", async () => {
     const found = deploymentImpact({ ...seen, services: new Map([...seen.services, ["worker-c", { ...facts, ...change }]]) }, "worker-c");
     assert.deepEqual(found.map((i) => i.finding), ["undetermined"], JSON.stringify(Object.keys(change)));
   }
+});
+
+test("a service that could not be measured is no proof that only this one has trouble", async () => {
+  const seen = await look(new World(spec([{ kind: "release", ref: "worker-c", ago: 50, share: 3_000 }]))), dark = { state: "unavailable", reason: "x" } as const;
+  const found = (change: (ref: string, facts: ServiceFacts) => Partial<ServiceFacts>): string[] =>
+    deploymentImpact({ ...seen, services: new Map([...seen.services].map(([ref, facts]) => [ref, { ...facts, ...(ref === "worker-c" ? {} : change(ref, facts)) }])) }, "worker-c").map((i) => i.finding);
+  const other = (name: string, change: (facts: ServiceFacts) => Partial<ServiceFacts>) => found((ref, facts) => (ref === name && facts.requests && facts.errors ? change(facts) : {}));
+  assert.deepEqual(found(() => ({ requests: null, errors: null })), ["not_compared"]);
+  assert.deepEqual(other("worker-a", (f) => ({ errors: { ...f.errors!, ...dark } })), ["not_compared"]);
+  assert.deepEqual(other("worker-a", (f) => ({ errors: { ...f.errors!, points: f.errors!.points.map((p) => ({ ...p, value: null })) } })), ["not_compared"]);
+  // Known to have had no requests: it says nothing, but another service was measured.
+  const still = (f: ServiceFacts): Partial<ServiceFacts> => ({ requests: { ...f.requests!, points: f.requests!.points.map((p) => ({ ...p, value: 0 })) } });
+  assert.deepEqual(other("worker-a", still), ["rose_only_here"]);
+  assert.deepEqual(found((_, f) => (f.requests && f.errors ? still(f) : {})), ["not_compared"]);
 });
 
 test("bad answers of the provider never make a faulty service healthy", async () => {

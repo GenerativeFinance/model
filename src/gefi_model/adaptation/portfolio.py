@@ -250,6 +250,8 @@ def route_at(
     found = next(d for d in decision.domains if d.domain == domain)
     if found.proposed == found.fallback:
         return found.fallback, None
+    if decision.integration is not Integration.INTEGRATED:
+        return found.fallback, "evidence_is_mock"
     if not reviewed:
         return found.fallback, "not_reviewed"
     if found.expires_at is None or found.expires_at <= now:

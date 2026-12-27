@@ -1,0 +1,100 @@
+{
+  "$defs": {
+    "Change": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "After",
+          "type": "string"
+        },
+        "before": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Before",
+          "type": "string"
+        },
+        "component": {
+          "enum": [
+            "prompt",
+            "retrieval_settings",
+            "knowledge",
+            "repository_index",
+            "retry_policy",
+            "tool_grants"
+          ],
+          "title": "Component",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "before",
+        "after"
+      ],
+      "title": "Change",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:rollback-manifest:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Made before the change. It restores exact digests, and only from the state that the experiment left.",
+  "properties": {
+    "contract": {
+      "const": "gefi.model.rollback-manifest.v1",
+      "default": "gefi.model.rollback-manifest.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "experiment_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Experiment Digest",
+      "type": "string"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "restore": {
+      "items": {
+        "$ref": "#/$defs/Change"
+      },
+      "minItems": 1,
+      "title": "Restore",
+      "type": "array"
+    },
+    "state_after": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "State After",
+      "type": "string"
+    },
+    "state_before": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "State Before",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "experiment_digest",
+    "restore",
+    "state_before",
+    "state_after",
+    "integration"
+  ],
+  "title": "RollbackManifest",
+  "type": "object"
+}

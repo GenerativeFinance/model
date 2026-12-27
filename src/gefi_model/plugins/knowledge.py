@@ -4,11 +4,23 @@ from __future__ import annotations
 
 from gefi_model.adaptation.cli import COMMANDS as ADAPTATION
 from gefi_model.adaptation.contracts import CONTRACTS as STUDY
+from gefi_model.adaptation.improvement import ImprovementExperiment, ImprovementOutcome, RollbackManifest
+from gefi_model.adaptation.portfolio import PortfolioDecision
 from gefi_model.adapters.drive.cli import COMMANDS as DRIVE
 from gefi_model.experience.contracts import Lesson
+from gefi_model.knowledge.catalogue import SpecialistProfile
 from gefi_model.knowledge.contracts import CONTRACTS
+from gefi_model.knowledge.tabular import DatedView
 from gefi_model.plugins import Plugin
 
+WAVE_5 = (
+    SpecialistProfile,
+    DatedView,
+    PortfolioDecision,
+    ImprovementExperiment,
+    ImprovementOutcome,
+    RollbackManifest,
+)
 PLUGIN = Plugin(
-    name="knowledge", owner="knowledge", contracts=(*CONTRACTS, Lesson, *STUDY), commands=(*DRIVE, *ADAPTATION)
+    name="knowledge", owner="knowledge", contracts=(*CONTRACTS, Lesson, *STUDY, *WAVE_5), commands=(*DRIVE, *ADAPTATION)
 )

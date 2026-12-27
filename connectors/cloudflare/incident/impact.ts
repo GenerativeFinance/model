@@ -1,13 +1,14 @@
 /**
  * Compares the error share before and after a deployment, and looks at services that the deployment cannot have touched.
  * Trouble that also began there points to a common cause, so a rollback would be the wrong repair. It proves no cause.
+ * A service that could not be measured may have the same trouble, so the finding is then `not_compared`.
  */
 import { MINUTE, byText } from "../metrics/basics.ts";
 import { shareInterval } from "../metrics/health.ts";
 import { effectiveCount } from "../metrics/query.ts";
 import { deploymentOf, type ServiceFacts, type Snapshot } from "./observe.ts";
 
-export type ImpactFinding = "rose_only_here" | "rose_elsewhere_too" | "rose_before" | "no_rise" | "undetermined";
+export type ImpactFinding = "rose_only_here" | "rose_elsewhere_too" | "rose_before" | "no_rise" | "not_compared" | "undetermined";
 
 export interface Impact {
   readonly ref: string;
@@ -21,21 +22,25 @@ export interface Impact {
 const SPAN = 30 * MINUTE, LEAST_BUCKETS = 2, RECENT = 120 * MINUTE;
 interface Share { readonly low: number; readonly high: number }
 
-function share(facts: ServiceFacts, from: number, to: number): Share | null {
+function share(facts: ServiceFacts, from: number, to: number): Share | "idle" | null {
   const { requests, errors } = facts;
   if (!requests || !errors || requests.state === "unavailable" || errors.state === "unavailable") return null;
   const inside = requests.points.filter((p) => p.from >= from && p.to <= to && p.value !== null);
   if (new Set(inside.map((p) => p.from)).size < LEAST_BUCKETS || inside.some((p) => p.sampleInterval === null)) return null;
   const asked = inside.reduce((sum, p) => sum + (p.value ?? 0), 0);
-  if (asked === 0) return null;
-  const failed = errors.points.filter((p) => p.from >= from && p.to <= to).reduce((sum, p) => sum + (p.value ?? 0), 0);
+  if (asked === 0) return "idle";
+  const wrong = errors.points.filter((p) => p.from >= from && p.to <= to);
+  if (wrong.some((p) => p.value === null)) return null;
+  const failed = wrong.reduce((sum, p) => sum + (p.value ?? 0), 0);
   const counted = effectiveCount(inside.map((p) => ({ value: p.value ?? 0, interval: p.sampleInterval ?? 1 })));
   return shareInterval((failed / asked) * counted, counted);
 }
 
-const rise = (facts: ServiceFacts, at: number): boolean | null => {
+/** `idle` had no requests before or after, so it can neither show nor rule out trouble. */
+const rise = (facts: ServiceFacts, at: number): boolean | "idle" | null => {
   const before = share(facts, at - SPAN, at), after = share(facts, at, at + SPAN);
-  return before && after ? after.low > before.high : null;
+  if (before === null || after === null) return null;
+  return before === "idle" || after === "idle" ? "idle" : after.low > before.high;
 };
 
 /** Everything that depends on `ref`, directly or through others. Its errors are a consequence, not a comparison. */
@@ -57,9 +62,12 @@ export function deploymentImpact(snapshot: Snapshot, ref: string): Impact[] {
   return (deploymentOf(facts)?.deployments ?? []).filter((d) => d.at >= snapshot.at - RECENT).map((d): Impact => {
     const here = rise(facts, d.at), allowed = 10_000 - (facts.spec.kind === "worker" ? facts.spec.policy.availability.targetBps : 0);
     const before = share(facts, d.at - SPAN, d.at);
-    const elsewhere = [...snapshot.services].filter(([name, other]) => !affected.has(name)
-      && (other.spec.kind === "external" ? needs.includes(name) && other.verdict.state === "unavailable" : rise(other, d.at) === true)).map(([name]) => name).sort(byText);
-    const finding: ImpactFinding = here === null ? "undetermined" : before !== null && before.low > allowed ? "rose_before" : !here ? "no_rise" : elsewhere.length ? "rose_elsewhere_too" : "rose_only_here";
+    const others = [...snapshot.services].filter(([name]) => !affected.has(name)), workers = others.filter(([, o]) => o.spec.kind === "worker").map(([name, o]) => [name, rise(o, d.at)] as const);
+    const services = others.filter(([name, o]) => o.spec.kind === "external" && needs.includes(name));
+    const elsewhere = [...workers.filter(([, rose]) => rose === true), ...services.filter(([, o]) => o.verdict.state === "unavailable")].map(([name]) => name).sort(byText);
+    const compared = workers.some(([, rose]) => rose === false) && workers.every(([, rose]) => rose !== null) && services.every(([, o]) => o.verdict.state !== "unknown");
+    const finding: ImpactFinding = here === null || here === "idle" ? "undetermined" : before !== null && before !== "idle" && before.low > allowed ? "rose_before"
+      : !here ? "no_rise" : elsewhere.length ? "rose_elsewhere_too" : compared ? "rose_only_here" : "not_compared";
     return { ref, at: d.at, version: d.versions[0]?.version ?? null, finding, elsewhere, established: false };
   });
 }

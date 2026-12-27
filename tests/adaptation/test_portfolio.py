@@ -305,6 +305,19 @@ def test_only_a_proven_and_approved_gain_is_kept() -> None:
     assert end(late, approve(late)) == ("result_of_other_plan",)
 
 
+def test_a_gain_on_invented_cases_is_never_kept_or_routed() -> None:
+    test = experiment(integration=Integration.MOCK)
+    back = rollback_manifest(test, STATE)
+    good = paired(back.state_before, back.state_after, integration=Integration.MOCK)
+    outcome = conclude(test, back, good, approve(good), POLICY, lesson_problems={"l1": []}, now=NOW)
+    assert (outcome.decision, outcome.reasons) == ("roll_back", ("evidence_is_mock",))
+    pretend = candidate("deterministic_lookup", results={}, integration=Integration.MOCK)
+    decision = decided(candidate("lexical_retrieval"), baseline=pretend)
+    clean: dict[str, list[str]] = {H("lexical_retrieval"): []}
+    route = route_at(decision, "research", now=NOW, problems=clean, reviewed=True)
+    assert route == ("deterministic_lookup", "evidence_is_mock")
+
+
 def test_rejected_experiments_are_remembered() -> None:
     test = experiment()
     back = rollback_manifest(test, STATE)

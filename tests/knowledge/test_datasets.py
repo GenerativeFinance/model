@@ -12,6 +12,8 @@ import pytest
 from knowledge_support import FAR, FakeClock, refuses, right, source, store
 
 from gefi_model.canonical import sha256_hex
+from gefi_model.contracts.common import Integration
+from gefi_model.knowledge.catalogue import DatasetNeed
 from gefi_model.knowledge.datasets import Access, DatasetStore, DataUse, Receipt
 from gefi_model.knowledge.research import ResearchStore
 from gefi_model.knowledge.tabular import COLUMNS, FieldRule, TableRule, TotalRule, ViewRequest, check_rows
@@ -123,10 +125,10 @@ ALL = ("storage", "index", "rag", "commercial", "training", "redistribution")
 
 
 class Desk:
-    def __init__(self, path: Any = ":memory:") -> None:
+    def __init__(self, path: Any = ":memory:", integration: Integration = Integration.MOCK) -> None:
         self.clock = FakeClock(RECEIVED)
         self.research: ResearchStore = store(clock=self.clock)
-        self.data = DatasetStore(path, self.research)
+        self.data = DatasetStore(path, self.research, integration=integration)
         for access, name in ((A, "balances"), (B, "other")):
             self.data.define(
                 name, tenant=access.tenant, rule=RULE, purposes=frozenset({"credit_review"}), owner="writer"
@@ -399,12 +401,55 @@ def test_altered_rows_are_noticed(desk: Desk) -> None:
     refuses("delivery_altered", desk.data.open, A, view_id)
 
 
-def test_the_catalogue_can_ask_for_an_input(desk: Desk) -> None:
-    check = desk.data.check()
-    assert check("syn.balance.v1", "computation") == []
-    assert check("syn.other.v1", "computation") == ["dataset_not_admitted"]
+def need(contract: str = "syn.balance.v1", *, dated: bool = False) -> DatasetNeed:
+    return DatasetNeed(contract=contract, use="computation", point_in_time=dated)
+
+
+def test_the_catalogue_asks_for_one_tenant_and_purpose() -> None:
+    desk = Desk(integration=Integration.INTEGRATED)
+    desk.deliver("file-1", cell("r1", "10"))
+    desk.clock.now = "2026-01-20T00:00:00Z"
+    check = desk.data.check("tenant-a", "credit_review")
+    assert check(need()) == []
+    assert check(need("syn.other.v1")) == ["dataset_not_admitted"]
+    assert desk.data.check("tenant-b", "credit_review")(need()) == ["dataset_not_admitted"]
+    assert desk.data.check("tenant-a", "marketing")(need()) == ["dataset_not_admitted"]
+    assert check(need(dated=True)) == ["dated_view_missing"]
+    desk.data.freeze(A, "balances", ask(basis="published"), "computation")
+    desk.data.freeze(A, "balances", ask(role="target"), "computation")
+    desk.data.freeze(A, "balances", ask(), "research")
+    assert check(need(dated=True)) == ["dated_view_missing"]
+    desk.data.freeze(A, "balances", ask(), "computation")
+    assert check(need(dated=True)) == []
     desk.research.revoke("source:file-1", actor="rights-officer", reason="withdrawn")
-    assert check("syn.balance.v1", "computation") == ["dataset_not_admitted"]
+    assert check(need()) == ["dataset_not_admitted"]
+
+
+def test_synthetic_data_never_meets_a_need(desk: Desk) -> None:
+    assert desk.data.check("tenant-a", "credit_review")(need()) == ["dataset_is_mock"]
+
+
+def test_a_renewed_right_does_not_bring_erased_rows_back() -> None:
+    desk = Desk(integration=Integration.INTEGRATED)
+    delivery = desk.deliver("file-1", cell("r1"), expires_at="2026-01-25T00:00:00Z").delivery_id
+    desk.clock.now = "2026-01-20T00:00:00Z"
+    view_id, _ = desk.data.freeze(A, "balances", ask(), "computation")
+    desk.clock.now = "2026-01-26T00:00:00Z"
+    assert desk.data.purge_withdrawn(actor="importer") == [delivery]
+    for kind in ALL:
+        desk.research.decide_right(right(kind, "file-1", decided_at="2026-01-26T00:00:00Z", expires_at=FAR))
+    assert desk.data.permitted(A, "balances", "computation", "credit_review") == {delivery: ["delivery_purged"]}
+    assert desk.data.check("tenant-a", "credit_review")(need()) == ["dataset_not_admitted"]
+    assert "delivery_purged" in desk.data.problems(A, view_id)
+
+
+def test_a_long_total_is_added_exactly() -> None:
+    big = "100000000000000000000"
+    rows = cell("r1", f"{big}.000000000001"), cell("r2", "0.000000000001", name="loans")
+    good = checked(*rows, cell("r3", f"{big}.000000000002", name="assets"))
+    assert (len(good.rows), len(good.quarantined)) == (3, 0)
+    wrong = checked(*rows, cell("r3", f"{big}.000000000003", name="assets"))
+    assert wrong.reasons() == {"total_inconsistent": 3}
 
 
 def test_a_thousand_rows() -> None:

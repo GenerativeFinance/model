@@ -314,6 +314,28 @@ def test_withdrawal_of_a_parent_or_a_source_reaches_the_extension() -> None:
     assert verdict({}, revoked) == ["source_revoked"]
 
 
+def test_a_source_that_the_profile_does_not_cite_counts_too() -> None:
+    register = export(cells("SYN-1"), source="register", authority="research_register")
+    both = compile_catalogue([export(cells("SYN-1"), cells("SYN-3", "extension", "SYN-1")), register])
+    only = tuple(s for s in profile(both).sources if s.source_id == "register")
+    for gone, model_id, over in (("product", "SYN-1", {"sources": only}), ("register", "SYN-3", {})):
+        stale = Checks(
+            lambda source_id, _, gone=gone: ["source_stale"] if source_id == gone else [],  # type: ignore[misc]
+            CLEAN.dataset,
+            CLEAN.tools,
+            CLEAN.engines,
+        )
+        assert eligibility(profile(both, model_id, **over), both, stale, now=NOW).problems == ("source_stale",)
+
+
+def test_a_long_ancestry_is_a_problem_and_not_a_pass() -> None:
+    rows = [cells("SYN-0", status="withdrawn")]
+    rows += [cells(f"SYN-{i}", "extension", f"SYN-{i - 1}") for i in range(1, 40)]
+    whole = compile_catalogue([export(*rows)])
+    assert whole.problems("SYN-31") == ["parent_withdrawn"]
+    assert whole.problems("SYN-39") == ["ancestry_too_long"]
+
+
 def test_dependencies_are_followed_and_cycles_end() -> None:
     first, second = profile(ONE, dependencies=("SYN-2",)), profile(ONE, "SYN-2", lifecycle="withdrawn")
     known = {"SYN-1": first, "SYN-2": second}

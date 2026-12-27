@@ -1,0 +1,397 @@
+{
+  "$defs": {
+    "DatasetNeed": {
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Contract",
+          "type": "string"
+        },
+        "point_in_time": {
+          "description": "Whether the input needs a dated view.",
+          "title": "Point In Time",
+          "type": "boolean"
+        },
+        "use": {
+          "enum": [
+            "computation",
+            "retrieval",
+            "research"
+          ],
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract",
+        "use",
+        "point_in_time"
+      ],
+      "title": "DatasetNeed",
+      "type": "object"
+    },
+    "Engine": {
+      "additionalProperties": false,
+      "description": "The deterministic code that owns the numbers. A specialist never calculates.",
+      "properties": {
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        },
+        "owner": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Owner",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "digest",
+        "owner"
+      ],
+      "title": "Engine",
+      "type": "object"
+    },
+    "EvaluationNeed": {
+      "additionalProperties": false,
+      "properties": {
+        "evaluator": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evaluator"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        },
+        "integration": {
+          "$ref": "#/$defs/Integration",
+          "default": "mock"
+        },
+        "oracle": {
+          "description": "Who or what gives the independent reference.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Oracle",
+          "type": "string"
+        },
+        "receipt_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Receipt Digest"
+        },
+        "requirement": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Requirement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requirement",
+        "oracle",
+        "receipt_digest",
+        "evaluator",
+        "integration",
+        "expires_at"
+      ],
+      "title": "EvaluationNeed",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "SourceClaim": {
+      "additionalProperties": false,
+      "properties": {
+        "authority": {
+          "enum": [
+            "product_export",
+            "research_register",
+            "public_issue"
+          ],
+          "title": "Authority",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Revision",
+          "type": "string"
+        },
+        "row_sha256": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Row Sha256",
+          "type": "string"
+        },
+        "source_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Source Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "revision",
+        "authority",
+        "row_sha256"
+      ],
+      "title": "SourceClaim",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:specialist-profile:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One version of one specialist. It has no field for `enabled`, because no document can grant that.",
+  "properties": {
+    "aliases": {
+      "default": [],
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 16,
+      "title": "Aliases",
+      "type": "array"
+    },
+    "author": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Author",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.specialist-profile.v1",
+      "default": "gefi.model.specialist-profile.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "datasets": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DatasetNeed"
+      },
+      "maxItems": 32,
+      "title": "Datasets",
+      "type": "array"
+    },
+    "dependencies": {
+      "default": [],
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Dependencies",
+      "type": "array"
+    },
+    "domain": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Domain",
+      "type": "string"
+    },
+    "engine": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Engine"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "evaluations": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/EvaluationNeed"
+      },
+      "maxItems": 16,
+      "title": "Evaluations",
+      "type": "array"
+    },
+    "input_contract": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Input Contract"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration",
+      "default": "mock"
+    },
+    "kind": {
+      "enum": [
+        "original",
+        "proposal",
+        "extension"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "lifecycle": {
+      "default": "proposed",
+      "enum": [
+        "proposed",
+        "specified",
+        "withdrawn"
+      ],
+      "title": "Lifecycle",
+      "type": "string"
+    },
+    "limitations": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "title": "Limitations",
+      "type": "array"
+    },
+    "model_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Model Id",
+      "type": "string"
+    },
+    "output_contract": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Output Contract"
+    },
+    "owner": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Owner",
+      "type": "string"
+    },
+    "parent": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parent"
+    },
+    "scope": {
+      "description": "The mathematics it covers.",
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Scope",
+      "type": "string"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/SourceClaim"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "title": "Sources",
+      "type": "array"
+    },
+    "tools": {
+      "default": [],
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Tools",
+      "type": "array"
+    },
+    "version": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "model_id",
+    "version",
+    "kind",
+    "parent",
+    "aliases",
+    "domain",
+    "sources",
+    "scope",
+    "limitations",
+    "engine",
+    "datasets",
+    "input_contract",
+    "output_contract",
+    "tools",
+    "evaluations",
+    "dependencies",
+    "author",
+    "owner",
+    "lifecycle",
+    "integration"
+  ],
+  "title": "SpecialistProfile",
+  "type": "object"
+}
