@@ -12,6 +12,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "evaluation"))
+from compare import compare  # noqa: E402
 from evidence import (  # noqa: E402
     EXPECTED,
     hosted,
@@ -79,6 +80,11 @@ unittest.main()
         self.assertEqual((found.selected, found.passed, found.failed, found.skipped), (3, 1, 1, 1))
         self.assertEqual((found.codes, found.problems), ({"product_clone_missing": 1}, []))
         self.assertEqual(read_unittest("Traceback", "u").problems, ["report_is_cut_off"])
+        known = read_unittest(
+            "Ran 3 tests in 0.1s\n\nOK (skipped=1, expected failures=1)\nx ... skipped 'flaky'\n", "u"
+        )
+        self.assertEqual((known.passed, known.skipped, known.codes, known.problems), (1, 2, {"unexpected": 2}, []))
+        self.assertEqual(read_unittest("Ran 2 tests in 0.1s\n\nFAILED (unexpected successes=1)\n", "u").failed, 1)
         self.assertEqual(
             set(read_python_sh(f"x\n== a\n{done.stderr}\n== b\n")), {"connector_python/a", "connector_python/b"}
         )
@@ -94,6 +100,68 @@ unittest.main()
             ("flaky on Tuesdays", "unexpected"),
         ):
             self.assertEqual(reason_code(text), code)
+
+
+def report(mode: str, base: str, sessions: dict[str, str] | None = None, **suites: Any) -> dict[str, Any]:
+    """A report of `integrate.py` with one group. A number is a suite that passed with so many tests."""
+    rows = {k: {"status": "passed", "passed": v} if isinstance(v, int) else {"status": v} for k, v in suites.items()}
+    return {
+        "contract": "cf.integration.report.v2",
+        "integration": "mock",
+        "mode": mode,
+        "base": base,
+        "inputs": {"tree": "t", "product": None, "tools": {"node": "v22"}},
+        "sessions": {k: {"sha": sha, "status": "combined"} for k, sha in (sessions or {}).items()},
+        "repository_python": rows,
+    }
+
+
+class CompareTest(unittest.TestCase):
+    def test_what_only_the_comparison_shows(self) -> None:
+        base, one, two = "a" * 40, "b" * 40, "c" * 40
+        together = report("composite", base, {"A": one, "B": two}, unit=12, repo=7, late="failed", quiet="not_run")
+        fine = [report("single", base, unit=10), report("single", one, unit=12), report("single", two, repo=7)]
+        clean = report("composite", base, {"A": one, "B": two}, unit=12, repo=7)
+        self.assertEqual(compare(clean, fine)["problems"], [])
+        self.assertEqual(compare(clean, fine[:2])["not_run_alone"], ["B"])
+        found = compare(together, [*fine[:2], report("single", two, unit=14, repo="failed", quiet=3, gone=1, late=2)])
+        self.assertEqual(
+            found["problems"],
+            [
+                "B: fails alone: repository_python/repo",
+                "B: broken together: repository_python/late",
+                "B: not run together: repository_python/gone",
+                "B: not run together: repository_python/quiet",
+                "B: fewer: repository_python/unit: 12 of 14",
+            ],
+        )
+        self.assertEqual(compare(together, fine)["problems"], ["together: fails: repository_python/late"])
+
+    def test_reports_that_cannot_be_compared(self) -> None:
+        base, one = "a" * 40, "b" * 40
+        together, alone = report("composite", base, {"A": one}, unit=1), report("single", one, unit=1)
+        for first, second, problem in (
+            (alone, [alone], "together: not_composite"),
+            (together, [together], "alone 1: not_single"),
+            (together, [], "no commit was tested alone"),
+            (together, [{}], "alone 1: not_a_report"),
+            ({**together, "stale": {"A": "moved"}}, [alone], "together: pins_are_stale"),
+            (together, [report("single", one)], "alone 1: nothing_was_run"),
+            (together, [{**alone, "inputs": {}}], "alone 1: tools_not_recorded"),
+        ):
+            with self.subTest(problem):
+                self.assertEqual(
+                    (compare(first, second)["comparable"], compare(first, second)["problems"]), (False, [problem])
+                )
+        other = {**alone, "inputs": {"product": "x", "tools": {"node": "v24"}}}
+        self.assertEqual(
+            compare(together, [other])["problems"],
+            ["A: ran with another set of tools", "A: ran with another product commit"],
+        )
+        self.assertEqual(
+            compare(together, [alone, alone, report("single", "d" * 40, unit=1)])["problems"],
+            ["A: was given twice", "ddddddddd: is not in the combination"],
+        )
 
 
 LISTED: dict[str, Any] = {

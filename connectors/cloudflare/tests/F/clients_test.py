@@ -272,8 +272,7 @@ class ClientsTest(unittest.TestCase):
             "server_closed": [""],
         }
         script = (
-            "import sys; sys.stdin.readline(); line = sys.argv[1]\n"
-            "if line: print(line, flush=True); sys.stdin.read()"
+            "import sys; sys.stdin.readline(); line = sys.argv[1]\nif line: print(line, flush=True); sys.stdin.read()"
         )
         for code, lines in answers.items():
             for line in lines:

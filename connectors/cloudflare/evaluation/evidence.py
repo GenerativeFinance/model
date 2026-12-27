@@ -152,10 +152,13 @@ def read_unittest(text: str, name: str) -> Suite:
     if len(ran) != 1 or len(end) != 1:
         suite.problems.append("report_is_cut_off")
         return suite
-    told = {k: int(v) for k, v in re.findall(r"([a-z ]+)=(\d+)", end[0][1])}
+    told = {k.strip(): int(v) for k, v in re.findall(r"([a-z ]+)=(\d+)", end[0][1])}
     suite.selected, suite.skipped = int(ran[0]), told.get("skipped", 0)
-    suite.failed = told.get("failures", 0) + told.get(" errors", 0) + told.get("errors", 0)
-    suite.skipped = suite.skipped or told.get(" skipped", 0)
+    suite.failed = told.get("failures", 0) + told.get("errors", 0) + told.get("unexpected successes", 0)
+    if known := told.get("expected failures", 0):
+        # `OK` for Python, but a test that fails as expected shows nothing. It counts like one that did not run.
+        suite.skipped += known
+        suite.skip("expected to fail", times=known)
     suite.passed = max(0, suite.selected - suite.failed - suite.skipped)
     for reason in re.findall(r"skipped ['\"](.+)['\"]$", text, re.M):
         suite.skip(reason)
