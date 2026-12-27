@@ -2,6 +2,9 @@
 
 The text comes from the failing tool and is untrusted. It is read, never run. A log that names no failure says nothing
 about success: the result is `unknown`, and only a runner's own closing count can say that all passed.
+
+A log may be written to waste time, so reading takes time that grows with its length and not faster. No pattern here may
+try one long run of characters from more than one starting point.
 """
 
 from __future__ import annotations
@@ -14,11 +17,13 @@ from gefi_model.retrieval.untrusted import suspicion
 
 MAX_LOG = 8 * 1024 * 1024
 MAX_FAILURES = 200
-_ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07")
+SHOWN_FROM = 2_000
+"""At most 500 characters of a text are shown. A secret that starts there is looked for with this much room."""
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*\x07")
 _STAMP = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ", re.MULTILINE)  # GitHub puts the time before each line
 _SECRET = re.compile(
     r"\b(?:gh[pousr]_\w{20,}|github_pat_\w{20,}|sk[-_]\w[\w-]{16,}|AKIA[0-9A-Z]{16}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]*)"
-    r"|(?i:\b(?:bearer|password|secret|token|api[_-]?key)\b\s*[:=]?\s*)[^\s\"']{8,}"
+    r"|(?i:\b(?:bearer|password|secret|token|api[_-]?key)\b[\s:=]*+)[^\s\"']{8,}"
 )
 
 
@@ -36,18 +41,18 @@ class Failure:
     withheld: list[str] = field(default_factory=list)
 
 
-_PYTEST = re.compile(r"^(?:FAILED|ERROR) ((\S+?\.py)(?:::\S+)?)(?: - (.*))?$")
+_PYTEST = re.compile(r"^(?:FAILED|ERROR) (\S++)(?: - (.*))?$")
 _UNITTEST = re.compile(r"^(?:FAIL|ERROR): (\w+) \(([\w.]+)\)")
 _VITEST = re.compile(
-    r"^\s*(?:FAIL|\u00d7|\u2717)\s+(?:\|[^|]+\|\s+)?(\S+\.(?:test|spec)\.[cm]?[jt]sx?)"
-    r"(?:\s+>\s+(.+?))?(?:\s+\[ .+ \])?(?:\s+\([^()]*\))?(?:\s+\d+\s?ms)?$"
+    r"^\s*+(?:FAIL|\u00d7|\u2717)\s++(?:\|[^|]++\|\s++)?(\S+\.(?:test|spec)\.[cm]?[jt]sx?)(?=\s|$)(.*)$"
 )
+_SPACES = re.compile(r"\s{2,}")
 _NODE = re.compile(r"^\s*not ok \d+ - (.+?)(?: # (SKIP|TODO).*)?$")
 _CARGO = re.compile(r"^test (\S+) \.\.\. FAILED$")
 _PANIC = re.compile(r"^thread '([^']+)' (?:\(\d+\) )?panicked at (?:'.*', )?([^\s:]+):(\d+)(?::\d+)?:?$")
 _PLACE = (
     re.compile(r'^\s*File "([^"]+)", line (\d+)'),
-    re.compile(r"^\s*(?:\u276f|at)\s+(?:.*?\()?(?:file://)?([^\s():]+\.[cm]?[jt]sx?):(\d+):\d+\)?"),
+    re.compile(r"^\s*(?:\u276f|at)\s++(?:.*?\()?(?:file://)?([^\s():]+\.[cm]?[jt]sx?):(\d+):\d+\)?"),
     re.compile(r"^([\w./-]+\.py):(\d+): "),
 )
 _ERROR = re.compile(r"^(?:E\s+)?((?:[\w.]+(?:Error|Exception|Failure|Exit))(?:: .*)?)$")
@@ -62,7 +67,7 @@ _COUNTS = (
 # "3 passed, 1 error in 2s". An error in a fixture or an import is a failure that the word `failed` does not count.
 _PYTEST_END = re.compile(r"^=* ?((?:\d+ [a-z]+(?:, )?)+) in [\d.]+s\b")
 _TROUBLE = (
-    re.compile(r"^\s*(?:Test Files|Test Suites:|Tests:)\s+(?:.*\D)?[1-9]\d* failed\b"),
+    re.compile(r"^\s*+(?:Test Files|Test Suites:|Tests:)\s++(?:.*\D)?[1-9]\d* failed\b"),
     re.compile(r"^\s*Errors\s+[1-9]\d* errors?\b"),
     re.compile(r"^\s*FAIL(?:ED)?\s+\S"),
     re.compile(r"^(?:=+ )?(?:ERROR|FAILED)\b"),
@@ -90,15 +95,17 @@ def extract(data: bytes) -> dict[str, Any]:
         return found.setdefault((item.runner, item.test_id), item)
 
     for number, line in enumerate(lines, 1):
+        vitest = _vitest(line)
         trouble = trouble or any(p.search(line) for p in _TROUBLE)
-        if m := _PYTEST.match(line):
-            item = put(Failure(m[1], "pytest", number, path=m[2]))
-            item.message = item.message or m[3]
+        if (m := _PYTEST.match(line)) and (path := _python_file(m[1])):
+            item = put(Failure(m[1], "pytest", number, path=path))
+            item.message = item.message or m[2]
         elif m := _UNITTEST.match(line):
             name = m[2] if m[2].endswith("." + m[1]) else f"{m[2]}.{m[1]}"
             current = put(Failure(name, "unittest", number))
-        elif m := _VITEST.match(line):
-            current = put(Failure(f"{m[1]} > {m[2]}" if m[2] else m[1], "vitest", number, path=m[1]))
+        elif vitest is not None:
+            path, title = vitest
+            current = put(Failure(f"{path} > {title}" if title else path, "vitest", number, path=path))
         elif (m := _NODE.match(line)) and not m[2]:
             current = put(Failure(m[1], "node", number))
         elif m := _CARGO.match(line):
@@ -142,6 +149,37 @@ def extract(data: bytes) -> dict[str, Any]:
     }
 
 
+def _python_file(test_id: str) -> str | None:
+    """The file of `a/b.py` or `a/b.py::test`."""
+    path = test_id.partition("::")[0]
+    return path if path.endswith(".py") and len(path) > 3 else None
+
+
+def _vitest(line: str) -> tuple[str, str] | None:
+    """File and title of a failed test. The project, the retry note and the time after the title are left out.
+
+    The end is taken off piece by piece. One pattern for all of it needs a time that grows with the square of the line.
+    """
+    m = _VITEST.match(line)
+    if m is None:
+        return None
+    rest = m[2].rstrip()
+    if rest.endswith("ms"):
+        number = rest[:-2].rstrip()
+        cut = number.rstrip("0123456789")
+        if cut != number and cut[-1:].isspace():
+            rest = cut.rstrip()
+    if rest.endswith(")") and (at := rest.rfind("(")) > 0 and rest[at - 1].isspace() and ")" not in rest[at:-1]:
+        rest = rest[:at].rstrip()
+    if rest.endswith(" ]") and (at := _SPACES.sub(" ", rest).find(" [ ")) >= 0:
+        rest = _SPACES.sub(" ", rest)[:at].rstrip()
+    rest = rest.lstrip()
+    if not rest:
+        return m[1], ""
+    title = rest[1:].strip()
+    return (m[1], title) if rest.startswith(">") and rest[1:2].isspace() and title else None
+
+
 def _detail(item: Failure, line: str) -> None:
     for pattern in _PLACE:
         if m := pattern.match(line):
@@ -165,6 +203,7 @@ def _shown(item: Failure) -> dict[str, Any]:
         value = out[key]
         if value is None:
             continue
+        value = value[:SHOWN_FROM]
         if reason := suspicion(value):
             out[key] = None
             withheld.append(f"{key}: {reason}")

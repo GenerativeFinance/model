@@ -237,3 +237,87 @@ def test_development_questions(cases: Any, recall: int) -> None:
     assert arm["all"]["recall_per_mille"] >= recall
     assert arm["all"]["conflicts_invented"] == 0
     assert arm["all"]["conflicts_shown"] == arm["all"]["conflicts_expected"] == 1
+
+
+def clash(workspace: str = "desk", relations: tuple[Relation, ...] = ()) -> tuple[Library, Owner]:
+    """`plain` says that a fee is 412, `secret` says 777. The owner answers for both at every call."""
+    row: dict[str, Any] = {
+        "revision": "r1", "workspace": workspace, "system": "fixture", "known_at": "2026-01-01T00:00:00Z",
+        "fresh_until": "2027-12-31T00:00:00Z", "read_until": "2027-12-31T00:00:00Z",
+    }  # fmt: skip
+    fees = {"plain": "412", "secret": "777"}
+    texts = {name: f"# Fee\n\nThe Quarry custody fee was {fee} USD in 2025.\n" for name, fee in fees.items()}
+    items = [
+        {**row, "source_id": name, "title": f"Note {name}", "text": text,
+         "sha256": hashlib.sha256(text.encode()).hexdigest(),
+         "measurements": [{"subject": "Quarry", "metric": "custody fee", "period": "2025", "unit": "USD",
+                           "value": fees[name], "line": 3}]}
+        for name, text in texts.items()
+    ]  # fmt: skip
+    owner = Owner({"revisions": items})
+    library, refused = Library.admitted(items, owner, relations=relations)
+    assert refused == []
+    return library, owner
+
+
+FEE = "What was the Quarry custody fee in 2025?"
+
+
+@pytest.mark.parametrize("change", [{"problems": ["source_revoked"]}, {"withdrawn_at": NOW}, {"read_until": NOW}])
+def test_after_a_withdrawal_no_reader_of_the_library_gives_anything_of_the_source(change: dict[str, Any]) -> None:
+    """Every public method of `Library` is called. A new one has to be added here."""
+    library, owner = clash(relations=(Relation("contradicts", "secret", "plain"),))
+    before = library.brief(FEE, DESK)
+    assert "777" in render(library, before, DESK)
+    quote = {"text": "It was 777 USD.", "quote": "777 USD", "source_id": "secret", "revision": "r1"}
+    stolen = {"text": "It was 777 USD.", "quote": "777 USD", "source_id": "plain", "revision": "r1"}
+    assert library.check_draft([quote], DESK) == []
+    owner.rows["secret", "r1"].update(change)
+
+    def history() -> Any:
+        with pytest.raises(ResearchError, match="source_not_available"):
+            library.history("secret", DESK)
+
+    def verify() -> Any:
+        with pytest.raises(ResearchError, match="citation_not_current"):
+            library.verify(before, DESK)
+        with pytest.raises(ResearchError, match="citation_not_current"):
+            render(library, before, DESK)
+
+    readers: dict[str, Any] = {
+        "visible": lambda: sorted(library.visible(DESK).revisions),
+        "history": history,
+        "verify": verify,
+        "search": lambda: [h.section.text for h in library.search(FEE, DESK)],
+        "brief": lambda: render(library, library.brief(FEE, DESK), DESK),
+        # The quote is in no source that may be read, so the check must not say that another one has it.
+        "check_draft": lambda: [p["problem"] for p in library.check_draft([quote, stolen], DESK)],
+    }
+    made = {"load", "admitted"}  # They take documents and return a library.
+    assert set(readers) == {n for n in vars(Library) if not n.startswith("_")} - made
+    told = {name: read() for name, read in readers.items()}
+    assert "777" not in str(told)
+    assert told["visible"] == ["plain"]
+    assert told["check_draft"] == ["source_not_available", "quote_not_in_source"]
+    after = library.brief(FEE, DESK)
+    assert after["conflicts"] == []
+    assert any(x.startswith("secret is not used, because its owner no longer allows it") for x in after["limitations"])
+
+
+def test_a_withdrawn_source_replaces_nothing_and_an_old_conflict_does_not_pass() -> None:
+    library, owner = clash(relations=(Relation("supersedes", "secret", "plain"),))
+    before = library.brief(FEE, DESK)
+    assert (before["conflicts"], "replaces plain" in " ".join(before["limitations"])) == ([], True)
+    owner.rows["secret", "r1"]["problems"] = ["source_revoked"]
+    after = library.brief(FEE, DESK)
+    assert "replaces plain" not in " ".join(after["limitations"])
+    assert all("replaced_by" not in s for s in after["source_statements"])
+    # A third source that differs is an open conflict again, now that nothing valid replaces `plain`.
+    library, owner = clash()
+    first = library.brief(FEE, DESK, limit=1)
+    assert len(first["source_statements"]) == 1
+    other = next(p["source_id"] for p in first["conflicts"][0]["positions"]
+                 if p["source_id"] != first["source_statements"][0]["citation"]["source_id"])  # fmt: skip
+    owner.rows[other, "r1"]["problems"] = ["source_revoked"]
+    with pytest.raises(ResearchError, match="citation_not_current"):
+        library.verify(first, DESK)

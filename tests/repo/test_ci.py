@@ -6,6 +6,7 @@ import ast
 import copy
 import hashlib
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,7 @@ from repo.ci_cases import ANSWERS, ARCHIVES, CANARY, HEAD, IDS, REPO, RecordedBr
 from repo.product import CALC, CALC_TEST
 from repo.support import GEFI, ROOT, needs_gefi
 
-from gefi_model.adapters.ci import github
+from gefi_model.adapters.ci import github, logs
 from gefi_model.adapters.ci.contracts import CiExplanation
 from gefi_model.adapters.ci.evidence import EvidenceError, EvidenceStore
 from gefi_model.adapters.ci.explain import explain
@@ -474,3 +475,45 @@ def test_commands_end_to_end_with_the_real_workflow_and_verifier(
     result = json.loads(capsys.readouterr().out)
     assert (result["outcome"], result["run"]["workflow_sha"], result["integration"]) == ("code_failure", base, "mock")
     assert not any("workflow" in u for u in result["unknowns"])
+
+
+def test_the_end_of_a_vitest_line_is_read_piece_by_piece() -> None:
+    path = "src/a.test.ts"
+    for tail, title in (
+        ("", ""), (" 12ms", ""), (" (2 tests | 1 failed) 12 ms", ""), (f" [ {path} ]", ""),
+        (" > adds up", "adds up"), (" > a > b 7ms", "a > b"), (" > adds (retry x2) 7ms", "adds"),
+        (" > in 7 ms order", "in 7 ms order"), (" > f(x)", "f(x)"),
+    ):  # fmt: skip
+        for start in (" FAIL  ", " \u00d7 ", " FAIL  |web| "):
+            (found,) = logs.extract(f"{start}{path}{tail}\n".encode())["failures"]
+            assert (found["path"], found["test_id"]) == (path, f"{path} > {title}" if title else path)
+    assert logs.extract(b" FAIL  src/a.test.ts was not found\n")["failures"] == []
+
+
+HOSTILE = {
+    "vitest": ("FAIL a.test.ts > x", " ", "y"), "vitest brackets": ("FAIL a.test.ts > x", " [ a", "y"),
+    "vitest rounds": ("FAIL a.test.ts > x", " (a", "y"), "vitest numbers": ("FAIL a.test.ts > x", " 1ms", "y"),
+    "tests": ("Tests:", " ", "y"), "place": ("not ok 1 - a\n at", " ", "y"), "osc": ("", "\x1b]", "y"),
+    "pytest": ("FAILED ", "a.py::b", " x"), "secret": ("FAILED a.py::b - token", " ", "y"),
+    "jwt": ("FAILED a.py::b - ", "-eyJaaaaaaaaaaaa", " y"), "node": ("not ok 1 - ", " # SKI", "y"),
+    "panic": ("thread 'a' panicked at '", "', '", "y"), "digits": ("Tests: a", "1", "y"),
+    "end": ("== ", "1 a, ", "y"), "error": ("not ok 1 - a\n", "a.Erro", "y"), "blank": ("", " ", "y"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", HOSTILE)
+def test_reading_a_hostile_log_takes_time_that_grows_with_its_length(name: str) -> None:
+    start, part, end = HOSTILE[name]
+
+    def seconds(size: int) -> float:
+        data = (start + part * (size // len(part)) + end).encode()
+        best = 9.0
+        for _ in range(3):
+            began = time.process_time()
+            logs.extract(data)
+            best = min(best, time.process_time() - began)
+        return best
+
+    # Eight times the length takes 64 times as long when the time grows with the square.
+    small, large = seconds(20_000), seconds(160_000)
+    assert large < max(0.05, 24 * small), (small, large)

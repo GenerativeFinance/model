@@ -44,6 +44,7 @@ def outside(role: Any = "inventory", text: str = "worker api, version v2 active"
     row = {
         "source_id": "inv-1", "role": role, "text": text, "sha256": hashlib.sha256(text.encode()).hexdigest(),
         "as_of": "2026-12-26T00:00:00Z", "data_class": "internal", "integration": "mock", "locator": {"record": "x"},
+        "valid_until": "2099-01-01T00:00:00Z" if role == "inventory" else None,
     }  # fmt: skip
     return Outside(**{**row, **change})
 
@@ -127,20 +128,20 @@ def test_inventory_and_research_come_only_from_their_owners(desk: Desk) -> None:
     assert {"inventory_not_connected", "inventory_missing"} <= {m["code"] for m in alone["missing"]}
     asked = []
 
-    def bring(task: str) -> list[Outside]:
+    def bring(task: str, now: str) -> list[Outside]:
         asked.append(task)
         return [outside()]
 
     made = Assembler(desk, inventory=bring).package("cloudflare", "x", target, now=NOW)
     assert made["integration"] == "mock"
     assert made["coverage"]["inventory"]["state"] == "included"
-    late = Assembler(desk, inventory=lambda _: [outside(as_of="2027-01-01T00:00:00Z")])
+    late = Assembler(desk, inventory=lambda *_: [outside(as_of="2027-01-01T00:00:00Z")])
     codes = {m["code"] for m in late.package("cloudflare", "x", target, now=NOW)["missing"]}
     assert "evidence_from_the_future" in codes
     with pytest.raises(ContextError, match="evidence_digest_mismatch"):
-        Assembler(desk, inventory=lambda _: [outside(sha256="0" * 64)]).package("cloudflare", "x", target)
+        Assembler(desk, inventory=lambda *_: [outside(sha256="0" * 64)]).package("cloudflare", "x", target)
     assert asked == ["x"]
-    brief = Assembler(desk, research=lambda _: [outside("research", "Rates fell.")]).package("financial_research", "x")
+    brief = Assembler(desk, research=lambda *_: [outside("research", "Rates fell.")]).package("financial_research", "x")
     assert brief["status"] == "ready"
 
 
@@ -202,6 +203,7 @@ def test_inventory_records_come_from_a_file_of_the_connector(desk: Desk) -> None
         json.dumps({"contract": RECORDS, "records": [{**row, "note": "x"}]}).encode(),
         json.dumps({"contract": RECORDS, "records": [{**row, "text": 3}]}).encode(),
         json.dumps({"contract": RECORDS, "records": [row]}).encode(),
+        json.dumps({"contract": RECORDS, "records": [{**row, "valid_until": 3}], "missing": []}).encode(),
         json.dumps({"contract": RECORDS, "records": [vars(outside(text="{}"))], "missing": []}).encode(),
     ):
         with pytest.raises(ContextError, match="records_malformed"):
@@ -238,10 +240,54 @@ def test_a_subject_that_is_lost_or_not_usable_keeps_the_package_open(desk: Desk,
         assert gap in made["missing"]
 
 
+@pytest.mark.parametrize(
+    ("change", "now", "code"),
+    [
+        ({"as_of": "2025-01-01T00:00:00Z", "valid_until": "2025-01-02T00:00:00Z"}, NOW, "evidence_expired"),
+        ({"valid_until": NOW}, NOW, "evidence_expired"),
+        ({"valid_until": None}, NOW, "inventory_without_end"),
+        ({"as_of": "2098-01-01T00:00:00Z"}, None, "evidence_from_the_future"),
+        ({"as_of": "2025-01-01T00:00:00Z", "valid_until": "2025-01-02T00:00:00Z"}, None, "evidence_expired"),
+        ({"as_of": "2025-01-01T00:00:00Z"}, None, None),
+    ],
+)
+def test_an_inventory_record_counts_only_until_its_end(
+    desk: Desk, world: World, change: dict[str, Any], now: str | None, code: str | None
+) -> None:
+    desk = Desk(world.build(world.repo.commit("worker", {WRANGLER: '{"name":"api","main":"src/runs.ts"}\n'})))
+    row = vars(outside(text='{"reasons":[],"usable":true}', **change))
+    data = json.dumps({"contract": RECORDS, "records": [row], "missing": []}).encode()
+    made = Assembler(desk, inventory=records(data)).package("cloudflare", "x", [WRANGLER], now=now)
+    codes = {m["code"] for m in made["missing"]}
+    assert (
+        (made["status"], codes >= {code}) == ("incomplete", True)
+        if code
+        else (made["status"], codes)
+        == (
+            "ready",
+            set(),
+        )
+    )
+
+
+def test_a_reader_of_research_that_lives_longer_than_a_right(desk: Desk) -> None:
+    document = library_document()
+    for r in document["revisions"]:
+        r["read_until"] = "2027-01-01T00:00:00Z"
+    bring = research(Library.load(document), Scope("desk", THEN, THEN))
+    question = "What was Harbor revenue for fiscal 2025?"
+    ends = {
+        now: Assembler(desk, research=bring).package("financial_research", question, now=now)
+        for now in (THEN, "2027-05-01T00:00:00Z")
+    }
+    said = [[json.loads(i["text"])["kind"] for i in made["items"]] for made in ends.values()]
+    assert ["source_statement" in kinds for kinds in said] == [True, False]
+
+
 def test_a_brief_becomes_evidence_with_its_limits(desk: Desk) -> None:
     library, scope = Library.load(library_document()), Scope("desk", THEN, THEN)
     question = "What was Harbor revenue for fiscal 2025?"
-    made = Assembler(desk, research=research(library, scope)).package("financial_research", question)
+    made = Assembler(desk, research=research(library, scope)).package("financial_research", question, now=THEN)
     brief = library.brief(question, scope)
     held = [json.loads(i["text"]) for i in made["items"]]
     assert held == [*brief["source_statements"], *brief["run_values"]]
@@ -253,4 +299,4 @@ def test_a_brief_becomes_evidence_with_its_limits(desk: Desk) -> None:
     price = "What is the Quill offer price per share?"
     for workspace, status in (("desk", "incomplete"), ("deal-team", "ready")):
         bring = research(library, Scope(workspace, THEN, THEN))
-        assert Assembler(desk, research=bring).package("financial_research", price)["status"] == status
+        assert Assembler(desk, research=bring).package("financial_research", price, now=THEN)["status"] == status

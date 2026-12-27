@@ -163,7 +163,7 @@ test("context for a specialist names only what the caller was given", async () =
   assert.deepEqual(missing, [{ resource: subjects[2]!.handle, reasons: ["not_recorded"] }]);
   assert.ok(records.every((item) => item.integration === "mock" && sha256(item.text) === item.sha256));
   // The fields of `Outside` in `src/gefi_model/retrieval/context.py`, which refuses any other.
-  assert.deepEqual(Object.keys(records[0]!).sort(), ["as_of", "data_class", "integration", "locator", "role", "sha256", "source_id", "text"]);
+  assert.deepEqual(Object.keys(records[0]!).sort(), ["as_of", "data_class", "integration", "locator", "role", "sha256", "source_id", "text", "valid_until"]);
   const all = JSON.stringify(records);
   for (const node of snapshot!.nodes) assert.ok(!all.includes(node.ref));
   assert.ok(records[0]!.text.includes('"label":"db-a"') && records[0]!.text.includes('"not_assigned":true') && !all.includes("queue-a") && !all.includes(CANARY));
