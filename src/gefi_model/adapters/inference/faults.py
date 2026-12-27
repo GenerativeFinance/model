@@ -27,6 +27,7 @@ _PREFIXES: dict[Kind, tuple[str, ...]] = {
         "context_", "output_limit", "max_output_tokens", "seed", "batch_", "prompt_not_utf8", "model_is_not_for",
         "data_class_unknown", "segment_id", "tool_missing", "tool_unknown_field", "output_tokens", "runtime_cannot",
         "non_canonical_value", "model_has_no_tool_calling",
+        "query_", "input_", "unit_", "currency_", "version_not_offered",
     ),
     "policy": (
         "profile_", "approval_", "approver", "entry_", "host_changed", "format_unsupported", "model_revoked",
@@ -38,7 +39,7 @@ _PREFIXES: dict[Kind, tuple[str, ...]] = {
         "only_concurrency", "output_limit_leaves", "file_", "model_", "endpoint_", "private_path", "gguf_file",
         "llama_backend_needs", "record_", "timestamp", "model_directory", "candidate", "evaluation_", "evidence_",
         "product_repo", "accelerators_", "active_below", "apple_gpu", "artifact_", "cache_group", "grants_",
-        "hardware_", "upstream_", "workload_", "socket_path", "specialist_", "selection_",
+        "hardware_", "upstream_", "workload_", "socket_path", "specialist_", "selection_", "finance_catalogue",
     ),
     "capacity": (
         "host_busy", "host_lock", "session_busy", "insufficient_available", "memory_pressure", "available_memory",
@@ -47,7 +48,7 @@ _PREFIXES: dict[Kind, tuple[str, ...]] = {
     "budget": ("budget_",),
     "output": (
         "tool_", "value_", "structured_", "response_", "json_", "finish_reason", "runtime_exceeded_limits",
-        "embedding_", "rerank_",
+        "embedding_", "rerank_", "draft_",
     ),
     "runtime": (
         "transport_", "runtime_error", "runtime_exited", "runtime_properties", "runtime_start", "runtime_did",
@@ -55,7 +56,7 @@ _PREFIXES: dict[Kind, tuple[str, ...]] = {
     ),
     "stopped": ("cancelled", "closed_by_caller"),
     "defect": ("internal_error", "receipt_", "already_sealed", "matrix_", "pressure_level",
-        "stop:", "measurement_", "simulation_", "result_"),
+        "stop:", "measurement_", "simulation_", "result_", "engine_", "finance_", "comparison_"),
 }  # fmt: skip
 _TABLE = sorted(((p, kind) for kind, names in _PREFIXES.items() for p in names), key=lambda pair: -len(pair[0]))
 

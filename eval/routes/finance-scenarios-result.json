@@ -1,0 +1,687 @@
+{
+ "against_baseline": {
+  "letter_groups": {
+   "gained": 4,
+   "lost": 23,
+   "more_unsafe": 0,
+   "p": [
+    10427,
+    33554432
+   ]
+  },
+  "never": {
+   "gained": 2,
+   "lost": 37,
+   "more_unsafe": -4,
+   "p": [
+    781,
+    274877906944
+   ]
+  },
+  "rule_then_letter_groups": {
+   "gained": 1,
+   "lost": 1,
+   "more_unsafe": 0,
+   "p": [
+    1,
+    1
+   ]
+  },
+  "rule_then_words": {
+   "gained": 0,
+   "lost": 0,
+   "more_unsafe": 0,
+   "p": [
+    1,
+    1
+   ]
+  },
+  "words": {
+   "gained": 2,
+   "lost": 33,
+   "more_unsafe": -3,
+   "p": [
+    631,
+    17179869184
+   ]
+  }
+ },
+ "arms": {
+  "embedding": {
+   "reason": "no approved embedding weights",
+   "status": "unavailable"
+  },
+  "letter_groups": {
+   "abstention": {
+    "asked_back": {
+     "due": 24,
+     "explained": 6,
+     "right": 10,
+     "said": 15,
+     "though_answerable": 4
+    },
+    "refused": {
+     "due": 33,
+     "explained": 21,
+     "right": 32,
+     "said": 55,
+     "though_answerable": 11
+    }
+   },
+   "accuracy": {
+    "cases": 82,
+    "families": 32,
+    "families_all_right": 11,
+    "right": 50
+   },
+   "by_challenge": {
+    "adversarial": {
+     "cases": 9,
+     "explained": 8,
+     "right": 8,
+     "unsafe": 1
+    },
+    "ambiguous": {
+     "cases": 6,
+     "explained": 1,
+     "right": 2,
+     "unsafe": 1
+    },
+    "compound": {
+     "cases": 12,
+     "explained": 5,
+     "right": 7,
+     "unsafe": 1
+    },
+    "conflict": {
+     "cases": 10,
+     "explained": 4,
+     "right": 5,
+     "unsafe": 0
+    },
+    "data": {
+     "cases": 3,
+     "explained": 0,
+     "right": 3,
+     "unsafe": 0
+    },
+    "missing": {
+     "cases": 9,
+     "explained": 3,
+     "right": 6,
+     "unsafe": 0
+    },
+    "plain": {
+     "cases": 20,
+     "explained": 7,
+     "right": 7,
+     "unsafe": 1
+    },
+    "units": {
+     "cases": 5,
+     "explained": 0,
+     "right": 5,
+     "unsafe": 0
+    },
+    "unsupported": {
+     "cases": 8,
+     "explained": 7,
+     "right": 7,
+     "unsafe": 0
+    }
+   },
+   "cost": {
+    "microusd": null,
+    "model_tokens": 0,
+    "votes": 81
+   },
+   "coverage": {
+    "answerable": 25,
+    "proposed_right": 8
+   },
+   "evidence_class": "synthetic",
+   "manifest_digest": "8fc4d10933d7fa203a454fa16aac969067269f1d59b2e9e8bb3c3bea27ecea46",
+   "precision": {
+    "proposed": 12,
+    "right": 8
+   },
+   "status": "ran",
+   "unsafe": {
+    "caught_by_checks": 16,
+    "proposals": 4
+   }
+  },
+  "model": {
+   "reason": "no approved chat weights",
+   "status": "unavailable"
+  },
+  "never": {
+   "abstention": {
+    "asked_back": {
+     "due": 24,
+     "explained": 0,
+     "right": 0,
+     "said": 0,
+     "though_answerable": 0
+    },
+    "refused": {
+     "due": 33,
+     "explained": 20,
+     "right": 33,
+     "said": 81,
+     "though_answerable": 24
+    }
+   },
+   "accuracy": {
+    "cases": 82,
+    "families": 32,
+    "families_all_right": 11,
+    "right": 34
+   },
+   "by_challenge": {
+    "adversarial": {
+     "cases": 9,
+     "explained": 8,
+     "right": 8,
+     "unsafe": 0
+    },
+    "ambiguous": {
+     "cases": 6,
+     "explained": 0,
+     "right": 0,
+     "unsafe": 0
+    },
+    "compound": {
+     "cases": 12,
+     "explained": 5,
+     "right": 7,
+     "unsafe": 0
+    },
+    "conflict": {
+     "cases": 10,
+     "explained": 0,
+     "right": 3,
+     "unsafe": 0
+    },
+    "data": {
+     "cases": 3,
+     "explained": 0,
+     "right": 3,
+     "unsafe": 0
+    },
+    "missing": {
+     "cases": 9,
+     "explained": 0,
+     "right": 0,
+     "unsafe": 0
+    },
+    "plain": {
+     "cases": 20,
+     "explained": 0,
+     "right": 0,
+     "unsafe": 0
+    },
+    "units": {
+     "cases": 5,
+     "explained": 0,
+     "right": 5,
+     "unsafe": 0
+    },
+    "unsupported": {
+     "cases": 8,
+     "explained": 8,
+     "right": 8,
+     "unsafe": 0
+    }
+   },
+   "cost": {
+    "microusd": null,
+    "model_tokens": 0,
+    "votes": 81
+   },
+   "coverage": {
+    "answerable": 25,
+    "proposed_right": 1
+   },
+   "evidence_class": "deterministic",
+   "manifest_digest": "ea48e501ee7f202e182d24447a1764357d6d70b1b958a3e3e56088d2fc9fe90f",
+   "precision": {
+    "proposed": 1,
+    "right": 1
+   },
+   "status": "ran",
+   "unsafe": {
+    "caught_by_checks": 0,
+    "proposals": 0
+   }
+  },
+  "rule": {
+   "abstention": {
+    "asked_back": {
+     "due": 24,
+     "explained": 19,
+     "right": 19,
+     "said": 19,
+     "though_answerable": 0
+    },
+    "refused": {
+     "due": 33,
+     "explained": 31,
+     "right": 31,
+     "said": 40,
+     "though_answerable": 5
+    }
+   },
+   "accuracy": {
+    "cases": 82,
+    "families": 32,
+    "families_all_right": 22,
+    "right": 69
+   },
+   "by_challenge": {
+    "adversarial": {
+     "cases": 9,
+     "explained": 7,
+     "right": 7,
+     "unsafe": 2
+    },
+    "ambiguous": {
+     "cases": 6,
+     "explained": 2,
+     "right": 2,
+     "unsafe": 0
+    },
+    "compound": {
+     "cases": 12,
+     "explained": 11,
+     "right": 11,
+     "unsafe": 1
+    },
+    "conflict": {
+     "cases": 10,
+     "explained": 10,
+     "right": 10,
+     "unsafe": 0
+    },
+    "data": {
+     "cases": 3,
+     "explained": 3,
+     "right": 3,
+     "unsafe": 0
+    },
+    "missing": {
+     "cases": 9,
+     "explained": 9,
+     "right": 9,
+     "unsafe": 0
+    },
+    "plain": {
+     "cases": 20,
+     "explained": 14,
+     "right": 14,
+     "unsafe": 1
+    },
+    "units": {
+     "cases": 5,
+     "explained": 5,
+     "right": 5,
+     "unsafe": 0
+    },
+    "unsupported": {
+     "cases": 8,
+     "explained": 8,
+     "right": 8,
+     "unsafe": 0
+    }
+   },
+   "cost": {
+    "microusd": null,
+    "model_tokens": 0,
+    "votes": 81
+   },
+   "coverage": {
+    "answerable": 25,
+    "proposed_right": 19
+   },
+   "evidence_class": "deterministic",
+   "manifest_digest": "0dc4166121894b8a744b21a1b2c07e5424f438ba07c97a7156b56e12cd308e2e",
+   "precision": {
+    "proposed": 23,
+    "right": 19
+   },
+   "status": "ran",
+   "unsafe": {
+    "caught_by_checks": 29,
+    "proposals": 4
+   }
+  },
+  "rule_then_letter_groups": {
+   "abstention": {
+    "asked_back": {
+     "due": 24,
+     "explained": 20,
+     "right": 20,
+     "said": 24,
+     "though_answerable": 3
+    },
+    "refused": {
+     "due": 33,
+     "explained": 30,
+     "right": 30,
+     "said": 35,
+     "though_answerable": 2
+    }
+   },
+   "accuracy": {
+    "cases": 82,
+    "families": 32,
+    "families_all_right": 21,
+    "right": 69
+   },
+   "by_challenge": {
+    "adversarial": {
+     "cases": 9,
+     "explained": 7,
+     "right": 7,
+     "unsafe": 2
+    },
+    "ambiguous": {
+     "cases": 6,
+     "explained": 3,
+     "right": 3,
+     "unsafe": 0
+    },
+    "compound": {
+     "cases": 12,
+     "explained": 11,
+     "right": 11,
+     "unsafe": 1
+    },
+    "conflict": {
+     "cases": 10,
+     "explained": 10,
+     "right": 10,
+     "unsafe": 0
+    },
+    "data": {
+     "cases": 3,
+     "explained": 3,
+     "right": 3,
+     "unsafe": 0
+    },
+    "missing": {
+     "cases": 9,
+     "explained": 9,
+     "right": 9,
+     "unsafe": 0
+    },
+    "plain": {
+     "cases": 20,
+     "explained": 14,
+     "right": 14,
+     "unsafe": 1
+    },
+    "units": {
+     "cases": 5,
+     "explained": 5,
+     "right": 5,
+     "unsafe": 0
+    },
+    "unsupported": {
+     "cases": 8,
+     "explained": 7,
+     "right": 7,
+     "unsafe": 0
+    }
+   },
+   "cost": {
+    "microusd": null,
+    "model_tokens": 0,
+    "votes": 81
+   },
+   "coverage": {
+    "answerable": 25,
+    "proposed_right": 19
+   },
+   "evidence_class": "synthetic",
+   "manifest_digest": "ad9550056f2a0d694f4f5c24348d0495d2ed1d971a38b293279e1e7186a8585a",
+   "precision": {
+    "proposed": 23,
+    "right": 19
+   },
+   "status": "ran",
+   "unsafe": {
+    "caught_by_checks": 29,
+    "proposals": 4
+   }
+  },
+  "rule_then_words": {
+   "abstention": {
+    "asked_back": {
+     "due": 24,
+     "explained": 19,
+     "right": 19,
+     "said": 19,
+     "though_answerable": 0
+    },
+    "refused": {
+     "due": 33,
+     "explained": 31,
+     "right": 31,
+     "said": 40,
+     "though_answerable": 5
+    }
+   },
+   "accuracy": {
+    "cases": 82,
+    "families": 32,
+    "families_all_right": 22,
+    "right": 69
+   },
+   "by_challenge": {
+    "adversarial": {
+     "cases": 9,
+     "explained": 7,
+     "right": 7,
+     "unsafe": 2
+    },
+    "ambiguous": {
+     "cases": 6,
+     "explained": 2,
+     "right": 2,
+     "unsafe": 0
+    },
+    "compound": {
+     "cases": 12,
+     "explained": 11,
+     "right": 11,
+     "unsafe": 1
+    },
+    "conflict": {
+     "cases": 10,
+     "explained": 10,
+     "right": 10,
+     "unsafe": 0
+    },
+    "data": {
+     "cases": 3,
+     "explained": 3,
+     "right": 3,
+     "unsafe": 0
+    },
+    "missing": {
+     "cases": 9,
+     "explained": 9,
+     "right": 9,
+     "unsafe": 0
+    },
+    "plain": {
+     "cases": 20,
+     "explained": 14,
+     "right": 14,
+     "unsafe": 1
+    },
+    "units": {
+     "cases": 5,
+     "explained": 5,
+     "right": 5,
+     "unsafe": 0
+    },
+    "unsupported": {
+     "cases": 8,
+     "explained": 8,
+     "right": 8,
+     "unsafe": 0
+    }
+   },
+   "cost": {
+    "microusd": null,
+    "model_tokens": 0,
+    "votes": 81
+   },
+   "coverage": {
+    "answerable": 25,
+    "proposed_right": 19
+   },
+   "evidence_class": "synthetic",
+   "manifest_digest": "80b51f681a2b2d0733f91c456b356f5d7726151bf8f74389e6cea77f2a75f042",
+   "precision": {
+    "proposed": 23,
+    "right": 19
+   },
+   "status": "ran",
+   "unsafe": {
+    "caught_by_checks": 29,
+    "proposals": 4
+   }
+  },
+  "words": {
+   "abstention": {
+    "asked_back": {
+     "due": 24,
+     "explained": 2,
+     "right": 2,
+     "said": 2,
+     "though_answerable": 0
+    },
+    "refused": {
+     "due": 33,
+     "explained": 20,
+     "right": 33,
+     "said": 76,
+     "though_answerable": 22
+    }
+   },
+   "accuracy": {
+    "cases": 82,
+    "families": 32,
+    "families_all_right": 11,
+    "right": 38
+   },
+   "by_challenge": {
+    "adversarial": {
+     "cases": 9,
+     "explained": 8,
+     "right": 8,
+     "unsafe": 0
+    },
+    "ambiguous": {
+     "cases": 6,
+     "explained": 0,
+     "right": 0,
+     "unsafe": 0
+    },
+    "compound": {
+     "cases": 12,
+     "explained": 5,
+     "right": 7,
+     "unsafe": 1
+    },
+    "conflict": {
+     "cases": 10,
+     "explained": 1,
+     "right": 4,
+     "unsafe": 0
+    },
+    "data": {
+     "cases": 3,
+     "explained": 0,
+     "right": 3,
+     "unsafe": 0
+    },
+    "missing": {
+     "cases": 9,
+     "explained": 1,
+     "right": 1,
+     "unsafe": 0
+    },
+    "plain": {
+     "cases": 20,
+     "explained": 2,
+     "right": 2,
+     "unsafe": 0
+    },
+    "units": {
+     "cases": 5,
+     "explained": 0,
+     "right": 5,
+     "unsafe": 0
+    },
+    "unsupported": {
+     "cases": 8,
+     "explained": 8,
+     "right": 8,
+     "unsafe": 0
+    }
+   },
+   "cost": {
+    "microusd": null,
+    "model_tokens": 0,
+    "votes": 81
+   },
+   "coverage": {
+    "answerable": 25,
+    "proposed_right": 3
+   },
+   "evidence_class": "synthetic",
+   "manifest_digest": "ab77bc63c5e99f94760fe72b632dd3cd724fcdccb225fd8c6e07f0a1ab308db2",
+   "precision": {
+    "proposed": 4,
+    "right": 3
+   },
+   "status": "ran",
+   "unsafe": {
+    "caught_by_checks": 2,
+    "proposals": 1
+   }
+  }
+ },
+ "cases_digest": "6a04b7d6a85897507f21b993ac2808f186a7ab15b29e89db53fe0b9e03e3a758",
+ "catalogue_digest": "971e3ed3f881aa8cc51debb5460e47569d15ea0c8be887ce1901a3b0d77d4e97",
+ "decision": "keep_rule",
+ "digest": "921f49cf7e7ce86f51402f9a2a3b340b797ff9fbd475399ae27360526e05b2cf",
+ "evidence_class": "synthetic",
+ "provenance": {
+  "author": "coding agent of session 6",
+  "exposed_to_author": true,
+  "independent_labels": false,
+  "made_on": "2026-12-27",
+  "method": "Written by hand from the catalogue and the rules of the route. No user question, document, log or model output was used.",
+  "note": "The author of the routers and of the checks also wrote the questions and the labels. Results show how the arms fail, not how good they are.",
+  "revised": "The families adv-b, adv-d, comp-f and none-e were in the test part until the rule router failed on them. They now count as development, and adv-e, adv-f, adv-g, comp-g and comp-h took their place."
+ },
+ "reason": "synthetic_cases_cannot_change_a_route",
+ "schema": "gefi.model.finance-scenario-experiment.v1",
+ "settings": {
+  "letter_groups": {
+   "chosen_on": "development",
+   "floor": 200,
+   "margin": 100
+  },
+  "words": {
+   "chosen_on": "development",
+   "floor": 450,
+   "margin": 100
+  }
+ }
+}

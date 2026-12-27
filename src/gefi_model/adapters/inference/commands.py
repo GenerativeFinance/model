@@ -24,7 +24,7 @@ from gefi_model.adapters.inference.profiling.canon import Record, Refusal, stric
 from gefi_model.adapters.inference.session import Backend, Budget, InferenceSession
 from gefi_model.config import Settings
 from gefi_model.contracts.common import format_timestamp
-from gefi_model.routing import dispatch, finance_eval, rehearsal, retrieval, specialists
+from gefi_model.routing import dispatch, finance_eval, finance_scenarios, rehearsal, retrieval, specialists
 
 DAY_US = 86_400 * 10**6
 
@@ -152,6 +152,9 @@ def configure(parser: argparse.ArgumentParser) -> None:
     money = add("finance-routing", "Compare ways to route financial questions on synthetic cases. Loads no model.")
     money.add_argument("--catalogue", type=Path, default=Path("eval/routes/finance-catalogue.json"))
     money.add_argument("--cases", type=Path, default=Path("eval/routes/finance-cases.json"))
+    whole = add("finance-scenarios", "Send whole synthetic questions through the whole route. Loads no model.")
+    whole.add_argument("--catalogue", type=Path, default=Path("eval/routes/product-catalogue.json"))
+    whole.add_argument("--cases", type=Path, default=Path("eval/routes/finance-scenarios.json"))
     fit = add("selection", "Estimate which models fit on each host together. Recommends none: quality is unknown.")
     fit.add_argument("--candidates", type=Path, default=Path("profiles/model-candidates.json"))
     fit.add_argument("--host", type=Path, action="append", required=True, help="hardware profile; repeatable")
@@ -197,6 +200,9 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
         value = _retrieval(args, settings)
     elif args.action == "finance-routing":
         value, timing = finance_eval.run(_read(args.catalogue), _read(args.cases))
+        sys.stderr.write(json.dumps({"timing_on_this_machine": timing}) + "\n")
+    elif args.action == "finance-scenarios":
+        value, timing = finance_scenarios.run(_read(args.catalogue), _read(args.cases))
         sys.stderr.write(json.dumps({"timing_on_this_machine": timing}) + "\n")
     elif args.action == "selection":
         value = hosting.selection(_read(args.candidates), [hardware.validate(_read(path)) for path in args.host])

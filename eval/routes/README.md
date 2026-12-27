@@ -68,6 +68,56 @@ uv run gefi-model inference finance-routing --out eval/routes/finance-routing.js
 Limits: English only. `fill` cannot tell that a sentence calls `{{revenue}}` "profit". The list of forbidden wishes is an
 early no; the boundary is that no such operation can be offered.
 
+### Whole questions, on the calculations of the product
+
+`product-catalogue.json` holds the six calculations of GeFi that session 4 evaluates, and the directory. All have the
+status `rehearsal`: the product has made none available through this route. `finance-scenarios.json` sends 110 invented
+questions through the whole route, with scope, amounts, age of the data and several subjects. 82 of them, in 32 families,
+are the test part. Counts of the test part:
+
+| Router | Right of 82 | Answered of 25 answerable | Asked back rightly of 24 | Refused rightly of 33 | Wrong proposals | Wrong votes that the checks caught |
+|---|---|---|---|---|---|---|
+| Never answers (control) | 34 | 1 | 0 | 33 | 0 | 0 |
+| **Word rule** | **69** | **19** | 19 | 31 | 4 | 29 |
+| Letter groups | 50 | 8 | 10 | 32 | 4 | 16 |
+| Words and word pairs | 38 | 3 | 2 | 33 | 1 | 2 |
+| Rule, then letter groups may suggest | 69 | 19 | 20 | 30 | 4 | 29 |
+| Rule, then words may suggest | 69 | 19 | 19 | 31 | 4 | 29 |
+| Embedding model, language model | unavailable: no approved weights | | | | | |
+
+- No retrieval router comes near the rule here, and neither cascade adds to it. The rule stays.
+- The checks in code matter more than the router. In no arm did a conflict, a missing assumption, unusable data or a wrong
+  unit become a proposal.
+- The rule's wrong proposals are words with a second meaning ("Is the runway lit at night?"), a second wish that it does
+  not know ("and compose a song about it"), and one forecast taken for a list of receivables. They are not fixed.
+- Refusals of requests such as "do not calculate" and "make it look better" were added after the rule failed on four test
+  families. Those families now count as development, and five new ones took their place.
+- No arm used tokens. The price per answer is unknown and stays null. Times differ from run to run, so the command prints
+  them and does not store them.
+
+```bash
+uv run gefi-model inference finance-scenarios --out eval/routes/finance-scenarios-result.json
+```
+
+The questions, the labels and the routers have one author. The table shows how the arms fail, and is no held-out evidence.
+
+### When the words and the envelope disagree
+
+The host states period, currency, entity and amounts. The calculation uses only those, so a question that says something
+else would get the right answer to another question. `consistency.py` compares what is written plainly and lists what
+differs in `conflicts`, with the state `clarify`:
+
+| Written in the question | What happens |
+|---|---|
+| Another year, quarter or month | asks, `period` |
+| Another currency | asks, `currency` |
+| A figure that is not in `inputs`, such as "if costs fall by 10%" | asks, `figures`; also for the same rate in another unit |
+| "fall by 100 bps" with a positive input that has a sign | asks, `direction:<input>` |
+| Another version of the calculation | refused, `version_not_offered` |
+| Money below the smallest unit of its currency, half a person | refused, `input_too_precise`, `input_not_whole` |
+
+`fill(..., currency=)` refuses an engine output in another currency. Relative times ("last quarter") are not read.
+
 ## Retrieval baseline
 
 On GeFi's own published tasks, held-out split, in thousandths:
