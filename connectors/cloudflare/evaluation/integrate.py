@@ -314,15 +314,16 @@ def main() -> int:
     if options.own and not re.fullmatch(r"[0-9a-f]{40}", options.own):
         parser.error("a full commit is needed, because a name can move")
     pins = {"base": options.revision, "sessions": []} if single else json.loads(options.pins.read_text())
-    if options.own:
-        # Its author runs it, so this is no review. Without it nobody sees whether the others fit to Session F.
-        branch = git("rev-parse", "--abbrev-ref", "HEAD").strip()
-        own = {"session": "F", "branch": branch, "sha": options.own, "reviewed_sha": options.own, "review": "its author"}
-        pins["sessions"].append(own)
     base = pins["base"]
     if not re.fullmatch(r"[0-9a-f]{40}", base):
         parser.error("a full commit is needed, because a name can move")
     old = {} if single else stale(pins, root)
+    if options.own:
+        # Its author runs it, so this is no review. Without it nobody sees whether the others fit to Session F.
+        # It is added after the check for moved branches, because it need not be on the server yet.
+        pins["sessions"].append(
+            {"session": "F", "sha": options.own, "reviewed_sha": options.own, "review": "its author"}
+        )
     sections = tomllib.loads((root / "ownership.toml").read_text())["sessions"]
     report: dict[str, Any] = {
         "contract": "cf.integration.report.v2",

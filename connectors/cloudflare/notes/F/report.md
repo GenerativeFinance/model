@@ -93,6 +93,12 @@ and the queue examples of F.
 | 4 | Owner | Nothing protects `main`. The jobs `check` and `connector` are not required | GitHub |
 | 5 | Owner | S0, S1, S4 and S5 have no threshold, and the 90% of S3 is a proposal | |
 
+## For a reviewer
+
+| Issue | Read | At |
+| --- | --- | --- |
+| #59 | [evidence/59.md](evidence/59.md) | this branch |
+
 ## Not run
 
 | Check | Needs |

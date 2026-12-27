@@ -1,7 +1,7 @@
 /** One valid request for every registered operation, plus the named failure scenarios. */
 
 import { OPERATIONS, PROTOCOLS, type Operation } from './operations.ts';
-import type { FaultKind, ProviderRequest, Scenario, SimulatedProvider } from './provider.ts';
+import { FAULT_KINDS, type ProviderRequest, type Scenario, type SimulatedProvider } from './provider.ts';
 import { ACCOUNT, EPOCH, fakeId, fakeUuid, REQUESTS_DOCUMENT, MIGRATION_SQL, SCHEMA_SQL, ZONE, type JsonObject } from './world.ts';
 
 const API = 'https://api.cloudflare.com/client/v4';
@@ -64,13 +64,9 @@ export function coverageToken(provider: SimulatedProvider): string {
   });
 }
 
-const FAULTS: readonly FaultKind[] = [
-  'rate_limited', 'server_error', 'connection_reset', 'lost_acknowledgement', 'partial_apply', 'timeout', 'malformed', 'wrong_type',
-  'missing_result', 'cursor_loop', 'token_expired', 'graphql_partial', 'clock_skew',
-];
 export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   healthy: { name: 'healthy', seed: 1 },
-  ...Object.fromEntries(FAULTS.map((kind) => [kind, { name: kind, seed: 1, faults: [{ kind, operation: '*' }] }])),
+  ...Object.fromEntries(FAULT_KINDS.map((kind) => [kind, { name: kind, seed: 1, faults: [{ kind, operation: '*' }] }])),
   throttling_storm: { name: 'throttling_storm', seed: 1, faults: [{ kind: 'rate_limited', operation: '*', times: 1000 }] },
   low_quota: { name: 'low_quota', seed: 1, requestsPerFiveMinutes: 3 },
   stale_replica: { name: 'stale_replica', seed: 1, replicaLagMs: 10_000 },

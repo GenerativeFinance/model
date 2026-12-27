@@ -41,7 +41,7 @@ python3 evaluation/integrate.py --pins evaluation/pins.json --tooling . --python
 
 This merges the pinned commits into a base and tests the result. Fetch first. A pin is refused if nobody recorded that they
 read exactly this commit, if its branch has moved on, or if it changes files of another session that `foreign` does not
-explain. A base that `main` has left behind is reported as a problem.
+explain. With `--own FULL_COMMIT` it also merges a commit of Session F, which its author did not get reviewed. A base that `main` has left behind is reported as a problem.
 
 Both work in a temporary worktree that is removed afterwards, with an empty environment, and never push.
 

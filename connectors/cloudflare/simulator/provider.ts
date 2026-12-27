@@ -24,6 +24,11 @@ export interface ProviderResponse {
   readonly body: Uint8Array;
 }
 
+/** All of them by name. A scenario with any other name is refused, because it would pass for a fault that never came. */
+export const FAULT_KINDS: readonly FaultKind[] = [
+  'rate_limited', 'server_error', 'connection_reset', 'lost_acknowledgement', 'partial_apply', 'timeout', 'malformed', 'wrong_type',
+  'missing_result', 'cursor_loop', 'token_expired', 'graphql_partial', 'clock_skew',
+];
 export type FaultKind =
   | 'rate_limited' // 429 with Retry-After
   | 'server_error' // 503, nothing applied
@@ -124,6 +129,10 @@ export class SimulatedProvider {
   readonly #routes: readonly (Operation & { readonly pattern: RegExp })[];
 
   constructor(scenario: Scenario) {
+    for (const { kind, operation } of scenario.faults ?? []) {
+      if (!FAULT_KINDS.includes(kind)) throw new Error(`the simulator has no fault ${kind}`);
+      if (operation !== '*' && !OPERATIONS.some((each) => each.id === operation)) throw new Error(`the simulator has no operation ${operation}`);
+    }
     this.scenario = scenario;
     this.world = createWorld(scenario.extraScripts ?? 0);
     this.#random = scenario.seed >>> 0 || 1;
