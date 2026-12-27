@@ -148,10 +148,14 @@ def conclude(
     *,
     lesson_problems: Mapping[str, Iterable[Any]],
     now: str,
+    trial_problems: Iterable[str] = (),
 ) -> ImprovementOutcome:
-    """Keep only a proven, approved gain. Every other end is a rollback, and a missing result is one of them."""
+    """Keep only a proven, approved gain. Every other end is a rollback, and a missing result is one of them.
+
+    `trial_problems` is what went wrong while the trial ran, for example that it used more than it was allowed.
+    """
     require(way_back.experiment_digest == experiment.digest(), "rollback_for_other_experiment")
-    reasons: list[str] = []
+    reasons = list(trial_problems)
     if result is None:
         reasons.append("not_measured")
     else:
