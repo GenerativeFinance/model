@@ -145,7 +145,8 @@ test("a plan without steps is held to a fresh look of this very call", async (t)
   };
   const refused = { effects: 0, reason: "observation_missing" };
   assert.equal((await run(async (_x, read) => void (await read()))).effects, 1);
-  assert.deepEqual(await run(async (x, read) => { await read(); x.w.now += 16; }), refused, "too old");
+  assert.equal((await run(async (x, read) => { await read(); x.w.now += 14; })).effects, 1, "the last second in which it counts");
+  assert.deepEqual(await run(async (x, read) => { await read(); x.w.now += 15; }), refused, "too old");
   assert.deepEqual(await run(async () => undefined), refused, "only something else was read");
   assert.deepEqual(await run(async (x, read) => {
     await read();

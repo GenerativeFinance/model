@@ -1,0 +1,17 @@
+{
+  "contract": "gefi.model.federated-round-record.v1",
+  "origin": "synthetic",
+  "study_id": "study-1",
+  "round_id": "round-7",
+  "number": 1,
+  "evidence_digest": "3fd494d8047ed50c1b632af88759b2a3c05ccfb9c0b19ef1357bcb49d6d1a8f8",
+  "previous_evidence": null,
+  "aggregation": {
+    "backend": "public-simulation",
+    "version": "a81d26931d59006789e1157a0260df00c39da205",
+    "round_id": "round-7",
+    "set_commitment": "f3d118fae9128771a36b821789fac173d6998f09a38caa8c444906b804663ab2",
+    "contributors": 5,
+    "exchange": "d60e8ed7bdb644600f4e8a9239e3d90d66146a6e21ea8d14dd66d5064e257d13"
+  }
+}

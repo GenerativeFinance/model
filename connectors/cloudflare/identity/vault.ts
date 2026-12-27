@@ -53,6 +53,8 @@ export interface Vault {
   describe(handle: string): Promise<CredentialRecord | null>;
   /** The secret of exactly this generation, or null when it was rotated or withdrawn. */
   open(handle: string, generation: number): Promise<Secret | null>;
+  /** The record of a generation that was replaced a moment ago and may still finish what it began. A vault may have none. */
+  finishing?(handle: string, generation: number): Promise<CredentialRecord | null>;
 }
 
 /** Fake credentials that are made at run time and never written to a file. */

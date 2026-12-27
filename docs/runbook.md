@@ -69,6 +69,8 @@ silence before a worker counts as lost, retention, state size and an expiry date
 - The scorecard never estimates. Unmeasured energy, time or price appears as missing, and the cost per accepted task is
   then empty. With no accepted task it is empty as well.
 - One task has one final decision, so retries never count an accepted task twice.
+- If the clock jumped far ahead and an event was written, every later start is refused with `limits_expired`, while the
+  status still calls the limits ok. Correct the clock, then restore the last backup from before the jump.
 
 ```bash
 uv run gefi-model ops scorecard --state ~/gefi-model/state --rates rates.json
@@ -86,10 +88,15 @@ This needs no key and no register. It halts the authority ledger, which refuses 
 runs. A supervisor that polls the ledger stops its guest. The command itself ends no process, so check that none is left.
 
 Then find out why before you resume. Copy the state folder for the investigation. Do not repair a database by hand: a
-changed row breaks the chain.
+changed row breaks the chain, and a changed table no longer agrees with it. Both are refused with `chain_broken` or
+`ledger_integrity_failed`.
 
 **Two operators.** Each release names one halt. The first one counts, and the second is refused with `halt_release_invalid`.
 An old release does not end a later halt. A run that was reserved before the halt stays void, because the epoch moved.
+
+**The runner's journal.** If the supervisor stops with `ledger_integrity_failed`, do not adopt the journal by reflex. A
+chain that was removed looks like a journal from before the chain. Compare it with the head that you noted. Only then may an
+operator open it once with `Journal(folder, adopt=True)`.
 
 If only the workers are the problem, `Operations.sweep()` closes silent runs. A late result from them is refused.
 `Operations.shutdown()` takes no new work, waits for open runs, and halts last.
@@ -164,6 +171,17 @@ A checkpoint is used only for the same inputs and only if the register has not g
 1. Halt. Fetch `GenerativeFinance/gefi` into its read-only clone and choose a full commit.
 2. Rebuild indexes for that commit. Do not edit an old index.
 3. Issue new grants for it. Grants name one commit and never move to another.
+
+## Prepare a virtual machine
+
+Nothing here starts one. Check its configuration as text:
+
+```bash
+uv run gefi-model machine-review configuration.json
+```
+
+Exit code 0 allows nothing by itself. [vm-qualification.md](../policy/vm-qualification.md) lists the steps for an
+authorized operator, the evidence for each, and who may sign.
 
 ## Hand over to a reviewer
 

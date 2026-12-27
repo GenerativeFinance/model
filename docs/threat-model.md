@@ -108,8 +108,13 @@ A row holds sequence, time, operation, actor, task id, grant digest, validated p
 It never holds file content, request bodies, a refused path or a key. Refusals that no grant pays for stop producing rows
 after 1024 but are still counted, so they cannot fill the disk.
 
-The rows form a hash chain. The chain shows an edited or missing row. It **does not** show that the newest rows were cut
-off, or that the whole file was put back to an earlier state. For that, note the head somewhere else and pass it to
+The rows form a hash chain. The chain shows an edited or missing row. `verify_audit` also compares the other tables with
+it: a halt, an approval, a ticket, a revocation or a count of calls that the chain does not show is refused with
+`ledger_integrity_failed`. The event ledger is compared in the same way. Two things are not found, because no row names
+them: how many bytes a grant has used, and a grant that `block_grants` revoked. The trust register knows the latter.
+
+The chain **does not** show that the newest rows were cut off, that chain and tables were rewritten together, or that the
+whole file was put back to an earlier state. For that, note the head somewhere else and pass it to
 `verify_audit(expected_head)` or to `gefi-model ops status --audit-head`.
 
 ## Limits
@@ -127,6 +132,24 @@ off, or that the whole file was put back to an earlier state. For that, note the
 - **A worktree is not a sandbox.** Nothing in `gefi_model.policy` contains a running process. The runner does, within the
   limits in [policy/runner.md](../policy/runner.md).
 - A local administrator can change the code, the database and the clock.
+- **Hostile code can forge its own test report.** It runs in the process that reports. In Rust, build scripts and macros
+  can do it too, and `Cargo.lock` does not show which crates have them.
+- **An image that changed during a run** voids the run, and so do packages that its contract does not name. Changes are
+  found by change times. An administrator who sets the clock or writes the disk directly can hide one.
+- **A simulated host contains nothing.** Its receipts are never verified.
+
+## Federated studies
+
+The coordinator, the statement of the backend and the evidence are untrusted. The record of the authority, its terms, both
+keys and the head of `StudyBook` are trusted, and the host must protect them. The checks find contradictions between
+documents, not false documents.
+
+- Differencing is checked within one study, for pairs of rounds and one reduced form. That is no proof.
+- A round that supports no claim is not entered in the book. What it cost in privacy stays unknown to later studies.
+- References and commitments need different keys. Nothing shows whether a host really uses two.
+- Tags of withdrawn participants stay in the book, because privacy accounting needs them.
+
+No result establishes privacy, secure aggregation or consent, and `release` is always `withheld`.
 
 ## Signatures
 

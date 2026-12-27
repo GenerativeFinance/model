@@ -8,7 +8,7 @@ import { test, type TestContext } from "node:test";
 import { inspect } from "node:util";
 import { OperatorActions, Register } from "../../audit/register.ts";
 import { Credentials, GRANT_CHECK_SECONDS, type TokenStatus } from "../../identity/credentials.ts";
-import { compareGrant, type Discovery, Lifecycle } from "../../identity/rotation.ts";
+import { compareGrant, type Discovery, Lifecycle, ROTATION_OVERLAP_SECONDS } from "../../identity/rotation.ts";
 import { LocalVault, MAX_OVERLAP_SECONDS } from "../../identity/store.ts";
 import type { CredentialRecord } from "../../identity/vault.ts";
 import { ceiling, RULES } from "../../policy/operations.ts";
@@ -54,9 +54,16 @@ test("a rotation gives new work the new token, and lets a request that is under 
   assert.deepEqual(await x.lease(), { generation: 1, raw: one });
   await x.life.admit(x.record, two, 600);
   assert.deepEqual(await x.lease(), { generation: 2, raw: two });
-  await assert.rejects(x.credentials.lease(x.profile, RULES.get("inspect:worker")!, null, 1), { code: "credential_changed" });
-  assert.notEqual(await x.vault.open(x.handle, 1), null);
-  x.w.now += 600;
+  // What began with the first one keeps it, for as long as it may finish, and what begins now never gets it.
+  const began = (generation: number) => x.credentials.lease(x.profile, RULES.get("inspect:worker")!, null, generation);
+  const kept = await began(1);
+  assert.deepEqual([kept.generation, kept.secret.use((raw) => raw)], [1, one]);
+  kept.secret.destroy();
+  await assert.rejects(began(3), { code: "credential_changed" }, "a generation that never was");
+  x.w.now += 599;
+  (await began(1)).secret.destroy();
+  x.w.now += 1;
+  await assert.rejects(began(1), { code: "credential_changed" }, "its time is over");
   assert.equal(await x.vault.open(x.handle, 1), null, "the overlap ends by itself");
   assert.equal(x.vault.sweep(), 1);
   assert.deepEqual(x.vault.list(x.handle).map((i) => i.state), ["withdrawn", "current"]);
@@ -270,4 +277,29 @@ test("each step in the life of a stored credential starts from its own state", a
     await assert.rejects(x.life.revoke({ body: { contract: "gefi.cloudflare.withdrawal.v1", node, identity }, key_id: "operator-key", mac: "" } as never), { code: "document_malformed" }, String(identity));
   }
   assert.equal(x.w.ledger.withdrawn("principal", "demo-gefi-agent"), false);
+});
+
+test("a rotation gives running work a minute, and a withdrawal gives it none", async (t) => {
+  const x = start(t);
+  const [one, two] = [secret(), secret()];
+  await x.life.admit(x.record, one);
+  await x.life.rotate(x.record, two);
+  assert.deepEqual(x.vault.list(x.handle).map((i) => [i.state, i.until]), [["retiring", x.w.now + ROTATION_OVERLAP_SECONDS], ["current", null]]);
+  assert.ok(ROTATION_OVERLAP_SECONDS > 30, "longer than any request may take");
+  const began = () => x.credentials.lease(x.profile, RULES.get("inspect:worker")!, null, 1);
+  (await began()).secret.destroy();
+  // The old one is held to every rule that the current one is held to.
+  x.world.status = { status: "disabled", expires_at: null };
+  x.credentials.forget();
+  await assert.rejects(began(), { code: "credential_inactive" });
+  x.world.status = { status: "active", expires_at: null };
+  await x.life.revoke(x.withdrawal(1));
+  await assert.rejects(began(), (error: { code: string }) => ["credential_revoked", "credential_changed"].includes(error.code));
+  assert.deepEqual(await x.lease(), { generation: 2, raw: two }, "the new one is not touched");
+  // Also when only the ledger knows about the withdrawal, and the vault still holds the token.
+  const y = start(t);
+  await y.life.admit(y.record, one);
+  await y.life.rotate(y.record, two);
+  y.w.ledger.withdraw(y.withdrawal(1));
+  await assert.rejects(y.credentials.lease(y.profile, RULES.get("inspect:worker")!, null, 1), { code: "credential_revoked" });
 });

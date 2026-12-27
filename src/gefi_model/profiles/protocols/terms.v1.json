@@ -1,0 +1,45 @@
+{
+  "contract": "gefi.model.federated-terms-matrix.v1",
+  "backends": {
+    "public-simulation": {"versions": ["a81d26931d59006789e1157a0260df00c39da205"], "operation": "fl-coordinator.run-round", "verdict": "simulation_only"}
+  },
+  "claims": {
+    "simulation_ran": ["binding", "order", "backend"],
+    "eligibility_held_on_metadata": ["binding", "order", "backend", "institutions", "consent"],
+    "conditional_bound_recorded": ["binding", "order", "backend", "institutions", "consent", "accounting"]
+  },
+  "conditions": {
+    "terms_mismatch": ["binding", "The terms belong to another study or to another state of the authority's record."],
+    "record_mismatch": ["binding", "The coordinator's record belongs to another study, round or evidence."],
+    "authority_superseded": ["binding", "A newer record of the authority was seen before. This one may lack a withdrawal."],
+    "withdrawal_undone": ["binding", "A withdrawal that was recorded before is missing now. It is final."],
+    "set_commitment_mismatch": ["binding", "The participant set is not the one that the round was opened for."],
+    "retention_over": ["binding", "The time for which the results of this round may be kept has ended."],
+    "round_not_planned": ["order", "The terms do not name this round."],
+    "round_abandoned": ["order", "This round ended without a result."],
+    "round_order_broken": ["order", "Numbers, predecessors and times of the rounds contradict each other."],
+    "round_skipped": ["order", "A round before this one has no decision and was not abandoned."],
+    "round_out_of_order": ["order", "A later round was already decided."],
+    "round_link_broken": ["order", "The record does not name the decided evidence of the round before."],
+    "backend_version_incompatible": ["backend", "The backend or its version is unknown, not approved, or differs between the documents."],
+    "aggregation_statement_mismatch": ["backend", "The backend's statement is about another round or another number of contributions."],
+    "protocol_record_missing": ["backend", "There is no recorded exchange with the backend, or it is another one."],
+    "protocol_validation_failed": ["backend", "The recorded exchange contradicts what the backend documents, or it is no accepted run."],
+    "institution_policy_missing": ["institutions", "An institution of this set gave no policy. Silence is not permission."],
+    "institution_policy_not_in_force": ["institutions", "An institution's policy did not cover the round, or does not cover this moment."],
+    "institution_policy_unattested": ["institutions", "An institution's policy has no record behind it."],
+    "institution_purpose_refused": ["institutions", "An institution does not allow this purpose or these data."],
+    "institution_backend_refused": ["institutions", "An institution does not allow this backend in this version."],
+    "institution_cohort_unmet": ["institutions", "An institution asks for more contributors or more institutions."],
+    "institution_budget_exceeded": ["institutions", "The receipt goes past what an institution allows, or there is none to compare."],
+    "institution_retention_exceeded": ["institutions", "The study keeps results longer than an institution allows."],
+    "consent_version_unknown": ["consent", "Nobody recorded which text a participant agreed to."],
+    "consent_version_outdated": ["consent", "A participant agreed to another text than the present one."],
+    "consent_version_rolled_back": ["consent", "A newer consent of a participant was seen before."],
+    "exposure_history_incomplete": ["accounting", "An exposure that was recorded before is missing, or an earlier round has no usable receipt."],
+    "exposure_history_altered": ["accounting", "An exposure that was recorded before has other noise, or its scope other rules, now."],
+    "history_unknown": ["release", "Nobody compared this round with earlier ones."],
+    "overlap_reveals_few": ["release", "Together with earlier rounds, the result would show the part of a group that is too small."],
+    "overlap_unchecked": ["release", "There are too many different participant sets to compare all of them."]
+  }
+}

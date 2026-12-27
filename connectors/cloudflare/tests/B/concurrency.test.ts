@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
-import { gaps } from "../../audit/review.ts";
+import { disagreements, gaps } from "../../audit/review.ts";
 import { ok, profileOf, World } from "./world.ts";
 
 const run = promisify(execFile);
@@ -36,7 +36,7 @@ test("many processes use one approval once", async (t) => {
   const used = w.events().filter((e) => e.event === "dispatched" && e.outcome === "allowed").map((e) => e.approval_id);
   assert.equal(used.length, sent);
   assert.equal(new Set(used).size, sent, "no approval was used twice");
-  assert.deepEqual(gaps(w.ledger), []);
+  assert.deepEqual([...gaps(w.ledger), ...disagreements(w.ledger)], []);
   w.ledger.journal.verify("demo-gefi");
 });
 
