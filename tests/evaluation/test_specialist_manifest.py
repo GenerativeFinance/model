@@ -70,11 +70,15 @@ def receipt(**changes: Any) -> QualificationReceipt:
     return QualificationReceipt(**{**body, **changes})
 
 
+_unchecked: Any = CandidateBinding.model_construct
+NOTHING_BOUND = _unchecked()  # The manifest binds to the receipt; the code under review plays no part here.
+
+
 def review(of: QualificationReceipt, **changes: Any) -> ReviewReceipt:
     body: Json = {
         "receipt_id": "synthetic-review",
         "kind": "human",
-        "candidate": CandidateBinding.model_construct(),
+        "candidate": NOTHING_BOUND,
         "execution_receipt_digest": of.digest(),
         "proposer": Principal(kind="agent", id=PACK["owner"]),
         "reviewer": person("synthetic-reviewer"),
