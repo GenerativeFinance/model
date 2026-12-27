@@ -23,7 +23,18 @@ from gefi_model.profiles.protocols.eligibility import (
     stamped,
 )
 from gefi_model.profiles.protocols.exchange import ProtocolExchange
-from gefi_model.profiles.protocols.history import History, StudyBook, groups, tag
+from gefi_model.profiles.protocols.history import (
+    ROUND,
+    History,
+    Limits,
+    StudyBook,
+    agreed,
+    groups,
+    place,
+    purpose,
+    tag,
+    withdrawn_people,
+)
 from gefi_model.profiles.protocols.overlap import exposes_few
 from gefi_model.profiles.protocols.review import review
 from gefi_model.profiles.protocols.study import (
@@ -228,35 +239,93 @@ def _rolled_back(authority: StudyAuthority, terms: StudyTerms, key: bytes, histo
     )
 
 
-def _exposures(authority: StudyAuthority, evidence: StudyEvidence, history: History) -> set[str]:
-    """Across every study of the same protected scope. The privacy that a round cost does not come back."""
+def _reworded(authority: StudyAuthority, terms: StudyTerms, key: bytes, history: History) -> bool:
+    """The same version of a consent, for something else."""
+    study, seen = authority.study.study_id, history.agreed(authority.study.study_id)
+    given = {item.consent_id: item for item in terms.consents}
+    for consent in authority.consents:
+        version = given.get(consent.consent_id)
+        if version is not None:
+            now = agreed(consent, version.text_version, key)
+            if seen.get((tag(key, study, consent.participant), version.record_version), now) != now:
+                return True
+    return False
+
+
+def _continued(authority: StudyAuthority, number: int | None, key: bytes, history: History) -> set[str]:
+    """What the earlier rounds of this study mean for one that goes on from their results."""
+    study, found = authority.study.study_id, set()
+    earlier = [i for i in history.rounds(study) if number is None or int(i["number"]) < number]
+    if any(item.get("purpose") != purpose(authority, key) for item in earlier):
+        found.add("study_purpose_changed")
+    gone = withdrawn_people(authority, key)
+    if any(gone & item["contributors"].keys() for item in earlier):
+        found.add("built_on_withdrawn")
+    return found
+
+
+def _exposures(
+    authority: StudyAuthority, evidence: StudyEvidence, number: int | None, key: bytes, history: History
+) -> set[str]:
+    """Across the study and every other one of the same protected scope. The privacy that a round cost is gone.
+
+    A refused attempt counts as well. Its cost is known once an accounted receipt for the same release lists it.
+    """
     receipt, budget = evidence.accounting, authority.privacy_budget
     found: set[str] = set()
     if receipt is None or budget is None:
         return found
+    study = authority.study.study_id
+    people = groups(key, study, ((item.participant, item.institution) for item in evidence.contributions))
+    here = (study, evidence.round_id, frozenset(people))
     now = {item.exposure_id: float(item.noise_multiplier) for item in receipt.exposures}
-    for item in history.rounds():
-        mine = item["study_id"] == authority.study.study_id
-        if not item["accounted"]:
-            if mine or item["scope"] == budget.protected_scope:
-                found.add("exposure_history_incomplete")
-        elif item["scope"] == budget.protected_scope:
-            if not item["exposures"].keys() <= now.keys():
-                found.add("exposure_history_incomplete")
-            if (item["adjacency"], float(item["delta"])) != (receipt.adjacency, float(receipt.delta)) or any(
-                now.get(name, float(noise)) != float(noise) for name, noise in item["exposures"].items()
-            ):
+    own = {item.exposure_id for item in receipt.exposures if item.round_id == evidence.round_id}
+    spending = history.spending(study, number)
+    known = {here} | {place(item) for item in spending if item["accounted"]}
+    for item in spending:
+        if item["study_id"] != study and item["scope"] != budget.protected_scope:
+            continue
+        if not item["accounted"] and (item["contract"] == ROUND or place(item) not in known):
+            found.add("exposure_history_incomplete")
+            continue
+        listed = item["exposures"]
+        if not listed.keys() <= now.keys():
+            found.add("exposure_history_incomplete")
+        if any(now.get(name, float(noise)) != float(noise) for name, noise in listed.items()):
+            found.add("exposure_history_altered")
+        if own & listed.keys() and place(item) != here:
+            found.add("exposure_history_altered")  # One release cannot be two.
+        if item["accounted"]:
+            if (item["scope"], item["adjacency"], float(item["delta"])) != (
+                budget.protected_scope, receipt.adjacency, float(receipt.delta),
+            ):  # fmt: skip
                 found.add("exposure_history_altered")
+            elif float(budget.epsilon) > float(item.get("budget") or 0):
+                found.add("privacy_budget_raised")
     return found
 
 
-def _overlap(authority: StudyAuthority, evidence: StudyEvidence, key: bytes, history: History) -> set[str]:
+def limits(authority: StudyAuthority, terms: StudyTerms) -> Limits:
+    """The strictest of the study and of its institutions."""
+    here = {item.institution for item in authority.participants.members}
+    asked = [item for item in (authority.policy, *(i for i in terms.institutions if i.institution in here)) if item]
+    return max((i.minimum_contributors for i in asked), default=3), max(
+        (i.minimum_institutions for i in asked), default=3
+    )
+
+
+def _overlap(
+    authority: StudyAuthority, evidence: StudyEvidence, key: bytes, history: History, terms: StudyTerms | None = None
+) -> set[str]:
+    """Also with refused attempts, and with the limits that held for earlier rounds."""
     study, policy = authority.study.study_id, authority.policy
     present = groups(key, study, ((item.participant, item.institution) for item in evidence.contributions))
-    rounds = [item["contributors"] for item in history.rounds(study)]
-    few = exposes_few(
-        [*rounds, present], policy.minimum_contributors if policy else 3, policy.minimum_institutions if policy else 3
-    )
+    before = [*history.rounds(study), *history.attempts(study)]
+    asked = [tuple(item.get("limits", (3, 3))) for item in before]
+    asked += [limits(authority, terms)] if terms and before else []  # The cohort rules look at one round alone.
+    asked += [(policy.minimum_contributors, policy.minimum_institutions) if policy else (3, 3)]
+    people, institutions = (max(values) for values in zip(*asked, strict=True))
+    few = exposes_few([*(item["contributors"] for item in before), present], people, institutions)
     return {"overlap_unchecked"} if few is None else {"overlap_reveals_few"} if few else set()
 
 
@@ -299,8 +368,12 @@ def assess(
         codes.add("history_unknown")
     else:
         codes |= {"consent_version_rolled_back"} if _rolled_back(authority, terms, key, history) else set()
-        codes |= _exposures(authority, evidence, history)
-        codes |= _overlap(authority, evidence, key, history)
+        codes |= {"consent_version_reworded"} if _reworded(authority, terms, key, history) else set()
+        plan = _plan(terms, evidence.round_id)
+        number = plan.number if plan else None
+        codes |= _continued(authority, number, key, history)
+        codes |= _exposures(authority, evidence, number, key, history)
+        codes |= _overlap(authority, evidence, key, history, terms)
 
     unmet = (*base.unmet, *_unmet(codes))
     open_groups = {item.group for item in unmet}
@@ -344,14 +417,22 @@ def decide(
     *,
     key: bytes,
 ) -> AssuranceDecision:
-    """Assess with the book and enter the round. Evidence that does not fit the round leaves the round free."""
+    """Assess with the book and enter the round.
+
+    Evidence that does not fit the round leaves the round free. It is remembered as an attempt, because a run may stand
+    behind it: later rounds have to pay for it and are compared with it.
+    """
     book.note(authority, terms, key)
     history = book.history()
     decision = assess(authority, evidence, terms, record, exchange, key=key, now=book.clock(), history=history)
+    open_accounting = {item.code for item in decision.unmet if item.group == "accounting"}
+    accounted, asked = open_accounting <= {"privacy_budget_exceeded"}, limits(authority, terms)
     if decision.strongest_claim is not None:
-        open_accounting = {item.code for item in decision.unmet if item.group == "accounting"}
-        accounted = open_accounting <= {"privacy_budget_exceeded"}
-        book.enter(decision, authority, evidence, record, key, accounted=accounted)
+        book.enter(decision, authority, evidence, record, key, accounted=accounted, limits=asked)
+    else:
+        plan = _plan(terms, evidence.round_id)
+        number = plan.number if plan else None
+        book.attempt(decision, authority, evidence, number, key, accounted=accounted, limits=asked)
     return decision
 
 
@@ -369,7 +450,10 @@ def reproduce(
 ) -> None:
     """Make the decision again from its documents. Raises unless it comes out the same and still holds."""
     at = seconds(decision.evaluated_at)
-    again = assess(authority, evidence, terms, record, exchange, key=key, now=at, history=history)
+    then = history
+    if history is not None and decision.strongest_claim is None:  # Its own attempt came after it.
+        then = history.until(decision.reproduction.history_head)
+    again = assess(authority, evidence, terms, record, exchange, key=key, now=at, history=then)
     if (again.reproduction, again.evidence_commitment) != (decision.reproduction, decision.evidence_commitment):
         raise StudyRefused("decision_superseded")
     if again != decision:

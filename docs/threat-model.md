@@ -144,12 +144,32 @@ The coordinator, the statement of the backend and the evidence are untrusted. Th
 keys and the head of `StudyBook` are trusted, and the host must protect them. The checks find contradictions between
 documents, not false documents.
 
-- Differencing is checked within one study, for pairs of rounds and one reduced form. That is no proof.
-- A round that supports no claim is not entered in the book. What it cost in privacy stays unknown to later studies.
+- Differencing is checked within one study, for every way to add and subtract its rounds. The search stops at a limit and
+  then reports `overlap_unchecked`. It does not see a small group whose part merely outweighs that of others, outside
+  knowledge, institutions that work together, or other studies.
+- With `StudyBook`, a refused round is remembered. Its privacy cost counts as spent, and as unknown until a usable receipt
+  lists it. While it is unknown, no later round of the study or its scope supports a bound. `RoundBook` does not do this.
+- A round that nobody submitted is in no book.
 - References and commitments need different keys. Nothing shows whether a host really uses two.
 - Tags of withdrawn participants stay in the book, because privacy accounting needs them.
 
 No result establishes privacy, secure aggregation or consent, and `release` is always `withheld`.
+
+### Before a real federated experiment
+
+The contracts admit no real participant, and no command can lift that. All of this is `not_run` today. People who did not
+write these rules have to verify, for one named study:
+
+- [ ] **Consent.** Counsel approved the text, the purpose and the withdrawal terms. Each consent exists at its institution.
+- [ ] **Identity.** Participants are distinct people, institutions are independent, and nobody is in two studies unnoticed.
+- [ ] **Authority.** Who keeps its record, both keys and the noted head of the book, each apart from the coordinator.
+- [ ] **Aggregation.** A real protocol between separate parties was reviewed by a cryptographer, also for dropouts and for
+      institutions that work together. The present backend is a simulation in one process.
+- [ ] **Privacy.** A specialist confirmed clipping, noise and its randomness in the running code, the unit that is
+      protected, and a budget over all studies of the same people. The receipts here are statements.
+- [ ] **Differencing.** Someone looked at what the book cannot see: other studies, published results and outside knowledge.
+- [ ] **Withdrawal.** A rehearsal removed a participant, and every result that held them or began from one was deleted.
+- [ ] **Release.** A named person decides on each result, under a new contract version that was reviewed for it.
 
 ## Signatures
 

@@ -1,0 +1,155 @@
+{
+  "note": "Rounds of twelve invented participants of six institutions, decided one after the other with one book. out: did not contribute. left: withdrew and is no longer in the set. set: edits as in the other cases. Every receipt lists all earlier rounds of the case, unless an edit changes it.",
+  "cases": [
+    {"id": "four-rounds-of-one-cohort", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 3, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 4, "unmet": [], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "two-cohorts-far-apart", "steps": [
+      {"round": 1, "out": [2, 3, 5, 7, 8, 11], "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "out": [4, 7, 10], "unmet": [], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "three-cohorts-that-no-pair-gives-away", "steps": [
+      {"round": 1, "out": [2, 3, 5, 7, 8, 11], "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "out": [4, 7, 10], "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 3, "out": [0, 6, 9], "unmet": ["overlap_reveals_few"], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "a-difference-of-three-institutions", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "out": [0, 1, 2, 6], "unmet": [], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "an-institution-asks-for-more-than-that", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "out": [0, 1, 2, 6], "set": [["terms.institutions.4.minimum_institutions", 4]], "unmet": ["overlap_reveals_few"], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "an-earlier-limit-still-protects-the-earlier-round", "steps": [
+      {"round": 1, "set": [["terms.institutions.4.minimum_institutions", 4]], "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "out": [0, 1, 2, 6], "unmet": ["overlap_reveals_few"], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "a-refused-round-is-corrected", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["evidence.contributions.0.model_version_hash", "0000000000000000000000000000000000000000000000000000000000000000"]], "unmet": ["model_version_mismatch"], "strongest": null},
+      {"round": 2, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 3, "unmet": [], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "a-refused-round-without-a-receipt-is-corrected", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["evidence.contributions.0.model_version_hash", "0000000000000000000000000000000000000000000000000000000000000000"], ["evidence.accounting", null]], "unmet": ["model_version_mismatch", "accounting_missing", "institution_budget_exceeded"], "strongest": null},
+      {"round": 2, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 3, "unmet": [], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "a-refused-round-is-abandoned-and-paid-for", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["evidence.contributions.0.model_version_hash", "0000000000000000000000000000000000000000000000000000000000000000"]], "unmet": ["model_version_mismatch"], "strongest": null},
+      {"round": 3, "abandoned": [2], "unmet": [], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "a-refused-round-is-abandoned-and-its-cost-is-unknown", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["evidence.contributions.0.model_version_hash", "0000000000000000000000000000000000000000000000000000000000000000"], ["evidence.accounting", null]], "unmet": ["model_version_mismatch", "accounting_missing", "institution_budget_exceeded"], "strongest": null},
+      {"round": 3, "abandoned": [2], "unmet": ["exposure_history_incomplete"], "strongest": "eligibility_held_on_metadata"}
+    ]},
+    {"id": "a-refused-round-is-abandoned-and-its-cost-is-left-out", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["evidence.contributions.0.model_version_hash", "0000000000000000000000000000000000000000000000000000000000000000"]], "unmet": ["model_version_mismatch"], "strongest": null},
+      {"round": 3, "abandoned": [2], "set": [["evidence.accounting.exposures.1", "@delete"], ["authority.privacy_budget.exposures_before", 1]], "unmet": ["exposure_history_incomplete"], "strongest": "eligibility_held_on_metadata"}
+    ]},
+    {"id": "another-study-does-not-escape-a-refused-round", "steps": [
+      {"round": 1, "set": [["evidence.contributions.0.model_version_hash", "0000000000000000000000000000000000000000000000000000000000000000"], ["evidence.accounting", null]], "unmet": ["model_version_mismatch", "accounting_missing", "institution_budget_exceeded"], "strongest": null},
+      {"round": 1, "study": "study-2", "unmet": ["exposure_history_incomplete"], "strongest": "eligibility_held_on_metadata"}
+    ]},
+    {"id": "another-study-of-another-scope-is-free", "steps": [
+      {"round": 1, "set": [["evidence.contributions.0.model_version_hash", "0000000000000000000000000000000000000000000000000000000000000000"], ["evidence.accounting", null]], "unmet": ["model_version_mismatch", "accounting_missing", "institution_budget_exceeded"], "strongest": null},
+      {"round": 1, "study": "study-2", "set": [["evidence.accounting.protected_scope", "scope-b"], ["authority.privacy_budget.protected_scope", "scope-b"]], "unmet": [], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "one-release-for-two-cohorts", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["evidence.contributions.0.model_version_hash", "0000000000000000000000000000000000000000000000000000000000000000"]], "unmet": ["model_version_mismatch"], "strongest": null},
+      {"round": 2, "out": [0, 1, 2, 6], "unmet": ["exposure_history_altered"], "strongest": "eligibility_held_on_metadata"}
+    ]},
+    {"id": "a-refused-round-differs-by-one-person", "steps": [
+      {"round": 1, "out": [0, 1, 2, 6], "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["evidence.contributions.0.model_version_hash", "0000000000000000000000000000000000000000000000000000000000000000"]], "out": [0, 1, 2, 6, 9], "unmet": ["model_version_mismatch", "overlap_reveals_few"], "strongest": null},
+      {"round": 2, "out": [0, 1, 2, 6], "unmet": ["exposure_history_altered", "overlap_reveals_few"], "strongest": "eligibility_held_on_metadata"}
+    ]},
+    {"id": "an-old-release-named-again", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["evidence.accounting.exposures.0.round_id", "study-1-round-2"], ["evidence.accounting.exposures.1.round_id", "study-1-round-0"]], "unmet": ["exposure_history_altered"], "strongest": "eligibility_held_on_metadata"}
+    ]},
+    {"id": "a-new-scope-in-the-same-study", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["evidence.accounting.protected_scope", "scope-b"], ["authority.privacy_budget.protected_scope", "scope-b"]], "unmet": ["exposure_history_altered"], "strongest": "eligibility_held_on_metadata"}
+    ]},
+    {"id": "a-larger-budget-after-spending", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["authority.privacy_budget.epsilon", "4"]], "unmet": ["privacy_budget_raised"], "strongest": "eligibility_held_on_metadata"}
+    ]},
+    {"id": "a-larger-budget-in-another-study", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 1, "study": "study-2", "set": [["authority.privacy_budget.epsilon", "4"]], "unmet": ["privacy_budget_raised"], "strongest": "eligibility_held_on_metadata"}
+    ]},
+    {"id": "a-smaller-budget", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["authority.privacy_budget.epsilon", "2.9"]], "unmet": [], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "two-studies-that-share-a-scope", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 1, "study": "study-2", "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "unmet": [], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "another-purpose-with-new-consents", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["authority.study.purpose", "credit-scoring"], ["authority.consents.0.purpose", "credit-scoring"], ["authority.consents.1.purpose", "credit-scoring"], ["authority.consents.2.purpose", "credit-scoring"], ["authority.consents.3.purpose", "credit-scoring"], ["authority.consents.4.purpose", "credit-scoring"], ["authority.consents.5.purpose", "credit-scoring"], ["authority.consents.6.purpose", "credit-scoring"], ["authority.consents.7.purpose", "credit-scoring"], ["authority.consents.8.purpose", "credit-scoring"], ["authority.consents.9.purpose", "credit-scoring"], ["authority.consents.10.purpose", "credit-scoring"], ["authority.consents.11.purpose", "credit-scoring"], ["terms.institutions.0.purposes", ["credit-scoring"]], ["terms.institutions.1.purposes", ["credit-scoring"]], ["terms.institutions.2.purposes", ["credit-scoring"]], ["terms.institutions.3.purposes", ["credit-scoring"]], ["terms.institutions.4.purposes", ["credit-scoring"]], ["terms.institutions.5.purposes", ["credit-scoring"]], ["terms.consents.0.record_version", 2], ["terms.consents.1.record_version", 2], ["terms.consents.2.record_version", 2], ["terms.consents.3.record_version", 2], ["terms.consents.4.record_version", 2], ["terms.consents.5.record_version", 2], ["terms.consents.6.record_version", 2], ["terms.consents.7.record_version", 2], ["terms.consents.8.record_version", 2], ["terms.consents.9.record_version", 2], ["terms.consents.10.record_version", 2], ["terms.consents.11.record_version", 2]], "unmet": ["study_purpose_changed"], "strongest": "simulation_ran"}
+    ]},
+    {"id": "another-purpose-under-the-old-consents", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["authority.study.purpose", "credit-scoring"], ["authority.consents.0.purpose", "credit-scoring"], ["authority.consents.1.purpose", "credit-scoring"], ["authority.consents.2.purpose", "credit-scoring"], ["authority.consents.3.purpose", "credit-scoring"], ["authority.consents.4.purpose", "credit-scoring"], ["authority.consents.5.purpose", "credit-scoring"], ["authority.consents.6.purpose", "credit-scoring"], ["authority.consents.7.purpose", "credit-scoring"], ["authority.consents.8.purpose", "credit-scoring"], ["authority.consents.9.purpose", "credit-scoring"], ["authority.consents.10.purpose", "credit-scoring"], ["authority.consents.11.purpose", "credit-scoring"], ["terms.institutions.0.purposes", ["credit-scoring"]], ["terms.institutions.1.purposes", ["credit-scoring"]], ["terms.institutions.2.purposes", ["credit-scoring"]], ["terms.institutions.3.purposes", ["credit-scoring"]], ["terms.institutions.4.purposes", ["credit-scoring"]], ["terms.institutions.5.purposes", ["credit-scoring"]]], "unmet": ["study_purpose_changed", "consent_version_reworded"], "strongest": "simulation_ran"}
+    ]},
+    {"id": "another-purpose-in-a-new-study", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 1, "study": "study-2", "set": [["authority.study.purpose", "credit-scoring"], ["authority.consents.0.purpose", "credit-scoring"], ["authority.consents.1.purpose", "credit-scoring"], ["authority.consents.2.purpose", "credit-scoring"], ["authority.consents.3.purpose", "credit-scoring"], ["authority.consents.4.purpose", "credit-scoring"], ["authority.consents.5.purpose", "credit-scoring"], ["authority.consents.6.purpose", "credit-scoring"], ["authority.consents.7.purpose", "credit-scoring"], ["authority.consents.8.purpose", "credit-scoring"], ["authority.consents.9.purpose", "credit-scoring"], ["authority.consents.10.purpose", "credit-scoring"], ["authority.consents.11.purpose", "credit-scoring"], ["terms.institutions.0.purposes", ["credit-scoring"]], ["terms.institutions.1.purposes", ["credit-scoring"]], ["terms.institutions.2.purposes", ["credit-scoring"]], ["terms.institutions.3.purposes", ["credit-scoring"]], ["terms.institutions.4.purposes", ["credit-scoring"]], ["terms.institutions.5.purposes", ["credit-scoring"]]], "unmet": [], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "wider-data", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["authority.study.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["authority.consents.0.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["authority.consents.1.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["authority.consents.2.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["authority.consents.3.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["authority.consents.4.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["authority.consents.5.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["authority.consents.6.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["authority.consents.7.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["authority.consents.8.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["authority.consents.9.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["authority.consents.10.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["authority.consents.11.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["terms.institutions.0.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["terms.institutions.1.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["terms.institutions.2.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["terms.institutions.3.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["terms.institutions.4.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]], ["terms.institutions.5.data_scopes", ["synthetic-cash-flows", "synthetic-loans"]]], "unmet": ["study_purpose_changed", "consent_version_reworded"], "strongest": "simulation_ran"}
+    ]},
+    {"id": "another-text-under-the-old-version", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["terms.consent_text_version", "text-4"], ["terms.consents.0.text_version", "text-4"], ["terms.consents.1.text_version", "text-4"], ["terms.consents.2.text_version", "text-4"], ["terms.consents.3.text_version", "text-4"], ["terms.consents.4.text_version", "text-4"], ["terms.consents.5.text_version", "text-4"], ["terms.consents.6.text_version", "text-4"], ["terms.consents.7.text_version", "text-4"], ["terms.consents.8.text_version", "text-4"], ["terms.consents.9.text_version", "text-4"], ["terms.consents.10.text_version", "text-4"], ["terms.consents.11.text_version", "text-4"]], "unmet": ["consent_version_reworded"], "strongest": "simulation_ran"}
+    ]},
+    {"id": "another-text-with-new-consents", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["terms.consent_text_version", "text-4"], ["terms.consents.0.text_version", "text-4"], ["terms.consents.1.text_version", "text-4"], ["terms.consents.2.text_version", "text-4"], ["terms.consents.3.text_version", "text-4"], ["terms.consents.4.text_version", "text-4"], ["terms.consents.5.text_version", "text-4"], ["terms.consents.6.text_version", "text-4"], ["terms.consents.7.text_version", "text-4"], ["terms.consents.8.text_version", "text-4"], ["terms.consents.9.text_version", "text-4"], ["terms.consents.10.text_version", "text-4"], ["terms.consents.11.text_version", "text-4"], ["terms.consents.0.record_version", 2], ["terms.consents.1.record_version", 2], ["terms.consents.2.record_version", 2], ["terms.consents.3.record_version", 2], ["terms.consents.4.record_version", 2], ["terms.consents.5.record_version", 2], ["terms.consents.6.record_version", 2], ["terms.consents.7.record_version", 2], ["terms.consents.8.record_version", 2], ["terms.consents.9.record_version", 2], ["terms.consents.10.record_version", 2], ["terms.consents.11.record_version", 2]], "unmet": [], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "a-contributor-withdraws", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "left": [0], "unmet": ["built_on_withdrawn", "overlap_reveals_few"], "strongest": "simulation_ran"}
+    ]},
+    {"id": "a-contributor-withdraws-and-a-new-study-begins", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 1, "study": "study-2", "left": [0], "unmet": [], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "somebody-withdraws-who-never-contributed", "steps": [
+      {"round": 1, "out": [0], "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "left": [0], "unmet": [], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "a-refused-round-held-somebody-who-withdrew", "steps": [
+      {"round": 1, "out": [0], "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["evidence.contributions.0.model_version_hash", "0000000000000000000000000000000000000000000000000000000000000000"]], "unmet": ["model_version_mismatch", "overlap_reveals_few"], "strongest": null},
+      {"round": 2, "left": [0], "unmet": ["exposure_history_altered", "overlap_reveals_few"], "strongest": "eligibility_held_on_metadata"}
+    ]},
+    {"id": "six-institutions-claim-privacy", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "set": [["evidence.claims", ["aggregate_release", "secure_aggregation", "differential_privacy", "private_federation", "production_ready"]]], "refused": ["aggregate_release", "secure_aggregation", "differential_privacy", "private_federation", "production_ready"], "unmet": [], "strongest": "conditional_bound_recorded"}
+    ]},
+    {"id": "six-institutions-claim-secure-aggregation", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "refused": ["secure_aggregation"], "set": [["evidence.claims", ["secure_aggregation"]], ["evidence.aggregation.backend", "secure-aggregation"], ["evidence.aggregation.mode", "production"], ["evidence.aggregation.verification", "verified"]], "unmet": ["backend_unsupported", "mode_unsupported", "verification_claim_refused", "backend_version_incompatible"], "strongest": null}
+    ]},
+    {"id": "six-institutions-claim-a-proof", "steps": [
+      {"round": 1, "unmet": [], "strongest": "conditional_bound_recorded"},
+      {"round": 2, "refused": ["private_federation"], "set": [["evidence.claims", ["private_federation"]], ["evidence.aggregation.backend", "zk-verifier-v2"], ["evidence.aggregation.mode", "research"]], "unmet": ["backend_unsupported", "mode_unsupported", "backend_version_incompatible"], "strongest": null}
+    ]}
+  ]
+}
