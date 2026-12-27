@@ -9,9 +9,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from isolation.world import NOW, World
+from isolation.world import NOW, World, stamp
 
 from gefi_model.canonical import canonical_bytes, digest
+from gefi_model.contracts import Principal
+from gefi_model.policy.broker import Caller
 from gefi_model.policy.common import MODEL_REPO, PRODUCT_REPO, Denied
 from gefi_model.policy.ledger import GRANT_REVOCATION, Transaction
 from gefi_model.policy.source import MemorySource
@@ -226,3 +228,34 @@ def test_the_controls_of_the_connector_are_protected(world: World, path: str) ->
     denied("path_protected", lambda: world.register(world.grant_body() | {"write_paths": [scope]}))
     denied("path_protected", lambda: world.register(world.grant_body() | {"write_paths": ["connectors"]}))
     world.register(world.grant_body() | {"write_paths": ["connectors/cloudflare/incident"]})
+
+
+# What an approval names
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        ("task_digest", digest("another task")),
+        ("task_id", "task-2"),
+        ("session", "session-2"),
+        ("principal", {"kind": "agent", "id": "agent-2"}),
+        ("principal", {"kind": "service", "id": "agent-1"}),
+        ("read_paths", ["docs", "app"]),
+        ("reviewers", ["reviewer-1", "reviewer-2"]),
+        ("expires_at", stamp(NOW + 3000)),
+    ],
+    ids=lambda field: str(field[0]),
+)
+def test_an_approval_does_not_follow_to_a_grant_that_differs_in_one_field(world: World, field: tuple[str, Any]) -> None:
+    """Same bytes, tests and command. Another principal, session or scope still needs a review of its own."""
+    grant, candidate = world.ready_to_run()
+    name, value = field
+    body = world.grant_body() | {"grant_id": "grant-2", name: sorted(value) if isinstance(value, list) else value}
+    other = world.register(body)
+    world.caller = Caller(Principal(**body["principal"]), body["session"])
+    world.invoke(other, "patch_propose", path="app/main.py", content="print(2)\n")
+    run = {"command": "unit-tests", "candidate_digest": world.candidate(other)}
+    denied("approval_required", lambda: world.invoke(other, "test_execute", **run))
+    world.caller = Caller(Principal(kind="agent", id="agent-1"), "session-1")
+    assert world.invoke(grant, "test_execute", command="unit-tests", candidate_digest=candidate)["ticket_id"]

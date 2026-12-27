@@ -326,8 +326,49 @@ def test_tables_that_disagree_with_the_events_are_found(ops: Operations) -> None
         ops.events.path.write_bytes(before)
     ops.events.close_task("task-1", TaskClosed(decision="rejected", decision_digest=D1))
     ops.events.verify()
-    damage(ops.events.path, "UPDATE tasks SET decision = NULL")
+    for sql in (
+        "UPDATE tasks SET decision = NULL",
+        "UPDATE tasks SET decision = 'accepted'",
+        "UPDATE tasks SET repo = 'GenerativeFinance/gefi'",
+        "DELETE FROM tasks",
+        "INSERT INTO tasks SELECT 'task-2', repo, 'accepted' FROM tasks",
+        "INSERT INTO runs SELECT 'forged', repo, task_id, role, 2, mock, 0, 5, 'succeeded', 0, 0 FROM runs",
+    ):
+        before = ops.events.path.read_bytes()
+        damage(ops.events.path, sql)
+        refused("chain_broken", ops.events.verify)
+        ops.events.path.write_bytes(before)
+    ops.events.verify()
+
+
+def test_a_beginning_that_was_cut_off_is_told_from_retention(site: Site, ops: Operations) -> None:
+    """Whoever removes the oldest events can move the anchor as well. Only retention also leaves an event about it."""
+    start(ops, "run-1")
+    ops.events.finish("run-1", "failed", Usage(machine_ms=5))
+    ops.events.close_task("task-1", TaskClosed(decision="rejected", decision_digest=D1))
+    start(ops, "run-2", task_id="task-2")
+    ops.events.verify()
+    before = ops.events.path.read_bytes()
+    damage(
+        ops.events.path,
+        "UPDATE anchor SET seq = 3, digest = (SELECT digest FROM chain WHERE seq = 3)",
+        "DELETE FROM chain WHERE seq <= 3",
+    )
+    assert len(ops.events.entries()) == 1  # The chain alone is whole.
     refused("chain_broken", ops.events.verify)
+    ops.events.path.write_bytes(before)
+    site.now += 100 * 86_400
+    assert ops.events.apply_retention(limits(site)) == 3
+    ops.events.verify()
+    for sql in (
+        "INSERT INTO runs SELECT 'forged', repo, 'task-2', role, 9, mock, 0, 5, 'succeeded', 0, 0 FROM runs LIMIT 1",
+        "INSERT INTO runs SELECT 'forged', repo, 'task-9', role, 9, mock, 0, 5, 'succeeded', 0, 0 FROM runs LIMIT 1",
+        "UPDATE runs SET ended = NULL WHERE run_id = 'run-1'",
+    ):
+        kept = ops.events.path.read_bytes()
+        damage(ops.events.path, sql)
+        refused("chain_broken", ops.events.verify)
+        ops.events.path.write_bytes(kept)
 
 
 def test_a_file_that_is_no_database_or_is_held_is_refused(site: Site, ops: Operations) -> None:
@@ -354,6 +395,18 @@ def test_an_interrupted_migration_is_not_taken_for_a_good_state(site: Site, ops:
     shutil.rmtree(site.folder)
     restored(site, manifest, ops.noted_trust_head)
     site.events.verify()
+
+
+def test_a_closed_task_that_vanished_from_the_tables_is_found_after_retention(site: Site, ops: Operations) -> None:
+    start(ops, "run-1")
+    ops.events.finish("run-1", "failed", Usage())
+    site.now += 20 * DAY
+    ops.events.close_task("task-1", TaskClosed(decision="rejected", decision_digest=D1))
+    site.now += 20 * DAY
+    assert ops.events.apply_retention(limits(site)) == 2  # The run is gone from the chain, its closing is not.
+    ops.events.verify()
+    damage(ops.events.path, "DELETE FROM runs", "DELETE FROM tasks")
+    refused("chain_broken", ops.events.verify)
 
 
 def test_retention_keeps_a_checkable_chain(site: Site, ops: Operations) -> None:
