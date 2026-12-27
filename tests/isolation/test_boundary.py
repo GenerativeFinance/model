@@ -140,7 +140,15 @@ def test_the_ticket_that_was_redeemed_cannot_be_exchanged(world: World) -> None:
         tickets.append(world.invoke(grant, "test_execute", command="unit-tests", candidate_digest=candidate))
     world.ledger.redeem_ticket(tickets[1]["ticket_id"], command_digest=world.commands.get)
     world.ledger.verify_audit()
-    edit(world, "UPDATE tickets SET redeemed = 1 - redeemed")
+    with closing(sqlite3.connect(world.path)) as conn:  # The triggers stop a mistake, not somebody with the file.
+        triggers = conn.execute("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'tickets'")
+        kept = triggers.fetchall()
+        for name, _ in kept:
+            conn.execute(f"DROP TRIGGER {name}")
+        assert conn.execute("UPDATE tickets SET redeemed = 1 - redeemed").rowcount == 2
+        for _, sql in kept:
+            conn.execute(sql)
+        conn.commit()
     denied("ledger_integrity_failed", world.ledger.verify_audit)
 
 
