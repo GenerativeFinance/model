@@ -306,7 +306,7 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
 
   /** Session C's stored scan as the evidence of Session B's check, and what the owner expects. Digests, as the tool takes them. */
   const assessable = (expected: object = {}, scan: any = scanned.snapshot) => {
-    const made = postureEvidence({ scan, scope: scanned.scope, resources: context!.resources, project: 'demo-gefi', environment, profileDigest: digest(profile) });
+    const made = postureEvidence({ scan, scope: scanned.scope, profile, references });
     return { ...made, snapshotDigest: evidence.put('snapshot', made.snapshot), ruleSetDigest: evidence.put('policy', {
       contract: 'gefi.cloudflare.posture-policy.v2', version: 1, owner: 'demo-owner', max_age_hours: 24, dns_only: [], hosts: ['www.zone-a.example', 'api.zone-a.example'], tls_min: '1.2',
       waf_phases: ['custom'], waf_hosts: ['www.zone-a.example'], access_hosts: [], public_paths: [], session_hours: 24, certificate_days: 14, api_operations: [], bindings: [{ worker: refs['worker-a'], names: ['JOBS', 'SIGNING_KEY'] }],
@@ -315,7 +315,7 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
   };
 
   return {
-    evidence, assessable, provider, ledger, vault, tokens, profile, refs, foreign, world, host, sent, log, server, mcpHost, inventory, reviewed, scanned, clock, seconds, serves, versionsOf, own, ask, call, wanted, releaseOf, setting, rollbackOf, request, extras, publish, approve, release,
+    references, evidence, assessable, provider, ledger, vault, tokens, profile, refs, foreign, world, host, sent, log, server, mcpHost, inventory, reviewed, scanned, clock, seconds, serves, versionsOf, own, ask, call, wanted, releaseOf, setting, rollbackOf, request, extras, publish, approve, release,
     get authority() { return authority; }, get book() { return book; }, get ports() { return ports; }, get offered() { return offered; },
     invoke: connector.invoke,
     context: (): HostContext => context!,
