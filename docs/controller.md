@@ -206,6 +206,9 @@ is new, and every new refusal. A monitor can use it to withdraw what a release r
 answer, two generations, a changed input, the way back, and the withdrawal of the source. It gives the same record from
 every clean start, and it is stopped once at every write. All of it is a mock, so no version is ever offered.
 
+What later became true may judge the answer, if it was not its input. `tests/integration/test_outcome_lineage.py` asks session
+E's pairing for that (issue 133). It is skipped until that part is in `main`.
+
 One link is missing between real parts. The catalogue identifies a specialist by its profile, and the runtime by its
 binding. No document says that the two belong together, so the shelf answers `runtime_lacks_this_version`.
 

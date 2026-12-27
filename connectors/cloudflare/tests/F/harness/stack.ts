@@ -202,7 +202,8 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
     } },
     ended: (planDigest) => { over.add(planDigest); if (busy === 0) end(); },
     preflights: (good) => ({
-      release: releasePreflight({ verified: world.manifest, journals, knownGood: new Set(good.keys()) }),
+      // Session D's next version compares the plan with what was built (pull request 149). The one in `main` ignores it.
+      release: releasePreflight({ verified: world.manifest, ...{ built: { configs: world.built, target: null } }, journals, knownGood: new Set(good.keys()) }),
       migration: migrationPreflight(journals), storage: storagePreflight, removal: removalPreflight, edge: edgePreflight,
     }),
   };

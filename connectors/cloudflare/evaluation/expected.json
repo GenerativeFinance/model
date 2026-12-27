@@ -1,21 +1,21 @@
 {
  "note": "What the offline suites have to show on the weaker of two hosts. A lower number or a new entry in may_skip is a decision that a reviewer should see. A higher number is due when a suite has grown. optional_part_missing in tests/integration ends when the branches of all sessions are merged. Remove it then.",
  "least_passed": {
-  "connector/all": 1660,
+  "connector/all": 1680,
   "connector_python/agent": 20,
-  "connector_python/clients": 14,
+  "connector_python/clients": 15,
   "connector_python/decisions": 33,
-  "connector_python/evidence": 14,
+  "connector_python/evidence": 16,
   "connector_python/marketplace": 20,
   "connector_python/offer": 3,
-  "connector_python/shelf": 11,
+  "connector_python/shelf": 17,
   "repository_python/tests_adaptation": 147,
   "repository_python/tests_contract": 75,
   "repository_python/tests_drive": 113,
   "repository_python/tests_evaluation": 496,
   "repository_python/tests_experience": 97,
   "repository_python/tests_inference": 474,
-  "repository_python/tests_integration": 271,
+  "repository_python/tests_integration": 340,
   "repository_python/tests_isolation": 1464,
   "repository_python/tests_knowledge": 270,
   "repository_python/tests_repo": 257,
@@ -46,6 +46,9 @@
   ],
   "tests/inference/test_upstream.py": [
    "product_clone_missing"
+  ],
+  "tests/integration/test_outcome_lineage.py": [
+   "optional_part_missing"
   ],
   "tests/integration/test_peers.py": [
    "optional_part_missing"

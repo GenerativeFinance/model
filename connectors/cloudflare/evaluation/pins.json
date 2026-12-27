@@ -50,12 +50,20 @@
    "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. The second derivations were only searched for processes, files and network, not checked as finance. Not an independent acceptance."
   },
   {
-   "id": "E",
+   "id": "E-knowledge",
+   "session": "E",
+   "branch": "cf/w7-e-bounded-trials",
+   "sha": "97a139a96dab940109c6cb9fd4802eb8ef956051",
+   "reviewed_sha": "97a139a96dab940109c6cb9fd4802eb8ef956051",
+   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. It holds pull requests 141, 142, 144, 145 and 147. Reproduced findings are in issues 150 and 151. The last commit was read and not tried alone. Not an independent acceptance."
+  },
+  {
+   "id": "E-monitoring",
    "session": "E",
    "branch": "cf/w7-e-durable-monitoring",
    "sha": "0f41cfeee508b8c1cf96b8dacb05581a5b30372c",
    "reviewed_sha": "0f41cfeee508b8c1cf96b8dacb05581a5b30372c",
-   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. It holds pull requests 141, 142, 144, 145, 147 and 148 and the durable monitoring. Reproduced findings are in issues 150 and 151. The last two commits were read and not tried alone. Not an independent acceptance."
+   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. No defect found by reading. Not an independent acceptance."
   }
  ]
 }
