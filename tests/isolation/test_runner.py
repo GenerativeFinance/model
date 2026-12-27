@@ -219,7 +219,9 @@ def test_a_candidate_cannot_configure_pytest_for_its_own_tests(
         (root / name).mkdir(parents=True)
     bench = Bench(tmp_path, TestDouble(script), root, files={"checks/pyproject.toml": PYPROJECT})
     bench.harness, bench.argv = "python-pytest", (*bench.argv[:-1], "/in/harness_pytest.py")
-    bench.edits = {"write_paths": ["app", "checks", "conftest.py", "pytest.ini", "setup.cfg"]}
+    # The ledger lets nobody touch these files under a grant for a folder. Here a person has named them.
+    named = {"app", "checks", path, "app/conftest.py", "checks/pyproject.toml", "setup.cfg"}
+    bench.edits = {"write_paths": sorted(named)}
     bench.restart()
     test_id = "checks/test_calc.py::Rounding::test_half_even"
     script.outcomes = {test_id: "passed"}
