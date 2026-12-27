@@ -1,0 +1,223 @@
+{
+ "schema": "gefi.model.quant-mutations.v1",
+ "note": "Each entry puts one fault in the control candidate. must_be_seen_by names the check designed to catch it.",
+ "mutations": [
+  {
+   "id": "availability-ignored",
+   "fault": "look_ahead",
+   "must_be_seen_by": "invariance",
+   "old": "pending[0][\"available_at\"] <= cutoff",
+   "new": "pending[0][\"period_end\"] <= cutoff"
+  },
+  {
+   "id": "publication-as-availability",
+   "fault": "look_ahead",
+   "must_be_seen_by": "vintage",
+   "old": "pending = sorted(config[\"observations\"], key=lambda row: row[\"available_at\"])",
+   "new": "pending = sorted([{**row, \"available_at\": row[\"published_at\"]} for row in config[\"observations\"]], key=lambda row: row[\"available_at\"])"
+  },
+  {
+   "id": "full-sample-mean",
+   "fault": "look_ahead",
+   "must_be_seen_by": "invariance",
+   "old": "values = [float(row[\"value\"]) for row in periods.values() if row[\"value\"] is not None]",
+   "new": "values = [float(row[\"value\"]) for row in config[\"observations\"] if row[\"asset\"] == asset and row[\"value\"] is not None]"
+  },
+  {
+   "id": "outcome-in-score",
+   "fault": "look_ahead",
+   "must_be_seen_by": "invariance",
+   "old": "scores[asset] = float(newest[\"value\"]) - sum(values) / len(values)",
+   "new": "scores[asset] = float(newest[\"value\"]) - sum(values) / len(values) + sum(float(r[\"value\"] or 0) for r in config[\"returns\"] if r[\"asset\"] == asset and r[\"start\"] == cutoff)"
+  },
+  {
+   "id": "first-vintage-kept",
+   "fault": "revision",
+   "must_be_seen_by": "hand",
+   "old": "known is None or stamp > (known[\"published_at\"], known[\"available_at\"])",
+   "new": "known is None"
+  },
+  {
+   "id": "tie-chosen-silently",
+   "fault": "tied_timestamp",
+   "must_be_seen_by": "hand",
+   "old": "row[\"value\"] != known[\"value\"]:",
+   "new": "False:"
+  },
+  {
+   "id": "missing-as-zero",
+   "fault": "missing_data",
+   "must_be_seen_by": "hand",
+   "old": "            if newest[\"value\"] is None:\n                excluded[asset] = \"missing_value\"\n                continue",
+   "new": "            newest = {**newest, \"value\": newest[\"value\"] or \"0\"}"
+  },
+  {
+   "id": "stale-accepted",
+   "fault": "stale_data",
+   "must_be_seen_by": "hand",
+   "old": "> config[\"max_age_days\"]",
+   "new": "> 10 * config[\"max_age_days\"]"
+  },
+  {
+   "id": "cost-sign",
+   "fault": "transaction_cost",
+   "must_be_seen_by": "hand",
+   "old": "\"net\": show(gross - cost)",
+   "new": "\"net\": show(gross + cost)"
+  },
+  {
+   "id": "cost-in-percent",
+   "fault": "unit",
+   "must_be_seen_by": "hand",
+   "old": "config[\"cost_bps\"] / 10_000",
+   "new": "config[\"cost_bps\"] / 100"
+  },
+  {
+   "id": "cost-on-entry-only",
+   "fault": "transaction_cost",
+   "must_be_seen_by": "hand",
+   "old": "for n in {*target, *position})",
+   "new": "for n in target)"
+  },
+  {
+   "id": "missing-outcome-as-zero",
+   "fault": "missing_data",
+   "must_be_seen_by": "hand",
+   "old": "missing = sorted(name for name in target if outcomes.get(name) is None)",
+   "new": "missing = []\n    outcomes = {name: outcomes.get(name) or \"0\" for name in target}"
+  },
+  {
+   "id": "long-short-swapped",
+   "fault": "sign",
+   "must_be_seen_by": "hand",
+   "old": "(-round(scores[name], 12), name)",
+   "new": "(round(scores[name], 12), name)"
+  },
+  {
+   "id": "trained-on-test-rows",
+   "fault": "look_ahead",
+   "must_be_seen_by": "hand",
+   "old": "r[\"date\"] <= config[\"train_ends\"] and r[\"label_known_at\"] <= config[\"cutoff\"]",
+   "new": "True"
+  },
+  {
+   "id": "label-overlap",
+   "fault": "look_ahead",
+   "must_be_seen_by": "hand",
+   "old": "r[\"date\"] <= config[\"train_ends\"] and r[\"label_known_at\"] <= config[\"cutoff\"]",
+   "new": "r[\"date\"] <= config[\"train_ends\"]"
+  },
+  {
+   "id": "residual-degrees-of-freedom",
+   "fault": "statistics",
+   "must_be_seen_by": "hand",
+   "old": "residual / (n - 2) / spread",
+   "new": "residual / n / spread"
+  },
+  {
+   "id": "perfect-fit-for-constant",
+   "fault": "statistics",
+   "must_be_seen_by": "hand",
+   "old": "if total else None",
+   "new": "if total else \"1.0\""
+  },
+  {
+   "id": "quantile-off-by-one",
+   "fault": "risk",
+   "must_be_seen_by": "hand",
+   "old": "k = math.ceil(round(level * n, 9))",
+   "new": "k = min(n, math.ceil(round(level * n, 9)) + 1)"
+  },
+  {
+   "id": "shortfall-drops-partial",
+   "fault": "risk",
+   "must_be_seen_by": "hand",
+   "old": " + (k - level * n) * losses[k - 1]) / ((1 - level) * n)",
+   "new": ") / ((1 - level) * n)"
+  },
+  {
+   "id": "upper-bound-ignored",
+   "fault": "constraint_violation",
+   "must_be_seen_by": "balance",
+   "old": "    weights = project([1 / n] * n)",
+   "new": "    high = [1.0] * n\n    weights = project([1 / n] * n)"
+  },
+  {
+   "id": "budget-not-enforced",
+   "fault": "constraint_violation",
+   "must_be_seen_by": "balance",
+   "old": "return [min(max(p - b, lo), hi)",
+   "new": "return [min(max(p, lo), hi)"
+  },
+  {
+   "id": "solver-stops-early",
+   "fault": "convergence",
+   "must_be_seen_by": "reference",
+   "old": "config.get(\"max_iterations\", 5000)",
+   "new": "1"
+  },
+  {
+   "id": "bad-covariance-accepted",
+   "fault": "validation",
+   "must_be_seen_by": "hand",
+   "old": " or not semidefinite(cov)",
+   "new": ""
+  },
+  {
+   "id": "volatility-in-days",
+   "fault": "unit",
+   "must_be_seen_by": "hand",
+   "old": "vol * math.sqrt(years)",
+   "new": "vol * years"
+  },
+  {
+   "id": "trading-day-year",
+   "fault": "unit",
+   "must_be_seen_by": "hand",
+   "old": "config[\"expiry_days\"] / 365",
+   "new": "config[\"expiry_days\"] / 252"
+  },
+  {
+   "id": "undiscounted-strike",
+   "fault": "derivatives",
+   "must_be_seen_by": "reference",
+   "old": "discount * sign * (forward * normal(sign * d1) - strike * normal(sign * d2))",
+   "new": "sign * (discount * forward * normal(sign * d1) - strike * normal(sign * d2))"
+  },
+  {
+   "id": "call-returned-for-put",
+   "fault": "derivatives",
+   "must_be_seen_by": "balance",
+   "old": "\"price\": show(discount * sign * (forward * normal(sign * d1) - strike * normal(sign * d2)))",
+   "new": "\"price\": show(discount * (forward * normal(d1) - strike * normal(d2)))"
+  },
+  {
+   "id": "calibration-clamped",
+   "fault": "calibration",
+   "must_be_seen_by": "hand",
+   "old": "raise Refused(\"ABOVE_MAX_VOLATILITY\")",
+   "new": "return {\"volatility\": show(high)}"
+  },
+  {
+   "id": "arbitrage-price-calibrated",
+   "fault": "calibration",
+   "must_be_seen_by": "hand",
+   "old": "if not floor < price < roof:",
+   "new": "if False:"
+  },
+  {
+   "id": "seed-ignored",
+   "fault": "reproducibility",
+   "must_be_seen_by": "replay",
+   "old": "random.Random(config[\"seed\"])",
+   "new": "random.Random(7)"
+  },
+  {
+   "id": "unseeded",
+   "fault": "reproducibility",
+   "must_be_seen_by": "replay",
+   "old": "random.Random(config[\"seed\"])",
+   "new": "random.Random()"
+  }
+ ]
+}

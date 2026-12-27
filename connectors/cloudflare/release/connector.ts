@@ -22,6 +22,9 @@ import { bodyDigest, deploymentBody, GatewayProvider, handle, servingDigest, set
 import type { Origins, Serving } from "./live.ts";
 import { treeDigest } from "./manifest.ts";
 import type { Built, Identity } from "./manifest.ts";
+import type { RestoreGate } from "./restore.ts";
+import { VERSION_EVIDENCE } from "./evidence.ts";
+import type { VersionEvidence } from "./evidence.ts";
 import type { Provider, Step } from "./provider.ts";
 import { uploadBody } from "./upload.ts";
 
@@ -58,6 +61,8 @@ export interface Host {
   readonly preflights: (knownGood: ReadonlyMap<string, Identity>) => Readonly<Record<string, Preflight>>;
   /** A release is over before its last step. Once the call is back, the host ends it in Session B's ledger as well. */
   readonly ended: (planDigest: string) => void;
+  /** For a host that can put its store back from a backup. Its witness must not be a part of that backup. */
+  readonly gate?: RestoreGate;
 }
 /** What belongs to a plan and is not in it. */
 export interface Extras {
@@ -87,6 +92,11 @@ interface Entry extends Part {
 
 const LEASE_SECONDS = 40; // The longest call of Session A, and the time it keeps for closing.
 const SAFE = new Set(Object.keys(REASONS));
+/** Blockers that say the account moved on, so a new plan is the way forward. Any other one refuses the next plan as well. */
+const MOVED = new Set([
+  "already_exists", "target_missing", "alias_changed", "remote_changed", "other_owner", "plan_expired", "newest_upload_from_elsewhere", "serving_unknown", "name_in_use",
+  "migration_history_diverged", "rollback_already_active", "ruleset_version_differs", "operator_group_changed", "foreign_rule_changed", "secret_changed_since", "split_in_progress",
+]);
 const reasonOf = (code: string, otherwise: Reason): Reason => (SAFE.has(code) ? (code as Reason) : otherwise);
 
 export class ReleaseBook {
@@ -98,6 +108,7 @@ export class ReleaseBook {
   constructor(host: Host) {
     this.#host = host;
     this.#journal = new Journal(host.store);
+    host.gate?.watch(this.#journal, host.clock());
   }
 
   // Plans ------------------------------------------------------------------------------------------------------------
@@ -238,15 +249,22 @@ export class ReleaseBook {
    * asked anything, and its approval stays good for the next one.
    */
   #ready(entry: Entry, approvalRef: string): void {
+    this.#awake();
     if (this.#receipts(entry).some((item) => item.to === "dispatched" && item.change === entry.ref)) return;
     const report = readJob(entry.plan, this.#ports(entry, NOBODY));
-    if (report !== null && ["failed", "halted", "recovering"].includes(report.state)) throw new ConnectorError("source_changed");
+    if (this.#host.gate?.outdated(entry.plan) === "plan_from_before_restore" && report?.state !== "verified") throw new ConnectorError("source_changed");
+    if (report !== null && ["failed", "halted", "recovering"].includes(report.state)) throw new ConnectorError(this.#over(entry));
     const holder = this.#journal.holder(scopeOf(entry.plan));
     if (holder !== null && holder !== entry.plan.planDigest && holder !== entry.recovers) throw new ConnectorError("in_progress");
     const authority = this.#authority(entry, approvalRef);
     const now = this.#host.clock();
     if (entry.release.some((item) => typeof checkApproval({ part: item }, entry.plan, authority, now) === "string" && !this.#confirmed(entry, item))) throw new ConnectorError("approval_required");
     if (!entry.release.slice(0, entry.position).every((item) => this.#confirmed(entry, item))) throw new ConnectorError("in_progress");
+  }
+
+  /** After a restore nothing goes on, not even reading for a job, until the store was compared with the world. */
+  #awake(): void {
+    if ((this.#host.gate?.closed() ?? null) !== null) throw new ConnectorError("dependency_failed");
   }
 
   #validate(entry: Entry) {
@@ -257,7 +275,7 @@ export class ReleaseBook {
   readonly #inherits: Preflight = (change, _plan, inventory) => {
     if (change.kind !== "worker" || change.action !== "deploy") return []; // Only Workers have uploads to ask about.
     const [newest] = inventory.versions(change.ref);
-    if (newest === undefined) return [];
+    if (newest === undefined) return ["version_evidence_missing"];
     const active = (inventory.observe(change.ref)?.state as { active?: readonly { version: string }[] } | undefined)?.active ?? [];
     return active.some((item) => this.#origins.of(item.version) !== this.#origins.of(newest.version)) ? ["newest_upload_from_elsewhere"] : [];
   };
@@ -296,9 +314,9 @@ export class ReleaseBook {
     };
   }
   #ports<P>(entry: Entry, provider: P, approvalRef?: string): Omit<Ports, "provider"> & { readonly provider: P } {
-    const { policy, budget, clock } = this.#host;
+    const { policy, budget, clock, gate } = this.#host;
     const knownGood = this.knownGood();
-    return { provider, journal: this.#journal, authority: this.#authority(entry, approvalRef), budget, clock, policy, preflights: Object.values(this.#host.preflights(knownGood)), release: entry.identity, knownGood };
+    return { provider, journal: this.#journal, authority: this.#authority(entry, approvalRef), budget, clock, policy, preflights: Object.values(this.#host.preflights(knownGood)), release: entry.identity, knownGood, fence: gate };
   }
   #receipts(entry: Entry): readonly Receipt[] {
     return this.#journal.read(entry.plan.planDigest);
@@ -352,11 +370,18 @@ export class ReleaseBook {
     });
   }
 
+  /** Why a job of this plan is over: a rule refused it, or something changed. Validation names the rule. */
+  #over(entry: Entry): Reason {
+    const listed = this.#receipts(entry).findLast((item) => Array.isArray(item.facts["blockers"]))?.facts["blockers"] as readonly (string | { readonly code: string })[] | undefined;
+    if (listed === undefined || listed.length === 0) return "source_changed";
+    return listed.some((item) => MOVED.has(typeof item === "string" ? item : item.code)) ? "source_changed" : "policy_denied";
+  }
+
   /** Turns a job that did not go well into the one reason that Session A may show. The receipts keep the exact one. */
   #refuse(entry: Entry, report: Report, sent: number): void {
     if (["failed", "halted", "unknown_effect"].includes(report.state)) {
       if (report.unresolved.length > 0) throw new ConnectorError("mutation_outcome_unknown");
-      throw new ConnectorError(report.state === "halted" ? "scope_revoked" : reasonOf(report.reason, "source_changed"));
+      throw new ConnectorError(report.state === "halted" ? "scope_revoked" : reasonOf(report.reason, this.#over(entry)));
     }
     if (report.waiting === "readback_unavailable") throw new ConnectorError(sent > 0 ? "mutation_outcome_unknown" : "provider_unavailable");
     if (sent === 0 && !this.#confirmed(entry, entry.planDigest)) throw new ConnectorError(report.state === "awaiting_approval" ? "approval_required" : "in_progress");
@@ -364,7 +389,26 @@ export class ReleaseBook {
 
   #finished(entry: Entry, report: Report): void {
     if (["failed", "halted"].includes(report.state)) this.#host.ended(entry.planDigest);
+    this.#describe(entry);
     this.#remember(entry, report);
+  }
+  /** What each upload holds, also when it was never found healthy: the way back from a bad version leads past it. */
+  #describe(entry: Entry): void {
+    if (entry.identity === null) return;
+    for (const item of this.#receipts(entry)) {
+      const version = item.facts["version"];
+      const change = entry.plan.changes.find((one) => one.ref === item.change);
+      if (typeof version !== "string" || change?.action !== "deploy") continue;
+      const { bundleDigest, configDigest, lifecycleDigest, bindings, databases } = change.desired as unknown as VersionEvidence;
+      this.#host.store.putOnce(`evidence/${sha256(version)}`, canonical({
+        contract: VERSION_EVIDENCE, version, ref: change.ref, bundleDigest, configDigest, lifecycleDigest, bindings, databases,
+        origin: this.#origins.of(version), sourceSha: entry.identity.source_sha, manifestDigest: entry.identity.manifest_digest, plan: entry.plan.planDigest,
+      }));
+      // The record of the upload stays, because the way back leads past it. That it answered otherwise is said beside it.
+      if (this.#receipts(entry).some((one) => one.reason === "version_mismatch" && one.change === item.change)) {
+        this.#host.store.putOnce(`contradicted/${sha256(version)}`, canonical({ version }));
+      }
+    }
   }
   /** A version is good for a rollback once the whole job that brought it was verified. */
   #remember(entry: Entry, report: Report): void {
@@ -373,6 +417,13 @@ export class ReleaseBook {
       const version = item.facts["version"];
       if (typeof version === "string") this.#host.store.putOnce(`good/${sha256(version)}`, canonical({ version, identity: entry.identity } as unknown as Json));
     }
+  }
+  /** What a version holds, for the inventory. Only for versions that this connector uploaded. It does not say that one is good. */
+  versionEvidence(version: string): VersionEvidence | null {
+    const text = this.#host.store.get(`evidence/${sha256(version)}`);
+    if (text === null) return null;
+    const contradicted = this.#host.store.get(`contradicted/${sha256(version)}`) !== null;
+    return { ...(JSON.parse(text) as VersionEvidence), ...(contradicted ? { contradicted } : {}) };
   }
   knownGood(): ReadonlyMap<string, Identity> {
     const { store } = this.#host;
@@ -426,9 +477,10 @@ export class ReleaseBook {
     this.#stop(entry);
   }
   #stop(entry: Entry): void {
-    const { store, clock, ended } = this.#host;
+    const { store, clock, ended, gate } = this.#host;
     const now = clock();
     store.putOnce(`stops/${entry.plan.planDigest}`, now);
+    if ((gate?.closed() ?? null) !== null) return ended(entry.planDigest); // The mark is enough. Nothing else is written now.
     // A call that is still at work sees the mark before its next command. Otherwise the job ends here.
     const release = this.#journal.lease(entry.plan.planDigest, now, later(now, LEASE_SECONDS));
     if (release !== null) {
@@ -444,7 +496,9 @@ export class ReleaseBook {
   /** The state of the whole release, for the host. */
   report(planDigest: string): Report | null {
     const entry = this.#find(planDigest);
-    return entry === null ? null : readJob(entry.plan, this.#ports(entry, NOBODY));
+    if (entry === null) return null;
+    this.#describe(entry); // A process that ended right after an upload has not done this.
+    return readJob(entry.plan, this.#ports(entry, NOBODY));
   }
 
   /** The last page of the file on one change: what was approved, what was seen, what was sent, and what came of it. */

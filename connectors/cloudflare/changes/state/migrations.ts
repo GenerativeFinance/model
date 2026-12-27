@@ -2,6 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { digest, Refusal, sha256 } from "../../plans/core.ts";
 import type { Json, JsonObject } from "../../plans/core.ts";
+import type { Inventory } from "../../plans/plan.ts";
 import type { Preflight } from "../../plans/validate.ts";
 import { migrationDigest } from "../../release/manifest.ts";
 import type { File } from "../../release/manifest.ts";
@@ -216,15 +217,47 @@ export function migrationPreflight(journals: Readonly<Record<string, MigrationJo
     const found: string[] = [];
     const wanted = target.from < target.to && target.to <= journal.migrations.length ? migrationTarget(journal, target.from, target.to) : null;
     if (wanted === null || digest(wanted) !== digest(target)) return ["migration_digest_mismatch"];
-    const applied = appliedNames(inventory.observe(change.ref)?.state ?? null);
+    const state = inventory.observe(change.ref)?.state ?? null;
+    if (!historyKnown(state)) return ["migration_state_unknown"];
+    const applied = appliedNames(state);
     const history = reconcileHistory(applied, journal, target.from, target.to);
     if (history.status !== "none") found.push(history.status === "diverged" ? "migration_history_diverged" : "migration_already_started");
     const trial = rehearse(journal, target.to);
     if (trial.failedAt !== null) found.push("migration_rehearsal_failed");
     const effect = worst(journal.migrations.slice(target.from, target.to).map((item) => item.effect));
     if (effect !== "additive" && plan.recovery.dataRecoveryPlan === null) found.push("data_recovery_plan_missing");
+    found.push(...runningCodeProblems(change.ref, journal, target.to, inventory));
     return [...found, ...restoreProblems(change.restore, change.ref, applied.length, now, policy.maxProofAgeSeconds)];
   };
+}
+
+/**
+ * Code that serves now was built for an earlier position. A file that removes or renames something breaks it at once, and
+ * no approval changes that. There is no way around this here: a release that no longer needs the old form has to come first,
+ * and the manifest has no field with which a build could say so.
+ */
+function runningCodeProblems(ref: string, journal: MigrationJournal, to: number, inventory: Inventory): string[] {
+  return (inventory.observe(ref)?.dependents ?? []).flatMap((user) => {
+    const seen = inventory.observe(user);
+    if (seen?.kind !== "worker") return [];
+    const active = (seen.state as { active?: readonly { version: string }[] }).active ?? [];
+    const versions = inventory.versions(user);
+    const serving = active.map((item) => versions.find((version) => version.version === item.version));
+    if (serving.length === 0 || serving.includes(undefined)) return ["version_evidence_missing"];
+    // A version that binds this database without a position, or that answered as another release, does not show its needs.
+    const name = (inventory.observe(ref)?.state as { name?: unknown } | null | undefined)?.name;
+    const silent = serving.some((version) => version!.contradicted === true || (!version!.databases.some((need) => need.ref === ref) &&
+      version!.bindings.some((item) => item.type === "d1_database" && (typeof name !== "string" || item.target === name))));
+    if (silent) return ["version_evidence_missing"];
+    const breaks = serving.some((version) => version!.databases.some((need) =>
+      need.ref === ref && journal.migrations.slice(need.position, to).some((item) => item.effect === "breaking" || item.effect === "destructive")));
+    return [...(serving.length > 1 ? ["split_in_progress"] : []), ...(breaks ? ["running_code_incompatible"] : [])];
+  });
+}
+
+/** False when nobody read which migrations ran. That is not the same as none. */
+export function historyKnown(state: Json): boolean {
+  return Array.isArray((state as { applied?: unknown } | null)?.applied);
 }
 
 export function appliedNames(state: Json): readonly string[] {

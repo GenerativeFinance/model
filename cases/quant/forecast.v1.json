@@ -1,0 +1,414 @@
+{
+  "schema": "gefi.model.forecast-cases.v1",
+  "gefi_pin": "a81d26931d59006789e1157a0260df00c39da205",
+  "author": "session-5 (AI)",
+  "split": "development",
+  "blinded": false,
+  "independent_human_review": "absent",
+  "studies": [
+    {
+      "schema": "gefi.model.forecast-study.v2",
+      "study_id": "synthetic-nowcast-1",
+      "model_id": "GF-M01",
+      "data": {
+        "origin": "synthetic",
+        "kind": "linked",
+        "seed": 7,
+        "quarters": 40
+      },
+      "horizons": {
+        "nowcast-m3": 2,
+        "nowcast-m2": 1,
+        "ahead-m1": -1
+      },
+      "target_periods": [
+        "2044Q1",
+        "2044Q2",
+        "2044Q3",
+        "2044Q4",
+        "2045Q1",
+        "2045Q2",
+        "2045Q3",
+        "2045Q4",
+        "2046Q1",
+        "2046Q2",
+        "2046Q3",
+        "2046Q4",
+        "2047Q1",
+        "2047Q2",
+        "2047Q3",
+        "2047Q4",
+        "2048Q1",
+        "2048Q2",
+        "2048Q3",
+        "2048Q4",
+        "2049Q1",
+        "2049Q2",
+        "2049Q3",
+        "2049Q4"
+      ],
+      "training_quarters": 12,
+      "target_vintage": "first",
+      "interval_level": "0.8",
+      "baselines": [
+        "last_value",
+        "same_quarter_last_year"
+      ],
+      "primary_baseline": "last_value",
+      "smallest_useful_gain": "0.02",
+      "resampling": {
+        "unit": "target_period",
+        "policy": "calendar_runs.v1",
+        "seed": 11,
+        "resamples": 2000,
+        "block_quarters": 4
+      },
+      "exclusions": []
+    }
+  ],
+  "scenario_spec": {
+    "version": "scenario-set-1.0.0",
+    "id": "synthetic-1",
+    "currency": "USD",
+    "minorDigits": 2,
+    "periods": [
+      "2040-01",
+      "2040-02",
+      "2040-03"
+    ],
+    "openingCashMinor": "1000",
+    "reserveMinor": "200",
+    "receiptsMinor": [
+      "500",
+      "500",
+      "500"
+    ],
+    "obligations": [
+      {
+        "id": "o1",
+        "period": "2040-01",
+        "amountMinor": "600"
+      },
+      {
+        "id": "o2",
+        "period": "2040-02",
+        "amountMinor": "400"
+      },
+      {
+        "id": "o3",
+        "period": "2040-03",
+        "amountMinor": "700"
+      }
+    ],
+    "factorUnit": "ppm",
+    "scenarios": [
+      {
+        "id": "base",
+        "kind": "management_assumption",
+        "probabilityPpm": 500000,
+        "delayPeriods": 1,
+        "rationale": "Invented for this test.",
+        "values": {
+          "revenue_change": [
+            0,
+            0,
+            0
+          ],
+          "late_share": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "downside",
+        "kind": "management_assumption",
+        "probabilityPpm": 300000,
+        "delayPeriods": 1,
+        "rationale": "Invented for this test.",
+        "values": {
+          "revenue_change": [
+            -200000,
+            -200000,
+            -200000
+          ],
+          "late_share": [
+            500000,
+            500000,
+            500000
+          ]
+        }
+      },
+      {
+        "id": "severe",
+        "kind": "management_assumption",
+        "probabilityPpm": 200000,
+        "delayPeriods": 2,
+        "rationale": "Invented for this test.",
+        "values": {
+          "revenue_change": [
+            -500000,
+            -500000,
+            -500000
+          ],
+          "late_share": [
+            1000000,
+            1000000,
+            1000000
+          ]
+        }
+      }
+    ]
+  },
+  "scenario_cases": [
+    {
+      "case_id": "C01-three-scenarios",
+      "changes": [],
+      "expected": {
+        "paths": {
+          "base": {
+            "closing": [
+              "900",
+              "1000",
+              "800"
+            ],
+            "collected": [
+              "500",
+              "500",
+              "500"
+            ],
+            "billedMinor": "1500",
+            "owedAtEndMinor": "0",
+            "firstReserveBreach": null
+          },
+          "downside": {
+            "closing": [
+              "600",
+              "600",
+              "300"
+            ],
+            "collected": [
+              "200",
+              "400",
+              "400"
+            ],
+            "billedMinor": "1200",
+            "owedAtEndMinor": "200",
+            "firstReserveBreach": null
+          },
+          "severe": {
+            "closing": [
+              "400",
+              "0",
+              "-450"
+            ],
+            "collected": [
+              "0",
+              "0",
+              "250"
+            ],
+            "billedMinor": "750",
+            "owedAtEndMinor": "500",
+            "firstReserveBreach": "2040-02"
+          }
+        },
+        "weighted": {
+          "status": "computed",
+          "closingMinor": "400"
+        },
+        "error": null
+      },
+      "derivation": "Downside bills 400 a month and collects half of it a month later: 200, 400, 400, with 200 open. Severe bills 250 and collects all two months later: 0, 0, 250, with 500 open. 0.5 x 800 + 0.3 x 300 - 0.2 x 450 = 400."
+    },
+    {
+      "case_id": "C02-one-weight-unknown",
+      "changes": [
+        [
+          "scenarios.1.probabilityPpm",
+          null
+        ]
+      ],
+      "expected": {
+        "paths": {},
+        "weighted": {
+          "status": "withheld",
+          "reason": "probability_missing"
+        },
+        "error": null
+      },
+      "derivation": "An unknown probability is not a zero and is not filled up to one."
+    },
+    {
+      "case_id": "C03-weights-below-one",
+      "changes": [
+        [
+          "scenarios.2.probabilityPpm",
+          100000
+        ]
+      ],
+      "expected": {
+        "paths": {},
+        "weighted": {
+          "status": "withheld",
+          "reason": "probabilities_do_not_total_one",
+          "totalPpm": 900000
+        },
+        "error": null
+      },
+      "derivation": "Weights are not rescaled."
+    },
+    {
+      "case_id": "C04-weights-above-one",
+      "changes": [
+        [
+          "scenarios.2.probabilityPpm",
+          300000
+        ]
+      ],
+      "expected": {
+        "paths": {},
+        "weighted": {
+          "status": "withheld",
+          "reason": "probabilities_do_not_total_one",
+          "totalPpm": 1100000
+        },
+        "error": null
+      },
+      "derivation": ""
+    },
+    {
+      "case_id": "C05-negative-weight",
+      "changes": [
+        [
+          "scenarios.2.probabilityPpm",
+          -1
+        ]
+      ],
+      "expected": {
+        "paths": {},
+        "weighted": null,
+        "error": "INVALID_INTEGER"
+      },
+      "derivation": ""
+    },
+    {
+      "case_id": "C06-tie-rounds-to-even",
+      "changes": [
+        [
+          "receiptsMinor",
+          [
+            "5",
+            "7",
+            "0"
+          ]
+        ],
+        [
+          "scenarios.2.values.late_share",
+          [
+            0,
+            0,
+            0
+          ]
+        ]
+      ],
+      "expected": {
+        "paths": {
+          "severe": {
+            "closing": [
+              "402",
+              "6",
+              "-694"
+            ],
+            "collected": [
+              "2",
+              "4",
+              "0"
+            ],
+            "billedMinor": "6",
+            "owedAtEndMinor": "0",
+            "firstReserveBreach": "2040-02"
+          }
+        },
+        "weighted": {
+          "status": "computed",
+          "closingMinor": "-690"
+        },
+        "error": null
+      },
+      "derivation": "Half of 5 is 2 and half of 7 is 4: ties go to the even cent. Base closes at 1012-1700=-688. Downside bills 4, 6 (5.6), 0 and collects 2, 5, 3, all inside the horizon: 1010-1700=-690. -0.5 x 688 - 0.3 x 690 - 0.2 x 694 = -689.8."
+    },
+    {
+      "case_id": "C07-no-revenue",
+      "changes": [
+        [
+          "receiptsMinor",
+          [
+            "0",
+            "0",
+            "0"
+          ]
+        ]
+      ],
+      "expected": {
+        "paths": {
+          "severe": {
+            "closing": [
+              "400",
+              "0",
+              "-700"
+            ],
+            "collected": [
+              "0",
+              "0",
+              "0"
+            ],
+            "billedMinor": "0",
+            "owedAtEndMinor": "0",
+            "firstReserveBreach": "2040-02"
+          },
+          "base": {
+            "closing": [
+              "400",
+              "0",
+              "-700"
+            ],
+            "collected": [
+              "0",
+              "0",
+              "0"
+            ],
+            "billedMinor": "0",
+            "owedAtEndMinor": "0",
+            "firstReserveBreach": "2040-02"
+          }
+        },
+        "weighted": {
+          "status": "computed",
+          "closingMinor": "-700"
+        },
+        "error": null
+      },
+      "derivation": "Nothing is sold and everything is still owed."
+    },
+    {
+      "case_id": "C08-more-than-everything-lost",
+      "changes": [
+        [
+          "scenarios.2.values.revenue_change",
+          [
+            -1000001,
+            0,
+            0
+          ]
+        ]
+      ],
+      "expected": {
+        "paths": {},
+        "weighted": null,
+        "error": "INVALID_INTEGER"
+      },
+      "derivation": ""
+    }
+  ]
+}

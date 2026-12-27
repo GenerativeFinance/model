@@ -31,6 +31,8 @@ export interface Version {
   readonly databases: readonly { readonly ref: string; readonly position: number; readonly journalDigest: string }[];
   /** Moves with every secret change, because the provider makes a new version for one. */
   readonly secretRevision: number;
+  /** Set when the running version answered as another release than the one uploaded. What it holds is then only a claim. */
+  readonly contradicted?: true;
 }
 
 export interface Inventory {
