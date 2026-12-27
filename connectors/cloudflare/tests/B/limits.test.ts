@@ -10,7 +10,7 @@ import { canonical, digest, MAX_DOCUMENT_BYTES, strictParse } from "../../policy
 import { type ChangeRequest, MAX_APPROVAL_SECONDS, MAX_PLAN_SECONDS, parseApproval, parsePlan, type StepPlan } from "../../policy/documents.ts";
 import type { Caller } from "../../policy/ledger.ts";
 import { SETTLE_SECONDS } from "../../policy/ledger.ts";
-import { closed, int, seconds, stamp } from "../../policy/shape.ts";
+import { closed, int, seconds, stamp, time } from "../../policy/shape.ts";
 import { checkSteps, DEPLOYMENT } from "../../policy/state.ts";
 import { Releases, why } from "./release.ts";
 import { NOW, ok, profileOf, World } from "./world.ts";
@@ -167,4 +167,11 @@ test("only an object is an object", () => {
   for (const value of wrong) assert.throws(() => shape(value), { code: "document_malformed" }, String(typeof value));
   const nothing = closed({});
   for (const value of [null, 1, "", [], () => 0]) assert.throws(() => nothing(value), { code: "document_malformed" }, String(value));
+});
+
+test("a time is one text of one form, and every other way to write it is refused", () => {
+  assert.equal(time("2026-01-01T00:00:00Z"), "2026-01-01T00:00:00Z");
+  // The first is a real moment for JavaScript. The list would become the text inside it.
+  const wrong: unknown[] = ["+010000-01-01T00:00:00Z", ["2026-01-01T00:00:00Z"], Date.parse("2026-01-01T00:00:00Z"), new Date(0), null];
+  for (const value of wrong) assert.throws(() => time(value), { code: "document_malformed" }, String(value));
 });

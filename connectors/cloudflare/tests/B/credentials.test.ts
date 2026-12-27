@@ -112,6 +112,19 @@ test("a token that is not active, not yet valid or already over is not taken in"
   await assert.rejects(x.life.admit({ ...x.record, not_before: NOW + 1 }, secret()), { code: "credential_inactive" });
   await assert.rejects(x.life.admit({ ...x.record, expires_at: NOW }, secret()), { code: "credential_inactive" });
   await assert.rejects(x.lease(), { code: "credential_unavailable" });
+  // In its first second it is taken in, and a request may use it.
+  await x.life.admit({ ...x.record, not_before: NOW }, secret());
+  assert.ok((await x.lease()).generation > 0);
+});
+
+test("the credential before may finish for the longest overlap, and not a second more", async (t) => {
+  const x = start(t);
+  await x.life.admit(x.record, secret());
+  await x.life.admit(x.record, secret(), MAX_OVERLAP_SECONDS);
+  x.w.now += MAX_OVERLAP_SECONDS - 1;
+  assert.ok(await x.vault.open(x.handle, 1));
+  x.w.now += 1;
+  assert.equal(await x.vault.open(x.handle, 1), null);
 });
 
 test("permissions that change later end the credential, and an old check no longer counts", async (t) => {

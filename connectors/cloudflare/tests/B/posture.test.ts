@@ -127,6 +127,7 @@ test("before and after: fixed, back again, or not verified", () => {
   const id = before.findings.find((f) => f.rule === "dns-exposure")!.id;
   const later = (edit?: (s: S, e: E) => void) => run(edit, NOW + 600, NOW + 600);
   assert.equal(compare(before, later()).get(id), "fixed");
+  assert.equal(compare(before, before).get(id), "persisting", "two assessments of the same second");
   assert.equal(compare(before, later(bad)).get(id), "persisting");
   assert.equal(compare(later(), run(bad, NOW + 900, NOW + 900), new Set([id])).get(id), "reopened");
   assert.equal(compare(later(), run(bad, NOW + 900, NOW + 900)).get(id), "new");
