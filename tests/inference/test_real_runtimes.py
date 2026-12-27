@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 from inference import support as s
 
+from gefi_model.adapters.inference import qualify
 from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
 from gefi_model.adapters.inference.mlx import MlxBackend
 from gefi_model.adapters.inference.profiling import measure, memory
@@ -166,6 +167,28 @@ class Conformance(unittest.TestCase):
         next(stream)
         stream.close()
         assert session.generate(s.ask("go", max_output_tokens=4))["usage"]["completion_tokens"] == 4
+
+    def test_the_probes_tell_what_a_real_runtime_does(self) -> None:
+        """Each scripted model gives one kind of answer, so each may pass only its own probe of a form."""
+        session = self.open("text", load=False)
+        made = qualify.probe(session, observed_at=s.NOW, source_revision="0" * 40, repeats=2)
+        found = {name: item["status"] for name, item in made["probes"].items()}
+        for name in ("context_limit", "text", "latency", "memory"):
+            assert found[name] == "passed", (name, made["probes"][name])
+        assert found["tool_calling"] == "failed"
+        assert made["probes"]["context_limit"]["seen"]["longest_prompt_tokens"] <= 1020
+        assert made["integration"] == "integrated"
+        assert made["complete"] is made["qualifies"] is False
+        assert session.lock.handle is None
+        endless = self.open("endless", load=False)
+        made = qualify.probe(
+            endless, observed_at=s.NOW, source_revision="0" * 40, only=["cancellation", "one_request_at_a_time"]
+        )
+        assert made["probes"]["cancellation"]["status"] == "passed", made["probes"]["cancellation"]
+        assert made["probes"]["one_request_at_a_time"]["status"] == "passed"
+        tool = self.open("tool", load=False)
+        made = qualify.probe(tool, observed_at=s.NOW, source_revision="0" * 40, repeats=2, only=["tool_calling"])
+        assert made["probes"]["tool_calling"]["status"] == "passed"
 
     def test_the_measurement_protocol_reads_tokens_time_and_memory(self) -> None:
         """A short run. The receipt says so itself, so it can never stand in for the 30-minute protocol."""

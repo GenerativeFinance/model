@@ -1,7 +1,7 @@
 """`gefi-model inference ...`: observe a host, describe files, estimate, measure and run the two experiments.
 
-No command downloads anything, reaches the network or contacts a hosted model. Only `measure` starts a runtime, and
-only for a profile that a person has approved.
+No command downloads anything, reaches the network or contacts a hosted model. Only `measure` and `capabilities` start a
+runtime, and only for a profile that a person has approved. No command approves a machine or a model.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from gefi_model.adapters.inference import qualify
 from gefi_model.adapters.inference.capacity import compare, fleet, reliability
 from gefi_model.adapters.inference.clearance import DATA_CLASSES
 from gefi_model.adapters.inference.contract import request
@@ -21,7 +22,7 @@ from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
 from gefi_model.adapters.inference.mlx import MlxBackend
 from gefi_model.adapters.inference.profiling import approval, hardware, hosting, matrix, measure, memory, models
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal, strict_loads
-from gefi_model.adapters.inference.session import Backend, Budget, InferenceSession
+from gefi_model.adapters.inference.session import Backend, Budget, InferenceSession, host_lock_directory
 from gefi_model.config import Settings
 from gefi_model.contracts.common import format_timestamp
 from gefi_model.routing import dispatch, finance_eval, finance_scenarios, rehearsal, retrieval, specialists
@@ -65,32 +66,58 @@ def _backend(args: argparse.Namespace, profile: Record) -> Backend:
     raise Refusal("runtime_not_given_for_profile")
 
 
-def _measure(args: argparse.Namespace) -> Record:
-    profile, entry = _read(args.profile), _read(args.entry)
+def _host(args: argparse.Namespace) -> Record:
     # MLX is looked up where it will run, not in the environment of this command.
     runtimes = hardware.discover_runtimes(mlx_python=args.python) if args.python else None
-    host = hardware.probe(args.models_dir, label=args.label, runtimes=runtimes)
-    session = InferenceSession(
+    return hardware.probe(args.models_dir, label=args.label, runtimes=runtimes)
+
+
+def _session(args: argparse.Namespace, calls: int) -> InferenceSession:
+    profile = _read(args.profile)
+    return InferenceSession(
         profile=profile,
-        entry=entry,
-        hardware=host,
+        entry=_read(args.entry),
+        hardware=_host(args),
         revocations=lambda: _read(args.revocations),
         backend=_backend(args, profile),
-        budget=Budget(calls=measure.PROTOCOL["max_requests"], tokens=10**9, time_us=DAY_US),
+        budget=Budget(calls=calls, tokens=10**9, time_us=DAY_US),
         state_dir=args.state_dir,
         sample=hardware.sample_pressure,
         now=_now,
         models_dir=args.models_dir,
         clearance=lambda: None if args.clearance is None else _read(args.clearance),
     )
+
+
+def _diagnose(args: argparse.Namespace) -> Record:
+    return qualify.diagnose(
+        profile=_read(args.profile),
+        entry=_read(args.entry),
+        host=_host(args),
+        revocations=_read(args.revocations),
+        now=_now(),
+        models_dir=args.models_dir,
+        executable=args.executable,
+        python=args.python,
+        state_dir=args.state_dir,
+        lock_dir=host_lock_directory(),
+        clearance=None if args.clearance is None else _read(args.clearance),
+        data_classes=[args.data_class or DATA_CLASSES[-1]],
+        sample=hardware.sample_pressure,
+        hash_weights=not args.skip_hashes,
+    )
+
+
+def _measure(args: argparse.Namespace) -> Record:
+    session = _session(args, measure.PROTOCOL["max_requests"])
     prompts = [
         request([{"role": "user", "content": item["prompt"]}], max_output_tokens=item["max_output_tokens"])
         for item in _read(args.requests)
     ]
     return measure.run(
         session,
-        profile=profile,
-        hardware=host,
+        profile=session.profile,
+        hardware=session.hardware,
         requests=prompts,
         clock_us=session.clock_us,
         sample=hardware.sample_pressure,
@@ -138,15 +165,33 @@ def configure(parser: argparse.ArgumentParser) -> None:
     table.add_argument("--host", type=Path, action="append", required=True, help="hardware profile; repeatable")
     table.add_argument("--sandbox-gib", type=int, help="memory kept for tests; the default is conservative")
     table.add_argument("--source-revision", required=True)
-    run = add("measure", "Run the 30-minute protocol for one approved profile. Starts its local runtime.")
-    for name in ("profile", "entry", "models-dir", "requests", "revocations", "state-dir"):
-        run.add_argument(f"--{name}", type=Path, required=True)
-    run.add_argument("--executable", type=Path, help="llama-server")
-    run.add_argument("--python", type=Path, help="interpreter of the MLX environment")
-    run.add_argument("--data-class", choices=DATA_CLASSES, help="of the requests; without it they count as restricted")
-    run.add_argument("--clearance", type=Path, help="needed for anything but public requests")
-    run.add_argument("--label", default="this-host")
+
+    def on_a_profile(child: argparse.ArgumentParser) -> argparse.ArgumentParser:
+        for name in ("profile", "entry", "models-dir", "revocations", "state-dir"):
+            child.add_argument(f"--{name}", type=Path, required=True)
+        child.add_argument("--executable", type=Path, help="llama-server")
+        child.add_argument("--python", type=Path, help="interpreter of the MLX environment")
+        child.add_argument("--clearance", type=Path, help="needed for anything but public requests")
+        child.add_argument("--label", default="this-host")
+        return child
+
+    text = "of the requests; without it they count as restricted"
+    run = on_a_profile(add("measure", "Run the 30-minute protocol for one approved profile. Starts its local runtime."))
+    run.add_argument("--requests", type=Path, required=True)
+    run.add_argument("--data-class", choices=DATA_CLASSES, help=text)
     run.add_argument("--source-revision", required=True)
+    seen = add("hardware", "List what each candidate still lacks on this machine. Approves and downloads nothing.")
+    seen.add_argument("--host", type=Path, help="a stored hardware profile instead of this machine")
+    seen.add_argument("--candidates", type=Path, default=Path("profiles/model-candidates.json"))
+    seen.add_argument("--label", default="this-host")
+    seen.add_argument("--source-revision", required=True)
+    sick = on_a_profile(add("diagnose", "List every problem that would stop a profile from loading. Starts nothing."))
+    sick.add_argument("--data-class", choices=DATA_CLASSES, help=text)
+    sick.add_argument("--skip-hashes", action="store_true", help="do not hash the weights; then it is never ready")
+    able = on_a_profile(add("capabilities", "Ask an approved model small public questions. Starts its local runtime."))
+    able.add_argument("--only", action="append", default=[], choices=qualify.PROBES, help="repeatable")
+    able.add_argument("--repeats", type=int, default=3)
+    able.add_argument("--source-revision", required=True)
     search = add("retrieval", "Score lexical and graph retrieval on a published GeFi task file. Loads no model.")
     search.add_argument("tasks", help="path inside the product repository")
     money = add("finance-routing", "Compare ways to route financial questions on synthetic cases. Loads no model.")
@@ -196,6 +241,24 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
         )
     elif args.action == "measure":
         value = _measure(args)
+    elif args.action == "hardware":
+        host = hardware.probe(label=args.label) if args.host is None else _read(args.host)
+        _finish(qualify.inspect_host(host, _read(args.candidates), source_revision=args.source_revision), args.out)
+        return 3  # a machine alone never qualifies a model
+    elif args.action == "diagnose":
+        value = _diagnose(args)
+        _finish(value, args.out)
+        return 0 if value["ready_to_load"] else 3
+    elif args.action == "capabilities":
+        value = qualify.probe(
+            _session(args, 100 * max(args.repeats, 1)),
+            observed_at=_now(),
+            source_revision=args.source_revision,
+            repeats=args.repeats,
+            only=args.only,
+        )
+        _finish(value, args.out)
+        return 0 if value["complete"] else 3
     elif args.action == "retrieval":
         value = _retrieval(args, settings)
     elif args.action == "finance-routing":
