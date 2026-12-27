@@ -18,7 +18,7 @@ import { DatabaseSync } from "node:sqlite";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { canonicalJson, compareText, digestOf, sha256 } from "./canonical.ts";
 import { InventoryError } from "./errors.ts";
-import { History, Ownership, type HistoryOptions, type OwnershipRecord, type SnapshotStore, type Subject, type Version } from "./history.ts";
+import { History, Ownership, type HistoryOptions, type OwnershipRecord, type Revocation, type SnapshotStore, type Subject, type Version } from "./history.ts";
 import { freeze, sealSnapshot, type Snapshot, type SnapshotBody } from "./snapshot.ts";
 import { EDGE_RULES, type Ref, type ResourceKind, type UnresolvedReference } from "./types.ts";
 
@@ -84,6 +84,20 @@ export interface Disposition {
 export interface ArchiveOptions extends Omit<HistoryOptions, "store"> {
   /** `head` as the host noted it elsewhere after the last write. */
   readonly expectedHead?: string;
+  /**
+   * The revocations in force now, as the host keeps them apart from the archive. A copy from last week does not know
+   * what was revoked since. What it lacks is written into it before it answers anything.
+   */
+  readonly floor?: readonly Revocation[];
+}
+
+/** One stored part: which versions use it, and how much of it a set of resources concerns. */
+export interface PartUse {
+  readonly digest: string;
+  readonly versions: number;
+  /** Null: no resource says which account it belongs to. */
+  readonly account: string | null;
+  readonly named: ReadonlySet<Ref>;
 }
 /** What may be asked. Every change goes through the archive, or it would be gone after a restart. */
 export type HistoryView = Omit<History, "append" | "revoke" | "restore">;
@@ -148,6 +162,7 @@ class PartStore implements SnapshotStore {
 
 export class HistoryArchive {
   readonly #db: DatabaseSync;
+  readonly #path: string;
   readonly #history: History;
   readonly #ownership = new Ownership();
   #head: string = sha256(FORMAT);
@@ -157,7 +172,8 @@ export class HistoryArchive {
   #broken = false;
 
   constructor(path: string, options: ArchiveOptions) {
-    const { expectedHead, ...rest } = options;
+    const { expectedHead, floor, ...rest } = options;
+    this.#path = path;
     if (path !== ":memory:" && !existsSync(path)) closeSync(openSync(path, "wx", 0o600));
     this.#db = new DatabaseSync(path, { timeout: 1_000 });
     try {
@@ -168,6 +184,10 @@ export class HistoryArchive {
       this.#history = new History({ ...rest, store: new PartStore(this.#db) });
       this.#replay();
       if (expectedHead !== undefined && expectedHead !== this.#head) throw new InventoryError("conflict", "the archive is not in the state that was noted for it");
+      for (const { subject, at } of floor ?? []) {
+        if (!this.#history.isRevoked(subject)) this.revoke(subject, at);
+        if (!this.#history.isRevoked(subject)) throw new InventoryError("conflict", "the archive holds a newer decision than a revocation that is in force");
+      }
     } catch (error) {
       this.#db.close();
       if (error instanceof InventoryError) throw error;
@@ -188,6 +208,42 @@ export class HistoryArchive {
   /** Digest over every entry so far. */
   get head(): string {
     return this.#head;
+  }
+
+  /** Where the file is. For the host, never for an answer. */
+  get path(): string {
+    return this.#path;
+  }
+
+  /** Every recorded snapshot, oldest first, with what is revoked. For checks by the host, never for an answer. */
+  *snapshots(): Iterable<Snapshot> {
+    this.#usable();
+    const store = new PartStore(this.#db);
+    for (const { digest } of this.#history.versions) yield store.get(digest) as Snapshot;
+  }
+
+  /** What each part holds of `refs`. Refuses a file with a part or a snapshot that no version accounts for. */
+  partsNaming(refs: ReadonlySet<Ref>): readonly PartUse[] {
+    this.#usable();
+    const uses = new Map<string, number>();
+    const versions = new Set(this.#history.versions.map((version) => version.digest));
+    for (const row of this.#db.prepare("SELECT digest, manifest FROM snapshots").iterate()) {
+      if (!versions.has(String(row["digest"]))) throw new InventoryError("conflict", "the archive holds a snapshot that no version names");
+      for (const part of (JSON.parse(String(row["manifest"])) as Manifest).parts) uses.set(part, (uses.get(part) ?? 0) + 1);
+    }
+    const found: PartUse[] = [];
+    for (const row of this.#db.prepare("SELECT digest, data FROM parts ORDER BY digest").iterate()) {
+      const digest = String(row["digest"]);
+      const count = uses.get(digest);
+      if (count === undefined) throw new InventoryError("conflict", "the archive holds a part that no snapshot uses");
+      const text = gunzipSync(row["data"] as Uint8Array).toString("utf8");
+      if (sha256(text) !== digest) throw new InventoryError("conflict", "a part of a recorded snapshot was changed");
+      const part = JSON.parse(text) as Part;
+      const named = new Set<Ref>();
+      for (const [ref] of text.matchAll(REF)) if (refs.has(ref)) named.add(ref);
+      found.push({ digest, versions: count, named, account: part.nodes[0]?.account ?? part.cells[0]?.account ?? part.gaps[0]?.account ?? null });
+    }
+    return found;
   }
 
   append(snapshot: Snapshot): Version {
@@ -230,14 +286,24 @@ export class HistoryArchive {
    * evidence that names the old chain has to be asked for again.
    */
   eraseInto(path: string, subject: Subject, decision: ErasureDecision): { readonly receipt: ErasureReceipt; readonly head: string } {
+    const { receipts, head } = this.eraseAllInto(path, [subject], decision);
+    return { receipt: receipts[0] as ErasureReceipt, head };
+  }
+
+  /** The same for several subjects in one pass, with a receipt for each. */
+  eraseAllInto(path: string, subjects: readonly Subject[], decision: ErasureDecision): { readonly receipts: readonly ErasureReceipt[]; readonly head: string } {
     this.#usable();
-    if (!this.#history.isRevoked(subject)) throw new InventoryError("conflict", "revoke it first, so that no answer shows it while it is erased");
+    if (subjects.length === 0) throw new InventoryError("invalid", "name what to erase");
+    if (subjects.some((subject) => !this.#history.isRevoked(subject))) throw new InventoryError("conflict", "revoke it first, so that no answer shows it while it is erased");
     if (decision.basis.trim() === "") throw new InventoryError("invalid", "an erasure needs a basis");
     if (existsSync(path)) throw new InventoryError("conflict", "the new archive needs a path that does not exist yet");
-    const covered = this.#history.coveredBy(subject);
+    const each = subjects.map((subject) => ({ subject, covered: this.#history.coveredBy(subject), references: new Set<string>() }));
+    const covered = new Set(each.flatMap((item) => [...item.covered]));
+    const gone = new Set(subjects.flatMap((subject) => ("account" in subject ? [subject.account] : [])));
     const store = new PartStore(this.#db);
-    const [names, left] = [new Set<string>(), new Set<string>()];
-    const references = new Set<string>();
+    /** Name, and whose it was. */
+    const names = new Map<string, Set<Ref>>();
+    const left = new Set<string>();
     const target = new HistoryArchive(path, { maxAgeMs: this.#history.maxAgeMs });
     try {
       for (const row of this.#db.prepare("SELECT entry FROM journal ORDER BY number").all()) {
@@ -245,9 +311,9 @@ export class HistoryArchive {
         if (entry.type === "version") {
           const whole = store.get(entry.digest);
           if (whole === undefined) throw new InventoryError("unavailable", "a recorded snapshot is missing from the archive");
-          for (const node of whole.nodes) if (covered.has(node.ref)) names.add(node.label);
-          const { snapshot, hidden } = without(whole, covered, subject);
-          for (const item of hidden) references.add(item);
+          for (const node of whole.nodes) if (covered.has(node.ref)) names.set(node.label, (names.get(node.label) ?? new Set()).add(node.ref));
+          const { snapshot, hidden } = without(whole, covered, gone);
+          for (const { key, to } of hidden) for (const item of each) if (item.covered.has(to)) item.references.add(key);
           target.append(snapshot);
         } else if (entry.type === "owner") {
           if (!covered.has(entry.record.resource) && decision.owners?.includes(entry.record.resource) !== true) target.assign(entry.record);
@@ -255,17 +321,18 @@ export class HistoryArchive {
         else target[entry.type](entry.subject, entry.at);
       }
       for (const text of target.#texts()) {
-        for (const [ref] of text.matchAll(/ref_[0-9a-f]{40}/gu)) if (covered.has(ref)) throw new InventoryError("invalid", "the new archive would still name an erased resource");
+        for (const [ref] of text.matchAll(REF)) if (covered.has(ref)) throw new InventoryError("invalid", "the new archive would still name an erased resource");
         const words = new Set(text.match(WORD));
-        for (const name of names) if (words.has(name) || (name.match(WORD)?.[0] !== name && text.includes(JSON.stringify(name).slice(1, -1)))) left.add(name);
+        for (const name of names.keys()) if (words.has(name) || (name.match(WORD)?.[0] !== name && text.includes(JSON.stringify(name).slice(1, -1)))) left.add(name);
       }
-      const receipt = freeze<ErasureReceipt>({
-        contract: ERASURE, subject, at: decision.at, basis: decision.basis, from: this.#head, versions: target.#history.versions.length, resources: covered.size, references: references.size, names_left: left.size,
+      const receipts = each.map(({ subject, covered: own, references }) => freeze<ErasureReceipt>({
+        contract: ERASURE, subject, at: decision.at, basis: decision.basis, from: this.#head, versions: target.#history.versions.length, resources: own.size, references: references.size,
+        names_left: [...left].filter((name) => [...(names.get(name) as Set<Ref>)].some((ref) => own.has(ref))).length,
         not_erased: ["the file it was made from", "copies and backups of that file", "answers given before", "the resource at the provider"],
-      });
-      target.#note(receipt);
+      }));
+      for (const receipt of receipts) target.#note(receipt);
       target.close();
-      return { receipt, head: target.head };
+      return { receipts, head: target.head };
     } catch (error) {
       target.close();
       // Written here a moment ago and never complete.
@@ -287,7 +354,7 @@ export class HistoryArchive {
 
   close(): void {
     this.#broken = true;
-    this.#db.close();
+    if (this.#db.isOpen) this.#db.close();
   }
 
   #usable(): void {
@@ -336,29 +403,29 @@ export class HistoryArchive {
 }
 
 const WORD = /[A-Za-z0-9_.-]+/gu;
+const REF = /ref_[0-9a-f]{40}/gu;
 const sameSubject = (a: Subject, b: Subject): boolean => ("ref" in a ? "ref" in b && a.ref === b.ref : "account" in b && a.account === b.account);
 
 /**
  * The snapshot as if the host had held these resources back when it was made. The reads of what stays keep their state:
  * the revocation, which is kept, prevents that the gap is ever taken for a proven absence.
  */
-function without(snapshot: Snapshot, covered: ReadonlySet<Ref>, subject: Subject): { readonly snapshot: Snapshot; readonly hidden: readonly string[] } {
+function without(snapshot: Snapshot, covered: ReadonlySet<Ref>, gone: ReadonlySet<string>): { readonly snapshot: Snapshot; readonly hidden: readonly { readonly key: string; readonly to: Ref }[] } {
   const { digest: _digest, schema: _schema, contentDigest: _content, ...body } = snapshot;
-  const gone = "account" in subject ? subject.account : null;
   const kinds = new Map(snapshot.nodes.map((node) => [node.ref, node.kind]));
   const cut = snapshot.edges.filter((edge) => covered.has(edge.to) && !covered.has(edge.from) && EDGE_RULES[edge.kind].dependency === "forward");
   const hidden = cut.map((edge): UnresolvedReference => ({ from: edge.from, edge: edge.kind, targetKind: kinds.get(edge.to) as ResourceKind, status: "hidden" }));
   const stays = (ref: Ref | null): boolean => ref === null || !covered.has(ref);
   return {
-    hidden: cut.map((edge) => `${edge.from}|${edge.kind}|${edge.to}`),
+    hidden: cut.map((edge) => ({ key: `${edge.from}|${edge.kind}|${edge.to}`, to: edge.to })),
     snapshot: sealSnapshot({
       ...body,
-      accounts: body.accounts.filter((item) => item.alias !== gone),
+      accounts: body.accounts.filter((item) => !gone.has(item.alias)),
       nodes: body.nodes.filter((node) => stays(node.ref)),
       edges: body.edges.filter((edge) => stays(edge.from) && stays(edge.to)),
       unresolved: [...body.unresolved.filter((item) => stays(item.from)), ...hidden],
-      cells: body.cells.filter((cell) => cell.account !== gone && stays(cell.parent)),
-      gaps: body.gaps.filter((gap) => gap.account !== gone && stays(gap.subject)),
+      cells: body.cells.filter((cell) => !gone.has(cell.account) && stays(cell.parent)),
+      gaps: body.gaps.filter((gap) => !gone.has(gap.account) && stays(gap.subject)),
     }),
   };
 }
