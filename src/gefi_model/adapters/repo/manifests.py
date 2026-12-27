@@ -122,7 +122,7 @@ def _requirement(row: str, group: str, line: int) -> Dependency | None:
     match = _REQUIREMENT.match(row)
     if match is None or row.lstrip().startswith(("#", "-")):
         return None
-    return Dependency(_python_name(match[1]), group, match[2].strip().rstrip("\\").strip()[:200], line)
+    return Dependency(python_name(match[1]), group, match[2].strip().rstrip("\\").strip()[:200], line)
 
 
 def _pyproject(text: str) -> tuple[str | None, str | None, list[Dependency]]:
@@ -147,7 +147,7 @@ def _requirements(text: str) -> tuple[str | None, str | None, list[Dependency]]:
     return None, None, [m for m in made if m]
 
 
-def _python_name(name: str) -> str:
+def python_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
@@ -182,7 +182,7 @@ def manifests(git: Git, commit: str) -> tuple[list[Manifest], list[Problem]]:
         except (ValueError, TypeError, AttributeError):
             problems.append(Problem(path, "manifest_unreadable"))
             continue
-        name = _python_name(name) if name and ecosystem == "python" else name
+        name = python_name(name) if name and ecosystem == "python" else name
         found.append(Manifest(path, blob, ecosystem, name, version, tuple(rows)))
     return found, problems
 
@@ -195,7 +195,7 @@ def _above(folder: str) -> Iterator[str]:
         folder = posixpath.dirname(folder)
 
 
-def _package_of(ecosystem: str, specifier: str) -> str | None:
+def package_of(ecosystem: str, specifier: str) -> str | None:
     """The package an import names. None for the runtime's own modules."""
     if ecosystem == "npm":
         if specifier.startswith((".", "/", "#", "@/", "~/", "node:", "cloudflare:", "virtual:", "astro:", "$")):
@@ -247,7 +247,7 @@ def package_map(index: Index) -> dict[str, Any]:
     )
     for kind, src, target, line in rows:
         ecosystem = "cargo" if src.endswith(".rs") else "npm" if not src.endswith((".py", ".pyi")) else None
-        if ecosystem is None or _NOT_OURS.search(src) or (package := _package_of(ecosystem, target or "")) is None:
+        if ecosystem is None or _NOT_OURS.search(src) or (package := package_of(ecosystem, target or "")) is None:
             continue
         scopes = [declared[(ecosystem, f)] for f in _above(posixpath.dirname(src)) if (ecosystem, f) in declared]
         names_near = set().union(*scopes)

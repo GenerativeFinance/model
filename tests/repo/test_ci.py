@@ -416,7 +416,7 @@ def test_documents_that_do_not_belong_together(changes: dict[str, Any], code: st
 
 def test_the_ci_package_cannot_write_to_github_or_run_a_command(ci: Ci) -> None:
     allowed = {"gefi_model", "pydantic", "__future__", "typing", "collections", "pathlib", "contextlib"}
-    allowed |= {"re", "json", "os", "hashlib", "tempfile", "fcntl", "posixpath"}
+    allowed |= {"re", "json", "os", "hashlib", "tempfile", "fcntl", "posixpath", "dataclasses"}
     for file in (ROOT / "src/gefi_model/adapters/ci").glob("*.py"):
         for node in ast.walk(ast.parse(file.read_text())):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else []

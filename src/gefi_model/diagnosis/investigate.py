@@ -14,6 +14,7 @@ from gefi_model.adapters.repo.query import REPOSITORY, Index
 from gefi_model.contracts import FailureReason, Integration
 from gefi_model.diagnosis.contracts import Hypothesis, Investigation, ReplayRecord, Symptom, Tested
 from gefi_model.diagnosis.lessons import Hint, hints
+from gefi_model.diagnosis.plan import CutoffError, check_cutoff
 from gefi_model.diagnosis.replay import Replayer, Seen
 from gefi_model.diagnosis.suspects import MANIFESTS, Arm, Candidate, rank
 from gefi_model.ports import KnowledgeStore
@@ -118,6 +119,12 @@ def investigate(
 
     if bad_index.commit != git.commit(bad):
         return close("abstained", "index_of_another_commit", "The index is not of the failing commit.")
+    try:
+        check_cutoff(git, symptom.seen_at, [bad, *([good] if good else [])])
+    except CutoffError as error:
+        return close("abstained", error.code, "A commit is younger than the failure, so it cannot be part of it.")
+    except GitError:
+        pass  # a commit that is not here is reported below
     if good is None:
         return close("abstained", "base_unavailable", "No commit is known to have passed this check.")
     try:

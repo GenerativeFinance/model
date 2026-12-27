@@ -86,16 +86,47 @@ def _closing(text: str, start: int) -> int:
     return len(text)
 
 
+_EXPORTED = re.compile(
+    rb"^export (?:async function|function|const) (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b", re.MULTILINE
+)
+_ROUTE_FILE = re.compile(r"(?:^|/)app/((?:.+/)?)route\.[cm]?[jt]sx?$")
+
+
+def file_endpoints(path: str, source: bytes) -> list[dict[str, Any]]:
+    """Route handlers of a Next.js `app` folder: the folder names the address and each exported method answers it."""
+    held = _ROUTE_FILE.search(path)
+    if held is None:
+        return []
+    parts = [p for p in held[1].split("/") if p and not re.fullmatch(r"\(.*\)|@.*", p)]  # groups are not in the address
+    if any(p.startswith("_") for p in parts):
+        return []
+    address = "/" + "/".join(re.sub(r"^\[+(?:\.\.\.)?([\w-]+)\]+$", r"{\1}", p) for p in parts)
+    return [
+        {
+            "method": m[1].decode(), "path": address, "handler": m[1].decode(),
+            "line_start": (line := source.count(b"\n", 0, m.start()) + 1), "line_end": line,
+        }
+        for m in _EXPORTED.finditer(source)
+    ]  # fmt: skip
+
+
 def endpoints(index: Index) -> list[dict[str, Any]]:
     """Endpoints of live code, each with the code elsewhere that writes its address."""
     rows = index.db.execute(
-        "SELECT path,blob FROM files WHERE status='ok' AND test=0 AND (path LIKE '%.py' OR path LIKE '%.rs') "
+        "SELECT path,blob FROM files WHERE status='ok' AND test=0 AND (path LIKE '%.py' OR path LIKE '%.rs' "
+        "OR path LIKE '%/app/%route.ts' OR path LIKE '%/app/%route.tsx' OR path LIKE '%/app/%route.js') "
         "AND class IN (?,?) ORDER BY path",
         LIVE,
     ).fetchall()
     blobs = index.git.blobs(blob for _, blob in rows)
     out = []
     for path, blob in rows:
+        if not path.endswith((".py", ".rs")):
+            out += [
+                {**f, "file": path, "language": "typescript", "called_from": []}
+                for f in file_endpoints(path, blobs[blob])
+            ]
+            continue
         language = "python" if path.endswith(".py") else "rust"
         read = python_endpoints if language == "python" else rust_endpoints
         needle = b"@" if language == "python" else b".route("

@@ -12,8 +12,10 @@ from gefi_model.adapters.ci import github
 from gefi_model.adapters.ci.contracts import CiExplanation, CiReceipt
 from gefi_model.adapters.ci.evidence import EvidenceStore
 from gefi_model.adapters.ci.explain import explain
+from gefi_model.adapters.ci.logs import extract
 from gefi_model.adapters.repo.build import CONTENT
 from gefi_model.adapters.repo.changes import compare
+from gefi_model.adapters.repo.documents import statements
 from gefi_model.adapters.repo.files import pretty, write_atomic
 from gefi_model.adapters.repo.financial import implementations
 from gefi_model.adapters.repo.git import Git
@@ -34,6 +36,7 @@ from gefi_model.contracts.common import format_timestamp
 from gefi_model.diagnosis.contracts import Investigation, Symptom
 from gefi_model.diagnosis.investigate import investigate
 from gefi_model.diagnosis.pins import find
+from gefi_model.diagnosis.plan import replay_plan
 from gefi_model.errors import GefiModelError, ReasonCode
 from gefi_model.planner.planner import IndexPlanner
 from gefi_model.plugins import Command, Plugin
@@ -324,6 +327,7 @@ def _investigate_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--lane", help="CI lane, to look for the good commit")
     parser.add_argument("--check", help="CI check, to look for the good commit")
     parser.add_argument("--message", help="failure message")
+    parser.add_argument("--plan", action="store_true", help="also print the replays that would test the hypotheses")
     parser.add_argument("--seen-at", help="when the failure was seen, UTC; default is the time of the failing commit")
     _repo_option(parser)
 
@@ -352,7 +356,17 @@ def _investigate(args: argparse.Namespace, settings: Settings) -> int:
         test_id=args.test_id, test_path=args.test_path, check=args.check, message=args.message,
         seen_at=args.seen_at or format_timestamp(datetime.fromtimestamp(committed, UTC)),
     )  # fmt: skip
-    emit(investigate(git, good, args.bad, bad, symptom, good_index=good_index, confounders=doubts).to_wire())
+    found = investigate(git, good, args.bad, bad, symptom, good_index=good_index, confounders=doubts)
+    emit({"investigation": found.to_wire(), "plan": replay_plan(found)} if args.plan else found.to_wire())
+    return 0
+
+
+def _log_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("log", type=Path, help="saved plain text of a CI job")
+
+
+def _log(args: argparse.Namespace, settings: Settings) -> int:
+    emit(extract(args.log.read_bytes()))
     return 0
 
 
@@ -372,7 +386,7 @@ def _map(args: argparse.Namespace, settings: Settings) -> int:
         links = Links(index)
         emit({"commit": index.commit, "components": links.components(), "endpoints": links.endpoints()})
     elif args.kind == "drift":
-        emit(drift(History(index)))
+        emit({**drift(History(index)), "statements": statements(index)})
     else:
         emit(package_map(index) if args.kind == "packages" else cloudflare_map(index))
     return 0
@@ -481,6 +495,7 @@ PLUGIN = Plugin(
             "where", "what calculates, exposes, shows, tests and hosts something (#9, #38)", _where_options, _where
         ),
         Command("context", "what one specialist needs for a task, within a size limit", _context_options, _context),
+        Command("ci-log", "failed tests that a saved log names, as untrusted evidence (#15)", _log_options, _log),
         Command("locate", "find code by name or words (#9)", _locate_options, _locate),
         Command("impact", "what depends on a file, symbol, table or route (#9)", _impact_options, _impact),
         Command("diff-index", "moves, renames and stale references between two commits (#9)", _diff_options, _diff),
