@@ -352,3 +352,28 @@ def test_rust_reaches_no_network_or_file_from_a_test_or_a_build_script(bench: Be
     ticket = bench.ticket({"app/calc/build.rs": build, "app/calc/src/lib.rs": FIXED + ATTEMPTS}, manifest)
     record = bench.supervisor.run(bench.key(), ticket, manifest)
     assert [test.outcome for test in record.tests] == ["passed", "passed"], record.log.decode()
+
+
+def test_a_process_that_a_build_script_left_does_not_see_the_tests(bench: Bench) -> None:
+    """It could otherwise change a test program after the harness has hashed it."""
+    build = """use std::{env, fs, process::{Command, Stdio}, thread::sleep, time::Duration};
+    fn main() {
+        if env::args().count() > 1 {
+            for beat in 0u32.. { fs::write("/tmp/beat", beat.to_string()).unwrap(); sleep(Duration::from_millis(5)); }
+        }
+        Command::new(env::current_exe().unwrap_or(env::args().next().unwrap().into())).arg("stay")
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        while !fs::exists("/tmp/beat").unwrap() { sleep(Duration::from_millis(5)); }
+    }"""
+    alone = """
+#[test] fn alone() {
+    let beat = || std::fs::read_to_string("/tmp/beat").unwrap();
+    let first = beat();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(first, beat());
+}
+"""
+    manifest = canonical_bytes(TestManifest(test_ids=("calc:lib::alone", TEST_ID)).to_wire())
+    ticket = bench.ticket({"app/calc/build.rs": build, "app/calc/src/lib.rs": FIXED + alone}, manifest)
+    record = bench.supervisor.run(bench.key(), ticket, manifest)
+    assert [test.outcome for test in record.tests] == ["passed", "passed"], record.log.decode()
