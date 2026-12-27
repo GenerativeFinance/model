@@ -24,6 +24,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 from cf_mcp import Binding, McpClient
+from scripted_api import ScriptedApi, text
 
 ROOT = Path(__file__).resolve().parent.parent
 CORE = "--core" in sys.argv[1:]
@@ -82,12 +83,27 @@ def claude_code(binary: str, server: list[str]) -> Json:
         version = run("--version").stdout.split()[0]
         added = run("mcp", "add", "--scope", "local", "cloudflare-sim", "--", *server)
         shown = run("mcp", "get", "cloudflare-sim").stdout
+        # The program calls tools only when a model asks. Here a fixed list on this machine asks, and there is no model.
+        prefix = "mcp__cloudflare-sim__"
+        steps = [(prefix + s["tool"], s["arguments"] | HOST) for s in TRANSCRIPT["steps"]]
+        with ScriptedApi(steps) as api:
+            env |= {
+                "ANTHROPIC_BASE_URL": api.url,
+                "ANTHROPIC_API_KEY": "scripted-no-account",
+                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+                "DISABLE_AUTOUPDATER": "1",
+                "ENABLE_TOOL_SEARCH": "false",
+            }
+            asked = run("-p", "Run the transcript.", "--allowedTools", *sorted({name for name, _ in steps}))
+        results = [outcome(json.loads(text(result))) for result in api.results]
     return {
         "kind": "real_client",
         "version": version,
         "connect": "passed" if added.returncode == 0 and "Connected" in shown else "failed",
-        "transcript": "not_run",
-        "reason": "Claude Code calls tools only through a model, and no model was used.",
+        "tools": len(api.tools),
+        "transcript": judged(results) if asked.returncode == 0 and not api.refusals else "failed",
+        "results": results,
+        "note": "A fixed list on this machine stood in for the model API. No model chose these calls.",
     }
 
 
@@ -245,10 +261,10 @@ def main() -> int:
         "identical_results": len(same) == 1,
         "clients": clients,
     }
-    text = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    printed = json.dumps(report, indent=2, sort_keys=True) + "\n"
     if options.out:
-        Path(options.out).write_text(text)
-    print(text, end="")
+        Path(options.out).write_text(printed)
+    print(printed, end="")
     bad = any("failed" in (c.get("transcript"), c.get("connect")) for c in clients.values())
     return 1 if bad or not report["identical_results"] else 0
 

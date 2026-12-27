@@ -18,6 +18,7 @@ import { approvalSubjectDigest, createConnector, createHostContext, OPERATIONS }
 import type { Clock, HostContext, ToolHandlers, ToolName } from '../../../index.ts';
 import { composePorts, reserveRelease, type Composed } from '../../../mcp/compose.ts';
 import { CONNECTOR_LIMITS, connectorCatalogue, ConnectorHost } from '../../../mcp/connector.ts';
+import { CaseStore } from '../../../mcp/cases.ts';
 import { EvidenceStore, postureEvidence } from '../../../mcp/evidence.ts';
 import { peerHandlers, simulatedScan } from '../../../mcp/handlers.ts';
 import { offeredTools } from '../../../mcp/offer.ts';
@@ -210,9 +211,10 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
   const assignment = { project: 'demo-gefi', profile: 'demo-gefi', env: environment, side: 'a' as const };
   const scanned = await simulatedScan(assignment, { ...scenario, faults: [] });
   const failure = (reason: ConstructorParameters<typeof ConnectorError>[0]): Error => new ConnectorError(reason);
+  const cases = new CaseStore();
   const reviewed = new Map<string, { readonly modules: Readonly<Record<string, string>>; readonly commit: string | null }>();
   const reads: ToolHandlers = {
-    ...(await peerHandlers(assignment, scenario, checks)),
+    ...(await peerHandlers(assignment, scenario, checks, cases)),
     ...(workerSourceHandler({ load: () => scanned, failure, maxAgeMs: 3_600_000, reviewed: (_worker, revision) => reviewed.get(revision) ?? null }) as unknown as ToolHandlers),
   };
   const connector = createConnector({ clock, enabledOperations: enabled });
@@ -315,7 +317,7 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
   };
 
   return {
-    references, evidence, assessable, provider, ledger, vault, tokens, profile, refs, foreign, world, host, sent, log, server, mcpHost, inventory, reviewed, scanned, clock, seconds, serves, versionsOf, own, ask, call, wanted, releaseOf, setting, rollbackOf, request, extras, publish, approve, release,
+    references, evidence, cases, assessable, provider, ledger, vault, tokens, profile, refs, foreign, world, host, sent, log, server, mcpHost, inventory, reviewed, scanned, clock, seconds, serves, versionsOf, own, ask, call, wanted, releaseOf, setting, rollbackOf, request, extras, publish, approve, release,
     get authority() { return authority; }, get book() { return book; }, get ports() { return ports; }, get offered() { return offered; },
     invoke: connector.invoke,
     context: (): HostContext => context!,

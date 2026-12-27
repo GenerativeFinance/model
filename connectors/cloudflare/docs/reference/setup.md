@@ -126,5 +126,10 @@ Four separate things stop it. Each one alone is enough.
 | Python bridge | passed | passed | |
 | Official TypeScript SDK 1.32.3 | passed | passed | It also checks every answer against the output schema |
 | Codex CLI 0.180.0 | passed | passed | Through its app server. No model chose the calls |
-| Claude Code 2.1.358 | passed | `not_run` | It calls tools only through a model, and none was used |
+| Claude Code 2.1.358 | passed | passed | A fixed list on the same machine stood in for the model API (`clients/scripted_api.py`). No model chose the calls |
 | MLX host | `not_run` | `not_run` | Tested with scripted text and with small invented models only |
+
+`tools/list` shows plain input schemas: one object with no `oneOf`, `anyOf` or `allOf` at the top. The model API behind Claude
+Code refuses those, as [reported there](https://github.com/anthropics/claude-code/issues/4886). Claude Code 2.1.358 rewrites
+such a schema itself, which was checked here with the scripted API. A host that forwards schemas unchanged does not. The
+description names the forms, and the server still checks each call against the exact schema.

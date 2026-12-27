@@ -4,45 +4,45 @@
     {
       "session": "A",
       "branch": "cf/w6-a-specialist-runtime",
-      "sha": "82ef7ee2efb336641383495f94aafc74437eb7e7",
-      "reviewed_sha": null,
-      "review": null
+      "sha": "b39c35db6d0a820bc0e609ec907b8cfabeac58df",
+      "reviewed_sha": "b39c35db6d0a820bc0e609ec907b8cfabeac58df",
+      "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
     },
     {
       "session": "A",
       "id": "A5",
       "branch": "cf/w5-a-intelligent-runtime",
       "sha": "5c3b99b53b9e54cca641b54a8debc5aec60be77a",
-      "reviewed_sha": null,
-      "review": null
+      "reviewed_sha": "5c3b99b53b9e54cca641b54a8debc5aec60be77a",
+      "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
     },
     {
       "session": "B",
       "branch": "cf/w6-b-trusted-execution",
-      "sha": "e6b0146734a0c0dbd1ac261d865f2b04ca576f6c",
-      "reviewed_sha": null,
-      "review": null
+      "sha": "16b31637b221eb31ffdc06ce4da814f2978ba075",
+      "reviewed_sha": "16b31637b221eb31ffdc06ce4da814f2978ba075",
+      "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
     },
     {
       "session": "C",
       "branch": "cf/w6-c-financial-knowledge-graph",
-      "sha": "a2dc700ce234cd5b1960ce5b9e0e708a88458e85",
-      "reviewed_sha": null,
-      "review": null
+      "sha": "2254f51b1d2ecca0ad528b684847a560a2489dd6",
+      "reviewed_sha": "2254f51b1d2ecca0ad528b684847a560a2489dd6",
+      "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
     },
     {
       "session": "D",
       "branch": "cf/w5-d-release-and-quant",
       "sha": "20b3e44b5295eb059dd10837ad0ba03af20f5afb",
-      "reviewed_sha": null,
-      "review": null
+      "reviewed_sha": "20b3e44b5295eb059dd10837ad0ba03af20f5afb",
+      "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
     },
     {
       "session": "E",
       "branch": "cf/w6-e-specialist-library",
-      "sha": "b6e342f9b1294d45fae6291a3e536224155f9d67",
-      "reviewed_sha": null,
-      "review": null
+      "sha": "cff42d6baccad18763ec81d2d968b17434d439fe",
+      "reviewed_sha": "cff42d6baccad18763ec81d2d968b17434d439fe",
+      "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
     }
   ]
 }
