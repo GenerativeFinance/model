@@ -165,6 +165,8 @@ class Seen:
 
     revisions: dict[str, Revision] = field(default_factory=dict)
     withdrawn: list[Revision] = field(default_factory=list)
+    refused: list[tuple[Revision, str]] = field(default_factory=list)
+    """Revisions that the owner does not allow any more, with the reason."""
     older: Counter[str] = field(default_factory=Counter)
     newer: set[str] = field(default_factory=set)
 
@@ -278,7 +280,11 @@ class Library:
     # -- what may be seen ------------------------------------------------------------------------------------------
 
     def visible(self, scope: Scope) -> Seen:
-        """The newest revision of each source that was known then, if it may be read now."""
+        """The newest revision of each source that was known then, if it may be read now.
+
+        Every reader starts here, so the owner is asked here. A source that is refused ranks nothing, takes no part in
+        a conflict, replaces nothing and supports no quote.
+        """
         seen, as_of, now = Seen(), parse_timestamp(scope.as_of), parse_timestamp(scope.now)
         by_source: dict[str, list[Revision]] = {}
         for r in self.revisions:
@@ -294,6 +300,9 @@ class Library:
             # An older revision never stands in for a withdrawn one: it holds what was withdrawn or corrected.
             if newest.withdrawn_at is not None and parse_timestamp(newest.withdrawn_at) <= now:
                 seen.withdrawn.append(newest)
+                continue
+            if reason := self._still(newest, scope.now):
+                seen.refused.append((newest, reason))
                 continue
             seen.revisions[name] = newest
             seen.older[name] = len(rows) - 1
@@ -363,16 +372,9 @@ class Library:
         hits = self._ranking(seen.revisions.values()).find(question, limit, expand, scope.now)
         statements, excluded, limitations = [], [], []
         used: list[Hit] = []
-        refused: dict[tuple[str, str], str | None] = {}
         texts: dict[str, str] = {}
         for hit in hits:
             r = hit.section.revision
-            who = (r.source_id, r.revision)
-            if who not in refused:
-                refused[who] = self._still(r, scope.now)
-            if reason := refused[who]:
-                limitations.append(f"{r.source_id} is not used, because its owner no longer allows it: {reason}.")
-                continue
             if reason := suspicion("\n".join((r.title, hit.section.heading, hit.section.text))):
                 excluded.append({"source_id": r.source_id, "revision": r.revision, "reason": reason})
                 continue
@@ -402,9 +404,14 @@ class Library:
                 limitations.append(f"{r.source_id} replaces {seen.older[r.source_id]} older revision(s), not used.")
         # A withdrawn source is named by its id alone, so its content cannot come back through the note.
         asked = {stem(w) for w in terms(question)}
-        for r in seen.withdrawn:
+        gone = [(r, f"{r.source_id} was withdrawn on {r.withdrawn_at} and is not used.") for r in seen.withdrawn]
+        gone += [
+            (r, f"{r.source_id} is not used, because its owner no longer allows it: {reason}.")
+            for r, reason in seen.refused
+        ]
+        for r, note in gone:
             if len(asked & {stem(w) for w in terms(f"{r.title} {r.text}")}) * 2 >= max(1, len(asked)):
-                limitations.append(f"{r.source_id} was withdrawn on {r.withdrawn_at} and is not used.")
+                limitations.append(note)
         values = self._values(question, scope, used)
         conflicts, replaced = self._conflicts(used, seen)
         limitations += [f"{a} replaces {b}, so its different figure is no open conflict." for a, b in replaced]
@@ -538,23 +545,25 @@ class Library:
                 name == s["citation"]["source_id"] for s in brief["source_statements"]
             ):
                 raise ResearchError(code, name)
+        refused = {r.source_id: f"{r.source_id}: {reason}" for r, reason in seen.refused}
         for item in brief["source_statements"]:
             where = item["citation"]
             r = seen.revisions.get(where["source_id"])
             if r is None or r.revision != where["revision"] or r.sha256 != where["source_sha256"]:
-                raise ResearchError("citation_not_current", where["source_id"])
+                raise ResearchError("citation_not_current", refused.get(where["source_id"], where["source_id"]))
             if item["quote"] not in r.text.split("\n")[where["line"] - 1]:
                 raise ResearchError("quote_not_in_source", where["source_id"])
             for formula in item.get("formulas", ()):
                 if formula["text"] != r.text.split("\n")[formula["line"] - 1].strip():
                     raise ResearchError("quote_not_in_source", where["source_id"])
-            if reason := self._still(r, scope.now):
-                raise ResearchError("citation_not_current", f"{r.source_id}: {reason}")
             count += 1
         for p in positions:
             r = seen.revisions.get(p["source_id"])
-            if r is None or ("value" in p and p["value"] not in _amounts(r.text.split("\n")[p["line"] - 1])):
-                raise ResearchError("citation_not_current", p["source_id"])
+            if r is None or (
+                "value" in p
+                and (p["revision"] != r.revision or p["value"] not in _amounts(r.text.split("\n")[p["line"] - 1]))
+            ):
+                raise ResearchError("citation_not_current", refused.get(p["source_id"], p["source_id"]))
             count += 1
         runs = {r.run_id: r for r in self.runs if r.workspace == scope.workspace}
         for item in brief["run_values"]:

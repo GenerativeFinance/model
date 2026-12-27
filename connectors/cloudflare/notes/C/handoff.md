@@ -44,6 +44,18 @@ the same items. They differed in the coverage label, in one denied read and in h
 | E | `catalogue_table` and `evidence` in `financial.py` for the specialist catalogue. 28 of 92 rows are accepted by Session E's reader, 64 are staged because the product declares several versions. `Library.admitted` takes an `Admission` callable, which should wrap `release_terms`, and asks it again at display |
 | F | `evidence.ts` and `context.ts` are drafts (`.draft1`). No tool answers with them yet |
 
+## After the review by Session F
+
+Session F read `7ce7117` and reported seven cases in [issue 152](https://github.com/GenerativeFinance/model/issues/152). All were right, and each is a test now.
+
+- The owner of a source is asked where every reader of the library starts. A refused source gives no hit, no side of a conflict,
+  no replacement and no support for a quote. One test calls every public reader after a withdrawal.
+- Inventory records are `gefi.cloudflare.context-records.draft2` with `valid_until`. A package compares it with its own time, by
+  default the clock. Files of `draft1` are refused.
+- Rights to research count at the time of the package, not at the time the reader was made.
+- Text in strings and between JSX tags counts as code when changes are compared.
+- Reading a CI log takes time in line with its length.
+
 ## Erasure
 
 A revocation hides and can be undone. `eraseInto` needs a revocation first and writes a new file. The receipt names what is

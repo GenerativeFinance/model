@@ -15,7 +15,8 @@ import hashlib
 import posixpath
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from gefi_model.adapters.repo.changes import check_citation
@@ -24,7 +25,7 @@ from gefi_model.adapters.repo.overlay import is_test, withheld
 from gefi_model.adapters.repo.query import Index, QueryError
 from gefi_model.adapters.repo.questions import Desk
 from gefi_model.canonical import canonical_bytes, digest, strict_loads
-from gefi_model.contracts.common import parse_timestamp
+from gefi_model.contracts.common import format_timestamp, parse_timestamp
 from gefi_model.contracts.evidence import GitLocator
 from gefi_model.errors import GefiModelError
 from gefi_model.retrieval.answer import commit_time
@@ -103,6 +104,8 @@ class Outside:
     data_class: Literal["public", "internal", "restricted"]
     integration: Literal["mock", "integrated"]
     locator: Mapping[str, Any]
+    valid_until: str | None = None
+    """An inventory record has to say this. Its age cannot be judged otherwise."""
 
 
 @dataclass(frozen=True)
@@ -114,11 +117,11 @@ class Gap:
     blocks: bool = True
 
 
-Bring = Callable[[str], Iterable[Outside | Gap]]
-"""Called with the task. The owner of the evidence decides what may be shown, each time."""
+Bring = Callable[[str, str], Iterable[Outside | Gap]]
+"""Called with the task and the time of the package. The owner of the evidence decides what may be shown, each time."""
 
 
-RECORDS = "gefi.cloudflare.context-records.draft1"
+RECORDS = "gefi.cloudflare.context-records.draft2"
 
 
 def records(data: bytes) -> Bring:
@@ -132,7 +135,10 @@ def records(data: bytes) -> Bring:
         rows = document["records"] if document["contract"] == RECORDS else None
         made = [Outside(**row) for row in rows or ()]
         whole = all(
-            isinstance(getattr(item, field.name), dict if field.name == "locator" else str)
+            isinstance(
+                getattr(item, field.name),
+                dict if field.name == "locator" else str | None if field.name == "valid_until" else str,
+            )
             for item in made
             for field in fields(Outside)
         )
@@ -156,18 +162,19 @@ def records(data: bytes) -> Bring:
         )
     ):
         raise ContextError("records_malformed", "not a file of inventory records")
-    return lambda task: (*made, *gaps)
+    return lambda task, now: (*made, *gaps)
 
 
 def research(library: Library, scope: Scope, *, data_class: Literal["internal", "restricted"] = "restricted") -> Bring:
     """The cited brief on the task, as evidence. The library checks the right to read each source at every call.
 
     The library does not record how confidential a source is, so its statements are `restricted` unless the host knows
-    better. Conflicts and limits of the brief go along as gaps that do not block.
+    better. Conflicts and limits of the brief go along as gaps that do not block. Rights count at the time of the
+    package, and `scope.now` is not used: a reader may live longer than a right.
     """
 
-    def bring(task: str) -> list[Outside | Gap]:
-        brief = library.brief(task, scope)
+    def bring(task: str, now: str) -> list[Outside | Gap]:
+        brief = library.brief(task, replace(scope, now=now))
         rows = [(s, s["citation"], s["known_at"]) for s in brief["source_statements"]]
         rows += [(v, {k: v[k] for k in ("run_id", "field", "run_sha256")}, scope.as_of) for v in brief["run_values"]]
         out: list[Outside | Gap] = []
@@ -194,7 +201,11 @@ class Assembler:
     def package(
         self, profile: str, task: str, targets: Iterable[str] = (), *, max_bytes: int = 60_000, now: str | None = None
     ) -> dict[str, Any]:
-        """`targets` are paths, `path#symbol`, routes, tables or model ids. Without one the task is searched for."""
+        """`targets` are paths, `path#symbol`, routes, tables or model ids. Without one the task is searched for.
+
+        `now` is the time of the package, by default the clock. Evidence that has run out by then is a gap.
+        """
+        now = now or format_timestamp(datetime.now(UTC))
         want = PROFILES.get(profile)
         if want is None:
             raise ContextError("profile_unknown", profile)
@@ -389,12 +400,12 @@ class Assembler:
         ).fetchone()
         return (row[0], row[1]) if row else None
 
-    def _bring(self, role: Role, task: str, box: _Box, now: str | None) -> None:
+    def _bring(self, role: Role, task: str, box: _Box, now: str) -> None:
         bring = self.outside[role]
         if bring is None:
             box.lack(f"{role}_not_connected", "the owner of this evidence gave no reader")
             return
-        for item in bring(task):
+        for item in bring(task, now):
             if isinstance(item, Gap):
                 box.lack(item.code, item.detail)
                 box.blocked = box.blocked or item.blocks
@@ -452,16 +463,26 @@ class _Box:
             content,
         )  # fmt: skip
 
-    def add_outside(self, role: Role, item: Outside, now: str | None) -> None:
+    def add_outside(self, role: Role, item: Outside, now: str) -> None:
         content = item.text.encode("utf-8", "surrogatepass")
         if hashlib.sha256(content).hexdigest() != item.sha256:
             raise ContextError("evidence_digest_mismatch", item.source_id)
-        if now is not None and parse_timestamp(item.as_of) > parse_timestamp(now):
+        if parse_timestamp(item.as_of) > parse_timestamp(now):
             self.lack("evidence_from_the_future", item.source_id)
+            self.blocked = self.blocked or role == "inventory"
+            return
+        if item.valid_until is None and role == "inventory":
+            self.lack("inventory_without_end", item.source_id)
+            self.blocked = True
+            return
+        if item.valid_until is not None and parse_timestamp(item.valid_until) <= parse_timestamp(now):
+            self.lack("evidence_expired", f"{item.source_id}: {item.valid_until}")
+            self.blocked = True
             return
         self._put(
             {
                 "id": item.source_id, "role": role, "path": None, "locator": dict(item.locator), "as_of": item.as_of,
+                "valid_until": item.valid_until,
                 "line_start": 0, "line_end": 0, "sha256": item.sha256, "bytes": len(content), "certainty": "stated",
                 "why": "brought_by_its_owner", "data_class": item.data_class, "integration": item.integration,
                 "text": item.text,
