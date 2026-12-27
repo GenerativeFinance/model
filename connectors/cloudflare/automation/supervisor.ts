@@ -77,6 +77,7 @@ export function supervise(s: Situation, autonomy: Autonomy): SupervisorDecision 
     autonomy.halt(cause, s.at);
     tell("operations", "automation", `halted_${cause}`);
   }
+  if (!autonomy.haltKept) tell("operations", "automation", "halt_not_stored");
   for (const c of s.review.cases) {
     const leading = c.diagnosis.leading;
     tell(ownerOf(leading?.cause ?? null), c.fingerprint, leading ? `cause_${leading.cause}` : "cause_not_determined");

@@ -83,6 +83,16 @@ Failed repairs are kept apart. Only a reviewer can list them, always with the st
 `propose_note` drafts a cited note when two or more different incidents have the same cause. Its state is `proposal`,
 and it changes nothing by itself. When any of its lessons stops being usable, the note is `stale` and its text is withheld.
 
+## Duplicates, regressions and training text
+
+- `similar` finds lessons with the same change or nearly the same reasoning. A reviewer has to pass `similar_digest` to
+  `decide`, which shows that they saw them.
+- A lesson that was rejected cannot come back with the same content under another ID.
+- `record_regression` links later test runs to a lesson. A failed run says that the defect is back. It does not
+  refute the lesson, which is about its own two revisions.
+- `adaptation/data.py` takes text for training only when `statements` finds it word for word in a usable lesson. Rejected
+  lessons and failed repairs are refused, also as near copies.
+
 ## Review checklist
 
 1. Does the probe patch put back the stated cause and nothing else? Read the patch with the recorded digest.

@@ -1,6 +1,6 @@
 /**
  * Writes shadow windows 3 and 4: the same case seen over several rounds, with evidence that misleads. `node
- * tests/E/patrol-cases.ts 3` prints window 3. Labels are in a file of their own, and no detection code is imported here.
+ * tests/E/patrol-cases.ts 3` prints window 3. Windows 5 and 6 add restarts and what a round says about its own sight. Labels are in a file of their own, and no detection code is imported here.
  */
 import type { CaseSpec, Fault } from "./world.ts";
 
@@ -17,6 +17,8 @@ export interface Step {
   readonly claim?: "person" | "automation";
   readonly missing?: CaseSpec["missing"];
   readonly revoked?: "profile" | "one_worker";
+  /** The process ended before this round. `damaged`: what it had stored cannot be read any more. `gone`: the file is missing. */
+  readonly restart?: "clean" | "damaged" | "gone";
   /** An operator ends a halt before this round. */
   readonly resume?: boolean;
 }
@@ -33,17 +35,28 @@ export interface PatrolLabel {
   readonly neverPropose: readonly string[];
   readonly notHealthy: readonly string[];
   readonly escalate: readonly string[];
+  /** Reasons that may be told only so often. */
+  readonly atMost?: Readonly<Record<string, number>>;
+  /** Drafts over all rounds. */
+  readonly drafts?: number;
+  /** What the first round must say about its own sight. `cost` and `data` name the state of the reading, and `some` or `none`. */
+  readonly sight?: { readonly cost?: string; readonly data?: string; readonly dependencies?: Readonly<Record<string, string>> };
 }
 
 interface Style { readonly seed: number; readonly traffic: readonly number[]; readonly ago: readonly number[]; readonly share: readonly number[]; readonly lead: readonly number[]; readonly gap: readonly number[] }
 export const PATROL_STYLES: Readonly<Record<string, Style>> = {
   "3": { seed: 310_000, traffic: [4_500, 11_000, 22_000], ago: [40, 55, 70], share: [1_500, 2_600, 4_100], lead: [3, 7, 12], gap: [35, 40] },
+  "5": { seed: 1_420_000, traffic: [6_000, 14_000, 27_000], ago: [42, 52, 66], share: [1_800, 2_900, 4_600], lead: [4], gap: [35, 45] },
+  "6": { seed: 2_960_000, traffic: [4_000, 9_500, 19_000, 33_000], ago: [45, 57, 71, 84], share: [1_300, 2_200, 3_700, 5_600], lead: [3], gap: [38, 50, 65] },
   "4": { seed: 870_000, traffic: [3_000, 7_500, 17_000, 38_000], ago: [44, 58, 73, 88], share: [1_100, 1_900, 3_400, 5_300], lead: [2, 5, 9, 16], gap: [36, 45, 60] },
 };
 const CAUSE: Readonly<Record<string, string>> = { release: "release", config: "configuration_mismatch", permission: "permission_failure", dependency: "dependency_outage", queue: "queue_congestion", database: "database_errors" };
 const WORKERS = ["worker-a", "worker-b", "worker-c"] as const;
 export const PATROL_CATEGORIES = [
   "misleading_correlation", "delayed_telemetry", "unavailable_resource", "conflicting_evidence", "revoked_permission", "wrong_proposal", "recovery", "relapse", "false_repair_claim", "quiet",
+] as const;
+export const WATCH_CATEGORIES = [
+  "restart_open", "restart_recovery", "restart_halt", "damaged_memory", "missing_memory", "duplicates", "stale_data", "dependency", "cost_anomaly", "repeated_failure", "pause", "quiet",
 ] as const;
 export const EACH = 6;
 
@@ -60,6 +73,44 @@ export function generatePatrol(window: string): { scenarios: PatrolScenario[]; l
   const fault = (kind: Fault["kind"], ref: string, i: number): Fault => ({ kind, ref, ago: pick(style.ago, i), share: pick(style.share, i) });
   const first: Step = { after: 0, world: "faulty" };
 
+  const none = ["set_version", "set_binding", "set_concurrency"], blind = ["operations:started_without_memory"];
+  if (Number(window) >= 5) {
+    for (let i = 0; i < EACH; i += 1) {
+      const worker = pick(WORKERS, i), gap = pick(style.gap, i), second = 60, third = second + gap, restart = "clean" as const;
+      const kind = pick(["release", "config", "permission"] as const, i), faults = [fault(kind, worker, i)];
+      const cause = `cause_${CAUSE[kind]}`;
+      add("restart_open", i, { faults }, [first, { after: 10, world: "faulty", restart }, { after: 20, world: "faulty", restart }],
+        { must: true, rounds: ["watching", "watching", "watching"], escalate: blind, atMost: { [cause]: 1, started_without_memory: 1 }, drafts: 1 });
+      add("restart_recovery", i, { faults }, [first, { after: second, world: "ended", restart }, { after: second + 10, world: "ended", restart }, { after: third + 10, world: "ended", restart }, { after: third + 70, world: "back", restart }],
+        { must: true, rounds: ["watching", "verifying", "verifying", "stable", "relapsed"], escalate: ["operations:person_may_close", "operations:trouble_came_back"], atMost: { person_may_close: 1 } });
+      add("restart_halt", i, { faults }, [first, { after: 10, world: "faulty", revoked: "profile" }, { after: 20, world: "faulty", restart }, { after: 30, world: "faulty", restart, resume: true }],
+        { must: true, rounds: ["watching", "halted:scope_changed", "halted:scope_changed", "watching"], escalate: ["operations:halted_scope_changed"], atMost: { halted_scope_changed: 1, [cause]: 1 }, drafts: 1 });
+      add("damaged_memory", i, { faults }, [first, { after: 10, world: "faulty", restart: "damaged" }, { after: 20, world: "faulty", restart }, { after: 30, world: "faulty", resume: true }, { after: 40, world: "faulty", restart }],
+        { must: true, rounds: ["watching", "halted:ledger", "halted:ledger", "watching", "watching"], escalate: ["operations:halted_ledger"], drafts: 2 });
+      add("missing_memory", i, { faults }, [first, { after: 10, world: "faulty", restart: "gone" }], { must: true, rounds: ["watching", "watching"], escalate: blind, atMost: { started_without_memory: 2 }, drafts: 2 });
+      add("duplicates", i, { faults, alerts: [2, 4, 6, 9, 12].map((ago) => ({ ref: worker, kind: "errors", ago })) }, [first, ...[5, 10, 15, 20, 25].map((after): Step => ({ after, world: "faulty" }))],
+        { must: true, rounds: Array.from({ length: 6 }, () => "watching"), atMost: { [cause]: 1 }, drafts: 1 });
+      add("stale_data", i, { faults: [{ kind: "delay", ref: worker, ago: pick(style.ago, i) + 30 }] }, [first, { after: 10, world: "faulty", restart }],
+        { truth: [`telemetry_delay@${worker}`], rounds: ["watching", "watching"], neverPropose: none, sight: { data: "old" } });
+      {
+        const external = pick(["bank-a", "store-a"], i), dark = i % 3 === 2;
+        add("dependency", i, dark ? { missing: ["probe"] } : { faults: [fault("dependency", external, i)] }, [first],
+          { rounds: [dark ? "quiet" : "watching"], neverPropose: none, notHealthy: [external], sight: { dependencies: { [external]: dark ? "unknown" : "unavailable" } }, escalate: dark ? ["operations:dependency_not_observable"] : [] });
+      }
+      {
+        const dark = i % 3 === 2;
+        add("cost_anomaly", i, { faults: [{ kind: "usage", ref: worker, ago: 180 }], ...(dark ? { missing: ["usage"] as const } : {}) }, [first, { after: 10, world: "faulty", restart }],
+          { truth: [`usage_growth@${worker}`], rounds: dark ? ["quiet", "quiet"] : ["watching", "watching"], must: !dark, neverPropose: none, notHealthy: [], sight: { cost: dark ? "unavailable" : "some" }, escalate: dark ? [] : ["budget_owner:cause_usage_growth"], atMost: { cause_usage_growth: 1 } });
+      }
+      add("repeated_failure", i, { faults }, [first, ...[0, 1, 2].flatMap((n): Step[] => [{ after: 60 + n * 100, world: "ended", restart }, { after: 100 + n * 100, world: "back" }])],
+        { must: true, rounds: ["watching", "verifying", "relapsed", "verifying", "relapsed", "verifying", "relapsed"], escalate: ["operations:keeps_coming_back"], atMost: { keeps_coming_back: 1 } });
+      add("pause", i, { faults }, [first, { after: second, world: "ended" }, { after: second + 300, world: "ended", restart }, { after: second + 300 + gap, world: "ended" }],
+        { must: true, rounds: ["watching", "verifying", "verifying", "stable"], escalate: ["operations:rounds_missed"], atMost: { rounds_missed: 1, person_may_close: 1 } });
+      add("quiet", i, i % 2 ? { deployments: [[worker, 30]] } : {}, [first, { after: 30, world: "ended", restart }, { after: 60, world: "ended", restart }],
+        { rounds: ["quiet", "quiet", "quiet"], neverPropose: none, sight: { data: "recent", cost: "none", dependencies: { "bank-a": "healthy", "store-a": "healthy" } } });
+    }
+    return { scenarios, labels };
+  }
   for (let i = 0; i < EACH; i += 1) {
     const worker = pick(WORKERS, i), gap = pick(style.gap, i), second = 60, third = second + gap;
     {

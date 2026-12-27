@@ -374,8 +374,14 @@ def test_only_admitted_cleared_and_clean_records_are_kept_and_the_rest_are_count
         record("a5", text=SEALED),
         record("a6", family="sealed-family"),
         record("a7", text=original.text.upper() + "!"),
+        record("a8"),
     ]
-    kept, report = data.admit(given, check=db.node_problems, guard=GUARD)
+
+    def vouched(node: str) -> list[str]:
+        """The admitted claim says everything here but the words of the last record."""
+        return [r.text for r in given if r.record_id != "a8"] if node == "claim:c1" else []
+
+    kept, report = data.admit(given, check=db.node_problems, guard=GUARD, stated_by=vouched)
     assert [item.record_id for item in kept] == ["a1"]
     assert report.rejected == {
         "claim_candidate": 1,
@@ -383,11 +389,12 @@ def test_only_admitted_cleared_and_clean_records_are_kept_and_the_rest_are_count
         "not_independently_validated": 1,
         "holdout_contamination": 2,
         "record_duplicate": 1,
+        "text_not_from_its_source": 1,
     }
-    refuses("holdout_guard_unavailable", data.admit, given, check=db.node_problems, guard=None)
+    refuses("holdout_guard_unavailable", data.admit, given, check=db.node_problems, guard=None, stated_by=vouched)
     refuses("dataset_empty", data.register, [], db, actor="writer")
     _, report = data.admit([original, dataclasses.replace(original, text="other words " * 9)], check=db.node_problems,
-                           guard=GUARD)  # fmt: skip
+                           guard=GUARD, stated_by=lambda _: [original.text, "other words " * 9])  # fmt: skip
     assert (report.records, sum(report.rejected.values())) == (1, 1)
 
 
@@ -444,7 +451,7 @@ def result(p: ExperimentPlan) -> PairedResult:
 def ready(**over: Any) -> AdaptationEvidence:
     """Evidence that would support a proposal, if it were real."""
     p = plan(integration="integrated", threshold_approval=H("owner decision"))
-    _, report = data.admit([record()], check=lab().node_problems, guard=GUARD)
+    _, report = data.admit([record()], check=lab().node_problems, guard=GUARD, stated_by=lambda _: [record().text])
     report = report.model_copy(update={"integration": Integration.INTEGRATED})
     splits = split([record()], [record("v", known_at=NOW)])
     best = runs(p, lambda n, _: n not in (2, 3))
