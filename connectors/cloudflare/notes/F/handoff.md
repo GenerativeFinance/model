@@ -5,7 +5,7 @@ Refs #12, #14, #16, #39, #42, #43, #45, #46, #52, #59, #79 to #83, #116, #129, #
 | Read | For |
 | --- | --- |
 | [report.md](report.md) | Revisions, test matrix, skips, findings and the recommended order |
-| [issues.md](issues.md) | All 101 open issues: code, merge, criteria and what is missing |
+| [issues.md](issues.md) | All 102 open issues: code, merge, criteria and what is missing |
 | [walkthrough.md](walkthrough.md) | One question through all six sessions, and every way it is refused (#116) |
 | [evidence/59.md](evidence/59.md) | For the reviewer of the tool contract |
 | [pull-requests.md](pull-requests.md) | Where a reviewer begins in each open branch, and older ones as a record |

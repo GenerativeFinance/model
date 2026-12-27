@@ -5,7 +5,7 @@ Session 1 (workspace) keeps this file so that work can restart from it. State on
 Product pin: `GenerativeFinance/gefi@a81d26931d59006789e1157a0260df00c39da205`
 
 **The software works on invented data. No model, no hardware and no Cloudflare account is qualified, and no pull request
-has a review by a person on GitHub.** All 101 issues are open. What each one still needs is in the
+has a review by a person on GitHub.** All 102 issues are open. What each one still needs is in the
 [issue matrix](../connectors/cloudflare/notes/F/issues.md).
 
 ## In `main`

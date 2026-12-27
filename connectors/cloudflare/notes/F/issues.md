@@ -1,6 +1,6 @@
-# The 101 open issues
+# The 102 open issues
 
-State on 2026-12-27: issues 1 to 26, 34 to 85, 116 to 127, 129 to 134, 146, 150 to 153 of `GenerativeFinance/model`, `main` at
+State on 2026-12-27: issues 1 to 26, 34 to 85, 116 to 127, 129 to 134, 146, 150 to 153 and 158 of `GenerativeFinance/model`, `main` at
 `4c9f476`, and the open branches of waves 6 and 7. A number that is missing is a pull request.
 
 **Recommendation: close none.** Every issue's definition of done wants a named independent reviewer and a decision. No merged
@@ -156,6 +156,7 @@ in the combination. It does not mean that every box of the issue is met.
 | #151 Smaller findings in E's wave 7 | E | Open |
 | #152 Withdrawn sources and stale inventory | C | Open, P0 |
 | #153 Quarters dropped through the data | D | Repaired in 143, and checked again by F |
+| #158 Output fields without a meaning | D | Open. The owner of the product states what six fields mean. One of them moves one minor unit between creditors |
 
 ## Ready for a person
 

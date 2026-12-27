@@ -96,6 +96,13 @@ class Suite:
         }
 
 
+def skip_reason(element: ET.Element) -> str:
+    """For a whole file, pytest puts the reason behind the path of the file, and a path must not count as a reason."""
+    message = element.get("message") or ""
+    whole = re.search(r"Skipped: (.*)['\"]\)$", element.text or "", re.S)
+    return whole[1] if message == "collection skipped" and whole else message
+
+
 def read_pytest(xml: str) -> dict[str, Suite]:
     """The JUnit report of pytest with `junit_family=xunit1`, one suite for each folder below `tests`."""
     if "<!DOCTYPE" in xml or "<!ENTITY" in xml:
@@ -115,7 +122,7 @@ def read_pytest(xml: str) -> dict[str, Suite]:
             suite.failed += 1
         elif "skipped" in kinds:
             suite.skipped += 1
-            suite.skip(next(c.get("message") or "" for c in case if c.tag == "skipped") or "no reason", file)
+            suite.skip(next(skip_reason(c) for c in case if c.tag == "skipped") or "no reason", file)
         else:
             suite.passed += 1
     for suite in suites.values():

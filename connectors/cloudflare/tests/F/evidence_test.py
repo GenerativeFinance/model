@@ -58,6 +58,18 @@ class ReadTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             read_pytest("<!DOCTYPE x><testsuites/>")
 
+    def test_a_file_that_is_skipped_as_a_whole_keeps_its_reason(self) -> None:
+        def skips(text: str) -> dict[str, int]:
+            """As pytest writes it. The folder `root` in the path would match a reason of its own."""
+            whole = f"<skipped message='collection skipped'>('/root/tests/unit/test_a.py', 7, \"{text}\")</skipped>"
+            xml = junit(("tests/unit/test_a.py", "odd")).replace("<skipped message='flaky'/>", whole)
+            self.assertIn(whole, xml)
+            return read_pytest(xml)["repository_python/tests_unit"].codes
+
+        self.assertEqual(skips("Skipped: not_run: a part is not in this tree"), {"optional_part_missing": 1})
+        self.assertEqual(skips("Skipped: no time today"), {"unexpected": 1})
+        self.assertEqual(skips("something else"), {"unexpected": 1})
+
     def test_node_and_a_cancelled_or_unfinished_run(self) -> None:
         good = read_node(tap(3, 1), "n")
         self.assertEqual((good.passed, good.codes, good.problems), (3, {"product_clone_missing": 1}, []))
