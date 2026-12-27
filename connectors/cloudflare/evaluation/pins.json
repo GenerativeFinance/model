@@ -4,8 +4,8 @@
   {
    "session": "A",
    "branch": "cf/w6-a-specialist-runtime",
-   "sha": "a69252c61542de811e39dc242806e9eca8e381ff",
-   "reviewed_sha": "a69252c61542de811e39dc242806e9eca8e381ff",
+   "sha": "238c06cf89931a888e481f54620e170f94d4186a",
+   "reviewed_sha": "238c06cf89931a888e481f54620e170f94d4186a",
    "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
   },
   {
@@ -19,8 +19,8 @@
   {
    "session": "B",
    "branch": "cf/w6-b-trusted-execution",
-   "sha": "6429552102ff6ee871eb1791e0f851db894f47a1",
-   "reviewed_sha": "6429552102ff6ee871eb1791e0f851db894f47a1",
+   "sha": "2f13199e807d5261c5294483e8099f4beed04523",
+   "reviewed_sha": "2f13199e807d5261c5294483e8099f4beed04523",
    "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
   },
   {

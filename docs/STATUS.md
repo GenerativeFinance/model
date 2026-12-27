@@ -31,7 +31,7 @@ PR 97 brought 28 to 32 and 86 to 90 into `main`. Session 5's evaluation code (is
 | `cf/w6-c-financial-knowledge-graph` | C | Model map, bounded context, causes of failures | Archive without a revoked resource |
 | [109](https://github.com/GenerativeFinance/model/pull/109), [136](https://github.com/GenerativeFinance/model/pull/136) | D | Session 5's evaluation, venture and forecast checks, claims of studies | Plans, releases, recovery of a restored store |
 | [135](https://github.com/GenerativeFinance/model/pull/135) | E | Specialist library, terms of data products | Monitoring that survives a restart |
-| `cf/w6-f-unified-platform` | F | Nine specialist agents, TypeScript pipeline, GitHub forge (off), documents of the other sessions | Evidence of CI runs, phases, MCP with all tools |
+| [137](https://github.com/GenerativeFinance/model/pull/137) | F | Nine specialist agents, TypeScript pipeline, GitHub forge (off), documents of the other sessions | Evidence of CI runs, phases, MCP with all tools |
 
 They merge together without a conflict. Exact commits, results and findings are in the
 [integration report](../connectors/cloudflare/notes/F/report.md).
