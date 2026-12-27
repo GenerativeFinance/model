@@ -14,14 +14,19 @@ from collections.abc import Iterable
 from typing import Any
 
 from gefi_model.adapters.repo.query import Index, QueryError
+from gefi_model.adapters.repo.register import (
+    CATALOGUE,
+    DECLARATIONS,
+    DEFINITIONS,
+    ENGINE,
+    PLANS,
+    REGISTER,
+    SOURCE,
+    agreement,
+    validate,
+    version_key,
+)
 
-CATALOGUE = "platform/packages/schemas/src/domain/catalogue.v1.json"
-DEFINITIONS = "platform/apps/web/src/lib/m8/catalogue-definitions.json"
-SOURCE = "platform/ci/catalogue-source.json"
-REGISTER = "platform/docs/financial/model-evidence-register.json"
-PLANS = "platform/ci/financial-owner-reference-plans.json"
-DECLARATIONS = "platform/services/quant-engine/declarations/"
-ENGINE = "platform/services/quant-engine/"
 _SHA = re.compile(r"[0-9a-f]{64}")
 
 
@@ -88,7 +93,11 @@ def _schema(value: Any) -> dict[str, Any] | None:
 
 def _version(records: Records, row: dict[str, Any]) -> dict[str, Any]:
     path = DECLARATIONS + str(row.get("file"))
-    out: dict[str, Any] = {"version": row.get("version"), "declaration": records.file(path, row.get("sha256"))}
+    out: dict[str, Any] = {
+        "key": version_key(row),
+        "version": row.get("version"),
+        "declaration": records.file(path, row.get("sha256")),
+    }
     if path not in records.tree:
         return out
     value = records.load(path)
@@ -146,9 +155,13 @@ def _tests(index: Index, versions: Iterable[dict[str, Any]]) -> list[str]:
 def specialists(index: Index, only: str | None = None) -> dict[str, Any]:
     """The map. `gaps` lists what the product does not state; nothing is filled in from a similar model."""
     records = Records(index)
-    catalogue = _definitions(records)
-    register = {r.get("definitionId"): (n, r) for n, r in enumerate(_rows(records.load(REGISTER).get("models")))}
-    plans = {p.get("id"): p for p in _rows(records.optional(PLANS))}
+    # A table keeps one row of two with the same name. So the names are checked before any table is made.
+    held = validate(index.git, index.commit)
+    catalogue: list[dict[str, Any]] = held["definitions"]
+    register: dict[Any, tuple[int | None, dict[str, Any]]] = {
+        r["definitionId"]: (n, r) for n, r in enumerate(held["register"]["models"])
+    }
+    plans = {p["id"]: p for p in held["plans"] or []}
     models = []
     for number, row in enumerate(catalogue):
         if only and only not in (row["id"], row.get("experimentId"), row.get("slug")):
@@ -223,15 +236,8 @@ def specialists(index: Index, only: str | None = None) -> dict[str, Any]:
         "models": models,
     }
     if only is None:
-        out["reconciliation"] = reconcile(records, catalogue, [r for _, r in register.values()], models)
+        out["reconciliation"] = reconcile(records, held, models)
     return out
-
-
-def _definitions(records: Records) -> list[dict[str, Any]]:
-    rows = [r for r in _rows(records.load(DEFINITIONS)) if isinstance(r.get("id"), str)]
-    if len({r["id"] for r in rows}) != len(rows):
-        raise QueryError("model_records_conflict", "the catalogue defines an id twice")
-    return rows
 
 
 def _files(version: dict[str, Any]) -> list[dict[str, Any]]:
@@ -248,26 +254,24 @@ def _files(version: dict[str, Any]) -> list[dict[str, Any]]:
 REPORTED = {"originals": 92, "proposals": 168, "extensions": 140}
 
 
-def reconcile(
-    records: Records, catalogue: list[dict[str, Any]], register: list[dict[str, Any]], models: list[dict[str, Any]]
-) -> dict[str, Any]:
-    ids = {r["id"] for r in catalogue}
-    listed = {r.get("definitionId") for r in register}
-    source = records.optional(SOURCE) or {}
-    domain = records.optional(CATALOGUE)
-    shared = _ids(domain) if domain is not None else None
+def reconcile(records: Records, held: dict[str, Any], models: list[dict[str, Any]]) -> dict[str, Any]:
+    ids = {str(r["id"]) for r in held["definitions"]}
+    listed = {str(r["definitionId"]) for r in held["register"]["models"]}
+    found = agreement(ids, listed, None if held["shared"] is None else set(held["shared"]), held["count"])
     declared: dict[str, str] = {}
     for path in sorted(records.tree):
         direct = path.startswith(DECLARATIONS) and path.count("/") == DECLARATIONS.count("/")
         if direct and path.endswith(".json") and not path.endswith("-example.json"):
             declared[path] = str(records.load(path).get("modelDefinitionId"))
     known = {v["declaration"]["path"] for m in models for v in m["versions"] if v.get("declaration")}
-    agree = len(ids) == source.get("count") == REPORTED["originals"] and ids == listed and shared in (None, ids)
+
     return {
         "originals": {
             "reported": REPORTED["originals"],
             "found": len(ids),
-            "status": "confirmed" if agree else "conflict",
+            # `incomplete`: what is there agrees, and one of the four records is absent.
+            "status": found["state"] if len(ids) == REPORTED["originals"] else "conflict",
+            "absent": found["absent"],
             "basis": [p for p in (DEFINITIONS, REGISTER, SOURCE, CATALOGUE) if p in records.tree],
             "only_in_catalogue": sorted(ids - listed),
             "only_in_register": sorted(str(x) for x in listed - ids),
@@ -280,11 +284,6 @@ def reconcile(
             "not_in_register": sorted(set(declared) - known),
         },
     }
-
-
-def _ids(value: Any) -> set[str]:
-    rows = value if isinstance(value, list) else next((v for v in value.values() if isinstance(v, list)), [])
-    return {str(r.get("id") or r.get("definitionId")) for r in _rows(rows)}
 
 
 def _unverified(kind: str) -> dict[str, Any]:

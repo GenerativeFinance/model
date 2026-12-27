@@ -13,7 +13,8 @@ from typing import Any, Literal
 
 from gefi_model.adapters.repo.links import Links
 from gefi_model.adapters.repo.query import Index, QueryError
-from gefi_model.adapters.repo.specialists import DECLARATIONS, ENGINE, Records, specialists
+from gefi_model.adapters.repo.register import DECLARATIONS, ENGINE, QUALIFIED, read
+from gefi_model.adapters.repo.specialists import Records, specialists
 
 Status = Literal["integrated", "incomplete_integration", "unlinked_code", "definition_only"]
 STATUSES: dict[Status, str] = {
@@ -39,13 +40,15 @@ def implementations(index: Index, only: str | None = None, links: Links | None =
             for place in found:
                 spread.setdefault(place["path"], set()).add(names[name])
         links.shared["models"] = everything, places, spread
+        links.shared["register"] = read(index.git, index.commit)
     base, places, spread = links.shared["models"]
+    register = links.shared["register"]
     chosen = [m for m in base["models"] if not only or only in (m["id"], m["experiment_id"], m["slug"])]
     if not chosen:
         raise QueryError("model_unknown", str(only))
     # A file that names most of the models is a list of them. It says nothing about one.
     lists = {p for p, ids in spread.items() if len(ids) * 2 >= len(base["models"]) > 1}
-    models = [_model(links, records, m, places, lists) for m in chosen]
+    models = [_model(links, records, m, places, lists, register["models"][m["id"]]) for m in chosen]
     return {
         "contract": "gefi.model.financial-implementation.draft",
         "repository": index.repo,
@@ -53,6 +56,7 @@ def implementations(index: Index, only: str | None = None, links: Links | None =
         "sources": base["sources"],
         "standing": base["standing"],
         "statuses": STATUSES,
+        "qualification": QUALIFIED,
         "counts": dict(sorted(Counter(m["status"] for m in models).items())),
         "missing": dict(sorted(Counter(x for m in models for x in m["missing"]).items())),
         "research_proposals": {
@@ -64,7 +68,14 @@ def implementations(index: Index, only: str | None = None, links: Links | None =
             for p in sorted(lists)
         ],
         "models": models,
-        **({"reconciliation": base["reconciliation"]} if only is None else {}),
+        **(
+            {
+                "reconciliation": base["reconciliation"],
+                "register": {k: register[k] for k in ("sources", "agreement", "counts", "stated_totals", "problems")},
+            }
+            if only is None
+            else {}
+        ),
     }
 
 
@@ -77,8 +88,14 @@ def _identifiers(model: dict[str, Any]) -> set[str]:
 
 
 def _model(
-    links: Links, records: Records, model: dict[str, Any], places: dict[str, list[dict[str, Any]]], lists: set[str]
+    links: Links,
+    records: Records,
+    model: dict[str, Any],
+    places: dict[str, list[dict[str, Any]]],
+    lists: set[str],
+    register: dict[str, Any],
 ) -> dict[str, Any]:
+    checked = register["versions"]
     calculations = _calculations(links, records, model)
     found = [c for c in calculations if c["found"]]
     uses: dict[str, dict[str, Any]] = {}
@@ -138,9 +155,11 @@ def _model(
             {
                 "version": v["version"], "declaration": v["declaration"], "input": v.get("input"),
                 "output": v.get("output"), "capability": v.get("capability"),
+                **{k: checked[v["key"]][k] for k in ("states", "problems", "imports", "relation")},
             }
             for v in model["versions"]
         ],
+        "started_by_api": register["routed"],
         "data": _data(records, model),
         "evaluation": {**model["evaluation"], "tests": tests},
         "api": {"code": api, "routes": list(routes.values()), "routed_versions": model["routed_versions"]},
@@ -360,7 +379,9 @@ def evidence(graph: dict[str, Any]) -> list[dict[str, Any]]:
                 add("calculated_by", c["named_by"][0]["record"], place)
         for contract in m["contracts"]:
             if contract["declaration"]:
-                add("declared_in", "record", {"path": contract["declaration"]["path"], "version": contract["version"]})
+                place = {"path": contract["declaration"]["path"], "version": contract["version"]}
+                add("declared_in", "record", place)
+                add("version_states", "checked", {**place, "states": contract["states"]})
         for test in m["evaluation"]["tests"]:
             add("tested_by", test["certainty"], {"path": test["path"]})
         for route in m["api"]["routes"]:

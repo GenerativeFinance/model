@@ -1,6 +1,6 @@
 """Questions an engineer asks about one place in the product, answered from the graph with evidence.
 
-The eight questions are fixed. The subject is a model, a path, a symbol, a table or a route. A sentence is only matched
+The nine questions are fixed. The subject is a model, a path, a symbol, a table or a route. A sentence is only matched
 to them by its words: when the subject or the question is unclear the answer abstains, and nothing is guessed.
 
 An empty list with `status: none_known` means that no link was found in this commit. It is not proof that none exists,
@@ -18,9 +18,10 @@ from gefi_model.adapters.repo.git import GitError
 from gefi_model.adapters.repo.history import History
 from gefi_model.adapters.repo.links import Links
 from gefi_model.adapters.repo.query import Index, QueryError
-from gefi_model.adapters.repo.specialists import DEFINITIONS, Records, _rows
+from gefi_model.adapters.repo.register import DEFINITIONS, QUALIFIED
+from gefi_model.adapters.repo.specialists import Records, _rows
 
-Facet = Literal["calculation", "api", "ui", "data", "tests", "deployment", "changes", "history"]
+Facet = Literal["calculation", "api", "ui", "data", "tests", "deployment", "changes", "history", "standing"]
 FACETS: tuple[Facet, ...] = get_args(Facet)
 _WORDS: dict[Facet, str] = {
     "calculation": r"calculat\w*|comput\w*|formula\w*|implement(?:ed|s)?|where is .* (?:done|defined)",
@@ -31,6 +32,7 @@ _WORDS: dict[Facet, str] = {
     "deployment": r"deploy\w*|hosts?|hosted|runs? on|containers?|images?|workers?",
     "changes": r"affect\w*|impact\w*|break\w*|depends? on|dependenc\w*|chang\w*",
     "history": r"issues?|prs?|pull requests?|history|introduced|commits?|who changed",
+    "standing": r"standing|status|routed|qualif\w*|approv\w*|versions?|ready|production|operational|limitations?",
 }
 BLIND_SPOTS: dict[Facet, str] = {
     "calculation": "a call through a value or a registry has no edge",
@@ -41,6 +43,7 @@ BLIND_SPOTS: dict[Facet, str] = {
     "deployment": "files say what is meant to run; the live state was not observed",
     "changes": "a file that is read by a path built at run time has no edge",
     "history": "only commit messages were read, not GitHub",
+    "standing": QUALIFIED["reason"],
 }
 MAX_ITEMS = 60
 
@@ -153,7 +156,7 @@ class Desk:
             span = (held.start, held.end) if held else None
         return {**out, "line_start": span[0], "line_end": span[1]} if span else out
 
-    # -- the eight answers ---------------------------------------------------------------------------------------
+    # -- the nine answers ----------------------------------------------------------------------------------------
 
     def _calculation(self, starts: list[Any], model: dict[str, Any] | None) -> Iterable[dict[str, Any]]:
         seen = set()
@@ -267,6 +270,15 @@ class Desk:
                         "direction": "is_changed_by_it",
                         **{k: item[k] for k in ("path", "symbol", "hops", "certainty")},
                     }
+
+    def _standing(self, starts: list[Any], model: dict[str, Any] | None) -> Iterable[dict[str, Any]]:
+        """How far each declared version is, as the records state it. Listed in the catalogue is not operational."""
+        for held in model["contracts"] if model else ():
+            limits = [x["pointer"] for x in (model or {})["limits"] if x["path"] == held["declaration"]["path"]]
+            yield {
+                "version": held["version"], "path": held["declaration"]["path"], "states": held["states"],
+                "problems": held["problems"], "limits": limits,
+            }  # fmt: skip
 
     def _history(self, starts: list[Any], model: dict[str, Any] | None) -> Iterable[dict[str, Any]]:
         seen: set[Any] = set()
