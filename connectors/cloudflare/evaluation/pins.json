@@ -32,18 +32,10 @@
   },
   {
    "session": "D",
-   "branch": "cf/w5-d-release-and-quant",
-   "sha": "20b3e44b5295eb059dd10837ad0ba03af20f5afb",
-   "reviewed_sha": "20b3e44b5295eb059dd10837ad0ba03af20f5afb",
-   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
-  },
-  {
-   "id": "D6",
-   "session": "D",
    "branch": "cf/w6-d-evaluation-and-release",
    "sha": "e05dd9cbfff3357b1365ccad2b5ff8d59a70cbb8",
    "reviewed_sha": "e05dd9cbfff3357b1365ccad2b5ff8d59a70cbb8",
-   "review": "An AI agent of Session F read the release, specialist, venture and command code before it ran, and searched the rest for processes, files, connections and deletions. Forecast and capability code was only searched. Not an independent acceptance."
+   "review": "An AI agent of Session F read the release, specialist, venture and command code before it ran, and searched the rest for processes, files, connections and deletions. Forecast and capability code was only searched. Not an independent acceptance. It contains pull request 109 up to 20b3e44."
   },
   {
    "session": "E",
