@@ -19,7 +19,7 @@ const python = process.env['GEFI_MODEL_PYTHON'] ?? `${root}.venv/bin/python`;
 const skip = existsSync(python) ? false : 'needs the Python environment of this repository (uv sync)';
 
 function controller(): any {
-  const done = spawnSync(python, ['-B', fileURLToPath(new URL('../walkthrough_peer.py', import.meta.url))], { encoding: 'utf8', cwd: root });
+  const done = spawnSync(python, ['-B', fileURLToPath(new URL('../walkthrough_peer.py', import.meta.url))], { encoding: 'utf8', cwd: root, env: { ...process.env, PYTHONPATH: `${root}src:${root}tests` } });
   assert.equal(done.status, 0, done.stderr);
   return JSON.parse(done.stdout);
 }

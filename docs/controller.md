@@ -129,12 +129,13 @@ controller stores no sources of its own, so it cannot check them.
 
 ## Documents of other sessions
 
-`controller/peers.py` reads three documents and imports no other session's package. A plugin or a test joins the parts.
+`controller/peers.py` reads these documents and imports no other session's package. A plugin or a test joins the parts.
 
 | Document | From | What the controller checks itself |
 |---|---|---|
 | `gefi.model.specialist-result.v1` | Inference, the specialist runtime | The seal, the exact request, the specialist and its version, and that nothing in it claims to be executed, qualified or authoritative. Only a proposed patch is used, and it goes through the same limits as any other |
 | `gefi.model.context-package.draft` | Repository | The digest, the commit, whether each item may be read, and every gap that the task cannot do without |
+| `gefi.model.study-report.v1`, `gefi.model.study-generation.v1` | Evaluation | The digests, the commit of the product and that both belong together. It lists each claim that a person has not decided, and what is open about the model. It never counts in favour of a model |
 | `gefi.model.venture-receipt.v1` | Evaluation | The digests of input and output, tenant, model version and engine, and every figure exactly. One cent is a difference |
 
 `controller/trace.py` follows one question through six steps: identity, data rights, proposal, calculation, scientific

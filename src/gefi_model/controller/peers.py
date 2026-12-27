@@ -23,6 +23,7 @@ Record = dict[str, Any]
 RESULT = "gefi.model.specialist-result.v1"
 CONTEXT = "gefi.model.context-package.draft"
 RECEIPT = "gefi.model.venture-receipt.v1"
+STUDIES, GENERATION = "gefi.model.study-report.v1", "gefi.model.study-generation.v1"
 PROPOSE_PATCH: Record = {
     "name": "propose_patch",
     "description": "Hand over the whole new text of each file that changes. Nothing is written or run.",
@@ -172,6 +173,32 @@ def engine_receipt(
     if not problems and known is not None:
         problems = [f"figure_differs:{place}" for place in _different(known, answer["value"])][:8]
     return problems
+
+
+def study_questions(
+    report: Mapping[str, Any], latest: Mapping[str, Any] | None = None, *, definition: str, commit: str
+) -> list[str]:
+    """What the product's studies leave open about one model. An empty list says only that they do not disagree.
+
+    `latest` is the newest generation of the evidence, where people may have decided about a claim. A passed study is
+    evidence for its own question, so nothing here ever counts in favour of a model.
+    """
+    for document, schema in ((report, STUDIES), (latest, GENERATION)):
+        if document is None:
+            continue
+        body = {key: value for key, value in document.items() if key != "digest"}
+        if document.get("schema") != schema or document.get("digest") != digest(body) or document["qualified"]:
+            return ["studies_altered"]
+    if report["source"]["commit"] != commit:
+        return ["studies_of_another_commit"]
+    if latest is not None and latest["report"] != report["digest"]:
+        return ["studies_of_another_generation"]
+    standing = [row for row in report["standing"] if row["definition"] == definition]
+    if len(standing) != 1:
+        return ["studies_model_unknown"]
+    rows = report["affected"] if latest is None else latest["claims"]
+    claims = [f"study_{row['state']}:{row['claim'][:16]}" for row in rows if row["definition"] == definition]
+    return [*(claim for claim in claims if not claim.startswith("study_decided:")), *standing[0]["open"]]
 
 
 def _different(known: Any, found: Any, at: str = "") -> list[str]:

@@ -51,8 +51,8 @@ Folders are below `src/gefi_model/` unless they start with another name.
 | #14 First repair | `pilots/`, `docs/repair-01.md` | `tests/integration` | 30, 111 | – | P | P | M L | Three rehearsals run up to the person's decision. The writer had seen the first repair's fix. Next: a new defect, an approved model |
 | #15 CI diagnosis | `adapters/ci` | `tests/repo` | 32, 113 | C | T | T | D | Built on invented bundles. C no longer reads a log as passed when it states trouble. Next: one real CI artifact with permission |
 | #16 TypeScript reviewer | `profiles/typescript`, `docs/typescript-specialist.md` | `tests/unit/test_typescript_*`, `cases/ts` | 29, 111 | F | – | T | L M | Text rules find 3 of 26 blind faults, the change reader 17 of 26 near the place. F adds a model pipeline with challenge and replay, run with scripted agents only. Next: an approved model on blind cases |
-| #17 Runway, working capital | `cases/cash`, `evaluation/corporate` (109) | `tests/evaluation` in 109 | – | 109 | P | P | L | 109 has 116 expected values and compares two exact methods. Next: somebody else derives them again |
-| #18 Quant review | `cases/quant`, `evaluation/quant` (109) | `tests/evaluation` in 109 | – | 109 | P | P | L D | The same with 31 seeded faults. Next: one real research model of GeFi |
+| #17 Runway, working capital | `cases/cash`, `evaluation/corporate` (109) | `tests/evaluation` in 109 | – | 109, D | P | P | L | 109 has 116 expected values and compares two exact methods. Next: somebody else derives them again |
+| #18 Quant review | `cases/quant`, `evaluation/quant` (109) | `tests/evaluation` in 109 | – | 109, D | P | P | L D | The same with 31 seeded faults. Next: one real research model of GeFi |
 | #19 Rust, federation | `profiles/protocols` | `tests/isolation`, `cases/federation` | 88, 114 | B | T | T | L | Built, with the review of federated studies. Next: cases by somebody else |
 | #20 Jobs, supply chain | `profiles/operations` | `tests/isolation` | 89, 114 | – | T | T | L O | Built. Next: independent cases, and the product owner answers the finding about held funds |
 | #21 Repair library | `experience/`, `docs/lesson-review.md` | `tests/experience` | 31, 110 | – | T | T | L | Built. 110 keeps rejected repairs out of training data. Next: admit one real lesson |
@@ -74,13 +74,13 @@ No specialist model exists, and nothing here shows financial knowledge.
 | #37 Dated views | `knowledge/datasets.py`, `tabular.py` (110) | `tests/knowledge`, `tests/drive` | 110 | E | P | P | D | Dated views and vintages on synthetic tables, and in E a drill with known defects. Next: one licensed series |
 | #38 Research brief | `retrieval/research.py` (113) | `tests/repo` | 113 | C | P | P | L D | Briefs with checked citations. C asks the owner of a source again at display. Next: a real admitted source and independent questions |
 | #39 Tool proposals | `routing/finance.py` (112), `automation/finance` (E) | `tests/inference` | 112 | A | P | T | L M | Routes to one permitted operation, asks or abstains. A adds one runtime for all specialists. Next: independent questions |
-| #40 Venture pilot | `evaluation/venture` (109) | `tests/evaluation` in 109 | – | 109 | P | – | L | 109 composes GF-M31, GF-M32 and GF-M38 with an independent reference. Next: an independent expected outcome |
-| #41 Forecasts | `evaluation/forecast` (109) | `tests/evaluation` in 109 | – | 109 | P | – | L D | 109 has a forecast harness with baselines. Next: real history with rights, and intervals that allow for serial dependence |
+| #40 Venture pilot | `evaluation/venture` (109) | `tests/evaluation` in 109 | – | 109, D | P | – | L | 109 composes GF-M31, GF-M32 and GF-M38 with an independent reference. Next: an independent expected outcome |
+| #41 Forecasts | `evaluation/forecast` (109) | `tests/evaluation` in 109 | – | 109, D | P | – | L D | 109 has a forecast harness with baselines. Next: real history with rights, and intervals that allow for serial dependence |
 | #42 S0 to S5 | `evaluation/scientific.py`, `decisions.py` (F) | `F/decisions_test.py` | 104, 111 | F | T | T | O L | Six stages, separate decisions and custody. F adds the owner's criteria, the custodian's book and a reviewer package, all empty. Next: the owner decides the numbers |
 | #43 Marketplace | `evaluation/marketplace.py` (F) | `F/marketplace_test.py` | 111 | E, F | P | T | O L | E requires terms for each version. F asks for the rights again at every answer, so a withdrawal empties a kept list. The shelf is empty. Next: the product's readers and its Hono and Next.js consumers |
 | #44 Federated experiments | `profiles/protocols/study.py` (114) | `tests/isolation`, `cases/federation` | 88, 114 | B | P | P | O D | Reviews consent, eligibility and aggregation, and always withholds. B adds policies of institutions and privacy across studies. Next: a real decision for one group |
 | #45 Session integration | `controller/publication.py`, `pilots/rehearsal.py` | `tests/integration` | 28, 111 | F | T | P | M O | Three rehearsals, and in F four more with several roles. Every opinion in them is a mock. Next: as #12 |
-| #46 Disabled release | `evaluation/specialist` (109), `evaluation/decisions.py` (F) | `tests/evaluation` in 109 | 94 | 109 | P | – | S L | 109 rehearses a disabled release. Next: a specialist to release, and a second operator |
+| #46 Disabled release | `evaluation/specialist` (109), `evaluation/decisions.py` (F) | `tests/evaluation` in 109 | 94 | 109, D | P | – | S L | 109 rehearses a disabled release. Next: a specialist to release, and a second operator |
 | #47 Portfolio comparison | `adaptation/portfolio.py` (110) | `tests/adaptation` | 31, 110, 112 | A, E | P | P | L M | A exports measurements and E reads them into the decision. Invented or uncosted evidence keeps the simplest route. Next: one real paired measurement |
 
 ## Cloudflare connector
@@ -111,7 +111,7 @@ No specialist model exists, and nothing here shows financial knowledge.
 | #69 C13 | `edge/read/` | `C/` | 95, 104, 113 | – | T | T | C | Records what a skip leaves out. Next: a real scan |
 | #70 B08 | `posture/` | `B/` | 93, 105, 114 | – | P | T | L | Built. Next: labels by somebody else |
 | #71 D14 | `plans/` | `D/` | 94, 104 | 109 | T | T | C | 109 joins the evidence of plans. Next: real configuration |
-| #72 D15 | `release/` | `D/` | 94, 104 | 109 | T | T | C | Built, simulator only. Next: a lab |
+| #72 D15 | `release/` | `D/` | 94, 104 | 109, D | T | T | C | Built, simulator only. Next: a lab |
 | #73 D16 | `changes/state/` | `D/` | 94, 104 | 109 | T | T | C | 109 refuses to shorten a queue's retention without a plan. Next: a lab |
 | #74 D17 | `changes/protected/` | `D/` | 94, 104 | 109 | T | T | C | Built. 109 also notices a `skip` that moves before a block. Next: a lab |
 | #75 E18 | `metrics/` | `E/` | 92, 104, 110 | – | T | T | C | Built, with use against limits. Next: a comparison with real analytics |
@@ -140,8 +140,8 @@ in the combination. It does not mean that every box of the issue is met.
 | #120 Restartable authorization matrix | B | Built |
 | #121 Compare two registers | C | Built |
 | #122 Archive without a revoked resource | C | Built |
-| #123 Claims in evidence packs | D | Not found on the branch. F's evaluation already keeps studies apart by a declared claim and waits for these packs |
-| #124 Recovery after a restored backup | D | Not found on the branch |
+| #123 Claims in evidence packs | D | Built. F reads the report and keeps each undecided claim open |
+| #124 Recovery after a restored backup | D | Built. An environment stays closed until the restored store fits what is seen now |
 | #125 Measurements as portfolio candidates | E | Built. A test of A runs both ends |
 | #126 Monitoring over a restart | E | Built |
 | #127 Rights through views, offers and briefs | E, C | Built |
@@ -150,7 +150,7 @@ in the combination. It does not mean that every box of the issue is met.
 | #131 What a green run shows | F | Built. The hosted runs are linked in the [report](report.md) once the pull request exists |
 | #132 Exclusive folders for backup and restore | B | New on 27 December. Not started |
 | #133 Input and target overlap | E | New on 27 December. Not started |
-| #134 Gaps in forecast comparisons | D | New on 27 December. Not started |
+| #134 Gaps in forecast comparisons | D | Built |
 
 ## Ready for a person
 
@@ -187,7 +187,8 @@ These need the least. Each still needs a named person who did not write the code
 | --- | --- | --- |
 | [128](https://github.com/GenerativeFinance/model/pull/128), `cf/w6-a-specialist-runtime` | A | `b39c35db6d0a820bc0e609ec907b8cfabeac58df` |
 | [115](https://github.com/GenerativeFinance/model/pull/115), `cf/w5-a-intelligent-runtime` | A | `5c3b99b53b9e54cca641b54a8debc5aec60be77a` |
-| no pull request yet, `cf/w6-b-trusted-execution` | B | `793e3bd80a2b8634e9d341a99b071de21dcc64d2` |
+| no pull request yet, `cf/w6-b-trusted-execution` | B | `6429552102ff6ee871eb1791e0f851db894f47a1` |
 | no pull request yet, `cf/w6-c-financial-knowledge-graph` | C | `4227a34a9ca69b60ed5aa81d7dda88ea4ccb1455` |
 | [109](https://github.com/GenerativeFinance/model/pull/109), `cf/w5-d-release-and-quant` | D | `20b3e44b5295eb059dd10837ad0ba03af20f5afb` |
+| no pull request yet, `cf/w6-d-evaluation-and-release` | D | `e05dd9cbfff3357b1365ccad2b5ff8d59a70cbb8` |
 | [135](https://github.com/GenerativeFinance/model/pull/135), `cf/w6-e-specialist-library` | E | `0cf81d984e3eb643b56fe9f3f95cc47f478d28ad` |

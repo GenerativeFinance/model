@@ -1,4 +1,4 @@
-"""Prints what the controller of this repository leaves behind, for `integration/walkthrough.test.ts`. Read no input.
+"""Prints what the controller leaves behind, for `integration/walkthrough.test.ts`, which sets PYTHONPATH.
 
 One checked task with the real operational ledger, and the walkthrough of issue #116. Everything is invented.
 integration: mock
@@ -9,9 +9,6 @@ from __future__ import annotations
 import sys
 import tempfile
 from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[4]
-sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
 
 from integration.platform_world import World
 from integration.test_supervised import Gated

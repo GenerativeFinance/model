@@ -22,7 +22,16 @@ from gefi_model.adapters.inference.profiling.canon import check_seal, seal
 from gefi_model.adapters.inference.profiling.canon import digest as sealed_digest
 from gefi_model.canonical import digest
 from gefi_model.contracts import Integration
-from gefi_model.controller.peers import CONTEXT, PROPOSE_PATCH, RESULT, SpecialistBackend, context_problems
+from gefi_model.controller.peers import (
+    CONTEXT,
+    GENERATION,
+    PROPOSE_PATCH,
+    RESULT,
+    STUDIES,
+    SpecialistBackend,
+    context_problems,
+    study_questions,
+)  # fmt: skip
 from gefi_model.controller.states import State
 from gefi_model.controller.team import roster
 from gefi_model.controller.writer import write_with_model
@@ -187,6 +196,40 @@ def test_a_context_is_checked_for_rights_commit_and_gaps_that_it_does_not_check_
     assert found(package(status="incomplete", missing=gaps)) == ["context_incomplete", "context_test_missing"]
 
 
+# Studies --------------------------------------------------------------------------------------------------------------
+
+
+def signed(**body: Any) -> Json:
+    return {**body, "qualified": False, "digest": digest({**body, "qualified": False})}
+
+
+def studies_of(*affected: Json, open_: tuple[str, ...] = ()) -> Json:
+    standing = [{"definition": "model-a", "open": list(open_)}, {"definition": "model-b", "open": []}]
+    return signed(schema=STUDIES, source={"commit": "c" * 40}, affected=list(affected), standing=standing)
+
+
+def test_a_disagreement_stays_open_until_a_person_decides_and_nothing_counts_in_favour() -> None:
+    claim = {"claim": "1" * 64, "definition": "model-a", "state": "open"}
+    report = studies_of(claim, open_=("dependencies:incomplete",))
+
+    def ask(found: Json, latest: Json | None = None, **more: str) -> list[str]:
+        return study_questions(found, latest, **{"definition": "model-a", "commit": "c" * 40, **more})
+
+    assert ask(report) == [f"study_open:{'1' * 16}", "dependencies:incomplete"]
+    assert ask(report, definition="model-b") == []
+    assert ask(report, definition="model-c") == ["studies_model_unknown"]
+    assert ask(report, commit="d" * 40) == ["studies_of_another_commit"]
+    assert ask({**report, "affected": []}) == ["studies_altered"]
+    assert ask(signed(**{**report, "schema": "other"})) == ["studies_altered"]
+
+    def generation(state: str, about: str = report["digest"]) -> Json:
+        return signed(schema=GENERATION, report=about, claims=[{**claim, "state": state}])
+
+    assert ask(report, generation("decided")) == ["dependencies:incomplete"]
+    assert ask(report, generation("source_withdrawn"))[0] == f"study_source_withdrawn:{'1' * 16}"
+    assert ask(report, generation("decided", "0" * 64)) == ["studies_of_another_generation"]
+
+
 # The real components --------------------------------------------------------------------------------------------------
 
 
@@ -255,6 +298,21 @@ def test_a_bounded_context_feeds_the_runtime_and_the_controller_checks_both(tmp_
         helper = contexts.Assembler(desk, inventory=lambda _, record=record: [record])
         found = helper.package("cloudflare", "Look at the Worker", [FILE])
         assert code in context_problems(found, commit=commit, allowed=("public", "internal"))
+
+
+@pytest.mark.skipif(
+    not here("gefi_model.evaluation") or not here("gefi_model.evaluation.specialist.studies"),
+    reason="not_run: session D's study reports are not in this tree",
+)
+def test_the_real_study_report_names_the_open_closure_of_a_model_without_a_disagreement() -> None:
+    kit: Any = importlib.import_module("evaluation.test_studies")
+    report = kit.studies.report(kit.read())
+    found = study_questions(report, definition="model-gf-m38", commit=kit.COMMIT)
+    assert found == ["dependencies:incomplete"]
+    several = study_questions(report, definition="model-gf-m64", commit=kit.COMMIT)
+    assert [code.split(":")[0] for code in several] == ["study_open", "study_open", "admission"]
+    first = kit.studies.generation(report)
+    assert study_questions(report, first, definition="model-gf-m64", commit=kit.COMMIT) == several
 
 
 @RUNTIME
