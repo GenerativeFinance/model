@@ -20,7 +20,7 @@ source was read, and nobody independent has reviewed this. Older handoffs follow
 | --- | --- | --- |
 | All 92 models followed from definition to code, API, pages, tests and host, with every missing link named | [financial.py](../../../../src/gefi_model/adapters/repo/financial.py), `map implementations` | `test_questions.py` |
 | Questions about code: where, which API, who shows it, data, tests, host, changes, issues | [questions.py](../../../../src/gefi_model/adapters/repo/questions.py), `where` | 27 questions in `data/engineering.json` |
-| Bounded context for six kinds of specialist | [context.py](../../../../src/gefi_model/retrieval/context.py), `context` | `test_context.py` |
+| Bounded context for six kinds of specialist. `context.research(library, scope)` brings a cited brief into it | [context.py](../../../../src/gefi_model/retrieval/context.py), `context` | `test_context.py` |
 | Research retrieval that reads terms, formulas, units and revisions | [retrieval](../../../../src/gefi_model/retrieval/README.md) | `test_research.py`, `test_terminology.py` |
 | Causes ranked by what a test loads, cutoff, replay plan, failed tests from logs, stale documents | [diagnosis](../../../../src/gefi_model/diagnosis), `investigate --plan`, `ci-log`, `map drift` | `test_causes.py` |
 | Index checked against itself and its commit | [consistency.py](../../../../src/gefi_model/adapters/repo/consistency.py), `map consistency` | `test_consistency.py` |
@@ -73,7 +73,7 @@ on `main` at `3a1b415` with [PR 108](https://github.com/GenerativeFinance/model/
 | --- | --- | --- |
 | History that survives a restart, with a chain that shows tampering, truncation and rollback | [archive.ts](../../inventory/archive.ts) | `archive.test.ts` |
 | What serves traffic now, apart from what was uploaded last | [serving.ts](../../inventory/serving.ts) | `archive.test.ts`, `source.test.ts` |
-| Input for the posture rules | [posture.ts](../../inventory/posture.ts) | `posture.test.ts` |
+| Input for the posture rules, replaced in wave 6 | `inventory/posture.ts` | `posture.test.ts` |
 | Coverage by product, with 16 products that nobody reads yet | [report.ts](../../inventory/report.ts) | `posture.test.ts` |
 | 10,000 to 100,000 resources | [bench-archive.ts](../../tests/C/bench-archive.ts) | [evaluation.md](evaluation.md) |
 | Packages, Wrangler files, Git history, stale documents, model map | [adapters/repo](../../../../src/gefi_model/adapters/repo/README.md) | `tests/repo/test_graph.py` |

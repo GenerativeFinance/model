@@ -23,11 +23,12 @@ from gefi_model.adapters.repo.git import Git
 from gefi_model.adapters.repo.overlay import is_test, withheld
 from gefi_model.adapters.repo.query import Index, QueryError
 from gefi_model.adapters.repo.questions import Desk
-from gefi_model.canonical import digest, strict_loads
+from gefi_model.canonical import canonical_bytes, digest, strict_loads
 from gefi_model.contracts.common import parse_timestamp
 from gefi_model.contracts.evidence import GitLocator
 from gefi_model.errors import GefiModelError
 from gefi_model.retrieval.answer import commit_time
+from gefi_model.retrieval.research import Library, Scope
 from gefi_model.retrieval.search import Retriever
 from gefi_model.retrieval.untrusted import suspicion
 
@@ -104,7 +105,16 @@ class Outside:
     locator: Mapping[str, Any]
 
 
-Bring = Callable[[str], Iterable[Outside]]
+@dataclass(frozen=True)
+class Gap:
+    """What the owner of the evidence could not give. One that blocks keeps the package from being `ready`."""
+
+    code: str
+    detail: str
+    blocks: bool = True
+
+
+Bring = Callable[[str], Iterable[Outside | Gap]]
 """Called with the task. The owner of the evidence decides what may be shown, each time."""
 
 
@@ -112,7 +122,11 @@ RECORDS = "gefi.cloudflare.context-records.draft1"
 
 
 def records(data: bytes) -> Bring:
-    """Inventory records that the connector wrote for this caller. The content is data and is checked like any other."""
+    """Inventory records that the connector wrote for this caller. The content is data and is checked like any other.
+
+    A subject without a record, or one whose record says that it is not usable, is a gap that blocks.
+    """
+    gaps: list[Gap] = []
     try:
         document = strict_loads(data)
         rows = document["records"] if document["contract"] == RECORDS else None
@@ -122,6 +136,13 @@ def records(data: bytes) -> Bring:
             for item in made
             for field in fields(Outside)
         )
+        if rows is not None and whole:
+            for lost in document["missing"]:
+                gaps.append(Gap("inventory_not_recorded", f"{lost['resource']}: {', '.join(lost['reasons'])}"))
+            for item in made:
+                said = strict_loads(item.text.encode())
+                if said["usable"] is not True:
+                    gaps.append(Gap("inventory_not_usable", f"{item.source_id}: {', '.join(said['reasons'])}"))
     except (GefiModelError, ValueError, KeyError, TypeError) as error:
         raise ContextError("records_malformed", "not a file of inventory records") from error
     if (
@@ -135,7 +156,34 @@ def records(data: bytes) -> Bring:
         )
     ):
         raise ContextError("records_malformed", "not a file of inventory records")
-    return lambda task: made
+    return lambda task: (*made, *gaps)
+
+
+def research(library: Library, scope: Scope, *, data_class: Literal["internal", "restricted"] = "restricted") -> Bring:
+    """The cited brief on the task, as evidence. The library checks the right to read each source at every call.
+
+    The library does not record how confidential a source is, so its statements are `restricted` unless the host knows
+    better. Conflicts and limits of the brief go along as gaps that do not block.
+    """
+
+    def bring(task: str) -> list[Outside | Gap]:
+        brief = library.brief(task, scope)
+        rows = [(s, s["citation"], s["known_at"]) for s in brief["source_statements"]]
+        rows += [(v, {k: v[k] for k in ("run_id", "field", "run_sha256")}, scope.as_of) for v in brief["run_values"]]
+        out: list[Outside | Gap] = []
+        for said, place, known in rows:
+            text = canonical_bytes(said).decode()
+            name = "research-" + digest(place).removeprefix("sha256:")[:32]
+            out.append(
+                Outside(
+                    name, "research", text, hashlib.sha256(text.encode()).hexdigest(), known, data_class,
+                    brief["integration"], place,
+                )
+            )  # fmt: skip
+        out += [Gap("research_conflict", str(c["subject"]), blocks=False) for c in brief["conflicts"]]
+        return out + [Gap("research_limitation", text, blocks=False) for text in brief["limitations"]]
+
+    return bring
 
 
 class Assembler:
@@ -173,11 +221,17 @@ class Assembler:
                 "included": kept, "omitted": cut, "required": role in want.needs,
             }  # fmt: skip
         for role in want.needs:
-            if not coverage[role]["included"]:
+            itself = role == "configuration" and any(
+                i["role"] == "target" and posixpath.basename(i["path"]).startswith("wrangler.") for i in box.items
+            )
+            if itself:
+                # The target is the configuration. It is in the package once, as the target.
+                coverage[role]["state"] = "is_the_target"
+            elif not coverage[role]["included"]:
                 box.lack(f"{role}_missing", "required by this profile")
         for check in want.checks:
             box.lack(f"{check}_not_run", "this package reads a commit; nothing was executed")
-        required = [m for m in box.missing if m["code"].removesuffix("_missing") in want.needs]
+        required = box.blocked or any(m["code"].removesuffix("_missing") in want.needs for m in box.missing)
         body = {
             "contract": DRAFT,
             "profile": profile,
@@ -341,7 +395,11 @@ class Assembler:
             box.lack(f"{role}_not_connected", "the owner of this evidence gave no reader")
             return
         for item in bring(task):
-            box.add_outside(role, item, now)
+            if isinstance(item, Gap):
+                box.lack(item.code, item.detail)
+                box.blocked = box.blocked or item.blocks
+            else:
+                box.add_outside(role, item, now)
 
 
 _ORDER: tuple[Role, ...] = (
@@ -360,6 +418,7 @@ class _Box:
         self.items: list[dict[str, Any]] = []
         self.omitted: list[dict[str, Any]] = []
         self.missing: list[dict[str, str]] = []
+        self.blocked = False
         self.spans: dict[tuple[str, str | None], tuple[int, int]] = {}
 
     def lack(self, code: str, detail: str) -> None:
@@ -452,8 +511,9 @@ def check(package: Mapping[str, Any]) -> None:
 def sources(index: Index, package: Mapping[str, Any], *, project: str, kinds: Iterable[str]) -> list[dict[str, Any]]:
     """The items as `gefi.model.specialist-request.v1` sources. A kind that the specialist does not declare stays out.
 
-    Every bit of the target and of evidence that the profile needs is required (`priority: null`). The rest carries a
-    rank, so a runtime with less room drops the least important first.
+    The target and the inventory have no rank (`priority: null`), so a runtime must take them all or refuse. All else
+    has one, also other evidence that the profile needs: a runtime with less room drops the least important first, and
+    Session A's abstains when nothing of a required kind is left.
     """
     check(package)
     allowed, out = set(kinds), []

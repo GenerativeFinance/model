@@ -8,6 +8,8 @@ from typing import Any
 
 import pytest
 from repo.conftest import World
+from repo.research_cases import NOW as THEN
+from repo.research_cases import library_document
 from repo.test_questions import API, CODE, ENGINE, product
 
 from gefi_model.adapters.repo.questions import Desk
@@ -22,8 +24,10 @@ from gefi_model.retrieval.context import (
     content_of,
     recheck,
     records,
+    research,
     sources,
 )
+from gefi_model.retrieval.research import Library, Scope
 
 BAD = "platform/apps/api/src/evil.ts"
 NOW = "2026-12-27T00:00:00Z"
@@ -184,7 +188,7 @@ def test_bad_requests_are_refused(desk: Desk) -> None:
 
 
 def test_inventory_records_come_from_a_file_of_the_connector(desk: Desk) -> None:
-    row = vars(outside("inventory", '{"resource":"ref_1","state":"present"}'))
+    row = vars(outside("inventory", '{"reasons":[],"resource":"ref_1","state":"present","usable":true}'))
     data = json.dumps({"contract": RECORDS, "records": [row], "missing": []}).encode()
     made = Assembler(desk, inventory=records(data)).package("cloudflare", "Move the queue")
     assert "inv-1" in {item["id"] for item in made["items"]}
@@ -197,6 +201,56 @@ def test_inventory_records_come_from_a_file_of_the_connector(desk: Desk) -> None
         json.dumps({"contract": RECORDS, "records": [{**row, "integration": "live"}]}).encode(),
         json.dumps({"contract": RECORDS, "records": [{**row, "note": "x"}]}).encode(),
         json.dumps({"contract": RECORDS, "records": [{**row, "text": 3}]}).encode(),
+        json.dumps({"contract": RECORDS, "records": [row]}).encode(),
+        json.dumps({"contract": RECORDS, "records": [vars(outside(text="{}"))], "missing": []}).encode(),
     ):
         with pytest.raises(ContextError, match="records_malformed"):
             records(bad)
+
+
+WRANGLER = "platform/apps/api/wrangler.jsonc"
+
+
+def _records(*said: dict[str, Any], missing: Any = ()) -> bytes:
+    rows = [vars(outside(text=json.dumps(s), source_id=f"inv-{n}")) for n, s in enumerate(said)]
+    return json.dumps({"contract": RECORDS, "records": rows, "missing": list(missing)}).encode()
+
+
+def test_a_subject_that_is_lost_or_not_usable_keeps_the_package_open(desk: Desk, world: World) -> None:
+    good = {"resource": "ref_1", "usable": True, "reasons": []}
+    old = {"resource": "ref_2", "usable": False, "reasons": ["expired"]}
+    lost = {"resource": "ref_3", "reasons": ["not_recorded"]}
+    desk = Desk(world.build(world.repo.commit("worker", {WRANGLER: '{"name":"api","main":"src/runs.ts"}\n'})))
+
+    def make(data: bytes) -> dict[str, Any]:
+        return Assembler(desk, inventory=records(data)).package("cloudflare", "x", [WRANGLER])
+
+    whole = make(_records(good))
+    # The target is the configuration itself. It used to be reported as missing.
+    assert whole["coverage"]["configuration"]["state"] == "is_the_target"
+    assert (whole["status"], whole["missing"]) == ("ready", [])
+    for data, gap in (
+        (_records(good, old), {"code": "inventory_not_usable", "detail": "inv-1: expired"}),
+        (_records(good, missing=[lost]), {"code": "inventory_not_recorded", "detail": "ref_3: not_recorded"}),
+    ):
+        made = make(data)
+        assert made["status"] == "incomplete"
+        assert gap in made["missing"]
+
+
+def test_a_brief_becomes_evidence_with_its_limits(desk: Desk) -> None:
+    library, scope = Library.load(library_document()), Scope("desk", THEN, THEN)
+    question = "What was Harbor revenue for fiscal 2025?"
+    made = Assembler(desk, research=research(library, scope)).package("financial_research", question)
+    brief = library.brief(question, scope)
+    held = [json.loads(i["text"]) for i in made["items"]]
+    assert held == [*brief["source_statements"], *brief["run_values"]]
+    assert {i["data_class"] for i in made["items"]} == {"restricted"}
+    codes = [m["detail"] for m in made["missing"] if m["code"] == "research_limitation"]
+    assert codes == [text[:300] for text in brief["limitations"]]
+    assert (made["status"], made["integration"]) == ("ready", "mock")
+    # A source of another workspace stays there.
+    price = "What is the Quill offer price per share?"
+    for workspace, status in (("desk", "incomplete"), ("deal-team", "ready")):
+        bring = research(library, Scope(workspace, THEN, THEN))
+        assert Assembler(desk, research=bring).package("financial_research", price)["status"] == status

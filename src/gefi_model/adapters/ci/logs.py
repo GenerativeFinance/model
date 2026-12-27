@@ -39,7 +39,8 @@ class Failure:
 _PYTEST = re.compile(r"^(?:FAILED|ERROR) ((\S+?\.py)(?:::\S+)?)(?: - (.*))?$")
 _UNITTEST = re.compile(r"^(?:FAIL|ERROR): (\w+) \(([\w.]+)\)")
 _VITEST = re.compile(
-    r"^\s*(?:FAIL|\u00d7|\u2717)\s+(\S+\.(?:test|spec)\.[cm]?[jt]sx?)(?:\s+>\s+(.+?))?(?:\s+\d+\s?ms)?$"
+    r"^\s*(?:FAIL|\u00d7|\u2717)\s+(?:\|[^|]+\|\s+)?(\S+\.(?:test|spec)\.[cm]?[jt]sx?)"
+    r"(?:\s+>\s+(.+?))?(?:\s+\[ .+ \])?(?:\s+\([^()]*\))?(?:\s+\d+\s?ms)?$"
 )
 _NODE = re.compile(r"^\s*not ok \d+ - (.+?)(?: # (SKIP|TODO).*)?$")
 _CARGO = re.compile(r"^test (\S+) \.\.\. FAILED$")
@@ -54,11 +55,24 @@ _EXPECTED = re.compile(r"^\s*(?:-\s+)?(?:Expected|expected|left|  left)\s*:\s+(.
 _ACTUAL = re.compile(r"^\s*(?:\+\s+)?(?:Received|received|actual|Actual|right)\s*:\s+(.+)$")
 _COUNTS = (
     # (runner, pattern of the closing line). Groups: failed, passed. Absent means none stated.
-    ("pytest", re.compile(r"^=* ?(?:(\d+) failed)?(?:, )?(?:(\d+) passed)?(?:, [\w ,]+)? in [\d.]+s\b.*$")),
     ("vitest", re.compile(r"^\s*Tests\s+(?:(\d+) failed)?(?:\s*\|\s*)?(?:(\d+) passed)?.*$")),
     ("node", re.compile(r"^(?:#|\u2139) (?=(?:fail (\d+))?(?:pass (\d+))?)(?:fail|pass) \d+$")),
     ("cargo", re.compile(r"^test result: \w+\. (?=(\d+) passed; (\d+) failed)")),
 )
+# "3 passed, 1 error in 2s". An error in a fixture or an import is a failure that the word `failed` does not count.
+_PYTEST_END = re.compile(r"^=* ?((?:\d+ [a-z]+(?:, )?)+) in [\d.]+s\b")
+_TROUBLE = (
+    re.compile(r"^\s*(?:Test Files|Test Suites:|Tests:)\s+(?:.*\D)?[1-9]\d* failed\b"),
+    re.compile(r"^\s*Errors\s+[1-9]\d* errors?\b"),
+    re.compile(r"^\s*FAIL(?:ED)?\s+\S"),
+    re.compile(r"^(?:=+ )?(?:ERROR|FAILED)\b"),
+    re.compile(r"^error(?:\[E\d+\])?: "),
+    re.compile(r"^test result: FAILED\b"),
+    re.compile(r"^npm (?:ERR!|error) "),
+    re.compile(r"^!+ .*(?:Interrupted|KeyboardInterrupt|stopping after)"),
+    re.compile(r"(?:^|##\[error\]|\b)(?:Process completed|exited) with (?:exit )?code [1-9]\d*"),
+)
+"""Signs that something went wrong even though a count says that tests passed. With one of them nothing has passed."""
 
 
 def extract(data: bytes) -> dict[str, Any]:
@@ -70,12 +84,13 @@ def extract(data: bytes) -> dict[str, Any]:
     found: dict[tuple[str, str], Failure] = {}
     current: Failure | None = None
     failed = passed = ran = 0
-    counted = False
+    counted = trouble = False
 
     def put(item: Failure) -> Failure:
         return found.setdefault((item.runner, item.test_id), item)
 
     for number, line in enumerate(lines, 1):
+        trouble = trouble or any(p.search(line) for p in _TROUBLE)
         if m := _PYTEST.match(line):
             item = put(Failure(m[1], "pytest", number, path=m[2]))
             item.message = item.message or m[3]
@@ -100,6 +115,12 @@ def extract(data: bytes) -> dict[str, Any]:
             bad = counts.get("failures", 0) + counts.get("errors", 0)
             counted, failed = True, failed + bad
             passed, ran = passed + ran - bad - counts.get("skipped", 0) - counts.get("failures expected", 0), 0
+        if m := _PYTEST_END.match(line):
+            said = {word.rstrip("s"): int(n) for n, word in re.findall(r"(\d+) ([a-z]+)", m[1])}
+            if said.keys() & {"passed", "failed", "error"}:
+                counted = True
+                failed += said.get("failed", 0) + said.get("error", 0)
+                passed += said.get("passed", 0)
         for runner, pattern in _COUNTS:
             if (m := pattern.match(line)) and (m[1] or m[2]):
                 counted = True
@@ -107,7 +128,7 @@ def extract(data: bytes) -> dict[str, Any]:
                 failed, passed = failed + int(a or 0), passed + int(b or 0)
     named = [f for f in found.values() if f.test_id]
     # A cargo test that panicked outside a test has a thread name and no result line. It stays, as it did fail.
-    state = "failed" if named or failed else "passed" if counted and passed and not cut else "unknown"
+    state = "failed" if named or failed else "passed" if counted and passed and not cut and not trouble else "unknown"
     return {
         "contract": "gefi.model.ci-log-evidence.draft",
         "state": state,
@@ -115,6 +136,7 @@ def extract(data: bytes) -> dict[str, Any]:
         "omitted": max(0, len(named) - MAX_FAILURES),
         "runner_counts": {"failed": failed, "passed": passed} if counted else None,
         "unnamed_failures": max(0, failed - len(named)) if counted else None,
+        "trouble_stated": trouble,
         "log_truncated": cut,
         "content_trust": "untrusted_tool_output",
     }

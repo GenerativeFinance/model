@@ -42,7 +42,7 @@ from gefi_model.diagnosis.plan import replay_plan
 from gefi_model.errors import GefiModelError, ReasonCode
 from gefi_model.planner.planner import IndexPlanner
 from gefi_model.plugins import Command, Plugin
-from gefi_model.retrieval import evaluate
+from gefi_model.retrieval import context, evaluate
 from gefi_model.retrieval.answer import Answer, ask, render
 from gefi_model.retrieval.context import PROFILES, Assembler, records
 from gefi_model.retrieval.research import Library, Scope
@@ -428,14 +428,23 @@ def _context_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--target", action="append", default=[], help="path, path#symbol, route, table or model id")
     parser.add_argument("--max-bytes", type=int, default=60_000)
     parser.add_argument("--inventory", type=Path, help="records that the Cloudflare connector wrote for this caller")
+    parser.add_argument("--library", type=Path, help="admitted research, read as --workspace")
+    parser.add_argument("--workspace")
     _sha_option(parser)
 
 
 def _context(args: argparse.Namespace, settings: Settings) -> int:
     """Without a reader for inventory or research, their profiles report what is missing."""
     inventory = None if args.inventory is None else records(args.inventory.read_bytes())
+    papers = None
+    if args.library is not None:
+        now = format_timestamp(datetime.now(UTC))
+        scope = Scope(args.workspace or "", now, now)
+        papers = context.research(Library.load(strict_loads(args.library.read_bytes())), scope)
     desk = Desk(opened(args, settings))
-    found = Assembler(desk, inventory=inventory).package(args.profile, args.task, args.target, max_bytes=args.max_bytes)
+    found = Assembler(desk, inventory=inventory, research=papers).package(
+        args.profile, args.task, args.target, max_bytes=args.max_bytes
+    )
     emit(found)
     return 0 if found["status"] == "ready" else 1
 

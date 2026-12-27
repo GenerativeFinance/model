@@ -130,7 +130,9 @@ uv run gefi-model context "Correct the rounding of GF-M19" --profile quantitativ
 `context.py` collects whole pieces of evidence up to a size limit: the target, what it calls, contracts, tests, routes,
 decisions. Each has a path, lines, blob and digest. `missing` lists what the profile needs and was not found, and `omitted`
 what did not fit. `status` is `ready` only when nothing that is needed is missing. Records of the inventory and of research
-come from their owners and are checked by digest. `recheck` compares a package with a newer commit.
+come from their owners and are checked by digest. A subject that the
+inventory did not record or calls not usable keeps the package `incomplete`. `research(library, scope)` brings a cited brief,
+`restricted` by default. The package carries `data_class` and does not check it: the caller decides who may see an item. `recheck` compares a package with a newer commit.
 
 **27 engineering questions** (`tests/repo/data/engineering.json`, GeFi at `61d787a`): 22 were right in the first run, with
 no wrong link and no answer without ground. All 27 are right after repairs on the same questions. p50 26 ms, p95 0.62 s.
