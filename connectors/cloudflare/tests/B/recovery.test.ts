@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { backUp, restore } from "../../audit/recovery.ts";
 import { OperatorActions, readRegister, Register } from "../../audit/register.ts";
-import { exportChain, gaps, trace, verifyExport } from "../../audit/review.ts";
+import { disagreements, exportChain, gaps, trace, verifyExport } from "../../audit/review.ts";
 import { digest } from "../../policy/canonical.ts";
 import { Ledger } from "../../policy/ledger.ts";
 import { ok, sign, World } from "./world.ts";
@@ -132,7 +132,7 @@ test("a crash leaves an attempt that recovery closes without repeating it", asyn
   assert.deepEqual(w.ledger.recover(), { cancelled: 0, unknown: 1, failed: 0 }, "also while halted");
   assert.equal(w.ledger.stateOf(first.attempt), "cancelled");
   assert.throws(() => w.ledger.finish(second.attempt, "succeeded"), { code: "attempt_unknown" }, "a late answer changes nothing");
-  assert.deepEqual(gaps(w.ledger), []);
+  assert.deepEqual([...gaps(w.ledger), ...disagreements(w.ledger)], []);
   assert.deepEqual(trace(w.events(), second.attempt).map((e) => [e.event, e.outcome]), [["admitted", "allowed"], ["dispatched", "allowed"], ["finished", "unknown"], ["finished", "denied"]]);
 });
 

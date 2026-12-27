@@ -24,12 +24,12 @@ import { addResult, fingerprint, outcomeDigest, readResults, type Result } from 
 
 /** From quick to slow. The first one that fails ends the search. */
 const STAGES = [
-  ["compat", "limits", "profile", "ledger", "reserve", "refusals", "ambiguous", "lifecycle"], ["chains", "writers", "inventory", "gate", "isolation", "assurance", "credentials", "archive", "durable"], ["review", "posture", "connector"], ["release", "recovery", "step-recovery", "tools"],
+  ["compat", "limits", "profile", "ledger", "reserve", "refusals", "ambiguous", "lifecycle"], ["chains", "writers", "inventory", "gate", "isolation", "assurance", "credentials", "archive", "durable", "agreement"], ["review", "posture", "connector"], ["release", "recovery", "step-recovery", "tools"],
   ["attacks-steps", "attacks-approval"], ["attacks-release", "attacks-tools", "adversarial", "concurrency", "property"],
 ]; // prettier-ignore
 /** The tests that are about a file are asked before all others. As with a hint, a bad guess costs time and changes no outcome. */
 const ABOUT: Record<string, readonly string[]> = {
-  "audit/archive.ts": ["archive"], "audit/lines.ts": ["archive"], "audit/migrate.ts": ["compat", "archive"], "audit/checkpoint.ts": ["chains"], "audit/journal.ts": ["chains"], "audit/register.ts": ["durable", "lifecycle"], "audit/recovery.ts": ["recovery", "chains"], "audit/receipt.ts": ["limits", "chains"], "audit/review.ts": ["review", "assurance"], "audit/redact.ts": ["adversarial"],
+  "audit/archive.ts": ["archive"], "audit/lines.ts": ["archive"], "audit/migrate.ts": ["compat", "archive"], "audit/checkpoint.ts": ["chains"], "audit/journal.ts": ["chains"], "audit/register.ts": ["durable", "lifecycle"], "audit/recovery.ts": ["recovery", "chains"], "audit/receipt.ts": ["limits", "chains"], "audit/review.ts": ["agreement", "recovery"], "audit/redact.ts": ["adversarial"],
   "identity/credentials.ts": ["credentials"], "identity/rotation.ts": ["credentials", "limits"], "identity/store.ts": ["credentials", "durable"], "identity/profile.ts": ["profile"],
   "policy/clock.ts": ["limits", "archive"], "policy/connector.ts": ["connector", "gate"], "policy/gate.ts": ["gate"], "policy/ledger.ts": ["ledger", "limits"], "policy/state.ts": ["release", "step-recovery"], "policy/keyring.ts": ["profile", "ledger"], "policy/signer.ts": ["assurance", "compat"], "policy/documents.ts": ["ledger", "refusals"], "policy/canonical.ts": ["compat"], "policy/shape.ts": ["compat", "ledger"], "policy/cursor.ts": ["inventory", "gate"],
   "posture/assess.ts": ["posture"], "posture/rules.ts": ["posture"], "posture/review.ts": ["review"], "posture/unavailable.ts": ["inventory"], "posture/from-inventory.ts": ["inventory"],

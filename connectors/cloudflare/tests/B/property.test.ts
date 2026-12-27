@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { gaps, verifyExport, exportChain } from "../../audit/review.ts";
+import { disagreements, exportChain, gaps, verifyExport } from "../../audit/review.ts";
 import { digest } from "../../policy/canonical.ts";
 import type { Approval, SimplePlan } from "../../policy/documents.ts";
 import { Ledger } from "../../policy/ledger.ts";
@@ -99,10 +99,12 @@ async function sequence(seed: number, seen: Map<string, number>): Promise<void> 
       }
       // 5. The budget holds, also over restarts. All of a sequence is on one day.
       assert.ok(w.provider.calls.length <= budget, `${at}: more calls than the budget has`);
-      // 6. Nobody else's project was touched.
+      // 6. The tables say what the chain says.
+      assert.deepEqual(disagreements(w.ledger), [], at);
+      // 7. Nobody else's project was touched.
       assert.ok(w.provider.calls.slice(sent).every((c) => own.has(c.id!)), `${at}: another project's call`);
     }
-    // 7. The chain is whole, and the ledger agrees with it.
+    // 8. The chain is whole, and the ledger agrees with it.
     w.ledger.recover(true);
     assert.deepEqual(gaps(w.ledger), [], `sequence ${seed}`);
     const { lines, head } = exportChain(w.ledger.journal, "demo-gefi");

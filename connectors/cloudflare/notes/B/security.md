@@ -165,6 +165,10 @@ A real host has to implement `TokenAdmin` and `Vault`. Neither exists here, and 
   `examine` compares the ledger with it and says `damaged`, `rewritten`, `cut`, `missing`, `unprotected` or `unreadable`.
   Several processes may write it, and the register too. A lock beside the file (`.lock`) puts them in order.
   Keep the head of that file somewhere else: whoever can replace both files and that head is not noticed.
+- **Agreement** (`disagreements` in `audit/review.ts`): names every approval, attempt, profile, halt, epoch, withdrawal or
+  daily count of calls in the tables that the chains or the register do not show. A chain can be whole while an approval
+  was set back to unused, and opening the ledger does not find that. `backUp` refuses such a ledger. Run it with
+  `examine`. It does not compare costs, claims, or the single steps of a release.
 - **Archive** (`audit/archive.ts`): a folder with every chain, the checkpoints and a signed list of its files. `makeArchive`
   returns a digest. Note it elsewhere. `checkArchive` needs the folder and the public key, and no ledger. `checkArchives` takes
   a row of them with the noted digest of the last one, and checks that they follow each other without a gap.

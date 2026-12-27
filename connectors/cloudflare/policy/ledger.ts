@@ -163,6 +163,8 @@ export type Final = "succeeded" | "failed" | "unknown" | "cancelled" | "withheld
 
 type Draft = { -readonly [K in keyof AuditEvent]: AuditEvent[K] } & { chain: string; budget: { project: string; environment: Env } | null };
 
+export type Row = Readonly<Record<string, string | number | null>>;
+
 export class Ledger {
   readonly path: string;
   readonly journal: Journal;
@@ -1047,6 +1049,18 @@ export class Ledger {
   /** Attempts per state, to compare with the audit chain. */
   attempts(): { attempt: string; project: string; state: string }[] {
     return this.#db.prepare("SELECT attempt, project, state FROM attempts ORDER BY rowid").all().map((r) => ({ attempt: String(r.attempt), project: String(r.project), state: String(r.state) }));
+  }
+
+  /** The rows that a decision is read from, to compare them with the audit chain. */
+  rows(): { approvals: Row[]; plans: Row[]; attempts: Row[]; profiles: Row[]; usage: Row[] } {
+    const read = (query: string): Row[] => this.#db.prepare(query).all() as unknown as Row[];
+    return {
+      approvals: read("SELECT project, approval_id, digest, body, used_by FROM approvals"),
+      plans: read("SELECT r.project, s.plan_digest, json_extract(s.bound, '$.approval_id') AS approval_id FROM sequences s JOIN releases r ON r.release = s.release"),
+      attempts: read("SELECT project, environment, attempt, state FROM attempts"),
+      profiles: read("SELECT project, environment, digest, body, epoch FROM profiles"),
+      usage: read("SELECT project, environment, day, calls FROM usage"),
+    };
   }
 
   profileStates(): { project: string; environment: Env; digest: string; active: boolean }[] {

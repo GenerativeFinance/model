@@ -9,7 +9,7 @@ import { Checkpoints, examine, readCheckpoints } from "../../audit/checkpoint.ts
 import { checkReceipt, readReceipt, type Receipt, receiptFor } from "../../audit/receipt.ts";
 import { backUp, readManifest, restore } from "../../audit/recovery.ts";
 import { OperatorActions, readRegister, Register } from "../../audit/register.ts";
-import { exportChain, gaps } from "../../audit/review.ts";
+import { disagreements, exportChain, gaps } from "../../audit/review.ts";
 import { canonical, digest, type Json, sha256 } from "../../policy/canonical.ts";
 import { type Key, Keyring, publicKeyOf, signedBytes } from "../../policy/keyring.ts";
 import { Ledger } from "../../policy/ledger.ts";
@@ -269,6 +269,6 @@ test("drill: an incident from the halt to normal work, with a damaged ledger on 
   assert.equal((await w.send(w.read())).status, "ok");
   assert.equal((await w.send(w.read({}, "demo-two"), w.context("demo-two"))).reason, "principal_revoked");
   assert.equal((await w.send(w.change(plan, w.approve(plan)))).status, "ok");
-  assert.deepEqual(gaps(w.ledger), []);
+  assert.deepEqual([...gaps(w.ledger), ...disagreements(w.ledger)], []);
   copyFileSync(at("checkpoints.jsonl"), at("kept.jsonl"));
 });
