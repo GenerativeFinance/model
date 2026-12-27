@@ -187,6 +187,6 @@ These need the least. Each still needs a named person who did not write the code
 
 | Open | Session | Revision that was read |
 | --- | --- | --- |
-| [128](https://github.com/GenerativeFinance/model/pull/128), `cf/w6-a-specialist-runtime` | A | `238c06cf89931a888e481f54620e170f94d4186a` |
+| [128](https://github.com/GenerativeFinance/model/pull/128), `cf/w6-a-specialist-runtime` | A | `392d95cba2a40b0bc388d0eb488467a941696323` |
 | [139](https://github.com/GenerativeFinance/model/pull/139), `cf/w6-b-trusted-execution` | B | `0f8e2de7403c44b5260e3a03df658a5143864ebd` |
 | no pull request yet, `cf/w6-c-financial-knowledge-graph` | C | `4227a34a9ca69b60ed5aa81d7dda88ea4ccb1455` |
