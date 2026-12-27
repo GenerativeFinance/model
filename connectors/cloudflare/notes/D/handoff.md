@@ -19,6 +19,28 @@ credential was used. Nothing is qualified.**
 PR 109 also holds the evaluation work for #6, #17, #18, #40, #41 and #46. That part
 is described in `eval/QUALIFICATION.md` and touches nothing in `connectors/`.
 
+## Drafts of wave 7
+
+All start from `main` at `4c9f476`, are drafts, and wait for an independent review. Nothing is merged, deployed or qualified.
+
+| Pull request | Head | What | Issues |
+|---|---|---|---|
+| [143](https://github.com/GenerativeFinance/model/pull/143) | `27df1a5` | A forecast gain is harder to claim | #41, #134, #153 |
+| [149](https://github.com/GenerativeFinance/model/pull/149) | this branch | Release reliability | #71 to #74, #124 |
+| [155](https://github.com/GenerativeFinance/model/pull/155) | `a4365d6` | Second derivation of every calculation, four more models | #17, #18, #40 |
+| [157](https://github.com/GenerativeFinance/model/pull/157) | `bfaa8db` | Tools for blinded tasks, reconciliation, disabled dossier of GF-M38. Built on 155 | #6, #18, #42, #46, #123 |
+
+What the merged work on three issues still lacks:
+
+| Issue | Done and tested | Open |
+|---|---|---|
+| #123 | The five pairs once each, claims by protocol, disabled pack that replays, generations | Session C's snapshot digest. Decision about the pairs by the owner of the evidence |
+| #124 | Record, comparison, epochs, matrix, checklist. The gaps found by the audit are fixed in 149 | Independent review. A real restore was not tried |
+| #134 | Blocks inside runs, counts, refusals, compatibility mode. The last way around it is closed in 143 | Independent review of the statistics |
+
+For Session F: the dossier of GF-M38 is in 157 under `eval/GF-M38-DOSSIER.md`. Six output fields that no document defines
+are in [issue 158](https://github.com/GenerativeFinance/model/issues/158).
+
 ## New in wave 7, on `cf/w7-d-release-reliability`
 
 An audit of the merged code, made by a separate agent with fault injection, found the points below. 28 of its 31 tests
