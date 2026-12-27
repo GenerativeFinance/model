@@ -37,5 +37,10 @@
   {"id": "c1daa5eec53e", "what": "!rule", "why": "Every kind that a change can have also has an inspect rule. Without one, choosing the credential throws, and nothing is read."},
   {"id": "1993bff7b273", "what": "![\"ok\", \"refused\", \"unavailable\", \"unknown\"].includes(reply.outcome)", "why": "Any outcome but ok counts as failed or unknown, so an invented one can only make the answer worse."},
   {"id": "b516c839dd1a", "what": "!handle", "behind": ["a7fdb331340e"], "why": "A store has no record without a handle."},
-  {"id": "0f6b2baaa78e", "what": "at === null", "why": "A comparison that never happened counts as one at the beginning of time, which is too long ago."}
+  {"id": "0f6b2baaa78e", "what": "at === null", "why": "A comparison that never happened counts as one at the beginning of time, which is too long ago."},
+  {"id": "5964f4147d02", "what": "register.length < manifest.register_entries", "behind": ["970cf020a5ca"], "why": "Each head includes its number, so a register that is too short does not hold the head that the backup names."},
+  {"id": "4e349f455d75", "what": "!status.halted || status.epoch < epoch || missing", "why": "A last look at the result of the lines above it, which always make it true. Not shown by a test: it would take a fault in the ledger itself."},
+  {"id": "a9fea3504114", "what": "!status.halted", "why": "Part of the last look."},
+  {"id": "8623a8781043", "what": "status.epoch < epoch", "why": "Part of the last look."},
+  {"id": "accb190fe29c", "what": "missing", "why": "Part of the last look."}
 ]

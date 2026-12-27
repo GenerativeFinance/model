@@ -22,7 +22,7 @@ const FILES = [
 ]; // prettier-ignore
 /** From quick to slow. The first one that fails ends the search. */
 const STAGES = [
-  ["compat", "profile", "ledger", "reserve", "refusals", "ambiguous", "lifecycle"], ["inventory", "gate", "isolation", "assurance", "credentials"], ["review", "posture", "connector"], ["release", "recovery", "step-recovery", "tools"],
+  ["compat", "profile", "ledger", "reserve", "refusals", "ambiguous", "lifecycle"], ["chains", "inventory", "gate", "isolation", "assurance", "credentials"], ["review", "posture", "connector"], ["release", "recovery", "step-recovery", "tools"],
   ["attacks-steps", "attacks-approval"], ["attacks-release", "attacks-tools", "adversarial", "concurrency"],
 ]; // prettier-ignore
 
