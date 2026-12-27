@@ -120,11 +120,11 @@ def test_without_evidence_the_simplest_route_stays_everywhere() -> None:
 
 def test_a_proven_gain_is_proposed_and_the_next_must_beat_it() -> None:
     lexical = candidate("lexical_retrieval")
-    decision = decided(candidate("embedding_search"), lexical)
+    decision = decided(candidate("embeddings"), lexical)
     assert {d.proposed for d in decision.domains} == {"lexical_retrieval"}
-    assert reasons(decision, "embedding_search") == ("compared_with_other_route",)
-    both = decided(lexical, candidate("embedding_search", control=lexical.manifest_digest))
-    assert {d.proposed for d in both.domains} == {"embedding_search"}
+    assert reasons(decision, "embeddings") == ("compared_with_other_route",)
+    both = decided(lexical, candidate("embeddings", control=lexical.manifest_digest))
+    assert {d.proposed for d in both.domains} == {"embeddings"}
     assert {d.fallback_digest for d in both.domains} == {BASE}
 
 
@@ -177,7 +177,7 @@ def test_one_measured_domain_is_not_enough() -> None:
 
 def test_an_adapter_is_never_proposed() -> None:
     assert not improvement.TRAINING_ENABLED
-    assert reasons(decided(candidate("adapter")), "adapter") == ("training_disabled",)
+    assert reasons(decided(candidate("specialist_adapter")), "specialist_adapter") == ("training_disabled",)
 
 
 def test_limits_come_from_the_owner_and_an_unknown_present_cost_blocks() -> None:

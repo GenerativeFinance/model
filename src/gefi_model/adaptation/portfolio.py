@@ -33,13 +33,13 @@ Approach = Literal[
     "deterministic_lookup",
     "lexical_retrieval",
     "graph_search",
-    "embedding_search",
+    "embeddings",
     "reranking",
     "constrained_tools",
     "small_classifier",
     "shared_foundation",
     "multimodal_extraction",
-    "adapter",
+    "specialist_adapter",
 ]
 APPROACHES: tuple[Approach, ...] = get_args(Approach)
 """From simple to complex. Forecasting engines are not in the list: the product owns them and they are not compared."""
@@ -129,7 +129,7 @@ class PortfolioDecision(Contract):
 def _standing(item: Candidate, limits: Limits, now: str) -> list[str]:
     """Reasons that hold for every domain."""
     found = list(item.source_problems)
-    if item.approach == "adapter":
+    if item.approach == "specialist_adapter":
         found.append("training_disabled")
     if item.integration is Integration.MOCK or any(r.integration is Integration.MOCK for r in item.results.values()):
         found.append("evidence_is_mock")

@@ -49,13 +49,13 @@
             "deterministic_lookup",
             "lexical_retrieval",
             "graph_search",
-            "embedding_search",
+            "embeddings",
             "reranking",
             "constrained_tools",
             "small_classifier",
             "shared_foundation",
             "multimodal_extraction",
-            "adapter"
+            "specialist_adapter"
           ],
           "title": "Proposed",
           "type": "string"
@@ -97,13 +97,13 @@
             "deterministic_lookup",
             "lexical_retrieval",
             "graph_search",
-            "embedding_search",
+            "embeddings",
             "reranking",
             "constrained_tools",
             "small_classifier",
             "shared_foundation",
             "multimodal_extraction",
-            "adapter"
+            "specialist_adapter"
           ],
           "title": "Approach",
           "type": "string"

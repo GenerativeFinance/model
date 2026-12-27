@@ -75,7 +75,7 @@ name.
 
 `adaptation/portfolio.py` decides for exact money, quantitative, research and refusal tasks separately. It goes from
 simple to complex: deterministic lookup, lexical retrieval, graph search, embeddings, reranking, constrained tools, small
-classifier, shared foundation, multimodal extraction, adapter.
+classifier, shared foundation, multimodal extraction, specialist adapter.
 
 A more complex approach is proposed only when all of these hold. Otherwise the simpler one stays.
 
@@ -87,6 +87,9 @@ A more complex approach is proposed only when all of these hold. Otherwise the s
 
 A proposal ends with its evidence. `route_at` then returns the deterministic lookup, and also when nobody has reviewed the
 proposal or checked its sources. An adapter is always `training_disabled`.
+
+Session A's `routing/portfolio.py` (pull request 112) compares approaches on the same cases. Its table is a measurement
+and uses the same approach names. The `portfolio-decision.v1` record is what a reviewer signs.
 
 **Today** no approach has been measured on real tasks, so deterministic lookup stays in all four domains.
 
