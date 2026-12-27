@@ -28,7 +28,7 @@ All start from `main` at `4c9f476`, are drafts, and wait for an independent revi
 | [143](https://github.com/GenerativeFinance/model/pull/143) | `27df1a5` | A forecast gain is harder to claim | #41, #134, #153 |
 | [149](https://github.com/GenerativeFinance/model/pull/149) | this branch | Release reliability | #71 to #74, #124 |
 | [155](https://github.com/GenerativeFinance/model/pull/155) | `a4365d6` | Second derivation of every calculation, four more models | #17, #18, #40 |
-| [157](https://github.com/GenerativeFinance/model/pull/157) | `bfaa8db` | Tools for blinded tasks, reconciliation, disabled dossier of GF-M38. Built on 155 | #6, #18, #42, #46, #123 |
+| [157](https://github.com/GenerativeFinance/model/pull/157) | `854f4a0` | Tools for blinded tasks, reconciliation, disabled dossier of GF-M38. Built on 155 | #6, #18, #42, #46, #123 |
 
 What the merged work on three issues still lacks:
 
