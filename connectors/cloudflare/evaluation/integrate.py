@@ -23,6 +23,7 @@ import tempfile
 import time
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -99,10 +100,21 @@ def owner(path: str, sections: dict[str, Any]) -> str | None:
 Job = tuple[list[str], Path, dict[str, str]]
 
 
+@cache
+def search_path() -> str:
+    """PATH with the real Rust compiler first. rustup's stand-in for it reads the home folder, which the tests lack."""
+    path = os.environ["PATH"]
+    if shutil.which("rustc"):
+        found = subprocess.run(["rustc", "--print", "sysroot"], capture_output=True, text=True)
+        if found.returncode == 0:
+            return f"{found.stdout.strip()}/bin:{path}"
+    return path
+
+
 def run(job: Job) -> dict[str, Any]:
     command, cwd, extra = job
     # An empty environment: no token, proxy or cloud setting can reach the code under test.
-    env = {"PATH": os.environ["PATH"], "HOME": str(cwd), "TMPDIR": tempfile.gettempdir(), **extra}
+    env = {"PATH": search_path(), "HOME": str(cwd), "TMPDIR": tempfile.gettempdir(), **extra}
     began = time.monotonic()
     try:
         done = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, timeout=900)
