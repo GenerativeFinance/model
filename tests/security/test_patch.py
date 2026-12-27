@@ -93,6 +93,7 @@ def test_real_git_output_is_understood(tmp_path: Path) -> None:
         "src/.pytest.ini", "src/pytest.toml", "src/.pytest.toml", "src/jest.setup.ts", "src/vitest.setup.ts",
         "src/vitest.config.unit.ts", "src/jest-preset.js", "src/.swcrc", "src/.config/nextest.toml", "src/turbo.json",
         "src/.env", "src/.env.test", "src/.pnp.cjs", "src/.yarnrc.yml", "src/bunfig.toml", "src/uv.toml", "src/uv.lock",
+        "src/hypothesis.ini",
         "src/noxfile.py", "src/GNUmakefile", "src/justfile", "src/deno.json", "src/.husky/pre-commit", "src/action.yml",
         "src/Dockerfile", "src/requirements-dev.txt",
     ],

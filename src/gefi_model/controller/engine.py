@@ -318,6 +318,7 @@ class Controller:
             if self._repeated(tx, row, Event.PROPOSE, lease.holder, [patch_digest, lease.token]):
                 return self._view(row)
             next_state(State(row["state"]), Event.PROPOSE, lease.holder)
+            require_writer(tx, row, lease.holder, self._specialists)
             allowed = self._live_authorization(tx, row).model
             # A scripted stand-in may use an invented name as long as nobody named a model.
             strict = allowed is not None or provenance.integration is Integration.INTEGRATED

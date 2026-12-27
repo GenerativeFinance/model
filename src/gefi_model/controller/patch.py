@@ -101,7 +101,7 @@ def changed_paths(patch: bytes) -> tuple[str, ...]:
 
 
 _RUNS_TESTS = re.compile(
-    r"(^|/)(conftest\.py|\.?pytest\.(ini|toml)|tox\.ini|noxfile\.py|setup\.(cfg|py)|pyproject\.toml|uv\.(toml|lock)"
+    r"(^|/)(conftest\.py|\.?pytest\.(ini|toml)|(tox|hypothesis)\.ini|noxfile\.py|setup\.(cfg|py)|pyproject\.toml|uv\.(toml|lock)"
     r"|\.python-version|\.coveragerc|requirements[^/]*\.(txt|in)|(site|user)customize\.py|[^/]+\.pth"
     r"|package(-lock)?\.json|npm-shrinkwrap\.json|pnpm-(lock|workspace)\.yaml|yarn\.lock|bun\.lockb?|bunfig\.toml"
     r"|[jt]sconfig[^/]*\.json|(turbo|nx)\.json|deno\.(jsonc?|lock)|setuptests\.[^/]+"

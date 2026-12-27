@@ -153,6 +153,17 @@ def test_a_specialist_withdrawn_later_stops_the_task(crew: Crew, name: str) -> N
     assert crew.desk.look("task-1")[0].writer.principal == factories.WRITER, "a person can still read it"
 
 
+def test_a_withdrawn_writer_cannot_use_an_old_lease(crew: Crew) -> None:
+    crew.desk.assign("task-1", factories.HUMAN, TEAM)
+    crew.h.authorize()
+    lease = crew.h.controller.acquire("task-1", factories.WRITER)
+    wire = roster().to_wire()
+    _entry(wire, "typescript")["status"] = "withdrawn"
+    crew.h.specialists = read_roster(json.dumps(wire).encode())
+    crew.h.restart()
+    refused("specialist_withdrawn", crew.h.controller.propose, lease, diff(), FIXTURE_AUTHOR)
+
+
 def test_a_new_plan_needs_a_new_team(crew: Crew) -> None:
     h = crew.h
     crew.desk.assign("task-1", factories.HUMAN, TEAM)
