@@ -155,7 +155,9 @@ export function fromInventory(profile: Profile, references: References, names: I
     const type = word(n, "type");
     if (!type || !RECORDS.has(type)) return "not_representable";
     const content = word(n, "content_digest");
-    const item = { ref: ours.get(n.ref) ?? zoneRef.get(n.zone!)!, name: n.label.toLowerCase(), type, proxied: flag(n, "proxied"), target: "unknown", origin: content === null ? null : `org_${sha256(`posture-origin\0${content}`).slice(0, 40)}` } as Item<"dns">;
+    // A stand-in address, for a name that a Worker answers, is no origin. Two records with the same one share nothing.
+    const place = word(n, "content_class") === "placeholder_address" ? `${n.ref}\0${content}` : content;
+    const item = { ref: ours.get(n.ref) ?? zoneRef.get(n.zone!)!, name: n.label.toLowerCase(), type, proxied: flag(n, "proxied"), target: "unknown", origin: content === null ? null : `org_${sha256(`posture-origin\0${place}`).slice(0, 40)}` } as Item<"dns">;
     return fits("dns", item) ? [item] : "not_representable";
   });
   put("tls", mine.filter((n) => n.kind === "zone"), (n) => {

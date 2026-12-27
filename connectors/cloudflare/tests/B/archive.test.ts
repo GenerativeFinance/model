@@ -48,7 +48,11 @@ const peer = (folder: string, raw: string, noted: string): { state: string; prob
   }
 };
 
-test("two readers find the same damage in an archive", async (t) => {
+test("each damage of an archive is named", (t) => damaged(t, false));
+// Without Python this must show up as a skipped test, and not as a passed one.
+test("a second reader in Python finds the same damage", { skip: python ? false : "not_run: no Python environment of the model repository" }, (t) => damaged(t, true));
+
+async function damaged(t: TestContext, second: boolean): Promise<void> {
   const x = start(t);
   await x.w.send(x.w.read());
   x.record();
@@ -99,7 +103,6 @@ test("two readers find the same damage in an archive", async (t) => {
     body.files = body.files.filter((f: any) => f.name !== events);
     writeFileSync(join(at, "manifest.json"), canonical(x.signer.sign(body)));
   }
-  let compared = 0;
   for (const [name, damage, expected] of cases) {
     const at = join(x.w.dir, `copy ${name}`);
     cpSync(folder, at, { recursive: true });
@@ -108,18 +111,16 @@ test("two readers find the same damage in an archive", async (t) => {
     const said = found.problems.map((p) => `${p.kind} ${p.about}`);
     // Whoever lists another set of files also leaves a file without a digest.
     assert.deepEqual(name.endsWith("not listed") ? said.slice(0, 1) : said, expected, name);
-    if (!python) continue;
+    if (!second) continue;
     const other = peer(at, x.raw, found.digest ?? noted);
     assert.deepEqual([other.state, other.problems.map((p) => `${p.kind} ${p.about}`)], [expected.length ? "failed" : "passed", expected], `${name}: the independent reader`);
-    compared++;
   }
-  t.diagnostic(`independent reader: ${python ? `${compared} archives compared` : "not_run, no Python environment"}`);
-  if (python) assert.deepEqual(peer(folder, x.raw, "0".repeat(64)).problems, [{ kind: "manifest", about: "not the one that was noted" }]);
+  if (second) assert.deepEqual(peer(folder, x.raw, "0".repeat(64)).problems, [{ kind: "manifest", about: "not the one that was noted" }]);
   const stranger = generateKeyPairSync("ed25519").publicKey.export({ type: "spki", format: "pem" }).toString();
   assert.equal(checkArchive(folder, new HostKeys({ "host-key": stranger })).problems[0]!.kind, "manifest");
   const all = readFileSync(join(folder, events), "utf8");
   for (const secret of x.w.vault.canaries()) assert.ok(!all.includes(secret));
-});
+}
 
 test("an archive is made whole or not at all", async (t) => {
   const x = start(t);
