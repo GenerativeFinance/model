@@ -244,6 +244,9 @@ def test_a_plan_names_scope_tests_owner_and_unknowns(product: Index) -> None:
     assert any("quant" in a for a in plan.assumptions)
     assert any("outside the allowed paths" in u for u in plan.unknowns)
     assert plan == make_plan(product)
+    # The second of the clock on the wall must not get in: it made this comparison fail now and then.
+    assert plan.citations
+    assert {s.retrieved_at for s in plan.citations} == {plan.created_at}
 
 
 def test_a_plan_never_asks_for_more_than_the_task_grants(product: Index) -> None:

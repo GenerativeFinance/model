@@ -125,7 +125,7 @@ class IndexPlanner:
         assumptions = [f"Owner of the affected area per service-ownership.csv: {', '.join(owners)}"] if owners else []
         citations = {s.reference.reference_id: s.reference for s in sources}
         for span in inside:
-            reference = self.index.cite(span.path, span.start, span.end).reference
+            reference = self.index.cite(span.path, span.start, span.end, at=self.now()).reference
             citations[reference.reference_id] = reference
         if not tests:
             unknowns.append("The index links no test to this change.")

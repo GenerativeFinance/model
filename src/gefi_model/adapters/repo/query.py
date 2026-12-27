@@ -126,7 +126,9 @@ class Index:
             raise QueryError("lines_out_of_range", f"{path}:{start}-{end}")
         return b"\n".join(rows[start - 1 : end])
 
-    def cite(self, path: str, start: int | None = None, end: int | None = None) -> RetrievedSource:
+    def cite(
+        self, path: str, start: int | None = None, end: int | None = None, *, at: datetime | None = None
+    ) -> RetrievedSource:
         """The exact bytes of a file or a line range, with a reference whose digest is taken from those bytes."""
         content = self.data(path) if start is None or end is None else self.lines(path, start, end)
         where = path if start is None else f"{path}:{start}-{end}"
@@ -144,7 +146,7 @@ class Index:
             content_sha256=hashlib.sha256(content).hexdigest(),
             data_class=DataClass.INTERNAL,
             evidence_class=EvidenceClass.SPECIFICATION_ONLY,  # source text states intent; it measures nothing
-            retrieved_at=format_timestamp(datetime.now(UTC)),
+            retrieved_at=format_timestamp(at or datetime.now(UTC)),
         )
         return RetrievedSource(reference, content)
 

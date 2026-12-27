@@ -11,7 +11,7 @@ source was read, and nobody independent has reviewed this. Older handoffs follow
 | --- | --- |
 | `GenerativeFinance/gefi`, read only | `61d787a315a1883012273075efe56de12951be94` |
 | Session A's runtime, read as text | `42b3328` ([PR 128](https://github.com/GenerativeFinance/model/pull/128)) |
-| Session B's converter | `main`. Its newer rules were read at `ec5e278`, not run |
+| `main` of this repository, merged in | `a0b1133`, with Session B's final converter. `posture.test.ts` passes on it |
 | Session D's join of inventory and versions, read as text | `origin/cf/w5-d-release-and-quant` ([PR 109](https://github.com/GenerativeFinance/model/pull/109)) |
 
 ## New
@@ -39,7 +39,7 @@ the same items. They differed in the coverage label, in one denied read and in h
 | Session | Offered or needed |
 | --- | --- |
 | A | `Assembler.package` and `sources` in `retrieval/context.py` give the `sources` of `gefi.model.specialist-request.v1`. Pass `kinds`, because an undeclared kind is refused |
-| B | **Finding:** `fromInventory` compares the digest of stand-in addresses. Two records on `192.0.2.1`, one of them open, give a false `dns-origin-leak`. `content_class` is `placeholder_address` for these. The words in `effects` did not change |
+| B | The false `dns-origin-leak` for stand-in addresses, which we reported, is fixed in `6429552`. The words in `effects` did not change |
 | D | `evidenceRecord(history, subject, at)` has the caller's handle, version, chain, configuration, serving versions, `valid_until` and `reasons`. Use it only when `reasons` is empty, and call `recheckEvidence` right before acting. Version names of the provider are not in it: `release/evidence.ts` still needs them from the host |
 | E | `catalogue_table` and `evidence` in `financial.py` for the specialist catalogue. 28 of 92 rows are accepted by Session E's reader, 64 are staged because the product declares several versions. `Library.admitted` takes an `Admission` callable, which should wrap `release_terms`, and asks it again at display |
 | F | `evidence.ts` and `context.ts` are drafts (`.draft1`). No tool answers with them yet |
@@ -54,7 +54,7 @@ ref have to be named in `owners`.
 
 ## Limits and open checks
 
-- `not_run`: reads of a real account, real research sources, independent review, the code of Sessions A, B and D from their
+- `not_run`: reads of a real account, real research sources, independent review, the code of Sessions A and D from their
   open branches, use of the context by a model.
 - The model graph follows links that are written down. Status says that parts are connected, not that a result is right.
 - The repository holds no list of 168 proposals or 140 extensions. They are reported as short, and none was made up.
