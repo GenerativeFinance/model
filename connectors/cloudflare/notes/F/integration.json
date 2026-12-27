@@ -4,14 +4,16 @@
   "base": "3a1b4150090506d118f0789d69a2911cb4631b96",
   "sessions": {
     "A": {
-      "sha": "7562b6bc2eb56a44429f6b806a6d8990c87babf8",
+      "sha": "e0e104a5ad31cd8b94e574239586495d8ab0ae29",
       "review": "Diff read by an agent of Session F, the last commits by Session F itself, except its longest test files. An AI session read this commit before it ran. Not an independent acceptance.",
-      "files": 85,
-      "outside_owned_paths": [],
+      "files": 89,
+      "outside_owned_paths": [
+        "connectors/cloudflare/docs/reference/tools.md"
+      ],
       "status": "combined",
       "tests": {
         "status": "passed",
-        "pass": 495,
+        "pass": 496,
         "fail": 0,
         "cancelled": 0,
         "skipped": 0,
@@ -19,18 +21,18 @@
       }
     },
     "B": {
-      "sha": "b31b316ff7cea0b820d3ce2162846e99cebd8831",
+      "sha": "3f295a6433c636a0d63ba6f9300e47d9085f1c59",
       "review": "Diff read by an agent of Session F, the last commits by Session F itself. An AI session read this commit before it ran. Not an independent acceptance.",
       "files": 88,
       "outside_owned_paths": [],
       "status": "combined",
       "tests": {
         "status": "passed",
-        "pass": 171,
+        "pass": 172,
         "fail": 0,
         "cancelled": 0,
         "skipped": 0,
-        "seconds": 87
+        "seconds": 85
       }
     },
     "C": {
@@ -49,7 +51,7 @@
       }
     },
     "D": {
-      "sha": "b094b0416f2e06481e968c6babfe049f3188088b",
+      "sha": "8173ea32467088c1794362ee889271546605539f",
       "review": "Diff read by an agent of Session F. The branch also holds the older evaluation work of session 5. An AI session read this commit before it ran. Not an independent acceptance.",
       "files": 145,
       "outside_owned_paths": [],
@@ -60,11 +62,11 @@
         "fail": 0,
         "cancelled": 0,
         "skipped": 0,
-        "seconds": 82
+        "seconds": 81
       }
     },
     "E": {
-      "sha": "a167b6a01232c6b74865f170be464f142d9a4fc7",
+      "sha": "b54dbb4d91d9bbff464c32b345af8590f2a08ff3",
       "review": "Diff read by an agent of Session F, the last commits by Session F itself. An AI session read this commit before it ran. Not an independent acceptance.",
       "files": 54,
       "outside_owned_paths": [],
@@ -75,32 +77,31 @@
         "fail": 0,
         "cancelled": 0,
         "skipped": 0,
-        "seconds": 69
+        "seconds": 66
       }
     },
     "F": {
-      "sha": "a5a294b44f750b33ebfc68dccf2ae55a73f2c5c4",
+      "sha": "ceac4e594e506dccc588fa97b564d83e477e0ac7",
       "review": "Session F wrote it. No second reader. Later commits on the branch change documents only.",
-      "files": 257,
+      "files": 259,
       "outside_owned_paths": [],
       "status": "combined",
       "tests": {
-        "status": "failed",
-        "pass": 43,
-        "fail": 1,
+        "status": "passed",
+        "pass": 44,
+        "fail": 0,
         "cancelled": 0,
         "skipped": 0,
-        "seconds": 5,
-        "detail": [
-          "not ok 3 - the generated reference is up to date, and writing it again gives the same bytes"
-        ]
+        "seconds": 7
       }
     }
   },
-  "problems": [],
+  "problems": [
+    "A: files outside its paths"
+  ],
   "typecheck": {
     "status": "passed",
-    "seconds": 4
+    "seconds": 5
   },
   "generated_contracts": {
     "status": "passed",
@@ -157,7 +158,7 @@
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
-      "seconds": 5
+      "seconds": 4
     },
     "evidence": {
       "status": "passed",
@@ -210,7 +211,7 @@
       "pass": 20,
       "fail": 0,
       "skipped": 0,
-      "seconds": 35
+      "seconds": 36
     },
     "clients": {
       "status": "passed",
@@ -238,7 +239,7 @@
       "pass": 3,
       "fail": 0,
       "skipped": 0,
-      "seconds": 1
+      "seconds": 0
     }
   },
   "repository_python": {
@@ -263,7 +264,7 @@
       "pass": 126,
       "fail": 0,
       "skipped": 0,
-      "seconds": 5
+      "seconds": 6
     },
     "tests_contract": {
       "status": "passed",
@@ -280,7 +281,7 @@
       "pass": 113,
       "fail": 0,
       "skipped": 1,
-      "seconds": 4,
+      "seconds": 5,
       "skips": {
         "could not import 'pypdf': No module named 'pypdf'": 1
       }
@@ -290,7 +291,7 @@
       "pass": 192,
       "fail": 0,
       "skipped": 3,
-      "seconds": 149,
+      "seconds": 151,
       "skips": {
         "the product oracle needs numpy; run with `uv run --with numpy`": 3
       }
@@ -304,10 +305,10 @@
     },
     "tests_inference": {
       "status": "passed",
-      "pass": 309,
+      "pass": 317,
       "fail": 0,
       "skipped": 15,
-      "seconds": 31,
+      "seconds": 30,
       "skips": {
         "GEFI_TINY_MODELS and GEFI_LLAMA_SERVER are not set": 8,
         "GEFI_TINY_MODELS and GEFI_MLX_PYTHON are not set": 7
@@ -318,14 +319,14 @@
       "pass": 136,
       "fail": 0,
       "skipped": 0,
-      "seconds": 50
+      "seconds": 49
     },
     "tests_isolation": {
       "status": "passed",
       "pass": 1121,
       "fail": 0,
       "skipped": 1,
-      "seconds": 82,
+      "seconds": 83,
       "skips": {
         "random traces need capture.mts and a local PostgreSQL": 1
       }
@@ -335,7 +336,7 @@
       "pass": 197,
       "fail": 0,
       "skipped": 0,
-      "seconds": 3
+      "seconds": 2
     },
     "tests_repo": {
       "status": "passed",
@@ -349,7 +350,7 @@
       "pass": 107,
       "fail": 0,
       "skipped": 0,
-      "seconds": 2
+      "seconds": 1
     },
     "tests_unit": {
       "status": "passed",

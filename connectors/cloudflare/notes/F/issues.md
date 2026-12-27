@@ -58,7 +58,7 @@ Folders are below `src/gefi_model/` unless they start with another name.
 | #22 Routing, reranking | `routing/`, `eval/routes` | `tests/inference` | 33 | 112 | T | – | L M | Built, every arm off. Next: independent labels, then a measurement on real tasks |
 | #23 Regression causes | `diagnosis/` | `tests/repo` | 32 | 113 | T | P | L | Built. Next: causes labelled by somebody else, and the time to a diagnosis |
 | #24 Operator report | `ops/`, `docs/runbook.md` | `tests/isolation` | 90 | 114 | T | P | S | Built. The rehearsal now calls the limits through `ports.RunGate`. Next: a second operator reads one report |
-| #25 Mac workers | `experiments/capacity` | `tests/inference` | 33 | 112 | P | P | H | Simulated only. 112 has a fairness gap between tenants, reported. Next: repair it, then measure load |
+| #25 Mac workers | `experiments/capacity` | `tests/inference` | 33 | 112 | P | P | H | Simulated only. 112 keeps one tenant from holding a worker for ever. Next: measure load on an approved machine |
 | #26 Adaptation gate | `adaptation/`, `docs/adaptation.md` | `tests/adaptation` | 31 | 110 | T | T | O | The recorded decision is no-go. Next: the owner accepts it |
 
 ## Financial specialists
@@ -72,7 +72,7 @@ No specialist model exists, and nothing here shows financial knowledge.
 | #36 Data permissions | `knowledge/datasets.py` (110) | `tests/knowledge`, `tests/drive` | 31 | 110 | P | P | D | 110 admits data for each tenant, purpose and use. Next: one real data owner's decision |
 | #37 Dated views | `knowledge/datasets.py`, `tabular.py` (110) | `tests/knowledge`, `tests/drive` | – | 110 | P | P | D | 110 has dated views and vintages on synthetic tables. Next: one licensed series |
 | #38 Research brief | `retrieval/research.py` (113) | `tests/repo` | – | 113 | P | P | L D | 113 has briefs with checked citations. Next: a real admitted source and independent questions |
-| #39 Tool proposals | `routing/finance.py` (112), `automation/finance` (E) | `tests/inference` | – | 112 | P | T | L M | 112 routes to one permitted operation, asks or abstains. Next: refuse "minus" before a figure (reported), then independent questions |
+| #39 Tool proposals | `routing/finance.py` (112), `automation/finance` (E) | `tests/inference` | – | 112 | P | T | L M | 112 routes to one permitted operation, asks or abstains, and refuses words that turn a figure round. Next: independent questions |
 | #40 Venture pilot | `evaluation/venture` (109) | `tests/evaluation` in 109 | – | 109 | P | – | L | 109 has the rehearsal of a venture case. Next: an independent expected outcome |
 | #41 Forecasts | `evaluation/forecast` (109) | `tests/evaluation` in 109 | – | 109 | P | – | L D | 109 has a forecast harness with baselines. Next: real history with rights, and intervals that allow for serial dependence |
 | #42 S0 to S5 | `evaluation/scientific.py`, `decisions.py` (F) | `F/decisions_test.py` | 104 | 111 | T | T | O L | Six stages, separate decisions, custody, replay and stability. S3's 90% is a proposal; S0, S1, S4 and S5 have no number. Next: the owner decides the numbers, a custodian is named |
@@ -80,7 +80,7 @@ No specialist model exists, and nothing here shows financial knowledge.
 | #44 Federated experiments | `profiles/protocols/study.py` (114) | `tests/isolation`, `cases/federation` | 88 | 114 | P | P | O D | 114 reviews consent, eligibility and aggregation records and always withholds. Next: a real decision for one group |
 | #45 Session integration | `controller/publication.py`, `pilots/rehearsal.py` | `tests/integration` | 28 | 111 | T | P | M O | Three supervised rehearsals, recovery and duplicate protection. Next: as #12 |
 | #46 Disabled release | `evaluation/specialist` (109), `evaluation/decisions.py` (F) | `tests/evaluation` in 109 | 94 | 109 | P | – | S L | 109 rehearses a disabled release. Next: a specialist to release, and a second operator |
-| #47 Portfolio comparison | `adaptation/portfolio.py` (110) | `tests/adaptation` | 31 | 110, 112 | P | P | L M | 110 compares approaches for each domain and keeps the simplest. Next: one real paired measurement |
+| #47 Portfolio comparison | `adaptation/portfolio.py` (110) | `tests/adaptation` | 31 | 110, 112 | P | P | L M | 110 decides for each domain and keeps the simplest; 112 measures, with the same names. No converter between them yet. Next: the converter, then one real paired measurement |
 
 ## Cloudflare connector
 
@@ -156,9 +156,9 @@ These need the least. Each still needs a named person who did not write the code
 | Draft | Session | Revision that was read |
 | --- | --- | --- |
 | [108](https://github.com/GenerativeFinance/model/pull/108), contained in 113 | C | `59f86c3b72fa4f328e51f3102adba8cbc0fc2f1b` |
-| [109](https://github.com/GenerativeFinance/model/pull/109) | D | `b094b0416f2e06481e968c6babfe049f3188088b` |
-| [110](https://github.com/GenerativeFinance/model/pull/110) | E | `a167b6a01232c6b74865f170be464f142d9a4fc7` |
-| [111](https://github.com/GenerativeFinance/model/pull/111) | F | `a5a294b44f750b33ebfc68dccf2ae55a73f2c5c4` |
-| [112](https://github.com/GenerativeFinance/model/pull/112) | A | `7562b6bc2eb56a44429f6b806a6d8990c87babf8` |
+| [109](https://github.com/GenerativeFinance/model/pull/109) | D | `8173ea32467088c1794362ee889271546605539f` |
+| [110](https://github.com/GenerativeFinance/model/pull/110) | E | `b54dbb4d91d9bbff464c32b345af8590f2a08ff3` |
+| [111](https://github.com/GenerativeFinance/model/pull/111) | F | `ceac4e594e506dccc588fa97b564d83e477e0ac7` |
+| [112](https://github.com/GenerativeFinance/model/pull/112) | A | `e0e104a5ad31cd8b94e574239586495d8ab0ae29` |
 | [113](https://github.com/GenerativeFinance/model/pull/113) | C | `435a38548f0ab3db6bdad662d8279782abc7fe91` |
-| [114](https://github.com/GenerativeFinance/model/pull/114) | B | `b31b316ff7cea0b820d3ce2162846e99cebd8831` |
+| [114](https://github.com/GenerativeFinance/model/pull/114) | B | `3f295a6433c636a0d63ba6f9300e47d9085f1c59` |

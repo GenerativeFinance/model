@@ -4,15 +4,15 @@
     {
       "session": "A",
       "branch": "cf/w5-a-intelligent-runtime",
-      "sha": "7562b6bc2eb56a44429f6b806a6d8990c87babf8",
-      "reviewed_sha": "7562b6bc2eb56a44429f6b806a6d8990c87babf8",
+      "sha": "e0e104a5ad31cd8b94e574239586495d8ab0ae29",
+      "reviewed_sha": "e0e104a5ad31cd8b94e574239586495d8ab0ae29",
       "review": "Diff read by an agent of Session F, the last commits by Session F itself, except its longest test files. An AI session read this commit before it ran. Not an independent acceptance."
     },
     {
       "session": "B",
       "branch": "cf/w5-b-security-assurance",
-      "sha": "b31b316ff7cea0b820d3ce2162846e99cebd8831",
-      "reviewed_sha": "b31b316ff7cea0b820d3ce2162846e99cebd8831",
+      "sha": "3f295a6433c636a0d63ba6f9300e47d9085f1c59",
+      "reviewed_sha": "3f295a6433c636a0d63ba6f9300e47d9085f1c59",
       "review": "Diff read by an agent of Session F, the last commits by Session F itself. An AI session read this commit before it ran. Not an independent acceptance."
     },
     {
@@ -25,22 +25,22 @@
     {
       "session": "D",
       "branch": "cf/w5-d-release-and-quant",
-      "sha": "b094b0416f2e06481e968c6babfe049f3188088b",
-      "reviewed_sha": "b094b0416f2e06481e968c6babfe049f3188088b",
+      "sha": "8173ea32467088c1794362ee889271546605539f",
+      "reviewed_sha": "8173ea32467088c1794362ee889271546605539f",
       "review": "Diff read by an agent of Session F. The branch also holds the older evaluation work of session 5. An AI session read this commit before it ran. Not an independent acceptance."
     },
     {
       "session": "E",
       "branch": "cf/w5-e-financial-intelligence",
-      "sha": "a167b6a01232c6b74865f170be464f142d9a4fc7",
-      "reviewed_sha": "a167b6a01232c6b74865f170be464f142d9a4fc7",
+      "sha": "b54dbb4d91d9bbff464c32b345af8590f2a08ff3",
+      "reviewed_sha": "b54dbb4d91d9bbff464c32b345af8590f2a08ff3",
       "review": "Diff read by an agent of Session F, the last commits by Session F itself. An AI session read this commit before it ran. Not an independent acceptance."
     },
     {
       "session": "F",
       "branch": "cf/w5-f-engineering-integration",
-      "sha": "a5a294b44f750b33ebfc68dccf2ae55a73f2c5c4",
-      "reviewed_sha": "a5a294b44f750b33ebfc68dccf2ae55a73f2c5c4",
+      "sha": "ceac4e594e506dccc588fa97b564d83e477e0ac7",
+      "reviewed_sha": "ceac4e594e506dccc588fa97b564d83e477e0ac7",
       "review": "Session F wrote it. No second reader. Later commits on the branch change documents only."
     }
   ]

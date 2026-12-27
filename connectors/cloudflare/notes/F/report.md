@@ -5,8 +5,7 @@ financial data was used. Nothing is qualified, merged or deployed by this work, 
 
 ## Summary
 
-- The newest commits of all six sessions merge with `main` without a conflict, and all but one of their tests pass together.
-  The one failure is a generated page, `docs/reference/tools.md`: Session A's new views change two of its rows. With the page generated again, that test passes on the combined tree.
+- The newest commits of all six sessions merge with `main` without a conflict, and all their tests pass together.
 - **All 18 connector tools have real handlers.** `cf_assess` now judges the inventory that was scanned.
 - **The controller can ask for cloud reads and plans, and only what an operator granted.** It has no way to apply a change. The
   connector's own policy decides again. See [ADR 0004](../../../../docs/adr/0004-infrastructure-capabilities.md).
@@ -24,14 +23,15 @@ Base: `main` at `3a1b4150090506d118f0789d69a2911cb4631b96`. The right column cou
 
 | Session | Branch | Commit | Pull request | Connector tests |
 | --- | --- | --- | --- | --- |
-| A runtime, core | `cf/w5-a-intelligent-runtime` | `7562b6bc2eb56a44429f6b806a6d8990c87babf8` | [112](https://github.com/GenerativeFinance/model/pull/112) | 495 passed |
-| B security | `cf/w5-b-security-assurance` | `b31b316ff7cea0b820d3ce2162846e99cebd8831` | [114](https://github.com/GenerativeFinance/model/pull/114) | 171 passed |
+| A runtime, core | `cf/w5-a-intelligent-runtime` | `e0e104a5ad31cd8b94e574239586495d8ab0ae29` | [112](https://github.com/GenerativeFinance/model/pull/112) | 496 passed |
+| B security | `cf/w5-b-security-assurance` | `3f295a6433c636a0d63ba6f9300e47d9085f1c59` | [114](https://github.com/GenerativeFinance/model/pull/114) | 172 passed |
 | C repository, discovery | `cf/w5-c-knowledge-graph` | `435a38548f0ab3db6bdad662d8279782abc7fe91` | [113](https://github.com/GenerativeFinance/model/pull/113) | 235 passed |
-| D releases, evaluation | `cf/w5-d-release-and-quant` | `b094b0416f2e06481e968c6babfe049f3188088b` | [109](https://github.com/GenerativeFinance/model/pull/109) | 156 passed |
-| E finance, monitoring | `cf/w5-e-financial-intelligence` | `a167b6a01232c6b74865f170be464f142d9a4fc7` | [110](https://github.com/GenerativeFinance/model/pull/110) | 192 passed |
-| F integration, controller | `cf/w5-f-engineering-integration` | `a5a294b44f750b33ebfc68dccf2ae55a73f2c5c4` | [111](https://github.com/GenerativeFinance/model/pull/111) | 43 passed, 1 failed |
+| D releases, evaluation | `cf/w5-d-release-and-quant` | `8173ea32467088c1794362ee889271546605539f` | [109](https://github.com/GenerativeFinance/model/pull/109) | 156 passed |
+| E finance, monitoring | `cf/w5-e-financial-intelligence` | `b54dbb4d91d9bbff464c32b345af8590f2a08ff3` | [110](https://github.com/GenerativeFinance/model/pull/110) | 192 passed |
+| F integration, controller | `cf/w5-f-engineering-integration` | `ceac4e594e506dccc588fa97b564d83e477e0ac7` | [111](https://github.com/GenerativeFinance/model/pull/111) | 44 passed |
 
 Agents read the diffs before they ran. [pins.json](../../evaluation/pins.json) says how closely. That is no independent review.
+The raw result names one file outside its paths: Session A generated `docs/reference/tools.md` again, as agreed with F.
 
 ## Test matrix
 
@@ -44,11 +44,11 @@ python3 evaluation/integrate.py --pins evaluation/pins.json --tooling . --python
 | Suite | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
 | Type check, generated contracts, generated architecture | all | 0 | 0 |
-| Connector, TypeScript, of which 180 across sessions | 1,472 | 1 | 0 |
+| Connector, TypeScript, of which 180 across sessions | 1,475 | 0 | 0 |
 | Connector, Python: lint, format, types | all | 0 | 0 |
 | Connector, Python tests | 72 | 0 | 0 |
 | Repository: lint, format, types, schemas | all | 0 | 0 |
-| Repository, Python tests | 2,916 | 0 | 22 |
+| Repository, Python tests | 2,924 | 0 | 22 |
 
 | Skipped | Reason |
 | --- | --- |
@@ -61,6 +61,9 @@ python3 evaluation/integrate.py --pins evaluation/pins.json --tooling . --python
 
 The tests of real runtimes need small scripted models and a llama.cpp server or MLX. Session A reports runs of them on Linux.
 Session F did not repeat them.
+
+**This branch alone**, with the commands of AGENTS.md: 1,871 Python tests passed, 15 skipped. `npm run check` passed with 1,306 tests
+and 4 skipped, because that run had no GeFi clone.
 
 **Wheel:** built from this branch, installed in a clean environment, `doctor` and `validate` pass. It showed that `rehearse`
 crashed outside the repository; it now refuses with `not_found`. **Lock file:** `uv lock --check` passes.
@@ -76,7 +79,8 @@ crashed outside the repository; it now refuses with `not_found`. **Lock file:** 
 
 ## Findings
 
-Repaired in this wave after a report: seven points of E (`a167b6a`), two of C (`435a385`), and the queue examples of F.
+Repaired in this wave after a report: seven points of E (`a167b6a`), six of A (`e0e104a`), two of C (`435a385`),
+and the queue examples of F.
 
 | # | For | Open finding | Evidence |
 | --- | --- | --- | --- |
@@ -86,12 +90,10 @@ Repaired in this wave after a report: seven points of E (`a167b6a`), two of C (`
 | 4 | B | `posture/from-inventory.ts` does not read `effects`. A `skip` rule beside others gives a pass for `waf-log-only`, where C's and F's converters say not assessed | Compared on 10 worlds |
 | 5 | B | An incomplete provider answer can erase a credential in `recheck`, and rotation breaks a running change | Read |
 | 6 | B | The rule against lost settings also blocks some valid changes. The ledger's format changed without a version number | Reproduced; read |
-| 7 | A | One tenant can keep others waiting in `placement.py`. A financial draft may say "minus" before a figure | Reproduced |
-| 8 | A | `inventoryPart` takes the coverage of the last page only | Reproduced |
-| 9 | A, E | Two deciders for issue 47 with different names: `routing/portfolio.py` and `adaptation/portfolio.py` | Read |
-| 10 | B, C, F | Three converters from inventory to posture. B's should stay. F then deletes its own | Compared |
-| 11 | Owner | Nothing protects `main`. The jobs `check` and `connector` are not required | GitHub |
-| 12 | Owner | S0, S1, S4 and S5 have no threshold, and the 90% of S3 is a proposal | |
+| 7 | A, E | Issue 47: A measures and E decides, now with the same names. Nothing converts one record into the other | Read |
+| 8 | B, C, F | Three converters from inventory to posture. B's should stay. F then deletes its own | Compared |
+| 9 | Owner | Nothing protects `main`. The jobs `check` and `connector` are not required | GitHub |
+| 10 | Owner | S0, S1, S4 and S5 have no threshold, and the 90% of S3 is a proposal | |
 
 ## Not run
 
@@ -110,12 +112,12 @@ Repaired in this wave after a report: seven points of E (`a167b6a`), two of C (`
 2. [111](https://github.com/GenerativeFinance/model/pull/111) (F). It has the queue examples that 109 needs and the owners of new files that 110 and 114 need.
 3. [109](https://github.com/GenerativeFinance/model/pull/109) (D), after findings 1 and 2. [110](https://github.com/GenerativeFinance/model/pull/110) (E).
 4. [113](https://github.com/GenerativeFinance/model/pull/113) (C), then [114](https://github.com/GenerativeFinance/model/pull/114) (B), after findings 4 and 5 and a security review.
-5. [112](https://github.com/GenerativeFinance/model/pull/112) (A), after findings 7 and 8, with `docs/reference/tools.md` generated again.
+5. [112](https://github.com/GenerativeFinance/model/pull/112) (A).
 
 ## Next engineering work
 
 1. Repair findings 1, 2 and 5. They can produce a false pass or lose a credential.
-2. One converter from inventory to posture, and one decider for issue 47.
+2. One converter from inventory to posture, and one from A's measurement to E's decision.
 3. A forge adapter for one authorized test repository, so that #12 and #14 leave the local folder.
 4. A run of an approved small model through the controller and the connector's tools.
 5. The product's readers for licences and appeals in front of `Marketplace`.
@@ -123,4 +125,4 @@ Repaired in this wave after a report: seven points of E (`a167b6a`), two of C (`
 ## Mistakes to know about
 
 - Session F wrote PR 33 and PR 111. What it says about them is a check by the author.
-- Two earlier runs of this matrix failed because of F's harness, not of the sessions. The table shows the last run.
+- Two earlier runs of this matrix had a failure each from F's harness and from a generated page. Both are corrected.
