@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { digest } from "../../contracts/v1/canonical.ts";
 import type { Json } from "../../contracts/v1/canonical.ts";
@@ -86,6 +87,18 @@ test("no damage to the file gives a request back", (t) => {
   assert.ok(seen.refused > 200 && seen.exact > 50, JSON.stringify(seen));
 });
 
+/** Resolves when the ledger holds more requests than before. */
+async function wrote(path: string, key: CanaryKey, before: number): Promise<void> {
+  for (const end = Date.now() + 60_000; Date.now() < end; await sleep(10)) {
+    try {
+      if (open(path, (ledger) => ledger.usage(key)).requests.length > before) return;
+    } catch (error) {
+      if (!(error instanceof ConnectorError)) throw error; // held by a process at this moment
+    }
+  }
+  throw new Error("no process wrote a request within a minute");
+}
+
 test("processes that are killed at any moment lose no request and leave a readable ledger", async (t) => {
   const path = place(t);
   const raw = config(500);
@@ -94,15 +107,18 @@ test("processes that are killed at any moment lose no request and leave a readab
   const worker = fileURLToPath(new URL("./canary-worker.ts", import.meta.url));
   const pick = dice(11);
   let before = 0;
+  // At most 30 requests for each process and round, so that some of the 500 are left for the end.
   for (let round = 0; round < 5; round += 1) {
-    await Promise.all([0, 1, 2].map(() => new Promise<void>((resolve) => {
-      const child = spawn(process.execPath, [worker, path, JSON.stringify(key), "500", "400", ""], { stdio: "ignore" });
-      child.on("exit", () => resolve());
-      setTimeout(() => child.kill("SIGKILL"), 250 + pick(200));
-    })));
+    const children = [0, 1, 2].map(() => spawn(process.execPath, [worker, path, JSON.stringify(key), "500", "30", ""], { stdio: "ignore" }));
+    const ended = Promise.all(children.map((child) => new Promise<void>((resolve) => child.on("exit", () => resolve()))));
+    // Not after a fixed time: on a busy machine the processes would not even have started.
+    await wrote(path, key, before);
+    await sleep(pick(60));
+    children.forEach((child) => child.kill("SIGKILL"));
+    await ended;
     const { requests, stopped } = open(path, (ledger) => ledger.usage(key));
     assert.equal(stopped, null);
-    assert.ok(requests.length >= before, "a restart starts from the same count");
+    assert.ok(requests.length > before, "a restart goes on from the same count");
     assert.deepEqual(requests.map((each) => each.reservation), requests.map((_, index) => index + 1));
     assert.ok(requests.filter((each) => each.outcome === "unresolved").length <= 3 * (round + 1), "at most one open request for each process");
     before = requests.length;
