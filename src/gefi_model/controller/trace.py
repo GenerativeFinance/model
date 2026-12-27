@@ -159,3 +159,25 @@ def _step(name: str, ask: Ask, scope: Scope, seen: Mapping[str, str]) -> TraceSt
             "engine_calls": found.engine_calls,
         }
     )
+
+
+def differences(before: SpecialistTrace, after: SpecialistTrace) -> tuple[str, ...]:
+    """What a release that rests on `before` can no longer rest on, by the later trace of the same question.
+
+    Evidence that was replaced and evidence that is gone both count, and so does a step that now refuses. An empty
+    answer means that everything was looked up again and is the same.
+    """
+    fixed = {"as_of", "query_id"}  # A later look has another time and may have a name of its own.
+    if before.scope.model_dump(exclude=fixed) != after.scope.model_dump(exclude=fixed):
+        raise GefiModelError("trace_of_another_question", "two traces are compared only for the same question")
+    found: list[str] = []
+    for old, new in zip(before.steps, after.steps, strict=True):
+        found += [f"{new.step}:{reason}" for reason in new.refused if reason not in old.refused]
+        now = {item.name: item.digest for item in new.evidence}
+        for item in old.evidence:
+            if item.name not in now:
+                found.append(f"{old.step}.{item.name}:gone")
+            elif now[item.name] != item.digest:
+                found.append(f"{old.step}.{item.name}:changed")
+        found += [f"{new.step}.{name}:new" for name in now if name not in {item.name for item in old.evidence}]
+    return tuple(found)

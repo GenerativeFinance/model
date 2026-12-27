@@ -200,6 +200,15 @@ stops at the first refusal, so later components are not called. The record is `g
 says `authorizes: nothing`, and with a mock in it the best outcome is `simulated`. See the
 [walkthrough](../connectors/cloudflare/notes/F/walkthrough.md).
 
+`differences(before, after)` compares two traces of the same question. It names all evidence that was replaced, is gone or
+is new, and every new refusal. A monitor can use it to withdraw what a release rests on.
+`tests/integration/test_platform_lifecycle.py` does that with session D's release rehearsal: question, shelf, a specialist's
+answer, two generations, a changed input, the way back, and the withdrawal of the source. It gives the same record from
+every clean start, and it is stopped once at every write. All of it is a mock, so no version is ever offered.
+
+One link is missing between real parts. The catalogue identifies a specialist by its profile, and the runtime by its
+binding. No document says that the two belong together, so the shelf answers `runtime_lacks_this_version`.
+
 ## Rehearsal
 
 ```bash
