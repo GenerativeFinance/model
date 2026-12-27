@@ -1,6 +1,7 @@
 /**
  * One invented account, three converters. The canonical one gives exactly what the fixture says, for two scopes. Every
- * difference of the other two is written down with its reason, so a new one fails here. integration: mock
+ * difference of an own converter is written down with its reason, so a new one fails here. A consumer that has changed to
+ * the canonical one may only be stricter. integration: mock
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -13,10 +14,10 @@ import { assess } from "../../posture/assess.ts";
 import { fromInventory } from "../../posture/from-inventory.ts";
 import { conclusion, unavailable } from "../../posture/unavailable.ts";
 import { seeded, shuffled } from "../C/cloud.ts";
-import { type Difference, difference, type Edit, FILE, findings, fixture, handlesOf, inventoryOf, passes, policyOf, run, type Who, worldOf } from "./parity/run.ts";
+import { type Difference, difference, type Edit, FILE, findings, fixture, handlesOf, inventoryOf, passes, policyOf, run, STATE, type Who, worldOf } from "./parity/run.ts";
 import { NOW } from "./world.ts";
 
-const OTHERS = ["inventory", "mcp"] as const;
+const OTHERS = (["inventory", "mcp"] as const).filter((who) => STATE[who] === "own");
 const SCOPES = Object.keys(fixture.scopes);
 
 test("the fixture is the published one, and holds every group for two scopes", () => {
@@ -67,7 +68,28 @@ test("each difference of the other converters is known, and has a disposition", 
       }
     }
   }
+  t.diagnostic(`inventory: ${STATE.inventory}, mcp: ${STATE.mcp}`);
   t.diagnostic(Object.entries(count).sort().map(([k, n]) => `${k}=${n}`).join(" "));
+});
+
+test("a consumer that uses the canonical converter only tightens it", { skip: STATE.mcp !== "canonical" && "mcp/evidence.ts still has a converter of its own" }, async (t) => {
+  let stricter = 0;
+  for (const name of SCOPES) {
+    const w = worldOf(name);
+    for (const c of fixture.cases) {
+      const inventory = await inventoryOf(w, c.edits);
+      const [canonical, other] = [run("canonical", w, inventory, c.edits), run("mcp", w, inventory, c.edits)];
+      const at = `${name}: ${c.name}`;
+      if (other.refused !== null) { stricter++; continue; } // It gives nothing at all, so nothing is clean.
+      assert.equal(canonical.refused, null, at);
+      const found = difference(canonical, other, fixture.scopes[name]!.domain);
+      assert.deepEqual([found?.lost ?? [], found?.looser ?? []], [[], []], at);
+      assert.deepEqual(other.omitted, canonical.omitted, at);
+      if (c.group === "full" && c.findings.length === 0) assert.deepEqual(found?.extra ?? [], [], `${at}: a false alarm`);
+      if (found !== null) stricter++;
+    }
+  }
+  t.diagnostic(`stricter in ${stricter} of ${fixture.cases.length * SCOPES.length}`);
 });
 
 test("nothing of one scope is in the report of the other, not even in what was left out", async () => {
@@ -82,12 +104,12 @@ test("nothing of one scope is in the report of the other, not even in what was l
     { do: "add", list: "workers.settings", at: "account", parent: "$worker-a", rows: [{ type: "d1", name: "DB2", database_id: theirs("d1") }] },
   ];
   const inventory = await inventoryOf(one, edits);
-  for (const who of ["canonical", ...OTHERS] as Who[]) {
+  for (const who of ["canonical", ...(["inventory", "mcp"] as const).filter((other) => STATE[other] !== "absent")] as Who[]) {
     const r = run(who, one, inventory, edits);
     const text = JSON.stringify([r, r.snapshot && unavailable(r.snapshot)]);
     for (const secret of [...ids(two), "THEIR_DB", ...one.profile.resources.map((p) => p.id), one.profile.account.id, one.profile.zones[0]!.id]) assert.ok(!text.includes(secret), `${who}: ${secret}`);
     assert.ok(findings(r, "example.com").includes("worker-bindings DB2#foreign critical"), `${who}: a binding to it is still seen`);
-    assert.ok(r.omitted.includes(who === "canonical" ? "storage not_in_profile 3" : "storage 3"), `${who}: ${r.omitted.join()}`);
+    assert.ok(r.omitted.includes(who === "canonical" || STATE[who] === "canonical" ? "storage not_in_profile 3" : "storage 3"), `${who}: ${r.omitted.join()}`);
   }
   assert.equal(run("canonical", two, inventory, edits).refused, "profile_conflict", "the other project cannot use this scan");
 });

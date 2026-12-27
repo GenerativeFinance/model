@@ -348,8 +348,15 @@ The defects, for their owners to end by the migration:
 | `target`, `hsts`, `certificate_days`, `dns_only_enforced`, `hosts`, `preview_urls`, `dev_url`, `custom_domains`, `cors` | no source: `null` or `unknown` | the same |
 
 Order of the migration: C changes its callers (#65) and runs the fixture, F changes `cf_assess` (#79) and runs it, B runs both on one
-temporary checkout, and then each owner removes its converter. Until then the comparison stays in `tests/B/parity.test.ts`. A new
-difference fails there. On one shared machine the canonical converter needed 5.6 ms (p95) for 100 records and 82 ms for 1,000, with a
+temporary checkout, and then each owner removes its converter. `tests/B/parity.test.ts` works before and after: it takes each
+converter as it finds it. A new difference fails there, and a consumer that uses the canonical converter may only tighten it.
+
+The joint run, with all open branches of 2026-12-27: C's converter is gone (`7ce711704`) and F uses the canonical one (`ec9013be6`).
+The defects above are gone with them. There is a new one in what F adds: every bound D1 database, bucket and KV namespace of the
+profile itself counts as foreign, because the scan calls its kind `d1_database` and the profile `d1`. A healthy account gets a
+critical finding, and `binding-residency` loses its own. With the kind translated, all 104 comparisons agree. It was reported.
+
+On one shared machine the canonical converter needed 5.6 ms (p95) for 100 records and 82 ms for 1,000, with a
 peak of 111 and 166 MB for the whole process.
 
 **Relations between records and what protects a host.** `access-reach` fails when a host behind Access can be reached past the proxy,

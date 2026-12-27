@@ -1,19 +1,20 @@
 /**
- * Runs one invented account through the three converters that exist today, and says where they differ.
+ * Runs one invented account through every converter that this checkout has, and says where they differ.
+ *
+ * Session C removes `inventory/posture.ts`, and Session F's `mcp/evidence.ts` changes to the canonical converter. Both are
+ * loaded by what is there, so this runs before and after each of the two merges.
  *
  * `posture.v1.json` is the shared data. It holds no code, so Sessions C and F can run it against their own callers. A
  * string that begins with `$` is replaced by an ID of the scope, one that begins with `@` by a reference of the profile,
  * and `{domain}` by the domain of the scope. integration: mock
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { type Profile, References } from "../../../identity/profile.ts";
 import { shortfalls } from "../../../inventory/coverage.ts";
 import { ResourceGraph } from "../../../inventory/graph.ts";
 import { fingerprint, refFor } from "../../../inventory/identity.ts";
-import { postureInput } from "../../../inventory/posture.ts";
 import type { Scope } from "../../../inventory/scope.ts";
 import { type Snapshot as Inventory, sealSnapshot, verifySnapshot } from "../../../inventory/snapshot.ts";
-import { postureEvidence } from "../../../mcp/evidence.ts";
 import { digest } from "../../../policy/canonical.ts";
 import { codeOf } from "../../../policy/reasons.ts";
 import { type Assessment, assess } from "../../../posture/assess.ts";
@@ -23,6 +24,15 @@ import { fail, FakeCloud, fixedClock, type Json, scan } from "../../C/cloud.ts";
 import { NOW, profileOf } from "../world.ts";
 
 export type Who = "canonical" | "inventory" | "mcp";
+// The names are not literals, because one of the files goes away and the other one changes its types.
+const [OLD, MCP] = ["../../../inventory/posture.ts", "../../../mcp/evidence.ts"].map((f) => new URL(f, import.meta.url)) as [URL, URL];
+const postureInput = existsSync(OLD) ? ((await import(OLD.href)) as any).postureInput : null;
+const postureEvidence = existsSync(MCP) ? ((await import(MCP.href)) as any).postureEvidence : null;
+/** What each of the other two is in this checkout: its own converter, one that uses the canonical one, or not there. */
+export const STATE: Readonly<Record<"inventory" | "mcp", "own" | "canonical" | "absent">> = {
+  inventory: postureInput === null ? "absent" : "own",
+  mcp: postureEvidence === null ? "absent" : readFileSync(MCP, "utf8").includes("posture/from-inventory.ts") ? "canonical" : "own",
+};
 type Place = { readonly list: string; readonly at: "account" | "zone"; readonly parent?: string };
 /** One change to the good account, its policy or the finished inventory. */
 export type Edit =
@@ -162,7 +172,11 @@ export function convert(who: Who, w: World, profile: Profile, inventory: Invento
     const { snapshot, left_out } = postureInput({ ...common, graph: new ResourceGraph(inventory), bindings: handlesOf(w, profile) });
     return { snapshot, omitted: counts(left_out) };
   }
-  const { snapshot, leftOut } = postureEvidence({ ...common, scan: inventory, resources: handlesOf(w, profile) as never, project: profile.project });
+  if (STATE.mcp === "canonical") {
+    const { snapshot, omitted } = postureEvidence({ scan: inventory, scope: w.scope, profile, references: w.references });
+    return { snapshot, omitted: omitted.map((o: Omission) => `${o.section} ${o.why} ${o.count}`) };
+  }
+  const { snapshot, leftOut } = postureEvidence({ ...common, scan: inventory, resources: handlesOf(w, profile), project: profile.project });
   return { snapshot, omitted: counts(leftOut) };
 }
 export function run(who: Who, w: World, inventory: Inventory, edits: readonly Edit[]): Result {
