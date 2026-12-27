@@ -11,6 +11,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal
+from fractions import Fraction
 from typing import Any, ClassVar, Literal, NamedTuple
 
 from pydantic import Field, model_validator
@@ -25,6 +26,8 @@ from gefi_model.knowledge.tabular import DatedView, Observation, TableRule, avai
 
 RULES: Literal["pair-rules-1"] = "pair-rules-1"
 DEEPEST = 32
+Totals = set[tuple[str, tuple[str, ...]]]
+"""Metric of a total, and the metrics of its parts."""
 
 
 class Cell(NamedTuple):
@@ -76,7 +79,7 @@ class _Trace:
     own: set[Cell] = field(default_factory=set)
     behind: set[Cell] = field(default_factory=set)
     records: dict[tuple[str, ...], set[tuple[str, Cell | None]]] = field(default_factory=lambda: defaultdict(set))
-    totals: set[tuple[str, tuple[str, ...]]] = field(default_factory=set)
+    totals: Totals = field(default_factory=set)
     gaps: set[str] = field(default_factory=set)
     statements: dict[tuple[str, str], Any] = field(default_factory=dict)
     permissions: dict[str, str] = field(default_factory=dict)
@@ -165,6 +168,9 @@ class Pairing:
             require(not judge.behind <= known, "target_derivable")
             if judge.behind & known:
                 gaps.add("target_origin_in_input")
+        if {_anywhere(c) for c in judge.cells} & _across_families(seen.cells, seen.totals | judge.totals):
+            # Two sources may report the same item differently, so this is no proof. It is no reason for trust either.
+            gaps.add("derivable_across_families")
         families = {(c.family, c.scheme) for c in seen.cells | judge.cells}
         if len({family for family, _ in families}) != len(families):
             gaps.add("entity_scheme_differs")
@@ -249,7 +255,10 @@ class Pairing:
         for row in rows:
             cells: list[Cell | None] = []
             if meaning:
-                name, metric = meaning.entities.get(row.entity, row.entity), meaning.metrics[row.field]
+                metric, name = meaning.metrics[row.field], meaning.entities.get(row.entity)
+                if name is None:  # Nobody has said who this is. A later delivery can bring a name that is an alias.
+                    found.gaps.add("entity_not_stated")
+                    name = row.entity
                 for family in families[_same_row(row)]:
                     cells.append(Cell(family, meaning.entity_scheme, name, metric, row.period))
             found.own.update(c for c in cells if c)
@@ -290,20 +299,51 @@ def _record(row: Observation) -> tuple[str, ...]:
     return (row.record_id, row.period, value, row.known_at)
 
 
-def _derivable(cells: set[Cell], totals: set[tuple[str, tuple[str, ...]]]) -> set[Cell]:
-    """Add every total whose parts are known, and every part that remains when the total and the others are known."""
+def _anywhere(cell: Cell) -> tuple[str, str, str, str]:
+    return cell.scheme, cell.entity, cell.metric, cell.period
+
+
+def _across_families(cells: set[Cell], totals: Totals) -> set[tuple[str, str, str, str]]:
+    """What follows only when the parts of a total are taken from several families."""
+    merged = {Cell("", *_anywhere(c)) for c in cells}
+    return {_anywhere(c) for c in _derivable(merged, totals) - merged}
+
+
+def _derivable(cells: set[Cell], totals: Totals) -> set[Cell]:
+    """Add everything that the totals fix once these values are known, also by a combination of several totals."""
     if not totals:
         return cells
     groups: dict[tuple[str, str, str, str], set[str]] = defaultdict(set)
     for c in cells:
         groups[c.family, c.scheme, c.entity, c.period].add(c.metric)
-    for metrics in groups.values():
-        grown = True
-        while grown:
-            grown = False
-            for total, parts in totals:
-                unknown = {total, *parts} - metrics
-                if len(unknown) == 1:
-                    metrics |= unknown
-                    grown = True
-    return {Cell(f, s, e, m, p) for (f, s, e, p), metrics in groups.items() for m in metrics}
+    solved = {known: _solve(known, totals) for known in {frozenset(metrics) for metrics in groups.values()}}
+    return {Cell(f, s, e, m, p) for (f, s, e, p), metrics in groups.items() for m in solved[frozenset(metrics)]}
+
+
+def _solve(known: frozenset[str], totals: Totals) -> frozenset[str]:
+    """Each total is one equation between its unknown metrics. A metric is fixed when an equation is left with it alone.
+
+    The equations are reduced as far as they go. The values play no part, so this is the same for every entity.
+    """
+    reduced: dict[str, dict[str, Fraction]] = {}
+    for total, parts in sorted(totals):
+        row: dict[str, Fraction] = defaultdict(Fraction)
+        row[total] -= 1
+        for part in parts:
+            row[part] += 1
+        row = {name: factor for name, factor in row.items() if factor and name not in known}
+        for pivot, other in reduced.items():
+            if pivot in row:
+                row = _minus(row, other, row[pivot])
+        if not row:
+            continue
+        pivot = min(row)
+        row = {name: factor / row[pivot] for name, factor in row.items()}
+        reduced = {p: _minus(other, row, other[pivot]) if pivot in other else other for p, other in reduced.items()}
+        reduced[pivot] = row
+    return known | {pivot for pivot, row in reduced.items() if len(row) == 1}
+
+
+def _minus(row: dict[str, Fraction], other: dict[str, Fraction], times: Fraction) -> dict[str, Fraction]:
+    left = {name: row.get(name, Fraction(0)) - times * other.get(name, Fraction(0)) for name in row.keys() | other}
+    return {name: factor for name, factor in left.items() if factor}

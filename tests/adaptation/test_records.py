@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,7 @@ from pydantic import ValidationError
 from gefi_model.adaptation.contracts import Comparison, ExperimentPlan, TaskRef
 from gefi_model.adaptation.ledger import DecisionLedger
 from gefi_model.adaptation.portfolio import DOMAINS, Limits
-from gefi_model.adaptation.records import Imported, RoutingImport, import_records, read_record
+from gefi_model.adaptation.records import Imported, RoutingImport, import_records, limits_digest, read_record
 from gefi_model.canonical import canonical_bytes, sha256_hex
 from gefi_model.cli import main
 from gefi_model.contracts.common import Integration, ResourceBudget
@@ -277,7 +278,7 @@ def test_weak_evidence_keeps_the_simple_route(over: Raw, code: str) -> None:
         ({"expires_at": NOW}, "evidence_expired"),
         ({"integration": "mock"}, "evidence_is_mock"),
         ({"rights": lambda _: ("use_not_allowed",)}, "use_not_allowed"),
-        ({"rights": lambda s: ("revoked",) if s == H("owner") else ()}, "limits_not_approved"),
+        ({"rights": lambda s: ("revoked",) if s == limits_digest(LIMITS) else ()}, "limits_not_approved"),
         ({"limits": Limits(approval=None, most_cost_ratio_percent=200)}, "limits_not_approved"),
     ],
 )
@@ -495,7 +496,7 @@ def test_the_command_is_a_dry_run_unless_told(tmp_path: Path, monkeypatch: pytes
         "new": NEW,
         "statement": statement(OLD, NEW).to_wire(),
         "limits": LIMITS.model_dump(mode="json"),
-        "problems": {H(BASE): [], H(WORDS): [], H("owner"): []},
+        "problems": {H(BASE): [], H(WORDS): [], limits_digest(LIMITS): []},
     }
     for name, value in files.items():
         (tmp_path / name).write_text(json.dumps(value))
@@ -516,3 +517,88 @@ def test_the_command_is_a_dry_run_unless_told(tmp_path: Path, monkeypatch: pytes
     assert main(line) == 0
     after = json.loads(capsys.readouterr().out)["changes"]["research"]
     assert (after["previous"], after["previous_problems"], after["proposed"]) == (WORDS, ["evidence_withdrawn"], BASE)
+
+
+RESEALED: list[tuple[str, Callable[[], Raw]]] = [
+    ("revision", lambda: record(WORDS, model={"source_revision": "1" * 40})),
+    ("approach", lambda: record(VECTORS)),
+    ("manifest", lambda: record(WORDS, model={"manifest_digest": H(VECTORS)})),
+    ("dates", lambda: record(WORDS, expires_at="2031-01-01T00:00:00Z")),
+    ("author", lambda: record(WORDS, author="someone")),
+]
+
+
+@pytest.mark.parametrize(("name", "again"), RESEALED)
+@pytest.mark.parametrize("by", ["evidence", "record"])
+def test_withdrawn_runs_do_not_return_under_another_label(name: str, again: Callable[[], Raw], by: str) -> None:
+    """Issue #151."""
+    ledger = DecisionLedger(":memory:", clock=lambda: NOW)
+    ledger.propose([OLD, NEW], statement(OLD, NEW), LIMITS, clean, actor="ann", record=True)
+    assert ledger.withdraw(
+        read_record(NEW).identity if by == "evidence" else NEW["digest"], actor="ann", reason="error"
+    )
+    new = again()
+    found = ledger.propose([OLD, new], statement(OLD, new), LIMITS, clean, actor="ann")["changes"]["research"]
+    assert found["proposed"] == BASE, name
+    assert "evidence_withdrawn" in found["kept_out"][new["model"]["approach"]]
+
+
+def test_a_withdrawal_of_nothing_is_refused() -> None:
+    ledger = DecisionLedger(":memory:", clock=lambda: NOW)
+    refuses("evidence_unknown", ledger.withdraw, H("typing error"), actor="ann", reason="error")
+    assert ledger.withdraw(read_record(NEW).identity, actor="ann", reason="error", unseen=True)
+    assert not ledger.withdraw(read_record(NEW).identity, actor="ann", reason="error")
+    ledger.verify_audit()
+
+
+def test_an_approval_covers_only_the_limits_that_the_owner_saw() -> None:
+    answers: dict[str, list[str]] = {H(BASE): [], H(WORDS): [], limits_digest(LIMITS): []}
+
+    def owners(subject: str) -> list[str]:
+        return answers.get(subject, ["rights_not_checked"])
+
+    assert proposed(imported(OLD, NEW, rights=owners))["research"] == WORDS
+    raised = LIMITS.model_copy(update={"most_cost_ratio_percent": 10_000})
+    made = imported(OLD, NEW, limits=raised, rights=owners)
+    assert proposed(made)["research"] == BASE
+    assert why(made) == ("limits_not_approved",)
+    assert made.report["limits"] == limits_digest(raised)
+
+
+def test_nobody_reviews_their_own_route() -> None:
+    made = imported(OLD, record(WORDS, author="Reviewer"))
+    assert "reviewer_is_author" in why(made)
+    assert proposed(made)["research"] == BASE
+    own_base = imported(record(wins=except_research, author="Reviewer"), NEW)
+    assert why(own_base) == ("control_evidence_unusable",)
+
+
+def test_nothing_is_measured_in_the_future() -> None:
+    later = plans((BASE, WORDS), registered_at="2027-01-01T00:00:00Z")
+    old, new = (
+        record(a, wins, measured_at="2028-01-01T00:00:00Z", expires_at="2029-01-01T00:00:00Z")
+        for a, wins in ((BASE, except_research), (WORDS, lambda _: True))
+    )
+    refuses("baseline_missing_or_repeated", imported, old, new, plans=later)
+    made = imported(OLD, new)
+    assert made.report["rejected"][0]["reasons"] == ["measured_in_the_future"]
+
+
+@pytest.mark.parametrize("table", ["decisions", "withdrawn"])
+def test_a_ledger_notices_what_was_written_around_it(tmp_path: Path, table: str) -> None:
+    path = tmp_path / "decisions.db"
+    with DecisionLedger(path, clock=lambda: NOW) as ledger:
+        ledger.propose([OLD, NEW], statement(OLD, NEW), LIMITS, clean, actor="ann", record=True)
+        ledger.withdraw(NEW["digest"], actor="ann", reason="error")
+        for verb in ("INSERT OR REPLACE", "INSERT OR IGNORE"):
+            with pytest.raises(sqlite3.IntegrityError):
+                ledger.db.execute(f"{verb} INTO {table} SELECT * FROM {table}")  # noqa: S608 - fixed names
+        for change in (f"DELETE FROM {table}", f"UPDATE {table} SET at = 'x'"):  # noqa: S608 - fixed names
+            with pytest.raises(sqlite3.IntegrityError):
+                ledger.db.execute(change)
+    DecisionLedger(path).close()
+    with sqlite3.connect(path) as raw:
+        raw.execute(f"DROP TRIGGER {table}_no_update")
+        raw.execute(f"UPDATE {table} SET at = 'x'")  # noqa: S608 - fixed names
+    raw.close()
+    refuses("rows_differ_from_audit", DecisionLedger, path)

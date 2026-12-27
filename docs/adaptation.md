@@ -132,13 +132,15 @@ uv run gefi-model routing-import baseline.json words.json --statement statement.
 | `review_microusd` | The statement, for each domain, with a receipt. Never split from a total |
 | `energy_mj` | Always null. The record has no field for it |
 | Paired result | `study.compare` over the runs, with the plan that was registered for that domain |
-| Rights, and the owner's approval of the limits | `--problems`, by digest. A digest that is not listed was not checked |
+| Rights, and the owner's approval of the limits | `--problems`, by digest. A digest that is not listed was not checked. For the limits it is the digest under `limits` in the report, so one approval never covers other limits |
 | Security review | The statement |
 
 | Missing or unusable | What happens |
 | --- | --- |
 | Altered, incomplete or unknown field; summary that differs from the runs | The record is rejected with a code |
 | Every run unavailable, no statement, other tasks, same evidence twice, two records for one approach | Listed under `rejected` |
+| Runs dated in the future | Listed under `rejected` |
+| The statement's reviewer wrote the route | A weakness of that route; on the simple route, of all |
 | Tasks, seeds, evaluator or date differ from the plan, or the comparison was not registered | A gap; the domain counts as not measured |
 | Synthetic, exposed, expired or withdrawn evidence, no independent evaluator | The simpler route stays, with the reason |
 | Any of these on the simple route itself | `control_evidence_unusable` for every other route |
@@ -147,8 +149,17 @@ uv run gefi-model routing-import baseline.json words.json --statement statement.
 Each more complex route is compared with the one that would be in place in that domain, so that comparison must be in the
 plan. The plans of all domains share one error rate of 5%.
 
-`gefi-model routing-withdraw` takes back evidence for good. Evidence is identified by its route, tasks and runs, so a new
-date or statement does not bring it back. A new measurement is new evidence.
+`gefi-model routing-withdraw` takes back evidence for good. Evidence is identified by its runs alone, so the same runs do
+not come back with another date, statement, route, revision or approach. A new measurement is new evidence. The command
+takes the `evidence` or the `record` digest. It refuses a digest that no recorded decision used, unless `--unseen` says
+that this is meant, because a typing error would otherwise look like a withdrawal.
+
+**A record is hashed, not signed.** The digest shows that a record was not damaged. It does not show who wrote it: whoever
+can write a record can also relabel its runs, change a number and seal it again. The import trusts the evaluator that the
+record names only as far as the person who reviews the statement has checked where the file came from.
+
+Rows of the ledger are never changed or replaced. Each is bound to its audit event, and a ledger that differs from its
+audit trail does not open. Someone who can rewrite the whole file is noticed only by an `audit_head` kept elsewhere.
 
 The report also names the cheapest next step for the tasks that still fail: restore the service, compare another route
 that passes them, add a retry or a check, or probe with an ideal prompt and ideal sources. A route that was found this way

@@ -8,6 +8,7 @@ nothing by itself, and it holds no content and no source name.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterable
 from typing import ClassVar, Literal
 
 from pydantic import Field, model_validator
@@ -44,10 +45,15 @@ class RightsState(Contract):
     state: Literal["allowed", "denied", "unavailable"]
     reasons: tuple[Code, ...]
     catalogue_sha256: Digest | None = Field(description="Catalogue, profiles, terms and tools. Null without an offer.")
-    research_head: Digest | None = Field(description="Null when the store could not be read, or was never written.")
-    data_head: Digest | None
+    research_head: Digest | None = Field(
+        description="The knowledge stores, their policy and their guard. Null when unread."
+    )
+    data_head: Digest | None = Field(description="The data store. Null when it could not be read.")
     evaluated_at: Timestamp
     next_change: Timestamp | None = Field(description="The first moment at which the answer can change by itself.")
+    needed_clearances: tuple[Identifier, ...] = Field(
+        description="What a reader must hold besides tenant and purpose. Empty unless the state is allowed."
+    )
     integration: Integration
 
     @model_validator(mode="after")
@@ -72,9 +78,10 @@ class Rights:
             now = self._data.now
             heads: Heads = (None, None, None)
             following = None
+            needed: set[str] = set()
             try:
                 heads = self._heads()
-                reasons = self._reasons(access, subject, use, purpose)
+                reasons, needed = self._reasons(access, subject, use, purpose)
                 following = self._next(now)
                 settled = self._heads() == heads
             except sqlite3.Error:
@@ -82,14 +89,17 @@ class Rights:
             later = self._data.now
             if settled and now <= later and (following is None or later < following):
                 state: Literal["allowed", "denied"] = "denied" if reasons else "allowed"
-                return self._made(access, subject, use, purpose, state, reasons, heads, now, following)
+                return self._made(access, subject, use, purpose, state, reasons, heads, now, following, needed)
         return self._made(access, subject, use, purpose, "unavailable", ["changed_meanwhile"], (None,) * 3, now, None)
 
     def current(self, access: Access, known: RightsState) -> bool:
         """Whether a kept answer may still be used. A cheap question, meant for every read of a cache.
 
-        False only means that the state has to be asked again. Any write to a store has this effect.
+        False only means that the state has to be asked again. Any write to a store has this effect. The answer is about
+        `known.subject` and `known.use` and nothing else, so a cache is keyed on both of them, tenant and purpose.
         """
+        if not access.clearances.issuperset(known.needed_clearances) or known.integration != self._data.integration:
+            return False
         if known.tenant != access.tenant or known.purpose not in access.purposes or known.state != "allowed":
             return False
         now = self._data.now
@@ -118,35 +128,35 @@ class Rights:
         return kind == "dataset" and self._data.row("SELECT 1 FROM views WHERE id = ?", identity) is not None
 
     def _heads(self) -> Heads:
-        research, data = (
-            row[0] if (row := store.row("SELECT digest FROM audit ORDER BY seq DESC LIMIT 1")) else None
-            for store in (self._data.research, self._data)
-        )
-        return (self._offer.fixed() if self._offer else None, research, data)
+        fixed = self._offer.fixed() if self._offer else None
+        return (fixed, self._data.research.revision(), self._data.audit_head())
 
     def _next(self, now: str) -> str | None:
         times = self._offer.changes() if self._offer else self._data.changes()
         return next((t for t in times if t > now), None)
 
-    def _reasons(self, access: Access, subject: Subject, use: DataUse, purpose: str) -> list[str]:
+    def _reasons(self, access: Access, subject: Subject, use: DataUse, purpose: str) -> tuple[list[str], set[str]]:
+        """The reasons, and the clearances that a reader needs."""
         require(use in RIGHTS_USE, "use_unknown")
         if purpose not in access.purposes:
-            return ["purpose_not_permitted"]
+            return ["purpose_not_permitted"], set()
         try:
             if subject.kind == "view":
-                return self._view(access, subject.identity, use, purpose)
-            if subject.kind == "specialist":
-                return self._specialist(access, subject.identity, purpose)
-            return self._derivative(access, subject.identity, use, purpose)
+                found, needed = self._view(access, subject.identity, use, purpose)
+            elif subject.kind == "specialist":
+                found, needed = self._specialist(access, subject.identity, purpose), set[str]()
+            else:
+                found, needed = self._derivative(access, subject.identity, use, purpose)
         except Refused as problem:
-            return [problem.code]
+            return [problem.code], set()
+        return found + ([] if needed <= access.clearances else ["field_restricted"]), needed
 
-    def _view(self, access: Access, view_id: str, use: DataUse, purpose: str) -> list[str]:
+    def _view(self, access: Access, view_id: str, use: DataUse, purpose: str) -> tuple[list[str], set[str]]:
         body, frozen_for = self._data.view(access, view_id)
         found = [] if frozen_for == use else ["use_not_frozen"]
         if body.request.purpose != purpose:
             found.append("purpose_not_permitted")
-        return found + self._data.problems(access, view_id)
+        return found + self._data.problems(access, view_id), self._data.needed_for_view(access, view_id)
 
     def _specialist(self, access: Access, name: str, purpose: str) -> list[str]:
         model, _, version = name.rpartition("@")
@@ -154,34 +164,46 @@ class Rights:
             return ["offer_unavailable"]
         return self._offer.problems(access.tenant, model, version, purpose, self._data.now)
 
-    def _derivative(self, access: Access, node: str, use: DataUse, purpose: str) -> list[str]:
-        """A brief, an answer or a cache. Each view behind it must be this tenant's, and usable for this purpose."""
+    def _derivative(self, access: Access, node: str, use: DataUse, purpose: str) -> tuple[list[str], set[str]]:
+        """A brief, an answer or a cache. The nearest data behind it answers as if it were asked for itself.
+
+        A source that somebody loaded as data counts as that delivery, so nobody gets around the data by quoting its
+        file. A source that nobody loaded belongs to the project, and every tenant may use what rests on it.
+        """
         require(node.partition(":")[0] in DERIVATIVE_KINDS, "subject_unknown")
-        research = self._data.research
-        behind, open_ = {node}, [node]
-        found = []
+        research, data = self._data.research, self._data
+        if research.row("SELECT 1 FROM derivatives WHERE id = ?", node) is None:
+            return ["subject_unknown"], set()
+        found: list[str] = []
+        needed: set[str] = set()
+        seen, open_ = {node}, [node]
         while open_:
-            for row in research.db.execute("SELECT parent FROM edges WHERE child = ?", (open_.pop(),)).fetchall():
-                if row["parent"] not in behind:
-                    behind.add(row["parent"])
-                    open_.append(row["parent"])
-        for item in sorted(behind):
+            item = open_.pop()
             kind, _, identity = item.partition(":")
-            if kind != "dataset":
+            loaded = None
+            if kind == "source":
+                if known := data.delivery_of(identity.rpartition("@")[0]):
+                    loaded, tenant = known
+                    if tenant != access.tenant:
+                        return ["subject_unknown"], set()  # The same answer as for something that does not exist.
+            elif kind == "dataset":
+                if not data.owns(access, identity):
+                    return ["subject_unknown"], set()
+                if self._is_view(item):
+                    more, fields = self._view(access, identity, use, purpose)
+                    found, needed = found + more, needed | fields
+                    continue
+                loaded = identity
+            if loaded:
+                found += data.delivery_problems(loaded, use, purpose)
+                needed |= data.needed_for_delivery(loaded)
                 continue
-            if self._is_view(item):
-                body, _ = self._data.view(access, identity) if self._data.owns(access, identity) else (None, None)
-                if body is None:
-                    return ["subject_unknown"]  # The same answer as for something that does not exist.
-                if body.request.purpose != purpose:
-                    found.append("purpose_not_permitted")
-                found += self._data.problems(access, identity)
-            elif not self._data.owns(access, identity):
-                return ["subject_unknown"]
-        problems = research.node_problems(node, RIGHTS_USE[use])
-        if "derivative_unknown" in problems:
-            return ["subject_unknown"]
-        return list(dict.fromkeys(found + problems))
+            parents = research.db.execute(
+                "SELECT parent FROM edges WHERE child = ? ORDER BY parent", (item,)
+            ).fetchall()
+            open_ += [row["parent"] for row in parents if row["parent"] not in seen]
+            seen |= {row["parent"] for row in parents}
+        return found + research.node_problems(node, RIGHTS_USE[use]), needed
 
     def _made(
         self,
@@ -194,6 +216,7 @@ class Rights:
         heads: Heads,
         now: str,
         following: str | None,
+        needed: Iterable[str] = (),
     ) -> RightsState:
         return RightsState(
             tenant=access.tenant,
@@ -207,6 +230,7 @@ class Rights:
             data_head=heads[2],
             evaluated_at=now,
             next_change=following,
+            needed_clearances=tuple(sorted(needed)) if state == "allowed" else (),
             integration=self._data.integration,
         )
 

@@ -5,10 +5,11 @@
     "data_head": "c9062d8ed7643e263249e97e19e3afa53b562670442c8d059c239841fa386f33",
     "evaluated_at": "2026-02-01T00:00:00Z",
     "integration": "mock",
+    "needed_clearances": [],
     "next_change": "2026-02-10T00:00:00Z",
     "purpose": "credit_review",
     "reasons": [],
-    "research_head": "e1bd944e1fcd14592891c2f3837bd188baa7c605bb2502cfcecc5fac0e2483fb",
+    "research_head": "bad9af32a11b6e9ea9a1ca7b8425dae6d029ca14d54dcc68c2882ab153721471",
     "state": "allowed",
     "subject": {
       "identity": "f9d46f8eb578e4d736743da54f803b8264b1931d500489e922836b4f54fc9c19",
