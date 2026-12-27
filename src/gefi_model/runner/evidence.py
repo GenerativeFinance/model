@@ -21,18 +21,12 @@ from gefi_model.policy.common import Denied
 from gefi_model.policy.grants import Grant
 from gefi_model.ports import TestManifest
 from gefi_model.runner.artifacts import artifacts_match
-from gefi_model.runner.boundary import GUARANTEES, Boundary
+from gefi_model.runner.boundary import ENDED, GUARANTEES, SLACK_MS, Boundary
 from gefi_model.runner.images import ImageContract
 from gefi_model.runner.journal import Journal
 
 RECEIPT = "gefi.model.run-receipt.v1"
 REPORT = "tests.json"
-ENDED = {
-    "wall_exceeded", "cpu_exceeded", "memory_exceeded", "output_exceeded", "artifact_kind_forbidden",
-    "artifact_limit_exceeded", "run_cancelled", "emergency_halt", "grant_revoked", "grant_expired", "grant_stale_epoch",
-    "clock_moved_backwards",
-}  # fmt: skip
-_SLACK_MS = 2000  # a limit is polled, so a run may pass it a little before it is stopped
 
 
 class RunFinding(Model):
@@ -152,8 +146,8 @@ def _authority(check: _Check, facts: Facts) -> None:
             check.missing["usage_missing"] = "Nobody measured all of the time and memory that the run used."
         peak = usage["peak_memory_bytes"] or 0
         if receipt["state"] == "exited" and (
-            (usage["wall_ms"] or 0) > budget.wall_seconds * 1000 + _SLACK_MS
-            or (usage["cpu_ms"] or 0) > budget.cpu_seconds * 1000 + _SLACK_MS
+            (usage["wall_ms"] or 0) > budget.wall_seconds * 1000 + SLACK_MS
+            or (usage["cpu_ms"] or 0) > budget.cpu_seconds * 1000 + SLACK_MS
             or peak > budget.memory_mb * 1024 * 1024
             or receipt["log"]["bytes"] > budget.output_bytes
             or len(receipt["artifacts"]) > grant.limits.artifact_files
