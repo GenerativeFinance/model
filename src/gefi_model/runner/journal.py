@@ -45,7 +45,12 @@ class RunKey:
 
 
 class Journal:
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, *, adopt: bool = False) -> None:
+        """`adopt` takes over runs that no chain names: an operator's decision about a journal from before the chain.
+
+        Otherwise such runs are refused, because a journal whose chain was removed looks the same.
+        """
+        self._adopt = adopt
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         self._path = folder / "runs.sqlite3"
         # Held until close. Two supervisors would treat each other's live runs as orphans.
@@ -74,7 +79,10 @@ class Journal:
                     conn.execute(statement)
                 # A journal from before the chain. Its receipts are taken over as they are now: "adopted" says that
                 # nothing vouches for the time before this moment, except the digest beside each receipt.
-                for run_id, stored, raw in conn.execute("SELECT run_id, receipt_digest, receipt FROM runs").fetchall():
+                held = conn.execute("SELECT run_id, receipt_digest, receipt FROM runs").fetchall()
+                if held and not self._adopt:
+                    raise Denied("ledger_integrity_failed")
+                for run_id, stored, raw in held:
                     if raw is not None and _digest_of(raw) != stored:
                         raise Denied("ledger_integrity_failed")
                     _link(conn, "adopted", run_id)

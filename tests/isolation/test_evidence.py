@@ -139,7 +139,8 @@ def test_a_journal_from_before_the_chain_is_taken_over_once(tmp_path: Path, jour
     receipts = journal.receipts()
     journal.close()
     edit(tmp_path, "DROP TABLE chain")
-    adopted = Journal(tmp_path / "state")
+    refused("ledger_integrity_failed", Journal, tmp_path / "state")  # a removed chain looks just the same
+    adopted = Journal(tmp_path / "state", adopt=True)
     assert adopted.receipts() == receipts
     assert len(adopted.orphans()) == 1
     adopted.finish(adopted.orphans()[0][0], {"state": "refused"})
@@ -148,8 +149,10 @@ def test_a_journal_from_before_the_chain_is_taken_over_once(tmp_path: Path, jour
     with sqlite3.connect(tmp_path / "state/runs.sqlite3") as conn:
         events = [json.loads(raw)["event"] for (raw,) in conn.execute("SELECT body FROM chain ORDER BY seq")]
     assert events == ["adopted", "adopted", "adopted", "closed"]
+    Journal(tmp_path / "state").close()
     edit(tmp_path, "DROP TABLE chain", EDITS["receipt"])
-    refused("ledger_integrity_failed", Journal, tmp_path / "state")
+    with pytest.raises(Denied, match="ledger_integrity_failed"):
+        Journal(tmp_path / "state", adopt=True)
 
 
 def test_a_journal_that_is_no_database_refuses(tmp_path: Path) -> None:
