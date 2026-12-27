@@ -9,18 +9,26 @@ credential was used. Nothing is qualified.**
 
 | What | Commit |
 |---|---|
-| `main` in both branches | `26e2416` |
-| First pull request, `cf/d-operations` | `f4434cadccf5f8f6d972e3e4cc8fb7a42571281a`, model PR 99 |
-| Second pull request, `cf/w4-d-lifecycle` | Depends on the first one and on the two branches below |
-| Session B, `cf/w4-b-step-authorization` | `feda7773d2eb3daffc01d8dd3677f027fedf6e68` |
-| Session F, `cf/w4-f-system-qualification` | `fcaeeced610e28880881ccfd8f373f10a12be5b2` |
+| `main` in this branch | `e1d5568`. It holds model PR 99 and PR 103, the first two parts of this work |
+| Wave 5, `cf/w5-d-release-and-quant` | model PR 109, a draft |
+| Recovered evaluation branch `claude/relaxed-edison-4cvwfi` | `9859e47455bcc415bbc27652bba82b3a6db5c4a0`, its eleven commits cherry-picked with `-x` |
 | GeFi, read only | `a81d26931d59006789e1157a0260df00c39da205` |
 
-`cf/w4-d-base` is only a merge of the first pull request and the branches of B and F. It makes the second pull request
-show nothing but the work of this session. Once those three are in `main`, point the second pull request at `main`.
+PR 109 needs no other open pull request. It also holds the evaluation work for #6, #17, #18, #40, #41 and #46. That part
+is described in `eval/QUALIFICATION.md` and touches nothing in `connectors/`.
 
-`release/connector.ts` imports Session A's contracts and Session B's state rules. The tests also import the code of
-Sessions B and F.
+## New in wave 5
+
+**Three ways in which the merged code was too trusting, all fixed.** Each has a test that fails on the old code.
+
+1. A rollback passed although the version in use was missing from the inventory.
+2. A deploy took over bindings and secrets although the list of versions was empty.
+3. A database whose migration history nobody had read counted as one without migrations.
+
+Also new: the inventory of Session C is joined with our records of each upload (`release/evidence.ts`). A stored build can
+be rehearsed offline (`release/certification/build.ts`). A release can name a build target for each component, which GeFi's
+regional siblings need. Changes that destroy messages, break serving code, take a whole zone, or soften a firewall or an
+Access policy are refused or shown as critical.
 
 ## Decision
 
@@ -99,7 +107,7 @@ without this work as well, and this work changes nothing outside `connectors/`. 
 | Comparison of the simulated providers with Cloudflare | `not_run` | The same lab |
 | Real release from GeFi's configuration | `unavailable` | The pinned configurations still hold placeholders instead of database IDs |
 | Migrations, secrets, removals, creations and security rules through `cf_apply` | `unavailable` | Refused on purpose. Their checks are in `changes/` |
-| Joining with Session C's inventory | `not_run` | An adapter from its snapshots to `Inventory` |
+| Joining with a scan of a real account | `not_run` | The same lab. With Session C's synthetic account it is tested |
 | Session A's third argument of `PlanPort.get` | `not_run` | Its pull request. This code does not need it |
 | Independent review | `not_run` | Somebody who did not write this |
 
@@ -114,14 +122,16 @@ write to the store could still add versions to `good/` and `origins/`, so the st
 
 An independent reviewer should look at these first, because a mistake there is the most expensive:
 
-1. `release/engine.ts`: what happens between a receipt and its command, and when an environment is freed.
-2. `release/connector.ts`: `#ready`, `#run` and `#refuse`. When does a call send, and what does the caller hear?
-3. `release/live.ts`: what counts as refused, and what as unknown.
-4. `release/approval.ts`: whether anything is missing from what an approval is bound to.
-5. `changes/state/migrations.ts`: whether any statement gets too harmless an effect.
-6. `release/simulated.ts` and Session F's simulator: whether they behave as Cloudflare's documentation says.
+1. `release/evidence.ts`: can a version that nobody can account for still pass as known?
+2. `release/engine.ts`: what happens between a receipt and its command, and when an environment is freed.
+3. `release/connector.ts`: `#ready`, `#run` and `#refuse`. When does a call send, and what does the caller hear?
+4. `release/live.ts`: what counts as refused, and what as unknown.
+5. `release/approval.ts`: whether anything is missing from what an approval is bound to.
+6. `changes/state/migrations.ts`: whether any statement gets too harmless an effect.
+7. `release/simulated.ts` and Session F's simulator: whether they behave as Cloudflare's documentation says.
 
 ## Rollback
 
-Revert the second pull request, then the first. No other session imports this code and nothing was created outside the
+Revert model PR 109. Without it the three faults above are back, so do not use the older code for a rollback. No other
+session imports the new files and nothing was created outside the
 repository. Stored plans and receipts of this part exist only in rehearsals.

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { sha256 } from "../../plans/core.ts";
 import { readBuild, rehearseBuild } from "../../release/certification/build.ts";
 import type { BuildPlace } from "../../release/certification/build.ts";
 import type { Built } from "../../release/manifest.ts";
@@ -110,6 +111,18 @@ test("regional siblings come from one file with a target of their own", () => {
   assert.deepEqual(result.release["serving"], { "demo-api-eu": "new:100", "demo-api-us": "new:100", "demo-api-prod": "new:100" });
   refuses("environment_missing", () => rehearseBuild({ ...place(folder), target: { api: "prod" } }));
   refuses("artifact_other_worker", () => rehearseBuild({ ...place(folder), target: { ...target, "api-eu": "us" } }));
+});
+
+test("two Workers cannot bring different files for one database", () => {
+  const place = changed((folder) => {
+    const base = join(folder, "artifact/staging");
+    const path = join(base, "configs/compliance/wrangler.jsonc");
+    writeFileSync(path, readFileSync(path, "utf8").replace('"demo-compliance", "database_id"', '"demo-api", "database_id"'));
+    const manifest = JSON.parse(readFileSync(join(base, "release-manifest.json"), "utf8"));
+    manifest.components[1].config_sha256 = sha256(readFileSync(path));
+    writeFileSync(join(base, "release-manifest.json"), JSON.stringify({ ...manifest, manifest_digest: manifestDigest(manifest) }));
+  });
+  refuses("databases_invalid", () => rehearseBuild(place));
 });
 
 test("the rehearsal has no way to start a process or to reach a network", () => {

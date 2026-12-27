@@ -162,3 +162,16 @@ test("the connector leaves a record of every upload, also of one that was never 
   assert.equal(record!.origin, old, "its secrets came from the version before it");
   assert.equal(s.book.knownGood().has(record!.version), false);
 });
+
+test("what the inventory cannot answer is a refusal with a code, and a setting without a past needs no evidence", async () => {
+  const { inventory, check } = await joined();
+  refuses("inventory_denied", () => inventory.observe("ref-nobody"));
+  refuses("target_missing", () => inventory.versions("ref-nobody"));
+  assert.equal(inventory.named("queue", "queue-new"), null);
+  // A handle that nobody assigned stands for nothing, not for something new.
+  refuses("inventory_denied", () => check({ ref: "ref-new", kind: "kv_namespace", action: "create", desired: { name: "fresh" } }));
+  assert.deepEqual(evidencePreflight(inventory)({ kind: "queue", action: "create", expected: null } as never, null as never, inventory, START, null as never), []);
+  const gone = await joined({ fault: ({ operation }) => (operation === "workers.list" ? { ok: true, result: [], info: { page: 1, perPage: 100, totalCount: 0 }, bytes: 2 } : undefined) });
+  assert.equal(gone.inventory.observe("ref-a"), null);
+  refuses("target_missing", () => gone.inventory.versions("ref-a"));
+});

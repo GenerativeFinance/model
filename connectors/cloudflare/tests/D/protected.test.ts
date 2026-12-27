@@ -93,10 +93,16 @@ test("a softer firewall and a wider circle of people are named as critical befor
   ]) assert.equal(firewall(edit), "critical");
   assert.equal(firewall((state) => (state.rules[2].action = "block")), "high");
   assert.equal(firewall((state) => state.rules.push(mine)), "high");
+  // Rule 1 only writes a log line, so nothing gets softer without it.
+  assert.equal(firewall((state) => state.rules.splice(0, 1)), "high");
 
   const policy = (include: string[], decision = "allow") => planned(() => ({ ref: "ref-policy", kind: "access_policy", action: "update", desired: { name: "staff", decision, include, operators: ["ref-group-operators"] } })).risk;
   assert.equal(policy(["ref-group-operators"]), "high");
   assert.equal(policy(["ref-group-operators", "ref-group-staff", "ref-group-guests"]), "critical");
+  const world = new World();
+  world.cloud.meddle("ref-policy", { state: { ...(world.cloud.observe("ref-policy")!.state as object), decision: "deny" } as never });
+  const opened = { name: "staff", decision: "allow", include: ["ref-group-staff", "ref-group-operators"], operators: ["ref-group-operators"] };
+  assert.equal(world.plan([{ ref: "ref-policy", kind: "access_policy", action: "update", desired: opened }]).risk, "critical");
 });
 
 test("a route cannot take the hosts of the whole zone, and a record cannot point at itself", () => {

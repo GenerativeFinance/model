@@ -154,6 +154,14 @@ test("a migration waits until the code that serves is one, known, and does not n
   };
   serve({ ...old!, databases: [] });
   assert.deepEqual(drop(), []);
+  // Something else that uses the database has no versions, and none are asked for.
+  const users = world.cloud.observe("ref-db")!.dependents;
+  world.cloud.meddle("ref-db", { dependents: [...users, "ref-queue"] });
+  const asked: string[] = [];
+  const known = world.cloud.versions;
+  world.cloud.versions = (ref) => (asked.push(ref), known(ref));
+  assert.deepEqual(drop(), []);
+  assert.equal(asked.includes("ref-queue"), false);
   serve({ ...old!, databases: [] }, { ...old!, version: "ref-version-a2", databases: [] });
   assert.deepEqual(drop(), ["split_in_progress"]);
   world.cloud.versions = () => [];
