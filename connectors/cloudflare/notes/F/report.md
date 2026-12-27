@@ -23,12 +23,12 @@ Base: `main` at `3a1b4150090506d118f0789d69a2911cb4631b96`. The right column cou
 
 | Session | Branch | Commit | Pull request | Connector tests |
 | --- | --- | --- | --- | --- |
-| A runtime, core | `cf/w5-a-intelligent-runtime` | `e0e104a5ad31cd8b94e574239586495d8ab0ae29` | [112](https://github.com/GenerativeFinance/model/pull/112) | 496 passed |
-| B security | `cf/w5-b-security-assurance` | `3f295a6433c636a0d63ba6f9300e47d9085f1c59` | [114](https://github.com/GenerativeFinance/model/pull/114) | 172 passed |
+| A runtime, core | `cf/w5-a-intelligent-runtime` | `43f1c90c46368702672e49a3108d563ccd0a9d1c` | [112](https://github.com/GenerativeFinance/model/pull/112) | 496 passed |
+| B security | `cf/w5-b-security-assurance` | `aa497d218cb44fd35ba51b530653332ccfea6c30` | [114](https://github.com/GenerativeFinance/model/pull/114) | 182 passed |
 | C repository, discovery | `cf/w5-c-knowledge-graph` | `435a38548f0ab3db6bdad662d8279782abc7fe91` | [113](https://github.com/GenerativeFinance/model/pull/113) | 235 passed |
-| D releases, evaluation | `cf/w5-d-release-and-quant` | `8173ea32467088c1794362ee889271546605539f` | [109](https://github.com/GenerativeFinance/model/pull/109) | 156 passed |
+| D releases, evaluation | `cf/w5-d-release-and-quant` | `c0b887ff4083fcb744ce0608c99cd30ea6dce56f` | [109](https://github.com/GenerativeFinance/model/pull/109) | 157 passed |
 | E finance, monitoring | `cf/w5-e-financial-intelligence` | `b54dbb4d91d9bbff464c32b345af8590f2a08ff3` | [110](https://github.com/GenerativeFinance/model/pull/110) | 192 passed |
-| F integration, controller | `cf/w5-f-engineering-integration` | `ceac4e594e506dccc588fa97b564d83e477e0ac7` | [111](https://github.com/GenerativeFinance/model/pull/111) | 44 passed |
+| F integration, controller | `cf/w5-f-engineering-integration` | `2ef3050594032a8dfe3bbb44a523057a5aae61f0` | [111](https://github.com/GenerativeFinance/model/pull/111) | 44 passed |
 
 Agents read the diffs before they ran. [pins.json](../../evaluation/pins.json) says how closely. That is no independent review.
 The raw result names one file outside its paths: Session A generated `docs/reference/tools.md` again, as agreed with F.
@@ -44,11 +44,11 @@ python3 evaluation/integrate.py --pins evaluation/pins.json --tooling . --python
 | Suite | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
 | Type check, generated contracts, generated architecture | all | 0 | 0 |
-| Connector, TypeScript, of which 180 across sessions | 1,475 | 0 | 0 |
+| Connector, TypeScript, of which 180 across sessions | 1,486 | 0 | 0 |
 | Connector, Python: lint, format, types | all | 0 | 0 |
 | Connector, Python tests | 72 | 0 | 0 |
 | Repository: lint, format, types, schemas | all | 0 | 0 |
-| Repository, Python tests | 2,924 | 0 | 22 |
+| Repository, Python tests | 2,995 | 0 | 22 |
 
 | Skipped | Reason |
 | --- | --- |
@@ -79,21 +79,19 @@ crashed outside the repository; it now refuses with `not_found`. **Lock file:** 
 
 ## Findings
 
-Repaired in this wave after a report: seven points of E (`a167b6a`), six of A (`e0e104a`), two of C (`435a385`),
+Repaired in this wave after a report: ten points of D (`a2cf35a`; F ran its reproduction of the two false passes again, and both
+are now refused), seven points of E (`a167b6a`), six of A (`e0e104a`), two of C (`435a385`),
 and the queue examples of F.
 
 | # | For | Open finding | Evidence |
 | --- | --- | --- | --- |
-| 1 | D | `evaluation/replay.py` does not see quoted paths in a patch, so a patch can change a runner file unnoticed | Reproduced |
-| 2 | D | `evaluation/synthetic.py` counts a process that ends early with code 0 as passed | Reproduced |
-| 3 | D | An assessment is not bound to its receipt, and the approver's name is compared with upper and lower case apart | Read |
-| 4 | B | `posture/from-inventory.ts` does not read `effects`. A `skip` rule beside others gives a pass for `waf-log-only`, where C's and F's converters say not assessed | Compared on 10 worlds |
-| 5 | B | An incomplete provider answer can erase a credential in `recheck`, and rotation breaks a running change | Read |
-| 6 | B | The rule against lost settings also blocks some valid changes. The ledger's format changed without a version number | Reproduced; read |
-| 7 | A, E | Issue 47: A measures and E decides, now with the same names. Nothing converts one record into the other | Read |
-| 8 | B, C, F | Three converters from inventory to posture. B's should stay. F then deletes its own | Compared |
-| 9 | Owner | Nothing protects `main`. The jobs `check` and `connector` are not required | GitHub |
-| 10 | Owner | S0, S1, S4 and S5 have no threshold, and the 90% of S3 is a proposal | |
+| 1 | B | `posture/from-inventory.ts` does not read `effects`. A `skip` rule beside others gives a pass for `waf-log-only`, where C's and F's converters say not assessed | Compared on 10 worlds |
+| 2 | B | An incomplete provider answer can erase a credential in `recheck`, and rotation breaks a running change | Read |
+| 3 | B | The rule against lost settings also blocks some valid changes. The ledger's format changed without a version number | Reproduced; read |
+| 4 | A, E | Issue 47: A measures and E decides, now with the same names. Nothing converts one record into the other | Read |
+| 5 | B, C, F | Three converters from inventory to posture. B's should stay. F then deletes its own | Compared |
+| 6 | Owner | Nothing protects `main`. The jobs `check` and `connector` are not required | GitHub |
+| 7 | Owner | S0, S1, S4 and S5 have no threshold, and the 90% of S3 is a proposal | |
 
 ## Not run
 
@@ -110,13 +108,13 @@ and the queue examples of F.
 
 1. [108](https://github.com/GenerativeFinance/model/pull/108): one small repair.
 2. [111](https://github.com/GenerativeFinance/model/pull/111) (F). It has the queue examples that 109 needs and the owners of new files that 110 and 114 need.
-3. [109](https://github.com/GenerativeFinance/model/pull/109) (D), after findings 1 and 2. [110](https://github.com/GenerativeFinance/model/pull/110) (E).
-4. [113](https://github.com/GenerativeFinance/model/pull/113) (C), then [114](https://github.com/GenerativeFinance/model/pull/114) (B), after findings 4 and 5 and a security review.
+3. [109](https://github.com/GenerativeFinance/model/pull/109) (D), then [110](https://github.com/GenerativeFinance/model/pull/110) (E).
+4. [113](https://github.com/GenerativeFinance/model/pull/113) (C), then [114](https://github.com/GenerativeFinance/model/pull/114) (B), after findings 1 and 2 and a security review.
 5. [112](https://github.com/GenerativeFinance/model/pull/112) (A).
 
 ## Next engineering work
 
-1. Repair findings 1, 2 and 5. They can produce a false pass or lose a credential.
+1. Repair findings 1 and 2. They can pass a check wrongly or lose a credential.
 2. One converter from inventory to posture, and one from A's measurement to E's decision.
 3. A forge adapter for one authorized test repository, so that #12 and #14 leave the local folder.
 4. A run of an approved small model through the controller and the connector's tools.
@@ -125,4 +123,4 @@ and the queue examples of F.
 ## Mistakes to know about
 
 - Session F wrote PR 33 and PR 111. What it says about them is a check by the author.
-- Two earlier runs of this matrix had a failure each from F's harness and from a generated page. Both are corrected.
+- Three earlier runs of this matrix failed because of F's harness or a page that had to be generated again. All are corrected.

@@ -7,8 +7,8 @@ An agent read them. **This is not an approval.** The heads and test results are 
 | PR | Session | Read for the reviewer: begin here |
 | --- | --- | --- |
 | [108](https://github.com/GenerativeFinance/model/pull/108) | C | One escaping error in a schema query. Small and complete. Also contained in 113 |
-| [109](https://github.com/GenerativeFinance/model/pull/109) | D | `evaluation/replay.py` and `synthetic.py`, where two ways to a false pass were reproduced. `changes/state/` for the queue rule |
-| [110](https://github.com/GenerativeFinance/model/pull/110) | E | `knowledge/datasets.py`, where `check()` ignores the tenant |
+| [109](https://github.com/GenerativeFinance/model/pull/109) | D | `evaluation/replay.py` and `synthetic.py`, where two ways to a false pass were found and repaired. `changes/state/` for the queue rule |
+| [110](https://github.com/GenerativeFinance/model/pull/110) | E | `knowledge/datasets.py` and `offer.py`, which decide on a tenant's rights |
 | [111](https://github.com/GenerativeFinance/model/pull/111) | F | `controller/publication.py` (can it send twice?), `controller/patch.py`, `evaluation/marketplace.py` (can an unqualified model appear?) |
 | [112](https://github.com/GenerativeFinance/model/pull/112) | A | `routing/finance.py` for figures in a draft, `adapters/inference` for private data |
 | [113](https://github.com/GenerativeFinance/model/pull/113) | C | `inventory/archive.ts` for history over a restart, `retrieval/research.py` for citations |

@@ -39,7 +39,7 @@ Folders are below `src/gefi_model/` unless they start with another name.
 | #3 Compatibility manifest | `adapters/repo`, `docs/upstream.md` | `tests/repo` | 32 | 113 | T | T | L | Built, and extended with Git history and package maps. Next: compare with a list of issues that somebody else made |
 | #4 Source admission | `knowledge/`, `docs/data-policy.md` | `tests/knowledge`, `tests/drive` | 31 | 110 | T | T | D | Built. 110 adds rights for each tenant and use. Next: one real rights decision |
 | #5 Capability broker | `policy/`, `docs/threat-model.md` | `tests/security`, `tests/isolation` | 86 | – | T | T | O | Built. 114 adds signatures that a verifier cannot make. Next: the owner chooses where keys live |
-| #6 Blinded benchmark | `eval/`, `src/gefi_model/evaluation` (109) | `tests/evaluation` in 109 | – | 109 | P | – | L M | 109 brings the harness into review. All 24 protected slots are empty. Next: close two ways to a false pass in the replay and the synthetic check (reproduced and reported), then the custodian writes the tasks |
+| #6 Blinded benchmark | `eval/`, `src/gefi_model/evaluation` (109) | `tests/evaluation` in 109 | – | 109 | P | – | L M | 109 brings the harness into review, and repairs the two ways to a false pass that were found. All 24 protected slots are empty. Next: the custodian writes the tasks |
 | #7 Apple hardware | `profiles/` | `tests/inference` | 33 | – | P | P | H M | Built, nothing measured. Next: an owner approves one computer and one model |
 | #8 Drive importer | `docs/drive-import.md` | `tests/knowledge`, `tests/drive` | 31 | 110 | T | P | D O | Built. 110 refuses a live import until encryption is shown. Next: one approved folder, and the decision on `pypdf` |
 | #9 Repository index | `adapters/repo` | `tests/repo` | 32 | 113 | T | T | L | Built. Next: a frozen set that people labelled |
@@ -112,7 +112,7 @@ No specialist model exists, and nothing here shows financial knowledge.
 | #71 D14 | `plans/` | `D/` | 94, 104 | 109 | T | T | C | 109 joins the evidence of plans. Next: real configuration |
 | #72 D15 | `release/` | `D/` | 94, 104 | 109 | T | T | C | Built, simulator only. Next: a lab |
 | #73 D16 | `changes/state/` | `D/` | 94, 104 | 109 | T | T | C | 109 refuses to shorten a queue's retention without a plan. Next: a lab |
-| #74 D17 | `changes/protected/` | `D/` | 94, 104 | 109 | T | T | C | Built. Moving a `skip` above a block is not noticed, reported. Next: repair, then a lab |
+| #74 D17 | `changes/protected/` | `D/` | 94, 104 | 109 | T | T | C | Built. 109 also notices a `skip` that moves before a block. Next: a lab |
 | #75 E18 | `metrics/` | `E/` | 92, 104 | 110 | T | T | C | 110 adds use against limits. Next: a comparison with real analytics |
 | #76 E19 | `events/` | `E/` | 92, 104 | 110 | T | T | D | Built. Next: real logs under a data owner's decision |
 | #77 E20 | `cost/` | `E/` | 92, 104 | 110 | T | T | D | 110 divides shared cost by measured use. Next: reviewed rates |
@@ -156,9 +156,9 @@ These need the least. Each still needs a named person who did not write the code
 | Draft | Session | Revision that was read |
 | --- | --- | --- |
 | [108](https://github.com/GenerativeFinance/model/pull/108), contained in 113 | C | `59f86c3b72fa4f328e51f3102adba8cbc0fc2f1b` |
-| [109](https://github.com/GenerativeFinance/model/pull/109) | D | `8173ea32467088c1794362ee889271546605539f` |
+| [109](https://github.com/GenerativeFinance/model/pull/109) | D | `c0b887ff4083fcb744ce0608c99cd30ea6dce56f` |
 | [110](https://github.com/GenerativeFinance/model/pull/110) | E | `b54dbb4d91d9bbff464c32b345af8590f2a08ff3` |
-| [111](https://github.com/GenerativeFinance/model/pull/111) | F | `ceac4e594e506dccc588fa97b564d83e477e0ac7` |
-| [112](https://github.com/GenerativeFinance/model/pull/112) | A | `e0e104a5ad31cd8b94e574239586495d8ab0ae29` |
+| [111](https://github.com/GenerativeFinance/model/pull/111) | F | `2ef3050594032a8dfe3bbb44a523057a5aae61f0` |
+| [112](https://github.com/GenerativeFinance/model/pull/112) | A | `43f1c90c46368702672e49a3108d563ccd0a9d1c` |
 | [113](https://github.com/GenerativeFinance/model/pull/113) | C | `435a38548f0ab3db6bdad662d8279782abc7fe91` |
-| [114](https://github.com/GenerativeFinance/model/pull/114) | B | `3f295a6433c636a0d63ba6f9300e47d9085f1c59` |
+| [114](https://github.com/GenerativeFinance/model/pull/114) | B | `aa497d218cb44fd35ba51b530653332ccfea6c30` |

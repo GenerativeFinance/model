@@ -4,15 +4,15 @@
     {
       "session": "A",
       "branch": "cf/w5-a-intelligent-runtime",
-      "sha": "e0e104a5ad31cd8b94e574239586495d8ab0ae29",
-      "reviewed_sha": "e0e104a5ad31cd8b94e574239586495d8ab0ae29",
+      "sha": "43f1c90c46368702672e49a3108d563ccd0a9d1c",
+      "reviewed_sha": "43f1c90c46368702672e49a3108d563ccd0a9d1c",
       "review": "Diff read by an agent of Session F, the last commits by Session F itself, except its longest test files. An AI session read this commit before it ran. Not an independent acceptance."
     },
     {
       "session": "B",
       "branch": "cf/w5-b-security-assurance",
-      "sha": "3f295a6433c636a0d63ba6f9300e47d9085f1c59",
-      "reviewed_sha": "3f295a6433c636a0d63ba6f9300e47d9085f1c59",
+      "sha": "aa497d218cb44fd35ba51b530653332ccfea6c30",
+      "reviewed_sha": "aa497d218cb44fd35ba51b530653332ccfea6c30",
       "review": "Diff read by an agent of Session F, the last commits by Session F itself. An AI session read this commit before it ran. Not an independent acceptance."
     },
     {
@@ -25,8 +25,8 @@
     {
       "session": "D",
       "branch": "cf/w5-d-release-and-quant",
-      "sha": "8173ea32467088c1794362ee889271546605539f",
-      "reviewed_sha": "8173ea32467088c1794362ee889271546605539f",
+      "sha": "c0b887ff4083fcb744ce0608c99cd30ea6dce56f",
+      "reviewed_sha": "c0b887ff4083fcb744ce0608c99cd30ea6dce56f",
       "review": "Diff read by an agent of Session F. The branch also holds the older evaluation work of session 5. An AI session read this commit before it ran. Not an independent acceptance."
     },
     {
@@ -39,8 +39,8 @@
     {
       "session": "F",
       "branch": "cf/w5-f-engineering-integration",
-      "sha": "ceac4e594e506dccc588fa97b564d83e477e0ac7",
-      "reviewed_sha": "ceac4e594e506dccc588fa97b564d83e477e0ac7",
+      "sha": "2ef3050594032a8dfe3bbb44a523057a5aae61f0",
+      "reviewed_sha": "2ef3050594032a8dfe3bbb44a523057a5aae61f0",
       "review": "Session F wrote it. No second reader. Later commits on the branch change documents only."
     }
   ]
