@@ -9,11 +9,13 @@ vault, machine, institution, network or paid call.
 
 | What | Revision |
 |---|---|
-| Base, `main` with PR 114 merged | `862463b16c0d1efc61406a0e97e96f60c8fbd441` |
+| Base of wave 6, `main` with PR 114 | `862463b16c0d1efc61406a0e97e96f60c8fbd441` |
+| `main` with PR 138, this branch up to `2f13199` | `6c130a1319c97e56df4b4f344ae10ed0c06f3145` |
 | Branch | `cf/w6-b-trusted-execution` |
 | Code that was tested | `7a8d14298d78dbeb48a4744488e4c7fd27eb3ea3` |
 
-Other sessions' files were not changed.
+PR 138 was merged before the last nine commits. The safeguard results, model#132 and the posture fix `d2223e2` are in the
+second pull request of this branch. Other sessions' files were not changed.
 
 ## What is new in wave 6
 
@@ -162,8 +164,8 @@ data, and rows without a result count as losses of the baseline.
 3. **`ownership.toml`:** Session F lists `federated-terms`, `federated-round-record` and `federated-assurance-decision`
    under Session 4 on PR 137. Without that the three schemas have no owner.
 4. **Session 6:** agree the limits for CPU, memory and disk of a machine.
-5. **Order of merging: any.** Sessions C and F use `posture/from-inventory.ts` from `main` already. Until this branch is
-   merged too, they get the older version of it, with its false alarms and missed findings.
+5. **Merge the second pull request too.** Until then `main` misses the posture finding of `d2223e2`, and backup and restore can
+   delete a folder that is not theirs.
 6. **Session C, more fields:** `preview_urls`, the public address and CORS of buckets, HSTS, the hosts of WAF rules, and
    whether the target of a DNS record exists. `unavailable()` lists them until then.
 7. **Session D:** plan every nested setting that is set, or the change is refused.
