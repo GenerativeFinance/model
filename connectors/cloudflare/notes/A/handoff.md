@@ -16,11 +16,24 @@ Branch `cf/w5-a-intelligent-runtime`, pull request 112.
 | Diagnostics | `diagnose` and `explain` say what a host is missing. Package entries `./contracts`, `./schemas/*.json`, `./operations.json` |
 | Settings that change shape | A field that became a structure gives the gap `provider_field_changed`. It used to be dropped without a word |
 
+Merged for a check only with pull request 108 `59f86c3` and the wave 5 branches of B `e656946`, C `cd0658f`, D `a2cf6b6`, E `b2571c8`
+and F `d7381bc`: no conflicts, no type errors, the Python tests pass (2749 passed, 161 skipped). Four connector tests fail there:
+
+- The generated handbook page of session F, because of the new views (below).
+- Three queue tests in `tests/F/integration/journeys.test.ts`. They fail with session D's branch alone. It now refuses a shorter queue
+  retention, which is the likely cause. D and F know.
+
+Human decisions, new: may the preview address of a Worker get a reviewed row (`registry/unregistered.ts`)? The older ones are below.
+
+Continue here: merge F's regenerated page, repeat the merge check when a peer pushes, then compare with a newer `cloudflare/api-schemas`.
+
 For the other sessions:
 
 - **F**: `docs/reference/tools.md` lists the views, so `node docs/reference/generate.ts` has to run once. Two rows change. Until then
   one test of session F fails on this branch.
 - **C**: `InventoryCoverage` is the form for passing coverage on. It is narrower than your `CoverageCell`, and nothing in your path has to change.
+- **B, C**: the four reads for posture rules are listed in `registry/unregistered.ts` with what the schema says. Three have no published
+  permission. The preview address of a Worker has one, and needs a person to review the row.
 - **D, E**: `DeploymentEvidence.state_digest` is `servingDigest`, the digest that plans use. It is null for fractions of a percent.
 
 ## Wave 4, state on 2026-12-25
