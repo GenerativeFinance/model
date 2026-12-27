@@ -2,6 +2,33 @@
 
 Only mocks were used. No live call, credential, deployment or qualification.
 
+## Wave 6, state on 2026-12-27
+
+Branch `cf/w6-a-specialist-runtime`, draft pull request 128.
+
+| Work | State |
+| --- | --- |
+| Proposed reads | `registry/proposals.ts` and `registry/operations/proposals.v1.json`: Worker preview address, managed and custom bucket domains, bucket CORS. Reviewed rows with their open questions. Not registered, so no tool can call them |
+| Canary preflight | `preflight` in `transport/preflight.ts` lists what a canary still lacks. It sends nothing. The transport stays off |
+| Schema check | The drift command also compares the proposals. No drift from `cloudflare/api-schemas` `194ec6f` |
+| Specialist runtime | `src/gefi_model/routing/`: one runtime for eight areas. See `src/gefi_model/adapters/inference/README.md` |
+| Routing evidence | `gefi.model.routing-evidence.v1`, read by session E's comparison in a test. No second decision engine |
+| Capacity | Turns for projects, rest for failing workers, waiting time, context allocation. Simulated only |
+
+Session B reviewed `25383cc`. Its five findings are fixed on this branch, each with a test.
+
+Human decisions, new:
+
+1. Which permission covers the bucket domain and CORS reads. The schema names an internal scope or none, and the documented
+   `Workers R2 Storage Read` also opens the objects.
+2. Whether the preview address gets a reviewed row. Cloudflare marks that call as legacy.
+
+For the other sessions:
+
+- **C**: an evaluation receipt now needs `verdict`, `binding_digest` and `profile_digests`. `EvaluationNeed` has none of
+  them, so its receipts count as open (`evaluation_unbound`) until they are added.
+- **E**: a cost that nobody measured is null. Your comparison then says over budget, which is right.
+
 ## Wave 5, state on 2026-12-26
 
 Branch `cf/w5-a-intelligent-runtime`, pull request 112.

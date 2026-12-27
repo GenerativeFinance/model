@@ -210,10 +210,13 @@ class Conformance(unittest.TestCase):
             "evaluator": "x",
             "integration": "integrated",
             "expires_at": "2099-01-01T00:00:00Z",
+            "verdict": "passed",
+            "binding_digest": specialists.binding_digest(small),
         }
 
         def answer(script: str, receipts: Any) -> Any:
             session = self.open(script, context=4096)
+            receipts = {k: {**v, "profile_digests": [session.profile["digest"]]} for k, v in receipts.items()}
             route = {"route_id": "tiny", "profile_digest": session.profile["digest"], "eligible": True}
             plan = {"status": "model", "routes": ["tiny"], "considered": [route], "abstention": [], "digest": "0" * 64}
             found = runtime.SpecialistRuntime(

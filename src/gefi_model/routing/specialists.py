@@ -305,7 +305,7 @@ def knowledge_problems(binding: Record, asked: Record, now: str) -> list[str]:
                 problems.append(f"knowledge_from_the_future:{item['kind']}")
             elif when(now) - when(item["as_of"]) > timedelta(days=spec["max_age_days"]):
                 problems.append(f"knowledge_stale:{item['kind']}")
-    given = {item["kind"] for item in asked["sources"]}
+    given = {item["kind"] for item in asked["sources"] if item["text"].strip()}  # an empty source tells nothing
     problems += [
         f"knowledge_missing:{kind}"
         for kind, spec in binding["knowledge"].items()
@@ -322,23 +322,56 @@ def granted_tools(binding: Record, asked: Record) -> tuple[list[Record], list[st
     return tools, [f"tool_missing:{name}" for name in sorted(missing)]
 
 
+RECEIPT = (
+    "receipt_digest",
+    "evaluator",
+    "integration",
+    "expires_at",
+    "verdict",
+    "binding_digest",
+    "profile_digests",
+)
+
+
 def open_evaluations(binding: Record, receipts: Mapping[str, Record], now: str) -> list[str]:
-    """Which declared evaluations have no usable receipt. `receipts` maps a requirement to the fields that the
-    knowledge owner's specialist profile gives for it."""
+    """Which declared evaluations have no usable receipt. `receipts` maps a requirement to its receipt.
+
+    A receipt names the exact binding and the model profiles that were evaluated. One that names neither says nothing
+    about this specialist, because its instruction or tools may have changed under the same version."""
+    current = binding_digest(binding)
     problems = []
     for name in binding["evaluations"]:
         item = receipts.get(name)
         if item is None or item.get("receipt_digest") is None:
             problems.append(f"evaluation_missing:{name}")
             continue
-        need_keys(item, "evaluation_receipt", ("receipt_digest", "evaluator", "integration", "expires_at"))
+        if any(item.get(field) is None for field in ("verdict", "binding_digest", "profile_digests")):
+            problems.append(f"evaluation_unbound:{name}")
+            continue
+        need_keys(item, "evaluation_receipt", RECEIPT)
         need_str(item["receipt_digest"], "receipt_digest", HEX64)
         need_str(item["evaluator"], "evaluator", IDENT)
         if item["integration"] != "integrated":
             problems.append(f"evaluation_is_mock:{name}")
         elif when(item["expires_at"]) <= when(now):
             problems.append(f"evaluation_expired:{name}")
+        elif item["verdict"] != "passed":
+            problems.append(f"evaluation_not_passed:{name}")
+        elif item["binding_digest"] != current:
+            problems.append(f"evaluation_of_other_binding:{name}")
     return problems
+
+
+def evaluated(binding: Record, receipts: Mapping[str, Record], profile_digest: str) -> bool:
+    """True if every declared evaluation was done with this model profile. Call it when none is open."""
+    return all(profile_digest in receipts[name]["profile_digests"] for name in binding["evaluations"])
+
+
+def left_out(binding: Record, asked: Record, kept: Iterable[str]) -> list[str]:
+    """Required kinds of knowledge of which nothing reached the model."""
+    names = set(kept)
+    shown = {item["kind"] for item in asked["sources"] if item["source_id"] in names and item["text"].strip()}
+    return sorted(kind for kind, spec in binding["knowledge"].items() if spec["required"] and kind not in shown)
 
 
 def readiness(bindings: Iterable[Record], receipts: Mapping[tuple[str, str], Mapping[str, Record]], now: str) -> Record:

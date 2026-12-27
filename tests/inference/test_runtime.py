@@ -145,6 +145,18 @@ def claims(*found: tuple[str, list[str]]) -> Record:
     return {"text": json.dumps({"claims": [{"text": text, "sources": names} for text, names in found]})}
 
 
+def receipt(of: Record, *profiles: str) -> Record:
+    return {
+        "receipt_digest": sha("r"),
+        "evaluator": "e",
+        "integration": "integrated",
+        "expires_at": "2027-01-01T00:00:00Z",
+        "verdict": "passed",
+        "binding_digest": specialists.binding_digest(of),
+        "profile_digests": list(profiles),
+    }
+
+
 # Bindings
 
 
@@ -160,18 +172,17 @@ def test_every_area_has_a_binding_and_they_share_one_runtime() -> None:
 def test_nothing_is_ready_without_receipts() -> None:
     report = specialists.readiness(BINDINGS.values(), {}, NOW)
     assert all(row["open"] for row in report.values())
-    good = {
-        "receipt_digest": sha("r"),
-        "evaluator": "e",
-        "integration": "integrated",
-        "expires_at": "2027-01-01T00:00:00Z",
-    }
+    good = receipt(TS)
     name = TS["evaluations"][0]
     assert specialists.open_evaluations(TS, {name: good}, NOW) == []
     for change, reason in (
         ({"integration": "mock"}, "is_mock"),
         ({"expires_at": NOW}, "expired"),
         ({"receipt_digest": None}, "missing"),
+        ({"verdict": "failed"}, "not_passed"),
+        ({"binding_digest": None}, "unbound"),
+        ({"profile_digests": None}, "unbound"),
+        ({"binding_digest": specialists.binding_digest({**TS, "instruction": "Other."})}, "of_other_binding"),
     ):
         assert specialists.open_evaluations(TS, {name: {**good, **change}}, NOW) == [f"evaluation_{reason}:{name}"]
 
@@ -216,6 +227,7 @@ def test_malformed_requests_are_refused() -> None:
     ("reason", "sources"),
     [
         ("knowledge_missing:code", []),
+        ("knowledge_missing:code", [code(text=" \n")]),
         ("knowledge_not_declared:research", [code(), paper("p1", "text")]),
     ],
 )
@@ -340,6 +352,24 @@ def test_optional_sources_are_dropped_and_named(tmp_path: Path) -> None:
     assert (result["context"]["dropped"], result["context"]["complete"]) == (["big.ts"], False)
 
 
+def test_required_knowledge_that_does_not_fit_ends_in_an_abstention(tmp_path: Path) -> None:
+    world = World(tmp_path, [{"text": "ok"}], [{"text": "ok"}])
+    result = world.run(ask(sources=[code("big.ts", "word " * 5000, priority=1)]))
+    assert (result["state"], result["context"]["dropped"]) == ("abstained", ["big.ts"])
+    assert {a["outcome"] for a in result["attempts"]} == {"context_lacks_knowledge:code"}
+    assert not world.sessions["first"].backend.requests
+
+
+def test_only_a_model_that_was_evaluated_with_the_specialist_is_used(tmp_path: Path) -> None:
+    world = World(tmp_path, [{"text": "never"}], [{"text": "fine"}], rehearsal=False)
+    evaluated = world.sessions["second"].profile["digest"]
+    world.runtime.receipts = lambda *_: {TS["evaluations"][0]: receipt(TS, evaluated)}
+    result = world.run(ask())
+    assert [a["outcome"] for a in result["attempts"]] == ["profile_not_evaluated_with_specialist", "completed"]
+    assert result["model"]["route_id"] == "second"
+    assert not world.sessions["first"].backend.requests
+
+
 def test_a_review_is_not_done_by_its_author(tmp_path: Path) -> None:
     world = World(tmp_path, [{"text": "x"}], [{"text": "x"}])
     author = world.routes[0]["weight_digest"]
@@ -392,10 +422,66 @@ def test_a_question_for_a_figure_goes_to_a_calculation(tmp_path: Path) -> None:
     assert (result["state"], result["output"]["operation"], world.opened) == ("calculation", "cash_runway", [])
 
 
+INPUTS = {
+    **CALCULATE,
+    "parameters": {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["operation", "cash", "note"],
+        "properties": {
+            "operation": {"type": "string", "enum": ["cash_runway", "model_3"]},
+            "cash": {"type": "integer"},
+            "note": {"type": "string", "maxLength": 100},
+        },
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("cash", "note", "ok"),
+    [(500, "", True), (120, "from the ledger", True), (987654, "", False), (500, "about 14 months", False)],
+)
+def test_a_proposed_input_comes_from_a_source_or_the_person(tmp_path: Path, cash: int, note: str, ok: bool) -> None:
+    ledger = specialists.source(
+        "ledger", "demo-ledger", "Costs are 120.", project="acme", data_class="internal", as_of=NOW
+    )
+    script = [{"calls": [{"name": INPUTS["name"], "arguments": {"operation": "model_3", "cash": cash, "note": note}}]}]
+    result = World(tmp_path, script, script).run(ask(RUNWAY, "How long do 500 last?", sources=[ledger], tools=[INPUTS]))
+    assert result["state"] == ("proposed" if ok else "abstained")
+    if not ok:
+        assert {a["outcome"] for a in result["attempts"]} == {"tool_argument_figure_not_given"}
+
+
+def test_an_abstention_carries_no_figure_either() -> None:
+    run: Any = runtime._Run.__new__(runtime._Run)
+    for of, text, kept in (
+        (GENERAL, "The runway is about 14 months.", False),
+        (GENERAL, "The ledger is missing.", True),
+        (TS, "Line 14 is cut off.", True),
+    ):
+        run.binding = of
+        found = run._judge({"kind": "abstention", "reason": text})
+        assert (found["output"]["reason"] == text) is kept
+
+
 # Figures
 
 
-@pytest.mark.parametrize("text", ["It is 18 months.", "About eighteen months.", "It doubled.", "\u00bd of it", "Ⅳ"])
+FIGURES = (
+    "It is 18 months.",
+    "About eighteen months.",
+    "It doubled.",
+    "\u00bd of it",
+    "Ⅳ",
+    "Down by a fifth.",
+    "Fourfold.",
+    "It quadrupled.",
+    "XIV months.",
+    "Nil.",
+)
+
+
+@pytest.mark.parametrize("text", FIGURES)
 def test_a_financial_draft_with_a_figure_is_refused(tmp_path: Path, text: str) -> None:
     result = World(tmp_path, [{"text": text}], [{"text": text}]).run(ask(GENERAL, "Explain runway."))
     assert {a["outcome"] for a in result["attempts"]} == {"value_figure_stated_by_model"}

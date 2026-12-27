@@ -66,6 +66,21 @@ RULES = {
 }
 
 
+def _written(value: Any, schema: Record) -> Generator[str]:
+    """What the model wrote itself in a tool's arguments. A text that the schema lists is a choice, not writing."""
+    if isinstance(value, dict):
+        for name, item in value.items():
+            yield from _written(item, schema.get("properties", {}).get(name, {}))
+    elif isinstance(value, list):
+        for item in value:
+            yield from _written(item, schema.get("items", {}))
+    elif isinstance(value, str):
+        if value not in schema.get("enum", ()):
+            yield value
+    elif value is not None and not isinstance(value, bool):
+        yield json.dumps(value)
+
+
 class Session(Protocol):
     """The part of `InferenceSession` that is used here."""
 
@@ -128,13 +143,14 @@ class SpecialistRuntime:
             raise Refusal("specialist_unknown")
         now = self.now()
         tools, reasons = specialists.granted_tools(binding, asked)
-        waiting = specialists.open_evaluations(binding, self._receipts(asked), now)
+        receipts = self._receipts(asked)
+        waiting = specialists.open_evaluations(binding, receipts, now)
         reasons += specialists.knowledge_problems(binding, asked, now)
         if binding["status"] != "rehearsal":
             reasons.append("specialist_withdrawn")
         if not self.rehearsal:
             reasons += waiting
-        run = _Run(self, asked, binding, tools, waiting, cancel or Cancel())
+        run = _Run(self, asked, binding, tools, waiting, receipts, cancel or Cancel())
         return run.result("abstained", sorted(reasons)) if reasons else run.go()
 
     def _receipts(self, asked: Record) -> Mapping[str, Record]:
@@ -154,10 +170,11 @@ class _Run:
         binding: Record,
         tools: list[Record],
         waiting: list[str],
+        receipts: Mapping[str, Record],
         cancel: Cancel,
     ) -> None:
         self.runtime, self.asked, self.binding, self.tools = runtime, asked, binding, tools
-        self.waiting, self.cancel, self.limits = waiting, cancel, binding["limits"]
+        self.waiting, self.receipts, self.cancel, self.limits = waiting, receipts, cancel, binding["limits"]
         self.started = runtime.clock_us()
         self.tokens = self.calls = 0
         self.peak: int | None = None
@@ -238,6 +255,10 @@ class _Run:
                 raise Refusal("clearance_rehearsal_needs_simulated_session")
             if self.selection is None or session.profile["digest"] not in self._profiles(route_id):
                 raise Refusal("profile_of_other_route")
+            if not self.runtime.rehearsal and not specialists.evaluated(
+                self.binding, self.receipts, session.profile["digest"]
+            ):
+                raise Refusal("profile_not_evaluated_with_specialist")
             self.model = {
                 "route_id": route_id,
                 "profile_digest": session.profile["digest"],
@@ -268,6 +289,8 @@ class _Run:
             seed=self.asked["seed"],
         )
         body, self.plan = fit_session(session, empty, self.segments)
+        if missing := specialists.left_out(binding, self.asked, self.plan["kept"]):
+            raise Refusal(f"context_lacks_knowledge:{missing[0]}")
         response: Record | None = None
         with closing(session.stream(body, max_total_tokens=left, data_class=self.plan["data_class"])) as events:
             for event in events:
@@ -278,12 +301,27 @@ class _Run:
         self.peak = max(filter(None, (self.peak, response["usage"]["peak_memory_bytes"])), default=None)
         return self._judge(response["result"])
 
+    def _shown(self) -> dict[str, str]:
+        kept = set((self.plan or {})["kept"])
+        return {item["source_id"]: item["text"] for item in self.asked["sources"] if item["source_id"] in kept}
+
+    def _check_arguments(self, proposal: Record) -> None:
+        """A financial specialist passes on only figures that a source or the person gave."""
+        schema = next(tool["parameters"] for tool in self.tools if tool["name"] == proposal["tool"])
+        known = [self.asked["text"], *self._shown().values()]
+        if any(invented(text, known) for text in _written(proposal["arguments"], schema)):
+            raise Refusal("tool_argument_figure_not_given")
+
     def _judge(self, result: Record) -> Record:
         """What the specialist's own rules say about an answer that already has the right form."""
         kind, figures = result["kind"], self.binding["figures"]
         if kind == "abstention":
+            if figures != "free" and states_figure(result["reason"]):
+                result = {**result, "reason": "withheld_because_it_states_a_figure"}
             return {"state": "abstained", "output": result}
         if kind == "tool_proposal":
+            if figures != "free":
+                self._check_arguments(result)
             return {"state": "proposed", "output": result}
         if self.binding["output"] == "tool":
             raise Refusal("tool_call_missing")
@@ -291,14 +329,13 @@ class _Run:
             found = result["value"]["claims"]
             if not found:
                 return {"state": "abstained", "output": {"kind": "abstention", "reason": "no_supported_claim"}}
-            kept = set((self.plan or {})["kept"])
-            texts = {item["source_id"]: item["text"] for item in self.asked["sources"] if item["source_id"] in kept}
+            texts = self._shown()
             for claim in found:
                 if set(claim["sources"]) - set(texts):  # one that was dropped cannot be cited either
                     raise Refusal("value_source_unknown")
                 if invented(claim["text"], (texts[name] for name in claim["sources"])):
                     raise Refusal("value_figure_not_in_source")
-            return {"state": "completed", "output": {"kind": "claims", "claims": found}}
+            return {"state": "completed", "output": {"kind": "claims", "claims": found, "checked": "quotes_only"}}
         if result["truncated"]:
             raise Refusal("response_truncated")
         if figures == "none" and states_figure(result["text"]):

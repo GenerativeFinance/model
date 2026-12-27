@@ -4,6 +4,8 @@
 the same form, with the same sign, unit and scale: 5 is not -5, 5% is not 5 and 1.2 million is not 1.2. A model that
 rewrites a correct figure is therefore refused too. That a sentence uses a quoted figure wrongly, such as "fell" for
 "rose", cannot be found this way. A person has to read it.
+
+The list of number words is made by hand and never complete. It catches the usual ones and proves nothing.
 """
 
 from __future__ import annotations
@@ -15,8 +17,13 @@ from collections.abc import Iterable
 WORDS = re.compile(
     r"\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen"
     r"|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundreds?|thousands?|(?:m|b|tr)illions?|dozens?|half|halves|quarters?"
-    r"|thirds?|double[ds]?|doubling|twice|triple[ds]?|tripling|per\s?cent|percentage|bps|basis\s+points?)\b",
+    r"|thirds?|(?:four|fif|six|seven|eigh|nin|ten)ths?|(?:two|three|four|five|six|seven|eight|nine|ten|hundred)fold|nil"
+    r"|qu(?:adr|int)upl(?:e[ds]?|ing)|double[ds]?|doubling|twice|triple[ds]?|tripling|per\s?cent|percentage|bps|basis\s+points?)\b",
     re.IGNORECASE,
+)
+# A Roman numeral counts only before a unit: IV is also an implied volatility, and a tier or a treaty has a number.
+ROMAN = re.compile(
+    r"\b(?:[VXLCDM]|[IVXLCDM]{2,})(?=\s+(?:per\s?cent|days?|weeks?|months?|quarters?|years?|times|(?:m|b)illion)\b|\s?%)"
 )
 _SCALE = (
     r"percent|per cent|percentage points?|basis points?|bps|bp|thousand|million|billion|trillion|bn|mn|tn|[kmbx%\u2030]"
@@ -51,7 +58,9 @@ def numbers(text: str) -> set[str]:
 
 
 def number_words(text: str) -> set[str]:
-    return {" ".join(hit.group().lower().split()) for hit in WORDS.finditer(_plain(text))}
+    plain = _plain(text)
+    words = {" ".join(hit.group().lower().split()) for hit in WORDS.finditer(plain)}
+    return words | set(ROMAN.findall(plain))
 
 
 def states_figure(text: str) -> bool:

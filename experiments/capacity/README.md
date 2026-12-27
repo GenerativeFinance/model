@@ -57,6 +57,25 @@ Every run is checked against a lower bound on the time (`least_ms`), and none ha
 uv run gefi-model inference fleet --out experiments/capacity/fleet.json
 ```
 
+## A broken worker and a busy project
+
+`reliability.json` puts 4 × 80 tasks in the queue at once. In the first part one worker fails every inference job after
+five seconds, from half an hour on and for four hours. Such a worker is always free, so it takes one job after the other.
+
+| | One Mac: tasks lost | One Mac: finished in | Four Macs: tasks lost | Four Macs: finished in |
+|---|---|---|---|---|
+| Nothing broken | 0 of 320 | 4.8 h | 0 of 320 | 1.3 h |
+| Broken, no rule | **224 of 320** | not comparable | **56 of 320** | not comparable |
+| Broken, the worker rests | 0 of 320 | 9.4 h | 0 of 320 | 1.4 h |
+
+In the second part one project of a tenant queues everything at once. The other project's 95th-percentile wait is
+9 minutes on one Mac with turns and 2.1 hours without. On four Macs it is 1 minute and 25 minutes. On one Mac, turns
+lower the share of jobs that find their model loaded from 67% to 63%.
+
+```bash
+uv run gefi-model inference reliability --out experiments/capacity/reliability.json
+```
+
 ## Job queue
 
 `Coordinator` is a durable queue on one host. The operator, not the worker, declares each worker's host, memory and models.
@@ -67,6 +86,14 @@ drift but are assumed to run at about the same rate.
 - **Backpressure:** the queue closes at a high mark and opens at a low one (`queue_busy`). Each tenant can have a limit of
   waiting and of running jobs. `pressure()` tells a caller how full it is, without naming anyone.
 - **Turns:** the tenant with the fewest running jobs goes first, then the one served longest ago.
+  Projects of one tenant take turns in the same way.
+- **Worker health** (`health.py`, off unless a `Health` is given): after three failures in a row a worker rests for five
+  minutes, then twice as long each time, up to two hours. After a rest it gets one job at a time. A finished job clears
+  the record, a new start does not. A stop by a person, memory pressure and a shutdown do not count. A failed job goes to
+  another worker first, for a minute, and comes last on the worker where it failed. `health()` shows each worker.
+- **Waiting time:** `outlook(kind)` estimates how long a new job would wait, or says that too little is known.
+- **Context:** `allocation.py` lists what each number of parallel slots would serve in the same memory. It proposes a
+  setting, which is a new profile and needs its own measurement and approval.
 - **Isolation:** a worker process runs one tenant at a time. A model that served another tenant is loaded again
   (`clean`), because its cache may hold that tenant's text.
 - **Late work:** a job submitted with `start_within_ms` expires if nobody started it by then.
