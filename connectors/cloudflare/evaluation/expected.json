@@ -4,8 +4,8 @@
   "connector/all": 1522,
   "connector_python/agent": 20,
   "connector_python/clients": 14,
-  "connector_python/decisions": 32,
-  "connector_python/evidence": 11,
+  "connector_python/decisions": 33,
+  "connector_python/evidence": 12,
   "connector_python/marketplace": 19,
   "connector_python/offer": 3,
   "connector_python/shelf": 11,
@@ -14,12 +14,15 @@
   "repository_python/tests_drive": 113,
   "repository_python/tests_experience": 87,
   "repository_python/tests_inference": 313,
-  "repository_python/tests_integration": 224,
+  "repository_python/tests_integration": 256,
   "repository_python/tests_isolation": 1042,
   "repository_python/tests_knowledge": 197,
   "repository_python/tests_repo": 257,
   "repository_python/tests_security": 107,
-  "repository_python/tests_unit": 91
+  "repository_python/tests_unit": 114
+ },
+ "when_present": {
+  "repository_python/tests_evaluation": 461
  },
  "may_skip": {
   "connector/all": [
@@ -28,6 +31,10 @@
   ],
   "tests/drive/test_parsers.py": [
    "optional_package_missing"
+  ],
+  "tests/evaluation/test_with_gefi.py": [
+   "optional_package_missing",
+   "product_clone_missing"
   ],
   "tests/experience/test_receipts.py": [
    "product_clone_missing"
