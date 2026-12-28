@@ -77,6 +77,9 @@
   "tests/isolation/test_forgery.py": [
    "host_cannot"
   ],
+  "tests/isolation/test_independence.py": [
+   "host_cannot"
+  ],
   "tests/isolation/test_interruption.py": [
    "host_cannot"
   ],
@@ -90,10 +93,16 @@
   "tests/isolation/test_node.py": [
    "host_cannot"
   ],
+  "tests/isolation/test_private.py": [
+   "host_cannot"
+  ],
   "tests/isolation/test_protocols.py": [
    "product_clone_missing"
   ],
   "tests/isolation/test_readiness.py": [
+   "host_cannot"
+  ],
+  "tests/isolation/test_run_ownership.py": [
    "host_cannot"
   ],
   "tests/repo/test_answers.py": [
@@ -103,6 +112,9 @@
    "product_clone_missing"
   ],
   "tests/repo/test_ci.py": [
+   "product_clone_missing"
+  ],
+  "tests/repo/test_compatibility.py": [
    "product_clone_missing"
   ],
   "tests/repo/test_consistency.py": [
@@ -117,6 +129,9 @@
   "tests/repo/test_graph.py": [
    "product_clone_missing"
   ],
+  "tests/repo/test_incremental.py": [
+   "product_clone_missing"
+  ],
   "tests/repo/test_index.py": [
    "product_clone_missing"
   ],
@@ -124,6 +139,9 @@
    "product_clone_missing"
   ],
   "tests/repo/test_questions.py": [
+   "product_clone_missing"
+  ],
+  "tests/repo/test_ranking.py": [
    "product_clone_missing"
   ],
   "tests/repo/test_reconcile.py": [
