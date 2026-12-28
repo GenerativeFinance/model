@@ -63,7 +63,7 @@ CODES = {
     "observation_missing": "Nobody has recorded what the host showed.",
     "observation_stale": "The observer looked before the run ended, too long after it, or in the future.",
     "observer_not_authorized": "The operator did not name this observer.",
-    "observer_not_independent": "The observer is also the builder. A keyring gives nobody the roles of operator and observer.",
+    "observer_not_independent": "The observer is also the builder.",
     "receipt_malformed": "The receipt is not one closed document of a finished run.",
     "receipt_mismatch": "The observation is about another receipt, run or end.",
     "schema_unknown": "The version of a document is not known here.",
