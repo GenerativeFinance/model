@@ -46,6 +46,10 @@ For a pull request GitHub tests a merge commit. `tested_sha` is therefore requir
 A green job without verified evidence is `missing_evidence`. A missing assertion is `unknown`. When sources disagree,
 all diagnoses are listed and the outcome is `unsupported`.
 
+`passed` needs all of this: verified evidence, at least one recorded check, no expected check or assertion without an outcome,
+no test results that belong to another attempt, and `success` from GitHub. One gap makes it `missing_evidence`, with the reason
+`no_check_recorded`, `expected_results_missing`, `results_not_bound` or `job_not_successful`.
+
 `next_command` is filled in from fixed templates in `replay.py`. A file or test name from an artifact is used only when
 it exists in the indexed commit. Nothing here runs the command.
 

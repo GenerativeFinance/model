@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ATTRIBUTES } from "../../inventory/attributes.ts";
 import { isRef, refFor } from "../../inventory/identity.ts";
-import { OPERATIONS } from "../../inventory/operations.ts";
+import { operation, OPERATIONS } from "../../inventory/operations.ts";
 import type { PolicyPort } from "../../inventory/ports.ts";
 import { Inventory, type InventoryOptions } from "../../inventory/query.ts";
 import { graphProblems, parseSnapshot, type Snapshot } from "../../inventory/snapshot.ts";
@@ -345,5 +345,5 @@ test("only GET requests are used, except for the fixed schema statement", async 
   for (const [id, entry] of Object.entries(OPERATIONS)) assert.equal(entry.method, id === "d1.schema" ? "POST" : "GET");
   const cloud = demoCloud();
   await scan({ cloud, scope: scopeA({ approvals: fullApprovals }) });
-  for (const call of cloud.calls) assert.notEqual(OPERATIONS[call.operation].status, "not_used", call.operation);
+  for (const call of cloud.calls) assert.notEqual(operation(call.operation).status, "not_used", call.operation);
 });

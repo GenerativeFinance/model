@@ -42,12 +42,14 @@ export interface Picture {
   /** The resource itself and each Worker that it calls. A fault in one of these shows only where logs are kept. */
   readonly monitoring: readonly Watch[];
   readonly impact: { readonly action: ChangeAction; readonly affected: readonly { readonly resource: Card; readonly effect: Effect | null; readonly rule: string }[] };
+  /** Ways in from the internet that need no route or domain. Null: not read. Empty for a kind that has none. */
+  readonly exposure: Readonly<Record<string, boolean | readonly string[] | null>>;
   /** What the files of the repository say about it. Null: nobody compared, or no file names it. */
   readonly intent: IntentRow | null;
   /** Reasons why a part may show too little. A part without an entry was read in full. */
   readonly open: Readonly<Partial<Record<Part, readonly string[]>>>;
 }
-export type Part = "entrances" | "serving" | "needs" | "data" | "monitoring" | "impact" | "intent";
+export type Part = "exposure" | "entrances" | "serving" | "needs" | "data" | "monitoring" | "impact" | "intent";
 
 export interface PictureOptions {
   readonly action?: ChangeAction;
@@ -80,6 +82,15 @@ export function pictureOf(graph: ResourceGraph, node: ResourceNode, options: Pic
   }));
   if (runs(node)) doubt("entrances", ...unread(node.kind === "worker" ? ["route", "domain", "queue_consumer"] : ["domain"]));
 
+  const exposure = exposureOf(node);
+  doubt("exposure", ...Object.entries(exposure).filter(([, value]) => value === null).map(([name]) => `${name}: not read`));
+  if (node.kind === "r2_bucket") {
+    // The number of public names comes from the bucket. Names in zones outside the grant are not shown.
+    const count = node.attrs["public_domains"];
+    if (typeof count !== "number") doubt("entrances", "custom domains: not read");
+    else if (count > entrances.filter((item) => item.by === "hosts" && graph.node(item.resource.ref)?.attrs["enabled"] === true).length) doubt("entrances", "custom domains: not all shown");
+  }
+
   const needs = needsOf(graph, node, visible);
   if (node.kind === "worker") doubt("needs", ...unread(["binding"], node.ref));
   doubt("needs", ...needs.filter((item) => !["resolved", "value"].includes(item.state)).map((item) => `target ${item.state}`));
@@ -111,10 +122,18 @@ export function pictureOf(graph: ResourceGraph, node: ResourceNode, options: Pic
   if (intent === undefined) doubt("intent", "not compared");
   else if (row === null) doubt("intent", "no file declares it");
   return {
-    resource: card(node), entrances, serving: hiddenVersion ? null : serving, needs, data, monitoring,
+    resource: card(node), entrances, exposure, serving: hiddenVersion ? null : serving, needs, data, monitoring,
     impact: { action, affected: affected.map(({ resource, effect, rule }) => ({ resource, effect: effect ?? null, rule })) }, intent: row,
     open: Object.fromEntries([...open].map(([part, reasons]) => [part, [...reasons].sort(compareText)])),
   };
+}
+
+function exposureOf(node: ResourceNode): Picture["exposure"] {
+  const names = { worker: ["workers_dev", "preview_urls"], r2_bucket: ["public_address", "cors"] }[node.kind as string] ?? [];
+  return Object.fromEntries(names.map((name) => {
+    const value = node.attrs[name];
+    return [name, typeof value === "boolean" || Array.isArray(value) ? (value as boolean | readonly string[]) : null];
+  }));
 }
 
 function needsOf(graph: ResourceGraph, node: ResourceNode, visible: (node: ResourceNode) => boolean): readonly Need[] {

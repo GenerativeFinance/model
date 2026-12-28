@@ -106,6 +106,8 @@ class Outside:
     locator: Mapping[str, Any]
     valid_until: str | None = None
     """An inventory record has to say this. Its age cannot be judged otherwise."""
+    project: str | None = None
+    """Whose evidence it is, in the words of its owner. `sources` refuses it for any other project, or without one."""
 
 
 @dataclass(frozen=True)
@@ -121,7 +123,7 @@ Bring = Callable[[str, str], Iterable[Outside | Gap]]
 """Called with the task and the time of the package. The owner of the evidence decides what may be shown, each time."""
 
 
-RECORDS = "gefi.cloudflare.context-records.draft2"
+RECORDS = "gefi.cloudflare.context-records.draft3"
 
 
 def records(data: bytes) -> Bring:
@@ -165,12 +167,19 @@ def records(data: bytes) -> Bring:
     return lambda task, now: (*made, *gaps)
 
 
-def research(library: Library, scope: Scope, *, data_class: Literal["internal", "restricted"] = "restricted") -> Bring:
+def research(
+    library: Library,
+    scope: Scope,
+    *,
+    data_class: Literal["internal", "restricted"] = "restricted",
+    project: str | None = None,
+) -> Bring:
     """The cited brief on the task, as evidence. The library checks the right to read each source at every call.
 
     The library does not record how confidential a source is, so its statements are `restricted` unless the host knows
     better. Conflicts and limits of the brief go along as gaps that do not block. Rights count at the time of the
-    package, and `scope.now` is not used: a reader may live longer than a right.
+    package, and `scope.now` is not used: a reader may live longer than a right. `project` is the one that the host
+    assigned to this workspace. The library does not know it.
     """
 
     def bring(task: str, now: str) -> list[Outside | Gap]:
@@ -184,7 +193,7 @@ def research(library: Library, scope: Scope, *, data_class: Literal["internal", 
             out.append(
                 Outside(
                     name, "research", text, hashlib.sha256(text.encode()).hexdigest(), known, data_class,
-                    brief["integration"], place,
+                    brief["integration"], place, project=project,
                 )
             )  # fmt: skip
         out += [Gap("research_conflict", str(c["subject"]), blocks=False) for c in brief["conflicts"]]
@@ -481,7 +490,8 @@ class _Box:
             return
         self._put(
             {
-                "id": item.source_id, "role": role, "path": None, "locator": dict(item.locator), "as_of": item.as_of,
+                "id": item.source_id, "role": role, "project": item.project, "path": None,
+                "locator": dict(item.locator), "as_of": item.as_of,
                 "valid_until": item.valid_until,
                 "line_start": 0, "line_end": 0, "sha256": item.sha256, "bytes": len(content), "certainty": "stated",
                 "why": "brought_by_its_owner", "data_class": item.data_class, "integration": item.integration,
@@ -535,6 +545,9 @@ def sources(index: Index, package: Mapping[str, Any], *, project: str, kinds: It
     The target and the inventory have no rank (`priority: null`), so a runtime must take them all or refuse. All else
     has one, also other evidence that the profile needs: a runtime with less room drops the least important first, and
     Session A's abstains when nothing of a required kind is left.
+
+    Evidence that its owner recorded for another project, or for none, is refused and never relabelled. For files it is
+    the caller that opened the index, so `project` is taken as given there.
     """
     check(package)
     allowed, out = set(kinds), []
@@ -542,6 +555,9 @@ def sources(index: Index, package: Mapping[str, Any], *, project: str, kinds: It
         kind = _KIND.get(item["role"], "code")
         if kind not in allowed:
             continue
+        if item["path"] is None and item.get("project") != project:
+            code = "evidence_without_project" if item.get("project") is None else "evidence_of_another_project"
+            raise ContextError(code, item["id"])
         text = content_of(index, item).decode("utf-8", "strict")
         where = f"{item['path']}:{item['line_start']}-{item['line_end']}\n" if item["path"] else ""
         shown = where + text

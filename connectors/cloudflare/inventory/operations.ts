@@ -9,7 +9,7 @@ import type { ResourceKind } from "./types.ts";
  */
 export type Paging = "page" | "cursor" | "page_token" | "none";
 export type OperationStatus = "supported" | "gated" | "not_used";
-export type Gate = "unconfirmed_permission" | "source_approval" | "schema_approval" | "key_approval" | "prefix_approval";
+export type Gate = "unconfirmed_permission" | "source_approval" | "schema_approval" | "key_approval" | "prefix_approval" | "not_registered";
 
 export interface Operation {
   readonly family: "scope" | "worker" | "state" | "compute" | "edge";
@@ -124,8 +124,20 @@ export const OPERATIONS = {
   "api_shield.operations": op("edge", "Z/api_gateway/operations", "Domain API Gateway Read", "page", "security_policy"),
 } as const satisfies Record<string, Operation>;
 
-export type OperationId = keyof typeof OPERATIONS;
+const proposed = { status: "gated", gate: "not_registered" } as const;
+/**
+ * Reads that Session A recorded from the provider's published schema and nobody has reviewed. The real transport refuses
+ * them. Discovery asks only after the host has confirmed one by name, which it may do once the registry has it.
+ */
+export const PROPOSED_OPERATIONS = {
+  "workers.subdomain": op("worker", "A/workers/scripts/{script_name}/subdomain", "Workers Metadata Read-Only", "none", "worker", proposed),
+  "r2.managed_domain": op("state", "A/r2/buckets/{bucket_name}/domains/managed", "unconfirmed", "none", "r2_bucket", proposed),
+  "r2.custom_domains": op("state", "A/r2/buckets/{bucket_name}/domains/custom", "unconfirmed", "none", "domain", proposed),
+  "r2.cors": op("state", "A/r2/buckets/{bucket_name}/cors", "unconfirmed", "none", "r2_bucket", proposed),
+} as const satisfies Record<string, Operation>;
+
+export type OperationId = keyof typeof OPERATIONS | keyof typeof PROPOSED_OPERATIONS;
 
 export function operation(id: OperationId): Operation {
-  return OPERATIONS[id];
+  return Object.hasOwn(OPERATIONS, id) ? OPERATIONS[id as keyof typeof OPERATIONS] : PROPOSED_OPERATIONS[id as keyof typeof PROPOSED_OPERATIONS];
 }

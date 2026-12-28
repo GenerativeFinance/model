@@ -17,7 +17,10 @@ export { KNOWN_PHASES, ORDERED_PHASES } from "./rulesets.ts";
  * `contentKey` keys the digests of record contents and rules, so that equal digests show equality but cannot be guessed
  * from a word list. `artifacts` receives the rule definitions, which hold paths, people and addresses.
  */
-export type EdgeReadOptions = Keeping;
+export interface EdgeReadOptions extends Keeping {
+  /** Also read the HSTS setting of each zone. Without it the report shows HSTS as not read. */
+  readonly hsts?: boolean;
+}
 
 /** TLS settings approved for reading. Each is a separate targeted call. */
 export const TLS_SETTINGS = ["ssl", "min_tls_version", "tls_1_3", "always_use_https", "automatic_https_rewrites", "opportunistic_encryption"] as const;
@@ -29,16 +32,19 @@ export function edgeAdapter(options: EdgeReadOptions): (scan: Scan) => Promise<v
       const place: Place = { account };
       const accountRef = await readAccount(scan, place);
       await readRegistrar(scan, place);
+      const aliases: Alias[] = [];
       for (const zone of account.zones) {
         const inZone = { account, zone };
         const zoneRef = await readZone(scan, inZone);
         if (zoneRef === null) continue;
         if (accountRef !== null) scan.link(accountRef, "owns", zoneRef, "zones.get");
         await readTls(scan, inZone, zoneRef);
-        await readDns(scan, inZone, zoneRef, options);
+        if (options.hsts === true) await readHsts(scan, inZone, zoneRef);
+        aliases.push(...(await readDns(scan, inZone, zoneRef, options)));
         await readRulesets(scan, inZone, zoneRef, options);
         await readApiShield(scan, inZone, zoneRef);
       }
+      pointTo(scan, place, aliases);
       if (accountRef !== null) {
         await readRulesets(scan, place, accountRef, options);
         await readAccess(scan, place, accountRef, options);
@@ -102,13 +108,25 @@ async function readTls(scan: Scan, place: Place, zone: string): Promise<void> {
   if (complete) scan.builder.extend(zone, { attrs: { tls_settings: settings } });
 }
 
-async function readDns(scan: Scan, place: Place & { zone: NonNullable<Place["zone"]> }, zone: string, options: EdgeReadOptions): Promise<void> {
+/** Whether browsers are told to use HTTPS only. Its own field, so that a refusal here leaves the TLS settings alone. */
+async function readHsts(scan: Scan, place: Place, zone: string): Promise<void> {
+  const item = await scan.single("zone_settings.get", place, { path: { setting_id: "security_header" }, subject: zone });
+  if (item === null) return;
+  const sts = rec(rec(item, "value"), "strict_transport_security");
+  const [enabled, age] = [bool(sts, "enabled"), num(sts, "max_age")];
+  if (enabled === null || (enabled && age === null)) return scan.gap("malformed", "zone", place, "zone_settings.get", zone);
+  const flags = (["include_subdomains", "preload"] as const).filter((name) => bool(sts, name) === true);
+  scan.builder.extend(zone, { attrs: { hsts: enabled ? ["enabled", `max_age=${age}`, ...flags] : ["disabled"] } });
+}
+
+async function readDns(scan: Scan, place: Place & { zone: NonNullable<Place["zone"]> }, zone: string, options: EdgeReadOptions): Promise<readonly Alias[]> {
   const records = await scan.enumerate({
     operation: "dns.list",
     place,
     idOf: (item) => (str(item, "name") !== null && str(item, "type") !== null ? str(item, "id") : null),
   });
   const addressed: { ref: string; name: string }[] = [];
+  const aliases: Alias[] = [];
   const zoneName = scan.builder.node(zone)?.label ?? "";
   for (const item of records.items) {
     const name = str(item, "name") as string;
@@ -128,8 +146,60 @@ async function readDns(scan: Scan, place: Place & { zone: NonNullable<Place["zon
       },
     }, item);
     if (type === "A" || type === "AAAA" || type === "CNAME") addressed.push({ ref, name });
+    if (type === "CNAME" && content !== null) aliases.push({ ref, place, target: hostText(content) });
   }
   resolveHosts(scan, place, addressed);
+  return aliases;
+}
+
+interface Alias {
+  readonly ref: string;
+  readonly place: Place;
+  /** Kept only until the scan ends. The graph gets a link, never the text. */
+  readonly target: string;
+}
+const hostText = (text: string): string => text.trim().toLowerCase().replace(/\.$/u, "");
+
+/**
+ * Joins a CNAME to its target after all zones of the account were read. Only a name in a granted zone can be called
+ * missing. A Pages address outside this account may belong to anybody, so it stays unknown.
+ */
+function pointTo(scan: Scan, place: Place, aliases: readonly Alias[]): void {
+  const { alias, zones } = place.account;
+  const names = new Map<string, string[]>();
+  const apexes: string[] = [];
+  const delegated: string[] = [];
+  for (const zone of zones) {
+    for (const ref of scan.builder.ofKind("zone", alias, zone.alias)) apexes.push(hostText(scan.builder.node(ref)?.label ?? ""));
+    for (const ref of scan.builder.ofKind("dns_record", alias, zone.alias)) {
+      const node = scan.builder.node(ref);
+      const name = hostText(node?.label ?? "");
+      names.set(name, [...(names.get(name) ?? []), ref]);
+      if (node?.attrs["delegation"] !== undefined) delegated.push(name);
+    }
+  }
+  const under = (host: string, parent: string): boolean => parent !== "" && (host === parent || host.endsWith(`.${parent}`));
+  for (const { ref, place: at, target } of aliases) {
+    if (target.endsWith(".pages.dev")) {
+      // A preview has the name of a branch in front of the project.
+      const value = target.split(".").slice(-3).join(".");
+      scan.refer(ref, "points_to", at, { kind: "pages_project", by: "name", value }, "dns.list", undefined, "unknown");
+      continue;
+    }
+    if (!apexes.some((apex) => under(target, apex))) continue;
+    const found = (names.get(target) ?? []).filter((other) => other !== ref);
+    for (const other of found) scan.builder.addEdge(ref, "points_to", other, scan.derived("dns_exact_target"));
+    if (found.length > 0) continue;
+    if (names.has(target)) {
+      // A record that points to itself resolves to nothing, but its target is not missing.
+      scan.gap("unresolved_reference", "dns_record", at, "dns.list", ref);
+      continue;
+    }
+    // A wildcard answers for names that have no record, a delegated part is read elsewhere, and a Worker or a bucket can own a name.
+    const labels = target.split(".");
+    const covered = labels.some((_, index) => index > 0 && names.has(["*", ...labels.slice(index)].join("."))) || delegated.some((name) => under(target, name)) || servedHosts(scan, alias, target).length > 0;
+    scan.refer(ref, "points_to", at, { kind: "dns_record", by: "name", value: target }, "dns.list", undefined, covered ? "unknown" : undefined);
+  }
 }
 
 /** Joins hostnames to the record of exactly that name. A wildcard could cover them too, but which one wins is not stated. */

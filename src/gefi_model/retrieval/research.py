@@ -29,6 +29,7 @@ from gefi_model.retrieval.search import stem
 from gefi_model.retrieval.terminology import (
     ASKS_AMOUNT,
     ASKS_FORMULA,
+    CONCEPTS,
     FILLER,
     FORMULA_WORDS,
     NAMES_FORMULA,
@@ -774,12 +775,16 @@ def model_links(brief: Mapping[str, Any], lookup: Callable[[str], Mapping[str, A
     """The financial models that the cited sources name, with what the repository holds for each.
 
     `lookup` returns the graph row of a model id, or None. That a source names a model does not say that the model
-    implements it, so the two are only put side by side.
+    implements it, so the two are only put side by side. `tested_versions` have a declaration that
+    matches its digest and a passed experiment for that very version. That is no approval, and no file records one.
     """
     named: dict[str, list[str]] = {}
+    words: dict[str, set[str]] = {}
     for item in brief["source_statements"]:
         for model in item["models"]:
             named.setdefault(model, []).append(item["citation"]["source_id"])
+            text = f"{item['title']} {item['citation']['section']} {item['quote']}"
+            words.setdefault(model, set()).update(CONCEPTS[c.removeprefix("concept")][-1] for c in concepts(text))
     out = []
     for model, cited in sorted(named.items()):
         row = lookup(model)
@@ -790,9 +795,26 @@ def model_links(brief: Mapping[str, Any], lookup: Callable[[str], Mapping[str, A
                 "status": row["status"] if row else "not_in_repository",
                 "missing": list(row["missing"]) if row else [],
                 "calculations": found,
+                "concepts": sorted(words[model]),
+                "versions": [_version(c) for c in row.get("contracts", ())] if row else [],
+                "tested_versions": [c["version"] for c in row.get("contracts", ()) if _tested(c)] if row else [],
+                "input_data": row.get("data") if row else None,
+                "limits": list(row.get("limits", ())) if row else [],
+                "qualification": "no_record",
             }
         )  # fmt: skip
     return out
+
+
+def _tested(contract: Mapping[str, Any]) -> bool:
+    states = contract.get("states") or {}
+    return (
+        states.get("declared") == "verified" and states.get("experiment") == "passed" and not contract.get("problems")
+    )
+
+
+def _version(contract: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: contract.get(k) for k in ("version", "input", "output", "states", "problems")}
 
 
 def render(library: Library, brief: Mapping[str, Any], scope: Scope) -> str:

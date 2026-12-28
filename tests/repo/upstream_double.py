@@ -113,7 +113,9 @@ def _symbols(path: str, language: str, lines: list[str]) -> list[dict[str, Any]]
 
 
 class DoubleBridge:
-    """The one operation of `Bridge` that the store calls."""
+    """What the store uses of `Bridge`."""
+
+    identity = "double"
 
     def __init__(self) -> None:
         self.previous: list[str | None] = []
@@ -123,7 +125,8 @@ class DoubleBridge:
         self.previous.append(request["previous"])
         git, commit = Git(request["repo"]), request["commit"]
         tree = git.ls_tree(commit)
-        text = {p: git.blobs([b])[b].decode() for p, (_, b) in tree.items()}
+        contents = git.blobs(b for _, b in tree.values())
+        text = {p: contents[b].decode(errors="replace") for p, (_, b) in tree.items()}
         files: list[dict[str, Any]] = []
         edges: list[dict[str, Any]] = []
         routes: list[dict[str, Any]] = []

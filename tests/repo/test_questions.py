@@ -11,7 +11,7 @@ import pytest
 from repo.conftest import World, make_world
 from repo.product import CALC, PRODUCT
 
-from gefi_model.adapters.repo import specialists as models
+from gefi_model.adapters.repo import register as models
 from gefi_model.adapters.repo.financial import catalogue_table, evidence, implementations
 from gefi_model.adapters.repo.links import Links
 from gefi_model.adapters.repo.query import QueryError
@@ -170,7 +170,8 @@ def test_the_exported_identities_hold_originals_only(desk: Desk) -> None:
     assert rows[0][4] == "valuation-x"
     relations = {e["relation"] for e in evidence(graph) if e["model"] == "model-lease-value"}
     assert relations == {
-        "defined_in", "calculated_by", "declared_in", "tested_by", "exposed_by", "named_in_ui", "hosted_by",
+        "defined_in", "version_states", "calculated_by",
+        "declared_in", "tested_by", "exposed_by", "named_in_ui", "hosted_by",
     }  # fmt: skip
 
 
@@ -341,3 +342,14 @@ def test_the_measurement_counts_a_wrong_link_and_a_groundless_answer(desk: Desk)
     assert (made["wrong_link"], made["answered_without_ground"]) == (2, 1)
     with pytest.raises(GefiModelError, match="index_stale"):
         engineering(desk.index, {"commit": "0" * 40, "labels": "", "questions": []})
+
+
+def test_standing_is_what_records_show_and_never_an_approval(desk: Desk) -> None:
+    found = desk.ask("Is GF-M01 approved for production?")
+    assert found["facets"] == ["standing"]
+    (version,) = found["answers"]["standing"]["items"]
+    assert version["version"] == "lease-value-1.0.0"
+    assert (version["states"]["declared"], version["states"]["qualified"]) == ("verified", "no_record")
+    # The import of `rounding` is not declared, so the version is not whole although the API lists it.
+    assert version["states"]["available"] != "yes"
+    assert "no file holds one" in found["answers"]["standing"]["blind_spot"]

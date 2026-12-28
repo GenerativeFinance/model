@@ -203,7 +203,30 @@ def test_models_are_put_beside_the_sources_that_name_them(library: Library) -> N
         {"path": "a.py", "symbol": "f", "found": True}, {"path": "b.py", "symbol": "g", "found": False}]}  # fmt: skip
     (link,) = model_links(brief, {"model-dcf": row}.get)
     assert (link["status"], link["calculations"], link["relation"]) == ("integrated", ["a.py#f"], "named_by_source")
-    assert model_links(brief, lambda _: None)[0]["status"] == "not_in_repository"
+    absent = model_links(brief, lambda _: None)[0]
+    assert (absent["status"], absent["versions"], absent["input_data"]) == ("not_in_repository", [], None)
+
+
+def test_a_model_beside_a_source_shows_its_data_limits_and_what_was_tested(library: Library) -> None:
+    def version(name: str, experiment: str, declared: str = "verified", problems: Any = ()) -> dict[str, Any]:
+        states = {"declared": declared, "experiment": experiment, "qualified": "no_record"}
+        return {"version": name, "input": {"type": "object"}, "states": states, "problems": list(problems)}
+
+    row = {
+        "status": "integrated", "missing": [], "calculations": [],
+        "contracts": [
+            version("dcf-1", "none_for_this_version"), version("dcf-2", "passed"), version("dcf-3", "failed"),
+            version("dcf-4", "passed", declared="drifted"), version("dcf-5", "passed", problems=["import_missing"]),
+        ],
+        "data": {"requirement": [{"version": "dcf-2", "stated": "forecast cash flows"}]},
+        "limits": [{"version": "dcf-2", "path": "d.json", "pointer": "/limitations/0", "text": "No inflation."}],
+    }  # fmt: skip
+    (link,) = model_links(library.brief("What does WACC blend?", DESK), {"model-dcf": row}.get)
+    assert link["tested_versions"] == ["dcf-2"]
+    assert link["qualification"] == "no_record"
+    assert "weighted average cost of capital" in link["concepts"]
+    assert (link["input_data"], link["limits"]) == (row["data"], row["limits"])
+    assert [v["version"] for v in link["versions"]] == ["dcf-1", "dcf-2", "dcf-3", "dcf-4", "dcf-5"]
 
 
 @pytest.mark.parametrize(("cases", "recall"), [(finance_cases, 950), (frozen_cases, 900)])

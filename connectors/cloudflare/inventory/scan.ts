@@ -86,6 +86,7 @@ export class Scan {
   readonly #limits: ScanLimits;
   readonly #cells = new Map<string, CoverageCell>();
   readonly #gaps: Gap[] = [];
+  readonly #unconfirmed = new Set<string>();
   readonly #started: number;
   #calls = 0;
   #bytes = 0;
@@ -180,6 +181,7 @@ export class Scan {
     const approvals = this.scope.approvals ?? {};
     switch (gate) {
       case "unconfirmed_permission":
+      case "not_registered":
         return approvals.confirmedOperations?.includes(id) ?? false;
       case "schema_approval":
         return subject !== null && (approvals.d1Schema?.includes(subject) ?? false);
@@ -192,6 +194,15 @@ export class Scan {
       default:
         return false;
     }
+  }
+
+  /** Is an optional read confirmed? If not, one gap for the account says so, and not one for each resource. */
+  confirmed(id: OperationId, place: Place): boolean {
+    if (this.gateOpen(id, place, null)) return true;
+    const key = `${id}|${place.account.alias}`;
+    if (!this.#unconfirmed.has(key)) this.gap(gateCode(id), operation(id).kind, place, id);
+    this.#unconfirmed.add(key);
+    return false;
   }
 
   /** Approved prefixes of one bucket. */
@@ -529,5 +540,5 @@ function itemsOf(result: unknown, field: string | undefined): readonly unknown[]
 function gateCode(id: OperationId): GapCode {
   const { gate, status } = operation(id);
   if (status === "not_used") return "unsupported";
-  return gate === "unconfirmed_permission" ? "permission_unconfirmed" : "approval_required";
+  return gate === "unconfirmed_permission" || gate === "not_registered" ? "permission_unconfirmed" : "approval_required";
 }

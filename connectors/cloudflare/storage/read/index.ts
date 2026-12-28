@@ -3,6 +3,7 @@ import type { Place, Scan } from "../../inventory/scan.ts";
 import { bool, num, oneOf, rec, str } from "../../inventory/text.ts";
 import type { Ref } from "../../inventory/types.ts";
 import { describeSchema, type SchemaBaseline } from "./d1.ts";
+import { readExposure } from "./exposure.ts";
 import { summarizeKeys, summarizeObjects } from "./keys.ts";
 
 export { compareMigrations, SCHEMA_STATEMENT, type Migration, type SchemaBaseline } from "./d1.ts";
@@ -86,6 +87,7 @@ async function readR2(scan: Scan, place: Place): Promise<void> {
       },
     }, item);
     locate(scan, bucket, place, region, "r2.list");
+    await readExposure(scan, place, bucket, name, region);
     await summarizeObjects(scan, place, bucket, name);
   }
 }

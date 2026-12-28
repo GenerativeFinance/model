@@ -242,6 +242,24 @@ def test_assertions_of_another_attempt_are_ignored(ci: Ci) -> None:
     assert (result.assertions[0].binding, result.assertions[0].passed) == ("rejected", 0)
 
 
+def test_a_green_lane_with_a_gap_is_no_pass(ci: Ci) -> None:
+    whole = ci.add("passed", conclusion="success")["record"]
+    assert explain(whole).outcome == "passed"
+
+    def with_(**change: Any) -> dict[str, Any]:
+        return {**whole, "evidence": {**whole["evidence"], **change}}
+
+    loose = [{"group": "calc", "path": "a.json", "binding": "rejected", "counts": {}}]
+    late = {**whole, "receipt": {**whole["receipt"], "conclusion": "action_required"}}
+    for changed, reason in (
+        (with_(checks=[]), "no_check_recorded"),
+        (with_(assertions=loose), "results_not_bound"),
+        (late, "job_not_successful"),
+    ):
+        found = explain(changed)
+        assert (found.outcome, found.diagnoses[-1].reason) == ("missing_evidence", reason)
+
+
 def test_without_assertions_no_per_test_claim_is_made(ci: Ci) -> None:
     assert any("Per-test outcomes are unknown" in u for u in ci.explain("code").unknowns)
 

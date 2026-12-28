@@ -98,3 +98,25 @@ Two limits follow. Opening checks every stored version, so it grows with the num
 
 A picture takes most of its time for the reach of a change. An erasure checks every version again, so it takes a little longer
 than opening the archive. 100,000 resources were `not_run` with these parts.
+
+# Replacing an archive after a revocation
+
+`node tests/C/bench-compaction.ts 10000` and `50000`, one run each on a shared machine with other benchmarks at the same time,
+2026-12-27, Node 22.24.0. `integration: mock`. Four versions, one of five accounts and one Worker revoked. The archive
+benchmark above was repeated for the same sizes and gave slower times under this load: erasing one Worker 3.7 s and 27 s,
+reopening 2.9 s and 17 s.
+
+| | 9,976 resources | 49,816 resources |
+| --- | --- | --- |
+| Stored parts: keep / write anew / remove | 3 / 4 / 1 | 3 / 4 / 1 |
+| Resources left out | 1,891 | 9,411 |
+| File before / after | 2.3 / 2.0 MiB | 11.3 / 10.0 MiB |
+| Most disk space at once | 4.3 MiB | 21.3 MiB |
+| Plan | 0.15 s | 1.0 s |
+| Write the new file | 4.0 s | 44 s |
+| Compare all versions and answers | 8.6 s (40,425 answers) | 63 s (202,025 answers) |
+| Open the new file | 1.9 s | 15 s |
+| Memory of the process | 791 MiB | 3,028 MiB |
+
+The comparison takes longest, because it reads every version of both files and asks every resource in every version.
+100,000 resources were `not_run`.

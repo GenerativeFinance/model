@@ -14,6 +14,7 @@ This is a compatibility boundary for the owner's own reviewed code. It is not a 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -48,6 +49,12 @@ class Bridge:
         self.commit = self.git.commit(commit or lock["base"]["commit"])
         self.cache = cache.resolve()
         self.prefix = _namespace_prefix()
+
+    @property
+    def identity(self) -> str:
+        """Which parser this is. The same identity gives the same answer for the same commit."""
+        tree = self.git.run("rev-parse", f"{self.commit}:{PACKAGE}").decode().strip()
+        return hashlib.sha256(f"{self.commit}\n{tree}\n".encode() + CHILD.read_bytes()).hexdigest()
 
     def _expected(self) -> dict[str, set[str]]:
         out: dict[str, set[str]] = {}

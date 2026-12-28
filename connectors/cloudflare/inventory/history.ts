@@ -79,6 +79,11 @@ export interface ServingChange {
 
 export type Subject = { readonly account: string } | { readonly ref: Ref };
 
+export interface Revocation {
+  readonly subject: Subject;
+  readonly at: string;
+}
+
 export interface HistoryOptions {
   readonly store: SnapshotStore;
   /** An observation is evidence for this long. After that an answer still shows it, marked as expired. */
@@ -209,6 +214,12 @@ export class History {
     return version;
   }
 
+  /** The one project of this history. `append` refuses a snapshot of another. */
+  get project(): string | null {
+    const last = this.#versions.at(-1);
+    return last === undefined ? null : this.#snapshot(last.digest).project;
+  }
+
   /** Newest version at that time. Null when the history had not begun, or had not reached the project yet. */
   versionAt(at: string): Version | null {
     const wanted = time(at);
@@ -334,6 +345,15 @@ export class History {
   /** Whether a decision in force hides this subject itself. */
   isRevoked(subject: Subject): boolean {
     return this.#decisions.get("ref" in subject ? `ref|${subject.ref}` : `account|${subject.account}`)?.revoked === true;
+  }
+
+  /** The revocations in force, in a fixed order. */
+  get revocations(): readonly Revocation[] {
+    return [...this.#decisions].filter(([, item]) => item.revoked).sort(([a], [b]) => compareText(a, b)).map(([key, item]) => {
+      const [kind, ...rest] = key.split("|");
+      const name = rest.join("|");
+      return { subject: kind === "ref" ? { ref: name } : { account: name }, at: new Date(item.at).toISOString() };
+    });
   }
 
   /** Label prefix search in the snapshot of that time. Revoked resources are neither shown nor counted. */

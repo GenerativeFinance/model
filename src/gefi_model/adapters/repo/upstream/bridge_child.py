@@ -37,6 +37,19 @@ def share_blobs(source):
     source.GitTree.read, source.GitTree.read_many = shared_read, shared_read_many
 
 
+def share_masks(symbols):
+    """Blank the strings and comments of a text once. Upstream does it for the graph and again for the routes."""
+    seen, mask = {}, symbols.mask_typescript
+
+    def shared(text):
+        if text not in seen:
+            seen[text] = mask(text)
+        masked, spans = seen[text]
+        return masked, list(spans)
+
+    symbols.mask_typescript = shared
+
+
 def index(request):
     import gc
 
@@ -52,6 +65,7 @@ def index(request):
     from intelligence.repo_index import routes as R
     from intelligence.repo_index import symbols as S
 
+    share_masks(S)
     if request.get("javascript", True):
         S.LANGUAGES.update(dict.fromkeys(JAVASCRIPT, "typescript"))
     repo, commit = request["repo"], request["commit"]
