@@ -12,7 +12,7 @@ from gefi_model.adapters.inference.profiling.canon import Refusal, check_seal, s
 from gefi_model.routing import finance, finance_scenarios, finance_variants
 from gefi_model.routing.finance import CLARIFY
 from gefi_model.routing.finance_routers import RuleRouter
-from gefi_model.routing.whole_question import WholeQuestionRouter
+from gefi_model.routing.whole_question import WholeQuestionRouter, left_over
 
 ROUTES = Path(__file__).resolve().parents[2] / "eval/routes"
 CATALOGUE: Any = strict_loads((ROUTES / "product-catalogue.json").read_bytes())
@@ -69,7 +69,9 @@ def test_it_only_ever_turns_a_proposal_into_a_question() -> None:
         ("What is our runway if costs fall?", False),
         ("What is our runway if costs fall by 20% and sales drop?", False),
         ("What is our runway, not the burn?", False),
+        ("What is our runway in 12 months?", True),
         ("What is our runway without the loan?", False),
+        ("What is our runway with the loan?", False),
         ("What is only our runway?", False),
         ("What is our runwya and our burn?", False),
         ("What is our runway = 12?", False),
@@ -87,6 +89,14 @@ def test_every_word_has_to_be_understood(text: str, proposed: bool) -> None:
 def test_an_operation_that_knows_the_word_is_suggested_too() -> None:
     vote = WholeQuestionRouter().vote("Show receivables and inventory.", OFFERED)
     assert vote.suggest == ("receivables_collections", "working_capital_period")
+    vote = WholeQuestionRouter().vote("Show receivables, inventory and penguins.", OFFERED)
+    assert vote.suggest == ("receivables_collections",), "it does not know penguins"
+
+
+def test_the_examples_of_an_operation_are_words_that_it_knows() -> None:
+    entry = {"description": "", "words": ["runway"], "examples": ["How far does the zebra run?"]}
+    assert left_over("runway of the zebra", entry) == frozenset()
+    assert left_over("runway of the zebra", {**entry, "examples": []}) == {"zebra"}
 
 
 def test_a_withdrawn_word_is_never_put_right() -> None:
