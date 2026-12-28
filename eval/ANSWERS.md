@@ -67,3 +67,7 @@ To go back, revert the commit. Sets sealed under this rule then have to be seale
 Units in `capability.py`, forecast scenarios, venture links and the release rehearsal use the same strict comparison now.
 No recorded result changed. An `eval-receipt.v1` keeps its meaning: its counts were always checked by the schema of the
 outcomes, and only the comparison with a stored score was loose. `canonical_bytes` always kept the types apart.
+
+The certificate in `derivation/portfolio.py` is part of the evidence behind the GF-M38 dossier. The dossier was therefore
+built again. Its amounts and states are the same, and three digests changed. The former file has the digest
+`7a429c3ade444c9aacd63535999e81d59875b6c6c413d8f5102528642fb9394d` and is in the history.
