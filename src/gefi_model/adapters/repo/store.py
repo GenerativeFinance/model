@@ -353,7 +353,7 @@ class Store:
             if incremental and state.current:
                 source = self._source(state)
                 before = self.generations / source / "upstream.json" if source else None
-                if source and (known := self.receipt(source))["commit"] == commit and known["made_by"] == made_by:
+                if source and (known := self.receipt(source))["commit"] == commit and known.get("made_by") == made_by:
                     return self._unchanged(state, known, source, time.monotonic() - began)
             tree = git.ls_tree(commit)
             roots = [r for r in PYTHON_ROOTS if any(p.startswith(r + "/") for p in tree)]

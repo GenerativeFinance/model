@@ -107,8 +107,10 @@ receipt. A stop at any moment leaves the old state or the new one.
 exactly that commit or refuses, and changes nothing when it is asked twice. `index status` lists the size of each
 generation and whether somebody reads it. Folders that the store did not make are never touched.
 
-**Older stores.** `CURRENT` and `HISTORY` are still read. The first build or rollback replaces them. Code from before this
-change then answers `index_missing` and builds anew; its readers hold no lock, so do not run both versions on one store.
+**Older stores.** `CURRENT` and `HISTORY` are still read. The first build or rollback replaces them. An index of an
+earlier format is refused with `index_version` until `index build` has run once, which then reads everything. Code from
+before this change then answers `index_missing` and builds anew; its readers hold no lock, so do not run both versions
+on one store.
 
 **Limits.** The locks are `flock` on a local disk. Network file systems are not supported. A process that ignores the locks,
 or a person who deletes a folder, is not stopped, but what is left is refused and not served.
