@@ -1,5 +1,5 @@
 {
- "digest": "b42a3c34e2f9bc017fcdc5f136bd5e6dab8ab9b8eb4024b4a701d24cd1ac1a68",
+ "digest": "b2f35af7ec6b21aecfa97b6dd46626b645856fe72b65eb03300be36a8ba7cb3a",
  "examples": [
   {
    "name": "general-text",
@@ -1471,14 +1471,14 @@
     "context": {
      "complete": true,
      "data_class": "internal",
-     "digest": "c5c51fc9173ee00c19eb5b9169a65b924f3cadd077b9b3da2e94de856ddd2d1c",
+     "digest": "8b36ee11f0096e2ebac44476859a231557ac277450781cd8b296de685017293f",
      "dropped": [],
      "kept": [
       "instruction",
       "task"
      ]
     },
-    "digest": "533f3e778c15a2dc116b175cad964b586036a3c530f9d5fbfc6fe4115c3819be",
+    "digest": "1a6d146e05aea909c383aa9e03fbee365854a2f257c6800827cc7cf26c16f256",
     "executed": false,
     "integration": "mock",
     "model": {
@@ -1590,14 +1590,14 @@
     "context": {
      "complete": true,
      "data_class": "internal",
-     "digest": "c5c51fc9173ee00c19eb5b9169a65b924f3cadd077b9b3da2e94de856ddd2d1c",
+     "digest": "8b36ee11f0096e2ebac44476859a231557ac277450781cd8b296de685017293f",
      "dropped": [],
      "kept": [
       "instruction",
       "task"
      ]
     },
-    "digest": "5b38c1a4dfe18e433a75ed0ea35c06f00579a294abb867aa161812cdb6252b85",
+    "digest": "46f8691dabb67563902dfd15491718af9281f98ef97895849958d2530e270687",
     "executed": false,
     "integration": "mock",
     "model": null,
@@ -2265,18 +2265,8 @@
     ],
     "authoritative": false,
     "authority": null,
-    "context": {
-     "complete": true,
-     "data_class": "internal",
-     "digest": "b0d7d3c6ef2373c93f7655c22695ac30259c67820214f5a38b5283a4b689ebfa",
-     "dropped": [],
-     "kept": [
-      "instruction",
-      "code-1",
-      "task"
-     ]
-    },
-    "digest": "d1ec8adbd1d645d551cf946524164172f27fa858d8f6802964b78206ac3239ec",
+    "context": null,
+    "digest": "98ff369adfdfe0ef88d67283d53565bcbd7d4f4d67dd3848d5511a0722c56b19",
     "executed": false,
     "integration": "mock",
     "model": null,

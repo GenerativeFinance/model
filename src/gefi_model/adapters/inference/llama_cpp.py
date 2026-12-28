@@ -25,6 +25,7 @@ from gefi_model.adapters.inference.contract import wire_message, wire_tools
 from gefi_model.adapters.inference.launch import RuntimeProcess
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal
 from gefi_model.adapters.inference.profiling.hardware import process_peak_bytes
+from gefi_model.adapters.inference.protocol import Fragments, max_events
 from gefi_model.adapters.inference.transport import Endpoint, HttpTransport
 
 
@@ -181,11 +182,20 @@ class LlamaCppBackend:
                 "type": "json_schema",
                 "json_schema": {"name": "response", "strict": True, "schema": req["response_schema"]},
             }
-        calls: dict[int, Record] = {}
-        finish, usage = None, None
-        for event in self._link().events("/v1/chat/completions", body, timeout=timeout):
-            usage = event.get("usage") or usage
+        calls = Fragments(req["max_output_tokens"])
+        finish, usage, reply_id = None, None, None
+        allowed = max_events(req["max_output_tokens"])
+        for number, event in enumerate(self._link().events("/v1/chat/completions", body, timeout=timeout)):
+            if number >= allowed:  # also of events that carry nothing
+                raise Refusal("transport_response_too_large")
+            if number == 0:
+                reply_id = event.get("id")
+            if event.get("id") != reply_id or usage is not None:  # a part of another reply, or one after the usage
+                raise Refusal("transport_event_malformed")
+            usage = event.get("usage")
             for choice in _rows(event.get("choices")):
+                if finish is not None:
+                    raise Refusal("transport_event_after_end")
                 if choice.get("index", 0) != 0:  # one reply was asked for; two would be woven into each other
                     raise Refusal("transport_event_malformed")
                 delta = _table(choice.get("delta"))
@@ -193,19 +203,14 @@ class LlamaCppBackend:
                     if delta.get(name):
                         yield {"type": kind, "text": _text(delta[name])}
                 for part in _rows(delta.get("tool_calls")):
-                    index = part.get("index", 0)
-                    if type(index) is not int:
-                        raise Refusal("transport_event_malformed")
-                    call = calls.setdefault(index, {"name": "", "arguments": ""})
                     function = _table(part.get("function"))
-                    for name in ("name", "arguments"):
-                        call[name] += _text(function.get(name) or "")
-                    yield {"type": "progress"}
-                finish = choice.get("finish_reason") or finish
+                    calls.add(part.get("index", 0), function.get("name") or "", function.get("arguments") or "")
+                    yield {"type": "fragment"}
+                finish = choice.get("finish_reason")
         if not isinstance(usage, dict) or not isinstance(finish, str):
             raise Refusal("usage_or_finish_reason_missing")
-        for index in sorted(calls):
-            yield {"type": "call", **calls[index]}
+        for call in calls.calls:
+            yield {"type": "call", **call}
         yield {
             "type": "end",
             "finish_reason": finish,

@@ -22,6 +22,7 @@ import json
 import re
 import threading
 import time
+import uuid
 from collections.abc import Callable, Generator, Iterator, Mapping
 from contextlib import AbstractContextManager, closing, contextmanager, suppress
 from decimal import Decimal
@@ -102,28 +103,34 @@ class Session(Protocol):
     budget: Any
 
     def stream(
-        self, raw: Record, *, max_total_tokens: int | None = None, data_class: str | None = None
+        self,
+        raw: Record,
+        *,
+        max_total_tokens: int | None = None,
+        data_class: str | None = None,
+        request_id: str | None = None,
     ) -> Generator[Record]: ...
-    def count(self, raw: Record, *, data_class: str | None = None) -> int: ...
-    def cancel(self) -> None: ...
+    def count(self, raw: Record, *, data_class: str | None = None, request_id: str | None = None) -> int: ...
+    def cancel(self, request_id: str | None = None) -> None: ...
 
 
 class Cancel:
     """Ends one run from any thread, whichever model it is using at that moment."""
 
     def __init__(self) -> None:
-        self._gate, self._asked, self._session = threading.Lock(), False, None
+        self._gate, self._asked = threading.Lock(), False
+        self._running: tuple[Any, str] | None = None
 
     def __call__(self) -> None:
-        with self._gate:
+        with self._gate:  # held to the end, so that this run cannot give the session back in between
             self._asked = True
-            session: Any = self._session
-        if session is not None:
-            session.cancel()
+            if self._running is not None:
+                session, request_id = self._running
+                session.cancel(request_id)
 
-    def _use(self, session: Any) -> None:
+    def _use(self, running: tuple[Any, str] | None) -> None:
         with self._gate:
-            self._session = session
+            self._running = running
 
     @property
     def asked(self) -> bool:
@@ -354,7 +361,7 @@ class _Run:
             raise Refusal("budget_exceeded:wall_ms")
 
     @contextmanager
-    def _watched(self, session: Session) -> Iterator[None]:
+    def _watched(self, session: Session, request_id: str) -> Iterator[None]:
         """End the request of a runtime that says nothing. The stop is repeated until the request ends, because the
         first one may come at a moment when the session has nothing open that it could stop."""
         done = threading.Event()
@@ -363,11 +370,11 @@ class _Run:
             while not done.wait(WATCH_SECONDS):
                 if self.cancel.asked or self._late():
                     with suppress(Exception):
-                        session.cancel()
+                        session.cancel(request_id)
 
         watcher = threading.Thread(target=watch, daemon=True)
         watcher.start()
-        self.cancel._use(session)
+        self.cancel._use((session, request_id))
         try:
             yield
         finally:
@@ -427,8 +434,10 @@ class _Run:
             self._go_on()  # loading takes time, and nobody could stop it
             before = session.budget.spent["tokens"]
             try:
-                with self._watched(session):
-                    answer = self._ask(session, left)
+                # New for every attempt, so that a stop of this one can never reach another user of the session.
+                name = uuid.uuid4().hex
+                with self._watched(session, name):
+                    answer = self._ask(session, left, name)
                 self._standing(session)  # an answer takes minutes, and what was withdrawn meanwhile counts
                 return answer
             finally:
@@ -504,7 +513,7 @@ class _Run:
         found = [item for item in (self.selection or {}).get("considered", []) if item["route_id"] == route_id]
         return {item["profile_digest"] for item in found}
 
-    def _ask(self, session: Session, left: int) -> Record:
+    def _ask(self, session: Session, left: int, request_id: str) -> Record:
         binding = self.binding
         claims = binding["output"] == "claims"
         empty = model_request(
@@ -514,15 +523,18 @@ class _Run:
             response_schema=CLAIMS if claims else None,
             seed=self.asked["seed"],
         )
-        body, self.plan = fit_session(session, empty, self.segments)
+        body, self.plan = fit_session(session, empty, self.segments, max_total_tokens=left, request_id=request_id)
         if missing := specialists.left_out(binding, self.asked, self.plan["kept"]):
             raise Refusal(f"context_lacks_knowledge:{missing[0]}")
         self._go_on()
         response: Record | None = None
-        with closing(session.stream(body, max_total_tokens=left, data_class=self.plan["data_class"])) as events:
-            for event in events:
+        options: Record = {"max_total_tokens": left, "data_class": self.plan["data_class"], "request_id": request_id}
+        with closing(session.stream(body, **options)) as events:
+            for event in events:  # provisional text is dropped here; only the one validated response is used
                 self._go_on()
-                response = event.get("response", response)
+                if response is not None:
+                    raise Refusal("transport_event_after_end")
+                response = event.get("response")
         if response is None:
             raise Refusal("transport_interrupted")
         self._same_model(response)

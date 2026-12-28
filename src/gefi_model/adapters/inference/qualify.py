@@ -22,7 +22,7 @@ from gefi_model.adapters.inference.faults import classify
 from gefi_model.adapters.inference.launch import MAX_SOCKET_PATH
 from gefi_model.adapters.inference.profiling import approval, hardware, matrix
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal, digest, need_int, percentile, seal, when
-from gefi_model.adapters.inference.profiling.measure import throughput_milli
+from gefi_model.adapters.inference.profiling.measure import first_tokens, throughput_milli
 from gefi_model.adapters.inference.profiling.memory import workload
 from gefi_model.adapters.inference.profiling.models import entry_digest, verify_files
 from gefi_model.adapters.inference.session import HostLock
@@ -306,7 +306,7 @@ class _Probe:
         speeds = [speed for speed in map(throughput_milli, seen) if speed is not None]
         return {
             "requests": len(seen),
-            "first_token_us_p50": percentile([u["first_token_us"] for u in seen], 500),
+            "first_token_us_p50": percentile(first_tokens(seen), 500),
             "latency_us_p50": percentile([u["latency_us"] for u in seen], 500),
             "throughput_milli_p50": percentile(speeds, 500) if speeds else None,
         }
