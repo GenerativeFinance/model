@@ -166,7 +166,7 @@ EDITS: dict[str, tuple[str, ...]] = {
     "ticket with another body": ("UPDATE tickets SET body = replace(body, 'unit-tests', 'lint')",),
     "ticket twice": (
         "INSERT INTO tickets SELECT 'f' || substr(ticket_id, 2), grant_digest, replace(body, ticket_id, 'f' ||"
-        " substr(ticket_id, 2)), expires_at, 0 FROM tickets LIMIT 1",
+        " substr(ticket_id, 2)), expires_at, 0 FROM tickets WHERE ticket_id < 'f' LIMIT 1",
     ),
     "table gone": ("ALTER TABLE tickets RENAME TO other",),
 }  # fmt: skip

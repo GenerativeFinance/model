@@ -159,9 +159,7 @@ class _Chain:
             if (names := spent.names[kind]) is not None:
                 names.discard(bytes.fromhex(name))
             if spends is not None:  # Each ticket spent one approval, and nothing else spends one.
-                if (grant, spends) not in used:
-                    return False
-                used.remove((grant, spends))
+                used.remove((grant, spends))  # It raises when that approval is not spent, or was spent by another one.
         return not used and not any(any(spent.counts) or any(spent.names) for spent in self._grants.values())
 
 
