@@ -72,7 +72,7 @@ uv run gefi-model task verify
 | `"history": "since_baseline"` | The journal is older than version 3. Its rows were taken over as they were, and nothing vouches for how they came about |
 | `journal_corrupt` | A row, document, event or record does not fit. Nothing is repaired. Restore a backup |
 | `journal_behind` | The journal does not contain the head that you noted: records were cut off, or it is another or older copy |
-| `private_state_unsafe` | The file or its folder is a link, belongs to somebody else, or is open to others. It is left as it is |
+| `private_state_unsafe` | The file or a folder on the way is a link, belongs to somebody else, or is open to others, or a journal of SQLite is left without its database. It is left as it is. Look at it, then `chmod 700` the folder and `chmod 600` the file yourself |
 
 **Note the head.** The output names the `head`. Keep the newest one outside this machine, and pass it later as `--head HEAD`.
 A backup is a sound journal of an earlier time, so without a noted head nobody can tell.
