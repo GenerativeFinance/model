@@ -90,6 +90,12 @@ def test_real_git_output_is_understood(tmp_path: Path) -> None:
     [
         "src/conftest.py", "src/a/pytest.ini", "src/package.json", "src/Vitest.config.ts", "src/vitest.workspace.ts",
         "src/tsconfig.test.json", "src/Cargo.toml", "src/build.rs", "src/.cargo/config.toml", "src/x.pth", "src/.npmrc",
+        "src/.pytest.ini", "src/pytest.toml", "src/.pytest.toml", "src/jest.setup.ts", "src/vitest.setup.ts",
+        "src/vitest.config.unit.ts", "src/jest-preset.js", "src/.swcrc", "src/.config/nextest.toml", "src/turbo.json",
+        "src/.env", "src/.env.test", "src/.pnp.cjs", "src/.yarnrc.yml", "src/bunfig.toml", "src/uv.toml", "src/uv.lock",
+        "src/hypothesis.ini",
+        "src/noxfile.py", "src/GNUmakefile", "src/justfile", "src/deno.json", "src/.husky/pre-commit", "src/action.yml",
+        "src/Dockerfile", "src/requirements-dev.txt",
     ],
 )  # fmt: skip
 def test_a_patch_cannot_steer_its_own_tests(path: str) -> None:
@@ -100,5 +106,12 @@ def test_a_patch_cannot_steer_its_own_tests(path: str) -> None:
 
 
 def test_ordinary_files_with_similar_names_pass() -> None:
-    for path in ("src/package.ts", "src/conftest.md", "src/config.ts", "src/rebuild.rs", "src/vite.ts"):
+    for path in (
+        "src/package.ts",
+        "src/conftest.md",
+        "src/config.ts",
+        "src/rebuild.rs",
+        "src/vite.ts",
+        "src/environment.ts",
+    ):
         assert check_patch(diff(path), ("src",), ()) == (path,)

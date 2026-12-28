@@ -8,6 +8,52 @@ Metrics, health, events, cost, incidents and supervised automation (issues 75, 7
 
 Everything that this branch needs from the other sessions is on `main` (`862463b`).
 
+## Wave 7
+
+Two lines of work. The connector part is on `cf/w7-e-durable-monitoring` and does not depend on the other. The Python part is a stack of draft pull requests: 141, 142, 144, 145, 147, 148, in this order.
+
+| Files | Use |
+| --- | --- |
+| `automation/store.ts` | one file for one environment of one project. Receipts, leases, halt, budget and patrol, for several processes |
+| `automation/engine.ts`, `automation/autonomy.ts` | a start ends only by a receipt with its own fence. A halt of one process stops all |
+| `cost/budget.ts` | `BudgetGuard(policy, store)` shares one budget and keeps it over a restart |
+| `cost/charges.ts` | hours without a report, overlapping rows, and a range for sampled usage |
+| `docs/data-policy.md` | pairing (141), data quality (142), state of rights (144), exported registers (145) |
+| `docs/adaptation.md` | import of session A's routing measurements (147), bounded trials (148) |
+
+**Use of the store.** `new MonitorStore(path, { project, env })`. The rest is as shown under Wave 6, and `BudgetGuard` takes the store as well.
+
+**Weak points found and repaired.** Each was reproduced on `main` first, and has a test.
+
+- A process that was refused a request wrote a receipt under the same name. That ended the crashed run of another process, so the effect could have been repeated, and cleaning up deleted the start.
+- The store took two starts of one request, and a start under an outdated lease.
+- Two observers overwrote each other's cases. Now the slower one drops its round, reads what the other stored and goes on (`another_observer_was_faster`).
+- Another project with the same target names could use the same file.
+- A restart refilled the budget and forgot that it was shut down.
+- A halt of one process was not seen by another until it restarted.
+- A change of the policy while the start was being written did not stop the run.
+- A round that could not see a known cause led to a second draft for the same incident.
+- Usage of one hour counted as the complete cost of a day, and overlapping rows were paid twice.
+
+**Behaviour to know.**
+
+| Situation | What happens |
+| --- | --- |
+| Crash during an effect | Nobody runs that runbook there again until a person decides. The lease expires by itself |
+| Disk full, or a file that cannot be read | Halt `ledger`. What was written stays |
+| Clock set back | Limits hold until the clock has caught up |
+| Clock runs ahead | Nothing is deleted: age counts from the newest receipt |
+| Retention | At least two days, and every start without an end until a person has decided after it |
+| Backup | `store.copyTo(path)`. The copy opens halted, because what came after it is missing. Only a decision made after it was opened makes it work |
+| File from Wave 6 | Refused with `memory_of_other_form`. No such file is in use |
+| Content | Receipts hold names of runbooks and targets, digests, times and codes. No log text, no message, no credential |
+
+**Measured** on 100,000 invented receipts for 200 targets, on a shared machine with 4 cores: first look after a start 1.1 s, lookup p95 4.2 ms, and 4.5 ms while another process writes. A write takes 1.2 ms (p95). One receipt needs about 690 bytes. A patrol that restarts before every round gives the same digests as one that never stops. The four patrol windows give the same results as on `main`.
+
+Limits: a change by hand to an old receipt of another target is found at the next start or by `verify`, not at once. When a person ends a halt in one process, the others stay halted until each gets its own decision.
+
+Everything is simulated. No live service, bill or log was read, repairs stay disabled, and issue 84 still needs independent windows.
+
 ## Wave 6
 
 Branch `cf/w6-e-specialist-library`, from `862463b`.
@@ -24,7 +70,7 @@ Branch `cf/w6-e-specialist-library`, from `862463b`.
 **Use of the store.**
 
 ```ts
-const store = new MonitorStore("/private/folder/monitor.db");
+const store = new MonitorStore("/private/folder/monitor.db", { project, env });
 const autonomy = new Autonomy(runbooks, scope, decisions, store);
 const engine = new Engine({ ...parts, autonomy, receipts: store, leases: store });
 const patrol = new Patrol({ ...parts, autonomy, register: new CaseRegister(), memory: store });

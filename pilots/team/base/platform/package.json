@@ -1,0 +1,8 @@
+{
+  "name": "rehearsal",
+  "private": true,
+  "dependencies": {
+    "invented-decimal": "2.1.0",
+    "invented-dates": "4.0.3"
+  }
+}

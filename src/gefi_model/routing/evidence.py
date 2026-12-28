@@ -49,16 +49,29 @@ def interval(successes: int, trials: int, alpha: Fraction = CONFIDENCE_ALPHA) ->
     """The exact Clopper-Pearson interval in thousandths, rounded outwards."""
     need_int(successes, "successes", 0, need_int(trials, "trials"))
 
-    def tail(rate_milli: int, counts: range) -> Fraction:
-        # Whole numbers until the end: the common denominator is 1000**trials.
-        ways = sum(comb(trials, k) * rate_milli**k * (1000 - rate_milli) ** (trials - k) for k in counts)
-        return Fraction(ways, 1000**trials)
+    whole: int = 1000**trials
+
+    def seldom(rate_milli: int, least: int) -> bool:
+        """Whether `least` or more successes have at most the probability alpha / 2. Whole numbers throughout: each
+        term follows from the one before, and the sum stops as soon as it is too large."""
+        other = 1000 - rate_milli
+        if other == 0:
+            return False
+        limit: int = whole * alpha.numerator // (2 * alpha.denominator)
+        term: int = comb(trials, least) * rate_milli**least * other ** (trials - least)
+        total = term
+        for k in range(least, trials):
+            if total > limit or not term:
+                break
+            term = term * ((trials - k) * rate_milli) // ((k + 1) * other)
+            total += term
+        return total <= limit
 
     low, high = 0, 1000
     if successes:  # the largest rate that would give so many successes too seldom
-        low = _last(lambda rate: tail(rate, range(successes, trials + 1)) <= alpha / 2)
-    if successes < trials:
-        high = 1000 - _last(lambda rate: tail(1000 - rate, range(successes + 1)) <= alpha / 2)
+        low = _last(lambda rate: seldom(rate, successes))
+    if successes < trials:  # the same for the failures
+        high = 1000 - _last(lambda rate: seldom(rate, trials - successes))
     return [low, high]
 
 
@@ -150,18 +163,22 @@ def build(
     )
 
 
-def summarize(cases: Sequence[Record], runs: Sequence[Record]) -> Record:
-    """Counts, use and the uncertainty of the success rate, in total and for each domain that has a case."""
-    found = {"all": _summary(cases, runs)}
+def summarize(cases: Sequence[Record], runs: Sequence[Record], *, measured_peak_only: bool = False) -> Record:
+    """Counts, use and the uncertainty of the success rate, in total and for each domain that has a case.
+
+    The peak of memory is null when one run did not measure it: the missing one could be the highest. Earlier records
+    give the peak of the measured runs. `measured_peak_only` computes those again, so that they stay readable."""
+    found = {"all": _summary(cases, runs, measured_peak_only)}
     for domain in DOMAINS:
         part = [case for case in cases if case["domain"] == domain]
         names = {case["task_digest"] for case in part}
         if part:
-            found[domain] = _summary(part, [item for item in runs if item["task_digest"] in names])
+            mine = [item for item in runs if item["task_digest"] in names]
+            found[domain] = _summary(part, mine, measured_peak_only)
     return found
 
 
-def _summary(cases: Sequence[Record], runs: Sequence[Record]) -> Record:
+def _summary(cases: Sequence[Record], runs: Sequence[Record], measured_peak_only: bool) -> Record:
     known = [item for item in runs if item["outcome"] != "unavailable"]
     family = {case["task_digest"]: case["family"] for case in cases}
     # Runs of one family are not independent, so a family counts once: as a success if every run passed.
@@ -171,7 +188,8 @@ def _summary(cases: Sequence[Record], runs: Sequence[Record]) -> Record:
         clean[name] = clean.get(name, True) and item["outcome"] == "passed"
     held = sum(clean.values())
     walls = [item["usage"]["wall_ms"] for item in known if item["usage"]["wall_ms"] is not None]
-    peaks = [item["usage"]["peak_memory_mb"] for item in known if item["usage"]["peak_memory_mb"] is not None]
+    peaks = [item["usage"]["peak_memory_mb"] for item in (known if measured_peak_only else runs)]
+    seen = [peak for peak in peaks if peak is not None]
     return {
         "cases": len(cases),
         "families": len(set(family.values())),
@@ -186,7 +204,7 @@ def _summary(cases: Sequence[Record], runs: Sequence[Record]) -> Record:
             "total": _total(runs, "wall_ms"),
             **{f"p{p}": percentile(walls, p * 10) if walls else None for p in (50, 95)},
         },
-        "peak_memory_mb": max(peaks, default=None),
+        "peak_memory_mb": max(seen, default=None) if measured_peak_only or len(seen) == len(peaks) else None,
         # A total is known only when every part is.
         "model_tokens": _total(runs, "model_tokens"),
         "cost_microusd": _total(runs, "cost_microusd"),
@@ -263,7 +281,10 @@ def validate(raw: Any) -> Record:
         raise Refusal("evidence_seed_missing")
     if record["dataset_digest"] != digest(DATASET_SCHEMA, data):
         raise Refusal("evidence_dataset_changed")
-    if record["summary"] != summarize(data["cases"], record["runs"]):
+    if record["summary"] not in (
+        summarize(data["cases"], record["runs"]),
+        summarize(data["cases"], record["runs"], measured_peak_only=True),
+    ):
         raise Refusal("evidence_summary_differs")
     need_str(record["author"], "author")
     if record["evaluator"] is not None:
@@ -278,6 +299,8 @@ def validate(raw: Any) -> Record:
 def problems(record: Record, now: str) -> list[str]:
     """Why this evidence cannot support a decision, whatever its numbers are. Empty is no approval."""
     data, found = record["dataset"], []
+    if record["summary"] != summarize(data["cases"], record["runs"]):
+        found.append("evidence_peak_of_measured_runs_only")  # an earlier record: its peak of memory can be too low
     if record["integration"] == "mock":
         found.append("evidence_is_mock")
     if data["evidence_class"] != "independent_holdout":

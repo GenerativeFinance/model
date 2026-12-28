@@ -1,0 +1,323 @@
+{
+  "$defs": {
+    "FailureReason": {
+      "additionalProperties": false,
+      "description": "Explicit reason for any result that is not a success.",
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "title": "FailureReason",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "ModelIdentity": {
+      "additionalProperties": false,
+      "description": "Exact inference identity. Floating names such as `latest` are refused.",
+      "properties": {
+        "model_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "quantization": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quantization"
+        },
+        "revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Revision",
+          "type": "string"
+        },
+        "runtime": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Runtime",
+          "type": "string"
+        },
+        "template_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template Digest"
+        },
+        "weights_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Weights Digest"
+        }
+      },
+      "required": [
+        "model_id",
+        "revision",
+        "weights_digest",
+        "runtime",
+        "quantization",
+        "template_digest"
+      ],
+      "title": "ModelIdentity",
+      "type": "object"
+    },
+    "Tally": {
+      "additionalProperties": false,
+      "properties": {
+        "corrections": {
+          "default": 0,
+          "description": "Changes that take a defect out, or have none.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Corrections",
+          "type": "integer"
+        },
+        "false_claims": {
+          "default": 0,
+          "description": "Any other claim, refuted ones left out.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "False Claims",
+          "type": "integer"
+        },
+        "false_claims_refuted": {
+          "default": 0,
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "False Claims Refuted",
+          "type": "integer"
+        },
+        "false_claims_reproduced": {
+          "default": 0,
+          "description": "The worst kind: wrong, with a test that agrees.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "False Claims Reproduced",
+          "type": "integer"
+        },
+        "found": {
+          "default": 0,
+          "description": "Right class and file, within two lines.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Found",
+          "type": "integer"
+        },
+        "near": {
+          "default": 0,
+          "description": "Right file within ten lines, whatever the class.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Near",
+          "type": "integer"
+        },
+        "quiet_corrections": {
+          "default": 0,
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Quiet Corrections",
+          "type": "integer"
+        },
+        "refused": {
+          "default": 0,
+          "description": "Claims without a citation that holds.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Refused",
+          "type": "integer"
+        },
+        "reproduced": {
+          "default": 0,
+          "description": "Found, and shown by a test that the model wrote.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Reproduced",
+          "type": "integer"
+        },
+        "seeded": {
+          "default": 0,
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Seeded",
+          "type": "integer"
+        },
+        "wrongly_refuted": {
+          "default": 0,
+          "description": "Found, and then refuted by the challenger.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Wrongly Refuted",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seeded",
+        "found",
+        "near",
+        "reproduced",
+        "wrongly_refuted",
+        "false_claims",
+        "false_claims_refuted",
+        "false_claims_reproduced",
+        "corrections",
+        "quiet_corrections",
+        "refused"
+      ],
+      "title": "Tally",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:review-evaluation:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "blockers": {
+      "description": "Why this qualifies nothing by itself. Never empty.",
+      "items": {
+        "$ref": "#/$defs/FailureReason"
+      },
+      "minItems": 1,
+      "title": "Blockers",
+      "type": "array"
+    },
+    "by_class": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Tally"
+      },
+      "title": "By Class",
+      "type": "object"
+    },
+    "challenger": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModelIdentity"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "contract": {
+      "const": "gefi.model.review-evaluation.v1",
+      "default": "gefi.model.review-evaluation.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "incomplete": {
+      "description": "Cases in which some part got no usable reply.",
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Incomplete",
+      "type": "array"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "measured_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Measured At",
+      "type": "string"
+    },
+    "missed": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Missed",
+      "type": "array"
+    },
+    "output_tokens": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Output Tokens",
+      "type": "integer"
+    },
+    "plan_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Plan Digest",
+      "type": "string"
+    },
+    "proposer": {
+      "$ref": "#/$defs/ModelIdentity"
+    },
+    "suite_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Suite Digest",
+      "type": "string"
+    },
+    "tally": {
+      "$ref": "#/$defs/Tally"
+    }
+  },
+  "required": [
+    "contract",
+    "plan_digest",
+    "suite_digest",
+    "proposer",
+    "challenger",
+    "tally",
+    "by_class",
+    "missed",
+    "incomplete",
+    "output_tokens",
+    "integration",
+    "blockers",
+    "measured_at"
+  ],
+  "title": "ReviewEvaluation",
+  "type": "object"
+}

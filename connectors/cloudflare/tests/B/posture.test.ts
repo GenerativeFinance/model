@@ -6,7 +6,7 @@ import { References } from "../../identity/profile.ts";
 import { digest } from "../../policy/canonical.ts";
 import { stamp } from "../../policy/shape.ts";
 import { randomBytes } from "node:crypto";
-import { type E, expectation, good, NEGATIVE, POSITIVE, type Refs, type S } from "./posture.cases.ts";
+import { type E, expectation, good, NEGATIVE, POSITIVE, type Refs, type S, TOKEN } from "./posture.cases.ts";
 import { NOW, profileOf } from "./world.ts";
 
 const profile = profileOf("demo-gefi");
@@ -54,6 +54,37 @@ test("every finding is complete, and the same input gives the same result", () =
   assert.deepEqual(a.findings.find((x) => x.rule === "waf-reach")!.evidence.map((e) => e.section), ["dns", "tls"]);
   assert.equal(digest(a), digest(run((s) => void (s.dns.items[0]!.proxied = false))));
   assert.ok(!JSON.stringify(a).includes(profile.account.id));
+});
+
+test("every finding of every case names its resource, its evidence and a remedy that a person has to approve", () => {
+  const known = new Set(references.all(profile).map((t) => t.ref));
+  const severity = new Map<string, Set<string>>();
+  let count = 0;
+  for (const [name, edit] of POSITIVE) {
+    const [sections, expected] = [good(refs), expectation(refs)];
+    edit(sections, expected, refs);
+    const a = run(edit);
+    for (const f of a.findings) {
+      const at = `${name}: ${f.rule} ${f.subject}`;
+      count++;
+      const rule = RULESET.find((r) => r.id === f.rule)!;
+      assert.equal(f.id, digest({ project: "demo-gefi", environment: "dev", rule: f.rule, ref: f.resource, subject: f.subject }), at);
+      assert.equal(f.rule_version, rule.version, at);
+      assert.ok(f.resource === null || known.has(f.resource), at);
+      assert.ok(["critical", "high", "medium", "low"].includes(f.severity), at);
+      assert.deepEqual(f.evidence.map((e) => e.section), [rule.section, ...(rule.uses ?? [])], at);
+      // The digest of the evidence is that of the items in the snapshot. Without a resource it covers the whole section.
+      const items = sections[rule.section].items as readonly { ref: string }[];
+      assert.equal(f.evidence[0]!.items_digest, digest((f.resource === null ? items : items.filter((i) => i.ref === f.resource)) as never), at);
+      assert.ok(f.evidence.every((e) => e.snapshot_digest === a.snapshot_digest && e.taken_at === stamp(NOW)), at);
+      assert.ok(f.remediation.requires === "human_approval" && f.remediation.proposal.length > 0 && f.remediation.prerequisites.length > 0 && f.verification.length === 2, at);
+      const key = `${f.rule} ${f.subject.replace(TOKEN, "").split("#").at(-1)!.replace(/-\d+$/, "")}`;
+      severity.set(key, (severity.get(key) ?? new Set()).add(f.severity));
+    }
+  }
+  assert.ok(count > 80, String(count));
+  // Only these depend on how bad the value is.
+  assert.deepEqual([...severity].filter(([, s]) => s.size > 1).map(([k]) => k).sort(), ["access-policy bypass", "api-shield unsaved", "tls-policy certificate", "tls-policy mode"]);
 });
 
 test("what was not seen is never a pass", () => {

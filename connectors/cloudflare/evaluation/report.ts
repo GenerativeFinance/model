@@ -16,6 +16,7 @@ import { stackSubject } from '../tests/F/harness/stack-subject.ts';
 import { reference } from '../tests/F/harness/subject.ts';
 import { blockNetwork } from '../simulator/offline.ts';
 import { evaluate, GATES, type Evidence, type Gate } from './gates.ts';
+import { advance, CRITERIA } from './phases.ts';
 import { compare, DIMENSIONS, type Card, type Measurement } from './scorecard.ts';
 import { stackBehaviour } from './stack-suite.ts';
 import { behaviour, crossScope, inventory, performanceRun, receipts } from './suite.ts';
@@ -44,5 +45,7 @@ console.log(JSON.stringify({
   contract: 'cf.evaluation.report.v1', integration: 'mock', subject: SUBJECT[asked], network_attempts: guard.attempts.length, cards,
   efficiency: { ...compare(measured.exact, baseline?.exact ?? null), measured: measured.exact.values }, performance: { status: 'ungraded', reason: 'no pinned baseline for this machine', measured: measured.timed, ...(stack ? { calls: stack.timed, recovery: stack.recovery } : {}) },
   not_run: DIMENSIONS.filter((d) => !graded.has(d) && d !== 'performance' && d !== 'api_efficiency'),
+  // Nobody has recorded or reviewed a phase, so there is nothing to hand in. The answer is the empty history.
+  phases: advance({ candidate: '0'.repeat(64), project: 'none', environments: {}, criteria: CRITERIA, evaluators: [], now: new Date().toISOString().replace(/\.\d+Z$/, 'Z') }, []),
   gates: Object.fromEntries((Object.keys(GATES) as Gate[]).map((gate) => { const { state, requirements } = evaluate(gate, evidence[gate] ?? []); return [gate, { state, requirements }]; })),
 }, null, 2));

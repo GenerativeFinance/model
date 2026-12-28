@@ -111,6 +111,8 @@ Four separate things stop it. Each one alone is enough.
 | `ERR_MODULE_NOT_FOUND` | `npm ci` was not run, or Session A's files are missing | Install, or use the integrated branch |
 | `ERR_UNKNOWN_FILE_EXTENSION` | Node is older than 22.18 | Update Node |
 | A tool is missing in the client | No handler or no capability | See the table in [README.md](README.md) |
+| `capability_missing` for a tool that is not listed | You may not use it. The answer is the same for any input, and nothing was sent | Ask the owner of the project |
+| `connector_busy` | Too many calls at once. A cancelled call counts until it has really ended | Wait, then repeat |
 | `request_malformed` | A field is missing, extra or wrong | Compare with the card in [tools.md](tools.md) |
 | `resource_not_assigned` | Another project's handle, or an invented one. The two look the same on purpose | Use a handle from `cf_list` |
 | `cursor_invalid` or `cursor_expired` | The filter changed, or the cursor is old | Start again without a cursor |
@@ -125,6 +127,12 @@ Four separate things stop it. Each one alone is enough.
 | --- | --- | --- | --- |
 | Python bridge | passed | passed | |
 | Official TypeScript SDK 1.32.3 | passed | passed | It also checks every answer against the output schema |
+| Official TypeScript SDK 1.32.3, over HTTP | passed | passed | Against the stand-in server of the tests only, see [http-transport.md](http-transport.md) |
 | Codex CLI 0.180.0 | passed | passed | Through its app server. No model chose the calls |
-| Claude Code 2.1.358 | passed | `not_run` | It calls tools only through a model, and none was used |
+| Claude Code 2.1.358 | passed | passed | A fixed list on the same machine stood in for the model API (`clients/scripted_api.py`). No model chose the calls |
 | MLX host | `not_run` | `not_run` | Tested with scripted text and with small invented models only |
+
+`tools/list` shows plain input schemas: one object with no `oneOf`, `anyOf` or `allOf` at the top. The model API behind Claude
+Code refuses those, as [reported there](https://github.com/anthropics/claude-code/issues/4886). Claude Code 2.1.358 rewrites
+such a schema itself, which was checked here with the scripted API. A host that forwards schemas unchanged does not. The
+description names the forms, and the server still checks each call against the exact schema.

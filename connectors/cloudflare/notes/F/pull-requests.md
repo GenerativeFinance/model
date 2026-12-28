@@ -1,6 +1,37 @@
 # Review of the engineering pull requests
 
-## Drafts of wave 5, 2026-12-27
+## Branches of wave 7, 2026-12-27
+
+AI agents read them. **This is not an approval.** Commits and results are in [report.md](report.md).
+
+| Branch | Session | Read for the reviewer: begin here |
+| --- | --- | --- |
+| `claude/sweet-ride-oaxj3x` | F | `plugins/specialists.py` and `controller/consult.py`: can a stopped task ask or send twice? `mcp/http.ts`: can anything but a test start it? |
+| [159](https://github.com/GenerativeFinance/model/pull/159) | A | `routing/runtime.py`, `verify` and `_authorize`: can an answer of another model pass? |
+| [156](https://github.com/GenerativeFinance/model/pull/156) | B | `runner/harness.py`, `publish`: can a test write the report of another? `ops/publish.py` for the lock, `audit/review.ts`: does it refuse a sound ledger of an older version? |
+| [160](https://github.com/GenerativeFinance/model/pull/160), contains 140 | C | `retrieval/research.py`, `verify`: does anything of a withdrawn source remain (issue 152)? Then `inventory/compaction.ts` |
+| [143](https://github.com/GenerativeFinance/model/pull/143) | D | `evaluation/forecast/harness.py`: a gain needs every registered quarter (issue 153), then `resampling.py` |
+| [149](https://github.com/GenerativeFinance/model/pull/149) | D | `release/engine.ts`, `allowed`, and `release/journal.ts` for a lost line of the owner |
+| [157](https://github.com/GenerativeFinance/model/pull/157), contains 155 | D | Whether the second derivation is really independent of the first. Both are by software |
+| [148](https://github.com/GenerativeFinance/model/pull/148) | E | `knowledge/rights.py`: does a kept answer end with everything behind it (issue 150)? Then `pairing.py` |
+| [154](https://github.com/GenerativeFinance/model/pull/154) | E | `automation/store.ts`: two processes, one budget |
+
+## Branches of wave 6, 2026-12-27
+
+AI agents read them. **This is not an approval.** Commits and results are in [report.md](report.md).
+
+| Branch | Session | Read for the reviewer: begin here |
+| --- | --- | --- |
+| [115](https://github.com/GenerativeFinance/model/pull/115), merged | A | Two lines of documentation |
+| [128](https://github.com/GenerativeFinance/model/pull/128), merged | A | `routing/runtime.py`: can a figure without a source leave it? `transport/preflight.ts` |
+| [138](https://github.com/GenerativeFinance/model/pull/138), merged | B | `audit/review.ts` and `policy/ledger.ts`: does the comparison notice each table? `runner/` for the simulated host |
+| [139](https://github.com/GenerativeFinance/model/pull/139), merged | B | `ops/publish.py`: can a run delete or replace what another one made? |
+| `cf/w6-c-financial-knowledge-graph` | C | `retrieval/context.py`: is a gap ever silent? `inventory/` for the archive without a revoked resource |
+| [136](https://github.com/GenerativeFinance/model/pull/136), contains 109, merged | D | `release/restore.ts`: can an environment open while something is unexplained? `evaluation/specialist/studies.py` |
+| [135](https://github.com/GenerativeFinance/model/pull/135), merged | E | `knowledge/offer.py` for a tenant's rights, `automation/store.ts` for damage to the file |
+| [137](https://github.com/GenerativeFinance/model/pull/137) | F | `controller/peers.py` and `trace.py`, `adapters/github/forge.py`, `evaluation/marketplace.py`, `mcp/evidence.ts` |
+
+## Pull requests of wave 5, merged
 
 An agent read them. **This is not an approval.** The heads and test results are in [report.md](report.md).
 

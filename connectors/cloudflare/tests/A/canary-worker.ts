@@ -4,7 +4,6 @@ import { ConnectorError } from "../../contracts/v1/errors.ts";
 import type { CanaryKey } from "../../transport/canary.ts";
 
 const [path, key, limit, tries, crash] = process.argv.slice(2) as [string, string, string, string, string];
-const ledger = new SqliteCanaryLedger(path);
 const at = JSON.parse(key) as CanaryKey;
 let sent = 0;
 /**
@@ -20,6 +19,8 @@ function patiently<T>(step: () => T): T {
     }
   }
 }
+// Opening runs schema statements and can hit the same SQLite lock as reserve.
+const ledger = patiently(() => new SqliteCanaryLedger(path));
 let reason = "";
 for (let i = 0; i < Number(tries); i += 1) {
   try {
@@ -32,4 +33,5 @@ for (let i = 0; i < Number(tries); i += 1) {
     break;
   }
 }
+ledger.close();
 process.stdout.write(JSON.stringify({ sent, reason }));

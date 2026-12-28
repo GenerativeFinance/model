@@ -112,7 +112,7 @@ def test_distance_by_hand() -> None:
 
 def cell(low: int, high: int, actual: int) -> dict[str, Any]:
     values = {"lower": Fraction(low), "upper": Fraction(high), "actual": Fraction(actual)}
-    return {**values, "covered": low <= actual <= high}
+    return {**values, "covered": low <= actual <= high, "error": Fraction(0)}
 
 
 def test_coverage_by_hand() -> None:

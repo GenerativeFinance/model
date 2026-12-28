@@ -1,0 +1,221 @@
+{
+ "digest": "94b19f16f3eb912a4e6f9ea4952bf3a9e8f42c6f56905119053ed9606066f033",
+ "evidence_class": "measured",
+ "integration": "mock",
+ "machine": "Linux x86_64",
+ "rows": [
+  {
+   "answers_digest": "9ca29387c2c6858342648c0aff2b78b74692abcd8b54dd05ac4dc35f423601b3",
+   "claim": {
+    "database_steps": 40400,
+    "lock": {
+     "max_us": 5571,
+     "p50_us": 2485,
+     "p95_us": 3209
+    },
+    "manifests_decoded": 61,
+    "max_us": 6635,
+    "p50_us": 3673,
+    "p95_us": 4290
+   },
+   "damage": [],
+   "file_bytes": 720896,
+   "finished_jobs": 1000,
+   "index_bytes": 0,
+   "open_us": 543,
+   "outlook": {
+    "database_steps": 24500,
+    "lock": {
+     "max_us": 9737,
+     "p50_us": 6774,
+     "p95_us": 7669
+    },
+    "manifests_decoded": 1100,
+    "max_us": 9871,
+    "p50_us": 6828,
+    "p95_us": 7732
+   },
+   "peak_rss_bytes": 48963584,
+   "way": "whole_history"
+  },
+  {
+   "answers_digest": "9ca29387c2c6858342648c0aff2b78b74692abcd8b54dd05ac4dc35f423601b3",
+   "claim": {
+    "database_steps": 2200,
+    "lock": {
+     "max_us": 5304,
+     "p50_us": 2136,
+     "p95_us": 4760
+    },
+    "manifests_decoded": 61,
+    "max_us": 7555,
+    "p50_us": 3277,
+    "p95_us": 5556
+   },
+   "damage": [],
+   "file_bytes": 720896,
+   "finished_jobs": 1000,
+   "index_bytes": 86016,
+   "open_us": 5322,
+   "outlook": {
+    "database_steps": 1000,
+    "lock": {
+     "max_us": 177,
+     "p50_us": 100,
+     "p95_us": 167
+    },
+    "manifests_decoded": 0,
+    "max_us": 263,
+    "p50_us": 165,
+    "p95_us": 253
+   },
+   "peak_rss_bytes": 48230400,
+   "way": "indexed"
+  },
+  {
+   "answers_digest": "3aa97edb89f0c149e78f71b8277fb0ee7d55859357ffd3001245991166be69df",
+   "claim": {
+    "database_steps": 355400,
+    "lock": {
+     "max_us": 18423,
+     "p50_us": 11813,
+     "p95_us": 13700
+    },
+    "manifests_decoded": 61,
+    "max_us": 20083,
+    "p50_us": 13030,
+    "p95_us": 14961
+   },
+   "damage": [],
+   "file_bytes": 6279168,
+   "finished_jobs": 10000,
+   "index_bytes": 0,
+   "open_us": 677,
+   "outlook": {
+    "database_steps": 222500,
+    "lock": {
+     "max_us": 120062,
+     "p50_us": 71424,
+     "p95_us": 107845
+    },
+    "manifests_decoded": 10100,
+    "max_us": 120184,
+    "p50_us": 71528,
+    "p95_us": 107946
+   },
+   "peak_rss_bytes": 58662912,
+   "way": "whole_history"
+  },
+  {
+   "answers_digest": "3aa97edb89f0c149e78f71b8277fb0ee7d55859357ffd3001245991166be69df",
+   "claim": {
+    "database_steps": 2200,
+    "lock": {
+     "max_us": 4670,
+     "p50_us": 1926,
+     "p95_us": 3282
+    },
+    "manifests_decoded": 61,
+    "max_us": 5751,
+    "p50_us": 3023,
+    "p95_us": 4589
+   },
+   "damage": [],
+   "file_bytes": 6279168,
+   "finished_jobs": 10000,
+   "index_bytes": 671744,
+   "open_us": 27982,
+   "outlook": {
+    "database_steps": 1000,
+    "lock": {
+     "max_us": 156,
+     "p50_us": 105,
+     "p95_us": 143
+    },
+    "manifests_decoded": 0,
+    "max_us": 293,
+    "p50_us": 162,
+    "p95_us": 208
+   },
+   "peak_rss_bytes": 49893376,
+   "way": "indexed"
+  },
+  {
+   "answers_digest": "08475564a2f16f6598f2195321b12ba4cee2cce0ecf9497746a1ee1c5d5bec19",
+   "claim": {
+    "database_steps": 3505400,
+    "lock": {
+     "max_us": 114947,
+     "p50_us": 107998,
+     "p95_us": 114511
+    },
+    "manifests_decoded": 61,
+    "max_us": 116521,
+    "p50_us": 109587,
+    "p95_us": 116382
+   },
+   "damage": [],
+   "file_bytes": 62185472,
+   "finished_jobs": 100000,
+   "index_bytes": 0,
+   "open_us": 641,
+   "outlook": {
+    "database_steps": 2202500,
+    "lock": {
+     "max_us": 810871,
+     "p50_us": 746936,
+     "p95_us": 808316
+    },
+    "manifests_decoded": 100100,
+    "max_us": 811009,
+    "p50_us": 747053,
+    "p95_us": 808444
+   },
+   "peak_rss_bytes": 146112512,
+   "way": "whole_history"
+  },
+  {
+   "answers_digest": "08475564a2f16f6598f2195321b12ba4cee2cce0ecf9497746a1ee1c5d5bec19",
+   "claim": {
+    "database_steps": 2200,
+    "lock": {
+     "max_us": 4962,
+     "p50_us": 1632,
+     "p95_us": 2832
+    },
+    "manifests_decoded": 61,
+    "max_us": 5806,
+    "p50_us": 2381,
+    "p95_us": 3584
+   },
+   "damage": [],
+   "file_bytes": 62185472,
+   "finished_jobs": 100000,
+   "index_bytes": 7114752,
+   "open_us": 258695,
+   "outlook": {
+    "database_steps": 1000,
+    "lock": {
+     "max_us": 158,
+     "p50_us": 78,
+     "p95_us": 104
+    },
+    "manifests_decoded": 0,
+    "max_us": 279,
+    "p50_us": 116,
+    "p95_us": 156
+   },
+   "peak_rss_bytes": 50933760,
+   "way": "indexed"
+  }
+ ],
+ "same_answers": true,
+ "schema": "gefi.model.queue-history.v1",
+ "sqlite": "3.45.1",
+ "workload": {
+  "projects": 3,
+  "rounds": 40,
+  "tenants": 4,
+  "waiting": 100
+ }
+}

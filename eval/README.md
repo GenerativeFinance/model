@@ -15,6 +15,11 @@ Do not index `eval/` or `cases/` for retrieval. They hold development answers.
 
 | Path | Contents |
 |---|---|
+| `ADAPTERS.md` | Ten registered calculations: input, oracle, failure cases, assumptions, silent documents |
+| `ANSWERS.md` | How answers are typed, compared and counted, and what happened to the first version |
+| `EXPLANATIONS.md` | How an explanation of a calculation is judged against the engine's receipt |
+| `ARMS.md` | Tools alone, with retrieval and with a specialist, on the same cases |
+| `PROVENANCE.md` | What has to hold before a receipt can be assessed, with examples for other sessions |
 | `CUSTODIAN.md` | How the custodian writes and keeps the protected tasks |
 | `protocol-v1/plan.json` | 48 slots: 24 public development tasks and 24 protected ones that are not written yet |
 | `protocol-v1/protocol.json` | Arms, rules, judges and what the custodian's slots must cover |
@@ -23,6 +28,7 @@ Do not index `eval/` or `cases/` for retrieval. They hold development answers.
 | `../cases/cash` | GF-M38 and GF-M49 hand values, seeded faults and proposed tests |
 | `../cases/cash/arithmetic.v1.json` | Seven sheets with 26 sums written out, so that a person can check them with a pencil |
 | `../cases/cash/venture.v1.json` | 23 cases that join cash runway and working capital into one venture report |
+| `../cases/{cash,quant}/derivation.v1.json` | 163 hand cases by a second author who saw only the documents |
 | `../cases/quant` | Quantitative hand values, declared tolerances and seeded faults |
 | `../cases/quant/forecast.v1.json` | One nowcast study and eight scenario cases, all invented |
 | `../cases/quant/specialist-release.v1.json` | 25 stories about releasing a specialist model that stays disabled |
@@ -56,6 +62,12 @@ uv run gefi-model eval forecast reference
 ```bash
 uv run gefi-model eval venture reference
 ```
+
+```bash
+uv run gefi-model eval custody practice
+```
+
+`eval custody` also has the steps of the [custodian](CUSTODIAN.md) of the blinded tasks.
 
 ```bash
 uv run gefi-model eval specialist stories
@@ -125,6 +137,14 @@ uv run gefi-model eval capability product
 ```
 
 ```bash
+uv run gefi-model eval capability faults
+```
+
+```bash
+uv run gefi-model eval capability evidence --sweep 100
+```
+
+```bash
 uv run gefi-model eval venture scenarios
 ```
 
@@ -135,6 +155,16 @@ uv run gefi-model eval studies report
 ```bash
 uv run gefi-model eval studies runway
 ```
+
+```bash
+uv run gefi-model eval studies reconcile
+```
+
+```bash
+uv run gefi-model eval studies dossier
+```
+
+The last two end with 1 while anything is open. See the [dossier of GF-M38](GF-M38-DOSSIER.md).
 
 `eval studies` reads the register of the pinned commit. `--commit SHA` takes another one, if the clone holds it.
 
@@ -177,13 +207,16 @@ PYTHONPATH=/path/to/that/checkout/src:/path/to/that/checkout/tests uv run python
 ## Evaluate a candidate
 
 1. Freeze the plan digest, prompt, tools, retrieval index and budgets. `receipts.check_identity` turns them into one
-   subject digest. Any later change is a new subject.
+   subject digest. Any later change is a new subject. `provenance.register` then fixes tasks, documents, evaluator and
+   criteria before the run.
 2. Run `contamination.scan` on each task's prompt and corpus, with the digest of the subject.
 3. Give the task to the candidate. Judge a frozen patch with `replay.ReplayEvaluator`, which implements the `Evaluator`
    port. Judge synthetic tasks with `synthetic.judge_*` and questions with `navigation.judge`.
 4. Record one outcome per slot. `probes.outcome_from` builds it from controller receipts. A slot without an outcome
    counts as a failure.
-5. `receipts.build` scores and binds everything. Anyone can recompute it:
+5. `receipts.build` scores and binds everything. Anyone can recompute the arithmetic with the first command below.
+   Before an assessment, `eval provenance` works out the scans too and names whatever was not handed over. See
+   [PROVENANCE.md](PROVENANCE.md).
 
 ```bash
 uv run gefi-model eval verify receipt.json outcomes.json

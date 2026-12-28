@@ -103,3 +103,42 @@ uv run gefi-model inference capacity --out experiments/capacity/simulated.json
 ```
 
 The run takes about 20 seconds and reproduces the same digest.
+
+## A long history
+
+`queue-history.json` was **measured** on one Linux machine, unlike the simulations above. No model ran. 100 jobs wait
+behind 1,000, 10,000 and 100,000 finished ones, for 4 tenants with 3 projects each. Each case answers 40 estimates and
+40 claims.
+
+| Finished jobs | Estimate p95, before | now | Claim p95, before | now | Lock held for a claim p95, before | now | Peak memory, before | now |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 7.7 ms | 0.25 ms | 4.3 ms | 5.6 ms | 3.2 ms | 4.8 ms | 46 MiB | 45 MiB |
+| 10,000 | 108 ms | 0.21 ms | 15 ms | 4.6 ms | 14 ms | 3.3 ms | 55 MiB | 47 MiB |
+| 100,000 | 808 ms | 0.16 ms | 116 ms | 3.6 ms | 115 ms | 2.8 ms | 139 MiB | 48 MiB |
+
+- **An estimate reads no manifest any more.** Before, it decoded all of them: 100,100 in the last row. A claim still
+  decodes those that wait or run, 61 here.
+- **The database does the same work for every history**: 1,000 steps for an estimate and 2,200 for a claim. Before, it was
+  2.2 and 3.5 million at 100,000 jobs. Milliseconds of a few vary with the load of the machine, as the first row shows.
+- **The answers are the same.** `Plain` in `capacity/history.py` still reads everything. The tests play the same random
+  requests to both, with equal times, restarts, expired leases, failing workers, limits and turns, and compare every
+  reply, job and event.
+- **Cost:** three indexes, 6.8 MiB for a file of 59 MiB. The first start with an old file of 100,000 jobs takes 0.26 s and
+  locks it for that time.
+
+The indexes hold nothing that the jobs do not hold. The kind of a job is read from its manifest, so no second copy can
+go wrong.
+
+- **Interrupted:** an index is built whole or not at all. The next start builds what is missing.
+- **Check and repair:** `check()` lets SQLite compare jobs and indexes, and `rebuild()` makes the indexes again. Neither
+  changes a job.
+- **Going back:** an earlier version can use the file as it is. `DROP INDEX jobs_history`, `jobs_tenant_turn` and
+  `jobs_project_turn` removes everything that was added. Without them all answers stay the same and get slow again.
+- **Limits:** an estimate looks at 1 to 1,000 finished jobs. A manifest that is no JSON stops the start with
+  `queue_manifest_damaged`, because the queue cannot tell what the job was.
+
+```bash
+uv run gefi-model inference queue-history --out experiments/capacity/queue-history.json
+```
+
+It takes about a minute. Times differ on every run. `same_answers`, steps and counts do not.

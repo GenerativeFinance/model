@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from gefi_model.adapters.github import (
     GitHubReader,
@@ -17,14 +17,17 @@ from gefi_model.adapters.github import (
     snapshot_issue,
     task_from_snapshot,
 )
+from gefi_model.adapters.github.forge import ForgeGrant
 from gefi_model.adapters.mocks import TemplatePlanner
 from gefi_model.canonical import canonical_bytes, strict_loads
 from gefi_model.cli import emit, read_document
 from gefi_model.config import Settings
-from gefi_model.contracts import AcceptanceCriterion, Capability, ContractRegistry, Principal, Task
+from gefi_model.contracts import AcceptanceCriterion, Capability, ContractRegistry, ModelIdentity, Principal, Task
 from gefi_model.controller import Controller, Journal, TaskView
 from gefi_model.controller.documents import CONTROLLER_CONTRACTS
 from gefi_model.controller.export import export_packet
+from gefi_model.controller.team import TeamDesk
+from gefi_model.controller.trace import SpecialistTrace
 from gefi_model.errors import ContractError, GefiModelError, ReasonCode
 from gefi_model.plugins import Command, Plugin
 from gefi_model.ports import TestManifest
@@ -55,7 +58,17 @@ def _task_arguments(parser: argparse.ArgumentParser) -> None:
     add("plan", "make a plan from the template (a mock planner)", "task_id").add_argument(
         "--manifest", required=True, help="JSON file with test_ids and protected files"
     )
-    add("authorize", "permit work on one exact plan", "task_id", "--operator", "--plan-digest", "--manifest-digest")
+    permit = add(
+        "authorize", "permit work on one exact plan", "task_id", "--operator", "--plan-digest", "--manifest-digest"
+    )
+    permit.add_argument("--model", help="JSON file with the exact identity of the one model that may propose")
+    assign = add("assign", "name the specialist agents that write and review a plan", "task_id", "--operator")
+    assign.add_argument("--member", action="append", default=[], help="SPECIALIST=AGENT; repeat for each of them")
+    add("team", "show the team, its opinions and what is still open", "task_id")
+    answer = add("answer", "answer the conditions that specialists escalated", "task_id", "--operator", "--proposal")
+    answer.add_argument("--condition", action="append", default=[], help="every open condition; repeat as needed")
+    answer.add_argument("--reason", required=True)
+    answer.add_argument("answer", choices=["go-on", "stop"])
     add("status", "show one task or all").add_argument("task_id", nargs="?")
     add("cancel", "stop a task", "task_id", "--operator", "--reason")
     add("export", "write the review packet to a new directory", "task_id", "--out")
@@ -63,16 +76,19 @@ def _task_arguments(parser: argparse.ArgumentParser) -> None:
     decide.add_argument("--reason", required=True)
     decide.add_argument("verdict", choices=["accept", "reject"])
     add("recover", "apply expired leases and deadlines")
-    add("verify", "check the journal's integrity")
+    add("verify", "check the journal's integrity and print its head").add_argument(
+        "--head", help="a head that you noted earlier; refuses a journal that does not contain it"
+    )
+    add("void", "end every permission given until now, for example after a restored backup", "--operator", "--reason")
     add("log", "print a task's events", "task_id")
 
 
-def _manifest(name: str) -> TestManifest:
+def _read[M: BaseModel](kind: type[M], name: str, what: str) -> M:
     try:
-        return TestManifest.model_validate_json(canonical_bytes(strict_loads(read_document(name))))
+        return kind.model_validate_json(canonical_bytes(strict_loads(read_document(name))))
     except ValidationError as failure:
         first = failure.errors(include_url=False, include_input=False)[0]
-        raise ContractError(ReasonCode.INVALID_FIELD, f"test manifest: {first['msg']}") from None
+        raise ContractError(ReasonCode.INVALID_FIELD, f"{what}: {first['msg']}") from None
 
 
 def _run_task(args: argparse.Namespace, settings: Settings) -> int:
@@ -97,10 +113,29 @@ def _dispatch(args: argparse.Namespace, controller: Controller, journal: Journal
         case "scope":
             _show(controller.scope(args.task_id))
         case "plan":
-            manifest = _manifest(args.manifest)
+            manifest = _read(TestManifest, args.manifest, "test manifest")
             _show(controller.plan(args.task_id, TemplatePlanner(manifest.test_ids), manifest))
         case "authorize":
-            _show(controller.authorize(args.task_id, _human(args.operator), args.plan_digest, args.manifest_digest))
+            model = _read(ModelIdentity, args.model, "model") if args.model else None
+            shown = (args.plan_digest, args.manifest_digest)
+            _show(controller.authorize(args.task_id, _human(args.operator), *shown, model=model))
+        case "assign":
+            pairs = [member.partition("=") for member in args.member]
+            if len({name for name, _, _ in pairs}) != len(pairs) or not all(agent for _, _, agent in pairs):
+                raise ContractError(ReasonCode.INVALID_FIELD, "a member is SPECIALIST=AGENT, each specialist once")
+            try:
+                members = {name: Principal(kind="agent", id=agent) for name, _, agent in pairs}
+            except ValidationError:
+                raise ContractError(ReasonCode.INVALID_FIELD, "an agent needs a plain name") from None
+            emit(TeamDesk(controller).assign(args.task_id, _human(args.operator), members).to_wire())
+        case "team":
+            team, now = TeamDesk(controller).look(args.task_id)
+            open_now = None if now is None else {**asdict(now), "opinions": [o.to_wire() for o in now.opinions]}
+            emit({"team": team.to_wire(), "standing": open_now})
+        case "answer":
+            go_on = args.answer == "go-on"
+            asked = (args.task_id, _human(args.operator), args.proposal, tuple(args.condition))
+            emit(TeamDesk(controller).answer(*asked, go_on=go_on, reason=args.reason).to_wire())
         case "status":
             views = (controller.view(args.task_id),) if args.task_id else controller.tasks()
             emit([asdict(view) for view in views])
@@ -124,6 +159,9 @@ def _dispatch(args: argparse.Namespace, controller: Controller, journal: Journal
         case "recover":
             emit([asdict(view) for view in controller.recover()])
         case "verify":
+            emit({"ok": True, **journal.verify(args.head)})
+        case "void":
+            controller.void(_human(args.operator), args.reason)
             emit({"ok": True, **journal.verify()})
         case "log":
             controller.view(args.task_id)
@@ -176,7 +214,7 @@ def _run_intake(args: argparse.Namespace, settings: Settings) -> int:
 PLUGIN = Plugin(
     name="controller",
     owner="workspace",
-    contracts=(IntakeSnapshot, *CONTROLLER_CONTRACTS),
+    contracts=(IntakeSnapshot, ForgeGrant, *CONTROLLER_CONTRACTS, SpecialistTrace),
     commands=(
         Command("task", "run the engineering controller", _task_arguments, _run_task),
         Command("intake", "read a GitHub issue into a task (uses the network)", _intake_arguments, _run_intake),

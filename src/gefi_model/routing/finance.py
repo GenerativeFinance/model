@@ -36,7 +36,8 @@ from gefi_model.adapters.inference.profiling.canon import (
     seal,
     when,
 )
-from gefi_model.routing.figures import WORDS
+from gefi_model.routing import consistency
+from gefi_model.routing.figures import WORDS, readable
 
 QUESTION_SCHEMA = "gefi.model.finance-question.v1"
 CATALOGUE_SCHEMA = "gefi.model.finance-catalogue.v1"
@@ -163,7 +164,7 @@ def validate_question(raw: Any) -> Record:
         need_str(query[name], f"query_{name}", LABEL)
     need_int(query["askedAt"], "query_asked_at")
     text = raw["text"]
-    if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT:
+    if not isinstance(text, str) or len(text) > MAX_TEXT or not readable(text):
         raise Refusal("question_text_invalid")
     try:
         found = hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -177,6 +178,8 @@ def validate_question(raw: Any) -> Record:
         need_str(query["period"], "query_period", re.compile(r"[0-9]{4}(?:-(?:Q[1-4]|(?:0[1-9]|1[0-2])))?"))
     if query["currency"] is not None:
         need_str(query["currency"], "query_currency", CURRENCY)
+        if query["currency"] not in consistency.MINOR_DIGITS:
+            raise Refusal("query_currency_unknown")
     if not isinstance(raw["inputs"], dict) or not isinstance(raw["pins"], dict):
         raise Refusal("question_malformed")
     for name, item in raw["inputs"].items():
@@ -191,7 +194,7 @@ def validate_question(raw: Any) -> Record:
 
 
 def dimension(unit: str) -> str | None:
-    return "money" if CURRENCY.fullmatch(unit) else UNITS.get(unit)
+    return "money" if unit in consistency.MINOR_DIGITS else UNITS.get(unit)
 
 
 # Checks in code
@@ -230,6 +233,10 @@ def _input_problems(entry: Record, asked: Record) -> list[str]:
             problems.append(f"unit_incompatible:{name}")
         elif found == "money" and currency is not None and item["unit"] != currency:
             problems.append(f"currency_differs:{name}")
+        elif consistency.too_precise(item["amount"], item["unit"]):
+            problems.append(f"input_too_precise:{name}")
+        elif found == "count" and Decimal(item["amount"]) % 1:
+            problems.append(f"input_not_whole:{name}")
         else:
             for bound, wrong in (("minimum", -1), ("maximum", 1)):
                 limit = spec.get(bound)
@@ -262,6 +269,23 @@ def _data_problems(entry: Record, asked: Record, vintages: Mapping[str, Record],
     return problems
 
 
+def _conflicts(entry: Record, asked: Record, also: Sequence[Record]) -> list[str]:
+    """Where the words of the question say something else than what the engine would be given."""
+    query, needs = asked["query"], entry["needs"]
+    signed = [
+        n for n, spec in entry["inputs"].items() if spec.get("minimum", {"amount": "0"})["amount"].startswith("-")
+    ]
+    return consistency.conflicts(
+        readable(asked["text"]),
+        period=query["period"] if "period" in needs else None,
+        currency=query["currency"] if "currency" in needs else None,
+        inputs=asked["inputs"],
+        signed=signed,
+        calculates=entry["kind"] in ("calculation", "scenario", "specialist"),
+        other_periods=[item["query"]["period"] for item in also],
+    )
+
+
 def view(entry: Record) -> Record:
     """What a router may see of an operation: no engine, no dataset, no limit."""
     return {name: entry[name] for name in ("operation", "kind", "description", "words", "examples")}
@@ -277,8 +301,11 @@ def route(
     now: str,
     expires_at: str,
     proposed_by: str,
+    also: Sequence[Record] = (),
 ) -> Record:
-    """One question in, one sealed route out: `proposed`, `clarify` or `abstained`. Malformed input is a refusal."""
+    """One question in, one sealed route out: `proposed`, `clarify` or `abstained`. Malformed input is a refusal.
+
+    `also` are the same question about other subjects, which the caller routes too."""
     validate_question(asked)
     validate_catalogue(catalogue)
     need_str(proposed_by, "proposed_by", LABEL)
@@ -296,6 +323,7 @@ def route(
             "operation": entry["operation"] if entry else None,
             "reasons": list(reasons),
             "missing": [],
+            "conflicts": [],
             "candidates": [],
             "proposal": None,
             "inputs": {},
@@ -311,7 +339,7 @@ def route(
     if not entries:
         return answer("abstained", None, ["nothing_permitted"])
     try:
-        vote = router.vote(asked["text"], [view(entries[name]) for name in sorted(entries)])
+        vote = router.vote(readable(asked["text"]), [view(entries[name]) for name in sorted(entries)])
     except Refusal as refusal:
         return answer("abstained", None, [f"router_failed:{refusal.reason}"])
     if vote.choice == ABSTAIN:
@@ -324,11 +352,15 @@ def route(
     if entry is None:
         return answer("abstained", vote, ["choice_not_offered"])
     problems = _input_problems(entry, asked) + _data_problems(entry, asked, vintages, now)
+    if entry["kind"] != "model_discovery" and consistency.other_version(
+        readable(asked["text"]), entry["engine_version"]
+    ):
+        problems.append("version_not_offered")
     if problems:
         return answer("abstained", vote, problems)
-    missing = _missing(entry, asked)
-    if missing:
-        return answer("clarify", vote, missing=missing, candidates=[entry["operation"]])
+    missing, conflicts = _missing(entry, asked), _conflicts(entry, asked, also)
+    if missing or conflicts:
+        return answer("clarify", vote, missing=missing, conflicts=conflicts, candidates=[entry["operation"]])
     proposal = {
         "contract": PROPOSAL_CONTRACT,
         "query": asked["query"]["id"],
@@ -367,12 +399,13 @@ def output_digest(values: Record) -> str:
     return digest("gefi.model.engine-output.v1", values)
 
 
-def fill(draft: str, output: Record, *, period: str | None = None) -> str:
+def fill(draft: str, output: Record, *, period: str | None = None, currency: str | None = None) -> str:
     """Put the engine's figures into a draft written by a model. `output` is {digest, values: {name: {amount, unit}}}.
 
     The draft names figures as `{{name}}`. It may hold no digit, no number word and no claim of validation, so the
     model cannot state or rescale a result. A sign or a word that turns a figure round is refused beside it. A sentence
-    can still mislead without any of these, so a person has to read it. The period of the question may be named."""
+    can still mislead without any of these, so a person has to read it. The period of the question may be named.
+    `currency` is that of the question: money in another one is refused."""
     need_keys(output, "engine_output", ("digest", "values"))
     if output["digest"] != output_digest(output["values"]):
         raise Refusal("engine_output_changed")
@@ -397,6 +430,10 @@ def fill(draft: str, output: Record, *, period: str | None = None) -> str:
     for name in names:
         if name not in output["values"]:
             raise Refusal("draft_figure_unknown")
+    for item in output["values"].values():
+        unit = need_keys(item, "engine_value", ("amount", "unit"))["unit"]
+        if currency is not None and unit in consistency.MINOR_DIGITS and unit != currency:
+            raise Refusal("engine_currency_differs")
 
     def place(found: re.Match[str]) -> str:
         item = need_keys(output["values"][found[1]], "engine_value", ("amount", "unit"))

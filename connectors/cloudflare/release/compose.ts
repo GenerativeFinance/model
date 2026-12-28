@@ -25,7 +25,7 @@ export interface ReleaseInput {
   /** Worker name to its reference in the inventory. */
   readonly refs: Readonly<Record<string, string>>;
   /** Database name to its reference and its reviewed migration files. */
-  readonly databases: Readonly<Record<string, { readonly ref: string; readonly journal: MigrationJournal }>>;
+  readonly databases: Readonly<Record<string, { readonly ref: string; readonly journal: MigrationJournal; /** The provider's ID, where the host knows it. */ readonly id?: string }>>;
   readonly traffic: readonly number[];
 }
 
@@ -40,9 +40,10 @@ export function composeRelease(input: ReleaseInput): readonly Pick<ChangeRequest
   return manifest.components.map((part, index) => {
     const config = readWranglerConfig(new TextDecoder().decode(built.find((item) => item.component === part.component)!.config), targetOf(target, part.component));
     if (config.worker !== part.worker) throw new Refusal("artifact_other_worker", "a configuration names another Worker than the manifest");
-    const needs = config.databases.map(({ name }) => {
+    const needs = config.databases.map(({ name, id: configured }) => {
       if (!Object.hasOwn(databases, name)) throw new Refusal("migration_files_missing", "a bound database has no reviewed migration files");
-      const { ref, journal } = databases[name]!;
+      const { ref, journal, id } = databases[name]!;
+      if (id !== undefined && configured !== null && configured !== id) throw new Refusal("binding_differs", "a configuration names one database and carries the ID of another");
       return { ref, position: journal.migrations.length, journalDigest: journal.digest };
     });
     const own = manifest.d1_migrations[`${part.worker}/DB`];

@@ -8,6 +8,7 @@
  * The request holds no actor, limit, credential or approval text, because those fields do not exist in it. A refusal
  * before the credential step contacts nobody. The provider adapter is handed in, and Session A owns the real one.
  */
+import { assertAgrees } from "../audit/review.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { type Lease, Credentials } from "../identity/credentials.ts";
 import { type Principal, PRINCIPAL, type Profile, References, type Target } from "../identity/profile.ts";
@@ -98,6 +99,7 @@ export class Gate {
   readonly #inside = new AsyncLocalStorage<true>();
 
   constructor(parts: GateParts) {
+    assertAgrees(parts.ledger);
     this.#parts = parts;
   }
 

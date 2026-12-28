@@ -1,0 +1,251 @@
+{
+ "contract": "gefi.cloudflare.contract-drill.v1",
+ "integration": "mock",
+ "issue": 59,
+ "rows": [
+  {
+   "tool": "cf_capabilities",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_verify_identity",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_list",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_search",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_inspect",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_worker_source",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_metrics",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_events",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_cost",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_health",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_assess",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_plan",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_validate",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_apply",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_deploy",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_rollback",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_job",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  },
+  {
+   "tool": "cf_incident",
+   "same_after_json": true,
+   "unknown_field": "refused",
+   "missing_field": "refused"
+  }
+ ],
+ "controls": [
+  {
+   "control": "valid request, for comparison",
+   "tool": "cf_list",
+   "answer": "ok",
+   "provider_calls": 1,
+   "answer_bytes": 939
+  },
+  {
+   "control": "unknown field",
+   "tool": "cf_list",
+   "answer": "invalid/request_malformed",
+   "provider_calls": 0,
+   "answer_bytes": 605
+  },
+  {
+   "control": "unknown field, nested",
+   "tool": "cf_list",
+   "answer": "invalid/request_malformed",
+   "provider_calls": 0,
+   "answer_bytes": 605
+  },
+  {
+   "control": "ambiguous union: create with a target and a parent",
+   "tool": "cf_plan",
+   "answer": "invalid/request_malformed",
+   "provider_calls": 0,
+   "answer_bytes": 605
+  },
+  {
+   "control": "ambiguous union: submit without an approval",
+   "tool": "cf_incident",
+   "answer": "invalid/request_malformed",
+   "provider_calls": 0,
+   "answer_bytes": 609
+  },
+  {
+   "control": "number that is not finite",
+   "tool": "cf_list",
+   "answer": "invalid/request_malformed",
+   "provider_calls": 0,
+   "answer_bytes": 605
+  },
+  {
+   "control": "number that is infinite",
+   "tool": "cf_list",
+   "answer": "invalid/request_malformed",
+   "provider_calls": 0,
+   "answer_bytes": 605
+  },
+  {
+   "control": "protocol version of the contract",
+   "tool": "cf_list",
+   "answer": "invalid/request_malformed",
+   "provider_calls": 0,
+   "answer_bytes": 605
+  },
+  {
+   "control": "oversize request",
+   "tool": "cf_list",
+   "answer": "invalid/request_malformed",
+   "provider_calls": 0,
+   "answer_bytes": 605
+  },
+  {
+   "control": "unknown tool",
+   "tool": "cf_shell",
+   "answer": "-32602",
+   "provider_calls": 0,
+   "answer_bytes": 74
+  },
+  {
+   "control": "unknown method",
+   "tool": "-",
+   "answer": "-32601",
+   "provider_calls": 0,
+   "answer_bytes": 78
+  },
+  {
+   "control": "page token, altered",
+   "tool": "cf_list",
+   "answer": "invalid/cursor_invalid",
+   "provider_calls": 1,
+   "answer_bytes": 598
+  },
+  {
+   "control": "page token, of another question",
+   "tool": "cf_list",
+   "answer": "invalid/cursor_invalid",
+   "provider_calls": 0,
+   "answer_bytes": 598
+  },
+  {
+   "control": "one approved change",
+   "tool": "cf_apply",
+   "answer": "ok",
+   "provider_calls": 4,
+   "answer_bytes": 767
+  },
+  {
+   "control": "the same change again",
+   "tool": "cf_apply",
+   "answer": "ok",
+   "provider_calls": 0,
+   "answer_bytes": 767
+  },
+  {
+   "control": "the same key for another change",
+   "tool": "cf_apply",
+   "answer": "denied/policy_denied",
+   "provider_calls": 0,
+   "answer_bytes": 584
+  },
+  {
+   "control": "provider answers malformed",
+   "tool": "cf_list",
+   "answer": "unavailable/response_interrupted",
+   "provider_calls": 3,
+   "answer_bytes": 598
+  },
+  {
+   "control": "provider answers wrong_type",
+   "tool": "cf_list",
+   "answer": "unavailable/provider_schema_changed",
+   "provider_calls": 1,
+   "answer_bytes": 628
+  },
+  {
+   "control": "provider answers missing_result",
+   "tool": "cf_list",
+   "answer": "unavailable/provider_schema_changed",
+   "provider_calls": 1,
+   "answer_bytes": 628
+  }
+ ],
+ "digest": "eb7f264253ac0133fb535638a66ca15eb9e3f51a89f286b4d9043a7ea475bb7a"
+}

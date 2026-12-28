@@ -101,13 +101,18 @@ def changed_paths(patch: bytes) -> tuple[str, ...]:
 
 
 _RUNS_TESTS = re.compile(
-    r"(^|/)(conftest\.py|pytest\.ini|tox\.ini|setup\.(cfg|py)|pyproject\.toml|(site|user)customize\.py|[^/]+\.pth"
-    r"|package(-lock)?\.json|pnpm-(lock|workspace)\.yaml|yarn\.lock|[jt]sconfig[^/]*\.json|\.(npmrc|pnpmfile\.cjs|babelrc[^/]*)"
-    r"|(vitest|vite|jest|babel|playwright)[^/]*\.(config|workspace)\.[a-z]+|\.mocharc[^/]*"
-    r"|cargo\.(toml|lock)|build\.rs|rust-toolchain(\.toml)?|\.cargo/.+|makefile)$",
+    r"(^|/)(conftest\.py|\.?pytest\.(ini|toml)|(tox|hypothesis)\.ini|noxfile\.py|setup\.(cfg|py)|pyproject\.toml|uv\.(toml|lock)"
+    r"|\.python-version|\.coveragerc|requirements[^/]*\.(txt|in)|(site|user)customize\.py|[^/]+\.pth"
+    r"|package(-lock)?\.json|npm-shrinkwrap\.json|pnpm-(lock|workspace)\.yaml|yarn\.lock|bun\.lockb?|bunfig\.toml"
+    r"|[jt]sconfig[^/]*\.json|(turbo|nx)\.json|deno\.(jsonc?|lock)|setuptests\.[^/]+"
+    r"|\.(npmrc|nvmrc|node-version|pnpmfile\.c?js|(yarnrc|pnp|babelrc|swcrc|nycrc|mocharc|env)[^/]*)"
+    r"|(vitest|vite|jest|babel|playwright|cypress)[^/]*[.-](config|workspace|setup|preset|environment)[^/]*"
+    r"|cargo\.(toml|lock)|build\.rs|rust-toolchain(\.toml)?|nextest\.toml|\.(cargo|husky)/.+"
+    r"|(gnu)?makefile|justfile|dockerfile[^/]*|action\.ya?ml)$",
     re.IGNORECASE,
 )
-"""Files that decide how tests run or what they import. A patch could pass its own tests by changing one."""
+"""Files that decide how tests run or what they import. A patch could pass its own tests by changing one. No list is
+complete, so the runner also has to take its settings from the base commit."""
 
 
 def check_patch(patch: bytes, allowed: tuple[str, ...], protected: tuple[str, ...]) -> tuple[str, ...]:

@@ -16,6 +16,7 @@ from gefi_model.contracts import (
     Integration,
     Plan,
     PlanStep,
+    Principal,
     ResourceBudget,
     ResourceUsage,
     Task,
@@ -25,6 +26,7 @@ from gefi_model.contracts import (
 from gefi_model.controller.documents import InfrastructureTool
 from gefi_model.controller.infrastructure import InfrastructureDesk
 from gefi_model.controller.states import State
+from gefi_model.controller.team import TeamDesk
 from gefi_model.errors import GefiModelError, PolicyError
 from gefi_model.ports import RetrievedSource
 
@@ -188,3 +190,34 @@ def test_a_connector_fault_is_a_recorded_failure(h: Harness) -> None:
 
 def test_no_capability_can_change_infrastructure() -> None:
     assert {c for c in Capability if c.startswith("infra")} == {Capability.INFRA_READ, Capability.INFRA_PLAN}
+
+
+def test_with_a_team_only_a_specialist_gets_its_own_tools(tmp_path: Path) -> None:
+    harness = Harness(tmp_path / "journal.sqlite3")
+    task = make_task().model_copy(update={"capabilities": (*make_task().capabilities, Capability.INFRA_READ)})
+    harness.controller.submit(task)
+    harness.controller.scope(task.task_id)
+    view = harness.controller.plan(task.task_id, CloudPlanner(MANIFEST.test_ids, harness.clock), MANIFEST)
+    agents = {
+        name: Principal(kind="agent", id=name)
+        for name in ("typescript", "qa-testing", "security-review", "infrastructure")
+    }
+    TeamDesk(harness.controller).assign(task.task_id, OPERATOR, agents)
+    harness.authorize()
+
+    def ask(principal: Principal, tool: str) -> str:
+        wanted = InfrastructureTool(name=tool, capability="infra_read")
+        return InfrastructureDesk(harness.controller).grant(
+            task.task_id, OPERATOR, plan_digest=str(view.plan_digest), step_id="look", principal=principal,
+            profile="demo", environment="dev", tools=(wanted,), max_calls=2,
+        )  # fmt: skip
+
+    assert ask(agents["infrastructure"], "cf_list")
+    for who, tool in (
+        (agents["typescript"], "cf_list"),
+        (factories.WRITER, "cf_list"),
+        (agents["infrastructure"], "cf_x"),
+    ):
+        with pytest.raises(PolicyError) as refused:
+            ask(who, tool)
+        assert refused.value.code == "capability_denied"

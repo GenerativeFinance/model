@@ -1,0 +1,147 @@
+{
+  "$defs": {
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    },
+    "SpecialistRef": {
+      "additionalProperties": false,
+      "properties": {
+        "specialist_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Specialist Id",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "specialist_id",
+        "version"
+      ],
+      "title": "SpecialistRef",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:consultation-permit:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "An operator lets agents put a limited number of questions to named specialists, for one plan step.",
+  "properties": {
+    "askers": {
+      "items": {
+        "$ref": "#/$defs/Principal"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "title": "Askers",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.consultation-permit.v1",
+      "default": "gefi.model.consultation-permit.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "identity_assurance": {
+      "const": "claimed",
+      "default": "claimed",
+      "title": "Identity Assurance",
+      "type": "string"
+    },
+    "max_calls": {
+      "maximum": 1000,
+      "minimum": 1,
+      "title": "Max Calls",
+      "type": "integer"
+    },
+    "permitted_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Permitted At",
+      "type": "string"
+    },
+    "permitted_by": {
+      "$ref": "#/$defs/Principal"
+    },
+    "plan_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Plan Digest",
+      "type": "string"
+    },
+    "specialists": {
+      "items": {
+        "$ref": "#/$defs/SpecialistRef"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "title": "Specialists",
+      "type": "array"
+    },
+    "step_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Step Id",
+      "type": "string"
+    },
+    "task_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "tools": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 16,
+      "title": "Tools",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "task_id",
+    "plan_digest",
+    "step_id",
+    "specialists",
+    "askers",
+    "tools",
+    "max_calls",
+    "permitted_by",
+    "identity_assurance",
+    "permitted_at",
+    "expires_at"
+  ],
+  "title": "ConsultationPermit",
+  "type": "object"
+}

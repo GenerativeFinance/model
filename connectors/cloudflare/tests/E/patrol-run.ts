@@ -14,7 +14,7 @@ import { MonitorStore } from "../../automation/store.ts";
 import { RUNBOOK_DIGEST } from "../../automation/runbooks.ts";
 import { LIMIT, REGIONS, alertsOf } from "./evaluate.ts";
 import type { Lie, PatrolLabel, PatrolScenario, Step, Trick } from "./patrol-cases.ts";
-import { M, NOW, World, declaredOf, scope, type CaseSpec } from "./world.ts";
+import { M, NOW, OWNER, World, declaredOf, scope, type CaseSpec } from "./world.ts";
 
 const file = (window: string, name: string): URL => new URL(`./cases/window-${window}.${name}.json`, import.meta.url);
 export const hasPatrol = (window: string): boolean => existsSync(file(window, "patrol"));
@@ -66,7 +66,7 @@ export async function patrol(s: PatrolScenario, durable = false): Promise<Patrol
 }
 
 async function run_(s: PatrolScenario, path: string | null): Promise<PatrolRound[]> {
-  let used = 0, store = path === null ? null : new MonitorStore(path);
+  let used = 0, store = path === null ? null : new MonitorStore(path, OWNER);
   let { autonomy, patrolling } = start_(s, store);
   const out: PatrolRound[] = [];
   for (const step of s.steps) {
@@ -74,7 +74,7 @@ async function run_(s: PatrolScenario, path: string | null): Promise<PatrolRound
       store?.close();
       if (step.restart === "gone") rmSync(path);
       if (step.restart === "damaged") { const db = new DatabaseSync(path); db.exec("UPDATE patrol SET body = replace(body, 'watching', 'stable')"); db.close(); }
-      store = new MonitorStore(path);
+      store = new MonitorStore(path, OWNER);
       ({ autonomy, patrolling } = start_(s, store));
     }
     const at = NOW + step.after * M, spec: CaseSpec = { ...s.world, ...(step.missing ? { missing: step.missing } : {}) };

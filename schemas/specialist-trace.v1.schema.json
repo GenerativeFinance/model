@@ -1,0 +1,239 @@
+{
+  "$defs": {
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "NamedDigest": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "digest"
+      ],
+      "title": "NamedDigest",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "description": "Who asks for what, and as of when. The query is an opaque name: it never holds the question.",
+      "properties": {
+        "as_of": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "As Of",
+          "type": "string"
+        },
+        "model_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "model_version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Version",
+          "type": "string"
+        },
+        "principal": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Principal",
+          "type": "string"
+        },
+        "purpose": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "query_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Query Id",
+          "type": "string"
+        },
+        "tenant": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query_id",
+        "tenant",
+        "principal",
+        "purpose",
+        "model_id",
+        "model_version",
+        "as_of"
+      ],
+      "title": "Scope",
+      "type": "object"
+    },
+    "TraceStep": {
+      "additionalProperties": false,
+      "properties": {
+        "engine_calls": {
+          "default": 0,
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Engine Calls",
+          "type": "integer"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/NamedDigest"
+          },
+          "maxItems": 32,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "integration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Integration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "model_calls": {
+          "default": 0,
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Model Calls",
+          "type": "integer"
+        },
+        "refused": {
+          "default": [],
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*(:[\\x21-\\x7e]+)?$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Refused",
+          "type": "array"
+        },
+        "state": {
+          "enum": [
+            "held",
+            "open",
+            "refused",
+            "not_reached"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "step": {
+          "enum": [
+            "identity",
+            "data_rights",
+            "proposal",
+            "calculation",
+            "scientific_status",
+            "standing"
+          ],
+          "title": "Step",
+          "type": "string"
+        },
+        "unavailable": {
+          "default": [],
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*(:[\\x21-\\x7e]+)?$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Unavailable",
+          "type": "array"
+        }
+      },
+      "required": [
+        "step",
+        "state",
+        "evidence",
+        "refused",
+        "unavailable",
+        "integration",
+        "model_calls",
+        "engine_calls"
+      ],
+      "title": "TraceStep",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:specialist-trace:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The record of one question. `outcome` has no value for a real specialist, because a trace qualifies nothing.",
+  "properties": {
+    "authorizes": {
+      "const": "nothing",
+      "default": "nothing",
+      "title": "Authorizes",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.specialist-trace.v1",
+      "default": "gefi.model.specialist-trace.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "outcome": {
+      "enum": [
+        "refused",
+        "simulated",
+        "awaits_people"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "source_sha": {
+      "description": "The commit of this repository whose code asked.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Source Sha",
+      "type": "string"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/TraceStep"
+      },
+      "maxItems": 6,
+      "minItems": 6,
+      "title": "Steps",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "scope",
+    "source_sha",
+    "steps",
+    "outcome",
+    "authorizes"
+  ],
+  "title": "SpecialistTrace",
+  "type": "object"
+}

@@ -28,6 +28,7 @@ from cf_mcp import (  # noqa: E402
     model_tools,
     parse_call,
 )
+from scripted_api import ScriptedApi  # noqa: E402
 
 NODE = shutil.which("node")
 SERVER = [NODE or "node", "--no-warnings", str(ROOT / "tests/F/harness/serve.ts")]
@@ -133,6 +134,22 @@ class ClientsTest(unittest.TestCase):
         ):
             result = bridge.run(request(tool, arguments, capability=capability, task_id=tool))
             self.assertEqual(result["failure"]["code"], "action_not_bridged")
+
+    def test_the_scripted_model_api_calls_in_order_and_refuses_what_the_real_one_refuses(self) -> None:
+        def tool(name: str, **schema: object) -> dict[str, object]:
+            return {"name": name, "input_schema": {"type": "object", **schema}}
+
+        with ScriptedApi([("mcp__x__a", {"n": 1})]) as api:
+            self.assertTrue(api.url.startswith("http://127.0.0.1:"))
+            self.assertEqual(api.next({"tools": [tool("Bash")], "messages": []}), (200, None))
+            sent = {"tools": [tool("mcp__x__a")], "messages": [{"role": "user", "content": "go"}]}
+            self.assertEqual(api.next(sent), (200, {"id": "toolu_0", "name": "mcp__x__a", "input": {"n": 1}}))
+            back = {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_0", "content": "{}"}]}
+            self.assertEqual(api.next(sent | {"messages": [*sent["messages"], back]}), (200, None))
+            self.assertEqual(len(api.results), 1)
+            status, why = api.next(sent | {"tools": [tool("mcp__x__a", oneOf=[])]})
+            self.assertEqual((status, len(api.refusals)), (400, 1))
+            self.assertIn("does not support oneOf", why)
 
     def test_budgets(self) -> None:
         bridge = self.bridge("cf_list")
@@ -245,6 +262,23 @@ class ClientsTest(unittest.TestCase):
         with self.assertRaises(ConnectorError) as caught:
             McpClient(SERVER, {"CLOUDFLARE_API_TOKEN": "synthetic"})
         self.assertEqual(caught.exception.code, "server_closed")
+
+    def test_a_server_that_answers_badly_gives_a_code_and_never_a_crash(self) -> None:
+        """Each answer is what a broken server could say to the first request."""
+        answers = {
+            "server_output_malformed": ["[]", "1", "null", "{nope", '{"id":1}', '{"id":1,"result":[]}', "[" * 5000],
+            "protocol_version_unsupported": ['{"id":1,"result":{}}'],
+            "protocol_error": ['{"id":1,"error":{"code":-32001}}'],
+            "server_closed": [""],
+        }
+        script = (
+            "import sys; sys.stdin.readline(); line = sys.argv[1]\nif line: print(line, flush=True); sys.stdin.read()"
+        )
+        for code, lines in answers.items():
+            for line in lines:
+                with self.subTest(line=line[:30]), self.assertRaises(ConnectorError) as caught:
+                    McpClient([sys.executable, "-c", script, line], {}, timeout=5)
+                self.assertEqual(caught.exception.code, code)
 
     def test_a_silent_server_times_out(self) -> None:
         with self.assertRaises(ConnectorError) as caught:

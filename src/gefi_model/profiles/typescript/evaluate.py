@@ -36,6 +36,8 @@ class Case:
     path: str
     anchor: str
     variants: dict[str, tuple[SourceFile, ...]]
+    support: tuple[SourceFile, ...] = ()
+    """Helpers that both variants import, at the paths where they expect them if a variant stands in `case/variant`."""
 
 
 @dataclass
@@ -62,6 +64,15 @@ class Result:
         return Score(sum(s.seeded for s in scores), sum(s.found for s in scores), sum(s.false_alarms for s in scores))
 
 
+def _support(root: Path, case: Path) -> tuple[SourceFile, ...]:
+    places = ((root, "_lib"), (root, "case/_lib"), (case, "case/_lib"), (case, "case/variant/_lib"))
+    return tuple(
+        SourceFile(f"{place}/{helper.name}", helper.read_text(encoding="utf-8"))
+        for folder, place in places
+        for helper in sorted(folder.glob("_lib/*"))
+    )
+
+
 def load_cases(root: Path) -> tuple[Case, ...]:
     cases = []
     for manifest in sorted(root.glob("*/case.json")):
@@ -76,7 +87,9 @@ def load_cases(root: Path) -> tuple[Case, ...]:
             if (manifest.parent / name).is_dir()
         }
         defect = None if raw["defect_class"] == "none" else DefectClass(raw["defect_class"])
-        case = Case(raw["id"], defect, raw.get("path") or "", raw.get("anchor") or "", variants)
+        case = Case(
+            raw["id"], defect, raw.get("path") or "", raw.get("anchor") or "", variants, _support(root, manifest.parent)
+        )
         if defect and expected_line(case) is None:
             raise GefiModelError(ReasonCode.INVALID_FIELD, f"case {case.case_id}: its anchor must occur exactly once")
         cases.append(case)

@@ -166,17 +166,38 @@ A real host has to implement `TokenAdmin` and `Vault`. Neither exists here, and 
   Several processes may write it, and the register too. A lock beside the file (`.lock`) puts them in order.
   Keep the head of that file somewhere else: whoever can replace both files and that head is not noticed.
 - **Agreement** (`disagreements` in `audit/review.ts`): names every approval, attempt, release, step, profile, halt, epoch,
-  withdrawal or daily count of calls in the tables that the chains or the register do not show. A chain can be whole while an approval
-  was set back to unused, and opening the ledger does not find that. `backUp` refuses such a ledger. Run it with
-  `examine`. It does not compare costs. Claims are only counted, because no event names their key.
+  claim, withdrawal, cost or daily count of calls in the tables that the chains or the register do not show. A chain can be whole
+  while an approval was set back to unused. `Gate` and `ConnectorAuthority` therefore compare once when they start and refuse
+  such a ledger with `integrity_failed`, and `backUp` does the same. An edit while they run is found by the next start, by
+  `examine` or by a backup. Events of an older ledger do not name a claim's key or a release's content. Those are only counted.
 - **Archive** (`audit/archive.ts`): a folder with every chain, the checkpoints and a signed list of its files. `makeArchive`
   returns a digest. Note it elsewhere. `checkArchive` needs the folder and the public key, and no ledger. `checkArchives` takes
   a row of them with the noted digest of the last one, and checks that they follow each other without a gap.
   `python -m gefi_model.policy.archive FOLDER KEY_ID PUBLIC_KEY_HEX NOTED_DIGEST` does the same with other code.
   An archive holds digests, names and references, and no evidence bodies. Keep it as private as the ledger.
+- **An anchor outside the host** is not decided, and nothing was set up. Options are compared [below](#where-an-anchor-could-live).
 - **Move away from shared secrets**: add an `ed25519` key for each person beside the old one, then begin with
   `new Keyring(keys, { publicOnly: true })`. It refuses to start while a shared secret is left. `Keyring.shared` lists
   them. No new package is needed. Python reads the same signatures (`src/gefi_model/policy/signing.py`).
+
+## Where an anchor could live
+
+A noted head only helps if whoever controls the host cannot replace the note. What has to leave the host is small: the digest of
+the newest checkpoint, its number and its time. `Checkpoints` and `checkArchives` already take such a noted digest, so none of
+these options needs another format. This is a comparison on paper. No service was contacted or created.
+
+| Option | What it stops | What it does not stop, or costs |
+|---|---|---|
+| A person notes the digest after each release or day | A host that rewrites its past before that note | Work, and forgotten days. This is what the runbook asks for today |
+| A second machine that only accepts new lines, run by someone else | The same, without a person | Two administrators who work together. One more machine to run |
+| R2 with [bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/) | Overwriting and deleting while a rule is active | Whoever may edit the bucket can remove the rule. In the project's own account that may be the same person or token. It needs another account |
+| Object storage whose retention nobody can shorten, not even its owner | The same, also against its administrator | Another provider, cost, and a mistake that stays for the whole retention time |
+| A time stamp by an outside authority (RFC 3161) | A digest that is dated earlier than it existed | It proves age, not completeness. The stamps must be kept, and a gap in them is the only sign of a cut |
+| A public transparency log | A quiet rewrite, for everybody to see | It shows the public when and how often this system works, for ever |
+
+**Proposal for the owner:** begin with a second party that notes the digest once a day and after each release. Then use an archive
+in an account that the connector's tokens and administrators cannot reach. Decide who alerts when the daily digest is missing,
+because a host that stops sending looks the same as one that hides something. Whichever option is chosen, only the digest leaves.
 
 ## Example
 
@@ -237,6 +258,15 @@ the rest, if the rest is valid. It never removes a whole line.
 the start. If they disagree by more than its limit, it has no answer any more until the process starts again. Then every
 request is refused with `clock_moved_backwards`. A halt, a withdrawal and the end of running work are still recorded.
 
+**Time never goes back in a ledger.** A refusal undoes its work and keeps its time, also above the cap for refusals and
+after a restart. So an approval that was refused as expired does not work again when the clock is set back. The last look
+before data leaves keeps its time when it refuses. If it lets the attempt go on, it writes nothing, and the next decision
+keeps the time.
+
+Before this, a refusal lost its time. When such a ledger is opened, the time is taken from its events. Refusals above the
+cap left none, and only their day is known, so an approval that expired on that day could still work once if the clock was
+set back too. Halt and release a ledger with such refusals: the epoch then ends every older approval.
+
 **Escalate** to the project owner for a new reviewer, a wider profile or a lasting exception. This code has no way to
 grant any of these itself.
 
@@ -269,7 +299,7 @@ access and refuses references of other projects. It never tests an address.
 - A proposal has a digest and always needs a person. It is not a plan and cannot be executed.
 - A finding has a severity, a confidence, the digests of its evidence and what must be true before a remedy. The answer
   also says how much of each section was read. A rule that needs two sections is only as complete as the weaker one.
-- The rules cover DNS exposure and origin leaks, TLS, WAF coverage and reach, Access policies and their order, API Shield,
+- The rules cover DNS exposure, origin leaks and dangling names, TLS, WAF coverage and reach, Access policies, their order and reach, API Shield,
   bindings to other projects, credentials, public storage, residency, inherited settings and package advisories.
 - Agents ask with `cf_assess`. It takes two digests, and the host's store must return exactly those documents.
 - WAF expressions are not interpreted. A rule whose hosts are not known gives `not_assessed` for the hosts it could affect.
@@ -278,25 +308,83 @@ access and refuses references of other projects. It never tests an address.
 It checks its digest, project, environment and plane, and uses the time of its oldest read. What the inventory does not
 record is `null`, and what cannot be shown lowers the coverage of its section and is counted in `source.omitted`.
 
-| The inventory does not record | So this stays `not_assessed` |
+| The inventory of `main` does not record | So this stays `not_assessed` |
 |---|---|
 | Hosts of WAF rules | `waf-coverage`, when a rule could apply |
-| What a skip leaves out, overrides that only log. PR 113 adds them as `effects`, which is read when it is there. | `waf-coverage` and `waf-log-only` |
 | HSTS, days left on a certificate | part of `tls-policy` |
-| `preview_urls` of a Worker, the public address and CORS of a bucket | part of `worker-bindings`, `storage-public`, `storage-cors` |
+| `preview_urls` of a Worker, the public address, domains and CORS of a bucket | part of `worker-bindings`, `storage-public`, `storage-cors` |
 | Whether the target of a DNS record exists | `dns-dangling` |
 | Which method an Access policy requires | the second factor in `access-policy` |
 | Operations that API Shield found but nobody saved | `api-shield` |
 | Tokens, environments, packages | their rules |
+
+**When the reader of [PR 160](https://github.com/GenerativeFinance/model/pull/160) is there**, these fields are used. One that is absent stays `null`.
+
+| Field of the inventory | Here | Stays open |
+|---|---|---|
+| `zone.hsts` | `hsts`. An age of zero counts as off. | No age |
+| `worker.preview_urls`, `workers_dev` | the same | |
+| `r2_bucket.public_address` | `dev_url` | |
+| `r2_bucket.public_domains` and its `hosts` links | `custom_domains`, only when the number fits the names | A domain in a zone that nobody granted. The bucket is public, and `storage-public` then says `not_assessed`, not that all is well. |
+| `r2_bucket.cors` | `none`, `listed` or `any`. One rule for everybody decides. | A pattern. It can mean the project's names or everybody's. |
+| `security_policy.scopes` | `all`, or the names after `hosts:` | `within:`, because the rule sees only some requests, and `unlisted` |
+| Links `points_to` | `missing` or `owned` | Any other state |
+
+This was tried once with that reader and a simulated account at `6700760a80b87e1c68228404057e1ba8071e9dd2`. All seven arrived.
 
 **What was not available.** `unavailable(snapshot, source)` in `posture/unavailable.ts` lists each section and value that
 the inventory does not have, with the rules that need it. `conclusion(assessment, missing)` says `clean` only when
 every rule passed. Without findings but with gaps it says `not_established`, and `may_hide` names the worst severity that
 the gaps could hide.
 
-**One converter.** `posture/from-inventory.ts` is the only way from an inventory to a snapshot. Sessions C and F each have
-one of their own, and they were compared on 33 labelled accounts: this one finds all that the others find, and lacks three
-false alarms of theirs. They remove theirs after this is merged.
+**One converter.** `posture/from-inventory.ts` is the canonical way from an inventory to a snapshot. Sessions C and F each still
+have one of their own. `tests/B/parity/posture.v1.json` compares all three on 52 invented accounts for two projects: full, partial,
+denied, revoked and stale. Its SHA-256 is `1461a3b0a766d09ad8e40f46ff56cc4dd64b434091f8f18136e66e88fc7bcd05`. The file holds no code, so C and F can run it against their own callers.
+
+The author of the rules named the cases, recorded what the canonical converter gives, and read each answer against its name.
+Independent labels are `not_run`. In each scope:
+
+| Compared with the canonical one | `inventory/posture.ts` (C) | `mcp/evidence.ts` (F) |
+|---|---|---|
+| Equivalent: the same findings, and no rule that passes only there | 39 | 41 |
+| Stricter: a finding is lost, and its rule stays open | 9 | 8 |
+| Unsupported: `workers_dev` is never read, and is given as unknown | 1 | 0 |
+| Defect | 3 | 3 |
+
+The defects, for their owners to end by the migration:
+
+- **Both** ignore that a required group narrows "everybody", which gives a false critical finding.
+- **Both** ignore the duration of an Access policy, which comes before that of its application. A session of weeks is not reported.
+- **C** drops the seconds of a duration, so `24h0m30s` counts as 24 hours.
+- **F** drops a ruleset of an unknown phase without a count. `waf-coverage` and `waf-log-only` then pass.
+
+| Field of the snapshot | From the inventory | Before the migration |
+|---|---|---|
+| Names of account and zones | `InventoryNames`, from the host's scope | C and F: `Scope` |
+| `ref` | `References.all(profile)`, matched by `refFor` | C: `HandleBinding[]`. F: `ResourceBinding[]` |
+| `ref` of something in a granted zone that the profile does not list | the zone's own reference | left out and counted |
+| Omissions | `source.omitted`: section, reason, count | C: `left_out`. F: `leftOut`. Neither has a reason. |
+| Coverage | `complete` when every read is complete and nothing is left out. An unread value is `null` in its item. | C: `tls`, `waf`, `workers` and `storage` are always partial |
+| WAF effects | `skips`, `log_only` | C: the same. F: always unknown |
+| Second factor | `null` only when a method is required | C: `null` when anything is required. F: always `null` |
+| `certificate_days`, `dns_only_enforced` | no source: `null` | the same |
+| `target`, `hsts`, `hosts`, `preview_urls`, `dev_url`, `custom_domains`, `cors` | from the reader of PR 160, otherwise `null` or `unknown` | always `null` or `unknown` |
+
+Order of the migration: C changes its callers (#65) and runs the fixture, F changes `cf_assess` (#79) and runs it, B runs both on one
+temporary checkout, and then each owner removes its converter. `tests/B/parity.test.ts` works before and after: it takes each
+converter as it finds it. A new difference fails there, and a consumer that uses the canonical converter may only tighten it.
+
+The joint run, with all open branches of 2026-12-27: C's converter is gone and F uses the canonical one, so the defects above are
+gone too. The run found a new one in what F adds, a false critical finding for a project's own database. It is repaired at
+`9e7c495ee`, and the parity check passes there completely.
+
+On one shared machine the canonical converter needed 5.6 ms (p95) for 100 records and 82 ms for 1,000, with a
+peak of 111 and 166 MB for the whole process.
+
+**Relations between records and what protects a host.** `access-reach` fails when a host behind Access can be reached past the proxy,
+also when the owner lists the name as DNS only. `dns-dangling` covers `CNAME`, `NS`, `MX` and `SRV`. `storage-public` also reports a
+domain of a listed public bucket that nobody listed. Without the reader of PR 160 the
+inventory does not say whether a target exists or which domains a bucket has, and the last two stay `not_assessed`.
 
 **Before anyone acts on a finding** (`posture/review.ts`): `validate` runs the rules again on the same evidence, so an
 edited or invented finding is refused. `problems` groups findings that one change would end, worst first, and drops none.

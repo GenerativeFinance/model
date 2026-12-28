@@ -1,0 +1,244 @@
+{
+  "$defs": {
+    "Capability": {
+      "description": "Everything an agent can ask for. Push, merge, deploy, network and secrets are not expressible.\n\nThe two `infra_` values cover reading and planning through a connector that has its own policy. Changing\ninfrastructure has no value here, because a person approves each change at the connector.",
+      "enum": [
+        "repo_read",
+        "issue_read",
+        "knowledge_read",
+        "model_infer",
+        "patch_propose",
+        "test_execute",
+        "review_write",
+        "infra_read",
+        "infra_plan"
+      ],
+      "title": "Capability",
+      "type": "string"
+    },
+    "Knowledge": {
+      "additionalProperties": false,
+      "properties": {
+        "kinds": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Kinds",
+          "type": "array"
+        },
+        "never": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Never",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kinds",
+        "never"
+      ],
+      "title": "Knowledge",
+      "type": "object"
+    },
+    "SpecialistLimits": {
+      "additionalProperties": false,
+      "properties": {
+        "max_attempts": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "max_files": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Max Files",
+          "type": "integer"
+        },
+        "max_patch_bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Max Patch Bytes",
+          "type": "integer"
+        },
+        "max_risk": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Max Risk",
+          "type": "string"
+        }
+      },
+      "required": [
+        "max_risk",
+        "max_attempts",
+        "max_files",
+        "max_patch_bytes"
+      ],
+      "title": "SpecialistLimits",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:specialist-agent:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What one specialist is for and where it stops. It grants nothing: a task, a plan and an operator still have to\nallow every step. There is no field that says a specialist is qualified, because no configuration can.",
+  "properties": {
+    "capabilities": {
+      "items": {
+        "$ref": "#/$defs/Capability"
+      },
+      "minItems": 1,
+      "title": "Capabilities",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.specialist-agent.v1",
+      "default": "gefi.model.specialist-agent.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "escalate_when": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "title": "Escalate When",
+      "type": "array"
+    },
+    "evaluations": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "title": "Evaluations",
+      "type": "array"
+    },
+    "knowledge": {
+      "$ref": "#/$defs/Knowledge"
+    },
+    "limits": {
+      "$ref": "#/$defs/SpecialistLimits"
+    },
+    "model_area": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Model Area"
+    },
+    "paths": {
+      "items": {
+        "maxLength": 512,
+        "minLength": 1,
+        "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Paths",
+      "type": "array"
+    },
+    "responsibilities": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "title": "Responsibilities",
+      "type": "array"
+    },
+    "reviewed_by": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Reviewed By",
+      "type": "array"
+    },
+    "roles": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 8,
+      "minItems": 1,
+      "title": "Roles",
+      "type": "array"
+    },
+    "specialist_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Specialist Id",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "rehearsal",
+        "withdrawn"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "tools": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "title": "Tools",
+      "type": "array"
+    },
+    "version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "specialist_id",
+    "version",
+    "title",
+    "status",
+    "responsibilities",
+    "roles",
+    "paths",
+    "capabilities",
+    "model_area",
+    "knowledge",
+    "tools",
+    "limits",
+    "evaluations",
+    "reviewed_by",
+    "escalate_when"
+  ],
+  "title": "SpecialistAgent",
+  "type": "object"
+}

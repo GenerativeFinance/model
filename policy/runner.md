@@ -58,16 +58,60 @@ macro, and both run code during the build. They run in the guest, with the limit
 | `node-test` (`harness.mjs`) | `node:test`, also in TypeScript that Node can strip | `file::suite > test` |
 | `rust-libtest` (`harness_rust.py`) | Library, program and integration tests of one Cargo workspace | `package:lib::path::test`, `package:bin/name::test`, `package:test/name::test` |
 
+**Who writes the report.** The harness is process 1 of the guest, so nothing inside can kill it. After each test it ends
+every process that is left, and it writes the report last, into a new file. Code that runs in one test can therefore not
+write the outcome of another. If the harness fails, it ends with 3, and the host believes a report only after 0 or 1. A
+test can still give *itself* any outcome, because it shares a process with the code that it tests: it can end with the
+code of a pass, or raise a skip. No receipt can show that, so it says `tests_reported_by: guest`. Files that a test
+leaves in `/tmp` stay for the next one. Node cannot wait for a process that is not its child, so its harness ends them
+and waits 50 ms.
+
+**What a candidate may not bring.** A manifest can only protect files that exist. `runner/interference.py` also refuses
+a file that Python would load in place of a protected test (a package or extension module of the same name). For pytest
+it refuses a new or changed `conftest.py`, `pytest.ini` or pytest section that applies to the tests, and any file that
+announces an installed package (`*.dist-info`, `*.egg-info`, `*.pth`), because such a package can name a plugin. In Rust a
+`Cargo.toml` says which file a test target is, so a manifest has to protect it.
+
+**Whether a candidate could steer its tests.** No list of names is complete: a `conftest.py` can import any module, read
+any file and list any folder. With `Supervisor(independence=True)` the tests first run once on the base commit, in a guest
+that holds no file of the candidate. `runner/recorder.py` notes what the harness, the configuration and the test files
+read, import, look for and list. `runner/independence.py` compares that with the candidate, and the receipt gets a
+`gefi.model.run-independence.v1`:
+
+| Verdict | Meaning |
+|---|---|
+| `independent` | The candidate meets nothing that selects or sets up the tests |
+| `not_independent` | It changes, adds or hides something that does. `codes` says what |
+| `undetermined` | The tests do not run on the base commit, their setup starts a program that nobody can look into, or tests and code share a folder |
+| `unsupported` | `node-test` and `rust-libtest`. Vitest has no harness here at all |
+
+`IsolatedExecutor.statement` gives the controller the same verdict in the form `gefi.model.independence-answer.v1`, bound to the
+request, the result and the candidate. A changed result gets no statement.
+
+Only `independent` may pass without a person. A receipt without a verdict counts as none. The two runs share one budget, and
+the first gets at most half. `usage` in the receipt is what both used. The notes are used again for the same base, scopes,
+command and tests, in memory only.
+
+What it does **not** cover: the code under test runs in the process of its test and can forge the outcome of that one test.
+What the setup does only under a condition that the base run did not meet, nobody saw. A C extension that opens files by
+itself is not noticed, except SQLite. `_dbm` and the certificate files of `ssl` are examples. A changed module that a test *imports*
+counts as code under test and is listed in `under_test`, with these exceptions. In a folder with a name such as `tests`, or
+beside a test, it belongs to the test, and so does what it reads. The verdict stays open if its name says helper or support,
+or if tests and code share their folder or the top. A helper with another name elsewhere, such as `lib/equal.py`, is taken for
+code. So write access to a helper is a decision of whoever signs the grant. A test that sets its own SQLite authorizer hides
+what it attaches afterwards.
+
 Each named test gets a process of its own. Ending early is not a pass. Neither is an error after
 the test, for example in an `after` hook or in a promise that nobody waited for. A test that is absent, or whose name
 occurs twice, is `not_run`. In Node a top-level name also starts tests of the same name inside a suite, but their result
 is not used.
 
 The Rust harness builds offline and with the lock as it is (`--offline --locked`), and counts a test only by libtest's
-complete summary for one test. A build that fails has run nothing. The image needs Python, cargo, rustc and a linker,
-and its `/.cargo/config.toml` names the folder of the vendored crates. A `.cargo` folder in the candidate is not read.
-Doc tests, examples, benches and targets with a harness of their own are not supported. libtest does not notice a panic
-in a thread that nobody waits for. In pytest a test that is marked `xfail` counts as skipped.
+complete summary for one test. When the build is over, its processes are ended before the programs are hashed. A build
+that fails has run nothing. The image needs Python, cargo, rustc and a linker, and its `/.cargo/config.toml` names the
+folder of the vendored crates. A `.cargo` folder in the candidate is not read. Doc tests, examples, benches and targets
+with a harness of their own are not supported. libtest does not notice a panic in a thread that nobody waits for. In
+pytest and unittest a test that failed as expected counts as skipped.
 
 ## Evidence
 
@@ -93,6 +137,7 @@ inside and works outside. If any proof is missing, the run is refused with `cont
 | No new privileges, non-root | User 1000 inside and 65534 outside, no capabilities, `no_new_privs`, system-call filter. Calls newer than Linux 6.7 are absent |
 | Read-only inputs | Image, work tree and inputs are mounted read-only |
 | CPU, memory, processes | Control groups for the whole run |
+| Crashes | A crash of the guest starts no core dump program of the host. The limit is 1, not 0, and a filter keeps it. Taken from core(5), and not tried on a host with such a program |
 | Storage | Fixed-size `/tmp` and `/out` that disappear with the run. No cache is shared between runs |
 | Wall time, output, artifacts | Enforced by the host. An excess refuses all artifacts |
 
@@ -108,9 +153,9 @@ certify the boundary.
 ## Limits
 
 - A kernel fault in the prototype is an escape. It must not run a real patch.
-- The harness runs as the same user as the code under test. Hostile code can lie about its own tests. The host rejects a
-  report that is incomplete or disagrees with the exit code, and protects the test files. An independent replay and a
-  reviewer remain necessary. Code that merely ends the process early, even with status 0, counts as failed.
+- The harness runs as the same user as the code under test. Hostile code can lie about the test that runs it. The host
+  rejects a report that is incomplete or disagrees with the exit code, and protects the test files. An independent
+  replay and a reviewer remain necessary. Code that merely ends the process early, even with status 0, counts as failed.
 - GeFi's Vitest suites need a harness of their own, and every suite needs an approved image. The Rust harness has run
   only small invented crates without dependencies, never GeFi's.
 - In a Rust build a build script or a macro can change any test program before it runs. The harness compares the
@@ -151,6 +196,10 @@ Each item needs evidence from the intended Mac and a reviewer who did not write 
 `runner/machine.py` states what a launcher has to satisfy: a machine contract with fixed kernel, ramdisk and disk
 digests and fixed kernel arguments, no network device and no writable shared folder, a record that a reviewer signed for
 that contract, host and launcher, a look at the real machine before each start, and a check that it is gone afterwards.
+It also has to list its machines, so that a supervisor can end those of a proof that was killed. The host measures the
+time itself, applies the limits to what the launcher reports, and asks once more whether the run may count. But `start`
+returns only when the launcher returns: a launcher that hangs also hangs the supervisor.
+`python -m gefi_model.runner.readiness` says what is missing on this host.
 Its strongest boundary is `uncertified_vm`, which still runs only synthetic fixtures. It was tested with a launcher that
 starts nothing. A run in a real machine is `unavailable`: this work had no hypervisor.
 
@@ -172,6 +221,12 @@ GitHub's hosted runners skip it.
 
 ## Recovery and withdrawal
 
+A cancel ends the open run of its request. One that arrives before the run is opened is kept, and that run does not
+start. One that arrives after the end changes nothing. A run also ends when the host's clock is set back, because its
+grant would otherwise last longer. A full disk gives no result: the guest ends, and the next supervisor closes the run.
+
 Starting a supervisor ends whatever an earlier one left running and closes those runs as `run_interrupted`. Their
-tickets stay spent. This was tested by killing the supervisor at eight points of a run, and during its proofs. To
+tickets stay spent. It does so only if the process that opened each run is certainly gone: the journal notes its number,
+its start, its process namespace and the boot. If one may still live, for example beside a restored copy of the journal,
+nothing is touched and the supervisor refuses with `supervisor_busy`. A run never takes over a group that exists already. This was tested by killing the supervisor at eight points of a run, and during its proofs. To
 withdraw the runner, engage the halt and remove entries from `commands.v1.json`: a changed entry voids its approvals.

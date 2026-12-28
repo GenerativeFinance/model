@@ -287,22 +287,79 @@ def test_an_existing_target_is_refused_before_any_work(tmp_path: Path) -> None:
 def test_a_lock_on_a_file_that_was_removed_meanwhile_does_not_count(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    original, turns = publish._open, []
+    original, turns, path = publish._found, [], tmp_path / ".b1.lock"
 
-    def open_late(path: Path) -> tuple[int, bool]:
-        found = original(path)
-        turns.append(path)
-        if len(turns) <= gone:
-            path.unlink()  # Its owner finished just now, and the next run makes a new file with the same name.
-        return found
+    def found_late(lock: Path) -> int | None:
+        turns.append(lock)
+        if len(turns) > gone:
+            return original(lock)
+        lock.write_text("")
+        handle = original(lock)
+        lock.unlink()  # Its owner finished just now, and the next run makes a new file with the same name.
+        return handle
 
-    monkeypatch.setattr(publish, "_open", open_late)
+    monkeypatch.setattr(publish, "_found", found_late)
     gone = 1
     with publish.staged(tmp_path / "b1", "partial"):
-        assert (len(turns), (tmp_path / ".b1.lock").exists()) == (2, True)
+        assert (len(turns), path.exists()) == (2, True)
+    assert list(tmp_path.iterdir()) == []
     gone = 1_000
     with pytest.raises(GefiModelError, match="same target"), publish.staged(tmp_path / "b1", "partial"):
         pytest.fail("work began without a lock")
+
+
+@pytest.mark.parametrize("step", ["_found", "_made"])
+def test_a_run_that_overtakes_another_one_leaves_no_lock_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: str
+) -> None:
+    """Issue 146. The second run begins after the first one saw no lock file, or just before it names its own."""
+    target = tmp_path / "t"
+    second = publish.staged(target, "partial")
+    entered: list[publish.Staging] = []
+    name = "_found" if step == "_found" else "_rename"
+    original = getattr(publish, name)
+
+    def overtaken(*args: Path) -> object:
+        monkeypatch.setattr(publish, name, original)
+        result = original(*args) if step == "_found" else None
+        entered.append(second.__enter__())
+        return result if step == "_found" else original(*args)
+
+    monkeypatch.setattr(publish, name, overtaken)
+    with pytest.raises(GefiModelError, match="same target"), publish.staged(target, "partial"):
+        pytest.fail("two runs at once")
+    entered[0].publish()
+    second.__exit__(None, None, None)
+    assert [item.name for item in tmp_path.iterdir()] == ["t"]
+
+
+def test_a_lock_file_is_locked_from_the_moment_it_has_its_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    target, original = tmp_path / "t", publish._rename
+    asked: list[str] = []
+
+    def named(source: Path, to: Path) -> None:
+        original(source, to)
+        if to.name == ".t.lock" and not asked:
+            asked.append("yes")
+            with pytest.raises(GefiModelError, match="same target"), publish.staged(target, "partial"):
+                pytest.fail("the second run took the lock")
+
+    monkeypatch.setattr(publish, "_rename", named)
+    with publish.staged(target, "partial") as place:
+        place.publish()
+    assert asked == ["yes"]
+    assert [item.name for item in tmp_path.iterdir()] == ["t"]
+
+
+def test_a_failure_before_the_lock_has_its_name_leaves_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def denied(*_: Path) -> None:
+        raise OSError(errno.ENOSPC, "full")
+
+    monkeypatch.setattr(publish, "_rename", denied)
+    with pytest.raises(GefiModelError) as caught, publish.staged(tmp_path / "t", "partial"):
+        pytest.fail("work began")
+    assert caught.value.code == "target_denied"
+    assert list(tmp_path.iterdir()) == []
 
 
 REAL = """

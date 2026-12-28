@@ -9,8 +9,8 @@ from harness import FIXTURE_AUTHOR, MANIFEST, PROTECTED, Harness, diff, make_tas
 
 from gefi_model.adapters.mocks import ScriptedEvaluator, TemplatePlanner
 from gefi_model.cli import main
-from gefi_model.contracts import FailureReason, Integration, Plan, Principal, Task
-from gefi_model.controller import State
+from gefi_model.contracts import FailureReason, Integration, ModelIdentity, Plan, Principal, Task
+from gefi_model.controller import Provenance, State
 from gefi_model.controller.export import export_packet
 from gefi_model.errors import GefiModelError
 from gefi_model.ports import RetrievedSource
@@ -300,6 +300,23 @@ def test_authorization_needs_an_operator_and_the_exact_plan(harness: Harness) ->
     assert refused(c.authorize, "task-1", HUMAN, "0" * 64, view.manifest_digest) == "identity_mismatch"
     assert refused(c.authorize, "task-1", HUMAN, view.plan_digest, "0" * 64) == "identity_mismatch"
     assert refused(c.acquire, "task-1", WRITER) == "conflict"
+
+
+def test_only_the_model_that_the_operator_named_may_propose(harness: Harness) -> None:
+    named = ModelIdentity(model_id="invented/coder", revision="r1", weights_digest=None, runtime="scripted")
+    other = named.model_copy(update={"revision": "r2"})
+    real = Provenance(integration=Integration.INTEGRATED, model=named, prompt_digest="d" * 64)
+    lease = harness.to_authorized()
+    assert refused(harness.controller.propose, lease, diff(), real) == "model_not_authorized"
+
+    harness.to_planned(make_task("task-2", scope="platform/packages/money"))
+    harness.authorize("task-2", model=named)
+    lease = harness.controller.acquire("task-2", WRITER)
+    patch = diff("platform/packages/money/round.ts")
+    for integration in Integration.INTEGRATED, Integration.MOCK:
+        wrong = Provenance(integration=integration, model=other, prompt_digest="d" * 64)
+        assert refused(harness.controller.propose, lease, patch, wrong) == "model_not_authorized"
+    assert harness.controller.propose(lease, patch, real).state is State.PROPOSED
 
 
 def test_proposal_is_checked_before_it_is_stored(harness: Harness) -> None:

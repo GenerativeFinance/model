@@ -1,0 +1,148 @@
+{
+  "$defs": {
+    "NamedReviewer": {
+      "additionalProperties": false,
+      "description": "A login can change hands. The number of the account cannot, so both must fit.",
+      "properties": {
+        "account_id": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Account Id",
+          "type": "integer"
+        },
+        "login": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Login",
+          "type": "string"
+        }
+      },
+      "required": [
+        "login",
+        "account_id"
+      ],
+      "title": "NamedReviewer",
+      "type": "object"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:forge-grant:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "An owner's permission to try the workflow on one test repository. It permits drafts and nothing after them.",
+  "properties": {
+    "account": {
+      "description": "The login that writes. The token must belong to it.",
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Account",
+      "type": "string"
+    },
+    "base_branch": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Base Branch",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.forge-grant.v1",
+      "default": "gefi.model.forge-grant.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "granted_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Granted At",
+      "type": "string"
+    },
+    "granted_by": {
+      "$ref": "#/$defs/Principal"
+    },
+    "identity_assurance": {
+      "const": "claimed",
+      "default": "claimed",
+      "title": "Identity Assurance",
+      "type": "string"
+    },
+    "max_writes": {
+      "description": "Write requests that one forge object may send. A restart counts anew.",
+      "maximum": 500,
+      "minimum": 1,
+      "title": "Max Writes",
+      "type": "integer"
+    },
+    "purpose": {
+      "const": "test_repository",
+      "title": "Purpose",
+      "type": "string"
+    },
+    "repo": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+      "title": "Repo",
+      "type": "string"
+    },
+    "repository_id": {
+      "description": "GitHub's own number. A renamed or replaced repository has another one.",
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Repository Id",
+      "type": "integer"
+    },
+    "reviewers": {
+      "default": [],
+      "description": "The people whose reviews count. Nobody else can ask for a revision or approve.",
+      "items": {
+        "$ref": "#/$defs/NamedReviewer"
+      },
+      "maxItems": 20,
+      "title": "Reviewers",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "purpose",
+    "repo",
+    "repository_id",
+    "account",
+    "base_branch",
+    "max_writes",
+    "reviewers",
+    "granted_by",
+    "identity_assurance",
+    "granted_at",
+    "expires_at"
+  ],
+  "title": "ForgeGrant",
+  "type": "object"
+}

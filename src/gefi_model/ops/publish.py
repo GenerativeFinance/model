@@ -26,6 +26,7 @@ from gefi_model.ops.common import Refused, sync
 _HERE = -100  # AT_FDCWD on Linux
 _NO_REPLACE = 1
 _EXCLUSIVE = 4  # RENAME_EXCL on macOS
+_DENIED = (errno.EACCES, errno.EPERM, errno.EROFS, errno.ENOSPC, errno.EDQUOT)
 _UNSUPPORTED = (errno.EINVAL, errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP)
 
 
@@ -47,10 +48,8 @@ class Staging:
 @contextmanager
 def staged(target: Path, purpose: str) -> Iterator[Staging]:
     """A new private folder beside the target, while this process alone may write that target."""
-    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with _alone(target):
-        if os.path.lexists(target):
-            raise Refused("target_not_empty")
+    with _named_refusals(), _alone(target):
+        must_be_absent(target)
         folder = Path(tempfile.mkdtemp(prefix=f".{target.name}.{purpose}-", dir=target.parent))
         try:
             yield Staging(folder, target)
@@ -58,11 +57,32 @@ def staged(target: Path, purpose: str) -> Iterator[Staging]:
             shutil.rmtree(folder, ignore_errors=True)  # After the rename there is nothing under this name.
 
 
+def must_be_absent(target: Path) -> None:
+    """Ask this before the path is resolved. A link that leads nowhere would otherwise choose the real target."""
+    if os.path.lexists(target):
+        raise Refused("target_not_empty")
+
+
+@contextmanager
+def _named_refusals() -> Iterator[None]:
+    try:
+        yield
+    except OSError as error:
+        if error.errno not in _DENIED:
+            raise
+        raise Refused("target_denied", system=errno.errorcode[error.errno]) from None
+
+
 @contextmanager
 def _alone(target: Path) -> Iterator[None]:
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = target.with_name(f".{target.name}.lock")
     for _ in range(100):  # More than one turn is rare. An end is needed when somebody keeps changing the file.
-        handle, made = _open(path)
+        opened = _found(path)
+        made = opened is None
+        handle = _made(path) if opened is None else opened
+        if handle is None:
+            continue  # Somebody else made one just now.
         try:
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -81,17 +101,33 @@ def _alone(target: Path) -> Iterator[None]:
     raise Refused("target_busy")
 
 
-def _open(path: Path) -> tuple[int, bool]:
-    """The lock file, and whether this process made it. A file that was there before is locked and never removed."""
-    flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC
+def _found(path: Path) -> int | None:
+    """A lock file that is there already. Whoever only finds one never removes it."""
     try:
-        return os.open(path, flags | os.O_EXCL, 0o600), True
-    except FileExistsError:
-        pass
-    try:
-        return os.open(path, flags, 0o600), False
+        return os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return None
     except OSError:  # A link or a folder has this name.
         raise Refused("target_busy") from None
+
+
+def _made(path: Path) -> int | None:
+    """A new lock file, or None when one is there by now.
+
+    It gets its name only after it was locked. Otherwise another process could lock it first, and then neither of them
+    would remove it: one because it did not get the lock, the other because it did not make the file.
+    """
+    handle, name = tempfile.mkstemp(prefix=f"{path.name}-", dir=path.parent)  # Private, and closed on exec.
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _rename(Path(name), path)
+        return handle
+    except BaseException as error:
+        os.close(handle)
+        Path(name).unlink(missing_ok=True)
+        if isinstance(error, Refused) and error.code == "target_not_empty":
+            return None
+        raise
 
 
 def _is(path: Path, handle: int) -> bool:
@@ -103,6 +139,11 @@ def _is(path: Path, handle: int) -> bool:
 
 
 def rename_new(source: Path, target: Path) -> None:
+    """The one step that makes a finished folder visible to others."""
+    _rename(source, target)
+
+
+def _rename(source: Path, target: Path) -> None:
     """Rename, and refuse when the target exists in any form. `Path.rename` would replace an empty folder."""
     libc = ctypes.CDLL(None, use_errno=True)
     old, new = os.fsencode(source), os.fsencode(target)

@@ -18,6 +18,36 @@ def _upper_tail(successes: int, trials: int, p: Fraction) -> Fraction:
     )
 
 
+_BITS = 160
+
+
+def _tail_at_most(successes: int, trials: int, p: Fraction, limit: Fraction) -> bool:
+    """Whether P(X >= successes) <= limit, exactly.
+
+    The exact sum has thousands of terms with thousands of digits. Here each term carries a lower and an upper bound,
+    rounded away from each other, so a decision is a proof. When the bounds cannot decide, the exact sum does.
+    """
+    up, down, whole = p.numerator, p.denominator - p.numerator, p.denominator
+    if not down or not up:
+        return _upper_tail(successes, trials, p) <= limit
+    if 2 * limit < 1 and successes * whole <= trials * up - whole:
+        return False  # below the median, where at least half of the probability lies above
+    first = (comb(trials, successes) * up**successes * down ** (trials - successes)) << _BITS
+    low = first // whole**trials
+    high, small, large = low + 1, 0, 0
+    enough = (limit.numerator << _BITS) // limit.denominator
+    for k in range(successes, trials + 1):
+        small, large = small + low, large + high
+        if small > enough:
+            return False
+        more, less = (trials - k) * up, (k + 1) * down  # the next term is this one times more / less
+        # The terms after this one shrink at least as fast as a geometric row, which bounds all that is left.
+        if more < less and large + high * more // (less - more) + 1 <= enough:
+            return True
+        low, high = low * more // less, high * more // less + 1
+    return _upper_tail(successes, trials, p) <= limit
+
+
 def _lower_bps(successes: int, trials: int, half: Fraction) -> int:
     """The largest p, floored to 1 bp, whose upper tail is at most `half`."""
     if successes == 0:
@@ -25,7 +55,7 @@ def _lower_bps(successes: int, trials: int, half: Fraction) -> int:
     lo, hi = 0, BPS
     while lo < hi:
         mid = (lo + hi + 1) // 2
-        if _upper_tail(successes, trials, Fraction(mid, BPS)) <= half:
+        if _tail_at_most(successes, trials, Fraction(mid, BPS), half):
             lo = mid
         else:
             hi = mid - 1

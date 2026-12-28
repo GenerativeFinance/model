@@ -6,7 +6,7 @@ receipts, so work done against a mock can never be mistaken for integrated quali
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Annotated, Literal, Protocol, runtime_checkable
 
@@ -166,6 +166,86 @@ class Infrastructure(Component, Protocol):
 
 
 @dataclass(frozen=True)
+class Specialist:
+    """One specialist that a runtime can serve, and the most that one question to it can use."""
+
+    specialist_id: str
+    version: str
+    area: str
+    binding_digest: str
+    model_tokens: int
+    wall_seconds: int
+    open_evaluations: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Assigned:
+    """Which specialist a question is for. Without a `specialist_id` a person has to choose."""
+
+    state: Literal["assigned", "clarify", "abstained"]
+    why: str
+    digest: str
+    specialist_id: str | None = None
+    candidates: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SpecialistAnswer:
+    """What one specialist said. `document` is the runtime's own sealed record, kept as it came."""
+
+    request_id: str
+    specialist_id: str
+    version: str
+    binding_digest: str
+    state: Literal["completed", "proposed", "calculation", "abstained", "cancelled"]
+    reasons: tuple[str, ...]
+    model: ModelIdentity | None
+    model_tokens: int
+    integration: Integration
+    document: bytes
+
+
+@dataclass(frozen=True)
+class SpecialistSource:
+    source_id: str
+    kind: str
+    text: str
+    data_class: str
+    as_of: str | None = None
+    optional: bool = False
+
+
+@dataclass(frozen=True)
+class SpecialistRequest:
+    request_id: str
+    specialist_id: str
+    version: str
+    project: str
+    data_class: str
+    text: str
+    sources: tuple[SpecialistSource, ...]
+    tools: tuple[str, ...]
+    files: int | None
+    """How many files the question is about, when the asker named them. It helps to tell how hard it is."""
+    figure: bool
+    """The answer is a financial figure. Only a registered calculation may give one."""
+    author_weights: str | None
+    """Weights of the model whose work the question is about, so that it does not judge itself."""
+
+
+class Specialists(Component, Protocol):
+    """Session 6's specialist runtime (#39). It proposes and drafts; it carries nothing out."""
+
+    def offered(self) -> tuple[Specialist, ...]: ...
+
+    def assign(self, text: str, paths: tuple[str, ...], permitted: frozenset[tuple[str, str]]) -> Assigned: ...
+
+    def ask(self, request: SpecialistRequest, wanted: Callable[[], bool]) -> SpecialistAnswer:
+        """`wanted` turns false when the answer is no longer needed. The runtime then stops."""
+        ...
+
+
+@dataclass(frozen=True)
 class Pull:
     number: int
     branch: str
@@ -199,6 +279,8 @@ class PullReview:
     commit_sha: str
     text: str = ""
     """Untrusted words of a reviewer."""
+    named: bool = False
+    """Whether an owner named this person as a reviewer. Anybody can review in a public repository, and so can a bot."""
 
 
 class Forge(Component, Protocol):
@@ -210,9 +292,23 @@ class Forge(Component, Protocol):
         """The name under which this forge writes."""
         ...
 
+    @property
+    def base_branch(self) -> str:
+        """The only branch that a draft of this forge may ask to join."""
+        ...
+
     def head(self, repo: str, branch: str) -> str | None: ...
 
+    def branches(self, repo: str) -> tuple[tuple[str, str], ...]:
+        """Name and commit of every branch of this workflow, so that one left behind by a crash is found."""
+        ...
+
     def commit_info(self, repo: str, commit_sha: str) -> CommitInfo: ...
+
+    def contains(self, repo: str, commit_sha: str, base_sha: str, patch: bytes) -> bool:
+        """Whether the files of this commit are exactly those of `base_sha` with `patch`. Author and message are text
+        that others can write too."""
+        ...
 
     def pulls(self, repo: str) -> tuple[Pull, ...]:
         """Every open pull request, or an error. A partial list could hide a duplicate."""
@@ -230,8 +326,19 @@ class Forge(Component, Protocol):
         """Refuse if the branch exists."""
         ...
 
-    def commit(self, repo: str, branch: str, parent: str, base_sha: str, patch: bytes, message: str) -> str:
-        """Add one commit whose files are `base_sha` with `patch`, only if the branch still points to `parent`."""
+    def commit(
+        self,
+        repo: str,
+        branch: str,
+        parent: str,
+        base_sha: str,
+        patch: bytes,
+        message: str,
+        still_allowed: Callable[[], object] = lambda: None,
+    ) -> str:
+        """Add one commit whose files are `base_sha` with `patch`, only if the branch still points to `parent`.
+
+        `still_allowed` is called right before the branch moves and raises if the permission ended meanwhile."""
         ...
 
     def open_draft(self, repo: str, branch: str, base: str, title: str, body: str) -> int:

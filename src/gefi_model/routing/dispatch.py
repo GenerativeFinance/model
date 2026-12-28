@@ -16,6 +16,7 @@ from typing import Any
 from gefi_model.adapters.inference.profiling.canon import IDENT, Record, Refusal, digest, need_keys, need_str, seal
 from gefi_model.routing import finance_eval, specialists
 from gefi_model.routing.engine import coding_skill
+from gefi_model.routing.figures import readable
 from gefi_model.routing.finance import ABSTAIN, CLARIFY, Router, Vote
 from gefi_model.routing.finance_routers import CascadeRouter, HashedNgrams, NearestRouter, RuleRouter
 from gefi_model.routing.gate import sign_test
@@ -46,7 +47,7 @@ def dispatch(
 ) -> Record:
     """`allowed(specialist_id, version)` is the owner's answer; anything but True is a no. `paths` are the files of the
     task as the host knows them, never as the text states them."""
-    if not isinstance(text, str) or not text.strip():
+    if not isinstance(text, str) or not readable(text):
         raise Refusal("specialist_request_text_invalid")
     open_to: dict[str, Record] = {}
     for key, item in sorted(bindings.items()):
@@ -61,7 +62,7 @@ def dispatch(
         by, vote = "files", _by_files(paths, open_to)
     else:
         try:
-            vote = router.vote(text, [specialists.view(open_to[name]) for name in sorted(open_to)])
+            vote = router.vote(readable(text), [specialists.view(open_to[name]) for name in sorted(open_to)])
         except Refusal as refusal:
             vote = Vote(ABSTAIN, f"router_failed:{refusal.code}")
         if vote.choice not in (CLARIFY, ABSTAIN) and vote.choice not in open_to:

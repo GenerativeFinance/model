@@ -16,6 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import marketplace_test as shelf
 from marketplace import Licence, Marketplace, Snapshot, Version
 
+from gefi_model.errors import GefiModelError
+
 READY = importlib.util.find_spec("gefi_model.knowledge.offer") is not None
 TENANT, MODEL, VERSION, USE = ("tenant-a", "SYN-1", "v1", "credit_review")
 ASK = (TENANT, (MODEL, VERSION), USE)
@@ -39,10 +41,8 @@ class RealCatalogue(unittest.TestCase):
             (key,),
             versions=(Version(*key, shelf.parts(key), frozenset({USE}), shelf.shared.OWNER),),
             licences=(Licence(tenant, *key, USE, *window),),
-            catalogue_revision=self.offer.revision(),
-            catalogue_dates=self.offer.changes(),
         )
-        return Marketplace(made, self.offer.problems)
+        return Marketplace(made, self.offer)
 
     def test_a_version_without_objections_is_listed_until_its_data_right_ends(self) -> None:
         market = self.market()
@@ -59,10 +59,14 @@ class RealCatalogue(unittest.TestCase):
         self.assertEqual(market.discover("tenant-b", USE, NOW), ())
 
     def test_a_withdrawn_source_takes_the_offer_away(self) -> None:
-        revision = self.offer.revision()
-        self.desk.research.revoke("source:product", actor="rights-officer", reason="withdrawn")
-        self.assertNotEqual(self.offer.revision(), revision)
         market = self.market()
+        shown = market.revision
+        self.assertEqual(len(market.discover(TENANT, USE, NOW)), 1)
+        self.desk.research.revoke("source:product", actor="rights-officer", reason="withdrawn")
+        # The same marketplace, and nobody published anything to it.
+        self.assertNotEqual(market.revision, shown)
+        with self.assertRaises(GefiModelError):
+            market.admit(*ASK, NOW, shown=shown, run_id="run-1")
         self.assertIn("catalogue_source_revoked", market.standing(*ASK, NOW).problems)
         self.assertEqual(market.discover(TENANT, USE, NOW), ())
 
