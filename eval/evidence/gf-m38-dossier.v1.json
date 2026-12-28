@@ -32,6 +32,7 @@
       "cash": "4940d61760994af7679f851e22c28380a1cf80fb8382ef07ca1102eb9eed9f3f",
       "debt": "18276846e0c79251db3592852e7f48a186d57b2ea0c1b8979fa636510a4d353e",
       "discounting": "0eab1f18be249193f5f89490cb1cccc44ab2e630fdc719fa14cab9d7381ba05f",
+      "ecl": "1beeeb12d1ea0ebafe87112d7abe4f74cfa13bda6759cb5a9c17769cf21d0820",
       "grounding": "ba3a5972b90fe10feb162934d77bd9a6bc6ff71b27ff3d11890efa09c07c34a8",
       "lease_buy": "694a37cf6744b59239b2a46269e8b858a2ac6f6edb7733622974572b59982209",
       "liquidation": "146513091a4fb0e83bf400e3998976ff7853d4fc228daec6ea3698b9d5dedeb1",
@@ -107,13 +108,13 @@
     "gates_digest": "b7b1e59e68179d4e71e30248aaa00cb1d752ef712e969efd2131231fa57f0675"
   },
   "calculation": {
-    "evidence": "a8212e9042a71cf11e82b7f45a242e6b3f060704ce3a495883e83f5c44344349",
+    "evidence": "30e377e1567b17787b485a7b138df8cf1fea037a1b1a47da0441ad704ac82493",
     "state": "verified_synthetic",
     "capabilities": [
       {
         "capability": "GF-M31/plan@startup-1.0.0",
-        "capability_digest": "207ee0dca6e9f83a86c484a4b32497343a68ea6636196f83b1245389773a7831",
-        "report_digest": "5dbbb9bbc325fe7a2bbc3931e4969d25b9704e89b5e1eea9c2cff99f1964e6c4",
+        "capability_digest": "53c6b11b96acd925dee8379a19c9031faafe9dfe737d79efa43f9d697e8855b1",
+        "report_digest": "f99121d690898021027b7b4177e019ac2eb97c5e2bdd92be3f4d764b2a7db533",
         "dataset": {
           "id": "venture:startup",
           "revision": "v1+100@20261227",
@@ -131,7 +132,7 @@
           },
           {
             "id": "second-derivation:GF-M31/plan",
-            "digest": "a489649a15a346c430cf507a6a831c4e4e37fec655b19d0b7802a46f8616dd28",
+            "digest": "0c90242478b87e1c5a3611a0ee793f1094065f3b93e4d7b4801e979d632301c4",
             "silent": [
               "periods.*.bookingsMinor",
               "projection.pendingReceiptsMinor",
@@ -145,8 +146,8 @@
       },
       {
         "capability": "GF-M32/valuation@vc-valuation-1.0.0",
-        "capability_digest": "8f1fa830ecdc20dcdd19a066e25bf0868150f01ee7004ab5bd792daef3bd27d2",
-        "report_digest": "c96c516d25a6ec644ad04bf97b7d2737f0e14e522ad4aa2f9f9dca54b8a592ff",
+        "capability_digest": "2310183d5e2158d74566f7ad503c789894e4e60fa969607fb8b8b105696137e3",
+        "report_digest": "938a5d7e61d513be35e9c497bcadb15ffe32d9a3b07e434c71d083e1580985bc",
         "dataset": {
           "id": "venture:valuation",
           "revision": "v1+100@20261227",
@@ -164,7 +165,7 @@
           },
           {
             "id": "second-derivation:GF-M32/valuation",
-            "digest": "8bac86d3f6ddf3d4e606160329e82bb1f116aece24d0c66a595e0faf79ef98e6",
+            "digest": "80d1f9da6660f557de07b1c774395ffccf1315cfcb43bc295abd7935cd1edc70",
             "silent": []
           }
         ],
@@ -174,8 +175,8 @@
       },
       {
         "capability": "GF-M38/runway@runway-1.0.0",
-        "capability_digest": "96aa11f8ba4970bc94a3b87c7251199026fc0a0fe44c675e4f6f7250aaca9e2c",
-        "report_digest": "d94262eefcb90e2ea29cdd2ffc87085003bb4f63461d6e52114843a7b594f505",
+        "capability_digest": "20345b410c5436737ae51dd6750ba05ebd7a1136a28ad878bce9cfcac95190be",
+        "report_digest": "40dfa9179cd348e921bab121be13f65ff23f041e2a5563fd01e95cd2d42dfb87",
         "dataset": {
           "id": "corporate:runway",
           "revision": "v1+100@20261227",
@@ -193,7 +194,7 @@
           },
           {
             "id": "second-derivation:GF-M38/runway",
-            "digest": "19ab530f6cbc1e49610d09e54b4feeabadbcd1233cc8e7d30585ecd1b8ad3db5",
+            "digest": "2ba594cd828cfe749eb1f5cb5ffb64e4262e479197c8e6de1fb0519908a99711",
             "silent": []
           }
         ],
@@ -447,7 +448,7 @@
       "digest": "1daf6a383003a34e3a4656eb6216175e5b52b5adb866dcc981829083fd297f12"
     }
   },
-  "reconciliation": "43503ec51cb93d39bdf3ce43783eb960eab563dd8c094d3077e1950dc07c6470",
+  "reconciliation": "7aa10950c28e6b34fe9009d42002f3c5205fdace57ac85658c4fc9056c592cc9",
   "unresolved": {
     "pack": [
       "runway:dependencies_incomplete",
@@ -546,5 +547,5 @@
   "state": "disabled",
   "deployment": "denied",
   "qualified": false,
-  "digest": "f5ad8bed9c487876cc1804608a9fa875abe21162592acb20901d03dfd12f904a"
+  "digest": "793fc975f02a19618e3ff8981dffa9d3ca3eb3f60361a06efdc1b3d195865aca"
 }

@@ -33,6 +33,7 @@ PINNED = {
 # The further kernels of the shared evaluation, from the same commit. The composition of a company does not use them.
 FURTHER = {
     "cap_table": "13e8cc0364e68d18dcf2e99e56135548fc60ae88b05e61c05a21dd647ed8f985",
+    "ecl": "1beeeb12d1ea0ebafe87112d7abe4f74cfa13bda6759cb5a9c17769cf21d0820",
     "grounding": "ba3a5972b90fe10feb162934d77bd9a6bc6ff71b27ff3d11890efa09c07c34a8",
     "lease_buy": "694a37cf6744b59239b2a46269e8b858a2ac6f6edb7733622974572b59982209",
     "liquidation": "146513091a4fb0e83bf400e3998976ff7853d4fc228daec6ea3698b9d5dedeb1",

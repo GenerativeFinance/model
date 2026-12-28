@@ -15,6 +15,8 @@ invented. A pass means `verified_synthetic`: the calculation is right for the li
 | GF-M19 liquidation | no | yes | 22 / 22 |
 | GF-M02 portfolio choice | no | yes, and a proof of optimality | 26 / 26 |
 | GF-M79 compared runs | no | yes | 21 / 21 |
+| GF-M48 debt schedule | no | yes | 27 / 27 |
+| GF-M81 expected credit loss, **held back** | no | yes | 44 / 44 |
 
 The second derivations were written by separate AI agents. Each saw the published declarations, model notes and
 numerical conventions of the pinned commit, and no code and no result. They used other methods than the first reference:
@@ -79,6 +81,47 @@ a whole number of minor units as text. Unknown and missing fields are refused.
 - **Refused:** runs of other periods, currencies or units, a run compared with itself. An unfinished run is blocked.
 - **Assumed:** a value equal to its limit is inside it. Nothing here says that a contributor *caused* a change.
 
+### GF-M48, debt schedule, `debt-1.0.0`
+
+- **Input:** opening cash, a reserve, up to 20 loans with terms and quoted rates, up to 120 periods with operating cash,
+  draws and repayments.
+- **Oracle:** interest is counted day by day. All claims are laid end to end and cut where the cash ends.
+- **Must hold:** each loan and the cash roll forward without a gap; fees, interest and principal are paid in the order of
+  priority; the rate segments cover each period; what is still owed adds up by due date.
+- **Known effects:** a quote that repeats the rate moves no amount; the order of a list means nothing; more cash never
+  leaves a larger gap; without a sweep the swept cash stays.
+- **Refused:** no quote at the start, a due date inside a period, an effective rate below zero, periods with a hole.
+- **Not covered:** covenants, refinancing, fees for early repayment. The kernel does not calculate them.
+
+### GF-M81, expected credit loss, `ecl-1.0.0`
+
+- **Input:** CECL or IFRS 9, one to 16 scenarios with weights, exposures with amounts, default and loss rates for each
+  period, earlier allowances.
+- **Oracle:** Horner's rule from the last period, in whole numbers, divided once.
+- **Must hold:** each allowance is its exact loss rounded once; scenarios add up with their weights; stages and total add
+  up; every change since the last date is in the kind that it belongs to.
+- **Known effects:** twice the exposure is twice the loss; a whole life is never less than a year; discounting never
+  adds; without loss rates nothing is set aside.
+- **Refused:** weights that do not add up to one, other curve lengths, fields of the other framework.
+- **Not covered:** whether a default rate, a loss rate or an accounting policy is right. All of them are inputs.
+
+**Held back.** The declaration allows 2,000 exposures of up to 1,200 periods. The kernel at the pinned commit stops on far
+less, with a bare `ValueError`, without a code and without an answer. It writes each exact fraction as text, and Python
+refuses to write a number of more than 4,300 digits. The total of a portfolio reaches that soon, because loans with
+different interest rates share no denominator. Found by trying, with monthly periods over the whole life:
+
+| Loans of | Rates in steps of an eighth of a percent from 4% | Rates such as 4.7513% |
+|---|---|---|
+| 30 years | fails from 4 loans | fails from 3 loans |
+| 10 years | fails from 12 loans | fails from 6 loans |
+| 5 years | fails from 24 loans | fails from 12 loans |
+| 3 years | fails from 42 loans | fails from 20 loans |
+
+CECL and IFRS 9 stage 2 fail at the same numbers. One single loan can fail too, from 607 periods in the runs made here.
+No wrong figure was seen: the kernel answers rightly or not at all. With the limit lifted in a copy, all cases pass.
+Until the product answers, or refuses with a code, the model stays in `HELD_BACK`: it runs when asked for by name and
+gives no evidence. How to repair it is a decision of the product's owners.
+
 GF-M41 was left out. No document of the pinned commit states a version for it.
 
 ## Where the documents are silent
@@ -93,6 +136,12 @@ under `silent`.
 | GF-M31 | IDs of generated invoices | `revenue_0` or another name |
 | GF-M31, GF-M49 | dates and age of an invoice of zero | the date it would have had, or none |
 | GF-M19 | who gets the last unit when two remainders are equal | order of the ID (the product), or order of the input |
+| GF-M48 | a draw after the due date | denied and reported, or the whole input refused (the product). Not scored |
+| GF-M48 | names and order of cash events, amounts of zero | the sums are compared, the rest is not |
+| GF-M48 | `fundingStatus` when only an earlier period was short | any period (the product), or the last one |
+| GF-M81 | reasons for a stage when several hold | their order, or the first only |
+| GF-M81 | default rate over the life under CECL | the whole life (the product), or the forecast only |
+| GF-M81 | a supplied stage 1 with many days past due | it stands (the product), or moves to 2. One hand case takes the first |
 | GF-M02 | names and order of the constraint report | the content is proved, the names are not compared |
 
 Most error codes are tied to no case in the documents either. There the oracle says only that the input must be refused.
