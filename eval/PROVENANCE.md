@@ -33,7 +33,7 @@ evaluator is, what the host was, whether a model saw a public fix in training, a
 | Each scan for exposure | Made again from the task, the answer and the documents |
 | Outcomes and score | Digest and full recomputation |
 | Custody | See below |
-| Time | registered <= started <= finished <= issued <= now < expires |
+| Time | registered <= started <= finished <= issued <= now < expires. `now` never comes from the bundle, see below |
 
 An `assessment` runs this check itself. A caller cannot forget it or pass an old result. It also stays blocked until
 
@@ -41,8 +41,28 @@ An `assessment` runs this check itself. A caller cannot forget it or pass an old
 - no slot of the plan is blocked
 - a person accepted `levels.json` before the run started, and that decision can be authenticated.
 
-`status` counts an assessment only when `reassess` works it out again from its evidence. A decision names its day, and
+`status` counts an assessment only when `reassess` works it out again from its evidence. One that cannot be worked out
+again raises nothing. If it is newer and claims less than the current one, it stops the subject: the state is
+`suspended` with `unverified_assessment_supports_less`, until an assessment of a new receipt is verified or somebody
+revokes the weaker one. So anybody who can write the history can stop a subject, and nobody can raise one that way. A decision names its day, and
 it holds only for the newest assessment, from the day that this was issued.
+
+## What a bundle may not say about itself
+
+A bundle is written by whoever wants it to pass. These come from the person who checks, and the result lists in
+`left_aside` what a bundle brought anyway:
+
+| Name | Where it comes from |
+|---|---|
+| `now` | The clock of this host. `--at` replays an earlier check, and `clock` then says `given_by_the_caller` |
+| `custody`, `opened_before` | `--custody file.json`: `{"book": <as below>, "opened_before": [<case sets>]}` from your own reading of the book |
+| `case_key` | `--key` |
+| `canaries` | `--canaries`, a JSON list |
+
+Without them a protected receipt is `unverified`: `custody_book`, `sets_opened_before`, `custody_key`. A report that
+says it found a canary needs `canaries`, because the finding cannot be made again without them. The files of the last
+three rows have to lie outside every git checkout. That a custody file is genuine is not checked here; `custody_head` in
+the result is the value to compare with the custodian's.
 
 ## For Session F: custody
 

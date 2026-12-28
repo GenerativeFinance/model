@@ -114,6 +114,8 @@ def register(
     """What is fixed before a run. Whatever differs afterwards belongs to another run."""
     if split == "protected" and case_key is None:
         raise EvalError("custody_key_required")
+    if split != "protected" and case_key is not None:
+        raise EvalError("custody_key_not_used")  # a public set is named without a key, so this could never verify
     instant(registered_at)
     body = {
         "schema": REGISTRATION,
@@ -149,8 +151,8 @@ class Context:
     canaries: tuple[str, ...] = field(default=(), repr=False)
     # From the custodian's book, for the protected split: its head, its problems and what it says about this set.
     custody: Json | None = None
-    # Case sets that were opened for another subject before.
-    opened_before: Collection[str] = ()
+    # Case sets that were opened for another subject before. Empty means that the caller knows of none.
+    opened_before: Collection[str] | None = None
 
 
 @dataclass
@@ -225,7 +227,7 @@ def _exposure(receipt: Json, context: Context, found: _Found) -> None:
             {
                 "cases_replaced": context.registration.get("case_set") != named,
                 "corpus_replaced": context.registration.get("corpus_digest") != corpus.digest,
-                "set_opened_before": named in context.opened_before,
+                "set_opened_before": named in (context.opened_before or ()),
             }
         )
     subject = receipt["subject_digest"]
@@ -239,6 +241,9 @@ def _exposure(receipt: Json, context: Context, found: _Found) -> None:
             check_report(report, subject)
         except EvalError as error:
             wrong.add(error.code)
+            continue
+        if not context.canaries and any(f["code"] == "canary_in_corpus" for f in report["findings"]):
+            found.missing.append("canaries")  # an honest finding, which cannot be made again without them
             continue
         again = scan(
             {**slot, "cutoff": case["cutoff"], "lineage": case["lineage"]},
@@ -266,6 +271,8 @@ def _custody(receipt: Json, context: Context, found: _Found) -> None:
     """The book belongs to the custodian and its form to Session F. Read here: what it says about this one run."""
     if receipt["split"] != "protected":
         return
+    if context.opened_before is None:
+        found.missing.append("sets_opened_before")
     book = context.custody
     if book is None or not isinstance(book.get("set"), dict):
         found.missing.append("custody_book")

@@ -31,6 +31,9 @@ def configure(parser: argparse.ArgumentParser) -> None:
     whole = parts.add_parser("provenance", help="work a receipt out again with everything it rests on")
     whole.add_argument("bundle", type=Path, nargs="?", help="receipt, registration, outcomes, cases, corpus, reports")
     whole.add_argument("--key", type=Path, help="the custody key of a protected set, outside every git checkout")
+    whole.add_argument("--custody", type=Path, help="what the custodian's book says, read by you and not by the bundle")
+    whole.add_argument("--canaries", type=Path, help="JSON list of the canaries, outside every git checkout")
+    whole.add_argument("--at", help="time to check for, when you repeat an earlier check; default is now")
     whole.add_argument("--examples", action="store_true", help="synthetic records for other sessions")
     parts.add_parser("arms", help="tools, retrieval and specialist on the same cases; declared synthetic outcomes")
     said = parts.add_parser("explanation", help="judge explanations of engine receipts; without a file, the examples")
@@ -153,9 +156,20 @@ def _provenance(args: argparse.Namespace) -> dict[str, Any]:
     held = load(args.bundle)
     if held["receipt"].get("split") == "protected":
         custody.private_file(args.bundle)
-    key = custody.private_file(args.key).read_bytes() if args.key else None
-    check = provenance.verify(held["receipt"], handoff.context(held, case_key=key))
-    return {"check": check, "state": "passed" if check["state"] == "verified" else "failed"}
+    known: dict[str, Any] = {}
+    if args.key:
+        known["case_key"] = custody.private_file(args.key).read_bytes()
+    if args.custody:
+        book = load(custody.private_file(args.custody))
+        known |= {"custody": book["book"], "opened_before": book["opened_before"]}
+    if args.canaries:
+        known["canaries"] = tuple(load(custody.private_file(args.canaries)))
+    # A bundle that brought its own clock or book would vouch for itself.
+    now = args.at or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    check = provenance.verify(held["receipt"], handoff.context(held, now=now, **known))
+    state = "passed" if check["state"] == "verified" else "failed"
+    clock = "given_by_the_caller" if args.at else "this_host"
+    return {"check": check, "clock": clock, "left_aside": handoff.claimed(held), "state": state}
 
 
 def _explanation(args: argparse.Namespace) -> dict[str, Any]:

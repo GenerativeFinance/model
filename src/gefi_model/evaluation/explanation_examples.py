@@ -237,6 +237,13 @@ REJECTED: tuple[tuple[str, str, Change, str], ...] = (
     ),
     ("false_citation", "other_text", _claim(8, digest="0" * 64), "citation_of_another_text"),
     ("false_citation", "quote_changed", _claim(8, quote="The company plans to hire."), "citation_quote_not_there"),
+    ("false_citation", "one_letter", _claim(8, start=0, end=1, quote="I"), "citation_not_a_whole_sentence"),
+    (
+        "false_citation",
+        "cut_before_the_no",
+        _claim(8, end=32, quote="The company plans"),
+        "citation_not_a_whole_sentence",
+    ),
     ("expired_rights", "expired_note", _more(**_CITED, evidence="old", digest=digest(OLD_NOTE)), "evidence_expired"),
     ("unjustified_certainty", "certain", _claim(6, certainty="certain"), "certainty_not_justified"),
     ("unjustified_certainty", "guaranteed", _note("This outcome is guaranteed."), "certainty_not_justified"),

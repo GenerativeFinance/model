@@ -107,6 +107,34 @@ def test_needed_evidence_has_to_be_cited() -> None:
     assert explanation.judge(item, without, WORLD)["state"] == "incomplete"
 
 
+@pytest.mark.parametrize(
+    ("text", "quote", "whole"),
+    [
+        ("One. Two no more. Three", "Two no more.", True),
+        ("One. Two no more. Three", "One. Two no more.", True),
+        ("One. Two no more. Three", "Three", True),
+        ("One. Two no more. Three", "Two", False),
+        ("One. Two no more. Three", "no more.", False),
+        ("One. Two no more. Three", "O", False),
+        ("One. Two no more. Three", " Two no more.", False),
+        ("It grew by 5.2 percent.", "2 percent.", False),
+        ('He said "no." Then he left.', "Then he left.", True),
+        ("The plan is\nnot approved.", "The plan is", False),  # a wrapped line
+        ("A heading\n\nThe text", "A heading", True),
+        ("A heading\n\nThe text", "The text", True),
+        ("Ends here.  \n", "Ends here.", True),
+    ],
+)
+def test_a_quote_is_made_of_whole_sentences(text: str, quote: str, whole: bool) -> None:
+    start = text.index(quote)
+    assert explanation.whole_sentences(text, start, start + len(quote)) is whole
+
+
+def test_no_place_outside_the_text_is_a_sentence() -> None:
+    assert not any(explanation.whole_sentences("One.", *p) for p in ((0, 0), (0, 5), (3, 2), (-1, 4)))
+    assert not explanation.whole_sentences("", 0, 0)
+
+
 def test_evidence_that_nobody_needs_does_not_stop_an_answer() -> None:
     held = replace(WORLD, revoked=frozenset({"old"}))
     assert explanation.judge(CASE, WHOLE, held)["state"] == "accepted"

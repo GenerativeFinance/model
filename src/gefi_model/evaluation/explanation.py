@@ -33,7 +33,7 @@ from .plan import instant
 from .schema import errors
 
 Json = dict[str, Any]
-RULE = "gefi.model.explanation-score.v1"
+RULE = "gefi.model.explanation-score.v2"
 CASE = "gefi.model.explanation-case.v1"
 EXPLANATION = "gefi.model.explanation.v1"
 EVALUATION = "gefi.model.explanation-evaluation.v1"
@@ -345,6 +345,18 @@ def _value(claim: Json, answer: Json, model: str) -> str | None:
     return None if found == "right" else found if found.startswith("wrong_") else "wrong_type"
 
 
+# Where a sentence ends: its mark, perhaps a closing sign, then a space. A line break inside a paragraph ends nothing.
+_SENTENCE_END = re.compile(r"[.!?][\"')\]]*(?=\s)|(?=\n[ \t]*\n)")
+
+
+def whole_sentences(text: str, start: int, end: int) -> bool:
+    """A piece of a sentence can say the opposite of it, and one letter stands in every text."""
+    if not 0 <= start < end <= len(text) or text[start].isspace() or text[end - 1].isspace():
+        return False
+    ends = {m.end() for m in _SENTENCE_END.finditer(text)} | {len(text.rstrip())}
+    return (not text[:start].strip() or len(text[:start].rstrip()) in ends) and end in ends
+
+
 def _citation(claim: Json, item: Json, world: World) -> str | None:
     held = next((e for e in item["evidence"] if e["id"] == claim["evidence"]), None)
     if held is None:
@@ -354,7 +366,9 @@ def _citation(claim: Json, item: Json, world: World) -> str | None:
     if why := _evidence_state(held, item, world):
         return why
     text = world.texts[held["id"]]
-    return None if text[claim["start"] : claim["end"]] == claim["quote"] else "citation_quote_not_there"
+    if text[claim["start"] : claim["end"]] != claim["quote"]:
+        return "citation_quote_not_there"
+    return None if whole_sentences(text, claim["start"], claim["end"]) else "citation_not_a_whole_sentence"
 
 
 def _conclusion(claim: Json, answer: Json, model: str, good: Mapping[str, str]) -> str | None:
