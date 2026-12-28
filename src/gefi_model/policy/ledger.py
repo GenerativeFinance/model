@@ -14,6 +14,7 @@ import json
 import os
 import secrets
 import sqlite3
+import threading
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
@@ -75,6 +76,7 @@ class Ledger:
         """`clock` returns Unix seconds."""
         self.path, self._keyring, self._clock = path, keyring, clock
         self._seen = 0  # the latest time of this object, for when the file could not take it
+        self._reading = threading.Lock()
         if not path.exists():
             os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
         with self.connect() as conn:
@@ -163,11 +165,17 @@ class Ledger:
                     _raise_floor(conn, self._seen)
                 raise
 
+    def _look(self) -> tuple[int, int]:
+        """What the clock says and the latest time so far. One thread at a time, or a slower one looks late."""
+        with self._reading:
+            now = int(self._clock())
+            self._seen = max(self._seen, now)
+            return now, self._seen
+
     def _tick(self, conn: sqlite3.Connection, tx: Transaction, stops: bool) -> bool:
         """Set the time of a decision, before anything that a refusal undoes. True: the clock is behind, so refuse."""
-        now = int(self._clock())
-        self._seen = max(self._seen, now)
-        floor = _raise_floor(conn, self._seen)
+        now, seen = self._look()
+        floor = _raise_floor(conn, seen)
         behind = now < floor
         tx.now = floor if stops else now  # A refusal shows what the clock said. The row names the floor beside it.
         return behind and not stops
@@ -311,13 +319,12 @@ class Ledger:
             conn.execute("BEGIN")
             tx = Transaction(conn, "poll", None)
             halted, last = conn.execute("SELECT halted, last_time FROM control").fetchone()
-            tx.now = int(self._clock())  # After the read, or a decision in between would look like a clock gone back.
-            self._seen = max(self._seen, tx.now)
-            late = self._seen > last
+            tx.now, seen = self._look()  # After the read, or a decision in between would look like a clock gone back.
+            late = seen > last
             try:
                 if halted:
                     raise Denied("emergency_halt")
-                if tx.now < max(last, self._seen):
+                if tx.now < max(last, seen):
                     raise Denied("clock_moved_backwards")
                 tx.live_grant(grant_digest)
             except Denied as error:
