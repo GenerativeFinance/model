@@ -100,6 +100,29 @@ An old release does not end a later halt. A run that was reserved before the hal
 chain that was removed looks like a journal from before the chain. Compare it with the head that you noted. Only then may an
 operator open it once with `Journal(folder, adopt=True)`.
 
+**`supervisor_busy` at the start.** Another supervisor holds this journal, or a run in it is still open and its owner may be
+alive. The second case is typical of a restored copy beside the original. Look first. This command changes nothing:
+
+```bash
+uv run python -m gefi_model.runner.residue --state path/to/journal --scratch path/to/scratch
+```
+
+| Verdict | Meaning | What to do |
+|---|---|---|
+| `in_use` | A living process owns it | Leave it. Stop its supervisor in the normal way if it has to end |
+| `abandoned` | The owner is certainly gone | Start the supervisor of that journal. It ends the run and closes it |
+| `unclear` | Another journal, another container or an earlier version made it | Find out who ran it. Never delete by the name `gefi-run-*` |
+
+If a run is `unclear` and you made sure that nobody runs it, open its journal once with `Journal(folder, adopt=True)` and close
+it again. The next start recovers the run. Adopting never covers a living owner.
+
+**On macOS** nothing here can tell when a process began, so every run that a crash left open is `unclear`, also with a test
+double. Each one needs an operator as above. The runner has no guest for macOS, so only its test doubles run there.
+
+A run has three control groups named `gefi-run-<run id>` and one folder of that name in the scratch folder. Both exist from the
+start of the run until its receipt is written. Proofs use `gefi-run-proof…` and `/tmp/gefi-proof-…`, and the next proof sweeps
+those of dead supervisors. A folder from an earlier version stays, because its name does not say enough about its owner.
+
 If only the workers are the problem, `Operations.sweep()` closes silent runs. A late result from them is refused.
 `Operations.shutdown()` takes no new work, waits for open runs, and halts last.
 

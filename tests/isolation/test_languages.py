@@ -18,7 +18,6 @@ from pathlib import Path
 import pytest
 from isolation import image
 from isolation.bench import Bench
-from isolation.guests import leftovers
 
 from gefi_model.canonical import canonical_bytes, sha256_hex
 from gefi_model.contracts import Integration
@@ -309,7 +308,7 @@ def bench(folder: Path, rust_backend: NamespaceBackend) -> Iterator[Bench]:
     made.restart()._proven = frozenset(GUARANTEES)  # shown for this host by the fixture `backend`
     yield made
     made.supervisor.close()
-    assert leftovers() == []
+    assert made.traces() == []
 
 
 def test_the_executor_runs_rust_like_any_other_language(bench: Bench) -> None:

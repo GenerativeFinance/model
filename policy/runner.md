@@ -226,5 +226,7 @@ start. One that arrives after the end changes nothing. A run also ends when the 
 grant would otherwise last longer. A full disk gives no result: the guest ends, and the next supervisor closes the run.
 
 Starting a supervisor ends whatever an earlier one left running and closes those runs as `run_interrupted`. Their
-tickets stay spent. This was tested by killing the supervisor at eight points of a run, and during its proofs. To
+tickets stay spent. It does so only if the process that opened each run is certainly gone: the journal notes its number,
+its start, its process namespace and the boot. If one may still live, for example beside a restored copy of the journal,
+nothing is touched and the supervisor refuses with `supervisor_busy`. A run never takes over a group that exists already. This was tested by killing the supervisor at eight points of a run, and during its proofs. To
 withdraw the runner, engage the halt and remove entries from `commands.v1.json`: a changed entry voids its approvals.
