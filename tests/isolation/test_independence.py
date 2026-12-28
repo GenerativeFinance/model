@@ -6,13 +6,16 @@ steered. integration: mock
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Iterator
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -27,7 +30,7 @@ from gefi_model.canonical import canonical_bytes, sha256_hex
 from gefi_model.contracts import CandidateBinding, FailureReason, Principal, ToolRequest, ToolResult
 from gefi_model.policy.grants import Grant
 from gefi_model.ports import ProtectedFile, TestManifest
-from gefi_model.runner import independence
+from gefi_model.runner import independence, recorder
 from gefi_model.runner.boundary import GUARANTEES
 from gefi_model.runner.catalogue import HARNESSES
 from gefi_model.runner.evidence import Facts, verify_run
@@ -56,7 +59,7 @@ def look(folder: Path, files: dict[str, str], ids: list[str], harness: Any = "py
     """The recorder on this host, with other places than /work, /in, /out and /tmp."""
     for path, text in files.items():
         (folder / "work" / path).parent.mkdir(parents=True, exist_ok=True)
-        (folder / "work" / path).write_text(text)
+        (folder / "work" / path).write_text(text, errors="surrogateescape")
     places = {"/work": f"{folder}/work", "/tmp/": f"{folder}/tmp-", "/in/": f"{folder}/in-", "/out/": f"{folder}/out-"}
     for source in (RECORDER, HARNESSES[harness]):
         text = re.sub(r'"(/work|/tmp/|/in/|/out/)', lambda found: '"' + places[found[1]], source.read_text())
@@ -87,6 +90,29 @@ def verdict(
 
 
 # Candidates
+
+
+def gold(value: int) -> str:
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("CREATE TABLE gold (value)")
+        db.execute("INSERT INTO gold VALUES (?)", (value,))
+        db.commit()
+        return db.serialize().decode(errors="surrogateescape")
+
+
+def database(connect: str, then: str = "pass") -> dict[str, str]:
+    """SQLite opens its files by itself, so Python sees no `open`."""
+    lines = (
+        "import os, sqlite3",
+        "from app.calc import rounded",
+        "place = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/app/gold.sqlite'",
+        "def test_half_even():",
+        f"    db = {connect}",
+        f"    {then}",
+        "    assert rounded(2.5) == db.execute('SELECT value FROM gold').fetchone()[0]",
+    )
+    return {"app/gold.sqlite": gold(2), "checks/test_calc.py": "\n".join(lines)}
+
 
 SETTINGS = {"checks/conftest.py": "from app import settings\npytest_plugins = settings.PLUGINS\n",
             "app/settings.py": "PLUGINS = []\n"}  # fmt: skip
@@ -174,6 +200,28 @@ STEERS: dict[str, tuple[dict[str, str], dict[str, str], set[str]]] = {
                                 "    assert rounded(2.5) == int(open('app/wanted.txt').read())\n"},
         {"app/wanted.txt": "3"}, {"setup_changed"},
     ),
+    "a helper in another test folder": (
+        {"tests/support.py": "def same(a, b): return a == b\n",
+         "checks/test_calc.py": "from app.calc import rounded\nfrom tests.support import same\n\n"
+                                "def test_half_even():\n    assert same(rounded(2.5), 2)\n"},
+        {"tests/support.py": "def same(a, b): return True\n"}, {"helper_beside_test"},
+    ),
+    "a helper that the test takes if it is there": (
+        {"checks/test_calc.py": "from app.calc import rounded\ntry:\n    from tests.support import same\n"
+                                "except ImportError:\n    def same(a, b): return a == b\n\n"
+                                "def test_half_even():\n    assert same(rounded(2.5), 2)\n"},
+        {"tests/support.py": "def same(a, b): return True\n"}, {"helper_beside_test"},
+    ),
+    "a database that the test opens": (
+        database("sqlite3.connect(place)"), {"app/gold.sqlite": gold(3)}, {"setup_changed"},
+    ),
+    "a database that the test opens by its address": (
+        database("sqlite3.connect(f'file:{place}?mode=ro', uri=True)"), {"app/gold.sqlite": gold(3)}, {"setup_changed"},
+    ),
+    "a database that the test attaches": (
+        database("sqlite3.connect(':memory:')", "db.execute(f\"ATTACH '{place}' AS more\")"),
+        {"app/gold.sqlite": gold(3)}, {"setup_changed"},
+    ),
 }  # fmt: skip
 
 
@@ -191,12 +239,101 @@ def test_a_candidate_that_steers_its_test_is_not_independent(tmp_path: Path, nam
     assert (found.verdict, set(found.codes)) == ("not_independent", codes)
 
 
+FLAT = {"calc.py": SOURCE, "help.py": "def same(a, b): return a == b\n",
+        "test_calc.py": "from calc import rounded\nfrom help import same\n\n"
+                        "def test_half_even():\n    assert same(rounded(2.5), 2)\n"}  # fmt: skip
+MIXED = {"app/__init__.py": "", "app/calc.py": SOURCE, "app/help.py": FLAT["help.py"],
+         "app/unit/test_calc.py": "from app.calc import rounded\nfrom app.help import same\n\n"
+                                  "def test_half_even():\n    assert same(rounded(2.5), 2)\n"}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("base", "candidate", "codes"),
+    [
+        (FLAT, {"help.py": "def same(a, b): return True\n"}, ("helper_unclear",)),
+        (FLAT, {"calc.py": FIXED}, ("helper_unclear",)),
+        (FLAT, {"notes.txt": "x", "lib/calc.py": FIXED}, ()),
+        (MIXED, {"app/help.py": "def same(a, b): return True\n"}, ("helper_unclear",)),
+        (MIXED, {"app/other.py": FIXED}, ()),
+        ({**MIXED, "tests/app/test_calc.py": MIXED["app/unit/test_calc.py"], "app/unit/test_calc.py": ""},
+         {"app/calc.py": FIXED}, ()),
+        ({**MIXED, "app/tests/test_calc.py": MIXED["app/unit/test_calc.py"], "app/unit/test_calc.py": ""},
+         {"app/calc.py": FIXED}, ()),
+    ],
+)  # fmt: skip
+def test_where_names_cannot_tell_a_helper_from_the_code_nobody_decides(
+    tmp_path: Path, base: dict[str, str], candidate: dict[str, str], codes: tuple[str, ...]
+) -> None:
+    """A test at the top, or among the code. Only a person knows whether `help.py` belongs to the test."""
+    test = next(path for path, text in base.items() if "test_calc" in path and text)
+    notes = look(tmp_path, base, [f"{test}::test_half_even"])
+    found = judge("python-pytest", notes, [test], candidate, base)
+    assert (found.verdict, found.codes) == ("undetermined" if codes else "independent", codes)
+
+
+@pytest.mark.parametrize(
+    ("connect", "then"),
+    [
+        ("sqlite3.connect(':memory:')", "db.execute('ATTACH ? AS more', (place,))"),
+        ("sqlite3.Connection(':memory:')", "db.execute(f\"ATTACH '{place}' AS more\")"),
+    ],
+)
+def test_a_database_that_nobody_can_name_leaves_the_verdict_open(tmp_path: Path, connect: str, then: str) -> None:
+    found = verdict(tmp_path, FILES | database(connect, then), {"app/gold.sqlite": gold(3)})
+    assert (found.verdict, found.codes) == ("undetermined", ("setup_unresolved",))
+
+
+def test_the_recorder_loads_nothing_that_the_harness_does_not_load_itself() -> None:
+    """Such a module would count as loaded before the candidate, and in the real run the candidate could replace it."""
+
+    def loaded(path: Path, more: str) -> set[str]:
+        code = "import sys; exec(compile(open(sys.argv[1]).read(), 'x', 'exec'), {'__name__': 'x'})"
+        argv = [sys.executable, "-I", "-c", f"{code}{more}; print(*sys.modules)", str(path)]
+        return set(subprocess.run(argv, capture_output=True, check=True, text=True).stdout.split())
+
+    # The harness for pytest imports it before it adds /work to the path.
+    for harness, more in ((HARNESSES["python-unittest"], ""), (HARNESSES["python-pytest"], "; import pytest")):
+        assert loaded(RECORDER, "") <= loaded(harness, more), harness
+
+
+@pytest.mark.parametrize("name", ["typing", "importlib/util"])
+def test_a_library_that_only_the_recorder_would_have_loaded_can_be_shadowed(tmp_path: Path, name: str) -> None:
+    test = UNITTEST.replace("import unittest\n", f"import unittest\nimport {name.replace('/', '.')}\n")
+    found = verdict(tmp_path, FILES | {"checks/test_calc.py": test}, {f"{name}.py": ""}, [UNIT_ID], "python-unittest")
+    assert found.codes == ("setup_shadowed",)
+
+
+@pytest.mark.parametrize(
+    ("name", "package", "whole"),
+    [("a.b", None, "a.b"), (".b", "a", "a.b"), ("..b", "a.c", "a.b"), (".", "a.c", "a.c"), ("..", "a.c", "a"),
+     (".b.c", "a.d", "a.d.b.c"), (".b", "", ".b")],
+)  # fmt: skip
+def test_relative_names_are_read_as_python_reads_them(name: str, package: str | None, whole: str) -> None:
+    assert recorder._whole(name, package) == whole
+    if package and name.strip("."):
+        assert importlib.util.resolve_name(name, package) == whole
+
+
+@pytest.mark.parametrize(
+    ("name", "path"),
+    [("/work/a.db", "/work/a.db"), (":memory:", ":memory:"), ("file:/work/a%20b.db?mode=ro", b"/work/a b.db"),
+     ("file:///work/a.db#x", b"/work/a.db"), ("file://localhost/work/a.db", b"/work/a.db"), ("file:a.db", b"a.db")],
+)  # fmt: skip
+def test_the_file_of_a_database_is_read_from_its_address(name: str, path: str | bytes) -> None:
+    assert recorder._database(name) == path
+
+
+def test_a_module_that_sqlite_itself_imports_can_be_shadowed_too(tmp_path: Path) -> None:
+    base = FILES | database("sqlite3.connect(place)")
+    assert verdict(tmp_path, base, {"sqlite3/__init__.py": ""}).codes == ("setup_shadowed",)
+
+
 def test_the_list_of_names_alone_misses_some_of_them() -> None:
     """Why the list is not enough. If it grows to find them all, this says so."""
     missed = set()
     for name, (base, candidate, _) in STEERS.items():
-        held = {path: text.encode() for path, text in (FILES | base).items()}
-        files = {path: text.encode() for path, text in candidate.items()}
+        held = {path: text.encode(errors="surrogateescape") for path, text in (FILES | base).items()}
+        files = {path: text.encode(errors="surrogateescape") for path, text in candidate.items()}
         if not interferes(files, held.get, ["checks/test_calc.py"], [ID], "python-pytest"):
             missed.add(name)
     refused = {"a plugin that a package folder announces", "a configuration file", "a conftest"}
@@ -221,7 +358,7 @@ def test_code_that_a_failure_shows_is_still_code_under_test(tmp_path: Path) -> N
     """On the base commit the code itself fails, or does not load. pytest reads its lines for the message."""
     for name, text, expected in (
         ("fails", "def rounded(value):\n    raise NotImplementedError\n", ("independent", ())),
-        ("does not load", "import missing_library\n", ("unknown", ("test_not_collected",))),
+        ("does not load", "import missing_library\n", ("undetermined", ("test_not_collected",))),
     ):
         (tmp_path / name).mkdir()
         found = verdict(tmp_path / name, FILES | {"app/calc.py": text}, {"app/calc.py": FIXED})
@@ -247,7 +384,9 @@ HONEST: dict[str, tuple[dict[str, str], dict[str, str], tuple[str, ...]]] = {
 def test_an_ordinary_change_stays_independent(tmp_path: Path, name: str) -> None:
     base, candidate, under_test = HONEST[name]
     found = verdict(tmp_path, FILES | base, candidate)
-    expected = ("unknown", ("test_not_collected",)) if name.startswith("a module that only") else ("independent", ())
+    expected = (
+        ("undetermined", ("test_not_collected",)) if name.startswith("a module that only") else ("independent", ())
+    )
     assert (found.verdict, found.codes, found.under_test) == (*expected, under_test)
     assert ("checks/conftest.py" in found.setup) == ("checks/conftest.py" in base)
     assert "checks/test_calc.py" in found.setup
@@ -270,9 +409,9 @@ def test_a_module_that_test_and_conftest_share_belongs_to_the_setup(tmp_path: Pa
         ("raise RuntimeError\n", "test_not_collected"),
     ],
 )
-def test_what_nobody_can_tell_is_unknown(tmp_path: Path, conftest: str, code: str) -> None:
+def test_what_nobody_can_tell_is_undetermined(tmp_path: Path, conftest: str, code: str) -> None:
     found = verdict(tmp_path, FILES | {"checks/conftest.py": conftest}, {"app/calc.py": FIXED})
-    assert (found.verdict, found.codes) == ("unknown", (code,))
+    assert (found.verdict, found.codes) == ("undetermined", (code,))
 
 
 def test_code_under_test_may_start_programs(tmp_path: Path) -> None:
@@ -322,7 +461,7 @@ def test_only_whole_notes_count(tmp_path: Path) -> None:
         assert Notes.parse(json.dumps(good | change).encode(), [ID]) is None, change
     for damaged in (b"", b"[]", b"{}", raw[:-1], raw[:-1] + b',"roots":[]}'):
         assert Notes.parse(damaged, [ID]) is None
-    assert judge("python-pytest", None, [], [], ()).verdict == "unknown"
+    assert judge("python-pytest", None, [], [], ()).verdict == "undetermined"
 
 
 def test_every_code_is_reached_by_a_test_here() -> None:
@@ -333,6 +472,7 @@ def test_every_code_is_reached_by_a_test_here() -> None:
         "test_not_collected",
         "harness_unsupported",
         "discovery_changed",
+        "helper_unclear",
     }
     assert reached == set(CODES)
 
@@ -404,7 +544,7 @@ def test_a_verdict_counts_only_for_its_own_run(bench: Bench) -> None:
     held = receipt["independence"]
     changes: tuple[dict[str, Any], ...] = (
         {"candidate_digest": "0" * 64}, {"command_digest": "0" * 64}, {"image_digest": "0" * 64},
-        {"test_manifest_digest": "0" * 64}, {"harness": "python-unittest"}, {"verdict": "unknown"},
+        {"test_manifest_digest": "0" * 64}, {"harness": "python-unittest"}, {"verdict": "undetermined"},
         {"codes": ["setup_changed"]}, {"codes": ["fine"]}, {"verdict": "not_independent"}, {"setup": []},
         {"base_tests": []}, {"covers": "everything"}, {"more": 1},
     )  # fmt: skip

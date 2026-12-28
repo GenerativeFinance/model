@@ -75,7 +75,7 @@ class IsolatedExecutor:
         return None if found is None else found.to_wire()
 
     def statement(self, request: ToolRequest, result: ToolResult, issued_by: Principal) -> dict[str, Any] | None:
-        """The same verdict for the controller, in the form `gefi.model.test-independence.v1` of session 1.
+        """The same verdict for the controller, in the form `gefi.model.independence-answer.v1` of session 1.
 
         It names the request, the result and the candidate. None if the journal has no verdict for the request, or if
         it does not say what this result says. It is valid as long as the grant that the run used.
@@ -90,7 +90,7 @@ class IsolatedExecutor:
         if result.finished_at >= self._grant.expires_at:
             return None
         return {
-            "contract": "gefi.model.test-independence.v1",
+            "contract": "gefi.model.independence-answer.v1",
             "request_digest": request.digest(),
             "result_digest": result.digest(),
             "candidate": {

@@ -93,7 +93,7 @@ def on_host(
     work = folder / "work"
     for path, text in files.items():
         (work / path).parent.mkdir(parents=True, exist_ok=True)
-        (work / path).write_text(text)
+        (work / path).write_text(text, errors="surrogateescape")
     places = {"/work": f"{folder}/work", "/tmp/": f"{folder}/tmp-", "/in/": f"{folder}/in-", "/out/": f"{folder}/out-"}
     # In one pass, because the folder of the test is itself below /tmp.
     text = re.sub(r'"(/work|/tmp/|/in/|/out/)', lambda found: '"' + places[found[1]], HARNESSES[kind].read_text())

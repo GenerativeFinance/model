@@ -22,21 +22,23 @@ from gefi_model.contracts.common import Count, Digest, GitSha, Identifier, Model
 from gefi_model.errors import ContractError
 from gefi_model.runner.recorder import KINDS
 
-Verdict = Literal["independent", "not_independent", "unknown", "unsupported"]
+Verdict = Literal["independent", "not_independent", "undetermined", "unsupported"]
 Outcome = Literal["passed", "failed", "skipped", "not_run"]
 SUPPORTED = ("python-unittest", "python-pytest")
 CODES = {
     "base_run_incomplete": "The tests did not end on the base commit, so nobody knows what decides them.",
     "discovery_changed": "A test that ran on the base commit was not found with the candidate.",
     "harness_unsupported": "Nothing here can tell what decides the tests of this harness.",
-    "helper_beside_test": "The candidate changes a file in the folder of a test, which may be a helper of it.",
+    "helper_beside_test": "The candidate changes a file beside a test, or one that it uses from a test folder.",
+    "helper_unclear": "The candidate changes a module that a test imports. It may be a helper as well as the code.",
     "setup_changed": "The candidate changes a file that configures or sets up the tests.",
     "setup_folder_changed": "The candidate adds a file to a folder that the setup of the tests lists.",
     "setup_shadowed": "The candidate adds a file where the setup of the tests looks for one.",
     "setup_unresolved": "The setup of the tests starts a program or a library, and nobody saw what that reads.",
     "test_not_collected": "A test does not exist on the base commit.",
 }
-_UNKNOWN = {"base_run_incomplete", "setup_unresolved", "test_not_collected"}
+_TEST_FOLDERS = {"test", "tests", "testing", "spec", "specs", "__tests__"}
+_UNKNOWN = {"base_run_incomplete", "helper_unclear", "setup_unresolved", "test_not_collected"}
 
 
 class SetupFile(Model):
@@ -107,7 +109,7 @@ def _verdict(codes: set[str]) -> Verdict:
         return "unsupported"
     if codes - _UNKNOWN:
         return "not_independent"
-    return "unknown" if codes else "independent"
+    return "undetermined" if codes else "independent"
 
 
 @dataclass(frozen=True)
@@ -185,7 +187,7 @@ def judge(
     if harness not in SUPPORTED:
         return Finding("unsupported", ("harness_unsupported",))
     if notes is None:
-        return Finding("unknown", ("base_run_incomplete",))
+        return Finding("undetermined", ("base_run_incomplete",))
     paths = sorted(set(changed))
     read = {path for _, _, path, there in notes.files if there}
     tests = frozenset(test_files) | frozenset(_test_files(harness, notes, read))
@@ -204,7 +206,19 @@ def judge(
         for who, kind, path, there in notes.files
         if not there and (who in others or (who in tests and kind != "import"))
     }
+    tried = {name for who, name, where in notes.names if who in tests and where == "missing"}
+    imported = {path for who, kind, path, there in notes.files if who in tests and kind == "import" and there}
     for path in paths:
+        found = path in read
+        by_test = path in imported
+        if path not in base:
+            exact, above = _modules(path, notes.roots)
+            by_test = bool((exact | above) & tried)
+            found = by_test or path in looked
+        if found and _in_test_folder(path):
+            codes.add("helper_beside_test")
+        elif by_test and any(_unclear(test, path) for test in tests):
+            codes.add("helper_unclear")
         if path in deciding or path in tests:
             codes.add("setup_changed")
         if path not in base:
@@ -220,7 +234,6 @@ def judge(
                 codes.add("setup_folder_changed")
         if any(_folder(test) != "." and path.startswith(f"{_folder(test)}/") for test in tests):
             codes.add("helper_beside_test")
-    imported = {path for who, kind, path, there in notes.files if who in tests and kind == "import" and there}
     setup = tuple(sorted(path for path in deciding if path is not None and path != "."))
     return Finding(_verdict(codes), tuple(sorted(codes)), setup, tuple(path for path in paths if path in imported))
 
@@ -237,6 +250,19 @@ def _test_files(harness: str, notes: Notes, read: set[str]) -> set[str]:
 
 def _folder(path: str) -> str:
     return path.rpartition("/")[0] or "."
+
+
+def _in_test_folder(path: str) -> bool:
+    return not _TEST_FOLDERS.isdisjoint(path.split("/")[:-1])
+
+
+def _unclear(test: str, path: str) -> bool:
+    """Whether the names leave open if `path` belongs to the test or to the code: tests and code share their folders."""
+    if "/" not in test:
+        return "/" not in path
+    if _in_test_folder(test) or path.startswith(f"{_folder(test)}/"):
+        return False
+    return test.partition("/")[0] == path.partition("/")[0]
 
 
 def _above(path: str) -> list[str]:
