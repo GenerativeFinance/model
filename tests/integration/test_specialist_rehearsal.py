@@ -161,7 +161,7 @@ def test_a_check_that_fails_costs_the_explanation_and_not_the_calculation(room: 
 
 def test_a_check_of_another_version_is_not_believed(room: Room, monkeypatch: pytest.MonkeyPatch) -> None:
     class Other:
-        RULE = "gefi.model.explanation-score.v2"
+        RULE = "gefi.model.explanation-score.v3"
 
     monkeypatch.setattr("importlib.import_module", lambda name: Other)
     refuses("validator_version_unknown", room.parts._checker)

@@ -54,7 +54,7 @@ from gefi_model.routing.finance_routers import RuleRouter
 Json = dict[str, Any]
 ASSET = "fixtures/gf-m38.json"
 SCHEMA = "gefi.model.specialist-fixture.v1"
-RULE = "gefi.model.explanation-score.v1"
+RULE = "gefi.model.explanation-score.v2"
 """The one version of the check whose verdicts are understood here."""
 SHAPE: Mapping[str, tuple[str, ...]] = {
     "register": ("model", "version", "import_closure"),

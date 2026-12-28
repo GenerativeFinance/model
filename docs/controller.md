@@ -389,7 +389,7 @@ All three also stop a run that is under way, before its next step.
 | `budget_exceeded:...` | A limit of the task was reached | Authorize a task with another budget |
 | `request_timeout`, `transport_interrupted` | The model was stopped or broke off | Look at the backend, then use a new run key |
 | `model_reply_malformed`, `tool_call_without_tools` | The reply is no list of claims | Nothing was shown. Use a new run key |
-| `validator_missing` | Session D's check is not installed | Use the calculation alone |
+| `validator_missing` | Session D's check is not installed, or not in version 2 | Use the calculation alone |
 | `run_record_altered` | The stored run is not what was written | Keep the file, use a new run key |
 | `package_asset_missing` | The installation is incomplete | Install the wheel again |
 
