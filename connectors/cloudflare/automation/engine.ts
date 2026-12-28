@@ -50,7 +50,12 @@ export interface Receipt {
 }
 
 export interface ReceiptPort {
-  /** Must be durable before it returns. Without a receipt there is no action. */
+  /** Whose receipts these are. An engine for another project or environment refuses the port. */
+  readonly owner?: Owner;
+  /**
+   * Must be durable before it returns. Without a receipt there is no action. A second start of a request, and a start
+   * under an older lease than one that already started, are refused with a `conflict`.
+   */
   write(receipt: Receipt): Promise<void>;
   /**
    * All receipts of this request, those of this runbook at this target since a time, and every start of it without an end,
@@ -75,8 +80,20 @@ export interface EngineParts {
   readonly controller: () => "ready" | "read_only" | "stopped";
 }
 
+/** Tenants can use the same names for their targets, so a history belongs to one project and one environment. */
+export interface Owner {
+  readonly project: string;
+  readonly env: string;
+}
+
 /** A refusal after the start is an end too: it says that nothing ran. */
-const ENDED: readonly Receipt["result"][] = ["succeeded", "failed", "unconfirmed", "refused"];
+export const ENDS: readonly Receipt["result"][] = ["succeeded", "failed", "unconfirmed", "refused"];
+
+/**
+ * Whether `end` ends this very start. It has to carry the same fence: another process that was refused the same request
+ * writes a receipt under the same name, and that says nothing about the run that began.
+ */
+export const endsRun = (start: Receipt, end: Receipt): boolean => end.id === start.id && end.fence === start.fence && ENDS.includes(end.result);
 
 export class Engine {
   readonly #parts: EngineParts;
@@ -85,8 +102,10 @@ export class Engine {
 
   constructor(parts: EngineParts) {
     if (parts.verifier.principal === parts.principal) throw new SignalError("invalid", "verifier_must_be_independent");
+    const mine = parts.scope(), { owner } = parts.receipts;
+    if (owner && (owner.project !== mine.project || owner.env !== mine.env)) throw new SignalError("denied", "receipts_of_other_scope");
     this.#parts = parts;
-    this.#scope = scopeDigest(parts.scope());
+    this.#scope = scopeDigest(mine);
   }
 
   stop(cause: HaltCause = "operator"): void {
@@ -98,7 +117,9 @@ export class Engine {
     const escalate = result === "failed" || result === "unconfirmed" || autonomy.mode === "halted";
     const body = { id: request.id, request: digest(request), at: clock.now(), runbook: request.runbook, target: request.target, mode, decision: autonomy.decision, result, reason, fence, calls, escalate };
     const receipt = { ...body, digest: digest(body) };
-    try { await receipts.write(receipt); } catch {
+    try { await receipts.write(receipt); } catch (error) {
+      // Another process has this request, or a newer lease. Nothing is broken and nothing ran here.
+      if (error instanceof SignalError && error.code === "conflict") throw error;
       this.stop("ledger");
       throw new SignalError("unavailable", "receipt_not_written");
     }
@@ -113,7 +134,7 @@ export class Engine {
     // Only the holder of the lease can tell a crash from a run that is still going on.
     // A crash does not become harmless with time, so its age does not matter.
     const all = past.filter((r) => r.runbook === book.id && r.target === request.target);
-    if (leased && all.some((r) => r.result === "started" && r.at >= since && !all.some((e) => e.id === r.id && ENDED.includes(e.result)))) return "previous_run_unfinished";
+    if (leased && all.some((r) => r.result === "started" && r.at >= since && !all.some((e) => endsRun(r, e)))) return "previous_run_unfinished";
     if (runs.some((r) => now - r.at < book.cooldownMs)) return "cooldown";
     return runs.length >= book.mostPerDay ? "daily_limit" : null;
   }
@@ -149,7 +170,7 @@ export class Engine {
     if (mode === "propose") return this.#receipt(request, mode, "proposed", "waits_for_a_person");
     if (controller() !== "ready") return refuse("controller_not_ready");
 
-    const key = `${scope.project}/${book.id}/${request.target}`;
+    const key = `${scope.project}/${scope.env}/${book.id}/${request.target}`;
     const limit = this.#limit(past, request, book, now, false);
     if (limit) return refuse(limit);
     let met: ReadonlySet<string>;
@@ -174,24 +195,26 @@ export class Engine {
       if (late) return await refuse(late);
       const reserved = budget.reserve(request.id, this.#parts.callCost, book.mostCalls, clock.now());
       if (!reserved.granted) {
+        if (reserved.reason === "memory_unavailable") this.stop("ledger");
         if (reserved.reason === "limit_reached" || reserved.reason === "calls_exhausted" || reserved.reason === "shut_down") this.stop("cost");
         return await refuse(`budget_${reserved.reason}`);
       }
       // Asked again as late as possible: the approval, the scope and the lease may have gone while the checks ran.
       const again = await autonomy.current(clock.now());
       const mine = await holds(leases, lease, clock.now());
-      if (again !== "enabled") { budget.settle(request.id, null); return await refuse(`halted_${autonomy.haltedBy ?? "mode_changed"}`); }
-      if (!mine) { budget.settle(request.id, null); this.stop("lease_lost"); return await refuse("lease_lost"); }
-      if (scopeDigest(this.#parts.scope()) !== this.#scope || this.#parts.scope().revoked) { budget.settle(request.id, null); this.stop("scope_changed"); return await refuse("scope_changed"); }
+      if (again !== "enabled") { this.#settle(request.id); return await refuse(`halted_${autonomy.haltedBy ?? "mode_changed"}`); }
+      if (!mine) { this.#settle(request.id); this.stop("lease_lost"); return await refuse("lease_lost"); }
+      if (this.#scopeChanged()) { this.#settle(request.id); this.stop("scope_changed"); return await refuse("scope_changed"); }
       // The intent is durable before the effect. After a crash in between, everyone can see that a run began. The checks of
       // time, lease and approval follow it, because writing takes time too.
-      try { await this.#receipt(request, "enabled", "started", "about_to_run", lease.fence); } catch (error) { budget.settle(request.id, null); throw error; }
+      try { await this.#receipt(request, "enabled", "started", "about_to_run", lease.fence); } catch (error) { this.#settle(request.id); throw error; }
       const problem = clock.now() >= request.expiresAt ? "request_expired" : (await autonomy.current(clock.now())) !== "enabled" ? `halted_${autonomy.haltedBy ?? "mode_changed"}`
-        : !(await holds(leases, lease, clock.now())) ? "lease_lost" : null;
+        : !(await holds(leases, lease, clock.now())) ? "lease_lost" : this.#scopeChanged() ? "scope_changed" : null;
       if (problem) {
-        budget.settle(request.id, null);
-        if (problem === "lease_lost") this.stop("lease_lost");
-        return await refuse(problem);
+        this.#settle(request.id);
+        if (problem === "lease_lost" || problem === "scope_changed") this.stop(problem);
+        // With the fence, so that this start has an end.
+        return await this.#receipt(request, mode, "refused", problem, lease.fence);
       }
       return await this.#act(request, book, lease.fence, fresh);
     } finally {
@@ -199,11 +222,21 @@ export class Engine {
     }
   }
 
+  #scopeChanged(): boolean {
+    const now = this.#parts.scope();
+    return now.revoked || scopeDigest(now) !== this.#scope;
+  }
+
+  /** The reservation stays in full if this cannot be stored. The receipt of the run matters more, so it still follows. */
+  #settle(id: string): void {
+    try { this.#parts.budget.settle(id, null); } catch { this.stop("ledger"); }
+  }
+
   async #act(request: ActionRequest, book: Runbook, fence: number, past: readonly Receipt[]): Promise<Receipt> {
-    const { effects, verifier, budget } = this.#parts;
+    const { effects, verifier } = this.#parts;
     let outcome: Outcome;
     try { outcome = await effects.run(book.id, request.target, fence); } catch { outcome = "unknown"; }
-    budget.settle(request.id, null);
+    this.#settle(request.id);
     let confirmed: boolean | null = null;
     if (outcome !== "failed") {
       try { confirmed = await verifier.confirm(book.id, request.target); } catch { /* Not confirmed. */ }

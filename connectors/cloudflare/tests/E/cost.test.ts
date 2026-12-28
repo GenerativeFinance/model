@@ -52,10 +52,45 @@ test("an estimate prices owned usage and says that shared usage exists", () => {
 test("an unknown or changing rate leaves the total open", () => {
   const across = estimate(scope(), [use("a", 1_000_000), use("q", 10, { service: "queue", unit: "operation" })], card, "USD", window);
   assert.deepEqual([across.total, text(across.known!), across.state, across.items[1]!.unpriced], [null, "0.3", "partial", "rate_changed_inside_period"]);
-  const later = estimate(scope(), [use("q", 1_000_000, { service: "queue", unit: "operation", from: NOW - HOUR })], card, "USD", window);
+  const later = estimate(scope(), [use("q", 1_000_000, { service: "queue", unit: "operation", from: NOW - HOUR })], card, "USD", { from: NOW - HOUR, to: NOW });
   assert.equal(text(later.total!), "0.8");
   assert.equal(estimate(scope(), [use("x", 1, { service: "unknown" })], card, "USD", window).items[0]!.unpriced, "no_rate");
   assert.deepEqual([estimate(scope(), [], card, "USD", window).total, estimate(scope(), [], card, "USD", window).state], [null, "unavailable"]);
+});
+
+test("hours that nobody reported are unknown, and late rows are never paid twice", () => {
+  const half = NOW - 12 * HOUR, first = use("a", 1_000_000, { to: half }), second = use("b", 1_000_000, { from: half });
+  const whole = estimate(scope(), [second, first, second], card, "USD", window);
+  assert.deepEqual([text(whole.total!), whole.state, whole.duplicates, whole.range], ["0.6", "complete", 1, null]);
+  for (const rows of [[first], [second], [first, use("b", 1_000_000, { from: half + HOUR })]]) {
+    const open = estimate(scope(), rows, card, "USD", window);
+    assert.deepEqual([open.total, open.state, open.reason, open.known !== null], [null, "partial", "usage_incomplete", true]);
+    assert.equal(costPerOperation(open, 5).state, "unavailable");
+  }
+  assert.throws(() => estimate(scope(), [first, second, use("late", 1_100_000, { from: half })], card, "USD", window), code("usage_overlaps"));
+  assert.throws(() => estimate(scope(), [use("a", 1, { from: NOW, to: NOW })], card, "USD", window), code("usage_period_malformed"));
+  const queue = { service: "queue", unit: "operation", ref: "queue-a" };
+  assert.equal(estimate(scope(), [first, second], card, "USD", window, [], [queue]).reason, "usage_incomplete");
+  assert.equal(estimate(scope(), [first, second], card, "USD", window, [], [{ ...queue, ref: "foreign-queue" }]).state, "complete", "a foreign resource leaves no trace");
+  assert.equal(text(estimate(scope(), [use("a", 0)], card, "USD", window).total!), "0", "a reported zero is a zero");
+});
+
+test("sampled usage gives a range beside the estimate", () => {
+  const sampled = use("a", 1_000_000, { sampled: { low: 500_000, high: 2_000_000 } });
+  const report = estimate(scope(), [sampled, use("b", 1_000_000, { ref: "worker-b" })], card, "USD", window);
+  assert.deepEqual([text(report.total!), text(report.range!.low), text(report.range!.high)], ["0.6", "0.45", "0.9"]);
+  assert.deepEqual(report.items.map((i) => i.confidence), ["low", "medium"]);
+  assert.deepEqual(view(report)["range"], { low: "0.45", high: "0.9" });
+  assert.throws(() => estimate(scope(), [use("a", 5, { sampled: { low: 6, high: 7 } })], card, "USD", window), code("sample_range_malformed"));
+  assert.equal(estimate(scope(), [{ ...sampled, to: NOW - HOUR }], card, "USD", window).range, null);
+});
+
+test("samples in any order give the same anomalies, and a late one can still decide", () => {
+  const quiet = Array.from({ length: 6 }, (_, day): Sample => ({ at: NOW - (6 - day) * DAY, value: 1_000 })), hour = { from: NOW, to: NOW + HOUR };
+  const all: Sample[] = [...quiet, { at: NOW, value: 9_000 }];
+  assert.deepEqual(anomalies([...all].reverse(), HOURLY, hour), anomalies(all, HOURLY, hour));
+  assert.equal(anomalies(all, HOURLY, hour).found.length, 1);
+  assert.deepEqual(anomalies([...quiet, { at: NOW, value: null }], HOURLY, hour), { found: [], undecided: 1 });
 });
 
 test("shared usage is divided only under a rule of the owner", () => {
