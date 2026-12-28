@@ -22,6 +22,7 @@ from gefi_model.knowledge.catalogue import Export, compile_catalogue, read_expor
 from gefi_model.knowledge.drill import drill
 from gefi_model.knowledge.intake import RegisterFile, check_package, public
 from gefi_model.knowledge.library import Read, read_product, receipt, render
+from gefi_model.knowledge.package import SlotList, coverage
 from gefi_model.knowledge.policy import Refused, require
 from gefi_model.knowledge.private import private_directory, write_private
 from gefi_model.knowledge.storage import private_location, utc_now
@@ -112,6 +113,33 @@ def _run(args: argparse.Namespace, settings: Settings) -> int:
     return 0 if not library.refused else 1
 
 
+def _coverage_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--map", type=Path, required=True, help="output of `gefi-model map models` for one commit")
+    parser.add_argument("--repo", type=Path, help="local GeFi clone, read only (default: GEFI_MODEL_PRODUCT_REPO)")
+    parser.add_argument("--slots", type=Path, action="append", default=[], help="a list of knowledge slots")
+
+
+def _coverage(args: argparse.Namespace, settings: Settings) -> int:
+    """Rows go to the private state directory, counts to stdout. No package is made, so none is counted."""
+    document = _document(args.map, "product_map_malformed")
+    require(isinstance(document, dict), "product_map_malformed")
+    repo = args.repo or settings.product_repo
+    if repo is None:
+        raise Refused("product_clone_missing")
+    library = read_product(document, git_reader(repo, str(document.get("commit"))))
+    wanted = []
+    for path in args.slots:
+        try:
+            wanted.append(SlotList.model_validate(_document(path, "slots_malformed"), strict=False))
+        except ValidationError:
+            raise Refused("slots_malformed") from None
+    made = coverage(library, wanted, ())
+    home = private_directory(settings.state_dir / "library")
+    write_private(home / "coverage.json", (json.dumps(made, indent=1, sort_keys=True) + "\n").encode())
+    sys.stdout.write(json.dumps({k: v for k, v in made.items() if k != "rows"}, indent=2, sort_keys=True) + "\n")
+    return 0
+
+
 def _drill_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--each", type=int, default=5, help="groups with each defect in each kind of table")
@@ -169,6 +197,8 @@ def _intake(args: argparse.Namespace, settings: Settings) -> int:
 
 COMMANDS = (
     Command("specialist-library", "compile specialist cards and reconcile the registers", _configure, _run),
+    Command("specialist-coverage", "say for every definition what a knowledge package lacks",
+            _coverage_options, _coverage),
     Command("data-quality-drill", "plant known defects in invented tables and count what the checks find",
             _drill_options, _drill),
     Command("register-intake", "check exported registers against their statement and the last package",

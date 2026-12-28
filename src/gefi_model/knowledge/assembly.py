@@ -86,7 +86,10 @@ def assemble(
     owner: str,
     integration: Integration = Integration.MOCK,
 ) -> SpecialistAssembly:
-    """Name the parts as they are now. A claim that may not be used, or an engine that nobody declared, is refused."""
+    """Name the parts as they are now. A claim that may not be used, or an engine that nobody declared, is refused.
+
+    The order in which concepts, claims and tools are given makes no difference.
+    """
     card, engine = _parts(library, model, engine_version)
     parts = []
     for concept, claim_id in knowledge:
@@ -99,11 +102,11 @@ def assemble(
         definition=card.version,
         engine_version=engine_version,
         basis_sha256=engine.basis(),
-        concepts=tuple(concepts),
-        knowledge=tuple(parts),
+        concepts=tuple(sorted(concepts)),
+        knowledge=tuple(sorted(parts, key=lambda k: (k.concept, k.claim_id))),
         datasets=tuple(datasets),
         evaluations=tuple(evaluations),
-        tools=tuple(tools),
+        tools=tuple(sorted(tools)),
         author=author,
         owner=owner,
         integration=integration,

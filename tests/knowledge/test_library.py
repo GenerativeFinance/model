@@ -339,18 +339,23 @@ def test_an_expired_right_stops_an_assembly_at_that_moment(desk: Desk) -> None:
 # The command
 
 
-def test_the_command_writes_private_cards_and_prints_counts(tmp_path: Path, capsys: Any) -> None:
-    made, repo, state = Product(), tmp_path / "repo", tmp_path / "state"
-    made.add("ratio", {})
-    document = made.map()
+def commit(made: Product, repo: Path) -> str:
+    """Write the invented product into a repository of its own, and give the commit."""
     for path, body in made.files.items():
         (repo / path).parent.mkdir(parents=True, exist_ok=True)
         (repo / path).write_bytes(body)
     git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
     for command in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "x"]):
         subprocess.run([*git, *command], check=True)
-    commit = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
-    (tmp_path / "map.json").write_text(json.dumps({**document, "commit": commit}))
+    return subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def test_the_command_writes_private_cards_and_prints_counts(tmp_path: Path, capsys: Any) -> None:
+    made, repo, state = Product(), tmp_path / "repo", tmp_path / "state"
+    made.add("ratio", {})
+    document = made.map()
+    at = commit(made, repo)
+    (tmp_path / "map.json").write_text(json.dumps({**document, "commit": at}))
     rows = [
         ",".join(COLUMNS),
         "SYN-P1,proposal,,v1,risk,Synthetic,active",
@@ -374,7 +379,7 @@ def test_the_command_writes_private_cards_and_prints_counts(tmp_path: Path, caps
     assert (state / "library" / "cards.json").stat().st_mode & 0o777 == 0o600
     (page,) = (state / "library" / "cards").iterdir()
     assert page.stat().st_mode & 0o777 == 0o600
-    refuses("path_invalid", git_reader(repo, commit), "--help")
+    refuses("path_invalid", git_reader(repo, at), "--help")
     refuses("product_clone_missing", git_reader, repo, "HEAD")
     refuses("state_inside_git_worktree", command_.run, parser.parse_args(args), Settings(state_dir=repo / "s"))
     (tmp_path / "registers.json").write_text(json.dumps([{**listed, "file": "../x"}]))
