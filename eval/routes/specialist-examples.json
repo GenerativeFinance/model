@@ -1,5 +1,5 @@
 {
- "digest": "b2f35af7ec6b21aecfa97b6dd46626b645856fe72b65eb03300be36a8ba7cb3a",
+ "digest": "3eab5e3a69d42c1a05bf8019d07c1ae72d68f83bbefa7d5755f256cbf7eb1dd3",
  "examples": [
   {
    "name": "general-text",
@@ -47,6 +47,7 @@
       "outcome": "completed",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-1",
       "wall_us": 1120000
      }
     ],
@@ -114,7 +115,7 @@
       "task"
      ]
     },
-    "digest": "bcf7a42fb17317f0abdab67679ce2f968428bee6c6968d56c33f484cbde2b182",
+    "digest": "2fce3d7249177e91e8cc8cc8c180c3150687c0320ef9ab2e7058cfadac6f75b2",
     "executed": false,
     "integration": "mock",
     "model": {
@@ -233,6 +234,7 @@
       "outcome": "completed",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-1",
       "wall_us": 1050000
      }
     ],
@@ -302,7 +304,7 @@
       "task"
      ]
     },
-    "digest": "f2701da68d7e2ba01bf1632665514930daf19b8421595efef2d06722a323cf4e",
+    "digest": "6a9d9665f60f399049935df01de097b6f21a0b3af7e82366cdf812a15c53432d",
     "executed": false,
     "integration": "mock",
     "model": {
@@ -432,6 +434,7 @@
       "outcome": "completed",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-1",
       "wall_us": 1050000
      }
     ],
@@ -501,7 +504,7 @@
       "task"
      ]
     },
-    "digest": "0377af3ca7c1869c138f14bcf04d93544a9f5c531409e71e577fef426408372f",
+    "digest": "f84c4a2e425c95a9ba1f6bd3156f76f4f57413af6798d1263760a80fa4d15f85",
     "executed": false,
     "integration": "mock",
     "model": {
@@ -631,6 +634,7 @@
       "outcome": "completed",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-1",
       "wall_us": 1050000
      }
     ],
@@ -700,7 +704,7 @@
       "task"
      ]
     },
-    "digest": "46d2050b05ae49c78d62c5fbaff182aa31e98eb1389bb64049d379e14d9bc09a",
+    "digest": "e5109479d760d847189a547b61de7bdac71e3334aff8ffec228e000ffba70566",
     "executed": false,
     "integration": "mock",
     "model": {
@@ -794,6 +798,7 @@
       "outcome": "completed",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-1",
       "wall_us": 1120000
      }
     ],
@@ -861,7 +866,7 @@
       "task"
      ]
     },
-    "digest": "e08b68c75fb1cb341566e47a18a2dad1c1d90fbe802e13a51765e2fd1e97a5b6",
+    "digest": "cb91fcdae191ffa509e732d38f84c91724966c0e8c9b7ff5968d899d4354eb17",
     "executed": false,
     "integration": "mock",
     "model": {
@@ -933,6 +938,7 @@
       "outcome": "completed",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-1",
       "wall_us": 1090000
      }
     ],
@@ -999,7 +1005,7 @@
       "task"
      ]
     },
-    "digest": "f1882b27e8f9db5ffad521f52dc9dd9e6d9750ec6a6df04ee21ef4b24448b65b",
+    "digest": "0666196613b4107ae5bb406c32a4e4733257d9d21a408b36e9b7b84cc052319d",
     "executed": false,
     "integration": "mock",
     "model": {
@@ -1134,6 +1140,7 @@
       "outcome": "value_figure_stated_by_model",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-1",
       "wall_us": 1080000
      }
     ],
@@ -1149,7 +1156,7 @@
       "task"
      ]
     },
-    "digest": "40fdafbd1c6f311597c938f04b112a0d8ee141feb8a67df378aea2043f066b29",
+    "digest": "1e3282747bc9bb1b98a3822c2d16adce6754d172309d0dbcef38dbe52898578a",
     "executed": false,
     "integration": "mock",
     "model": null,
@@ -1237,6 +1244,7 @@
       "outcome": "completed",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-1",
       "wall_us": 1090000
      }
     ],
@@ -1305,7 +1313,7 @@
       "task"
      ]
     },
-    "digest": "5f889478faa966acabc0780d6b327e6ae1001cf7705ef7943a9f90771c4eecf9",
+    "digest": "dc0255b5530987436af95073ed41574782c893c15108e67bcecb890fda6f69db",
     "executed": false,
     "integration": "mock",
     "model": {
@@ -1410,6 +1418,7 @@
       "outcome": "completed",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-1",
       "wall_us": 1050000
      }
     ],
@@ -1478,7 +1487,7 @@
       "task"
      ]
     },
-    "digest": "1a6d146e05aea909c383aa9e03fbee365854a2f257c6800827cc7cf26c16f256",
+    "digest": "048e70000809db219ecac14704f202e154aa8ce292540ca9ff8af59af2389fd2",
     "executed": false,
     "integration": "mock",
     "model": {
@@ -1582,6 +1591,7 @@
       "outcome": "tool_argument_figure_not_given",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-1",
       "wall_us": 1050000
      }
     ],
@@ -1597,7 +1607,7 @@
       "task"
      ]
     },
-    "digest": "46f8691dabb67563902dfd15491718af9281f98ef97895849958d2530e270687",
+    "digest": "ddb7fbe7b50efdd771e9b2bd8fb95a19cfb7b33973bc54819148a106ffda1740",
     "executed": false,
     "integration": "mock",
     "model": null,
@@ -1735,6 +1745,7 @@
       "outcome": "tool_call_without_tools",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-1",
       "wall_us": 1050000
      }
     ],
@@ -1751,7 +1762,7 @@
       "task"
      ]
     },
-    "digest": "12c305dccfe64e3b83e312fecfdd52e874839cd0bf32cca0814138836b7ff48a",
+    "digest": "307e2f781983e4c0e59f5cf6ad6e4e78d9650794005edcf20e356164aac72e47",
     "executed": false,
     "integration": "mock",
     "model": null,
@@ -1828,6 +1839,7 @@
       "outcome": "transport_interrupted",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-1",
       "wall_us": 1070000
      },
      {
@@ -1839,6 +1851,7 @@
       "outcome": "completed",
       "peak_memory_bytes": null,
       "route_id": "second",
+      "session_request_id": "rehearsal-2",
       "wall_us": 1120000
      }
     ],
@@ -1906,7 +1919,7 @@
       "task"
      ]
     },
-    "digest": "685d6a7040dd68714a34901e52602afa3af3eb2bf8aa4a608c8cc56976e85af8",
+    "digest": "a32d1689f3ef1278854151392f71b7f724bd67499b03d129c537fd5c5c1ea438",
     "executed": false,
     "integration": "mock",
     "model": {
@@ -1991,6 +2004,7 @@
       "outcome": "transport_interrupted",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-1",
       "wall_us": 1070000
      },
      {
@@ -2002,6 +2016,7 @@
       "outcome": "completed",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-2",
       "wall_us": 1120000
      }
     ],
@@ -2069,7 +2084,7 @@
       "task"
      ]
     },
-    "digest": "f8ee5ed3cb3c32c9efb5984e415eea67101d0d75bce6c3ccfdb8cb254a33c8fa",
+    "digest": "104baad69a21a547737a403bb21912142c9787ac9f9417e1b7e847dae37d27a9",
     "executed": false,
     "integration": "mock",
     "model": {
@@ -2152,6 +2167,7 @@
       "outcome": "transport_interrupted",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-1",
       "wall_us": 1070000
      },
      {
@@ -2163,6 +2179,7 @@
       "outcome": "response_empty",
       "peak_memory_bytes": null,
       "route_id": "second",
+      "session_request_id": "rehearsal-2",
       "wall_us": 1060000
      }
     ],
@@ -2179,7 +2196,7 @@
       "task"
      ]
     },
-    "digest": "659683924d082033a27da50a58e6906dccf0fbb47252f2e25a4d8cd5ceb186fb",
+    "digest": "ac049d41a53271885d9fe5cb6cbf39931029b409c41729490c6d6aee075423e1",
     "executed": false,
     "integration": "mock",
     "model": null,
@@ -2260,13 +2277,14 @@
       "outcome": "budget_exceeded:model_tokens",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": "rehearsal-1",
       "wall_us": 1000000
      }
     ],
     "authoritative": false,
     "authority": null,
     "context": null,
-    "digest": "98ff369adfdfe0ef88d67283d53565bcbd7d4f4d67dd3848d5511a0722c56b19",
+    "digest": "239d417197e694d5ff1cb43c9ae54cad0f0b8b10b59f09a45f8a8e4d4fab8594",
     "executed": false,
     "integration": "mock",
     "model": null,
@@ -2345,13 +2363,14 @@
       "outcome": "cancelled",
       "peak_memory_bytes": null,
       "route_id": "first",
+      "session_request_id": null,
       "wall_us": 0
      }
     ],
     "authoritative": false,
     "authority": null,
     "context": null,
-    "digest": "023ddab5d44e7c2e029f03d57c8a5767d9262bee6839f297dbf4b67addafaaa0",
+    "digest": "15fe6c8209f43717c1fd6d09ab9197aadebc5f54bf51d6810ded9801bd723d20",
     "executed": false,
     "integration": "mock",
     "model": null,

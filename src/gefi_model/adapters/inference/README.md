@@ -189,6 +189,18 @@ result = host.runtime.run(asked)
 `integration: mock`. Rebuild it with `uv run gefi-model inference rehearse --out eval/routes/specialist-examples.json`.
 Fields may be added to `gefi.model.specialist-result.v1`; none is renamed or removed under that name.
 
+### Receipts and results together
+
+`eval/routes/receipt-examples.json` holds receipts of the session for programs that read them: 14 cases with each field
+known and unknown, and one result with the receipts of its two attempts. They are `simulated` and hold no text. Rebuild
+it with `uv run gefi-model inference rehearse --receipts --out eval/routes/receipt-examples.json`.
+
+- Join them by name: `session_request_id` of an attempt is `request_id` in the receipts. It is random and says nothing
+  about the task. It is null when the attempt never got as far as asking a session.
+- One attempt has several receipts, because the session also counts the tokens of the request (`completed:count`).
+- `tokens` in `budget_spent` counts from the start of the session. For one attempt use `model_tokens` of the result.
+- A price is in neither. What a run cost stays unknown until someone states a price.
+
 ## Before a model runs
 
 `qualify.py` answers three questions without approving anything: what each candidate lacks on a machine (`inference
