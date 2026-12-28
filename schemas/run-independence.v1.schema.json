@@ -181,7 +181,7 @@
       "enum": [
         "independent",
         "not_independent",
-        "unknown",
+        "undetermined",
         "unsupported"
       ],
       "title": "Verdict",

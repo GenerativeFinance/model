@@ -6,18 +6,23 @@ The host starts this on the clean base commit, before the candidate exists in an
 therefore the reviewed one. For every file, name and folder that somebody looks at below /work, it notes who looked:
 the innermost file of /work on the stack, or null for the harness, pytest and the standard library. The host draws the
 conclusions, see independence.py.
+
+It imports nothing that the harness does not import by itself. Such a module would look as if it were loaded before
+anything of /work, and in the real run a file of the candidate could take its place.
 """
 
 from __future__ import annotations
 
 import builtins
 import importlib
-import importlib.util
 import json
 import os
 import subprocess
 import sys
-from typing import Any
+
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from typing import Any
 
 WORK = "/work"
 NOTES, REPORT = "/tmp/notes.json", "/out/setup.json"  # noqa: S108 - private to this guest
@@ -26,6 +31,7 @@ KINDS = ("import", "read", "stat", "shown")
 _STARTS = {
     "subprocess.Popen", "os.system", "os.exec", "os.fork", "os.forkpty", "os.posix_spawn", "os.spawn", "pty.spawn",
 }  # fmt: skip
+_ATTACH = 24  # SQLITE_ATTACH
 _NAMES = {90: "passed", 1: "failed", 91: "skipped", 92: "not_run"}
 
 
@@ -38,12 +44,15 @@ class Recorder:
         self.roots: set[str] = set()
         self._early = set(sys.modules)
         self._on = False
+        self._opening = False
+        self._real_connect: Any = None
+        self._find: Any = None
 
     def install(self) -> None:
         sys.addaudithook(self._event)
         for name in ("stat", "lstat", "access", "readlink"):
             setattr(os, name, self._looking(getattr(os, name)))
-        real, by_name, find = builtins.__import__, importlib.import_module, importlib.util.find_spec
+        real, by_name = builtins.__import__, importlib.import_module
 
         def statement(
             name: str,
@@ -53,26 +62,23 @@ class Recorder:
             level: int = 0,
         ) -> Any:
             package = (globals or {}).get("__package__") or ""
-            wanted = importlib.util.resolve_name("." * level + name, package) if level and package else name
+            wanted = _whole("." * level + name, package) if level and package else name
             parts = [part for part in fromlist or () if isinstance(part, str) and part != "*"]
             try:
                 return real(name, globals, locals, fromlist, level)
             finally:
+                self._late()
                 self._named(wanted, parts)
 
         def function(name: str, package: str | None = None) -> Any:
             try:
                 return by_name(name, package)
             finally:
-                self._named(importlib.util.resolve_name(name, package) if name.startswith(".") else name, [])
+                self._late()
+                self._named(_whole(name, package), [])
 
-        def spec(name: str, package: str | None = None) -> Any:
-            try:
-                return find(name, package)
-            finally:
-                self._named(importlib.util.resolve_name(name, package) if name.startswith(".") else name, [])
-
-        builtins.__import__, importlib.import_module, importlib.util.find_spec = statement, function, spec
+        builtins.__import__, importlib.import_module = statement, function
+        self._late()
         self._on = True
 
     def stop(self) -> dict[str, Any]:
@@ -98,8 +104,50 @@ class Recorder:
             self._file(arguments[0], "read")
         elif event in ("os.listdir", "os.scandir"):
             self._folder("." if arguments[0] is None else arguments[0])
+        elif event == "sqlite3.connect":  # SQLite opens its files by itself, without the event `open`.
+            self._file(_database(arguments[0]), "read")
+        elif event == "sqlite3.connect/handle":
+            if not self._opening:  # Not by `connect`, so nobody sees what it attaches later.
+                self.started.add((self._who()[0], event))
         elif event in _STARTS or (event == "ctypes.dlopen" and _below(arguments[0]) is not None):
             self.started.add((self._who()[0], event))
+
+    def _late(self) -> None:
+        """Watch `find_spec` and `connect` as soon as somebody has imported them."""
+        util = sys.modules.get("importlib.util")
+        find = getattr(util, "find_spec", None)
+        if find is not None and self._find is None:
+            self._find = find
+            setattr(util, "find_spec", self._spec)  # noqa: B010 - the type of a module has no such name
+        for name in ("sqlite3.dbapi2", "sqlite3"):
+            real = getattr(sys.modules.get(name), "connect", None)
+            if real is None or getattr(real, "__func__", None) is Recorder._connect:
+                continue
+            self._real_connect = real
+            setattr(sys.modules[name], "connect", self._connect)  # noqa: B010 - the type of a module has no `connect`
+
+    def _spec(self, name: str, package: str | None = None) -> Any:
+        try:
+            return self._find(name, package)
+        finally:
+            self._named(_whole(name, package), [])
+
+    def _connect(self, *given: Any, **named: Any) -> Any:
+        self._opening = True
+        try:
+            made = self._real_connect(*given, **named)
+        finally:
+            self._opening = False
+        made.set_authorizer(self._attached)
+        return made
+
+    def _attached(self, action: int, first: str | None, *_: Any) -> int:
+        if action == _ATTACH and self._on:
+            if first is None:  # The name is a parameter of the statement, and SQLite does not tell it.
+                self.started.add((self._who()[0], "sqlite3.attach"))
+            else:
+                self._file(_database(first), "read")
+        return 0
 
     def _file(self, path: Any, kind: str) -> None:
         place = _below(path) if self._on else None
@@ -148,7 +196,10 @@ class Recorder:
                 self.names.add((who, whole, "missing"))
                 continue
             place = _below(getattr(module, "__file__", None) or "/")
-            self.names.add((who, whole, "outside" if place is None else "tree"))
+            # A folder without `__init__.py` is a package too. It has no file, but a place.
+            folders = [] if getattr(module, "__file__", None) else list(getattr(module, "__path__", []))
+            here = place is not None or any(_below(folder) is not None for folder in folders)
+            self.names.add((who, whole, "tree" if here else "outside"))
             if place is not None:
                 self.files.add((who, "import", place, True))
 
@@ -173,6 +224,26 @@ class Recorder:
         return None, passed
 
 
+def _whole(name: str, package: str | None) -> str:
+    """`..calc` seen from `app.unit.deep` is `app.unit.calc`."""
+    bare = name.lstrip(".")
+    dots = len(name) - len(bare)
+    if not dots or not package:
+        return name
+    parts = package.split(".")
+    return ".".join([*parts[: len(parts) - dots + 1], bare]).rstrip(".")
+
+
+def _database(name: Any) -> Any:
+    """The file in `file:/work/x.sqlite?mode=ro`. A database in memory has a name too, and no such file is there."""
+    if isinstance(name, str) and name.startswith("file:"):
+        path = name[5:].partition("?")[0].partition("#")[0]
+        path = path if not path.startswith("//") else "/" + path[2:].partition("/")[2]
+        first, *others = path.split("%")
+        return os.fsencode(first) + b"".join(bytes.fromhex(p[:2]) + os.fsencode(p[2:]) for p in others)
+    return name
+
+
 def _below(path: Any) -> str | None:
     """`path` relative to /work, `.` for /work itself, or None for another place."""
     if isinstance(path, int) or path is None:
@@ -187,14 +258,12 @@ def _below(path: Any) -> str | None:
 
 
 def one(harness: str, test_id: str) -> int:
-    spec = importlib.util.spec_from_file_location("harness", harness)
-    if spec is None or spec.loader is None:
-        raise ImportError(harness)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module: dict[str, Any] = {"__name__": "harness", "__file__": harness}
+    with open(harness, encoding="utf-8") as handle:
+        exec(compile(handle.read(), harness, "exec"), module)  # noqa: S102 - the host's own harness
     recorder = Recorder()
     recorder.install()
-    status: int = module.one(test_id)
+    status: int = module["one"](test_id)
     notes = recorder.stop()
     with open(NOTES, "x", encoding="utf-8") as handle:
         json.dump(notes, handle)

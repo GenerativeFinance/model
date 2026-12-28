@@ -82,10 +82,10 @@ read, import, look for and list. `runner/independence.py` compares that with the
 |---|---|
 | `independent` | The candidate meets nothing that selects or sets up the tests |
 | `not_independent` | It changes, adds or hides something that does. `codes` says what |
-| `unknown` | The tests do not run on the base commit, or their setup starts a program that nobody can look into |
+| `undetermined` | The tests do not run on the base commit, their setup starts a program that nobody can look into, or tests and code share a folder |
 | `unsupported` | `node-test` and `rust-libtest`. Vitest has no harness here at all |
 
-`IsolatedExecutor.statement` gives the controller the same verdict in the form `gefi.model.test-independence.v1`, bound to the
+`IsolatedExecutor.statement` gives the controller the same verdict in the form `gefi.model.independence-answer.v1`, bound to the
 request, the result and the candidate. A changed result gets no statement.
 
 Only `independent` may pass without a person. A receipt without a verdict counts as none. The two runs share one budget, and
@@ -93,9 +93,13 @@ the first gets at most half. `usage` in the receipt is what both used. The notes
 command and tests, in memory only.
 
 What it does **not** cover: the code under test runs in the process of its test and can forge the outcome of that one test.
-What the setup does only under a condition that the base run did not meet, nobody saw. A C extension that looks for files by
-itself is not noticed. A changed module that a test *imports* counts as code under test and is listed in `under_test`, unless
-it lies in the folder of a test. Write access to a shared helper elsewhere is therefore a decision of whoever signs the grant.
+What the setup does only under a condition that the base run did not meet, nobody saw. A C extension that opens files by
+itself is not noticed, except SQLite. `_dbm` and the certificate files of `ssl` are examples. A changed module that a test *imports*
+counts as code under test and is listed in `under_test`, with these exceptions. In a folder with a name such as `tests`, or
+beside a test, it belongs to the test, and so does what it reads. The verdict stays open if its name says helper or support,
+or if tests and code share their folder or the top. A helper with another name elsewhere, such as `lib/equal.py`, is taken for
+code. So write access to a helper is a decision of whoever signs the grant. A test that sets its own SQLite authorizer hides
+what it attaches afterwards.
 
 Each named test gets a process of its own. Ending early is not a pass. Neither is an error after
 the test, for example in an `after` hook or in a promise that nobody waited for. A test that is absent, or whose name
