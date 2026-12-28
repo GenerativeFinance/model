@@ -159,6 +159,7 @@ def test_a_contradiction_refuses_even_with_a_fitting_digest(receipt: Json, conte
         (replace(CONTEXT, reports=None), "contamination_reports"),
         (replace(CONTEXT, case_key=None), "custody_key"),
         (replace(CONTEXT, custody=None), "custody_book"),
+        (replace(CONTEXT, opened_before=None), "sets_opened_before"),
         (book(state="released"), "custody_entry_of_the_scoring"),
         (swapped("cases", lambda c: {k: v for k, v in c.items() if k != FIRST}), "cases_of_every_slot"),
     ],
@@ -209,6 +210,29 @@ def test_registration_comes_before_the_run_and_needs_the_key_of_a_protected_set(
     assert "registered_after_the_start" in checked(receipt, replace(CONTEXT, registration=late))[1]
     with pytest.raises(EvalError, match="custody_key_too_short"):
         provenance.case_set({}, b"short")
+    with pytest.raises(EvalError, match="custody_key_not_used"):  # it could never verify
+        provenance.register(
+            READY, RECEIPT["subject"], registered_at=BEFORE, case_key=KEY, **{**values, "split": "development"}
+        )
+
+
+def test_a_canary_that_was_found_is_no_false_report() -> None:
+    receipt, context = evidence()
+    word = "topic 0"  # stands in the first document only
+    reports = [
+        resealed(r, findings=[{"code": "canary_in_corpus", "at": CORPUS[0]["id"]}], state="contaminated")
+        for r in context.reports or []
+    ]
+    told = receipts.exposure(receipt["subject"], context.outcomes, reports)
+    honest = resealed(receipt, "receipt_digest", contamination=told)
+    custody = context.custody or {}
+    held = replace(
+        context, reports=reports, custody={**custody, "set": {**custody["set"], "run": honest["receipt_digest"]}}
+    )
+    assert checked(honest, held) == ("unverified", [], ["canaries"])
+    found = checked(honest, replace(held, canaries=("somewhere-else",)))
+    assert found[:2] == ("refused", ["contamination_report_differs"])
+    assert checked(honest, replace(held, canaries=(word,))) == ("verified", [], [])
 
 
 def test_a_speaking_subject_names_its_model_and_prompt() -> None:
@@ -324,7 +348,68 @@ def test_only_an_assessment_that_was_worked_out_again_counts(perfect: None) -> N
     assert reassess(RECEIPT, replace(CONTEXT, corpus=None), **more)(item) is False
 
 
+def test_a_newer_weaker_assessment_stops_the_subject_even_when_nobody_can_repeat_it(perfect: None) -> None:
+    more: Json = {"criteria": ACCEPTED, "human_verifier": yes}
+    item, again = assess(**more), reassess(RECEIPT, CONTEXT, **more)
+    decided = {
+        "type": "decided",
+        "assessment_digest": item["digest"],
+        "level": 2,
+        "approver": "human-1",
+        "decided_at": NOW,
+    }
+
+    def state(*events: Json) -> Json:
+        return status(item["subject_digest"], list(events), now=NOW, human_verifier=yes, assessment_verifier=again)
+
+    def told(**changes: Any) -> Json:
+        return {"type": "assessed", "assessment": resealed(item, **changes)}
+
+    first: Json = {"type": "assessed", "assessment": item}
+    top = item["highest_reviewable"]
+    for weaker in (told(highest_reviewable=0), told(highest_reviewable=None)):
+        held = state(first, decided, weaker)
+        assert (held["state"], held["level"]) == ("suspended", None)
+        assert held["downgrades"] == ["unverified_assessment_supports_less"]
+        assert held["ignored"] == ["assessment_not_verified"]
+        assert state(first, weaker, decided)["level"] is None  # no decision goes past it
+        assert state(first, decided, weaker, first)["state"] == "suspended"  # the old one again opens nothing
+    for harmless in (
+        told(highest_reviewable=5),
+        told(highest_reviewable=top, receipt_digest="x"),
+        told(highest_reviewable=0, issued_at=START),  # older than the current one
+        told(highest_reviewable=0, subject_digest="0" * 64),
+    ):
+        assert state(first, decided, harmless)["level"] == 2
+    gone = told(highest_reviewable=0)
+    assert state(first, decided, gone, {"type": "revoked", "digest": gone["assessment"]["digest"]})["level"] == 2
+
+
 # ---------------------------------------------------------------- what other sessions get
+
+
+def test_a_bundle_cannot_vouch_for_itself(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    def said(bundle: Json, *more: str) -> Json:
+        (tmp_path / "bundle").write_text(json.dumps(bundle))
+        main(["eval", "provenance", str(tmp_path / "bundle"), *more])
+        found: Json = json.loads(capsys.readouterr().out)
+        return found
+
+    # Its own clock. The run ends in a far future, and the bundle says that this is already past.
+    late = handoff.altered(handoff.bundle(), ("receipt", "finished_at"), "2199-01-01T00:00:00Z")
+    own = said({**late, "now": "2199-01-02T00:00:00Z"})
+    assert (own["state"], own["clock"], own["left_aside"]) == ("failed", "this_host", ["now"])
+    assert own["check"]["findings"] == ["from_the_future"]
+    asked = said(late, "--at", "2199-01-02T00:00:00Z")  # the caller may ask for a time, and the answer says so
+    assert (asked["state"], asked["clock"]) == ("passed", "given_by_the_caller")
+
+    # Its own book and its own word that the set is fresh.
+    whole = {name: getattr(CONTEXT, name) for name in ("outcomes", "registration", "cases", "corpus", "reports")}
+    bundle = {"receipt": RECEIPT, **whole, "custody": CONTEXT.custody, "opened_before": []}
+    context = handoff.context(bundle, now=NOW, plan=CONTEXT.plan, case_key=KEY)
+    assert handoff.claimed(bundle) == ["custody", "opened_before"]
+    missing = provenance.verify(RECEIPT, replace(context, abstentions=CONTEXT.abstentions))["missing"]
+    assert missing == ["custody_book", "sets_opened_before"]
 
 
 def test_the_examples_for_other_sessions_say_what_they_show(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

@@ -131,23 +131,30 @@ def bundle() -> Json:
         "cases": cases,
         "corpus": corpus,
         "reports": reports,
-        "now": NOW,
     }
 
 
-def context(held: Json, *, plan: Json | None = None, case_key: bytes | None = None) -> provenance.Context:
+# What a bundle may not say about itself. The time, the custodian's book and earlier uses come from whoever checks.
+NOT_FROM_THE_BUNDLE = ("now", "custody", "opened_before", "canaries", "case_key")
+
+
+def claimed(held: Json) -> list[str]:
+    """Names in a bundle that are left aside."""
+    return [name for name in NOT_FROM_THE_BUNDLE if name in held]
+
+
+def context(held: Json, *, now: str, plan: Json | None = None, **known: Any) -> provenance.Context:
+    """`known` is what the caller has from elsewhere: `case_key`, `custody`, `opened_before`, `canaries`."""
     return provenance.Context(
         plan=plan or load_plan(),
         outcomes=held["outcomes"],
-        now=held["now"],
+        now=now,
         registration=held.get("registration"),
         cases=held.get("cases"),
         corpus=held.get("corpus"),
         reports=held.get("reports"),
         abstentions=held.get("abstentions"),
-        case_key=case_key,
-        custody=held.get("custody"),
-        opened_before=held.get("opened_before", ()),
+        **known,
     )
 
 
@@ -201,7 +208,7 @@ def examples() -> Json:
     held = bundle()
     rows = []
     for name, path, value in CHANGES:
-        found = provenance.verify(altered(held, path, value)["receipt"], context(altered(held, path, value)))
+        found = provenance.verify(altered(held, path, value)["receipt"], context(altered(held, path, value), now=NOW))
         rows.append(
             {
                 "example": name,
@@ -215,7 +222,7 @@ def examples() -> Json:
     body = {
         "schema": SCHEMA,
         "synthetic": True,
-        "accepted": {"bundle": held, "check": provenance.verify(held["receipt"], context(held))},
+        "accepted": {"bundle": held, "check": provenance.verify(held["receipt"], context(held, now=NOW))},
         "rejected": rows,
     }
     return {**body, "digest": digest(body)}

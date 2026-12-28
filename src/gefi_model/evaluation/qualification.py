@@ -230,6 +230,10 @@ def _timely(decided_at: object, issued_at: str, now: str) -> bool:
     return isinstance(decided_at, str) and instant(issued_at) <= instant(decided_at) <= instant(now)
 
 
+# After these, only a receipt that the history has not seen yet opens the way again.
+_NEEDS_NEW = ("regression_detected", "unverified_assessment_supports_less")
+
+
 def status(
     subject_digest: str,
     events: list[dict[str, Any]],
@@ -244,7 +248,8 @@ def status(
     and `regressed` (a paired comparison that read as a regression). Unverified human decisions are ignored and named.
 
     `assessment_verifier` works an assessment out again from its evidence, see `reassess`. One that was not worked out
-    again counts for nothing, because its own digest proves only that nobody changed it since.
+    again never raises anything, because its own digest proves only that nobody changed it since. A newer one that
+    claims less than the current one still stops the subject, until an assessment of a new receipt is verified.
 
     A decision names its day. It holds only for the newest assessment, from the day that this was issued.
 
@@ -262,6 +267,13 @@ def status(
     suspended: str | None = None
     ignored: list[str] = ["revocation_names_nothing"] * len(revoked - named)
     reasons: list[str] = []
+
+    def claims_less(item: dict[str, Any]) -> bool:
+        if current is None or {item["digest"], item["receipt_digest"]} & revoked:
+            return False
+        said, has = item["highest_reviewable"], current["highest_reviewable"]
+        newer = instant(item["issued_at"]) >= instant(current["issued_at"])
+        return newer and has is not None and (said is None or said < has)
 
     def lower(to: int | None, why: str) -> None:
         nonlocal level
@@ -283,13 +295,16 @@ def status(
                 continue
             if assessment_verifier is None or not assessment_verifier(item):
                 ignored.append("assessment_not_verified")
+                if suspended is None and claims_less(item):
+                    suspended = "unverified_assessment_supports_less"
+                    lower(None, suspended)
                 continue
             if item["blockers"] and item["highest_reviewable"] is not None:
                 raise EvalError("assessment_contradicts_itself")
             if {item["digest"], item["receipt_digest"]} & revoked:
                 current, suspended = None, "evidence_revoked"
                 continue
-            if suspended == "regression_detected" and item["receipt_digest"] in seen:
+            if suspended in _NEEDS_NEW and item["receipt_digest"] in seen:
                 ignored.append("assessment_not_new")
                 continue
             seen.add(item["receipt_digest"])

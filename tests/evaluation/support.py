@@ -200,6 +200,7 @@ def evidence(
         abstentions=expected,
         case_key=key,
         custody=book if split == "protected" else None,
+        opened_before=(),
     )
     return receipt, context
 
