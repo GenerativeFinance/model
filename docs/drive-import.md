@@ -120,9 +120,11 @@ the whole alias. The largest lock is how long other programs had to wait for the
 | 10,000 | Nothing | 4.8 s | 0.05 s | 21 ms | 21 ms | 1 | 1 |
 | 10,000 | One file edited | 7.0 s | 0.17 s | 2.7 s | 62 ms | 160,574 | 1,613 |
 | 10,000 | One file revoked | 6.9 s | 0.09 s | 2.6 s | 49 ms | 160,169 | 1,206 |
-| 100,000 | Nothing | not measured yet | 0.45 s | not measured yet | 142 ms | not measured yet | 1 |
-| 100,000 | One file edited | not measured yet | 0.77 s | not measured yet | 357 ms | not measured yet | 1,616 |
-| 100,000 | One file revoked | not measured yet | 0.65 s | not measured yet | 289 ms | not measured yet | 1,206 |
+| 100,000 | Nothing | not finished | 0.45 s | not finished | 142 ms | not finished | 1 |
+| 100,000 | One file edited | not finished | 0.77 s | not finished | 357 ms | not finished | 1,616 |
+| 100,000 | One file revoked | not finished | 0.65 s | not finished | 289 ms | not finished | 1,206 |
+
+Not finished: the old version was stopped after 27 minutes, before it had printed its result for 100,000 pieces.
 
 A first import of 10,000 pieces took 6.1 s (before 6.8 s) and of 100,000 pieces 70 s, with one lock of 5.5 s at its end.
 Memory peaked at 54 MB for 10,000 pieces (before 62 MB) and at 88 MB for 100,000. The text of one file is in memory at
