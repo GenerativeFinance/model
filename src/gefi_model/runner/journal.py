@@ -20,6 +20,7 @@ from typing import Any
 from gefi_model.canonical import canonical_bytes, digest, strict_loads
 from gefi_model.errors import ContractError
 from gefi_model.policy.common import Denied
+from gefi_model.runner.owner import Owner, State
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (run_id TEXT PRIMARY KEY, request_id TEXT NOT NULL, request_digest TEXT NOT NULL UNIQUE,
@@ -47,9 +48,10 @@ class RunKey:
 
 class Journal:
     def __init__(self, folder: Path, *, adopt: bool = False) -> None:
-        """`adopt` takes over runs that no chain names: an operator's decision about a journal from before the chain.
+        """`adopt` takes over runs that no chain names, and open runs whose owner nobody can tell.
 
-        Otherwise such runs are refused, because a journal whose chain was removed looks the same.
+        That is an operator's decision about a journal of an earlier version. Otherwise such runs are refused, because
+        a journal whose chain was removed looks the same, and because somebody may still be running them.
         """
         self._adopt = adopt
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -89,6 +91,11 @@ class Journal:
                         raise Denied("ledger_integrity_failed")
                     _link(conn, "adopted", run_id)
         self.verify()
+        if self._adopt:
+            for run_id, _ in self.orphans():
+                if self.owner_state(run_id) == "unknown":
+                    with self._transaction() as conn:
+                        _link(conn, "adopted", run_id)
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -166,7 +173,8 @@ class Journal:
                 " VALUES (?, ?, ?, ?, ?, ?)",
                 (run_id, key.request_id, key.request_digest, key.task_id, key.fencing_token, early),
             )
-            _link(conn, "opened", run_id)
+            owner = Owner.here()
+            _link(conn, "opened", run_id, owner=None if owner is None else str(owner))
         return run_id, None
 
     def receipt_of(self, request_digest: str) -> dict[str, Any] | None:
@@ -201,6 +209,16 @@ class Journal:
         with self._connect() as conn:
             return conn.execute("SELECT run_id, request_digest FROM runs WHERE receipt IS NULL").fetchall()
 
+    def owner_state(self, run_id: str) -> State:
+        """Whether the process that opened this run still lives. `unknown` also if nobody noted it."""
+        with self._connect() as conn:
+            raw = conn.execute("SELECT body FROM chain WHERE run_id = ? ORDER BY seq DESC", (run_id,)).fetchone()[0]
+        body = strict_loads(raw)
+        if body["event"] == "adopted":
+            return "gone"  # An operator took the run over, and so vouches for that.
+        owner = Owner.parse(body.get("owner"))
+        return "unknown" if owner is None else owner.state()
+
     def receipts(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute("SELECT run_id FROM runs WHERE receipt IS NOT NULL ORDER BY rowid").fetchall()
@@ -218,9 +236,9 @@ def _facts(conn: sqlite3.Connection, run_id: str) -> dict[str, Any]:
     return dict(zip(names, row, strict=True))
 
 
-def _link(conn: sqlite3.Connection, event: str, run_id: str) -> None:
+def _link(conn: sqlite3.Connection, event: str, run_id: str, **more: str | None) -> None:
     seq, previous = _last(conn)
-    body = {"contract": LINK, "seq": seq + 1, "previous": previous, "event": event, "run_id": run_id}
+    body = {"contract": LINK, "seq": seq + 1, "previous": previous, "event": event, "run_id": run_id, **more}
     body |= _facts(conn, run_id)
     conn.execute("INSERT INTO chain VALUES (?, ?, ?, ?)", (seq + 1, digest(body), run_id, canonical_bytes(body)))
 

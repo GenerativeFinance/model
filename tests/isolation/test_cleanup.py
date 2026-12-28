@@ -6,6 +6,7 @@ import os
 import shutil
 import tempfile
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ from isolation.guests import guest, traces
 from gefi_model.policy.common import Denied, path_key
 from gefi_model.runner.boundary import GUARANTEES
 from gefi_model.runner.namespaces import CGROUPS, CONTROLLERS, ControlGroups, NamespaceBackend
+from gefi_model.runner.owner import Owner
 
 # Files
 
@@ -186,9 +188,18 @@ def test_a_crash_starts_no_program_of_the_host(backend: NamespaceBackend, folder
 
 
 def test_only_the_proofs_of_dead_supervisors_are_swept(backend: NamespaceBackend) -> None:
-    stat = Path(f"/proc/{os.getpid()}/stat").read_text().rpartition(")")[2].split()[19]
-    dead, reused, alive = "999999999x5x", f"{os.getpid()}x{int(stat) - 1}x", f"{os.getpid()}x{stat}x"
-    folders = {name: Path(tempfile.mkdtemp(prefix=f"gefi-proof-{name}", dir="/tmp")) for name in (dead, reused, alive)}
+    here = Owner.here()
+    assert here is not None
+    dead, reused, alive, elsewhere = (
+        f"{owner}x"
+        for owner in (
+            replace(here, pid=2**22 + 1), replace(here, began=here.began - 1), here, replace(here, namespace="1"),
+        )
+    )  # fmt: skip
+    old = f"{here.pid}x5x"  # of a version that noted less, so nobody can say whose it is
+    names = (dead, reused, alive, elsewhere, old)
+    wanted = {dead: False, reused: False, alive: True, elsewhere: True, old: True}
+    folders = {name: Path(tempfile.mkdtemp(prefix=f"gefi-proof-{name}", dir="/tmp")) for name in names}
     groups = {name: [CGROUPS / kind / f"gefi-run-proof{name}aa" for kind in CONTROLLERS] for name in folders}
     try:
         for paths in groups.values():
@@ -199,8 +210,8 @@ def test_only_the_proofs_of_dead_supervisors_are_swept(backend: NamespaceBackend
         backend.sweep()
         assert foreign.exists()
         foreign.rmdir()
-        assert {name: folder.exists() for name, folder in folders.items()} == {dead: False, reused: False, alive: True}
-        assert {name: paths[0].exists() for name, paths in groups.items()} == {dead: False, reused: False, alive: True}
+        assert {name: folder.exists() for name, folder in folders.items()} == wanted
+        assert {name: paths[0].exists() for name, paths in groups.items()} == wanted
         assert backend.prove() == set(GUARANTEES)
     finally:
         for name, paths in groups.items():

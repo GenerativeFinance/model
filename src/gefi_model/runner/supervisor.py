@@ -102,8 +102,15 @@ class Supervisor:
         self.journal.cancel(request_id)
 
     def _recover(self) -> list[str]:
-        """End what an earlier supervisor left running and close its runs. Their tickets stay spent."""
+        """End what an earlier supervisor left running and close its runs. Their tickets stay spent.
+
+        The lock on the journal shows that no other supervisor uses this file. It does not show that this file is the
+        only one: beside a restored copy, the original may still be running. So the owner of every open run has to be
+        gone, or nothing is touched.
+        """
         orphans = self.journal.orphans()
+        if any(self.journal.owner_state(run_id) not in ("own", "gone") for run_id, _ in orphans):
+            raise Denied("supervisor_busy")
         for run_id, request_digest in orphans:
             self._backend.reap(run_id)
             self._discard(run_id)
