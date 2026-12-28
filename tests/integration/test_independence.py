@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from gefi_model.contracts import Capability, ExecutionReceipt, Integration, Principal, format_timestamp, parse_timestamp
 from gefi_model.controller import Proposal, State
-from gefi_model.controller.independence import TestIndependence, objection, objections
+from gefi_model.controller.independence import IndependenceAnswer, objection, objections
 from gefi_model.errors import GefiModelError
 
 RUNNER = Principal(kind="service", id="runner-1")
@@ -22,13 +22,13 @@ def at(seconds: int) -> str:
     return format_timestamp(parse_timestamp(T0) + timedelta(seconds=seconds))
 
 
-def statement(request: str, result: str, candidate: Any, **changes: Any) -> TestIndependence:
+def statement(request: str, result: str, candidate: Any, **changes: Any) -> IndependenceAnswer:
     known: dict[str, Any] = {
         "request_digest": request, "result_digest": result, "candidate": candidate, "verdict": "independent",
         "harness": "python-pytest", "inputs_digest": "e" * 64, "issued_by": RUNNER,
         "integration": Integration.INTEGRATED, "issued_at": T0, "expires_at": at(7200),
     }  # fmt: skip
-    return TestIndependence(**(known | changes))
+    return IndependenceAnswer(**(known | changes))
 
 
 class Runner:
@@ -38,7 +38,7 @@ class Runner:
         self.harness, self.changes, self.asked = harness, changes, 0
         self.then: Callable[[], object] = lambda: None
 
-    def about(self, request_digest: str, result_digest: str) -> TestIndependence | None:
+    def about(self, request_digest: str, result_digest: str) -> IndependenceAnswer | None:
         self.asked += 1
         self.then()
         with self.harness.journal.transaction() as tx:
@@ -78,7 +78,7 @@ def test_a_clear_answer_about_both_runs_takes_one_reason_away_and_approves_nothi
     [
         ({"verdict": "not_independent", "reasons": ("setup_import_changed",)}, "tests_not_independent"),
         ({"verdict": "unsupported", "reasons": ("vitest_not_pinned",)}, "independence_unsupported"),
-        ({"verdict": "unknown", "reasons": ("import_not_resolved",)}, "independence_unknown"),
+        ({"verdict": "undetermined", "reasons": ("import_not_resolved",)}, "independence_undetermined"),
         ({"request_digest": "0" * 64}, "independence_of_another_run"),
         ({"result_digest": "0" * 64}, "independence_of_another_run"),
         ({"expires_at": at(1)}, "independence_stale"),
@@ -116,7 +116,7 @@ def test_one_good_run_does_not_vouch_for_the_other(harness: Harness) -> None:
     runner = Runner(harness)
 
     class Half:
-        def about(self, request_digest: str, result_digest: str) -> TestIndependence | None:
+        def about(self, request_digest: str, result_digest: str) -> IndependenceAnswer | None:
             return runner.about(request_digest, result_digest) if runner.asked == 0 else None
 
     with_runner(harness, Half())
@@ -184,12 +184,12 @@ def test_a_crash_right_before_the_handoff_leaves_no_half_note(harness: Harness) 
 @pytest.mark.parametrize(
     "changes",
     [
-        {"verdict": "unknown"},
+        {"verdict": "undetermined"},
         {"reasons": ("something",)},
         {"inputs_digest": None},
         {"expires_at": T0},
         {"issued_at": at(9000)},
-        {"verdict": "unknown", "reasons": ("a", "a")},
+        {"verdict": "undetermined", "reasons": ("a", "a")},
     ],
 )
 def test_a_statement_that_contradicts_itself_is_no_statement(changes: dict[str, Any]) -> None:

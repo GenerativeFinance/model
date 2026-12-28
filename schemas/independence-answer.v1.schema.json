@@ -87,7 +87,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:gefi:model:test-independence:v1",
+  "$id": "urn:gefi:model:independence-answer:v1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "What the runner knows about one run. It says nothing about whether the tests passed.",
@@ -96,8 +96,8 @@
       "$ref": "#/$defs/CandidateBinding"
     },
     "contract": {
-      "const": "gefi.model.test-independence.v1",
-      "default": "gefi.model.test-independence.v1",
+      "const": "gefi.model.independence-answer.v1",
+      "default": "gefi.model.independence-answer.v1",
       "title": "Contract",
       "type": "string"
     },
@@ -162,11 +162,11 @@
       "type": "string"
     },
     "verdict": {
-      "description": "`independent`: everything that chose, set up and judged the tests came from the base commit. `unknown`: something could not be resolved. `unsupported`: nobody can tell for this test runner.",
+      "description": "`independent`: everything that chose, set up and judged the tests came from the base commit. `undetermined`: something could not be resolved. `unsupported`: nobody can tell for this test runner.",
       "enum": [
         "independent",
         "not_independent",
-        "unknown",
+        "undetermined",
         "unsupported"
       ],
       "title": "Verdict",
@@ -187,6 +187,6 @@
     "issued_at",
     "expires_at"
   ],
-  "title": "TestIndependence",
+  "title": "IndependenceAnswer",
   "type": "object"
 }

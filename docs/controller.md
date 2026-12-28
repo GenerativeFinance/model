@@ -309,7 +309,7 @@ binding. No document says that the two belong together, so the shelf answers `ru
 
 A list of file names cannot know every way in which a patch steers the tests that judge it (issue 162). Only the runner
 knows which configuration, setup files and imports it took from the base commit. It can say so in one
-`gefi.model.test-independence.v1` for the writer's run and one for the replay. The controller asks for both at the handoff,
+`gefi.model.independence-answer.v1` for the writer's run and one for the replay. The controller asks for both at the handoff,
 through the `independence` argument, and keeps what it got in the journal.
 
 A run counts as independent only if the statement is about exactly this run, valid now, no mock and not made by the author.
@@ -317,7 +317,8 @@ Otherwise the packet gets a reason under "Not proven", for a person to judge:
 
 | Reason | Meaning |
 |---|---|
-| `independence_unknown` | Nobody answered, or the runner could not resolve something |
+| `independence_unknown` | Nobody answered |
+| `independence_undetermined` | The runner could not resolve something |
 | `independence_unsupported` | Nobody can tell for this test runner, today for example Vitest |
 | `tests_not_independent` | The candidate changed something that the tests use to run |
 | `independence_of_another_run`, `independence_stale` | The statement does not fit this run, or not now |
