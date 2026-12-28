@@ -17,8 +17,10 @@ from typing import Any, Literal
 from gefi_model.canonical import canonical_bytes, digest, sha256_hex, strict_loads
 from gefi_model.contracts.common import Integration, format_timestamp, parse_timestamp
 from gefi_model.knowledge.catalogue import DatasetNeed
+from gefi_model.knowledge.lineage import DatasetMeaning, SourceFamily
 from gefi_model.knowledge.policy import Refused, identifier, require, same
 from gefi_model.knowledge.products import DERIVED, DataUse, ProductTerms
+from gefi_model.knowledge.quality import Inspection, inspect
 from gefi_model.knowledge.research import ResearchStore
 from gefi_model.knowledge.storage import Clock, Store
 from gefi_model.knowledge.tabular import (
@@ -65,6 +67,15 @@ CREATE TABLE made_from (
 ) STRICT;
 """
 
+LINEAGE = """
+CREATE TABLE lineage (
+  seq INTEGER PRIMARY KEY, tenant TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('source', 'dataset')),
+  subject TEXT NOT NULL, body TEXT NOT NULL, stated_by TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('proposed', 'approved', 'rejected', 'superseded', 'withdrawn'))
+) STRICT;
+CREATE UNIQUE INDEX lineage_current ON lineage (tenant, kind, subject) WHERE state = 'approved';
+"""
+
 
 @dataclass(frozen=True)
 class Access:
@@ -98,7 +109,7 @@ class Receipt:
 
 class DatasetStore(Store):
     system = "datasets"
-    migrations = (SCHEMA, TERMS)
+    migrations = (SCHEMA, TERMS, LINEAGE)
 
     def __init__(
         self, path: Path | str, research: ResearchStore, *, integration: Integration = Integration.MOCK
@@ -219,13 +230,17 @@ class DatasetStore(Store):
         if terms is None or not derived:
             return
         needed: set[str] = set()
+        dataset = self._dataset(access, dataset_id)
+        purposes = set(strict_loads(dataset["purposes"]))
         for view_id in origins:
             problems = self.problems(access, view_id)
             if problems:
                 raise Refused(problems[0])
             body, _ = self.view(access, view_id)
             needed |= self._clearances(body.dataset_id, body.request.fields)
-        rule = TableRule.model_validate_json(self._dataset(access, dataset_id)["rule"])
+            allowed = set(strict_loads(self._dataset(access, body.dataset_id)["purposes"]))
+            require(purposes <= allowed, "origin_more_restricted")
+        rule = TableRule.model_validate_json(dataset["rule"])
         weakest = [set(terms.restricted.get(f.name, ())) for f in rule.fields]
         require(all(needed <= held for held in weakest), "origin_more_restricted")
 
@@ -233,8 +248,27 @@ class DatasetStore(Store):
         terms = self.terms(dataset_id)
         return {c for name in fields for c in terms.restricted.get(name, ())} if terms else set()
 
-    def _cleared(self, access: Access, dataset_id: str, fields: Iterable[str]) -> None:
+    def cleared(self, access: Access, dataset_id: str, fields: Iterable[str]) -> None:
         require(self._clearances(dataset_id, fields) <= access.clearances, "field_restricted")
+
+    def needed_for_view(self, access: Access, view_id: str) -> set[str]:
+        """The clearances without which `open` refuses this view."""
+        body, _ = self.view(access, view_id)
+        return self._clearances(body.dataset_id, body.request.fields)
+
+    def needed_for_delivery(self, delivery_id: str) -> set[str]:
+        """The clearances for every field, because a delivery is not limited to some of them."""
+        row = self.row("SELECT dataset FROM deliveries WHERE id = ?", delivery_id)
+        terms = self.terms(row["dataset"])
+        return self._clearances(row["dataset"], terms.restricted) if terms else set()
+
+    def delivery_of(self, source_id: str) -> tuple[str, str] | None:
+        """The delivery into which a source was loaded, and its tenant. A source is loaded once at most."""
+        row = self.row(
+            "SELECT v.id, d.tenant FROM deliveries v JOIN datasets d ON d.id = v.dataset WHERE v.source_id = ?",
+            source_id,
+        )
+        return (row["id"], row["tenant"]) if row else None
 
     def decide(
         self,
@@ -243,8 +277,9 @@ class DatasetStore(Store):
         reviewer: str,
         decision: Literal["admit", "reject"],
         quarantine_digest: str | None = None,
+        findings_digest: str | None = None,
     ) -> None:
-        """Admit or reject once. Whoever admits a delivery with bad rows names exactly the set that was left out."""
+        """Admit or reject once. Whoever admits names exactly the rows that were left out and the open findings."""
         self.research.policy.check("reviewers", reviewer)
         require(decision in ("admit", "reject"), "decision_unknown")
         with self.transaction():
@@ -253,17 +288,81 @@ class DatasetStore(Store):
                 raise Refused("delivery_unknown")
             require(row["state"] == "candidate", "transition_refused")
             require(not same(row["loaded_by"], reviewer), "reviewer_is_author")
+            detail: dict[str, Any] = {"quarantine": quarantine_digest}
             if decision == "admit":
                 require(row["quarantine_digest"] == quarantine_digest, "quarantine_not_acknowledged")
                 require(row["row_count"], "delivery_empty")
                 problems = self.research.node_problems(f"dataset:{delivery_id}")
                 if problems:
                     raise Refused(problems[0])
+                seen = self._inspect(row)
+                require(seen.digest == findings_digest, "findings_not_acknowledged")
+                detail["findings"] = seen.digest
+                detail["codes"] = seen.counts()
             state = "admitted" if decision == "admit" else "rejected"
             self.db.execute(
                 "UPDATE deliveries SET state = ?, admitted_at = ? WHERE id = ?", (state, self.now, delivery_id)
             )
-            self._audit(reviewer, f"delivery_{state}", delivery_id, {"quarantine": quarantine_digest})
+            self._audit(reviewer, f"delivery_{state}", delivery_id, detail)
+
+    def inspect(self, access: Access, delivery_id: str) -> Inspection:
+        """What a waiting delivery looks like beside the history. The answer changes when the history does."""
+        row = self.row(
+            "SELECT v.* FROM deliveries v JOIN datasets d ON d.id = v.dataset WHERE v.id = ? AND d.tenant = ?",
+            delivery_id,
+            access.tenant,
+        )
+        if row is None:
+            raise Refused("delivery_unknown")
+        require(row["state"] == "candidate", "transition_refused")
+        return self._inspect(row)
+
+    def waiting(self, access: Access, dataset_id: str) -> list[dict[str, Any]]:
+        """The worklist of a reviewer: what waits, what was set aside, and what to acknowledge. No value."""
+        self._dataset(access, dataset_id)
+        found = []
+        for row in self.db.execute(
+            "SELECT * FROM deliveries WHERE dataset = ? AND state = 'candidate' ORDER BY received_at, id", (dataset_id,)
+        ).fetchall():
+            seen = self._inspect(row)
+            found.append(
+                {
+                    "delivery": row["id"],
+                    "received_at": row["received_at"],
+                    "accepted": row["row_count"],
+                    "set_aside": strict_loads(row["quarantine"]),
+                    "quarantine_digest": row["quarantine_digest"],
+                    "findings": seen.counts(),
+                    "findings_digest": seen.digest,
+                    "compared_with": seen.compared_with,
+                    "problems": self.research.node_problems(f"dataset:{row['id']}"),
+                }
+            )
+        return found
+
+    def _inspect(self, row: Any) -> Inspection:
+        terms = self.terms(row["dataset"])
+        rule = self.row("SELECT rule FROM datasets WHERE id = ?", row["dataset"])["rule"]
+        admitted = self.db.execute(
+            "SELECT id FROM deliveries WHERE dataset = ? AND state = 'admitted' AND rows IS NOT NULL ORDER BY id",
+            (row["dataset"],),
+        ).fetchall()
+        history = [r for d in admitted if not self.research.node_problems(f"dataset:{d['id']}", "storage")
+                   for r in self.delivery(d["id"]).rows]  # fmt: skip
+        units = None
+        if origins := self.origins(row["id"]):
+            behind = [self._view(v)[0] for v in origins]
+            # Only what each view selected. A delivery can hold other currencies that the view never took.
+            chosen = [select([self.delivery(d) for d in body.deliveries], body.request)[0] for body in behind]
+            units = frozenset(r.unit for rows in chosen for r in rows)
+        return inspect(
+            _stored(row),
+            history,
+            TableRule.model_validate_json(rule),
+            received_at=row["received_at"],
+            max_age_days=terms.max_age_days if terms else None,
+            origin_units=units,
+        )
 
     # Access
 
@@ -282,20 +381,48 @@ class DatasetStore(Store):
         found = self.db.execute(
             "SELECT id FROM deliveries WHERE dataset = ? AND state IN ('admitted', 'purged') ORDER BY id", (dataset_id,)
         ).fetchall()
-        return {row["id"]: self._delivery_problems(row["id"], use) for row in found}
+        return {row["id"]: self.delivery_problems(row["id"], use, purpose) for row in found}
 
-    def _delivery_problems(self, delivery_id: str, use: DataUse) -> list[str]:
-        """A right that is granted again does not bring erased rows back."""
-        row = self.row("SELECT dataset, received_at, rows IS NULL AS gone FROM deliveries WHERE id = ?", delivery_id)
+    def delivery_problems(self, delivery_id: str, use: DataUse, purpose: str) -> list[str]:
+        """Why nobody may use this delivery now. Whether the caller may know of it is the caller's question."""
         found = self.research.node_problems(f"dataset:{delivery_id}", RIGHTS_USE[use])
-        terms = self.terms(row["dataset"])
-        if terms and use not in terms.uses:
-            found.append("use_not_in_terms")
-        if terms and _expiry(row["received_at"], terms) <= self.now:
-            found.append("data_expired")
-        return found + (["delivery_purged"] if row["gone"] else [])
+        return list(dict.fromkeys(found + self._ended((delivery_id,), use, purpose)))
 
-    def _permissions(self, deliveries: tuple[str, ...]) -> str:
+    def _ended(self, deliveries: Iterable[str], use: DataUse, purpose: str) -> list[str]:
+        """What the research store cannot know about these deliveries and about all that they were made from.
+
+        Derived data falls with its origin and serves no use or purpose that the origin does not allow. A right that is
+        granted again does not bring erased rows back.
+        """
+        found, waiting, seen = [], list(deliveries), set[str]()
+        while waiting:
+            delivery_id = waiting.pop(0)
+            if delivery_id in seen:
+                continue
+            seen.add(delivery_id)
+            row = self.row(
+                "SELECT v.dataset, v.received_at, v.state, v.rows IS NULL AS gone, d.purposes"
+                " FROM deliveries v JOIN datasets d ON d.id = v.dataset WHERE v.id = ?",
+                delivery_id,
+            )
+            terms = self.terms(row["dataset"])
+            for code, wrong in (
+                ("delivery_not_admitted", row["state"] in ("candidate", "rejected")),
+                ("purpose_not_permitted", purpose not in strict_loads(row["purposes"])),
+                ("use_not_in_terms", terms and use not in terms.uses),
+                ("data_expired", terms and _expiry(row["received_at"], terms) <= self.now),
+                ("delivery_purged", row["gone"]),
+            ):
+                if wrong:
+                    found.append(code)
+            for view_id in self.origins(delivery_id):
+                body, _ = self._view(view_id)
+                if body.permission_digest != self.permissions(body.deliveries):
+                    found.append("permission_changed")
+                waiting += body.deliveries
+        return list(dict.fromkeys(found))
+
+    def permissions(self, deliveries: tuple[str, ...]) -> str:
         """All six rights of every source used. Any later change needs a new view."""
         found = []
         for delivery_id in deliveries:
@@ -336,8 +463,8 @@ class DatasetStore(Store):
         state = self.permitted(access, dataset_id, use, request.purpose)
         terms = self.terms(dataset_id)
         require(terms is None or request.max_age_days <= terms.max_age_days, "older_than_terms_allow")
-        self._cleared(access, dataset_id, request.fields)
-        usable = [self._read(d) for d, problems in state.items() if not problems]
+        self.cleared(access, dataset_id, request.fields)
+        usable = [self.delivery(d) for d, problems in state.items() if not problems]
         rows, counts, used = select(usable, request)
         for problems in state.values():
             if problems:
@@ -355,46 +482,46 @@ class DatasetStore(Store):
                 request=request,
                 view_sha256=rows_digest(rows),
                 deliveries=used,
-                permission_digest=self._permissions(used),
+                permission_digest=self.permissions(used),
                 integration=self.integration,
                 **counts,
             ),
             rows,
         )
 
-    def _read(self, delivery_id: str) -> Delivery:
+    def delivery(self, delivery_id: str) -> Delivery:
         row = self.row("SELECT * FROM deliveries WHERE id = ?", delivery_id)
-        require(row["rows"] is not None, "delivery_purged")
-        require(sha256_hex(row["rows"].encode()) == row["content_sha256"], "delivery_altered")
         return Delivery(
             delivery_id=delivery_id,
             available_from=row["admitted_at"],
             content_sha256=row["content_sha256"],
-            rows=tuple(Observation.model_validate(item) for item in strict_loads(row["rows"])),
+            rows=_stored(row),
         )
 
     def view(self, access: Access, view_id: str) -> tuple[DatedView, DataUse]:
         row = self.row(
-            "SELECT v.body, v.use FROM views v JOIN datasets d ON d.id = v.dataset WHERE v.id = ? AND d.tenant = ?",
+            "SELECT 1 FROM views v JOIN datasets d ON d.id = v.dataset WHERE v.id = ? AND d.tenant = ?",
             view_id,
             access.tenant,
         )
         if row is None:
             raise Refused("view_unknown")
+        return self._view(view_id)
+
+    def _view(self, view_id: str) -> tuple[DatedView, DataUse]:
+        row = self.row("SELECT body, use FROM views WHERE id = ?", view_id)
         body, use = DatedView.model_validate_json(row["body"]), row["use"]
         require(digest([body.digest(), use]) == view_id, "view_altered")
         return body, use
 
     def problems(self, access: Access, view_id: str) -> list[str]:
-        """Why the view may not be used now."""
+        """Why the view may not be used now, also because of something that its data was made from."""
         body, use = self.view(access, view_id)
-        self.permitted(access, body.dataset_id, use, body.request.purpose)
+        purpose, dataset = body.request.purpose, self._dataset(access, body.dataset_id)
+        require(purpose in access.purposes and purpose in strict_loads(dataset["purposes"]), "purpose_not_permitted")
         problems = self.research.node_problems(f"dataset:{view_id}", RIGHTS_USE[use])
-        for delivery_id in body.deliveries:
-            own = self._delivery_problems(delivery_id, use)
-            problems += [p for p in ("use_not_in_terms", "data_expired", "delivery_purged") if p in own]
-        problems = list(dict.fromkeys(problems))
-        if body.permission_digest != self._permissions(body.deliveries):
+        problems = list(dict.fromkeys(problems + self._ended(body.deliveries, use, purpose)))
+        if body.permission_digest != self.permissions(body.deliveries):
             problems.append("permission_changed")
         for name, wrong in (
             ("evidence_stale", body.stale),
@@ -413,8 +540,8 @@ class DatasetStore(Store):
         if problems:
             raise Refused(problems[0])
         body, _ = self.view(access, view_id)
-        self._cleared(access, body.dataset_id, body.request.fields)
-        rows, _, _ = select([self._read(d) for d in body.deliveries], body.request)
+        self.cleared(access, body.dataset_id, body.request.fields)
+        rows, _, _ = select([self.delivery(d) for d in body.deliveries], body.request)
         require(rows_digest(rows) == body.view_sha256, "view_not_reproduced")
         return rows
 
@@ -428,25 +555,72 @@ class DatasetStore(Store):
         again, _ = self._build(access, body.dataset_id, body.request, use)
         return "reproduced" if again.view_sha256 == body.view_sha256 else "changed"
 
-    def pair(self, access: Access, input_id: str, target_id: str) -> str:
-        """Bind an input to the target it is judged by. Refuses a target that the input could already have seen."""
-        given, _ = self.view(access, input_id)
-        target, _ = self.view(access, target_id)
-        require((given.request.role, target.request.role) == ("input", "target"), "roles_wrong")
-        require(target.request.cutoff > given.request.cutoff, "target_not_later")
-        judged = self.terms(target.dataset_id)
-        require(judged is None or judged.kind != "scenario_assumptions", "target_is_an_assumption")
-        if given.dataset_id == target.dataset_id:
-            shared = all(
-                set(getattr(given.request, n)) & set(getattr(target.request, n))
-                for n in ("entities", "fields", "periods")
+    # Lineage. `pairing.Pairing` uses it.
+
+    def state_lineage(self, access: Access, statement: SourceFamily | DatasetMeaning) -> int:
+        """Propose what a source or a dataset is. It counts only after another person has approved it."""
+        self.research.policy.check("producers", access.principal)
+        if statement.kind == "dataset":
+            rule = TableRule.model_validate_json(self._dataset(access, statement.subject)["rule"])
+            require(set(statement.metrics) == {f.name for f in rule.fields}, "mapping_incomplete")
+        else:
+            known = self.row(
+                "SELECT 1 FROM deliveries v JOIN datasets d ON d.id = v.dataset WHERE v.source_id = ? AND d.tenant = ?",
+                statement.subject,
+                access.tenant,
             )
-            require(not shared, "target_in_input")
-        for view_id in (input_id, target_id):
-            problems = self.problems(access, view_id)
-            if problems:
-                raise Refused(problems[0])
-        return digest({"input": input_id, "target": target_id, "target_vintage": target.request.cutoff})
+            require(known, "source_unknown")
+        with self.transaction():
+            row = (access.tenant, statement.kind, statement.subject, statement.model_dump_json())
+            seq = self.db.execute(
+                "INSERT INTO lineage (tenant, kind, subject, body, stated_by, state) "
+                "VALUES (?, ?, ?, ?, ?, 'proposed')",
+                (*row, access.principal),
+            ).lastrowid
+            require(seq, "lineage_not_stored")
+            self._audit(
+                access.principal, "lineage_proposed", str(seq), {"digest": digest(statement.model_dump(mode="json"))}
+            )
+        return int(seq or 0)
+
+    def decide_lineage(self, access: Access, seq: int, decision: Literal["approve", "reject", "withdraw"]) -> None:
+        """Approval replaces the statement before it. Withdrawal leaves nothing in its place."""
+        self.research.policy.check("reviewers", access.principal)
+        before, after = {
+            "approve": ("proposed", "approved"),
+            "reject": ("proposed", "rejected"),
+            "withdraw": ("approved", "withdrawn"),
+        }[decision]
+        with self.transaction():
+            row = self.row("SELECT * FROM lineage WHERE seq = ? AND tenant = ?", seq, access.tenant)
+            if row is None:
+                raise Refused("lineage_unknown")
+            require(row["state"] == before, "transition_refused")
+            require(not same(row["stated_by"], access.principal), "reviewer_is_author")
+            if decision == "approve":
+                self.db.execute(
+                    "UPDATE lineage SET state = 'superseded' WHERE tenant = ? AND kind = ? AND subject = ? "
+                    "AND state = 'approved'",
+                    (access.tenant, row["kind"], row["subject"]),
+                )
+            self.db.execute("UPDATE lineage SET state = ? WHERE seq = ?", (after, seq))
+            self._audit(access.principal, f"lineage_{after}", str(seq), {"digest": digest(strict_loads(row["body"]))})
+
+    def lineage(self, tenant: str, kind: Literal["source", "dataset"], subject: str) -> tuple[int, Any] | None:
+        """The approved statement and its revision."""
+        row = self.row(
+            "SELECT seq, body FROM lineage WHERE tenant = ? AND kind = ? AND subject = ? AND state = 'approved'",
+            tenant,
+            kind,
+            subject,
+        )
+        shape = SourceFamily if kind == "source" else DatasetMeaning
+        return (row["seq"], shape.model_validate_json(row["body"])) if row else None
+
+    def origins(self, delivery_id: str) -> tuple[str, ...]:
+        """The views from which a derived delivery was made."""
+        found = self.db.execute("SELECT view FROM made_from WHERE delivery = ? ORDER BY view", (delivery_id,))
+        return tuple(row["view"] for row in found)
 
     # History and quality
 
@@ -455,10 +629,10 @@ class DatasetStore(Store):
     ) -> tuple[Version, ...]:
         """Every version of one value that may be used now, oldest first: when it was published and when it was here."""
         state = self.permitted(access, dataset_id, use, purpose)
-        self._cleared(access, dataset_id, (key[1],))
+        self.cleared(access, dataset_id, (key[1],))
         rows = [
             (row.known_at, delivery.available_from, delivery.delivery_id, row.value)
-            for delivery in (self._read(d) for d, problems in state.items() if not problems)
+            for delivery in (self.delivery(d) for d, problems in state.items() if not problems)
             for row in delivery.rows
             if row.key == key
         ]
@@ -485,7 +659,7 @@ class DatasetStore(Store):
         for delivery_id, problems in state.items():
             row = self.row("SELECT quarantine FROM deliveries WHERE id = ?", delivery_id)
             set_aside.update(strict_loads(row["quarantine"]))
-            for item in () if problems else self._read(delivery_id).rows:
+            for item in () if problems else self.delivery(delivery_id).rows:
                 versions[item.key][item.known_at].add(item.value)
                 lags.append(date.fromisoformat(item.known_at[:10]).toordinal() - _day_number(item.period))
         return {
@@ -507,6 +681,32 @@ class DatasetStore(Store):
         for row in self.db.execute("SELECT id FROM deliveries WHERE dataset = ?", (dataset_id,)).fetchall():
             found.update(self.research.descendants(f"dataset:{row['id']}"))
         return tuple(sorted(found))
+
+    def owns(self, access: Access, identity: str) -> bool:
+        """Whether a view or a delivery belongs to this tenant."""
+        for table in ("views", "deliveries"):
+            row = self.row(
+                f"SELECT 1 FROM {table} t JOIN datasets d ON d.id = t.dataset WHERE t.id = ? AND d.tenant = ?",  # noqa: S608 - fixed names
+                identity,
+                access.tenant,
+            )
+            if row:
+                return True
+        return False
+
+    def narrow(self, access: Access, dataset_id: str, purposes: frozenset[str]) -> None:
+        """Take purposes away. It works at once and for every view, and it can never add one."""
+        self.research.policy.check("rights_officers", access.principal)
+        with self.transaction():
+            now = frozenset(strict_loads(self._dataset(access, dataset_id)["purposes"]))
+            require(purposes < now, "purposes_not_narrower")
+            stored = canonical_bytes(sorted(purposes)).decode()
+            self.db.execute("UPDATE datasets SET purposes = ? WHERE id = ?", (stored, dataset_id))
+            self._audit(access.principal, "purposes_narrowed", dataset_id, {"left": digest(sorted(purposes))})
+
+    def changes(self) -> tuple[str, ...]:
+        """Every known time at which a right, a source, knowledge or data begins or ends by itself."""
+        return tuple(sorted(self.research.changes() | self.expiries()))
 
     def expiries(self) -> frozenset[str]:
         """The moments at which data ends by its own terms."""
@@ -579,6 +779,12 @@ class DatasetStore(Store):
             if real and (asked.basis, asked.role) == ("received", "input") and not self.problems(access, row["id"]):
                 return True
         return False
+
+
+def _stored(row: Any) -> tuple[Observation, ...]:
+    require(row["rows"] is not None, "delivery_purged")
+    require(sha256_hex(row["rows"].encode()) == row["content_sha256"], "delivery_altered")
+    return tuple(Observation.model_validate(item) for item in strict_loads(row["rows"]))
 
 
 def _expiry(received_at: str, terms: ProductTerms) -> str:

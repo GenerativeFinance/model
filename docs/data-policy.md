@@ -19,6 +19,39 @@ Each system has its own SQLite file, stamped with its type. A file opened as the
 
 The evaluation session keeps the tasks and answers. This repository defines only the reference and the guard.
 
+## Private files
+
+Issue [#188](https://github.com/GenerativeFinance/model/issues/188). Code: `knowledge/private.py`, used by every store.
+
+A database is made empty with mode 0600 before SQLite opens it, so no byte of it was ever readable by another account.
+Its journal, WAL and shared-memory files get the same mode. SQLite's temporary files stay in memory, because their usual
+directory may lie on a disk that is not encrypted.
+
+| Checked before every open | Refused with |
+|---|---|
+| The directory belongs to you and has no rights for others | `state_directory_foreign`, `state_directory_not_private` |
+| Nobody else can rename an entry on the way to it. A sticky directory such as `/tmp` is fine | `state_parent_writable_by_others` |
+| No links, except those that root made on the way | `state_path_is_link`, `state_file_is_link` |
+| The file and its sidecars are plain files with one name, yours, mode 0600 or less | `state_file_unexpected`, `state_file_foreign`, `state_file_not_private` |
+| No journal or WAL without its database | `state_sidecar_without_database` |
+| The file is still the same after SQLite opened it | `state_path_changed` |
+| It is outside any Git worktree | `state_inside_git_worktree` |
+| It is a database, and not locked for longer than five seconds | `store_unreadable`, `store_busy` |
+
+- **A refusal changes nothing.** There is no automatic `chmod`: who could read a file until now is for you to judge.
+- State from an earlier version usually passes. If `state_directory_not_private` appears, look at what lies there, then
+  run `chmod 700` on that directory yourself.
+- **To restore a copy**, put it into a new, empty private directory and give it mode 0600. Beside an old journal, SQLite
+  would play that journal into the restored file.
+- **Not covered:** root, other programs of the same user, access control lists, and network file systems that report
+  another owner or mode. File modes are not encryption. See [Encryption](drive-import.md#encryption).
+
+Other sessions own their stores and apply the same rules there. Two points are easy to miss:
+
+- Do not open an existing database just to look at it. Closing any handle on it drops all SQLite locks that the process
+  holds on that file.
+- Ask whether the file is new again under the write lock, or two programs that start together will both create it.
+
 ## Kinds of claim stay apart
 
 | Kind | Proof required | Served as |
@@ -123,6 +156,30 @@ workspace, so that field is null and must not be read as shared.
   Without them the answer is `version_terms_missing`. `offer.evidence` collects the facts for a marketplace review. It
   cannot say approved or published. `users_of` names what depends on a dataset that was withdrawn.
 
+### What the product records about each version
+
+`gefi-model register --crosswalk` of session C exports the names and states of every version at one product commit. This
+command joins them to the catalogue:
+
+```bash
+uv run gefi-model specialist-versions --map /tmp/map.json --crosswalk /tmp/crosswalk.json --repo ../gefi
+```
+
+- Names are joined only when they are equal. A proposal or extension with the name of a product model is reported as
+  `proposal_uses_product_name` and does not become one.
+- A version is `recorded` only when its declaration was verified, its experiment passed, all its files are there and its
+  name stands for nothing else. Otherwise it is `unavailable`, with every reason. A route does not replace a record.
+- **`recorded` is not an approval.** No file of the product records one, and an export that claims one is refused.
+- `--previous` takes the export of an earlier commit and says what was added, is gone or changed.
+- Counts go to stdout. The rows go to `<state dir>/library/versions.json`, because registers can name unpublished models.
+
+On 2026-12-28, at product commit `1d9fd970`, it found 92 models and 151 versions. 17 versions are `recorded` and 134
+`unavailable`: 121 have no passed experiment, 26 lack files and 2 share a name. **Of the 10 versions that the product
+routes, 8 are `unavailable`.** Since `a81d2693`, 38 versions were added and none is gone.
+
+The export is still a draft of session C ([pull request 160](https://github.com/GenerativeFinance/model/pull/160)). Another
+format is refused.
+
 ### Specialist library
 
 `knowledge/library.py` turns the product's records into one card for each definition. Run it again whenever the product
@@ -167,10 +224,81 @@ names everything that is missing, and a withdrawn source, a changed engine or an
   retracted and stale values. It holds no value itself.
 - With basis `received`, only what was admitted before the cutoff counts, so nothing that comes later can change the
   view. With basis `published`, the source's own dates count. That is a reconstruction, and `replay` says when it changed.
-- An input and its target are frozen apart. `pair` refuses a target that is not later, or that is part of the input.
+- An input and its target are frozen apart and paired by lineage, see below.
 - Withdrawal, an expired right, a changed permission or incomplete evidence each refuse the view when it is opened.
 
 `dataset`, `view` and `profile` contracts are not in `schemas/` yet. That needs the workspace session's agreement.
+
+### Pairing an input with its target
+
+The same observation can arrive under another source, dataset, field or entity name, or inside derived data. `Pairing`
+compares observations by what has been **stated and approved** about them, never by equal numbers:
+
+- `SourceFamily`: which body of observations a source repeats, and whether it is first-hand or derived.
+- `DatasetMeaning`: what every field of a dataset measures, which list its entity names come from, and the name of each
+  entity in that list, also when it is the same.
+
+A producer states it with the digest of the evidence, and another person approves it. A new approval replaces the old
+one. Both belong to one tenant.
+
+| Outcome | Reason | Meaning |
+|---|---|---|
+| Refused | `target_in_input` | The target observation is in the input, or in the data the input was made from |
+| Refused | `target_derivable` | It follows from the input: by one or several totals together, or as data made only from known data |
+| Refused | `target_not_later`, `roles_wrong`, `target_is_an_assumption` | As before |
+| Refused | `view_unknown`, `derivative_revoked` and the other view reasons | The view is not usable, or not yours |
+| Unverified | `family_missing`, `mapping_missing` | Nobody has approved a statement |
+| Unverified | `origin_missing`, `origin_not_stated` | Statement and recorded origin of derived data disagree |
+| Unverified | `entity_scheme_differs` | One family, but two lists of entity names |
+| Unverified | `entity_not_stated` | An entity that the approved statement does not list, perhaps under an alias |
+| Unverified | `derivable_across_families` | It would follow if the parts of a total came from several families |
+| Unverified | `copy_not_stated` | The same record stands under two identities, so a statement is missing or wrong |
+| Unverified | `target_origin_in_input` | A derived target was made partly from known data |
+| Unverified | `lineage_cycle`, `lineage_too_deep` | The origins cannot be followed to their end |
+
+Only `verified` is usable. `confirm` asks again before each use and refuses `pair_changed` after any correction,
+withdrawal, right or lineage revision. The decision (`pair-decision.v1`) holds digests, counts and codes only.
+
+Bindings from before this rule are `unverified`. `review` reports what the present rules say about them and writes
+nothing. To go back, use no pair at all: an unproven pair is never a fallback for a refused one.
+
+Limits: a copy with rescaled values **and** a wrongly approved family is not found. Neither is a period that was given
+another date. Sums are followed only where the table rule states them. `experiments/adaptation/pairing-cases.v1.json`
+holds a passing, an unverified and a refused example of each kind
+(`uv run python tests/knowledge/pairing_cases.py` writes it again).
+
+### One state of rights for every reader
+
+`knowledge/rights.py` answers for one tenant, purpose and use whether a view, a specialist or something built from
+knowledge (a brief, an answer, a cache) may be read now. The answer is a `rights-state.v1`.
+
+| Field | Meaning |
+|---|---|
+| `state`, `reasons` | `allowed`, `denied` or `unavailable`. The last two always have a reason |
+| `catalogue_sha256`, `research_head`, `data_head` | The one revision of all stores, policies and guards that was read |
+| `evaluated_at`, `next_change` | From when, and the first moment at which it can change by itself |
+| `needed_clearances` | What a reader must hold to see the fields behind an allowed answer |
+
+- Ask `current` before **every** use of a kept answer. It is false after any write, at `next_change`, when the clock went
+  back, for a reader without the clearances and when a store cannot be read. Then ask `state` again. A list of future
+  dates alone would miss a withdrawal.
+- `current` speaks only about the subject and the use in the record that it is given. **Key a cache on tenant, purpose,
+  use and subject**, or an answer for one use is served for another.
+- `unavailable` is not `denied`, and neither is an answer to serve. `changed_meanwhile` comes after three interrupted
+  tries, `store_unavailable` at once. Ask again later.
+- Derived data falls with every view that it was made from: when that data ends, is erased, loses a purpose or a right,
+  or its permissions change. It serves no use that the terms of an origin leave out. Its own rows are not erased by this.
+- A brief is judged by the nearest data behind it, exactly as that data would be if it were asked for itself. So a view
+  and a brief on it agree, and a delivery that nobody admitted carries no brief.
+- What another tenant owns looks as if it did not exist. `summary` is the only form for a reader outside the tenant.
+- **Whose knowledge it is:** a source belongs to the tenant that loaded it as data, also for a brief that quotes the
+  file directly or through a claim. A source that nobody loaded belongs to the project, and every tenant may use what
+  rests on it. Private knowledge of one tenant therefore has to be loaded as data, or kept in a store of its own.
+- `affected` names all that stands on a dataset. `narrow` lets a rights officer take purposes away, never add one.
+- A withdrawal deletes no record of what was read before. A correction of a target leaves the input as it was.
+
+`experiments/adaptation/rights-cases.v1.json` has the expected states of a whole chain before and after eight changes.
+With 400 specialists and 1,000 observations, checking a kept answer took 1 ms (95th percentile) and none stayed stale.
 
 ### Data products
 
@@ -188,10 +316,31 @@ the fields that need a clearance, the greatest age and how long a delivery is ke
 uv run gefi-model data-quality-drill
 ```
 
-The drill plants known defects in invented tables. The checks set aside every wrong row of 12 kinds and no row of good
-data. **Two kinds pass unseen:** a whole table in thousands instead of units, and a corrected closing price that breaks
-its bounds when the high was not corrected with it. A person has to look for these. One author wrote the checks and the
-defects, so this qualifies nothing. The result is in `experiments/adaptation/data-quality-drill.json`.
+The drill plants known defects in invented tables. The row checks set aside every wrong row of 12 kinds and no row of
+good data. Two more kinds show only beside the history, see below. One author wrote the checks and the defects, so this
+qualifies nothing. The result is in `experiments/adaptation/data-quality-drill.json`.
+
+### Findings beside the history
+
+A row that is proven wrong is set aside. A delivery that only **looks** wrong beside earlier data waits: `decide` refuses
+`findings_not_acknowledged` until the reviewer names the `findings_digest`. No row is changed or removed, and the digest
+changes when the history does. `waiting` lists all this without a value, and `inspect` names the records.
+
+| Finding | What was seen |
+|---|---|
+| `scale_suspected` | All values of one unit and period are at least 32 times larger or smaller than those around them |
+| `corporate_action_suspected` | All prices changed overnight by the same whole factor, from 2 to 20 |
+| `correction_breaks_order`, `correction_breaks_total` | With the values that were not corrected, before or after it, the table no longer fits |
+| `currency_not_in_origin` | Derived data has a currency that the views it was made from did not take |
+| `period_irregular`, `period_gap` | A period does not follow the monthly, quarterly or yearly rhythm, or one is missing |
+| `entity_missing`, `field_missing` | Someone or something from the last period is absent in the next one |
+| `delivery_stale` | The newest period is older than the terms allow |
+
+`restated` and `backfilled` are notes and hold nothing. `backfilled` rows claim to have been known earlier than data that
+arrived before them, so a view with `basis: published` changes.
+
+**Not seen:** a first delivery that is wrong as a whole, because nothing is there to compare it with
+(`compared_with: 0`), and a wrong currency under the right label. **False alarms:** a merger can look like a wrong scale.
 
 ## Audit
 
@@ -218,6 +367,29 @@ product's review packet remain open decisions.
 
 On 2026-12-24 a read of the live register found no resource with a verified right for any use. Under this policy, nothing
 from it can be admitted yet.
+
+### Before an export is read
+
+```bash
+uv run gefi-model register-intake <private folder>
+```
+
+A person who may open a register exports it into a folder outside any Git worktree and writes `package.json` beside it:
+the source ID, title, exact revision, dates, owner, domain, digest and row count of each file, and which registers were
+expected. The command compares this with the bytes, with the last good package and between registers. It fetches
+nothing, prints counts and codes, and keeps the report private.
+
+- Problems: `file_absent`, `content_differs_from_statement`, `row_count_differs`, `revision_ambiguous`, `not_complete`,
+  `same_revision_other_content`, `same_content_as_another`, `older_than_previous`, `exported_in_the_future`,
+  `rows_unaccounted` and the codes of the readers.
+- Rows whose identities become one name, such as the agents `team a` and `team_a`, are set aside as
+  `ambiguous_identity`. A file in the folder that `package.json` does not describe keeps the package waiting.
+- An expected register that did not come is `absent`. Its entries are unknown, not zero, and none is made up.
+- `ready_for_review` is no admission. A rights officer and a reviewer still decide.
+- Each domain has its own knowledge system: financial research, engineering knowledge, model evaluation and approved
+  lessons. A file of evaluation data is not parsed here, because it belongs to the custodian.
+
+**Present state:** no export has been provided. The 168 proposals and 140 extensions remain unverified.
 
 ## Mapping to the product's transitions
 

@@ -1,7 +1,8 @@
 """Import approved Drive files into generations, and answer searches with exact citations.
 
-One import reads metadata, checks rights, reads only the allowed files, checks everything again, and then replaces the
-previous generation in one transaction. An interruption leaves the previous generation as it was.
+One import reads metadata, checks rights, reads only the allowed files, checks everything again, and then changes in one
+transaction only what differs from the previous generation. An interruption leaves the previous generation as it was,
+except that a file which Drive no longer shows stops being served at once.
 """
 
 from __future__ import annotations
@@ -9,8 +10,9 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
-from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -18,7 +20,7 @@ from typing import Any, Literal
 from gefi_model.adapters.drive.chunks import CHUNKER, Chunk, chunk
 from gefi_model.adapters.drive.parsers import Block, ParseError, parse_isolated
 from gefi_model.adapters.drive.source import FOLDER, MAX_BYTES, READ_AS, SHORTCUT, DriveGone, DriveReader, FileMeta
-from gefi_model.canonical import digest, sha256_hex
+from gefi_model.canonical import canonical_bytes, digest, sha256_hex
 from gefi_model.contracts import EvidenceReference
 from gefi_model.contracts.common import (
     DataClass,
@@ -60,6 +62,49 @@ CREATE TABLE cleared (sha256 TEXT PRIMARY KEY, reviewer TEXT NOT NULL, at TEXT N
 CREATE VIRTUAL TABLE chunk_text USING fts5(text, alias UNINDEXED, chunk_id UNINDEXED);
 INSERT INTO chunk_text (chunk_text, rank) VALUES ('secure-delete', 1);
 """
+GENERATIONS = """
+ALTER TABLE imports ADD COLUMN scope TEXT NOT NULL DEFAULT '';
+ALTER TABLE imports ADD COLUMN authority TEXT NOT NULL DEFAULT '';
+ALTER TABLE imports ADD COLUMN identity TEXT NOT NULL DEFAULT '';
+ALTER TABLE imports ADD COLUMN research_head TEXT NOT NULL DEFAULT '';
+ALTER TABLE documents ADD COLUMN guard TEXT NOT NULL DEFAULT '';
+ALTER TABLE documents ADD COLUMN total INTEGER NOT NULL DEFAULT 0;
+UPDATE documents SET total = (SELECT count(*) FROM chunks c WHERE c.alias = documents.alias
+  AND c.file_id = documents.file_id);
+CREATE TABLE numbered (
+  id INTEGER PRIMARY KEY, alias TEXT NOT NULL, chunk_id TEXT NOT NULL, file_id TEXT NOT NULL, position INTEGER NOT NULL,
+  section TEXT NOT NULL, text TEXT NOT NULL, sha256 TEXT NOT NULL, detail TEXT NOT NULL, quarantined INTEGER NOT NULL,
+  UNIQUE (alias, chunk_id), UNIQUE (alias, file_id, position),
+  FOREIGN KEY (alias, file_id) REFERENCES documents ON DELETE CASCADE
+) STRICT;
+INSERT INTO numbered (alias, chunk_id, file_id, position, section, text, sha256, detail, quarantined)
+  SELECT alias, chunk_id, file_id, position, section, text, sha256, detail, quarantined FROM chunks
+  ORDER BY alias, file_id, position;
+DROP TABLE chunks;
+ALTER TABLE numbered RENAME TO chunks;
+CREATE INDEX held_chunks ON chunks (alias, file_id) WHERE quarantined = 1;
+DROP TABLE chunk_text;
+CREATE VIRTUAL TABLE chunk_text USING fts5(text);
+INSERT INTO chunk_text (chunk_text, rank) VALUES ('secure-delete', 1);
+INSERT INTO chunk_text (rowid, text) SELECT id, text FROM chunks WHERE quarantined = 0;
+DROP TABLE staged;
+CREATE TABLE staged (
+  alias TEXT NOT NULL, file_id TEXT NOT NULL, revision TEXT NOT NULL, content_sha256 TEXT NOT NULL,
+  retrieved_at TEXT NOT NULL, chunker TEXT NOT NULL, guard TEXT NOT NULL, integration TEXT NOT NULL,
+  chunks TEXT NOT NULL, PRIMARY KEY (alias, file_id)
+) STRICT;
+CREATE TABLE accepted_scopes (
+  alias TEXT PRIMARY KEY, before TEXT NOT NULL, after TEXT NOT NULL, officer TEXT NOT NULL, at TEXT NOT NULL
+) STRICT;
+"""
+"""Text and search row share one number, so that one file can be replaced without reading the others."""
+BY_CONTENT = """
+CREATE INDEX chunk_content ON chunks (sha256, chunk_id, alias);
+"""
+BATCH = 200
+FIRST_PAGE, LAST_PAGE = 200, 4_000
+"""Matches fetched at once. Pages grow, because every page ranks all matches again."""
+MAX_PLACES = 100
 MAX_FILES = 10_000
 MAX_DEPTH = 16
 
@@ -92,6 +137,32 @@ class DriveScope:
         except (OSError, AttributeError, TypeError, ValueError):
             raise Refused("scope_invalid") from None
 
+    def normal(self) -> dict[str, Any]:
+        """The same value for the same permission, whatever the order in the file. It names private files."""
+        return {
+            "root": self.root,
+            "folders": dict(sorted(self.folders.items())),
+            "files": sorted(self.files),
+            "excluded": sorted(self.excluded),
+            "fresh_hours": self.fresh_hours,
+        }
+
+    def digest(self) -> str:
+        return digest(self.normal())
+
+    def wider_than(self, before: dict[str, Any]) -> list[str]:
+        """In which ways this scope allows more than `before`. The list names nothing private."""
+        folders = before["folders"]
+        ways = {
+            "root_changed": self.root != before["root"],
+            "folder_added": bool(self.folders.keys() - folders.keys()),
+            "folder_opened": any(self.folders.get(k) == "all" and v == "listed" for k, v in folders.items()),
+            "file_added": bool(self.files - set(before["files"])),
+            "exclusion_removed": bool(set(before["excluded"]) - self.excluded),
+            "served_longer": self.fresh_hours > before["fresh_hours"],
+        }
+        return [way for way, found in ways.items() if found]
+
 
 @dataclass
 class _Item:
@@ -99,7 +170,22 @@ class _Item:
     reason: str | None = None
     content_sha256: str | None = None
     retrieved_at: str = ""
-    chunks: list[Chunk] = field(default_factory=list)
+    kept: bool = False
+    """The current generation has this text already. Otherwise it is staged."""
+    total: int = 0
+    flagged: tuple[str, ...] = ()
+    """Digests of new pieces that need a reviewer. The text itself is never held for more than one file."""
+
+
+@dataclass(frozen=True)
+class Generation:
+    """Which import answers now. `identity` differs whenever the content, the scope, the policy or the guard differs."""
+
+    alias: str
+    number: int
+    identity: str
+    scope: str
+    authority: str
 
 
 @dataclass(frozen=True)
@@ -114,6 +200,9 @@ class Hit:
     source_node: str
     flags: tuple[str, ...]
     also_at: tuple[str, ...]
+    """Other usable places with the same text."""
+    more_places: bool = False
+    """There are more such places than `MAX_PLACES`. They are left out here, but not forgotten silently."""
 
 
 UNREADABLE = "metadata-invalid"
@@ -139,7 +228,7 @@ class DriveIndex(Store):
     """Implements `gefi_model.ports.KnowledgeStore` for approved Drive research."""
 
     system = "drive_index"
-    migrations = (SCHEMA,)
+    migrations = (SCHEMA, GENERATIONS, BY_CONTENT)
 
     def __init__(
         self,
@@ -169,17 +258,90 @@ class DriveIndex(Store):
         # Text from a fixture must never be shown as if Drive had returned it, so one alias keeps one kind of reader.
         before = self.row("SELECT integration FROM imports WHERE alias = ?", scope.alias)
         require(before is None or before["integration"] == reader.integration, "alias_used_by_other_reader")
+        require(dry_run or self._scope_accepted(scope), "scope_widened")
         items = self._discover(reader, scope)
         if dry_run:
             for item in items:
                 if item.reason is None:
                     item.reason = self._rights_problem(item.meta) or "dry_run"
             return self._manifest(scope, items, started, "private")
-        for item in items:
+        if self._generation(scope.alias) == started:
+            self._stop(items + self._missing(scope.alias, items))
+        wanted = [item for item in items if item.reason is None]
+        for start in range(0, len(wanted), BATCH):
+            # Drive is not asked and nothing is parsed here, so a withdrawal waits for one short batch at most.
+            with self._research.transaction():
+                for item in wanted[start : start + BATCH]:
+                    self._admit(scope, item)
+        for item in wanted:
             if item.reason is None:
                 self._load(reader, scope, item)
         self._recheck(reader, items)
         return self._publish(reader, scope, items, started)
+
+    def scope_change(self, scope: DriveScope) -> list[str]:
+        """What this scope allows beyond the last import. Empty before the first one, and for a narrower scope."""
+        row = self.row("SELECT scope FROM imports WHERE alias = ?", scope.alias)
+        if row is None:
+            return []
+        return scope.wider_than(json.loads(row["scope"])) if row["scope"] else ["scope_not_recorded"]
+
+    def _scope_accepted(self, scope: DriveScope) -> bool:
+        if not self.scope_change(scope):
+            return True
+        row = self.row("SELECT * FROM accepted_scopes WHERE alias = ?", scope.alias)
+        return bool(row and (row["before"], row["after"]) == (self._last_scope(scope.alias), scope.digest()))
+
+    def _last_scope(self, alias: str) -> str:
+        row = self.row("SELECT scope FROM imports WHERE alias = ?", alias)
+        return digest(json.loads(row["scope"])) if row and row["scope"] else ""
+
+    def accept_scope(self, scope: DriveScope, scope_digest: str, *, officer: str) -> None:
+        """A rights officer lets the next import use one exact wider scope. It counts once, from this scope only."""
+        self._research.policy.check("rights_officers", officer)
+        require(scope.digest() == scope_digest, "scope_digest_mismatch")
+        with self.transaction():
+            require(self.scope_change(scope), "scope_not_wider")
+            before = self._last_scope(scope.alias)
+            self.db.execute(
+                "INSERT OR REPLACE INTO accepted_scopes VALUES (?, ?, ?, ?, ?)",
+                (scope.alias, before, scope_digest, officer, self.now),
+            )
+            self._audit(officer, "scope_accepted", scope.alias, {"before": before, "after": scope_digest})
+
+    def generation(self, alias: str) -> Generation:
+        row = self.row("SELECT * FROM imports WHERE alias = ?", alias)
+        require(row, "import_unknown")
+        return Generation(alias, row["generation"], row["identity"], self._last_scope(alias), row["authority"])
+
+    def _authority(self) -> str:
+        """The policy and guard under which something was found acceptable."""
+        guard = self._guard.digest if self._guard else None
+        return digest({"policy": self._research.policy.digest(), "guard": guard})
+
+    def _missing(self, alias: str, items: list[_Item]) -> list[_Item]:
+        """Files of the last generation that Drive no longer shows."""
+        present = {item.meta.file_id for item in items}
+        rows = self.db.execute(
+            "SELECT file_id, title, revision FROM documents WHERE alias = ? ORDER BY file_id", (alias,)
+        )
+        return [
+            _Item(
+                FileMeta(row["file_id"], row["title"], "application/octet-stream", row["revision"]), "source_withdrawn"
+            )
+            for row in rows
+            if row["file_id"] not in present
+        ]
+
+    def _stop(self, items: list[_Item]) -> None:
+        """Claims that cite a refused file stop now, and so do answers from it. Missing rights stop them on their own.
+
+        This is another database, so it always goes first. A crash afterwards leaves less available, never more.
+        """
+        with self._research.transaction():
+            for item in items:
+                if item.reason and not item.reason.startswith("right_"):
+                    self._research.mark_unavailable(item.meta.file_id, actor=self._actor)
 
     def _generation(self, alias: str) -> int:
         row = self.row("SELECT generation FROM imports WHERE alias = ?", alias)
@@ -254,13 +416,19 @@ class DriveIndex(Store):
         )
         self._research.confirm_fresh(meta.file_id, meta.revision, actor=self._actor, fresh_until=until)
 
-    def _load(self, reader: DriveReader, scope: DriveScope, item: _Item) -> None:
-        """Fill in one item's chunks, or the reason why not. Each finished file is staged for a later retry."""
-        meta = item.meta
+    def _admit(self, scope: DriveScope, item: _Item) -> None:
+        """Make the revision known and ask for its rights, before any bytes are read."""
         try:
-            self._register(scope, meta, None)
-            item.reason = self._rights_problem(meta)
-            if item.reason or self._reuse(reader, scope.alias, item):
+            self._register(scope, item.meta, None)
+            item.reason = self._rights_problem(item.meta)
+        except GefiModelError as error:
+            item.reason = error.code
+
+    def _load(self, reader: DriveReader, scope: DriveScope, item: _Item) -> None:
+        """Have one item's text ready, or the reason why not. Each finished file is staged, also for a later retry."""
+        meta, chunks = item.meta, []
+        try:
+            if self._reuse(reader, scope.alias, item):
                 return
             raw = reader.content(meta)
             require(len(raw) <= MAX_BYTES, "source_too_large")
@@ -271,7 +439,7 @@ class DriveIndex(Store):
             blocks = self._parser(raw, READ_AS[meta.media_type])
             check(self._guard, meta.name, "\n".join(block.text for block in blocks))
             item.content_sha256, item.retrieved_at = content, self.now
-            item.chunks = chunk(meta.file_id, meta.revision, blocks)
+            chunks = chunk(meta.file_id, meta.revision, blocks)
             self._register(scope, meta, content)
         except ParseError as error:
             item.reason = str(error)
@@ -280,11 +448,11 @@ class DriveIndex(Store):
                 raise
             item.reason = error.code
         if item.reason:
-            item.chunks = []
             return
+        self._sized(item, chunks)
         with self.transaction():
             self.db.execute(
-                "INSERT OR REPLACE INTO staged VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT OR REPLACE INTO staged VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     scope.alias,
                     meta.file_id,
@@ -292,36 +460,53 @@ class DriveIndex(Store):
                     item.content_sha256,
                     item.retrieved_at,
                     CHUNKER,
+                    self._guard_digest,
                     reader.integration.value,
-                    json.dumps([asdict(c) for c in item.chunks]),
+                    json.dumps([asdict(c) for c in chunks]),
                 ),
             )
 
+    @property
+    def _guard_digest(self) -> str:
+        return self._guard.digest if self._guard else ""
+
+    @staticmethod
+    def _sized(item: _Item, chunks: list[Chunk]) -> None:
+        item.total, item.flagged = len(chunks), tuple(c.sha256 for c in chunks if c.quarantined)
+
     def _reuse(self, reader: DriveReader, alias: str, item: _Item) -> bool:
-        """Take an unchanged revision from the current generation, or from an import that was interrupted."""
-        key = (alias, item.meta.file_id, item.meta.revision, CHUNKER)
-        row = self.row(
-            "SELECT * FROM staged WHERE alias = ? AND file_id = ? AND revision = ? AND chunker = ? AND integration = ?",
-            *key,
-            reader.integration.value,
-        )
+        """Take an unchanged revision from the current generation, or from an import that was interrupted.
+
+        Whether the file may be used was decided again by now. Only its text is taken over, and that is compared with
+        the guard again when the custodian has another one.
+        """
+        meta = item.meta
+        key = (alias, meta.file_id, meta.revision, CHUNKER)
+        row = self.row("SELECT * FROM documents WHERE alias = ? AND file_id = ? AND revision = ? AND chunker = ?", *key)
         if row:
-            stored = json.loads(row["chunks"])
+            item.kept, item.total = True, row["total"]
         else:
             row = self.row(
-                "SELECT * FROM documents WHERE alias = ? AND file_id = ? AND revision = ? AND chunker = ?", *key
+                "SELECT * FROM staged WHERE alias = ? AND file_id = ? AND revision = ? AND chunker = ?"
+                " AND integration = ?",
+                *key,
+                reader.integration.value,
             )
             if row is None:
                 return False
-            found = self.db.execute(
-                "SELECT * FROM chunks WHERE alias = ? AND file_id = ? ORDER BY position", (alias, item.meta.file_id)
-            )
-            stored = [{**json.loads(c["detail"]), "text": c["text"], "sha256": c["sha256"]} for c in found]
-        require(item.meta.sha256 in (None, row["content_sha256"]), "content_mismatch")
-        chunks = [Chunk(**{**c, "flags": tuple(c["flags"])}) for c in stored]
-        # The custodian may have protected something since this text was first read.
-        check(self._guard, item.meta.name, "\n".join(c.text for c in chunks))
-        item.content_sha256, item.retrieved_at, item.chunks = row["content_sha256"], row["retrieved_at"], chunks
+            self._sized(item, _staged_chunks(row["chunks"]))
+        require(meta.sha256 in (None, row["content_sha256"]), "content_mismatch")
+        # A new name comes without a new revision.
+        check(self._guard, meta.name)
+        if row["guard"] != self._guard_digest:
+            if item.kept:
+                found = self.db.execute(
+                    "SELECT text FROM chunks WHERE alias = ? AND file_id = ? ORDER BY position", (alias, meta.file_id)
+                )
+                check(self._guard, "\n".join(text for (text,) in found))
+            else:
+                check(self._guard, "\n".join(c.text for c in _staged_chunks(row["chunks"])))
+        item.content_sha256, item.retrieved_at = row["content_sha256"], row["retrieved_at"]
         return True
 
     def _recheck(self, reader: DriveReader, items: list[_Item]) -> None:
@@ -340,32 +525,66 @@ class DriveIndex(Store):
     def _publish(self, reader: DriveReader, scope: DriveScope, items: list[_Item], started: int) -> ImportManifest:
         alias = scope.alias
         with self.transaction():
-            require(self._generation(alias) == started, "concurrent_import")
+            require(self._generation(alias) == started and self._scope_accepted(scope), "concurrent_import")
             for item in items:
                 if item.reason is None:
                     item.reason = self._rights_problem(item.meta)
-            present = {item.meta.file_id for item in items}
-            for row in self.db.execute("SELECT * FROM documents WHERE alias = ? ORDER BY file_id", (alias,)).fetchall():
-                if row["file_id"] not in present:
-                    gone = FileMeta(row["file_id"], row["title"], "application/octet-stream", row["revision"])
-                    items.append(_Item(gone, "source_withdrawn"))
-            for item in items:
-                if item.reason and not item.reason.startswith("right_"):
-                    # Claims that cite a refused file stop now. Missing rights already stop them on their own.
-                    # This is another database, so it goes first.
-                    self._research.mark_unavailable(item.meta.file_id, actor=self._actor)
+                if item.reason is None:
+                    # Another import or a purge may have taken the text away without publishing a generation.
+                    table = "documents" if item.kept else "staged"
+                    held = "SELECT 1 FROM {} WHERE alias = ? AND file_id = ? AND revision = ? AND content_sha256 = ?"
+                    values = (alias, item.meta.file_id, item.meta.revision, item.content_sha256)
+                    require(self.row(held.format(table), *values), "concurrent_import")
+            items += self._missing(alias, items)
+            self._stop(items)
             manifest = self._manifest(scope, items, started + 1, "private")
-            previous = self.row("SELECT manifest FROM imports WHERE alias = ?", alias)
-            self.db.execute("DELETE FROM staged WHERE alias = ?", (alias,))
-            if previous:
+            authority, head = self._authority(), self._research.audit_head()
+            previous = self.row("SELECT * FROM imports WHERE alias = ?", alias)
+            if previous and (digest(json.loads(previous["scope"] or "null")), previous["authority"]) == (
+                scope.digest(),
+                authority,
+            ):
                 old = ImportManifest.model_validate_json(previous["manifest"])
                 if self._outcome(old) == self._outcome(manifest):
+                    self.db.execute("DELETE FROM staged WHERE alias = ?", (alias,))
                     self.db.execute(
-                        "UPDATE imports SET checked_at = ?, max_age = ? WHERE alias = ?",
-                        (self.now, scope.fresh_hours, alias),
+                        "UPDATE imports SET checked_at = ?, research_head = ? WHERE alias = ?", (self.now, head, alias)
                     )
                     return old
-            self._replace(reader, scope, items, manifest)
+            identity = digest(
+                {
+                    "alias": alias,
+                    "manifest": manifest.digest(),
+                    "scope": scope.digest(),
+                    "authority": authority,
+                    "integration": reader.integration.value,
+                    "after": previous["identity"] if previous else "",
+                }
+            )
+            self.db.execute(
+                "INSERT INTO imports VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET"
+                " generation = excluded.generation, checked_at = excluded.checked_at, max_age = excluded.max_age,"
+                " integration = excluded.integration, manifest = excluded.manifest, scope = excluded.scope,"
+                " authority = excluded.authority, identity = excluded.identity, research_head = excluded.research_head",
+                (
+                    alias,
+                    manifest.generation,
+                    self.now,
+                    scope.fresh_hours,
+                    reader.integration.value,
+                    manifest.canonical().decode(),
+                    canonical_bytes(scope.normal()).decode(),
+                    authority,
+                    identity,
+                    head,
+                ),
+            )
+            for item in items:
+                self._apply(alias, item)
+            self.db.execute("DELETE FROM staged WHERE alias = ?", (alias,))
+            self.db.execute("DELETE FROM accepted_scopes WHERE alias = ?", (alias,))
+            detail = {"generation": manifest.generation, "manifest": manifest.digest(), "identity": identity}
+            self._audit(self._actor, "import_published", alias, detail)
         return manifest
 
     @staticmethod
@@ -375,61 +594,68 @@ class DriveIndex(Store):
         items = [item for item in wire["items"] if item["reason"] != "source_withdrawn"]
         return digest([[{**item, "item": ""} for item in items], len(wire["conflicts"])])
 
-    def _replace(self, reader: DriveReader, scope: DriveScope, items: list[_Item], manifest: ImportManifest) -> None:
-        alias = scope.alias
-        self.db.execute("DELETE FROM chunk_text WHERE alias = ?", (alias,))
-        self.db.execute("DELETE FROM documents WHERE alias = ?", (alias,))
+    def _erase(self, alias: str, file_id: str) -> None:
+        """Remove one file's document, pieces and search rows."""
+        ids = self.db.execute("SELECT id FROM chunks WHERE alias = ? AND file_id = ?", (alias, file_id)).fetchall()
+        self.db.executemany("DELETE FROM chunk_text WHERE rowid = ?", (tuple(row) for row in ids))
+        self.db.execute("DELETE FROM documents WHERE alias = ? AND file_id = ?", (alias, file_id))
+
+    def _apply(self, alias: str, item: _Item) -> None:
+        """Bring one file to its new state. A file whose text is unchanged costs one row at most."""
+        meta = item.meta
+        if item.reason is None and item.kept:
+            self.db.execute(
+                "UPDATE documents SET title = ?, url = ?, guard = ? WHERE alias = ? AND file_id = ?"
+                " AND (title, url, guard) IS NOT (?, ?, ?)",
+                (*(now := (meta.name, meta.url, self._guard_digest)), alias, meta.file_id, *now),
+            )
+            return
+        self._erase(alias, meta.file_id)
+        if item.reason:
+            return
         self.db.execute(
-            "INSERT INTO imports VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET generation = excluded.generation,"
-            " checked_at = excluded.checked_at, max_age = excluded.max_age, integration = excluded.integration,"
-            " manifest = excluded.manifest",
+            "INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 alias,
-                manifest.generation,
-                self.now,
-                scope.fresh_hours,
-                reader.integration.value,
-                manifest.canonical().decode(),
+                meta.file_id,
+                meta.revision,
+                meta.name,
+                meta.url,
+                item.content_sha256,
+                CHUNKER,
+                item.retrieved_at,
+                self._guard_digest,
+                item.total,
             ),
         )
-        for item in items:
-            if item.reason:
-                continue
-            meta = item.meta
-            self.db.execute(
-                "INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        stored = self.row("SELECT chunks FROM staged WHERE alias = ? AND file_id = ?", alias, meta.file_id)
+        for position, piece in enumerate(_staged_chunks(stored["chunks"])):
+            held = piece.quarantined and not self._cleared(piece.sha256)
+            rest = {k: v for k, v in asdict(piece).items() if k not in ("text", "sha256")}
+            number = self.db.execute(
+                "INSERT INTO chunks (alias, chunk_id, file_id, position, section, text, sha256, detail, quarantined)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     alias,
+                    piece.chunk_id,
                     meta.file_id,
-                    meta.revision,
-                    meta.name,
-                    meta.url,
-                    item.content_sha256,
-                    CHUNKER,
-                    item.retrieved_at,
+                    position,
+                    piece.section,
+                    piece.text,
+                    piece.sha256,
+                    json.dumps(rest),
+                    int(held),
                 ),
-            )
-            for position, piece in enumerate(item.chunks):
-                held = piece.quarantined and not self._cleared(piece.sha256)
-                rest = {k: v for k, v in asdict(piece).items() if k not in ("text", "sha256")}
-                self.db.execute(
-                    "INSERT INTO chunks VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        alias,
-                        piece.chunk_id,
-                        meta.file_id,
-                        position,
-                        piece.section,
-                        piece.text,
-                        piece.sha256,
-                        json.dumps(rest),
-                        int(held),
-                    ),
-                )
-                if not held:
-                    self.db.execute("INSERT INTO chunk_text VALUES (?, ?, ?)", (piece.text, alias, piece.chunk_id))
-        detail = {"generation": manifest.generation, "manifest": manifest.digest()}
-        self._audit(self._actor, "import_published", alias, detail)
+            ).lastrowid
+            if not held:
+                self.db.execute("INSERT INTO chunk_text (rowid, text) VALUES (?, ?)", (number, piece.text))
+
+    def _waiting(self, alias: str, item: _Item) -> int:
+        """How many pieces of an accepted file still wait for a reviewer."""
+        if not item.kept:
+            return sum(not self._cleared(sha256) for sha256 in item.flagged)
+        found = "SELECT count(*) FROM chunks WHERE alias = ? AND file_id = ? AND quarantined = 1"
+        return int(self.row(found, alias, item.meta.file_id)[0])
 
     def _manifest(
         self, scope: DriveScope, items: list[_Item], generation: int, visibility: Literal["private", "public"]
@@ -450,10 +676,8 @@ class DriveIndex(Store):
                     status="withdrawn" if item.reason == "source_withdrawn" else status,
                     reason=item.reason,
                     rights=self._research.rights_state(meta.file_id, meta.revision),
-                    chunks=0 if refused else len(item.chunks),
-                    quarantined_chunks=0
-                    if refused
-                    else sum(c.quarantined and not self._cleared(c.sha256) for c in item.chunks),
+                    chunks=0 if refused else item.total,
+                    quarantined_chunks=0 if refused else self._waiting(scope.alias, item),
                 )
             )
             titles[" ".join(meta.name.casefold().split())].append(label)
@@ -491,13 +715,8 @@ class DriveIndex(Store):
                     if lasting:
                         gone[(alias, file_id)] = lasting[0]
             for alias, file_id in gone:
-                pieces = "SELECT chunk_id FROM chunks WHERE alias = ? AND file_id = ?"
-                self.db.execute(
-                    f"DELETE FROM chunk_text WHERE alias = ? AND chunk_id IN ({pieces})",  # noqa: S608 - fixed text
-                    (alias, alias, file_id),
-                )
-                for table in ("documents", "staged"):
-                    self.db.execute(f"DELETE FROM {table} WHERE alias = ? AND file_id = ?", (alias, file_id))  # noqa: S608
+                self._erase(alias, file_id)
+                self.db.execute("DELETE FROM staged WHERE alias = ? AND file_id = ?", (alias, file_id))
             for row in self.db.execute("SELECT alias, manifest FROM imports").fetchall():
                 self._forget(row["alias"], ImportManifest.model_validate_json(row["manifest"]))
             for (alias, file_id), reason in sorted(gone.items()):
@@ -541,8 +760,8 @@ class DriveIndex(Store):
             require(rows, "chunk_unknown")
             self.db.execute("INSERT INTO cleared VALUES (?, ?, ?)", (sha256, reviewer, self.now))
             self.db.execute("UPDATE chunks SET quarantined = 0 WHERE sha256 = ?", (sha256,))
-            values = [(row["text"], row["alias"], row["chunk_id"]) for row in rows]
-            self.db.executemany("INSERT INTO chunk_text VALUES (?, ?, ?)", values)
+            values = [(row["id"], row["text"]) for row in rows]
+            self.db.executemany("INSERT INTO chunk_text (rowid, text) VALUES (?, ?)", values)
             self._audit(reviewer, "chunk_cleared", sha256)
 
     # Search
@@ -552,32 +771,92 @@ class DriveIndex(Store):
         return tuple(hit.source for hit in self.find(query, limit))
 
     def find(self, query: str, limit: int = 10) -> list[Hit]:
-        """Best matches that may be used for retrieval now. Words are matched literally; there is no query syntax."""
+        """Best matches that may be used for retrieval now. Words are matched literally; there is no query syntax.
+
+        All text comes from one import generation. If a right, a claim or a source changes while the search runs, the
+        search starts again.
+        """
         require(1 <= limit <= 50, "limit_invalid")
         words = list(dict.fromkeys(re.findall(r"\w+", query.casefold())))[:32]
         require(words, "query_empty")
-        rows = self.db.execute(
-            "SELECT alias, chunk_id FROM chunk_text WHERE chunk_text MATCH ? ORDER BY rank, chunk_id",
-            (" OR ".join(f'"{word}"' for word in words),),
-        ).fetchall()
-        hits: dict[str, Hit] = {}
-        also: dict[str, list[str]] = defaultdict(list)
-        usable: dict[tuple[str, str], bool] = {}
-        for row in rows:
-            key = (row["alias"], row["chunk_id"])
-            data = self._chunk(*key)
-            source = (data["alias"], data["file_id"])
-            if source not in usable:
-                usable[source] = not self._chunk_problems(data)
-            if not usable[source]:
+        for _ in range(3):
+            before = self._research.audit_head()
+            with self._snapshot():
+                hits = self._search(" OR ".join(f'"{word}"' for word in words), limit)
+            if self._research.audit_head() == before:
+                return hits
+        raise Refused("rights_changed_during_search")
+
+    @contextmanager
+    def _snapshot(self) -> Iterator[None]:
+        """Read one state of the index. An import may work meanwhile and waits only to finish its transaction."""
+        if self.db.in_transaction:
+            yield
+            return
+        self.db.execute("BEGIN")
+        try:
+            yield
+        finally:
+            self.db.execute("ROLLBACK")
+
+    def _ranked(self, match: str, denied: set[str]) -> Iterator[Any]:
+        """Matches from best to worst, one page in memory. `denied` grows while the caller reads, and is left out."""
+        size, last = FIRST_PAGE, None
+        while True:
+            after = "" if last is None else " AND (t.rank, c.chunk_id, c.alias) > (?, ?, ?)"
+            page = self.db.execute(
+                "SELECT c.id, c.alias, c.file_id, c.chunk_id, c.sha256, t.rank FROM chunk_text t"  # noqa: S608
+                " JOIN chunks c ON c.id = t.rowid WHERE chunk_text MATCH ?"
+                f" AND c.alias || char(31) || c.file_id NOT IN (SELECT value FROM json_each(?)){after}"
+                " ORDER BY t.rank, c.chunk_id, c.alias LIMIT ?",
+                (match, json.dumps(sorted(denied)), *(last or ()), size),
+            ).fetchall()
+            yield from page
+            if len(page) < size:
+                return
+            last = (page[-1]["rank"], page[-1]["chunk_id"], page[-1]["alias"])
+            size = min(size * 4, LAST_PAGE)
+
+    def _search(self, match: str, limit: int) -> list[Hit]:
+        sources: dict[str, bool] = {}
+        denied: set[str] = set()
+
+        def usable(row: Any) -> bool:
+            key = f"{row['alias']}\x1f{row['file_id']}"
+            if key not in sources:
+                sources[key] = not self._chunk_problems(self._chunk(row["alias"], row["chunk_id"]))
+                if not sources[key]:
+                    denied.add(key)
+            return sources[key]
+
+        hits: dict[str, tuple[int, Hit]] = {}
+        for row in self._ranked(match, denied):
+            # Rights come first and the limit counts only what passed them.
+            if row["sha256"] in hits or not usable(row):
                 continue
-            if self._protected(data):
-                continue
-            if data["sha256"] in hits:
-                also[data["sha256"]].append(f"{data['title']}: {data['section']}"[:500])
-            elif len(hits) < limit:
-                hits[data["sha256"]] = self._hit(data)
-        return [Hit(**{**hit.__dict__, "also_at": tuple(also[key])}) for key, hit in hits.items()]
+            data = self._chunk(row["alias"], row["chunk_id"])
+            if not self._protected(data):
+                hits[row["sha256"]] = (row["id"], self._hit(data))
+                if len(hits) == limit:
+                    break
+        return [self._with_places(number, sha256, hit, usable) for sha256, (number, hit) in hits.items()]
+
+    def _with_places(self, number: int, sha256: str, hit: Hit, usable: Callable[[Any], bool]) -> Hit:
+        """Add where else the same text lies. The same text has the same rank, so every such place is a match too."""
+        places: list[str] = []
+        same = self.db.execute(
+            "SELECT id, alias, file_id, chunk_id FROM chunks WHERE sha256 = ? AND quarantined = 0 AND id <> ?"
+            " ORDER BY chunk_id, alias",
+            (sha256, number),
+        )
+        for row in same:
+            if usable(row):
+                data = self._chunk(row["alias"], row["chunk_id"])
+                if not self._protected(data):
+                    if len(places) == MAX_PLACES:
+                        return replace(hit, also_at=tuple(places), more_places=True)
+                    places.append(f"{data['title']}: {data['section']}"[:500])
+        return replace(hit, also_at=tuple(places))
 
     def trace(self, chunk_id: str) -> Hit:
         """The exact source behind an earlier citation. Refused as soon as that source may no longer be used."""
@@ -593,8 +872,8 @@ class DriveIndex(Store):
     def _chunk(self, alias: str, chunk_id: str) -> Any:
         return self.row(
             "SELECT c.*, d.revision, d.title, d.url, d.retrieved_at, i.generation, i.checked_at, i.max_age,"
-            " i.integration FROM chunks c JOIN documents d USING (alias, file_id) JOIN imports i USING (alias)"
-            " WHERE c.alias = ? AND c.chunk_id = ?",
+            " i.integration, i.research_head FROM chunks c JOIN documents d USING (alias, file_id)"
+            " JOIN imports i USING (alias) WHERE c.alias = ? AND c.chunk_id = ?",
             alias,
             chunk_id,
         )
@@ -602,6 +881,9 @@ class DriveIndex(Store):
     def _chunk_problems(self, data: Any) -> list[str]:
         oldest = format_timestamp(parse_timestamp(self.now) - timedelta(hours=data["max_age"]))
         stale = ["import_stale"] if data["checked_at"] <= oldest else []
+        # A copy of the research store from before this import may have forgotten a withdrawal.
+        if data["research_head"] and not self._research.has_event(data["research_head"]):
+            stale.append("research_store_older_than_import")
         return stale + self._research.source_problems(data["file_id"], data["revision"], "rag")
 
     def _protected(self, data: Any) -> bool:
@@ -628,6 +910,10 @@ class DriveIndex(Store):
             flags=tuple(json.loads(data["detail"])["flags"]),
             also_at=(),
         )
+
+
+def _staged_chunks(stored: str) -> list[Chunk]:
+    return [Chunk(**{**piece, "flags": tuple(piece["flags"])}) for piece in json.loads(stored)]
 
 
 def public_manifest(manifest: ImportManifest) -> ImportManifest:

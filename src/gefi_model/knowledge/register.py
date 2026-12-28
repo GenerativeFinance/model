@@ -94,7 +94,13 @@ def read_tab(tab: str, rows: list[list[str]]) -> dict[str, Any]:
         else:
             by_key[tuple(cell.strip() for cell in row[:4])].append((number, dict(zip(columns, row, strict=True))))
     records = []
+    names = {key: ":".join(part.replace(" ", "_") or "-" for part in key) for key in by_key}
+    shared = {name for name, count in Counter(names.values()).items() if count > 1}
     for key, found in by_key.items():
+        if names[key] in shared:
+            # `team a` and `team_a` are two agents with one name. Neither may hide the other.
+            staged += [{"row": number, "reason": "ambiguous_identity"} for number, _ in found]
+            continue
         contents = {digest(fields) for _, fields in found}
         if len(contents) > 1:
             # An Entry ID is unique only within its agent, wave and file, and sometimes not even there.
@@ -102,7 +108,7 @@ def read_tab(tab: str, rows: list[list[str]]) -> dict[str, Any]:
             continue
         records.append(
             {
-                "record_id": ":".join(part.replace(" ", "_") or "-" for part in key),
+                "record_id": names[key],
                 "row": found[0][0],
                 "sha256": contents.pop(),
                 "fields": found[0][1],

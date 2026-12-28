@@ -15,6 +15,7 @@ from gefi_model.canonical import sha256_hex
 from gefi_model.contracts.common import Integration
 from gefi_model.knowledge.catalogue import DatasetNeed
 from gefi_model.knowledge.datasets import Access, DatasetStore, Receipt
+from gefi_model.knowledge.pairing import Pairing
 from gefi_model.knowledge.products import DataUse
 from gefi_model.knowledge.research import ResearchStore
 from gefi_model.knowledge.tabular import COLUMNS, FieldRule, TableRule, TotalRule, ViewRequest, check_rows
@@ -156,8 +157,13 @@ class Desk:
             self.research.decide_right(right(kind, name, **over))
         receipt = self.data.load(access, dataset, name, "r1", raw)
         if admit:
+            # The reviewer of these invented rows names what was set aside and what looks wrong.
             self.data.decide(
-                receipt.delivery_id, reviewer="reviewer", decision="admit", quarantine_digest=receipt.quarantine_digest
+                receipt.delivery_id,
+                reviewer="reviewer",
+                decision="admit",
+                quarantine_digest=receipt.quarantine_digest,
+                findings_digest=self.data.inspect(access, receipt.delivery_id).digest,
             )
         return receipt
 
@@ -358,20 +364,21 @@ def test_a_target_is_frozen_apart_from_its_input(desk: Desk) -> None:
     given, _ = freeze(A, "balances", ask(), "computation")
     later = {"role": "target", "cutoff": "2026-01-25T00:00:00Z"}
     target, _ = freeze(A, "balances", ask(**later, periods=("2026-01-16",)), "computation")
-    bound = desk.data.pair(A, given, target)
-    assert len(bound) == 64
-    refuses("roles_wrong", desk.data.pair, A, target, given)
+    pair = Pairing(desk.data).decide
+    bound = pair(A, given, target)
+    assert (bound.standing, bound.reasons) == ("unverified", ("family_missing", "mapping_missing"))
+    refuses("roles_wrong", pair, A, target, given)
     same, _ = freeze(A, "balances", ask(**later), "computation")
-    refuses("target_in_input", desk.data.pair, A, given, same)
+    refuses("target_in_input", pair, A, given, same)
     early, _ = freeze(A, "balances", ask(role="target"), "computation")
-    refuses("target_not_later", desk.data.pair, A, given, early)
+    refuses("target_not_later", pair, A, given, early)
     # A corrected target is another vintage with another binding.
     desk.deliver(
         "file-3", cell("r3", "21", period="2026-01-16", known="2026-02-02T00:00:00Z"), at="2026-02-03T00:00:00Z"
     )
     desk.clock.now = "2026-03-01T00:00:00Z"
     request = ask(role="target", cutoff="2026-02-10T00:00:00Z", periods=("2026-01-16",))
-    assert desk.data.pair(A, given, freeze(A, "balances", request, "computation")[0]) != bound
+    assert pair(A, given, freeze(A, "balances", request, "computation")[0]) != bound
 
 
 def test_withdrawal_reaches_views_and_erases_the_rows(tmp_path: Any) -> None:

@@ -1,0 +1,603 @@
+{
+  "cases": [
+    {
+      "case": "identical_bytes",
+      "decision": null,
+      "outcome": "refused",
+      "reasons": [
+        "target_in_input"
+      ],
+      "usable": false
+    },
+    {
+      "case": "reordered_rows",
+      "decision": null,
+      "outcome": "refused",
+      "reasons": [
+        "target_in_input"
+      ],
+      "usable": false
+    },
+    {
+      "case": "renamed_field",
+      "decision": null,
+      "outcome": "refused",
+      "reasons": [
+        "target_in_input"
+      ],
+      "usable": false
+    },
+    {
+      "case": "new_record_ids",
+      "decision": null,
+      "outcome": "refused",
+      "reasons": [
+        "target_in_input"
+      ],
+      "usable": false
+    },
+    {
+      "case": "known_values_among_new_ones",
+      "decision": null,
+      "outcome": "refused",
+      "reasons": [
+        "target_in_input"
+      ],
+      "usable": false
+    },
+    {
+      "case": "sum_of_known_parts",
+      "decision": null,
+      "outcome": "refused",
+      "reasons": [
+        "target_derivable"
+      ],
+      "usable": false
+    },
+    {
+      "case": "two_totals_together",
+      "decision": null,
+      "outcome": "refused",
+      "reasons": [
+        "target_derivable"
+      ],
+      "usable": false
+    },
+    {
+      "case": "derived_target",
+      "decision": null,
+      "outcome": "refused",
+      "reasons": [
+        "target_derivable"
+      ],
+      "usable": false
+    },
+    {
+      "case": "derived_input",
+      "decision": null,
+      "outcome": "refused",
+      "reasons": [
+        "target_in_input"
+      ],
+      "usable": false
+    },
+    {
+      "case": "nothing_stated",
+      "decision": {
+        "compared": {
+          "input": 2,
+          "lookups": 2,
+          "target": 0
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
+        "input_view": "2ef3601c8773ce783d42042363827980a88b1e4c55f6d88870b47d715f2b169b",
+        "integration": "mock",
+        "lineage_digest": "1f31a4179de3d2bdb00fc016b1283c3509c2ff8664d4aad3f5f3efc2c372867b",
+        "permission_digest": "7832bd2ede12636aee5eeae1c8079f2677631e8c0a0179cb807c103d744166f8",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [
+          "family_missing",
+          "mapping_missing"
+        ],
+        "rules": "pair-rules-1",
+        "standing": "unverified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "4779fe977ad739a23ca009d267709aa12e0a4e257a39e1093796a1ef2bb91c5d",
+        "target_view": "9dfe934aa09af444a067690fce18826db43d291e4bfad0713cd510f10582b29f",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "unverified",
+      "reasons": [
+        "family_missing",
+        "mapping_missing"
+      ],
+      "usable": false
+    },
+    {
+      "case": "copy_under_another_family",
+      "decision": {
+        "compared": {
+          "input": 2,
+          "lookups": 4,
+          "target": 2
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
+        "input_view": "2ef3601c8773ce783d42042363827980a88b1e4c55f6d88870b47d715f2b169b",
+        "integration": "mock",
+        "lineage_digest": "07fed59deecf4622de3a3564c7c67c5d7a4cefdb213d62365b32fe4c09afb1a5",
+        "permission_digest": "af75238d7c44bdb530a6f09f7ebe2f99200f48112d85256437e70e72c24bd498",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [
+          "copy_not_stated"
+        ],
+        "rules": "pair-rules-1",
+        "standing": "unverified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
+        "target_view": "69e6ae5d2570a0b193d5a842e9f7f53bc8ca9f4fd8dd4580bf552e281b8ef571",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "unverified",
+      "reasons": [
+        "copy_not_stated"
+      ],
+      "usable": false
+    },
+    {
+      "case": "copy_under_another_metric",
+      "decision": {
+        "compared": {
+          "input": 2,
+          "lookups": 4,
+          "target": 2
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
+        "input_view": "2ef3601c8773ce783d42042363827980a88b1e4c55f6d88870b47d715f2b169b",
+        "integration": "mock",
+        "lineage_digest": "e6250b77d327ec13faea7f23c1475bcdeeb641fac36d17531f4e3152c2169c52",
+        "permission_digest": "f6c24723ca5fa82ad0873e6c529b6e93678d684c699ab6ea010803b3c409ac05",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [
+          "copy_not_stated"
+        ],
+        "rules": "pair-rules-1",
+        "standing": "unverified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "e5eef3e8f251706c3da86175dc175c357c27b29e8e2d81c390f542cd3ca2f99e",
+        "target_view": "990e4205da3b4e0d5d751692aa0ac5baf739d97963b104679c909ec8801d191b",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "unverified",
+      "reasons": [
+        "copy_not_stated"
+      ],
+      "usable": false
+    },
+    {
+      "case": "other_entity_list",
+      "decision": {
+        "compared": {
+          "input": 2,
+          "lookups": 4,
+          "target": 2
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
+        "input_view": "2ef3601c8773ce783d42042363827980a88b1e4c55f6d88870b47d715f2b169b",
+        "integration": "mock",
+        "lineage_digest": "84b18b47aa3e1f2d915c4451f824d247279db3cf59fd12b863675cf36a32d7e2",
+        "permission_digest": "7832bd2ede12636aee5eeae1c8079f2677631e8c0a0179cb807c103d744166f8",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [
+          "entity_scheme_differs"
+        ],
+        "rules": "pair-rules-1",
+        "standing": "unverified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "4779fe977ad739a23ca009d267709aa12e0a4e257a39e1093796a1ef2bb91c5d",
+        "target_view": "9dfe934aa09af444a067690fce18826db43d291e4bfad0713cd510f10582b29f",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "unverified",
+      "reasons": [
+        "entity_scheme_differs"
+      ],
+      "usable": false
+    },
+    {
+      "case": "target_made_partly_from_input",
+      "decision": {
+        "compared": {
+          "input": 2,
+          "lookups": 12,
+          "target": 6
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
+        "input_view": "20668040f586aaf2d1f3fbf7a66f263540eee54d782e2a3f79ca057a27e767b6",
+        "integration": "mock",
+        "lineage_digest": "5d8338b64b394588d557c1464ef5c3936ade784bb3708e1d67651c6510f4bdaa",
+        "permission_digest": "533c836ae8570a516d5fc218789934d48fb944dd88c59cb4cb9a00d2801b9133",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [
+          "target_origin_in_input"
+        ],
+        "rules": "pair-rules-1",
+        "standing": "unverified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "376799848a992ee4cb60b8cd0f8f00a0d161f859b8a3d4c9255d3adb3c04b1ca",
+        "target_view": "75e1a90887b635618629e920110db591ad1a4477a92992b9b8325c000fa453a1",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "unverified",
+      "reasons": [
+        "target_origin_in_input"
+      ],
+      "usable": false
+    },
+    {
+      "case": "derived_data_called_first_hand",
+      "decision": {
+        "compared": {
+          "input": 2,
+          "lookups": 8,
+          "target": 4
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
+        "input_view": "20668040f586aaf2d1f3fbf7a66f263540eee54d782e2a3f79ca057a27e767b6",
+        "integration": "mock",
+        "lineage_digest": "e89ce0992ce0653b876f7aecfbf7064e34ac87d24d83453a728a6b25034f90fb",
+        "permission_digest": "e66037301737bcd788d752c71aa47d04dee55300d5f12cb8cee50cc65bbdf69a",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [
+          "origin_not_stated"
+        ],
+        "rules": "pair-rules-1",
+        "standing": "unverified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "376799848a992ee4cb60b8cd0f8f00a0d161f859b8a3d4c9255d3adb3c04b1ca",
+        "target_view": "75e1a90887b635618629e920110db591ad1a4477a92992b9b8325c000fa453a1",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "unverified",
+      "reasons": [
+        "origin_not_stated"
+      ],
+      "usable": false
+    },
+    {
+      "case": "parts_from_two_families",
+      "decision": {
+        "compared": {
+          "input": 4,
+          "lookups": 4,
+          "target": 2
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "3b05991264fdf24a12f81f91db690be7cb7c23c75f827fcc427615ee4062ef85",
+        "input_view": "8a25ab93a72ec58761e381600a417896c3b3befe05e6519421354839bbd7a23c",
+        "integration": "mock",
+        "lineage_digest": "eb5ddee01955e53a386ee2fad4bfa52889f6bdb759cdcdb664cd42d2ccbdac71",
+        "permission_digest": "9d620e227accd0e4bea6d40505417339f4b0cba07aae7d7f99891fd878256453",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [
+          "derivable_across_families"
+        ],
+        "rules": "pair-rules-1",
+        "standing": "unverified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "20022627166f2ed25d58bf9be1c71bd53e770ed6ef72c98665459a689f510ebb",
+        "target_view": "ad0dd15c684fd01a778d3c776208e8ebb60d1cd853bcb1e990cead29ee456d4d",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "unverified",
+      "reasons": [
+        "derivable_across_families"
+      ],
+      "usable": false
+    },
+    {
+      "case": "entity_that_nobody_named",
+      "decision": {
+        "compared": {
+          "input": 2,
+          "lookups": 2,
+          "target": 1
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
+        "input_view": "2ef3601c8773ce783d42042363827980a88b1e4c55f6d88870b47d715f2b169b",
+        "integration": "mock",
+        "lineage_digest": "5e84ed85eaa993395ca6801d3d1e728eb5425476c1ef3aba4224af4aa9154c0e",
+        "permission_digest": "dbe7e2a290942253f9c7d073b67f52f265e593acc3ff176806d3ffe6f8462afe",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [
+          "entity_not_stated"
+        ],
+        "rules": "pair-rules-1",
+        "standing": "unverified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "9322d5747624b75ed71ad6e18a51ea246dbe71e49fac1bd034f720dc664203b9",
+        "target_view": "3e2ba88d089b7d7936935029f7666d0670c789044029f4b020f6834ad3f17bb0",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "unverified",
+      "reasons": [
+        "entity_not_stated"
+      ],
+      "usable": false
+    },
+    {
+      "case": "one_unknown_part_of_two_totals",
+      "decision": {
+        "compared": {
+          "input": 4,
+          "lookups": 4,
+          "target": 2
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "3b05991264fdf24a12f81f91db690be7cb7c23c75f827fcc427615ee4062ef85",
+        "input_view": "8a25ab93a72ec58761e381600a417896c3b3befe05e6519421354839bbd7a23c",
+        "integration": "mock",
+        "lineage_digest": "2b23519ef6d14a482a4f724f5b457fd77881f32c32811b346694718b9e51874e",
+        "permission_digest": "a13b164918b1799ceb344b9180d6014fa5c8b2cc73fb881ac6116e172d9a5658",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [],
+        "rules": "pair-rules-1",
+        "standing": "verified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "bc4572943ef48f94f45f456ff3d77a2f1656a4a592303229dcf1e9f93c04f9b4",
+        "target_view": "b85824be612625a58ec176fb3bcab4c1011bedda85ac7f8f9ac38a058a41649f",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "verified",
+      "reasons": [],
+      "usable": true
+    },
+    {
+      "case": "part_of_a_sum",
+      "decision": {
+        "compared": {
+          "input": 2,
+          "lookups": 4,
+          "target": 2
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "bc4572943ef48f94f45f456ff3d77a2f1656a4a592303229dcf1e9f93c04f9b4",
+        "input_view": "2b7c9af05d11ded46362f5f370dcd0e8dbd559d8803ff6bed145300cb75c1dca",
+        "integration": "mock",
+        "lineage_digest": "ab2ee0767a831c1fa7612585dc7f321e1ffcebc15e7d855b6bcd32e0f24eb94e",
+        "permission_digest": "7a1cdf2e279167a32391adb231c50d5c315c3562f6fbffd2a357279c465d49f7",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [],
+        "rules": "pair-rules-1",
+        "standing": "verified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "a0b9a16e7520d37067acd7ab19369d3ff9b92fcd0b02183712f2f762159eecff",
+        "target_view": "71019ba9769bc731ce9ca755e807b8e83e96681ef5cccc58e8a0fb0c4adc17a9",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "verified",
+      "reasons": [],
+      "usable": true
+    },
+    {
+      "case": "equal_values_of_independent_sources",
+      "decision": {
+        "compared": {
+          "input": 2,
+          "lookups": 4,
+          "target": 2
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
+        "input_view": "2ef3601c8773ce783d42042363827980a88b1e4c55f6d88870b47d715f2b169b",
+        "integration": "mock",
+        "lineage_digest": "07fed59deecf4622de3a3564c7c67c5d7a4cefdb213d62365b32fe4c09afb1a5",
+        "permission_digest": "af75238d7c44bdb530a6f09f7ebe2f99200f48112d85256437e70e72c24bd498",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [],
+        "rules": "pair-rules-1",
+        "standing": "verified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
+        "target_view": "69e6ae5d2570a0b193d5a842e9f7f53bc8ca9f4fd8dd4580bf552e281b8ef571",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "verified",
+      "reasons": [],
+      "usable": true
+    },
+    {
+      "case": "later_period_of_one_family",
+      "decision": {
+        "compared": {
+          "input": 2,
+          "lookups": 4,
+          "target": 2
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
+        "input_view": "2ef3601c8773ce783d42042363827980a88b1e4c55f6d88870b47d715f2b169b",
+        "integration": "mock",
+        "lineage_digest": "5e84ed85eaa993395ca6801d3d1e728eb5425476c1ef3aba4224af4aa9154c0e",
+        "permission_digest": "7832bd2ede12636aee5eeae1c8079f2677631e8c0a0179cb807c103d744166f8",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [],
+        "rules": "pair-rules-1",
+        "standing": "verified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "4779fe977ad739a23ca009d267709aa12e0a4e257a39e1093796a1ef2bb91c5d",
+        "target_view": "9dfe934aa09af444a067690fce18826db43d291e4bfad0713cd510f10582b29f",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "verified",
+      "reasons": [],
+      "usable": true
+    },
+    {
+      "case": "target_made_from_later_data",
+      "decision": {
+        "compared": {
+          "input": 2,
+          "lookups": 8,
+          "target": 4
+        },
+        "contract": "gefi.model.pair-decision.v1",
+        "corrections": 0,
+        "corrections_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "input_cutoff": "2026-01-12T00:00:00Z",
+        "input_sha256": "ffc9233149e8a45ba93357378df21b4408190e4deb84332d562302b367222fbd",
+        "input_view": "20668040f586aaf2d1f3fbf7a66f263540eee54d782e2a3f79ca057a27e767b6",
+        "integration": "mock",
+        "lineage_digest": "5d8338b64b394588d557c1464ef5c3936ade784bb3708e1d67651c6510f4bdaa",
+        "permission_digest": "e66037301737bcd788d752c71aa47d04dee55300d5f12cb8cee50cc65bbdf69a",
+        "purposes": [
+          "credit_review",
+          "credit_review"
+        ],
+        "reasons": [],
+        "rules": "pair-rules-1",
+        "standing": "verified",
+        "target_cutoff": "2026-01-25T00:00:00Z",
+        "target_sha256": "376799848a992ee4cb60b8cd0f8f00a0d161f859b8a3d4c9255d3adb3c04b1ca",
+        "target_view": "75e1a90887b635618629e920110db591ad1a4477a92992b9b8325c000fa453a1",
+        "tenant": "tenant-a",
+        "uses": [
+          "computation",
+          "computation"
+        ]
+      },
+      "outcome": "verified",
+      "reasons": [],
+      "usable": true
+    }
+  ],
+  "fixture": "gefi.model.pairing-cases.v1",
+  "integration": "mock",
+  "note": "Invented data. A decision in this file qualifies nothing. Ask the store again before each use."
+}

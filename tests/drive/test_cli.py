@@ -30,6 +30,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("GEFI_MODEL_STATE_DIR", str(tmp_path / "state"))
     folder = tmp_path / "state" / "knowledge"
     (folder / "scopes").mkdir(parents=True)
+    folder.chmod(0o700)
     (folder / "policy.json").write_text(json.dumps(POLICY))
     (folder / "guard.json").write_text(GUARD.dump())
     scope = {"alias": "notes", "root": "fixture-root", "folders": {"fixture-root": "all"}}
@@ -113,3 +114,20 @@ def test_status_and_purge(home: Path, tmp_path: Path, capsys: pytest.CaptureFixt
     code, shown = run(capsys, "knowledge-status")
     assert (code, shown["separation"]["problems"]) == (0, [])
     assert "fixture-note" not in json.dumps(shown)
+
+
+def test_a_wider_scope_is_shown_and_accepted_once(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(capsys, "drive-scope", "--source", "notes")[1]["error"]["code"] == "nothing_imported"
+    assert run(capsys, *SYNC)[0] == 0
+    path = home / "scopes" / "notes.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "files": ["file-another"]}))
+    assert run(capsys, *SYNC)[1]["error"]["code"] == "scope_widened"
+    assert run(capsys, *SYNC, "--dry-run")[0] == 0
+    _, shown = run(capsys, "drive-scope", "--source", "notes")
+    assert (shown["allows_more"], shown["accepted"]) == (["file_added"], False)
+    accept = ("drive-scope", "--source", "notes", "--accept", shown["scope"])
+    assert run(capsys, *accept)[1]["error"]["code"] == "officer_and_digest_belong_together"
+    assert run(capsys, *accept, "--officer", "importer")[1]["error"]["code"] == "role_not_authorized"
+    assert run(capsys, *accept, "--officer", "rights-officer")[0] == 0
+    assert run(capsys, *SYNC)[0] == 0
+    assert run(capsys, "drive-scope", "--source", "notes")[1]["allows_more"] == []

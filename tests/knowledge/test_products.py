@@ -12,6 +12,7 @@ from knowledge_support import FakeClock, refuses, right, source, store
 
 from gefi_model.canonical import sha256_hex
 from gefi_model.knowledge.datasets import Access, DatasetStore, Receipt
+from gefi_model.knowledge.pairing import Pairing
 from gefi_model.knowledge.products import DERIVED, MEASURED, NEVER, ProductKind, ProductTerms, standard_table
 from gefi_model.knowledge.tabular import COLUMNS, OrderRule, TableRule, check_rows
 
@@ -248,7 +249,7 @@ def test_an_assumption_is_no_target(shop: Shop) -> None:
     given, _ = shop.data.freeze(A, "books", ask(fields=("assets",)), "computation")
     asked = ask(role="target", fields=("growth",), cutoff="2026-01-24T00:00:00Z")
     target, _ = shop.data.freeze(A, "plan", asked, "computation")
-    refuses("target_is_an_assumption", shop.data.pair, A, given, target)
+    refuses("target_is_an_assumption", Pairing(shop.data).decide, A, given, target)
 
 
 def test_another_tenant_sees_nothing(shop: Shop) -> None:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
@@ -96,6 +97,15 @@ NodeCheck = Callable[[str, str], list[str]]
 """`(identity, use) -> problems` for one kind of derivative."""
 
 
+@dataclass(frozen=True)
+class Attached:
+    """What the owner of one kind of derivative answers: problems, the present revision, and times of change."""
+
+    problems: NodeCheck
+    revision: Callable[[], str]
+    changes: Callable[[], Iterable[str]]
+
+
 class ResearchStore(Store):
     system = "research"
     migrations = (SCHEMA, IDENTITY)
@@ -105,7 +115,7 @@ class ResearchStore(Store):
     ) -> None:
         """Without a guard the store opens, but no claim can be submitted, admitted or served."""
         self.policy, self._guard = policy, guard
-        self._attached: dict[str, NodeCheck] = {}
+        self._attached: dict[str, Attached] = {}
         super().__init__(path, clock=clock)
 
     # Sources and rights
@@ -534,10 +544,33 @@ class ResearchStore(Store):
             self._audit(actor, "derivative_registered", node, {"parents": wanted, "use": use})
         return node
 
-    def attach(self, kind: str, check_node: NodeCheck) -> None:
+    def attach(self, kind: str, owner: Attached) -> None:
         """Let the owner of one kind of derivative answer for it whenever it, or anything built on it, is checked."""
         require(kind in DERIVATIVE_KINDS, "derivative_kind_unknown")
-        self._attached[kind] = check_node
+        self._attached[kind] = owner
+
+    def revision(self) -> str:
+        """Changes with every write here or in an attached store, and with another policy or guard."""
+        return digest(
+            {
+                "store": self.audit_head(),
+                "policy": self.policy.digest(),
+                "guard": self._guard.digest if self._guard else None,
+                "attached": {kind: owner.revision() for kind, owner in self._attached.items()},
+            }
+        )
+
+    def changes(self) -> frozenset[str]:
+        """Every known time at which a source, a right, a claim or something attached begins or ends by itself."""
+        found = {row[0] for row in self.db.execute("SELECT fresh_until FROM revisions")}
+        found |= {row[0] for row in self.db.execute("SELECT expires_at FROM rights WHERE decision = 'granted'")}
+        for row in self.db.execute(
+            "SELECT body ->> 'valid_from', body ->> 'expires_at' FROM claims WHERE state = 'admitted'"
+        ):
+            found |= set(row)
+        for owner in self._attached.values():
+            found |= set(owner.changes())
+        return frozenset(found)
 
     def _parents(self, node: str) -> list[Any]:
         return self.db.execute("SELECT parent FROM edges WHERE child = ? ORDER BY parent", (node,)).fetchall()
@@ -561,7 +594,9 @@ class ResearchStore(Store):
         if kind == "lesson":
             # Only the experience library knows whether a lesson still holds.
             attached = self._attached.get(kind)
-            problems += attached(identity, use or row["use"]) if attached else ["experience_library_unavailable"]
+            problems += (
+                attached.problems(identity, use or row["use"]) if attached else ["experience_library_unavailable"]
+            )
         for edge in self._parents(node):
             for needed in dict.fromkeys((row["use"], use or row["use"])):
                 problems += self.node_problems(edge["parent"], needed, _depth + 1)

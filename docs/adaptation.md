@@ -71,6 +71,28 @@ Rejected experiments stay visible: `tried_before` finds the same change for the 
 They never become training data. `data.admit(refused_texts=...)` also refuses a copy of a rejected repair under another
 name.
 
+### Trials that are bounded and survive a restart
+
+`TrialBook` (`adaptation/trials.py`) runs one trial at a time. `not_ready` lists every reason why one may not start,
+before anything is spent:
+
+- The plan came first, names exactly these two states, has an evaluator who is not the author, and approved thresholds.
+- There are enough families that a perfect result could count, and none of the tasks was used in an earlier trial.
+- All runs of all arms, with every allowed retry, stay under a ceiling for runs, tokens and cost.
+- A reviewer other than the author approved exactly this ceiling for exactly this experiment (`CeilingApproval`). An
+  experiment starts once, so one approval starts one trial.
+- The way back fits the present state, the lessons are usable, and the same change was not rejected before.
+
+The state before is stored before the trial starts. After a crash, `running` finds the unfinished trial, and `end`
+without a result undoes it. `lost` lists kept changes whose lesson was withdrawn later, and `undo_newest` takes them back
+one by one, newest first. A change that was undone counts as rejected. The book says which state should be in use. It
+installs nothing.
+
+The ceiling is stored with the trial. A result whose arms used more tokens than it allows ends in `ceiling_exceeded` and
+a rollback, whatever it gained. Runs and cost are held by the plan's budget for each run, because a result with a run over
+that budget is never useful. Rows of the book are never changed or replaced, and a book that differs from its audit trail
+does not open.
+
 `improvement-proposal.v1` (`adaptation/proposals.py`) ties a proposed change to the lessons and the error behind it, and
 names the regression tests that must pass. It carries out nothing.
 
@@ -95,6 +117,62 @@ Session A's `routing/domains.py` compares approaches on the same cases. `gefi-mo
 a `comparison-supplement.v1` that says what the table does not: rights, sources, families, people's review and the
 evaluator. What neither says is a named gap, and a gap never helps a candidate. The gain is exact only when every case is
 a family of its own; otherwise it stays unmeasured. The `portfolio-decision.v1` record is what a reviewer signs.
+
+### Importing the runtime's measurements
+
+`gefi-model routing-import` reads one `gefi.model.routing-evidence.v1` record for each route and a
+`gefi.model.routing-import.v1` statement. It prints the previous and the proposed route for each domain and what keeps
+each more complex route out. It changes no route. Without `--record` it writes nothing. With it, the decision goes into
+a private ledger, once: the same evidence, statement and answers of the owners give the same decision back.
+
+```bash
+uv run gefi-model routing-import baseline.json words.json --statement statement.json --limits limits.json \
+  --problems problems.json --actor my-name
+```
+
+| What the decision needs | Where it comes from |
+| --- | --- |
+| Approach, manifest, author, evaluator, dates | The record |
+| `attempts`, `accepted_tasks` | Counted from the runs. Failed and unavailable runs are attempts |
+| `wall_ms`, `peak_memory_mb` | The runs, in the same units. Sum and maximum, known only if every run was measured |
+| `machine_microusd` | Sum over the runs, and only if the statement names the receipt of the meter or the rates |
+| `review_microusd` | The statement, for each domain, with a receipt. Never split from a total |
+| `energy_mj` | Always null. The record has no field for it |
+| Paired result | `study.compare` over the runs, with the plan that was registered for that domain |
+| Rights, and the owner's approval of the limits | `--problems`, by digest. A digest that is not listed was not checked. For the limits it is the digest under `limits` in the report, so one approval never covers other limits |
+| Security review | The statement |
+
+| Missing or unusable | What happens |
+| --- | --- |
+| Altered, incomplete or unknown field; summary that differs from the runs | The record is rejected with a code |
+| Every run unavailable, no statement, other tasks, same evidence twice, two records for one approach | Listed under `rejected` |
+| Runs dated in the future | Listed under `rejected` |
+| The statement's reviewer wrote the route | A weakness of that route; on the simple route, of all |
+| Tasks, seeds, evaluator or date differ from the plan, or the comparison was not registered | A gap; the domain counts as not measured |
+| Synthetic, exposed, expired or withdrawn evidence, no independent evaluator | The simpler route stays, with the reason |
+| Any of these on the simple route itself | `control_evidence_unusable` for every other route |
+| No accepted task | No cost for each accepted task, so no proposal |
+
+Each more complex route is compared with the one that would be in place in that domain, so that comparison must be in the
+plan. The plans of all domains share one error rate of 5%.
+
+`gefi-model routing-withdraw` takes back evidence for good. Evidence is identified by its runs alone, so the same runs do
+not come back with another date, statement, route, revision or approach. A new measurement is new evidence. The command
+takes the `evidence` or the `record` digest. It refuses a digest that no recorded decision used, unless `--unseen` says
+that this is meant, because a typing error would otherwise look like a withdrawal.
+
+**A record is hashed, not signed.** The digest shows that a record was not damaged. It does not show who wrote it: whoever
+can write a record can also relabel its runs, change a number and seal it again. The import trusts the evaluator that the
+record names only as far as the person who reviews the statement has checked where the file came from.
+
+Rows of the ledger are never changed or replaced. Each is bound to its audit event, and a ledger that differs from its
+audit trail does not open. Someone who can rewrite the whole file is noticed only by an `audit_head` kept elsewhere.
+
+The report also names the cheapest next step for the tasks that still fail: restore the service, compare another route
+that passes them, add a retry or a check, or probe with an ideal prompt and ideal sources. A route that was found this way
+was picked after the results, so it needs a new plan with fresh tasks. Training is never a step.
+
+On 10,080 invented runs of two routes the import took 1.2 seconds, and the order of the records did not matter.
 
 An owner may also limit the time of one attempt and the memory. Such a limit can only rule an approach out.
 
