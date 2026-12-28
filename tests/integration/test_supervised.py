@@ -221,15 +221,19 @@ def test_a_version_1_journal_is_extended_and_keeps_its_events(tmp_path: Path) ->
     before = h.journal.events()
     h.journal.close()
     with closing(sqlite3.connect(path)) as connection:
-        connection.executescript("DROP TABLE permits; DROP TABLE effects; PRAGMA user_version = 1;")
+        connection.executescript(
+            "DROP TABLE permits; DROP TABLE effects; DROP TABLE changes; DROP INDEX events_of_task;"
+            "DELETE FROM meta WHERE key = 'epoch'; PRAGMA user_version = 1;"
+        )
     h.open()
-    assert h.journal.events() == before
+    assert h.journal.events()[:-1] == before
+    assert h.journal.events()[-1]["event"] == "authority_voided"
     assert h.journal.verify()["tasks"] == 1
     h.journal.close()
     with closing(sqlite3.connect(path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (2,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (3,)
         assert connection.execute("SELECT count(*) FROM permits").fetchone() == (0,)
-        connection.execute("PRAGMA user_version = 3")
+        connection.execute("PRAGMA user_version = 4")
     refused("conflict", Journal, path)
 
 

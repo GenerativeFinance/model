@@ -244,6 +244,7 @@ class ConsultationDesk:
     def run(self, question_digest: str) -> Consultation:
         """Get the answer. Safe to repeat: a finished question is not asked again, and a running one is not doubled."""
         c = self._c
+        c._journal.require_sound()
         with c._journal.transaction() as tx:
             if self._status(tx, question_digest) in ("done", "escalated", "closed"):
                 return self._view(tx, question_digest)
@@ -570,9 +571,10 @@ class ConsultationDesk:
     def _assignment(tx: Transaction, key: str) -> tuple[str | None, str, tuple[str, ...]]:
         refs = tx.sql.execute(
             "SELECT json_extract(body, '$.refs[1]') AS name, json_extract(body, '$.refs[2]') AS why,"
-            " json_extract(body, '$.refs[3]') AS names FROM events WHERE json_extract(body, '$.event') ="
+            " json_extract(body, '$.refs[3]') AS names FROM events"
+            " WHERE task_id = (SELECT task_id FROM effects WHERE key = ?) AND json_extract(body, '$.event') ="
             " 'question_assigned' AND json_extract(body, '$.refs[0]') = ? ORDER BY sequence DESC LIMIT 1",
-            (key,),
+            (key, key),
         ).fetchone()
         return refs["name"], refs["why"], tuple(strict_loads(refs["names"]))
 

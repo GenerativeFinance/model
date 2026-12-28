@@ -39,6 +39,7 @@ def write_with_model(
 ) -> TaskView:
     """Ask once and propose the answer. An unusable answer proposes nothing, but its tokens stay counted."""
     c = controller
+    c._journal.require_sound()
     with c._journal.transaction() as tx:
         row = c._begin(tx, lease.task_id)
         c._check_lease(tx, lease)

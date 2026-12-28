@@ -68,7 +68,7 @@ class Life:
     """Every part starts empty in its own folder. `crash` stops the release journal at one write."""
 
     def __init__(self, folder: Path, crash: tuple[int, str] | None = None) -> None:
-        folder.mkdir()
+        folder.mkdir(mode=0o700)
         self.folder, self.world, self.outside = folder, World(), release_simulator.World()
         # The first generation rests on an older view of the same data.
         current = self.world.view
