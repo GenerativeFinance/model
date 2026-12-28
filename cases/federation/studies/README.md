@@ -64,10 +64,18 @@ Each condition is listed in [`terms.v1.json`](../../../src/gefi_model/profiles/p
 - **Rounds follow each other.** A skipped, repeated, late or wrongly linked round supports nothing. The authority can
   mark a round as abandoned, but not one that was decided.
 - **Withdrawals, record versions and consent versions do not go back.** `StudyBook` remembers the newest ones.
-- **Privacy cost adds up over all studies of a protected scope.** A receipt that leaves out an earlier exposure, or states
-  it with other noise, supports no bound.
-- **`overlap_reveals_few`** says that results of several rounds together would show a group below the limits. It does not
-  remove a claim, because nothing is released.
+- **Privacy cost adds up over all studies of a protected scope.** A receipt that leaves out an earlier exposure, states it
+  with other noise or uses it for another cohort supports no bound. Neither does another scope in the same study, or a
+  budget that was raised after something was spent.
+- **A refused round costs privacy too.** `StudyBook` remembers it as an attempt. Later receipts have to list its exposures.
+  If it had no usable receipt, submit the same round and cohort again with one. Until then, no later round of the study or
+  its scope supports a bound. An attempt at a later round counts once that round is reached.
+- **A study keeps its purpose and data.** Others need a new study. A consent for something else needs a new version.
+- **`built_on_withdrawn`** says that an earlier round holds a participant who withdrew. All later rounds go on from it, so
+  they support only `simulation_ran`. Begin a new study.
+- **`overlap_reveals_few`** says that results of several rounds together would show a group below the limits of the study
+  or of an institution, whatever way they are added and subtracted. For example, three rounds of six institutions can show
+  three people although no two of them do. It does not remove a claim, because nothing is released.
 - **`--reproduce FILE`** makes an earlier decision again and refuses if a file, the rules or a withdrawal has changed.
 - **`--terms` with `--institution`** adds the institution's own policy and consent versions to its view. That its cohort
   or privacy limit was missed is not in the view, because that depends on the others.
@@ -110,15 +118,19 @@ Each claim needs every condition of its groups. The table is
 2. Run `check` on earlier decisions. They are now superseded. Stop using their results.
 3. With a `StudyBook`, `history().affected(authority, key)` lists the rounds. `contributed` holds the participant in its
    result. `built_on_them` came later and began from such a result. Compute both again without the participant.
-   `only_decide_again` needs a new decision and no new result.
-4. For new work, remove the participant, raise the revision, let the others confirm, and open a new round.
+   `only_decide_again` needs a new decision and no new result. `refused` lists rounds of which a refused attempt held the
+   participant. If one left a result, do not use it. A record that lacks the consent or an earlier withdrawal gets
+   `withdrawal_untraceable` in place of a list that could be too short.
+4. For new work, remove the participant, raise the revision, let the others confirm, and open a new round. If the
+   participant is in an earlier result of the study, open a new study.
 
 To withdraw this tool, revert its commit. Nothing else depends on it.
 
 ## Tests
 
 ```bash
-uv run pytest tests/isolation/test_study.py tests/isolation/test_assurance.py
+uv run pytest tests/isolation/test_study.py tests/isolation/test_assurance.py tests/isolation/test_overlap.py \
+  tests/isolation/test_federation_rounds.py
 ```
 
 ```bash
@@ -129,14 +141,17 @@ PYTHONPATH=tests uv run python -m isolation.timing
 |---|---|---|
 | `cases.v1.json`, 84 cases with single faults and valid controls | Exactly the listed conditions | 84 of 84 |
 | `terms-cases.v1.json`, 54 more for terms, record and exchange | Exactly the listed conditions | 54 of 54 |
+| `rounds-cases.v1.json`, 34 sequences of rounds of six institutions | Exactly the listed conditions after each round | 34 of 34 |
+| Overlap against trying every combination, all studies of up to 5 people and 3 rounds, or 4 and 4 | The same answer | The same |
 | Study with a dropout, a withdrawal, old evidence, a new set and an unsupported claim | As described above | Passed |
 | Input in reversed order | Same decision | Passed |
 | Decision for 10, 100, 1,000 and 10,000 participants, without terms, one shared machine | No target | About 1, 8, 80 and 840 ms |
 | The same after a withdrawal | A full decision again | The same times |
 | Decision with terms, same sizes, busy machine | No target | About 3, 17, 200 and 2,900 ms |
 | The same with ten earlier rounds | No target | About 3, 20, 240 and 4,200 ms |
-| List of affected rounds, ten rounds | No target | Below 1 ms |
-| Overlap of 2, 10, 30 and 60 rounds, 1,000 participants | No target | Below 1, then 3, 16 and 35 ms |
+| List of affected rounds, ten rounds, same sizes | No target | About 0.1, 1, 9 and 67 ms |
+| Overlap of 2, 10, 30 and 60 rounds, 1,000 participants | No target | About 1, 2, 6 and 17 ms |
+| Overlap search that reaches its limit | It ends | 1 to 2 s |
 
 A withdrawal costs one new decision for each round of the study, and a new training run for each round that held the
 participant or began from one that did. The second cost was not measured, because nothing trains here.
@@ -159,11 +174,15 @@ sound, and that test fails.
   host did this.
 - The bound assumes that every release uses a Gaussian mechanism with the listed noise and that the history is complete.
   Only a number that is too small is recognised as wrong.
-- The overlap check compares pairs of rounds and one reduced form of all rounds. It can miss a small group that only
-  another combination shows. It cannot compare studies, because references differ in each.
+- The overlap check assumes that a person's part is the same in each round. It misses a small group whose part merely
+  outweighs that of others, and what institutions find out together. It cannot compare studies, because references differ
+  in each. After 5 million steps it gives `overlap_unchecked`, for example for 24 rounds of 200 people with limits of 12.
+- For the same reason, a withdrawal in one study does not show in another one. The institution has to report it to each.
 - `StudyBook` knows only what was given to it. Privacy spent in a round that nobody reported is missing from the account.
+- Whoever submits evidence can block a scope with an unusable receipt. Only a usable one for the same round and
+  cohort opens it again. This is meant.
+- Without `StudyBook`, nothing here compares rounds or studies. `RoundBook` only keeps a round from being decided twice.
   Tags of withdrawn participants stay in it, because the account needs their rounds.
-- The authority can raise the budget of a scope in a later study. Only the limits of the institutions stand against that.
 - The public simulation takes at most 64 clients, so a larger cohort always has `protocol_record_missing`.
 - `study_id` and `round_id` are copied to the output. Do not put a name in them.
 - The author of the rules also wrote the cases.

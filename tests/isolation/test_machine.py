@@ -21,6 +21,7 @@ from gefi_model.canonical import digest
 from gefi_model.contracts import Integration
 from gefi_model.policy.common import Denied
 from gefi_model.policy.signing import Keyring, sign
+from gefi_model.runner import machine as module
 from gefi_model.runner import proofs
 from gefi_model.runner.boundary import GUARANTEES, Boundary, GuestLimits, GuestResult, GuestSpec, StopReason
 from gefi_model.runner.images import MOUNT_POINTS
@@ -92,13 +93,13 @@ class SyntheticLauncher:
         self.program_digest, self.synthetic = C, True
         self.observed = SEEN
         self.answer: Callable[[GuestSpec, StopReason], GuestResult] = lambda spec, stop: GuestResult("exited", 0)
-        self.machines: set[str] = set()
+        self.held: set[str] = set()
         self.log: list[str] = []
         self.stuck = False
 
     def create(self, run_id: str, machine: MachineContract) -> Observed:
         self.log.append("create")
-        self.machines.add(run_id)
+        self.held.add(run_id)
         return self.observed
 
     def start(self, run_id: str, spec: GuestSpec, stop: StopReason) -> GuestResult:
@@ -108,10 +109,13 @@ class SyntheticLauncher:
     def destroy(self, run_id: str) -> None:
         self.log.append("destroy")
         if not self.stuck:
-            self.machines.discard(run_id)
+            self.held.discard(run_id)
 
     def exists(self, run_id: str) -> bool:
-        return run_id in self.machines
+        return run_id in self.held
+
+    def machines(self) -> list[str]:
+        return sorted(self.held)
 
 
 @pytest.fixture
@@ -226,7 +230,7 @@ def test_a_record_is_read_again_before_every_start(launcher: SyntheticLauncher) 
 def test_a_machine_that_differs_from_its_contract_never_starts(launcher: SyntheticLauncher, change: Json) -> None:
     launcher.observed = replace(SEEN, **change)
     refused("machine_mismatch", backend(launcher, signed()).run, SPEC, lambda: None)
-    assert (launcher.log, launcher.machines) == (["create", "destroy"], set())
+    assert (launcher.log, launcher.held) == (["create", "destroy"], set())
 
 
 def test_what_boots_comes_from_the_contract(launcher: SyntheticLauncher) -> None:
@@ -252,8 +256,8 @@ def test_every_end_destroys_the_machine_and_looks_again(launcher: SyntheticLaunc
     launcher.answer = fail
     with pytest.raises(MemoryError):
         made.run(SPEC, lambda: None)
-    assert launcher.machines == set()
-    launcher.machines.add("run1")
+    assert launcher.held == set()
+    launcher.held.add("run1")
     refused("containment_unproven", made.run, SPEC, lambda: None)  # never a machine that was used before
     launcher.stuck = True
     refused("containment_unproven", made.run, SPEC, lambda: None)
@@ -278,6 +282,59 @@ def test_the_host_limits_what_a_launcher_returns(launcher: SyntheticLauncher) ->
         refused("count_out_of_range", made.run, replace(SPEC, limits=limits), lambda: None)
 
 
+@pytest.mark.parametrize(
+    ("used", "state"),
+    [
+        ({"wall_ms": 12_001}, "wall_exceeded"),
+        ({"cpu_ms": 7_001}, "cpu_exceeded"),
+        ({"peak_memory_bytes": 2**28 + 1}, "memory_exceeded"),
+        ({"wall_ms": 12_000, "cpu_ms": 7_000, "peak_memory_bytes": 2**28}, "exited"),
+    ],
+)
+def test_a_launcher_that_lets_a_guest_pass_its_limits_gives_no_result(
+    launcher: SyntheticLauncher, used: Json, state: str
+) -> None:
+    launcher.answer = lambda spec, stop: GuestResult("exited", 0, artifacts={"a": b""}, **used)
+    result = backend(launcher, signed()).run(SPEC, lambda: None)
+    assert (result.state, len(result.artifacts)) == (state, int(state == "exited"))
+
+
+def test_the_host_keeps_its_own_time_and_asks_again_at_the_end(
+    launcher: SyntheticLauncher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = backend(launcher, signed())
+    launcher.answer = lambda spec, stop: GuestResult("exited", 0, wall_ms=1)
+    with monkeypatch.context() as patch:
+        clock = iter((100.0, 113.0))
+        patch.setattr(module, "monotonic", lambda: next(clock))
+        slow = made.run(SPEC, lambda: None)
+    assert (slow.state, slow.wall_ms) == ("wall_exceeded", 13_000)
+    asked = iter((None, "run_cancelled"))
+    assert made.run(SPEC, lambda: next(asked)).state == "run_cancelled", "the launcher did not ask, so the host does"
+
+
+@pytest.mark.parametrize("answer", [("fine", 0), ("exited", None), ("exited", True), ("exited", 256), ("exited", -9)])
+def test_an_answer_that_is_no_result_is_refused(launcher: SyntheticLauncher, answer: Any) -> None:
+    launcher.answer = lambda spec, stop: GuestResult(*answer)
+    refused("artifact_integrity_failed", backend(launcher, signed()).run, SPEC, lambda: None)
+    assert launcher.held == set()
+
+
+def test_the_machines_of_a_proof_that_was_killed_are_ended_by_the_next(launcher: SyntheticLauncher) -> None:
+    """No journal names them. A supervisor that still lives keeps its own."""
+    made = backend(launcher, signed())
+    with module.proof_folder() as living:
+        dead = living.with_name(living.name[:-4] + "dead")
+        dead.mkdir()
+        mine, gone, bare = (f"proof{name}{'0' * 16}" for name in (living.name[-16:], dead.name[-16:], "f" * 16))
+        launcher.held = {mine, gone, bare, "run1"}
+        made.prove()
+        assert launcher.held == {mine, "run1"}
+        assert (living.exists(), dead.exists()) == (True, False)
+    made.prove()
+    assert (launcher.held, living.exists()) == ({"run1"}, False)
+
+
 @pytest.mark.skipif(sys.platform != "linux", reason="the attempts use Linux names")
 def test_a_guarantee_counts_only_if_the_attempt_fails_inside(launcher: SyntheticLauncher) -> None:
     contained = dict.fromkeys((f"{prefix}: x" for prefix in proofs._BY_PREFIX), "OSError")
@@ -296,7 +353,7 @@ def test_a_guarantee_counts_only_if_the_attempt_fails_inside(launcher: Synthetic
     contained["network: x"] = True  # type: ignore[assignment]
     states["memory"] = "exited"
     assert made.prove() == set(GUARANTEES) - {"no_network", "memory_limit"}
-    assert launcher.machines == set()
+    assert launcher.held == set()
 
 
 def test_a_supervised_run_on_it_stays_a_mock(launcher: SyntheticLauncher, tmp_path: Path) -> None:

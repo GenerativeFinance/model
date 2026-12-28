@@ -107,8 +107,22 @@ function shown(r: Dns, all: readonly Dns[]): boolean | null {
   return same.some((o) => o.proxied === null) ? null : true;
 }
 const WEB = ["A", "AAAA", "CNAME"];
+/** Records that hand a name over to another name. */
+export const POINTS: readonly string[] = ["CNAME", "NS", "MX", "SRV"];
 /** Aliases that mail and certificate providers read. Behind the proxy they stop working. */
 const isProof = (r: Dns): boolean => r.type === "CNAME" && /(?:^|\.)_(?:domainkey|acme-challenge|dmarc)\./.test(r.name);
+
+/** Whether every request for the host passes the proxy. Rules of WAF and Access see no other request. */
+function passesProxy(host: string, items: readonly Dns[], snapshot: Snapshot, severity: Severity, expected: string): Verdict {
+  const records = items.filter((r) => WEB.includes(r.type) && covers(r.name, host));
+  const exact = records.some((r) => r.name === host) ? records.filter((r) => r.name === host) : records;
+  const states = exact.map((r) => shown(r, items));
+  const off = snapshot.sections.tls.items.some((z) => z.dns_only_enforced === true);
+  return judge(off || states.includes(true) ? true : states.length === 0 || states.includes(null) ? null : false, {
+    subject: host, ref: exact.find((r) => shown(r, items) === true)?.ref ?? null, severity, observed: { host, records: exact.length, dns_only_enforced: off }, expected,
+    fix: "Turn the proxy on for every record of this host.", verify: "Read the records of the host again.",
+  });
+}
 
 const SECRET_NAME = /(?:^|_)(?:SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY|API_KEY|CREDENTIALS?)(?:_|$)/i;
 const openTo = (include: readonly string[]): boolean => include.some((i) => i === "everyone" || i === "any_email");
@@ -124,9 +138,10 @@ export const RULESET: readonly Rule[] = [
       })),
   }),
   define({
-    id: "dns-dangling", version: 1, section: "dns",
+    // Whoever registers the missing target answers for the name. For NS that is a whole subdomain, for MX its mail.
+    id: "dns-dangling", version: 2, section: "dns",
     needs: ["The owner says whether the name is still used."],
-    check: (items) => items.filter((r) => r.type === "CNAME").map((r) =>
+    check: (items) => items.filter((r) => POINTS.includes(r.type)).map((r) =>
       judge(r.target === "unknown" ? null : r.target === "missing", {
         subject: `${r.name}#${r.type}`, ref: r.ref, severity: "critical", observed: { name: r.name, target: r.target }, expected: "The target of the record exists.",
         fix: "Remove the record, or create its target again.", verify: "Read the record and its target again.",
@@ -194,16 +209,14 @@ export const RULESET: readonly Rule[] = [
     id: "waf-reach", version: 1, section: "dns", uses: ["tls"],
     needs: ["The origin accepts connections from Cloudflare."],
     check: () => [],
-    missing: (items, { expected, snapshot }) => expected.waf_hosts.map((host) => {
-      const records = items.filter((r) => WEB.includes(r.type) && covers(r.name, host));
-      const exact = records.some((r) => r.name === host) ? records.filter((r) => r.name === host) : records;
-      const states = exact.map((r) => shown(r, items));
-      const off = snapshot.sections.tls.items.some((z) => z.dns_only_enforced === true);
-      return judge(off || states.includes(true) ? true : states.length === 0 || states.includes(null) ? null : false, {
-        subject: host, ref: exact.find((r) => shown(r, items) === true)?.ref ?? null, severity: "high", observed: { host, records: exact.length, dns_only_enforced: off }, expected: "Requests to a host with WAF rules pass the proxy, or no rule sees them.",
-        fix: "Turn the proxy on for every record of this host.", verify: "Read the records of the host again.",
-      });
-    }),
+    missing: (items, { expected, snapshot }) => expected.waf_hosts.map((host) => passesProxy(host, items, snapshot, "high", "Requests to a host with WAF rules pass the proxy, or no rule sees them.")),
+  }),
+  define({
+    // An owner may accept that a name is DNS only. If it is one that Access guards, its login is then no longer in the way.
+    id: "access-reach", version: 1, section: "dns", uses: ["tls"],
+    needs: ["The origin accepts connections from Cloudflare.", "The origin refuses requests that did not pass Access."],
+    check: () => [],
+    missing: (items, { expected, snapshot }) => expected.access_hosts.map((host) => passesProxy(host, items, snapshot, "critical", "Requests to a host behind Access pass the proxy, or nobody has to log in.")),
   }),
   define({
     id: "access-order", version: 1, section: "access",
@@ -273,9 +286,11 @@ export const RULESET: readonly Rule[] = [
     check: (items) => items.filter((s) => s.kind === "r2").map((s) => judge(s.cors === null ? null : s.cors === "any", { subject: "cors", ref: s.ref, severity: "medium", observed: { cors: s.cors }, expected: "The bucket names the sites that may use it from a browser.", fix: "List the sites instead of allowing any.", verify: "Read the rules of the bucket again." })),
   }),
   define({
-    id: "storage-public", version: 1, section: "storage",
+    id: "storage-public", version: 2, section: "storage",
     needs: ["Nobody depends on the public address, or a replacement is in place."],
-    check: (items, { expected }) => items.filter((s) => s.kind === "r2").map((s) => judge(expected.public_buckets.includes(s.ref) ? s.dev_url : s.dev_url || (s.custom_domains?.length ?? 0) > 0 ? true : s.dev_url === null || s.custom_domains === null ? null : false, { subject: "public", ref: s.ref, severity: "critical", observed: { dev_url: s.dev_url, custom_domains: s.custom_domains?.length ?? null }, expected: "The bucket is private. A bucket that the owner lists as public uses its own domain, not the development address.", fix: "Turn public access off.", verify: "Read the public access and the domains of the bucket again." })),
+    check: (items, { expected }) => items.filter((s) => s.kind === "r2").flatMap((s) => [judge(expected.public_buckets.includes(s.ref) ? s.dev_url : s.dev_url || (s.custom_domains?.length ?? 0) > 0 ? true : s.dev_url === null || s.custom_domains === null ? null : false, { subject: "public", ref: s.ref, severity: "critical", observed: { dev_url: s.dev_url, custom_domains: s.custom_domains?.length ?? null }, expected: "The bucket is private. A bucket that the owner lists as public uses its own domain, not the development address.", fix: "Turn public access off.", verify: "Read the public access and the domains of the bucket again." }),
+      // The domain may be in another zone of the account, where no DNS rule of this project looks.
+      ...(expected.public_buckets.includes(s.ref) ? [judge(s.custom_domains === null ? null : s.custom_domains.some((d) => !expected.hosts.includes(d)), { subject: "domains", ref: s.ref, severity: "high", observed: { unlisted: (s.custom_domains ?? []).filter((d) => !expected.hosts.includes(d)).toSorted() }, expected: "The owner lists every host name of a public bucket.", fix: "Remove the domain from the bucket, or add it to the expected list.", verify: "Read the domains of the bucket again." })] : [])]),
   }),
   define({
     id: "token-privilege", version: 2, section: "tokens",

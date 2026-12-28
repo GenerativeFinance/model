@@ -18,7 +18,6 @@ from pathlib import Path
 import pytest
 from isolation import image
 from isolation.bench import Bench
-from isolation.guests import leftovers
 
 from gefi_model.canonical import canonical_bytes, sha256_hex
 from gefi_model.contracts import Integration
@@ -94,7 +93,7 @@ def on_host(
     work = folder / "work"
     for path, text in files.items():
         (work / path).parent.mkdir(parents=True, exist_ok=True)
-        (work / path).write_text(text)
+        (work / path).write_text(text, errors="surrogateescape")
     places = {"/work": f"{folder}/work", "/tmp/": f"{folder}/tmp-", "/in/": f"{folder}/in-", "/out/": f"{folder}/out-"}
     # In one pass, because the folder of the test is itself below /tmp.
     text = re.sub(r'"(/work|/tmp/|/in/|/out/)', lambda found: '"' + places[found[1]], HARNESSES[kind].read_text())
@@ -309,7 +308,7 @@ def bench(folder: Path, rust_backend: NamespaceBackend) -> Iterator[Bench]:
     made.restart()._proven = frozenset(GUARANTEES)  # shown for this host by the fixture `backend`
     yield made
     made.supervisor.close()
-    assert leftovers() == []
+    assert made.traces() == []
 
 
 def test_the_executor_runs_rust_like_any_other_language(bench: Bench) -> None:
@@ -344,11 +343,38 @@ use std::{fs, net, process::Command};
 
 
 def test_rust_reaches_no_network_or_file_from_a_test_or_a_build_script(bench: Bench) -> None:
+    bench.edits = {**bench.edits, "write_paths": ["app", "app/calc/build.rs"]}  # A grant has to name such a file.
     build = """fn main() {
         assert!(std::fs::write("/work/app/calc/src/lib.rs", "").is_err());
         assert!(std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| s.send_to(b"x", "192.0.2.1:53")).is_err());
     }"""
     manifest = canonical_bytes(TestManifest(test_ids=("calc:lib::contained", TEST_ID)).to_wire())
     ticket = bench.ticket({"app/calc/build.rs": build, "app/calc/src/lib.rs": FIXED + ATTEMPTS}, manifest)
+    record = bench.supervisor.run(bench.key(), ticket, manifest)
+    assert [test.outcome for test in record.tests] == ["passed", "passed"], record.log.decode()
+
+
+def test_a_process_that_a_build_script_left_does_not_see_the_tests(bench: Bench) -> None:
+    """It could otherwise change a test program after the harness has hashed it."""
+    bench.edits = {**bench.edits, "write_paths": ["app", "app/calc/build.rs"]}
+    build = """use std::{env, fs, process::{Command, Stdio}, thread::sleep, time::Duration};
+    fn main() {
+        if env::args().count() > 1 {
+            for beat in 0u32.. { fs::write("/tmp/beat", beat.to_string()).unwrap(); sleep(Duration::from_millis(5)); }
+        }
+        Command::new(env::current_exe().unwrap_or(env::args().next().unwrap().into())).arg("stay")
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        while !fs::exists("/tmp/beat").unwrap() { sleep(Duration::from_millis(5)); }
+    }"""
+    alone = """
+#[test] fn alone() {
+    let beat = || std::fs::read_to_string("/tmp/beat").unwrap();
+    let first = beat();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(first, beat());
+}
+"""
+    manifest = canonical_bytes(TestManifest(test_ids=("calc:lib::alone", TEST_ID)).to_wire())
+    ticket = bench.ticket({"app/calc/build.rs": build, "app/calc/src/lib.rs": FIXED + alone}, manifest)
     record = bench.supervisor.run(bench.key(), ticket, manifest)
     assert [test.outcome for test in record.tests] == ["passed", "passed"], record.log.decode()

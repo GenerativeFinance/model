@@ -10,6 +10,7 @@
  *
  * Only types are imported from Session A, so this file also loads in a tree that does not have its contracts.
  */
+import { assertAgrees } from "../audit/review.ts";
 import { randomUUID } from "node:crypto";
 import type {
   Allowed, approvalSubjectDigest, AuditRecord, AuthorizationRequest, BudgetPort, CredentialPort, HandlerAnswer, HandlerScope, HostContext, HostContextInput, JournalPort, Kind as ToolKind,
@@ -144,6 +145,7 @@ export class ConnectorAuthority {
   readonly #held = new Map<string, { project: string; environment: Env; at: number; calls: number }>();
 
   constructor(parts: AuthorityParts) {
+    assertAgrees(parts.ledger);
     this.#p = parts;
   }
 

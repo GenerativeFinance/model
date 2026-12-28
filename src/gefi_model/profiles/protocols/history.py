@@ -11,13 +11,18 @@ from dataclasses import dataclass
 from typing import Any
 
 from gefi_model.canonical import digest
-from gefi_model.ops.common import CHAIN, ChainStore, Clock, stamp
+from gefi_model.ops.common import CHAIN, Clock, stamp
+from gefi_model.profiles.protocols.book import TimedBook
 from gefi_model.profiles.protocols.eligibility import StudyRefused, commitment, seconds
-from gefi_model.profiles.protocols.study import StudyAuthority, StudyEvidence
+from gefi_model.profiles.protocols.study import Consent, StudyAuthority, StudyEvidence
 from gefi_model.profiles.protocols.terms import AssuranceDecision, RoundRecord, StudyTerms
 
 ROUND, AUTHORITY = "gefi.model.federated-book-round.v1", "gefi.model.federated-book-authority.v1"
+ATTEMPT = "gefi.model.federated-book-attempt.v1"
+"""A round for which nothing was supported. Its result may exist all the same, and it cost privacy."""
 Json = dict[str, Any]
+Limits = tuple[int, int]
+"""The fewest contributors and the fewest institutions that anybody of the study asks for."""
 
 
 def tag(key: bytes, study_id: str, name: str) -> str:
@@ -31,6 +36,27 @@ def groups(key: bytes, study_id: str, pairs: Iterable[tuple[str, str]]) -> dict[
     return {tag(key, study_id, person): owners[owner] for person, owner in listed}
 
 
+def place(item: Json) -> tuple[str, str, frozenset[str]]:
+    """A release: which round of which study, and who is in it."""
+    return item["study_id"], item["round_id"], frozenset(item["contributors"])
+
+
+def agreed(consent: Consent, text_version: str | None, key: bytes) -> str:
+    """What a participant agreed to. It changes only with a new version of the consent."""
+    said = [consent.study_id, consent.institution, consent.purpose, list(consent.data_scopes), text_version]
+    return commitment(key, "agreed", said)[:32]
+
+
+def purpose(authority: StudyAuthority, key: bytes) -> str:
+    """What the study is for, and with which data."""
+    return commitment(key, "purpose", [authority.study.purpose, list(authority.study.data_scopes)])[:32]
+
+
+def withdrawn_people(authority: StudyAuthority, key: bytes) -> set[str]:
+    gone = {item.consent_id for item in authority.withdrawals}
+    return {tag(key, authority.study.study_id, i.participant) for i in authority.consents if i.consent_id in gone}
+
+
 @dataclass(frozen=True)
 class Affected:
     """Rounds that a withdrawal touches. Their numbers are in the order in which they were decided."""
@@ -41,6 +67,8 @@ class Affected:
     """Later rounds, which began from such a result. The same holds for them."""
     only_decide_again: tuple[str, ...]
     """The result does not hold the participant. The decision ended with the record of the authority."""
+    refused: tuple[str, ...] = ()
+    """Rounds of which a refused attempt held the participant. If it left a result, do not use that either."""
 
 
 @dataclass(frozen=True)
@@ -59,6 +87,25 @@ class History:
 
     def rounds(self, study_id: str | None = None) -> list[Json]:
         return [i for i in self.entries if i["contract"] == ROUND and study_id in (None, i["study_id"])]
+
+    def until(self, head: str | None) -> History:
+        """The state with this head. Everything, if there was none."""
+        for number, item in enumerate(self.entries, 1):
+            if digest(item) == head:
+                return History(self.entries[:number], head)
+        return self
+
+    def attempts(self, study_id: str | None = None) -> list[Json]:
+        return [i for i in self.entries if i["contract"] == ATTEMPT and study_id in (None, i["study_id"])]
+
+    def spending(self, study_id: str, number: int | None) -> list[Json]:
+        """What was spent or may have been. An attempt at a later round of this study counts once that is reached."""
+        attempts = [
+            item
+            for item in self.attempts()
+            if not (item["study_id"] == study_id and number is not None and (item["number"] or 0) > number)
+        ]
+        return [*self.rounds(), *attempts]
 
     def used(self) -> dict[tuple[str, str], str]:
         return {(item["study_id"], item["round_id"]): item["evidence"] for item in self.rounds()}
@@ -81,19 +128,30 @@ class History:
                 found[name] = max(version, found.get(name, 0))
         return found
 
+    def agreed(self, study_id: str) -> dict[tuple[str, int], str]:
+        """What was agreed to, by the tag of the participant and the version."""
+        return {
+            (name, version): item.get("agreed", {}).get(name, "")
+            for item in self._records(study_id)
+            for name, version in item["consents"].items()
+        }
+
     def affected(self, authority: StudyAuthority, key: bytes) -> Affected:
-        """For the withdrawals in this record of the authority."""
+        """For the withdrawals in this record of the authority. An answer that could miss one is refused."""
         study = authority.study.study_id
-        gone = {item.consent_id for item in authority.withdrawals}
-        names = {tag(key, study, item.participant) for item in authority.consents if item.consent_id in gone}
+        gone = {tag(key, study, item.consent_id) for item in authority.withdrawals}
+        if gone - {tag(key, study, item.consent_id) for item in authority.consents} or self.withdrawn(study) - gone:
+            raise StudyRefused("withdrawal_untraceable")
+        names = withdrawn_people(authority, key)
         rounds = sorted(self.rounds(study), key=lambda item: int(item["number"]))
         hit = [item["round_id"] for item in rounds if names & item["contributors"].keys()]
         first = next((n for n, item in enumerate(rounds) if item["round_id"] in hit), len(rounds))
         later = [item["round_id"] for item in rounds[first:] if item["round_id"] not in hit]
-        return Affected(tuple(hit), tuple(later), tuple(item["round_id"] for item in rounds[:first]))
+        tried = dict.fromkeys(i["round_id"] for i in self.attempts(study) if names & i["contributors"].keys())
+        return Affected(tuple(hit), tuple(later), tuple(item["round_id"] for item in rounds[:first]), tuple(tried))
 
 
-class StudyBook(ChainStore):
+class StudyBook(TimedBook):
     schema = (
         CHAIN + "CREATE TABLE decided (study_id TEXT, round_id TEXT, evidence TEXT NOT NULL, "
         "PRIMARY KEY (study_id, round_id));"
@@ -111,10 +169,11 @@ class StudyBook(ChainStore):
         """Remember what this record withdraws, also when no round is decided. A record of the past adds nothing."""
         study, as_of = authority.study.study_id, seconds(authority.as_of)
         versions = {item.consent_id: item.record_version for item in terms.consents}
+        texts = {item.consent_id: item.text_version for item in terms.consents}
         with self.write() as conn:
             history = History(tuple(self.entries(self.noted_head)))
             newest = history.newest_authority(study)
-            if as_of > self.clock() or (newest is not None and as_of < newest):
+            if as_of > self._now(conn) or (newest is not None and as_of < newest):
                 return False
             known, seen = history.consent_versions(study), history.withdrawn(study)
             gone = sorted({tag(key, study, item.consent_id) for item in authority.withdrawals} - seen)
@@ -126,13 +185,18 @@ class StudyBook(ChainStore):
             given = {name: version for name, version in given.items() if version > known.get(name, 0)}
             if newest == as_of and not gone and not given:
                 return False
+            said = {
+                name: agreed(item, texts.get(item.consent_id), key)
+                for item in authority.consents
+                if (name := tag(key, study, item.participant)) in given
+            }
             self._append(conn, {"contract": AUTHORITY, "study_id": study, "as_of": as_of, "withdrawn": gone,
-                                "consents": given})  # fmt: skip
+                                "consents": given, "agreed": said})  # fmt: skip
             return True
 
     def _append(self, conn: Any, body: Json) -> None:
         seq, previous = self.last(conn)
-        self.add(conn, body | {"seq": seq + 1, "previous": previous, "at": stamp(self.clock())})
+        self.add(conn, body | {"seq": seq + 1, "previous": previous, "at": stamp(self._now(conn))})
 
     def enter(
         self,
@@ -143,10 +207,10 @@ class StudyBook(ChainStore):
         key: bytes,
         *,
         accounted: bool,
+        limits: Limits = (3, 3),
     ) -> None:
         """Nothing may have been written between the look at the history and this."""
-        study, receipt, budget = decision.study_id, evidence.accounting, authority.privacy_budget
-        name = (study, decision.round_id)
+        name = (decision.study_id, decision.round_id)
         with self.write() as conn:
             row = conn.execute("SELECT evidence FROM decided WHERE study_id = ? AND round_id = ?", name).fetchone()
             if row is not None and row[0] == decision.evidence_commitment:
@@ -154,22 +218,55 @@ class StudyBook(ChainStore):
             if row is not None or self.last(conn)[1] != decision.reproduction.history_head:
                 raise StudyRefused("decision_superseded")
             conn.execute("INSERT INTO decided VALUES (?, ?, ?)", (*name, decision.evidence_commitment))
-            self._append(
-                conn,
-                {
-                    "contract": ROUND,
-                    "study_id": study,
-                    "round_id": decision.round_id,
-                    "number": record.number,
-                    "evidence": decision.evidence_commitment,
-                    "decision": decision.digest(),
-                    "contributors": groups(
-                        key, study, ((i.participant, i.institution) for i in evidence.contributions)
-                    ),
-                    "scope": budget.protected_scope if budget else None,
-                    "adjacency": receipt.adjacency if receipt else None,
-                    "delta": receipt.delta if receipt else None,
-                    "exposures": {i.exposure_id: i.noise_multiplier for i in receipt.exposures} if receipt else {},
-                    "accounted": accounted,
-                },
-            )
+            body = _body(decision, authority, evidence, key, accounted, limits)
+            self._append(conn, body | {"contract": ROUND, "number": record.number})
+
+    def attempt(
+        self,
+        decision: AssuranceDecision,
+        authority: StudyAuthority,
+        evidence: StudyEvidence,
+        number: int | None,
+        key: bytes,
+        *,
+        accounted: bool,
+        limits: Limits,
+    ) -> None:
+        """Remember a round for which nothing was supported. `number` is the one that the authority planned."""
+        body = _body(decision, authority, evidence, key, accounted, limits) | {"contract": ATTEMPT, "number": number}
+        with self.write() as conn:
+            history = History(tuple(self.entries(self.noted_head)))
+            same = [
+                i for i in (*history.rounds(), *history.attempts(body["study_id"])) if i["evidence"] == body["evidence"]
+            ]
+            if any(item["accounted"] >= accounted for item in same):
+                return
+            if self.last(conn)[1] != decision.reproduction.history_head:
+                raise StudyRefused("decision_superseded")
+            self._append(conn, body)
+
+
+def _body(
+    decision: AssuranceDecision,
+    authority: StudyAuthority,
+    evidence: StudyEvidence,
+    key: bytes,
+    accounted: bool,
+    limits: Limits,
+) -> Json:
+    study, receipt, budget = decision.study_id, evidence.accounting, authority.privacy_budget
+    return {
+        "study_id": study,
+        "round_id": decision.round_id,
+        "evidence": decision.evidence_commitment,
+        "decision": decision.digest(),
+        "purpose": purpose(authority, key),
+        "limits": list(limits),
+        "contributors": groups(key, study, ((i.participant, i.institution) for i in evidence.contributions)),
+        "scope": budget.protected_scope if budget else None,
+        "budget": budget.epsilon if budget else None,
+        "adjacency": receipt.adjacency if receipt else None,
+        "delta": receipt.delta if receipt else None,
+        "exposures": {i.exposure_id: i.noise_multiplier for i in receipt.exposures} if receipt else {},
+        "accounted": accounted,
+    }

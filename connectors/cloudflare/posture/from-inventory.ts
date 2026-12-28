@@ -6,8 +6,9 @@
  * shown at all is left out, counted in `omitted`, and its section is at most `partial`. A rule then says
  * `not_assessed`. Nothing here ever turns silence into a good value.
  *
- * Never observed by the inventory, whatever its coverage: hosts of WAF rules, overrides that only log, HSTS, the days a
- * certificate has left, public addresses of Workers and buckets, CORS, API operations that nobody saved, tokens.
+ * Never observed by the inventory, whatever its coverage: the days a certificate has left, API operations that nobody
+ * saved, tokens. Read only by later readers, and `null` where the field is not there: hosts of WAF rules, overrides that
+ * only log, HSTS, preview URLs, public addresses, domains and CORS of buckets, and targets of CNAME records.
  */
 import type { Profile, References } from "../identity/profile.ts";
 import type { shortfalls } from "../inventory/coverage.ts";
@@ -48,6 +49,25 @@ const SKIPS = { http_ratelimit: "ratelimit", http_request_firewall_managed: "man
 function skips(effect: string | undefined): Item<"waf">["skips"] {
   const named = effect?.startsWith("skips:") ? effect.slice(6).split(",").map((phase) => pick(phase, SKIPS)) : [null];
   return named.every((s) => s !== null) ? [...new Set(named)].sort() : ["managed", "ratelimit", "remaining"];
+}
+
+/** Whether browsers are told to stay on HTTPS. An age of zero tells them to forget it. */
+function strict(hsts: readonly string[] | null): boolean | null {
+  if (hsts?.[0] === "disabled") return false;
+  const age = hsts?.[0] === "enabled" ? hsts.map((s) => /^max_age=(\d{1,12})$/.exec(s)?.[1]).find((s) => s !== undefined) : undefined;
+  return age === undefined ? null : Number(age) > 0;
+}
+/** The hosts that a rule covers whole. `within:` covers only some of their requests, and `unlisted` names none, so both stay open. */
+function hostsOf(scope: string | undefined): readonly string[] | null {
+  if (scope === "all") return [];
+  const hosts = scope?.startsWith("hosts:") ? [...new Set(scope.slice(6).split(","))].sort() : [];
+  return hosts.length > 0 && hosts.length <= 200 && !hosts.includes("") ? hosts : null;
+}
+/** A pattern can stand for the project's own names or for everybody's. */
+function corsOf(rules: readonly string[] | null): Item<"storage">["cors"] {
+  const kinds = (rules ?? ["unread"]).map((rule) => rule.split(/[: ]/, 1)[0]);
+  if (kinds.includes("any")) return "any";
+  return kinds.length === 0 ? "none" : kinds.every((kind) => kind === "listed") ? "listed" : null;
 }
 
 const THEIRS: Partial<Record<Kind, ResourceKind>> = {
@@ -132,6 +152,8 @@ export function fromInventory(profile: Profile, references: References, names: I
     out.set(e.from, [...(out.get(e.from) ?? []), { kind: e.kind, to, precedence: typeof e.attrs["precedence"] === "number" ? e.attrs["precedence"] : null }]);
     if (e.kind === "protected_by") into.set(e.to, [...(into.get(e.to) ?? []), from]);
   }
+  /** Records whose target is a name in a granted zone that was read in full, and is not there. */
+  const lost = new Set(inventory.unresolved.filter((u) => (u.edge as string) === "points_to" && u.status === "missing").map((u) => u.from));
   const policies = (type: string): ResourceNode[] => mine.filter((n) => n.kind === "security_policy" && n.attrs["policy_type"] === type);
 
   const omitted: Omission[] = [];
@@ -157,13 +179,14 @@ export function fromInventory(profile: Profile, references: References, names: I
     const content = word(n, "content_digest");
     // A stand-in address, for a name that a Worker answers, is no origin. Two records with the same one share nothing.
     const place = word(n, "content_class") === "placeholder_address" ? `${n.ref}\0${content}` : content;
-    const item = { ref: ours.get(n.ref) ?? zoneRef.get(n.zone!)!, name: n.label.toLowerCase(), type, proxied: flag(n, "proxied"), target: "unknown", origin: content === null ? null : `org_${sha256(`posture-origin\0${place}`).slice(0, 40)}` } as Item<"dns">;
+    const target = lost.has(n.ref) ? "missing" : (out.get(n.ref) ?? []).some((e) => e.kind === "points_to") ? "owned" : "unknown";
+    const item = { ref: ours.get(n.ref) ?? zoneRef.get(n.zone!)!, name: n.label.toLowerCase(), type, proxied: flag(n, "proxied"), target, origin: content === null ? null : `org_${sha256(`posture-origin\0${place}`).slice(0, 40)}` } as Item<"dns">;
     return fits("dns", item) ? [item] : "not_representable";
   });
   put("tls", mine.filter((n) => n.kind === "zone"), (n) => {
     const set = new Map((words(n, "tls_settings") ?? []).map((s) => s.split("=", 2) as [string, string]));
     const https = set.get("always_use_https");
-    return [{ ref: zoneRef.get(n.zone!)!, mode: pick(set.get("ssl"), MODES), min_version: pick(set.get("min_tls_version"), VERSIONS), always_https: https !== undefined && Object.hasOwn(SWITCH, https) ? SWITCH[https]! : null, hsts: null, certificate_days: null, dns_only_enforced: null }];
+    return [{ ref: zoneRef.get(n.zone!)!, mode: pick(set.get("ssl"), MODES), min_version: pick(set.get("min_tls_version"), VERSIONS), always_https: https !== undefined && Object.hasOwn(SWITCH, https) ? SWITCH[https]! : null, hsts: strict(words(n, "hsts")), certificate_days: null, dns_only_enforced: null }];
   });
   // Only the entry point of a phase acts by itself. Rulesets that it executes are seen through that rule.
   put("waf", policies("ruleset").filter((n) => ["root", "zone"].includes(word(n, "ruleset_kind") ?? "")), (n) => {
@@ -175,11 +198,12 @@ export function fromInventory(profile: Profile, references: References, names: I
     // One entry for each rule, once Session C's reader records them. Without them, or when the numbers differ, all are unknown.
     const read = words(n, "effects");
     const effects = read?.length === actions.length ? read : [];
+    const scopes = words(n, "scopes");
     const made = actions.map((text, i): Item<"waf"> | null => {
       const effect = effects[i];
       const enabled = !text.endsWith(" (disabled)");
       const action = pick(text.replace(/ \(disabled\)$/, ""), ACTIONS);
-      return action && { ref: ours.get(n.ref) ?? (n.zone === null ? accountRef : zoneRef.get(n.zone)!), level: n.zone === null ? "account" : "zone", phase, order: i + 1, action, enabled, log_only: action !== "execute" ? false : effect !== undefined && Object.hasOwn(LOGS, effect) ? LOGS[effect]! : null, skips: action === "skip" ? skips(effect) : [], hosts: null };
+      return action && { ref: ours.get(n.ref) ?? (n.zone === null ? accountRef : zoneRef.get(n.zone)!), level: n.zone === null ? "account" : "zone", phase, order: i + 1, action, enabled, log_only: action !== "execute" ? false : effect !== undefined && Object.hasOwn(LOGS, effect) ? LOGS[effect]! : null, skips: action === "skip" ? skips(effect) : [], hosts: scopes?.length === actions.length ? hostsOf(scopes[i]) : null };
     });
     return made.every((r) => r !== null) ? made : "not_representable";
   });
@@ -219,15 +243,18 @@ export function fromInventory(profile: Profile, references: References, names: I
       // a known target nobody can say whose it is: `ref: null` keeps that open, and is no proof of a foreign one.
       return { name: b.label, type: pick(word(b, "type"), BINDINGS) ?? ("other" as const), ref, owned: target === undefined || ref !== null };
     });
-    const item: Item<"workers"> = { ref, workers_dev: flag(n, "workers_dev"), preview_urls: null, bindings };
+    const item: Item<"workers"> = { ref, workers_dev: flag(n, "workers_dev"), preview_urls: flag(n, "preview_urls"), bindings };
     return fits("workers", item) ? [item] : "not_representable";
   });
   const stores = { r2_bucket: "r2", d1_database: "d1", kv_namespace: "kv" } as const;
   put("storage", mine.filter((n) => Object.hasOwn(stores, n.kind)), (n) => {
     const ref = ours.get(n.ref);
     if (!ref) return "not_in_profile";
-    return [{ ref, kind: stores[n.kind as keyof typeof stores], dev_url: null, custom_domains: null, jurisdiction: pick(word(n, "jurisdiction"), REGIONS), location_hint: word(n, "location"), cors: null }];
-  });
+    const domains = mine.filter((d) => d.kind === "domain" && flag(d, "enabled") === true && (out.get(d.ref) ?? []).some((e) => e.kind === "hosts" && e.to.ref === n.ref)).map((d) => d.label.toLowerCase());
+    // The count also holds names of zones that nobody granted. Only when it fits are these all.
+    const custom_domains = n.attrs["public_domains"] === domains.length && domains.length <= 50 ? domains.sort() : null;
+    return [{ ref, kind: stores[n.kind as keyof typeof stores], dev_url: flag(n, "public_address"), custom_domains, jurisdiction: pick(word(n, "jurisdiction"), REGIONS), location_hint: word(n, "location"), cors: corsOf(words(n, "cors")) }];
+  }, (n) => Number(n.attrs["public_domains"] ?? 0) > 0 && items.storage.at(-1)!.custom_domains === null);
 
   const zoneNames = [...zoneRef.keys()];
   const open = (kind: ResourceKind, operations?: readonly string[]) =>

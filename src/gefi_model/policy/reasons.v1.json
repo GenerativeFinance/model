@@ -13,7 +13,7 @@
     "call_budget_exhausted": "The grant has no calls left.",
     "candidate_changed": "The proposed bytes differ from the bytes that were approved.",
     "candidate_empty": "There is no proposed change to run.",
-    "clock_moved_backwards": "The host clock is earlier than the last recorded decision.",
+    "clock_moved_backwards": "The host clock is earlier than a time at which authority was already asked for.",
     "command_not_allowlisted": "The command id is not in the catalogue or not in the grant.",
     "command_policy_changed": "The command or image definition changed after the ticket was issued.",
     "containment_unproven": "The isolation backend does not show every guarantee this run needs.",

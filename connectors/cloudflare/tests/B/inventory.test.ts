@@ -371,3 +371,67 @@ test("every jurisdiction that the inventory knows has a place in the rules", asy
   };
   assert.deepEqual([...JURISDICTIONS, "moon"].map(region), ["none", "eu", "us", "fedramp", "fedramp", null]);
 });
+
+test("values that a later reader adds are used, and one that is unclear stays open", async () => {
+  const cloud = good();
+  cloud.list("r2.list", A, [{ name: id("r2-a") }]);
+  ruleset(CUSTOM, [{ id: "r1", action: "block", enabled: true }])(cloud);
+  const inventory = await read(cloud);
+  // The fields of Session C's next reader, written into a finished inventory. So these tests need no particular version of it.
+  const later = (edit: (node: (kind: string, label?: string) => any, all: any) => void) => {
+    const c: any = structuredClone(inventory);
+    edit((kind, label) => c.nodes.find((n: any) => n.kind === kind && (label === undefined || n.label === label)), c);
+    return fromInventory(profile, references, names, c, { ...rules, verifySnapshot: (v: unknown) => v as Inventory });
+  };
+  const value = (kind: string, field: string, given: unknown, show: (s: ReturnType<typeof later>["snapshot"]["sections"]) => unknown): unknown =>
+    show(later((node) => void (given === undefined ? delete node(kind).attrs[field] : (node(kind).attrs[field] = given))).snapshot.sections);
+
+  const hsts = (given: unknown) => value("zone", "hsts", given, (s) => s.tls.items[0]!.hsts);
+  assert.deepEqual([["enabled", "max_age=60", "preload"], ["disabled"], ["enabled", "max_age=0"], ["enabled"], ["enabled", "max_age=soon"], [], undefined].map(hsts), [true, false, false, null, null, null, null]);
+
+  const ref = refs["worker-a"];
+  const worker = (field: string) => (given: unknown) => value("worker", field, given, (s) => (s.workers.items.find((w) => w.ref === ref) as any)[field]);
+  for (const field of ["preview_urls", "workers_dev"]) {
+    const on = later((_, c) => c.nodes.filter((n: any) => n.kind === "worker").forEach((n: any) => (n.attrs[field] = true))).snapshot.sections.workers.items;
+    assert.deepEqual(on.map((w: any) => w[field]), [true, true], field);
+    assert.equal(worker(field)(undefined), null, field);
+  }
+
+  const bucket = (s: ReturnType<typeof later>["snapshot"]["sections"]) => s.storage.items.find((i) => i.kind === "r2")!;
+  assert.deepEqual([true, false, "no", undefined].map((v) => value("r2_bucket", "public_address", v, (s) => bucket(s).dev_url)), [true, false, null, null]);
+  const cors = (given: unknown) => value("r2_bucket", "cors", given, (s) => bucket(s).cors);
+  assert.deepEqual([[], ["listed: GET"], ["listed: GET", "any: GET PUT"], ["pattern: GET"], ["pattern: GET", "any: GET"], ["listed: GET", "new: GET"], undefined].map(cors), ["none", "listed", "any", null, "any", null, null]);
+
+  const rule = (scopes: unknown) => later((_, c) => void (c.nodes.find((n: any) => n.attrs.policy_type === "ruleset").attrs.scopes = scopes)).snapshot.sections.waf.items[0]!.hosts;
+  assert.deepEqual([["all"], ["hosts:b.example.com,a.example.com"], ["within:a.example.com"], ["unlisted"], ["unknown"], ["hosts:"], ["all", "all"], undefined].map(rule), [[], ["a.example.com", "b.example.com"], null, null, null, null, null, null]);
+  assert.equal(rule([`hosts:${Array.from({ length: 201 }, (_, i) => `h${i}.example.com`).join(",")}`]), null, "too many to show");
+
+  // Domains of a bucket count only when all of them have a name here. The number includes zones that nobody granted.
+  const domains = (count: unknown, hosts: readonly string[], enabled = true) => {
+    const made = later((node, c) => {
+      const [zone, r2] = [node("zone"), node("r2_bucket")];
+      if (count !== undefined) r2.attrs.public_domains = count;
+      for (const host of hosts) {
+        c.nodes.push({ ...zone, ref: `x-${host}`, kind: "domain", label: host, attrs: { hostname: host, source: "r2", enabled } });
+        c.edges.push({ from: `x-${host}`, kind: "hosts", to: r2.ref, attrs: {}, provenance: zone.provenance });
+      }
+    });
+    return [bucket(made.snapshot.sections).custom_domains, made.source.omitted.filter((o) => o.section === "storage").length];
+  };
+  assert.deepEqual(domains(0, []), [[], 0]);
+  assert.deepEqual(domains(2, ["Files.example.com", "cdn.example.com"]), [["cdn.example.com", "files.example.com"], 0]);
+  assert.deepEqual(domains(2, ["files.example.com"]), [null, 1], "one name is in a zone that nobody granted");
+  assert.deepEqual(domains(0, ["files.example.com"], false), [[], 0], "a domain that is off shows nothing");
+  assert.deepEqual(domains(undefined, ["files.example.com"]), [null, 0]);
+  const many = Array.from({ length: 51 }, (_, i) => `h${i}.example.com`);
+  assert.deepEqual(domains(51, many), [null, 1], "too many to show is not none");
+
+  const record = (edit: (from: string, c: any) => void) => {
+    const made = later((node, c) => edit(node("dns_record", "app.example.com").ref, c));
+    return made.snapshot.sections.dns.items.find((r) => r.name === "app.example.com")!.target;
+  };
+  assert.equal(record(() => {}), "unknown");
+  for (const [status, shown] of [["missing", "missing"], ["unknown", "unknown"], ["hidden", "unknown"], ["ambiguous", "unknown"]]) assert.equal(record((from, c) => { c.unresolved = [{ from, edge: "points_to", targetKind: "dns_record", status }]; }), shown);
+  assert.equal(record((from, c) => { c.unresolved = [{ from, edge: "resolved_by", targetKind: "worker", status: "missing" }]; }), "unknown", "another link that is missing says nothing about the target");
+  assert.equal(record((from, c) => { c.unresolved = []; c.edges.push({ from, kind: "points_to", to: c.nodes.find((n: any) => n.kind === "dns_record" && n.ref !== from).ref, attrs: {}, provenance: c.nodes[0].provenance }); }), "owned");
+});
