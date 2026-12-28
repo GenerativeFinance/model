@@ -143,6 +143,15 @@ def currencies(text: str) -> list[frozenset[str]]:
     return sorted(found, key=sorted)
 
 
+def without_facts(text: str) -> str:
+    """The text without what this module reads: periods, versions, currencies and figures with their units."""
+    rest = text
+    for pattern in (_PERIOD, _VERSION, _CURRENCY_NAME, _SMALL_CODE):
+        rest = pattern.sub(" ", rest)
+    rest = _CODE.sub(lambda hit: " " if hit.group() in MINOR_DIGITS else hit.group(), rest)
+    return figures.without(rest)
+
+
 def stated(text: str) -> list[Figure]:
     """The figures of the text, without periods, versions and numbers that only name something."""
     rest = text

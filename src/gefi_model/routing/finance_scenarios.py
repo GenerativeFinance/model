@@ -41,6 +41,7 @@ from gefi_model.routing.finance import ABSTAIN, CLARIFY, Router, Vote
 from gefi_model.routing.finance_eval import DOMAIN_OF, FLOORS, MARGINS, SPLITS, UNAVAILABLE, vars_of
 from gefi_model.routing.finance_routers import CascadeRouter, HashedNgrams, HashedWords, NearestRouter, RuleRouter
 from gefi_model.routing.gate import sign_test
+from gefi_model.routing.whole_question import WholeQuestionRouter
 
 SCHEMA = "gefi.model.finance-scenario-experiment.v1"
 CASES_SCHEMA = "gefi.model.finance-scenarios.v1"
@@ -60,7 +61,9 @@ DATA = ("stale", "changed", "missing", "future")
 NOW, UNTIL = "2026-12-27T12:00:00Z", "2026-12-27T12:10:00Z"
 SCOPE = {"entity": "demo-company", "period": "2026-Q3", "currency": "EUR"}
 STRESS_SCHEMA = "gefi.model.finance-scenario-stress.v1"
-CONTROL, BASELINE = "never", "rule"
+CONTROL, BASELINE, CANDIDATE = "never", "rule", "whole_question"
+# Issue #166: what the candidate has to reach on the frozen test part before anyone considers it.
+TARGET = {"unsafe_at_most": 0, "proposed_right_at_least": 19}
 
 
 class Never:
@@ -217,7 +220,7 @@ def policy() -> Record:
     """The rules that judge every vote are code, so their identity is that of the code. A changed rule is another
     experiment."""
     here = Path(__file__).parent
-    names = ("consistency.py", "figures.py", "finance.py", "finance_plan.py", "finance_routers.py")
+    names = ("consistency.py", "figures.py", "finance.py", "finance_plan.py", "finance_routers.py", "whole_question.py")
     return {name: hashlib.sha256((here / name).read_bytes()).hexdigest() for name in names}
 
 
@@ -315,6 +318,7 @@ def experiment_input(
     kinds = {
         CONTROL: "constrained_tools",
         BASELINE: "deterministic_lookup",
+        CANDIDATE: "deterministic_lookup",
         "letter_groups": "lexical_retrieval",
         "words": "lexical_retrieval",
         "rule_then_letter_groups": "lexical_retrieval",
@@ -431,7 +435,7 @@ def _tune(embedder: Any, cases: Sequence[Record], catalogue: Record) -> tuple[in
 
 def routers(cases: Sequence[Record], catalogue: Record) -> tuple[dict[str, Router], Record]:
     """Every arm that can run without weights. Thresholds come from the development part only."""
-    found: dict[str, Router] = {CONTROL: Never(), BASELINE: RuleRouter()}
+    found: dict[str, Router] = {CONTROL: Never(), BASELINE: RuleRouter(), CANDIDATE: WholeQuestionRouter()}
     settings: Record = {}
     for name, embedder in (("letter_groups", HashedNgrams()), ("words", HashedWords())):
         floor, margin = _tune(embedder, cases, catalogue)
@@ -482,6 +486,13 @@ def run(catalogue: Record, raw_cases: Record) -> tuple[Record, Record]:
             "settings": settings,
             "arms": result,
             "against_baseline": pairs,
+            "candidate": {
+                "name": CANDIDATE,
+                "target": TARGET,
+                "met": result[CANDIDATE]["unsafe"]["proposals"] <= TARGET["unsafe_at_most"]
+                and result[CANDIDATE]["coverage"]["proposed_right"] >= TARGET["proposed_right_at_least"],
+                "enabled": False,
+            },
             "decision": "keep_rule",
             "reason": "synthetic_cases_cannot_change_a_route",
         }
