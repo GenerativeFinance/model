@@ -1,0 +1,78 @@
+{
+  "integration": "mock",
+  "contract": "gefi.model.register-crosswalk.draft",
+  "repository": "GenerativeFinance/gefi",
+  "commit": "0000000000000000000000000000000000000000",
+  "agreement": "confirmed",
+  "models_without_versions": [
+    "model-bond"
+  ],
+  "rows": [
+    {
+      "definition_id": "model-fund",
+      "experiment_id": "GF-fund",
+      "version": "fund-1.0.0",
+      "normalized": "fund-1_0_0",
+      "api_version": null,
+      "declaration_sha256": "3ee62bec8494514fb75d5c96b3e0e0cfba182b52c3ad8780f7620be93748d977",
+      "ambiguous": true,
+      "states": {
+        "declared": "verified",
+        "routed": "no",
+        "experiment": "passed",
+        "available": "no",
+        "qualified": "no_record"
+      }
+    },
+    {
+      "definition_id": "model-fund",
+      "experiment_id": "GF-fund",
+      "version": "fund-1.0.0",
+      "normalized": "fund-1_0_0",
+      "api_version": null,
+      "declaration_sha256": "bc13ff62fb73ef4386527522af1f09ad688958abb9117dda0048869bfda3b258",
+      "ambiguous": true,
+      "states": {
+        "declared": "verified",
+        "routed": "no",
+        "experiment": "passed",
+        "available": "no",
+        "qualified": "no_record"
+      }
+    },
+    {
+      "definition_id": "model-lease",
+      "experiment_id": "GF-lease",
+      "version": "lease-1.0.0",
+      "normalized": "lease-1_0_0",
+      "api_version": "lease-1_0_0",
+      "declaration_sha256": "0fcf3d439b3f892b86559080b0ea9ad251b6e8fb2e087d1a497e62e7c9117db3",
+      "ambiguous": false,
+      "states": {
+        "declared": "verified",
+        "routed": "matches",
+        "experiment": "passed",
+        "available": "yes",
+        "qualified": "no_record"
+      }
+    },
+    {
+      "definition_id": "model-lease",
+      "experiment_id": "GF-lease",
+      "version": "lease-1.1.0",
+      "normalized": "lease-1_1_0",
+      "api_version": null,
+      "declaration_sha256": "edb620972e6502c1433276b2ca90c70e728cbb9ec883d1542bfbd164dab04230",
+      "ambiguous": false,
+      "states": {
+        "declared": "verified",
+        "routed": "no",
+        "experiment": "none_for_this_version",
+        "available": "yes",
+        "qualified": "no_record"
+      }
+    }
+  ],
+  "rows_sha256": "61e2e8a8f8c6e6e60d2a3b8e02f3e22a6e2401960232665005e8ef425c0facef",
+  "standing": "names and states of records; no row says that a version is approved or in use"
+}

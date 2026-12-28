@@ -11,8 +11,8 @@ interface AttributeList {
  */
 export const ATTRIBUTES: Readonly<Record<ResourceKind, AttributeList>> = {
   account: { attrs: ["type", "enforce_two_factor"], facts: [] },
-  zone: { attrs: ["status", "type", "paused", "plan", "tls_settings"], facts: [] },
-  domain: { attrs: ["hostname", "enabled", "source", "registrar_status", "auto_renew", "locked"], facts: ["expires_at"] },
+  zone: { attrs: ["status", "type", "paused", "plan", "tls_settings", "hsts"], facts: [] },
+  domain: { attrs: ["hostname", "enabled", "source", "registrar_status", "auto_renew", "locked", "min_tls"], facts: ["expires_at"] },
   dns_record: {
     attrs: ["type", "proxied", "ttl", "content_class", "content_digest", "delegation"],
     facts: [],
@@ -24,6 +24,7 @@ export const ATTRIBUTES: Readonly<Record<ResourceKind, AttributeList>> = {
       "handlers",
       "placement_mode",
       "workers_dev",
+      "preview_urls",
       "logpush",
       "usage_model",
       "migration_tag",
@@ -58,7 +59,7 @@ export const ATTRIBUTES: Readonly<Record<ResourceKind, AttributeList>> = {
     facts: ["file_size", "num_tables"],
   },
   r2_bucket: {
-    attrs: ["jurisdiction", "location", "storage_class", "placeholder"],
+    attrs: ["jurisdiction", "location", "storage_class", "placeholder", "public_address", "public_domains", "cors"],
     facts: ["objects_seen", "bytes_seen", "prefixes_read", "objects_complete", "objects_oldest", "objects_newest", "objects_undated", "storage_classes"],
   },
   kv_namespace: { attrs: ["jurisdiction", "url_encoding", "placeholder"], facts: ["keys_seen", "keys_complete", "key_groups"] },
@@ -77,6 +78,7 @@ export const ATTRIBUTES: Readonly<Record<ResourceKind, AttributeList>> = {
       "rules",
       "actions",
       "effects",
+      "scopes",
       "rule_digest",
       "decision",
       "app_type",

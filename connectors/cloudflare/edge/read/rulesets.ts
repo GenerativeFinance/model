@@ -4,6 +4,7 @@ import { keep, type Keeping } from "../../inventory/ports.ts";
 import type { Place, Scan } from "../../inventory/scan.ts";
 import { bool, isRecord, list, oneOf, rec, str } from "../../inventory/text.ts";
 import type { Ref } from "../../inventory/types.ts";
+import { reachOf, reachText } from "./expression.ts";
 
 /**
  * Request phases whose execution order the provider documents, in that order (Ruleset Engine phases list, read
@@ -124,8 +125,11 @@ async function readRules(scan: Scan, place: Place, policy: Ref, id: string, vers
     })),
     keeping,
   );
+  const zones = place.zone === undefined ? place.account.zones.map((zone) => zone.alias) : [place.zone.alias];
+  const names = new Set([null, ...zones].flatMap((zone) => (["dns_record", "domain", "zone"] as const).flatMap((kind) => scan.builder.ofKind(kind, place.account.alias, zone))).map((ref) => scan.builder.node(ref)?.label.toLowerCase()));
+  const shown = (host: string): boolean => names.has(host);
   // Order is precedence, so the list keeps the provider's order.
-  scan.builder.extend(policy, { attrs: { rules: rules.length, actions, effects: rules.map(effectOf), rule_digest: digest } });
+  scan.builder.extend(policy, { attrs: { rules: rules.length, actions, effects: rules.map(effectOf), scopes: rules.map((rule) => reachText(reachOf(str(rule, "expression")), shown)), rule_digest: digest } });
   const executed = new Set(
     rules.filter((rule) => str(rule, "action") === "execute").flatMap((rule) => str(rec(rule, "action_parameters"), "id") ?? []),
   );

@@ -14,9 +14,10 @@ import { InventoryError } from "./errors.ts";
 import { ResourceGraph, isDependency, type Direction, type Visit } from "./graph.ts";
 import { edgeKey } from "./identity.ts";
 import { evidence, type MissingEvidence } from "./impact.ts";
+import { pictureOf, type Picture, type PictureOptions } from "./infrastructure.ts";
 import { servingOf, type Serving } from "./serving.ts";
 import { freeze, verifySnapshot, type Snapshot } from "./snapshot.ts";
-import { EDGE_RULES, type AttrValue, type CoverageCell, type EdgeKind, type Ref, type ResourceKind, type ResourceNode } from "./types.ts";
+import { EDGE_RULES, type AttrValue, type CoverageCell, type EdgeKind, type Integration, type Ref, type ResourceKind, type ResourceNode } from "./types.ts";
 
 /** Where the host keeps snapshots. The history holds only the index over them, which it can rebuild. */
 export interface SnapshotStore {
@@ -66,7 +67,22 @@ export interface DependencyEvent {
   readonly event: "recorded" | Exclude<EdgeChange["change"], "unknown"> | "lost" | "seen_again";
 }
 
+export interface ServingChange {
+  readonly version: number;
+  /** `went_back`: an older version than before, as after a rollback. `known_again`: the same as before a time without a certain reading. */
+  readonly change: "recorded" | "moved" | "went_back" | "split" | "not_known" | "known_again";
+  /** Empty: not known. */
+  readonly active: Serving["active"];
+  readonly after: string | null;
+  readonly by: string;
+}
+
 export type Subject = { readonly account: string } | { readonly ref: Ref };
+
+export interface Revocation {
+  readonly subject: Subject;
+  readonly at: string;
+}
 
 export interface HistoryOptions {
   readonly store: SnapshotStore;
@@ -155,6 +171,23 @@ export class History {
     return [...this.#versions];
   }
 
+  get maxAgeMs(): number {
+    return this.#options.maxAgeMs;
+  }
+
+  /** How the snapshots were made. All of one history are alike. Null while it is empty. */
+  get integration(): Integration | null {
+    const last = this.#versions.at(-1);
+    return last === undefined ? null : this.#snapshot(last.digest).integration;
+  }
+
+  /** The provider's number of a Worker version. Null when it has none or was not present then. */
+  numberOf(ref: Ref, at: string): number | null {
+    const state = this.stateAt(ref, at);
+    const number = state.status === "present" ? state.node.attrs["number"] : null;
+    return typeof number === "number" ? number : null;
+  }
+
   append(input: Snapshot): Version {
     // The store may be shared, so a damaged or edited snapshot is refused before anything points at it.
     const next = verifySnapshot(input);
@@ -179,6 +212,12 @@ export class History {
       else if (kind === "implemented_by" && kinds.get(from) === "durable_object_namespace") hold(this.#holders, from, to);
     }
     return version;
+  }
+
+  /** The one project of this history. `append` refuses a snapshot of another. */
+  get project(): string | null {
+    const last = this.#versions.at(-1);
+    return last === undefined ? null : this.#snapshot(last.digest).project;
   }
 
   /** Newest version at that time. Null when the history had not begun, or had not reached the project yet. */
@@ -256,6 +295,65 @@ export class History {
     if (this.stateAt(ref, at).status !== "present") return null;
     const serving = servingOf(this.#load(this.versionAt(at) as Version).graph, ref);
     return serving.active.some((version) => this.#isHidden(version.ref)) || (serving.newest !== null && this.#isHidden(serving.newest)) ? null : serving;
+  }
+
+  /**
+   * Each change in what serves, oldest first, as the scans showed it. Between two scans more can have happened: `after`
+   * and `by` say in which time the change lies. A time in which nothing certain was read has an entry with no version.
+   */
+  servingChanges(ref: Ref, until: string): readonly ServingChange[] {
+    if (this.#isHidden(ref)) return [];
+    const last = this.versionAt(until)?.number ?? 0;
+    const links = this.#links.get(ref) ?? [];
+    const deployments = new Set(links.filter((item) => item.kind === "serves_via").map((item) => item.to));
+    const touched = [...links, ...[...deployments].flatMap((item) => this.#links.get(item) ?? [])].filter((item) => ["serves_via", "activates", "has_version"].includes(item.kind));
+    const numbers = [...new Set([...touched, ...(this.#events.get(ref) ?? [])].map((item) => item.version))].filter((item) => item <= last).sort((a, b) => a - b);
+    const found: ServingChange[] = [];
+    for (const number of numbers) {
+      const { createdAt } = this.#versions[number - 1] as Version;
+      const serving = this.servingAt(ref, createdAt);
+      const active = serving?.active ?? [];
+      const before = found.at(-1);
+      const same = before !== undefined && canonicalJson(before.active) === canonicalJson(active);
+      if (same || (before === undefined && active.length === 0)) continue;
+      const known = found.findLast((item) => item.active.length > 0)?.active;
+      const top = (items: readonly { readonly number: number | null }[]): number => Math.max(...items.map((item) => item.number ?? Number.NaN));
+      const change = active.length === 0 ? "not_known" : known === undefined ? "recorded" : canonicalJson(known) === canonicalJson(active) ? "known_again" : active.length > 1 ? "split" : top(active) < top(known) ? "went_back" : "moved";
+      found.push({ version: number, change, active, after: number === 1 ? null : (this.#versions[number - 2] as Version).createdAt, by: createdAt });
+    }
+    return found;
+  }
+
+  /** The resource and everything around it at that time. Null when it was not present then, or is revoked. */
+  pictureAt(ref: Ref, at: string, options: Omit<PictureOptions, "visible"> = {}): (Picture & { readonly basis: Basis; readonly observedAt: string; readonly expired: boolean }) | null {
+    const state = this.stateAt(ref, at);
+    if (state.status !== "present") return null;
+    const { graph } = this.#load(this.versionAt(at) as Version);
+    const { basis, observedAt, expired } = state;
+    return { ...pictureOf(graph, state.node, { ...options, visible: (node) => !this.#isRevoked(node) }), basis, observedAt, expired };
+  }
+
+  /** Every resource in any version that a decision about `subject` covers: itself and what it contained. */
+  coveredBy(subject: Subject): ReadonlySet<Ref> {
+    const covered = new Set<Ref>();
+    for (const [ref, events] of this.#events) {
+      if ("account" in subject ? events[0]?.resource.account === subject.account : this.#chain(ref).has(subject.ref)) covered.add(ref);
+    }
+    return covered;
+  }
+
+  /** Whether a decision in force hides this subject itself. */
+  isRevoked(subject: Subject): boolean {
+    return this.#decisions.get("ref" in subject ? `ref|${subject.ref}` : `account|${subject.account}`)?.revoked === true;
+  }
+
+  /** The revocations in force, in a fixed order. */
+  get revocations(): readonly Revocation[] {
+    return [...this.#decisions].filter(([, item]) => item.revoked).sort(([a], [b]) => compareText(a, b)).map(([key, item]) => {
+      const [kind, ...rest] = key.split("|");
+      const name = rest.join("|");
+      return { subject: kind === "ref" ? { ref: name } : { account: name }, at: new Date(item.at).toISOString() };
+    });
   }
 
   /** Label prefix search in the snapshot of that time. Revoked resources are neither shown nor counted. */
@@ -336,12 +434,15 @@ export class History {
   #isRevoked({ ref, account }: Pick<ResourceNode, "ref" | "account">): boolean {
     if (!this.#revokes) return false;
     if (this.#decisions.get(`account|${account}`)?.revoked === true) return true;
-    const chain = new Set([ref]);
-    for (const item of chain) {
-      if (this.#decisions.get(`ref|${item}`)?.revoked === true) return true;
-      for (const holder of this.#holders.get(item) ?? []) chain.add(holder);
-    }
+    for (const item of this.#chain(ref)) if (this.#decisions.get(`ref|${item}`)?.revoked === true) return true;
     return false;
+  }
+
+  /** The resource and whatever contained it, directly or not, in any version. */
+  #chain(ref: Ref): ReadonlySet<Ref> {
+    const chain = new Set([ref]);
+    for (const item of chain) for (const holder of this.#holders.get(item) ?? []) chain.add(holder);
+    return chain;
   }
 
   #isHidden(ref: Ref): boolean {

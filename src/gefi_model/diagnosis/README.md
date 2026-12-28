@@ -36,6 +36,20 @@ no other change would also turn the test green. A changed test can be the cause.
 Other abstentions: `base_unavailable` (no good commit, or not in the clone), `nothing_changed`,
 `index_of_another_commit`.
 
+## A task for an engineer
+
+`investigate --proposal` prints a task instead (`gefi.model.task-proposal.draft`). It has one of three levels:
+
+| Level | Means | Next step |
+|---|---|---|
+| `symptom_only` | The failing tool reported it, and no change can be named. The status is `needs_evidence`. | `find_evidence` |
+| `likely_cause` | The failing test reaches the change | `replay`, with the steps, before anybody repairs |
+| `reproduced_cause` | Reverting it made the test pass, with controls and repeats | `repair`, or `find_evidence` if the replays were simulated |
+
+Each place is cited by commit, path, lines and blob. A deleted file is cited at the good commit. Tests that reach the
+changed code are listed with the number that was left out. The task states what is unknown, and what would show that it is
+done. It runs nothing and opens no issue.
+
 ## Ranking
 
 A candidate is one changed file, or files that cannot be reverted alone: both sides of a rename, and a file that was

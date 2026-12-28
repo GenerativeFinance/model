@@ -66,28 +66,125 @@ A shallow clone cannot show where a file came from. The answer then has `complet
 - The reported **92 originals are confirmed** by four lists that agree. The reported **168 proposals and 140 extensions
   are not verifiable** in the product repository: it holds no list of them.
 
+## Links that no import states
+
+Since format `gefi-model-index/3` there are two more kinds of `lexical` edge. `file-ref` is a text in code that names
+exactly one file of the commit, from the place of the code or from a folder above it. `module-ref` is a module started
+by name, as in `python -m a.b` or `import_module("a.b")`. Two files that fit give no edge. Both make an impact `likely`,
+never `proven`.
+
+Uses are also followed through a renamed re-export, a default export, `export * as`, a Python star import and a grouped
+Rust `use a as b`. A citation follows a file that was renamed and edited only if the cited text stands in one place.
+
+GeFi at `61d787a315a1883012273075efe56de12951be94`, 2026-12-27, one build on four shared cores:
+
+- 2,287 `file-ref` edges, 1,211 of them from tests, and 17 `module-ref` edges. The author read a random 14 and all 17
+  against the source, and each named the intended file.
+- Clean build 75 s. The next commit, `1ed6cbe`, built on it in 53 s. All consistency rules hold for both.
+- 27 of 27 engineering questions right, 33 to 53 ms at the median and 1.1 to 1.9 s at the 95th percentile. The slow ones read
+  the whole model register. It was 0.6 s before the register was part of an answer.
+- Two sets of invented multi-file cases. Before the repairs the first found 7 of 13 uses and none wrong. The second was scored
+  once after that repair: 9 of 12 uses, and 1 of 6 non-uses named wrongly. Both are complete now, so they are regression
+  tests and no longer a measure. The author of the code wrote both.
+
 ## Generations
 
-A build goes to a private directory, is checked, and is published by one rename of `CURRENT`. A crash leaves the old
-index in place. The last three generations are kept. Each has a receipt with file digests, and a damaged one is refused
-and never used as the base of the next build. An incremental build reuses upstream records by blob id and rebuilds all
-edges, so its logical digest equals that of a clean build.
+A build goes to a private directory, is checked, and is published by one rename of `CATALOGUE.json`. That file is the only
+pointer. It names the published generation, the earlier ones that are kept (three by default) and the digest of each
+receipt. A stop at any moment leaves the old state or the new one.
 
-## Measured on GeFi
-
-Four shared cores, two builds running at once, commit `a81d26931d59006789e1157a0260df00c39da205`, 2026-12-24.
-
-| Measure | Result |
+| Question | Answer |
 |---|---|
-| Files, of which reused from `216806077166c27c332005395f1b3e62cac7b17a` | 11,618 / 11,357 |
-| Clean build | 68 s |
-| Incremental build | 63 s |
-| Clean and incremental logical digests | identical (`a14b043956f90473…`) |
-| Database size | 77 MB |
+| Can a reader lose its index? | No. A connection holds a shared lock on the folder of its generation until it is closed. A build removes a folder only under an exclusive lock, and names those that have to stay in `in_use`. The next build removes them. |
+| What if the generation goes while a reader opens it? | The reader looks at the catalogue again. Without a wanted commit it gets the new one. With one it gets `index_stale`, never another commit. |
+| What does a reader check? | The seal of the catalogue, that the receipt is the published one, the digest of each file, and that the database itself names the same commit and digest. |
+| What after a stopped build? | Nothing to do. The next build removes the unfinished folder. A finished folder that was not published is not offered. |
+| What with a damaged catalogue? | Readers and `rollback` refuse it (`index_corrupt`). A build of the wanted commit replaces it and removes nothing in that run. |
+| Two builds at once? | The second is refused with `index_busy`, or waits as long as `Store(wait=…)` says. |
+| A full disk? | `index_write_failed`. What was published stays. |
 
-Most of the time goes to the upstream parser, which re-reads every blob to check its digest. Record reuse saves little,
-so incremental indexing is correct here but not much faster. Repeat it with `index build --clean` in a second
-`GEFI_MODEL_STATE_DIR` and compare `logical_digest`.
+`index rollback` publishes the newest earlier generation that passes its checks. `index rollback --sha <commit>` publishes
+exactly that commit or refuses, and changes nothing when it is asked twice. `index status` lists the size of each
+generation and whether somebody reads it. Folders that the store did not make are never touched.
+
+**Older stores.** `CURRENT` and `HISTORY` are still read. The first build or rollback replaces them. An index of an
+earlier format is refused with `index_version` until `index build` has run once, which then reads everything. Code from
+before this change then answers `index_missing` and builds anew; its readers hold no lock, so do not run both versions
+on one store.
+
+**Limits.** The locks are `flock` on a local disk. Network file systems are not supported. A process that ignores the locks,
+or a person who deletes a folder, is not stopped, but what is left is refused and not served.
+
+## What a build reuses
+
+A build starts from a copy of the published index, after its bytes were checked, and keeps three kinds of row apart.
+
+| Rows | Found by | Made again when |
+|---|---|---|
+| Lines, links, headings, jobs (`facts`) | Blob and language, so a renamed or copied file keeps them | The bytes are new, or the rules changed |
+| Symbols, units and search entries | Path, blob, status and the digest of the upstream symbols | Any of the four differs |
+| Files, owners, edges, routes, tables, decisions | The whole commit | Every time |
+
+- **The rules** are a digest of `build.py`, `extract.py`, `overlay.py`, `members.py`, `reconcile.py`, SQLite, Python and
+  Tree-sitter. If it differs, nothing is reused. So a new pattern for withheld files or a new parser rule needs no flag.
+- **What leaves the index leaves the file.** Removed words are merged away and freed pages are overwritten. The search table
+  holds no text, so the words are read from Git once more. If that blob is gone from the clone, the build starts clean.
+- The same commit with the same rules is not built again. `--clean` builds from nothing.
+- `work` in the answer of `index build` says what was kept, what was read, and why: `added`, `removed`, `bytes`, `symbols`
+  (upstream found other ones) and `eligibility` (now withheld, or no longer).
+
+Clean and incremental builds have the same logical digest. The digest does not see row numbers, so the tests also compare
+search results with their scores and the citations. This found that SQLite's own delete for such tables shifts every score.
+
+## Measured
+
+`tests/repo/bench_index.py` makes synthetic histories and prints JSON (`integration: mock`; the parser is a stand-in). Local
+part of one build, without the parser, four shared cores, 2026-12-28. "Before" is the code at `917e50a`.
+
+| Files | Change | Blobs read, before → now | Seconds, before → now | Peak MiB, before → now |
+|---|---|---|---|---|
+| 1,000 | first build | 1,002 → 1,002 | 0.26 → 0.28 | 38 → 39 |
+| 1,000 | none, new commit | 1,002 → 1 | 0.29 → 0.11 | 38 → 38 |
+| 1,000 | one file edited | 1,002 → 3 | 0.28 → 0.11 | 38 → 38 |
+| 1,000 | one file renamed | 1,002 → 3 | 0.24 → 0.11 | 38 → 38 |
+| 1,000 | one file removed | 1,001 → 2 | 0.26 → 0.10 | 38 → 38 |
+| 1,000 | ownership changed | 1,002 → 1 | 0.28 → 0.10 | 38 → 38 |
+| 10,000 | first build | 10,002 → 10,002 | 2.51 → 3.02 | 91 → 98 |
+| 10,000 | none, new commit | 10,002 → 1 | 2.64 → 0.92 | 92 → 102 |
+| 10,000 | one file edited | 10,002 → 3 | 2.65 → 0.98 | 92 → 102 |
+| 10,000 | one file renamed | 10,002 → 3 | 2.60 → 0.97 | 91 → 102 |
+| 10,000 | one file removed | 10,001 → 2 | 2.46 → 0.98 | 91 → 102 |
+| 10,000 | ownership changed | 10,002 → 1 | 2.38 → 0.91 | 92 → 102 |
+| 50,000 | first build | 50,002 → 50,002 | 12.88 → 15.22 | 321 → 353 |
+| 50,000 | none, new commit | 50,002 → 1 | 12.58 → 5.11 | 321 → 372 |
+| 50,000 | one file edited | 50,002 → 3 | 13.11 → 5.21 | 321 → 372 |
+| 50,000 | one file renamed | 50,002 → 3 | 13.59 → 5.25 | 321 → 372 |
+| 50,000 | one file removed | 50,001 → 2 | 12.75 → 6.12 | 321 → 372 |
+| 50,000 | ownership changed | 50,002 → 1 | 13.26 → 5.31 | 321 → 372 |
+
+Median of three builds for 1,000 and 10,000 files, a single build for 50,000. With so few runs a 95th percentile would only be
+the slowest one, so none is given; at 10,000 files the slowest changed build took 1.01 s.
+
+Clean builds became about a fifth slower in this set of very small files, because the facts are written too. The number of
+blobs is the same.
+
+GeFi itself, `1ed6cbe` on top of `61d787a`, 13,240 files with the real parser:
+
+| | Before | Now |
+|---|---|---|
+| First build at `61d787a`, whole | 66.2 s | 57.2 s |
+| Next build at `1ed6cbe`, whole | 52.5 s | 41.2 s |
+| Same commit again | 52.0 s | 0.4 s |
+| Next build, local part alone | – | 4.4 s, of 16.7 s for a clean one |
+| Blobs read by the local part | all 6,299 | 179 |
+| Opening, median and 95th percentile of 40 | 107 and 112 ms | 108 and 114 ms |
+| Two generations on disk | 234 MiB | 243 MiB |
+
+One run each, both programs at the same time. The writer lock is held for the whole build (41.1 s here), which only delays
+other builders. Readers never wait for it: the step that they can see takes 0.9 ms.
+
+The parser is the owner's code and reads the whole commit for its graph. That is now nearly all of the time, and it is a
+global cost: no record of a single file avoids it. What is saved there is one of two passes over the same TypeScript text.
 
 ## Limits
 
@@ -102,3 +199,15 @@ so incremental indexing is correct here but not much faster. Repeat it with `ind
 `uv run pytest tests/repo` builds a synthetic product. Without a GeFi clone it uses `tests/repo/upstream_double.py`, a
 small stand-in for the upstream parser; the same tests also run against the real parser when `GEFI_MODEL_PRODUCT_REPO` is
 set. CI has no clone, so there the real half is skipped, which means `not_run`.
+
+## Consistency
+
+```bash
+uv run gefi-model map consistency --sha <commit>
+```
+
+Seventeen rules that every correct index satisfies, among them: each edge ends in a file of the commit, each called function
+is defined where the edge points, and each file has the blob of the commit. The first run on GeFi at `61d787a` found 908 of 24,166
+resolved calls that pointed to an `index.ts` instead of the file that defines the function, so walks through the code stopped
+there. The index now points to the definition and keeps the way (`through …/index.ts`). All rules hold since. A clean build
+of that commit took 47 s and an unchanged one 41 s.

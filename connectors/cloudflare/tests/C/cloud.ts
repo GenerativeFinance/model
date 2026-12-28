@@ -83,9 +83,9 @@ const LISTS = new Set<OperationId>([
   "registrar.list", "workers.list", "workers.settings", "workers.versions", "workers.deployments", "workers.domains", "workers.routes", "builds.list",
   "pages.projects", "pages.deployments", "d1.list", "r2.list", "r2.objects", "kv.list", "kv.keys", "queues.list", "queues.consumers", "durable_objects.list",
   "vectorize.list", "ai.models", "ai_gateway.list", "workflows.list", "containers.list", "dns.list", "rulesets.zone_list", "rulesets.account_list",
-  "access.apps", "access.policies", "gateway.rules", "api_shield.operations",
+  "access.apps", "access.policies", "gateway.rules", "api_shield.operations", "r2.custom_domains",
 ]);
-const WRAPS: Partial<Record<OperationId, string>> = { "workers.settings": "bindings", "workers.versions": "items", "workers.deployments": "deployments", "r2.list": "buckets" };
+const WRAPS: Partial<Record<OperationId, string>> = { "workers.settings": "bindings", "workers.versions": "items", "workers.deployments": "deployments", "r2.list": "buckets", "r2.custom_domains": "domains" };
 
 export function ok(result: unknown, info: PageInfo = {}): ProviderResponse {
   return { ok: true, result, info, bytes: Buffer.byteLength(JSON.stringify(result) ?? "") };
@@ -132,6 +132,7 @@ export function demoCloud(): FakeCloud {
   for (const [setting, value] of [["ssl", "strict"], ["min_tls_version", "1.2"], ["tls_1_3", "on"], ["always_use_https", "on"], ["automatic_https_rewrites", "on"], ["opportunistic_encryption", "on"]] as const) {
     cloud.item("zone_settings.get", ZONE_A, { id: setting, value }, setting);
   }
+  cloud.item("zone_settings.get", ZONE_A, { id: "security_header", value: { strict_transport_security: { enabled: true, max_age: 31536000, include_subdomains: true, preload: false, nosniff: true } } }, "security_header");
   cloud
     .list("workers.list", a, [{ id: "worker-a", tag: id("tag-a"), compatibility_date: "2025-12-01", handlers: ["fetch", "queue"], modified_on: at }])
     .list("workers.settings", a, [
@@ -218,12 +219,13 @@ export interface ScanSetup {
   readonly compute?: ComputeReadOptions;
   readonly artifacts?: Map<string, Uint8Array>;
   readonly adapters?: readonly Adapter[];
+  readonly hsts?: boolean;
 }
 
 export const adaptersWith = (setup: ScanSetup = {}, artifacts = setup.artifacts): readonly Adapter[] => [workersAdapter(setup.workers),
     storageAdapter(setup.storage),
     computeAdapter(setup.compute),
-    edgeAdapter({ contentKey: Buffer.alloc(32, 7), ...(artifacts === undefined ? {} : { artifacts: { put: (digest, bytes) => void artifacts.set(digest, bytes) } }) })];
+    edgeAdapter({ contentKey: Buffer.alloc(32, 7), hsts: setup.hsts ?? true, ...(artifacts === undefined ? {} : { artifacts: { put: (digest, bytes) => void artifacts.set(digest, bytes) } }) })];
 export async function scan(setup: ScanSetup = {}): Promise<{ snapshot: Snapshot; stats: { calls: number; bytes: number; pages: number }; withheld: number }> {
   const { cloud = demoCloud(), scope = scopeA(), policy = allowAll, clock = fixedClock(), limits = {} } = setup;
   const result = await runScan({ scope, provider: cloud, policy, clock, integration: "mock", limits }, setup.adapters ?? adaptersWith(setup));

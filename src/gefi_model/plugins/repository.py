@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import re
 from datetime import UTC, datetime
@@ -12,13 +13,20 @@ from gefi_model.adapters.ci import github
 from gefi_model.adapters.ci.contracts import CiExplanation, CiReceipt
 from gefi_model.adapters.ci.evidence import EvidenceStore
 from gefi_model.adapters.ci.explain import explain
+from gefi_model.adapters.ci.logs import extract
+from gefi_model.adapters.repo import compatibility, register
 from gefi_model.adapters.repo.build import CONTENT
 from gefi_model.adapters.repo.changes import compare
+from gefi_model.adapters.repo.consistency import consistency
+from gefi_model.adapters.repo.documents import statements
 from gefi_model.adapters.repo.files import pretty, write_atomic
+from gefi_model.adapters.repo.financial import compare_catalogue, implementations
 from gefi_model.adapters.repo.git import Git
 from gefi_model.adapters.repo.history import History, drift
+from gefi_model.adapters.repo.links import Links
 from gefi_model.adapters.repo.manifests import cloudflare_map, package_map
 from gefi_model.adapters.repo.query import CERTAINTY, REPOSITORY, Index, Span
+from gefi_model.adapters.repo.questions import FACETS, Desk
 from gefi_model.adapters.repo.specialists import specialists
 from gefi_model.adapters.repo.store import Store
 from gefi_model.adapters.repo.upstream import reconcile, report
@@ -31,11 +39,15 @@ from gefi_model.contracts.common import format_timestamp
 from gefi_model.diagnosis.contracts import Investigation, Symptom
 from gefi_model.diagnosis.investigate import investigate
 from gefi_model.diagnosis.pins import find
+from gefi_model.diagnosis.plan import replay_plan
+from gefi_model.diagnosis.proposal import propose
 from gefi_model.errors import GefiModelError, ReasonCode
 from gefi_model.planner.planner import IndexPlanner
 from gefi_model.plugins import Command, Plugin
-from gefi_model.retrieval import evaluate
+from gefi_model.retrieval import context, evaluate
 from gefi_model.retrieval.answer import Answer, ask, render
+from gefi_model.retrieval.context import PROFILES, Assembler, records
+from gefi_model.retrieval.rerank import NearWords
 from gefi_model.retrieval.research import Library, Scope
 from gefi_model.retrieval.research import render as render_brief
 
@@ -109,7 +121,7 @@ def opened(args: argparse.Namespace, settings: Settings) -> Index:
 def _index_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("action", choices=("build", "status", "rollback"))
     _repo_option(parser)
-    parser.add_argument("--sha", help="full commit id to index (default: the commit in the lock)")
+    parser.add_argument("--sha", help="full commit id to index (default: the commit in the lock) or to return to")
     parser.add_argument("--lock", type=Path, default=LOCK)
     parser.add_argument("--clean", action="store_true", help="do not reuse records of the previous generation")
     parser.add_argument("--no-members", action="store_true", help="skip the optional Tree-sitter pass")
@@ -123,7 +135,7 @@ def _index(args: argparse.Namespace, settings: Settings) -> int:
         sha = args.sha or lock["base"]["commit"]
         emit(store.build(git, bridge, sha, incremental=not args.clean, use_members=not args.no_members))
     elif args.action == "rollback":
-        emit({"published": store.rollback()})
+        emit({"published": store.rollback(args.sha)})
     else:
         db, receipt = store.open()
         count = {t: db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in CONTENT}  # noqa: S608 - fixed names
@@ -136,6 +148,7 @@ def _index(args: argparse.Namespace, settings: Settings) -> int:
                 **receipt,
                 "published": store.current(),
                 "history": store.history(),
+                "generations": store.usage(),
                 "rows": count,
                 "edges": edges,
                 "meta": meta,
@@ -237,11 +250,12 @@ def _plan(args: argparse.Namespace, settings: Settings) -> int:
 
 def _evaluate_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("labels", type=Path, help="development questions, or a GeFi gefi.repo-*-tasks file")
+    parser.add_argument("--compare", action="store_true", help="also without the graph, and reranked at 1, 2 and 4 k")
     _sha_option(parser)
 
 
 def _evaluate(args: argparse.Namespace, settings: Settings) -> int:
-    emit(evaluate.run(opened(args, settings), args.labels))
+    emit(evaluate.run(opened(args, settings), args.labels, NearWords() if args.compare else None))
     return 0
 
 
@@ -320,6 +334,8 @@ def _investigate_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--lane", help="CI lane, to look for the good commit")
     parser.add_argument("--check", help="CI check, to look for the good commit")
     parser.add_argument("--message", help="failure message")
+    parser.add_argument("--plan", action="store_true", help="also print the replays that would test the hypotheses")
+    parser.add_argument("--proposal", action="store_true", help="print a cited task for an engineer instead")
     parser.add_argument("--seen-at", help="when the failure was seen, UTC; default is the time of the failing commit")
     _repo_option(parser)
 
@@ -348,13 +364,92 @@ def _investigate(args: argparse.Namespace, settings: Settings) -> int:
         test_id=args.test_id, test_path=args.test_path, check=args.check, message=args.message,
         seen_at=args.seen_at or format_timestamp(datetime.fromtimestamp(committed, UTC)),
     )  # fmt: skip
-    emit(investigate(git, good, args.bad, bad, symptom, good_index=good_index, confounders=doubts).to_wire())
+    found = investigate(git, good, args.bad, bad, symptom, good_index=good_index, confounders=doubts)
+    if args.proposal:
+        emit(propose(git, bad, found))
+        return 0
+    emit({"investigation": found.to_wire(), "plan": replay_plan(found)} if args.plan else found.to_wire())
     return 0
 
 
+def _log_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("log", type=Path, help="saved plain text of a CI job")
+
+
+def _log(args: argparse.Namespace, settings: Settings) -> int:
+    emit(extract(args.log.read_bytes()))
+    return 0
+
+
+def _register_options(parser: argparse.ArgumentParser) -> None:
+    """Both commits are read from Git objects. No index is needed and nothing is checked out."""
+    _repo_option(parser)
+    parser.add_argument("--old", help="full commit id; default the commit in the lock")
+    parser.add_argument("--new", help="full commit id; without it only the old commit is read")
+    parser.add_argument("--lock", type=Path, default=LOCK)
+    parser.add_argument("--text", action="store_true", help="a short list for a person, only with --new")
+    parser.add_argument("--crosswalk", action="store_true", help="only the names and states of each version")
+
+
+def _register(args: argparse.Namespace, settings: Settings) -> int:
+    git = product(args, settings)
+    if args.crosswalk:
+        emit(
+            register.crosswalk(register.read(git, args.new or args.old or reconcile.load(args.lock)["base"]["commit"]))
+        )
+        return 0
+    old = register.read(git, args.old or reconcile.load(args.lock)["base"]["commit"])
+    if args.new is None:
+        emit(old)
+        return 0
+    found = register.compare(old, register.read(git, args.new))
+    if args.text:
+        print(register.render(found), end="")
+    else:
+        emit(found)
+    return 0
+
+
+def _compatibility_options(parser: argparse.ArgumentParser) -> None:
+    _repo_option(parser)
+    parser.add_argument(
+        "--at", action="append", required=True, metavar="ROLE=COMMIT", help="full commit id, oldest first"
+    )
+    parser.add_argument("--component", action="append", help="experiment id; default GF-M31, GF-M32 and GF-M38")
+    parser.add_argument("--previous", type=Path, help="an earlier output, whose unchanged positions are used again")
+    parser.add_argument("--lock", type=Path, default=LOCK)
+    parser.add_argument("--propose-lock", metavar="ROLE", help="print what the lock would name there; writes nothing")
+    parser.add_argument("--text", action="store_true", help="a short list for a person")
+
+
+def _compatibility(args: argparse.Namespace, settings: Settings) -> int:
+    """The lock comes first unless `--at lock=...` says otherwise. Exits 1 when the last commit may not be replayed."""
+    git = product(args, settings)
+    commits = [(role, commit) for role, _, commit in (at.partition("=") for at in args.at)]
+    lock = reconcile.load(args.lock)
+    if "lock" not in dict(commits):
+        commits.insert(0, ("lock", lock["base"]["commit"]))
+    if args.propose_lock:
+        if args.propose_lock not in dict(commits):
+            raise GefiModelError("role_unknown", args.propose_lock)
+        emit(compatibility.lock_diff(git, lock, dict(commits)[args.propose_lock]))
+        return 0
+    previous = strict_loads(read_document(args.previous)) if args.previous else None
+    found = compatibility.compatibility(git, commits, tuple(args.component or compatibility.CHAIN), previous)
+    if args.text:
+        print(compatibility.render(found), end="")
+    else:
+        emit(found)
+    return 0 if found["selected"][commits[-1][0]]["replay"] == "may_be_tried" else 1
+
+
+MAPS = ("packages", "cloudflare", "models", "drift", "implementations", "services", "consistency")
+
+
 def _map_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("kind", choices=("packages", "cloudflare", "models", "drift"))
+    parser.add_argument("kind", choices=MAPS)
     parser.add_argument("--model", help="one model id, experiment id or slug, for models")
+    parser.add_argument("--against", type=Path, help="CSV of another catalogue to hold against the implementations")
     _sha_option(parser)
 
 
@@ -362,11 +457,70 @@ def _map(args: argparse.Namespace, settings: Settings) -> int:
     index = opened(args, settings)
     if args.kind == "models":
         emit(specialists(index, args.model))
+    elif args.kind == "implementations":
+        graph = implementations(index, None if args.against else args.model)
+        if args.against is None:
+            emit(graph)
+        else:
+            text = args.against.read_text(encoding="utf-8")
+            emit(compare_catalogue(graph, [r for r in csv.reader(text.splitlines()) if r]))
+    elif args.kind == "consistency":
+        found = consistency(index)
+        emit(found)
+        return 0 if found["consistent"] else 1
+    elif args.kind == "services":
+        links = Links(index)
+        emit({"commit": index.commit, "components": links.components(), "endpoints": links.endpoints()})
     elif args.kind == "drift":
-        emit(drift(History(index)))
+        emit({**drift(History(index)), "statements": statements(index)})
     else:
         emit(package_map(index) if args.kind == "packages" else cloudflare_map(index))
     return 0
+
+
+def _where_options(parser: argparse.ArgumentParser) -> None:
+    chosen = parser.add_mutually_exclusive_group(required=True)
+    chosen.add_argument("question", nargs="?", help="a sentence; name a model, or a path or symbol in backticks")
+    chosen.add_argument("--of", help="model id, experiment id, path, symbol, table or route")
+    parser.add_argument("--facet", action="append", choices=FACETS, help="with --of; default all")
+    _sha_option(parser)
+
+
+def _where(args: argparse.Namespace, settings: Settings) -> int:
+    desk = Desk(opened(args, settings))
+    found = desk.about(args.of, args.facet or FACETS) if args.of else desk.ask(args.question)
+    emit(found)
+    return 0 if found["status"] == "ok" else 1
+
+
+def _context_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("task", help="what the engineer is to do, in words")
+    parser.add_argument("--profile", choices=sorted(PROFILES), required=True)
+    parser.add_argument("--target", action="append", default=[], help="path, path#symbol, route, table or model id")
+    parser.add_argument("--max-bytes", type=int, default=60_000)
+    parser.add_argument("--inventory", type=Path, help="records that the Cloudflare connector wrote for this caller")
+    parser.add_argument("--library", type=Path, help="admitted research, read as --workspace")
+    parser.add_argument("--workspace")
+    parser.add_argument("--project", help="whose research --library holds; a specialist request takes no other")
+    _sha_option(parser)
+
+
+def _context(args: argparse.Namespace, settings: Settings) -> int:
+    """Without a reader for inventory or research, their profiles report what is missing."""
+    inventory = None if args.inventory is None else records(args.inventory.read_bytes())
+    papers = None
+    if args.library is not None:
+        if not args.project:
+            raise context.ContextError("project_missing", "--library needs --project")
+        now = format_timestamp(datetime.now(UTC))
+        scope = Scope(args.workspace or "", now, now)
+        papers = context.research(Library.load(strict_loads(args.library.read_bytes())), scope, project=args.project)
+    desk = Desk(opened(args, settings))
+    found = Assembler(desk, inventory=inventory, research=papers).package(
+        args.profile, args.task, args.target, max_bytes=args.max_bytes
+    )
+    emit(found)
+    return 0 if found["status"] == "ready" else 1
 
 
 def _history_options(parser: argparse.ArgumentParser) -> None:
@@ -437,6 +591,18 @@ PLUGIN = Plugin(
     commands=(
         Command("upstream", "GeFi compatibility lock (#3)", _upstream_options, _upstream),
         Command("index", "build, inspect or roll back the commit index (#9)", _index_options, _index),
+        Command(
+            "where", "what calculates, exposes, shows, tests and hosts something (#9, #38)", _where_options, _where
+        ),
+        Command("context", "what one specialist needs for a task, within a size limit", _context_options, _context),
+        Command("ci-log", "failed tests that a saved log names, as untrusted evidence (#15)", _log_options, _log),
+        Command("register", "the product's model register at one or two commits (#121)", _register_options, _register),
+        Command(
+            "compatibility",
+            "whether evidence about GF-M31, GF-M32 and GF-M38 fits other product commits (#170)",
+            _compatibility_options,
+            _compatibility,
+        ),
         Command("locate", "find code by name or words (#9)", _locate_options, _locate),
         Command("impact", "what depends on a file, symbol, table or route (#9)", _impact_options, _impact),
         Command("diff-index", "moves, renames and stale references between two commits (#9)", _diff_options, _diff),

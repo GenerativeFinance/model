@@ -18,7 +18,9 @@ from gefi_model.adapters.repo.git import Git
 from gefi_model.adapters.repo.overlay import is_test
 from gefi_model.adapters.repo.query import Index, QueryError
 from gefi_model.diagnosis.contracts import Symptom
+from gefi_model.diagnosis.dependencies import reader, report
 from gefi_model.diagnosis.lessons import Hint
+from gefi_model.diagnosis.symbols import symbol_changes
 
 Arm = Literal["fingerprint", "graph", "graph_lessons"]
 Kind = Literal["source", "test", "data", "dependency", "configuration", "document"]
@@ -203,6 +205,7 @@ def rank(
     said = set(WORD.findall(symptom.message or ""))
     texts = {p: reach.text(p) for p in reach.files}
     spoken = {key: reach.text(*key) for key in reach.symbols}
+    packages = report(git, good, bad, bad_index, reach.files) if any(reader(p) for g in groups for p in g) else None
     for paths in groups:
         kinds = [kind_of(p) for p in paths]
         c = Candidate(paths, next((k for k in ("source", "test", "data") if k in kinds), kinds[0]))
@@ -212,6 +215,14 @@ def rank(
             differ = changed_symbols(good_index, bad_index, path) if path.endswith(CODE) else set()
             symbols += sorted(differ)
             hit = sorted((reach.symbols[(path, n)], n) for n in differ if (path, n) in reach.symbols)
+            if hit and good_index:
+                changes = {c["symbol"]: c["change"] for c in symbol_changes(good_index, bad_index, path)}
+                real = [h for h in hit if changes.get(h[1]) != "comments_or_layout"]
+                if not real and path != symptom.test_path:
+                    c.against.append(f"Only comments or layout differ in {hit[0][1]}"[:500])
+                    best = max(best, 2)
+                    continue
+                hit = real or hit
             base = posixpath.basename(path)
             if path == symptom.test_path:
                 own = symptom.test_id.rsplit(".", 1)[-1]
@@ -242,7 +253,20 @@ def rank(
                 best -= 10
                 c.against.append("No function, class or constant differs")
         if not c.supports:
-            if set(kinds) & {"dependency", "configuration"}:
+            locks = [p for p in paths if packages and reader(p) and p not in packages["unread"]]
+            moved = [r for r in packages["changes"] if r["lock"] in paths] if packages else []
+            loaded = [r for r in moved if r["loaded_by"]]
+            if loaded:
+                best = 40 + 15 * any(r["package"].lower() in (symptom.message or "").lower() for r in loaded)
+                c.supports += [
+                    f"The failing test loads {r['package']}, which went from {'/'.join(r['before']) or 'nothing'} to "
+                    f"{'/'.join(r['after']) or 'nothing'}"[:500]
+                    for r in loaded[:5]
+                ]
+            elif locks and len(locks) == len(paths) and not moved:
+                best = 3
+                c.against.append("No resolved package version differs")
+            elif set(kinds) & {"dependency", "configuration"}:
                 best = 12
                 c.supports.append("It can affect every test")
             else:

@@ -176,6 +176,22 @@ def _workflow(git: Git | None, receipt: dict[str, Any]) -> str | None:
     return None
 
 
+def _gap(evidence: dict[str, Any], missing: int, conclusion: str) -> tuple[str, str] | None:
+    """What keeps a lane without a failure from being a pass. Only the absence of every gap makes one."""
+    if not evidence.get("checks"):
+        return "no_check_recorded", "The evidence is intact and holds no check, so nothing was shown to pass."
+    if evidence["uncovered"] or missing:
+        return "expected_results_missing", "Nothing failed, but expected results are absent."
+    if any(a["binding"] != "bound" for a in evidence["assertions"]):
+        return (
+            "results_not_bound",
+            "Nothing failed, but the results of single tests are not of this attempt.",
+        )
+    if conclusion != "success":
+        return "job_not_successful", "Nothing failed, but GitHub does not report the job as successful."
+    return None
+
+
 def explain(
     record: dict[str, Any], others: Sequence[dict[str, Any]] = (), index: Index | None = None, git: Git | None = None
 ) -> CiExplanation:
@@ -228,11 +244,8 @@ def explain(
     if conflicts:
         lead = Diagnosis(outcome="unsupported", confidence="possible", reason="conflicting_sources", basis=conflicts[0])
         found.append(lead)
-    elif lead is None and (evidence["uncovered"] or missing):
-        lead = Diagnosis(
-            outcome="missing_evidence", confidence="supported", reason="expected_results_missing",
-            basis="Nothing failed, but expected results are absent.",
-        )  # fmt: skip
+    elif lead is None and (gap := _gap(evidence, missing, receipt["conclusion"])):
+        lead = Diagnosis(outcome="missing_evidence", confidence="supported", reason=gap[0], basis=gap[1])
         found.append(lead)
     elif lead is None:
         lead = Diagnosis(

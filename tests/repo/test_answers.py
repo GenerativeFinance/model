@@ -31,6 +31,7 @@ from gefi_model.errors import GefiModelError
 from gefi_model.planner.planner import IndexPlanner
 from gefi_model.ports import Planner, RetrievedSource
 from gefi_model.retrieval.answer import Answer, ask, check, render
+from gefi_model.retrieval.rerank import Reranking
 from gefi_model.retrieval.search import Retriever
 from gefi_model.retrieval.untrusted import suspicion
 
@@ -185,8 +186,12 @@ def test_a_ranker_can_reorder_but_not_add_or_drop(product: Index) -> None:
             return list(reversed(range(len(texts)))) if self.result is None else self.result
 
     plain = Retriever(product).find("cash runway months").spans
-    assert Retriever(product, Order(None)).find("cash runway months").spans == plain[::-1]
-    assert Retriever(product, Order([0, 0])).find("cash runway months").status == "ranker_invalid"
+    same_places = Reranking(Order(None), depth=1)
+    assert Retriever(product, same_places).find("cash runway months").spans == plain[::-1]
+    refused = Retriever(product, Order([0, 0])).find("cash runway months")
+    assert refused.spans == plain
+    assert refused.ranking is not None
+    assert refused.ranking["reason"] == "ranker_invalid"
 
 
 @pytest.mark.parametrize(
@@ -244,6 +249,9 @@ def test_a_plan_names_scope_tests_owner_and_unknowns(product: Index) -> None:
     assert any("quant" in a for a in plan.assumptions)
     assert any("outside the allowed paths" in u for u in plan.unknowns)
     assert plan == make_plan(product)
+    # The second of the clock on the wall must not get in: it made this comparison fail now and then.
+    assert plan.citations
+    assert {s.retrieved_at for s in plan.citations} == {plan.created_at}
 
 
 def test_a_plan_never_asks_for_more_than_the_task_grants(product: Index) -> None:

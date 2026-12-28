@@ -81,3 +81,42 @@ opens it again. Measured on 2026-12-26 with Node 22.24.0. Other work ran on the 
 
 Two limits follow. Opening checks every stored version, so it grows with the number of versions: about 9 s for each version at
 100,000. Impact grows with the number of findings, because this estate links most Workers in one ring.
+
+# Pictures, evidence and erasure at 10,000 and 50,000 resources
+
+`node --expose-gc tests/C/bench-archive.ts 10000 50000`, one run on a shared machine, 2026-12-27, Node 22.24.0.
+`integration: mock`. Four versions in the archive.
+
+| | 9,976 resources | 49,816 resources |
+| --- | --- | --- |
+| Picture of one Worker, p50 / p95 | 10 / 12 ms | 239 / 268 ms |
+| Evidence record, p50 / p95 | 0.4 / 0.6 ms | 2.2 / 2.5 ms |
+| Impact of deleting a database, p50 / p95 | 3.2 / 5.7 ms | 104 / 125 ms |
+| Erase one Worker with its 7 parts | 2.9 s | 15.3 s |
+| Reopen | 2.1 s | 12.4 s |
+| Memory of the process | 602 MiB | 2,471 MiB |
+
+A picture takes most of its time for the reach of a change. An erasure checks every version again, so it takes a little longer
+than opening the archive. 100,000 resources were `not_run` with these parts.
+
+# Replacing an archive after a revocation
+
+`node tests/C/bench-compaction.ts 10000` and `50000`, one run each on a shared machine with other benchmarks at the same time,
+2026-12-27, Node 22.24.0. `integration: mock`. Four versions, one of five accounts and one Worker revoked. The archive
+benchmark above was repeated for the same sizes and gave slower times under this load: erasing one Worker 3.7 s and 27 s,
+reopening 2.9 s and 17 s.
+
+| | 9,976 resources | 49,816 resources |
+| --- | --- | --- |
+| Stored parts: keep / write anew / remove | 3 / 4 / 1 | 3 / 4 / 1 |
+| Resources left out | 1,891 | 9,411 |
+| File before / after | 2.3 / 2.0 MiB | 11.3 / 10.0 MiB |
+| Most disk space at once | 4.3 MiB | 21.3 MiB |
+| Plan | 0.15 s | 1.0 s |
+| Write the new file | 4.0 s | 44 s |
+| Compare all versions and answers | 8.6 s (40,425 answers) | 63 s (202,025 answers) |
+| Open the new file | 1.9 s | 15 s |
+| Memory of the process | 791 MiB | 3,028 MiB |
+
+The comparison takes longest, because it reads every version of both files and asks every resource in every version.
+100,000 resources were `not_run`.

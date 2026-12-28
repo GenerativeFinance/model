@@ -15,8 +15,9 @@ import hashlib
 import math
 import re
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from itertools import pairwise
 from typing import Any, Literal
 
 from gefi_model.adapters.repo.extract import markdown_sections
@@ -25,12 +26,36 @@ from gefi_model.canonical import digest
 from gefi_model.contracts.common import parse_timestamp
 from gefi_model.errors import GefiModelError
 from gefi_model.retrieval.search import stem
+from gefi_model.retrieval.terminology import (
+    ASKS_AMOUNT,
+    ASKS_FORMULA,
+    CONCEPTS,
+    FILLER,
+    FORMULA_WORDS,
+    NAMES_FORMULA,
+    common_unit,
+    concepts,
+    formula_lines,
+    greek,
+    is_concept,
+    read,
+    states_amount,
+)
 from gefi_model.retrieval.untrusted import suspicion
 
 SHARED = "shared"
 MIN_COVERAGE = 0.6
 RELATIONS = ("supersedes", "contradicts", "supports", "extends")
+OVERDUE = 0.8
+"""A source past its review date ranks as if it matched this much. It stays findable and is marked."""
+FORMULA_FIRST = 1.5
 _AMOUNT = re.compile(r"(?<![\w.])[-+]?\d[\d,]*(?:\.\d+)?")
+
+
+Admission = Callable[[str, str], Mapping[str, Any]]
+"""(source_id, revision) -> the current terms of the owner of the sources: `sha256`, `known_at`, `fresh_until`,
+`read_until`, `withdrawn_at` and `problems`. Session 5 answers this with `release_terms`. It raises for a source it
+does not hold. The library asks again each time a brief is made or shown."""
 
 
 class ResearchError(GefiModelError):
@@ -141,11 +166,21 @@ class Seen:
 
     revisions: dict[str, Revision] = field(default_factory=dict)
     withdrawn: list[Revision] = field(default_factory=list)
+    refused: list[tuple[Revision, str]] = field(default_factory=list)
+    """Revisions that the owner does not allow any more, with the reason."""
     older: Counter[str] = field(default_factory=Counter)
+    newer: set[str] = field(default_factory=set)
 
 
 class Library:
-    def __init__(self, revisions: Iterable[Revision], relations: Iterable[Relation] = (), runs: Iterable[Run] = ()):
+    def __init__(
+        self,
+        revisions: Iterable[Revision],
+        relations: Iterable[Relation] = (),
+        runs: Iterable[Run] = (),
+        admission: Admission | None = None,
+    ):
+        self.admission = admission
         self.revisions, self.relations, self.runs = tuple(revisions), tuple(relations), tuple(runs)
         keys = [(r.source_id, r.revision) for r in self.revisions]
         if len(set(keys)) != len(keys) or len({r.run_id for r in self.runs}) != len(self.runs):
@@ -165,6 +200,7 @@ class Library:
         for link in self.relations:
             if link.kind not in RELATIONS or link.source not in known or link.target not in known:
                 raise ResearchError("relation_unknown", f"{link.source} {link.kind} {link.target}")
+        self._replaced = sorted({(r.source, r.target) for r in self.relations if r.kind == "supersedes"})
         self._ranked: dict[tuple[tuple[str, str], ...], _Ranking] = {}
 
     @classmethod
@@ -189,16 +225,76 @@ class Library:
         except (KeyError, TypeError, AttributeError) as error:
             raise ResearchError("library_malformed", type(error).__name__) from error
 
+    @classmethod
+    def admitted(
+        cls,
+        items: Iterable[Mapping[str, Any]],
+        admission: Admission,
+        *,
+        relations: Iterable[Relation] = (),
+        runs: Iterable[Run] = (),
+    ) -> tuple[Library, list[dict[str, Any]]]:
+        """A library of what the owner of the sources admits now, and the refused revisions with their reasons.
+
+        Each item gives `source_id`, `revision`, `title`, `system`, `text` and `workspace`, and may give `models` and
+        `measurements`. Dates and rights come from the owner only. `workspace` has to be named by the caller, because
+        the owner records none: a source without one is refused and not taken for a shared one.
+        """
+        kept, refused = [], []
+        for item in items:
+            who = {"source_id": item["source_id"], "revision": item["revision"]}
+            row, problems = _ask(admission, item["source_id"], item["revision"])
+            if row is not None and row["sha256"] != hashlib.sha256(str(item["text"]).encode()).hexdigest():
+                problems = [*problems, "source_digest_mismatch"]
+            if not item.get("workspace"):
+                problems = [*problems, "workspace_not_named"]
+            if row is None or problems:
+                refused.append({**who, "problems": sorted(set(problems))})
+                continue
+            terms_now = {k: row[k] for k in ("sha256", "known_at", "fresh_until", "read_until", "withdrawn_at")}
+            kept.append(
+                Revision(
+                    **who, title=item["title"], workspace=item["workspace"], system=item["system"], text=item["text"],
+                    models=tuple(item.get("models", ())),
+                    measurements=tuple(Measurement(**m) for m in item.get("measurements", ())), **terms_now,
+                )
+            )  # fmt: skip
+        held = {r.source_id for r in kept}
+        links = [link for link in relations if link.source in held and link.target in held]
+        return cls(kept, links, runs, admission), refused
+
+    def _still(self, r: Revision, now: str) -> str | None:
+        """Why the owner no longer allows this revision, asked again now. None: it still does."""
+        if self.admission is None:
+            return None
+        row, problems = _ask(self.admission, r.source_id, r.revision)
+        if row is None or problems:
+            return problems[0]
+        if row["sha256"] != r.sha256:
+            return "source_digest_mismatch"
+        if row["withdrawn_at"] is not None and parse_timestamp(row["withdrawn_at"]) <= parse_timestamp(now):
+            return "source_withdrawn"
+        if row["read_until"] is None or parse_timestamp(row["read_until"]) <= parse_timestamp(now):
+            return "right_to_read_ended"
+        return None
+
     # -- what may be seen ------------------------------------------------------------------------------------------
 
     def visible(self, scope: Scope) -> Seen:
-        """The newest revision of each source that was known then, if it may be read now."""
+        """The newest revision of each source that was known then, if it may be read now.
+
+        Every reader starts here, so the owner is asked here. A source that is refused ranks nothing, takes no part in
+        a conflict, replaces nothing and supports no quote.
+        """
         seen, as_of, now = Seen(), parse_timestamp(scope.as_of), parse_timestamp(scope.now)
         by_source: dict[str, list[Revision]] = {}
         for r in self.revisions:
             allowed = r.workspace in (scope.workspace, SHARED) and r.read_until is not None
-            if allowed and parse_timestamp(r.read_until or "") > now and parse_timestamp(r.known_at) <= as_of:
-                by_source.setdefault(r.source_id, []).append(r)
+            if allowed and parse_timestamp(r.read_until or "") > now:
+                if parse_timestamp(r.known_at) <= as_of:
+                    by_source.setdefault(r.source_id, []).append(r)
+                elif parse_timestamp(r.known_at) <= now:
+                    seen.newer.add(r.source_id)
         for name, rows in sorted(by_source.items()):
             rows.sort(key=lambda r: (parse_timestamp(r.known_at), r.revision))
             newest = rows[-1]
@@ -206,15 +302,60 @@ class Library:
             if newest.withdrawn_at is not None and parse_timestamp(newest.withdrawn_at) <= now:
                 seen.withdrawn.append(newest)
                 continue
+            if reason := self._still(newest, scope.now):
+                seen.refused.append((newest, reason))
+                continue
             seen.revisions[name] = newest
             seen.older[name] = len(rows) - 1
         return seen
+
+    def history(self, source_id: str, scope: Scope) -> dict[str, Any]:
+        """What changed between the revisions of one source that this reader may see. Figures are quoted, not judged."""
+        if source_id not in self.visible(scope).revisions:
+            raise ResearchError("source_not_available", source_id)
+        as_of, now = parse_timestamp(scope.as_of), parse_timestamp(scope.now)
+        rows = [
+            r
+            for r in self.revisions
+            if r.source_id == source_id
+            and r.workspace in (scope.workspace, SHARED)
+            and parse_timestamp(r.known_at) <= as_of
+            and r.read_until is not None
+            and parse_timestamp(r.read_until) > now
+            and (r.withdrawn_at is None or parse_timestamp(r.withdrawn_at) > now)
+            and self._still(r, scope.now) is None
+        ]
+        rows.sort(key=lambda r: (parse_timestamp(r.known_at), r.revision))
+        steps = []
+        for old, new in pairwise(rows):
+            before, after = (
+                {s.name: hashlib.sha256(Section(r, s.name, s.start, s.end).text.strip().encode()).hexdigest()
+                 for s in markdown_sections(r.text)}
+                for r in (old, new)
+            )  # fmt: skip
+            values = [{_terms_of(m): (common_unit(m.value, m.unit), m) for m in r.measurements} for r in (old, new)]
+            steps.append(
+                {
+                    "from": old.revision, "to": new.revision, "known_at": new.known_at,
+                    "sections_added": sorted(set(after) - set(before)),
+                    "sections_removed": sorted(set(before) - set(after)),
+                    "sections_changed": sorted(k for k in set(before) & set(after) if before[k] != after[k]),
+                    "figures_changed": [
+                        {"subject": k[0], "metric": k[1], "period": k[2],
+                         "from": f"{values[0][k][1].value} {values[0][k][1].unit}",
+                         "to": f"{values[1][k][1].value} {values[1][k][1].unit}"}
+                        for k in sorted(set(values[0]) & set(values[1]))
+                        if values[0][k][0] != values[1][k][0]
+                    ],
+                }
+            )  # fmt: skip
+        return {"source_id": source_id, "revisions": [r.revision for r in rows], "changes": steps}
 
     # -- search ----------------------------------------------------------------------------------------------------
 
     def search(self, question: str, scope: Scope, limit: int = 5, *, expand: bool = True) -> list[Hit]:
         """BM25 over visible sections. `expand` adds the best section of each source related to a hit."""
-        return self._ranking(self.visible(scope).revisions.values()).find(question, limit, expand)
+        return self._ranking(self.visible(scope).revisions.values()).find(question, limit, expand, scope.now)
 
     def _ranking(self, revisions: Iterable[Revision]) -> _Ranking:
         rows = sorted(revisions, key=lambda r: r.source_id)
@@ -229,15 +370,17 @@ class Library:
 
     def brief(self, question: str, scope: Scope, limit: int = 5, *, expand: bool = True) -> dict[str, Any]:
         seen = self.visible(scope)
-        hits = self._ranking(seen.revisions.values()).find(question, limit, expand)
+        hits = self._ranking(seen.revisions.values()).find(question, limit, expand, scope.now)
         statements, excluded, limitations = [], [], []
         used: list[Hit] = []
+        texts: dict[str, str] = {}
         for hit in hits:
             r = hit.section.revision
             if reason := suspicion("\n".join((r.title, hit.section.heading, hit.section.text))):
                 excluded.append({"source_id": r.source_id, "revision": r.revision, "reason": reason})
                 continue
             line, quote = _quote(hit.section, question)
+            formulas = _formulas(hit.section) if ASKS_FORMULA.search(question) else []
             stale = parse_timestamp(r.fresh_until) <= parse_timestamp(scope.now)
             statements.append(
                 {
@@ -245,18 +388,34 @@ class Library:
                     "known_at": r.known_at, "fresh": not stale, "found_by": hit.why, "models": list(r.models),
                 }
             )  # fmt: skip
+            if by := [a for a, b in self._replaced if b == r.source_id and a in seen.revisions]:
+                statements[-1]["replaced_by"] = by
+            if formulas:
+                statements[-1]["formulas"] = formulas
+            same = hashlib.sha256(" ".join(hit.section.text.split("\n", 1)[-1].split()).encode()).hexdigest()
+            if (first := texts.setdefault(same, r.source_id)) != r.source_id:
+                statements[-1]["same_text_as"] = first
+                limitations.append(f"{r.source_id} repeats {first} word for word and is no second support for it.")
             used.append(hit)
+            if r.source_id in seen.newer:
+                limitations.append(f"{r.source_id} has a newer revision since {scope.as_of}, not used.")
             if stale:
                 limitations.append(f"{r.source_id} was to be reviewed by {r.fresh_until}.")
             if seen.older[r.source_id]:
                 limitations.append(f"{r.source_id} replaces {seen.older[r.source_id]} older revision(s), not used.")
         # A withdrawn source is named by its id alone, so its content cannot come back through the note.
         asked = {stem(w) for w in terms(question)}
-        for r in seen.withdrawn:
+        gone = [(r, f"{r.source_id} was withdrawn on {r.withdrawn_at} and is not used.") for r in seen.withdrawn]
+        gone += [
+            (r, f"{r.source_id} is not used, because its owner no longer allows it: {reason}.")
+            for r, reason in seen.refused
+        ]
+        for r, note in gone:
             if len(asked & {stem(w) for w in terms(f"{r.title} {r.text}")}) * 2 >= max(1, len(asked)):
-                limitations.append(f"{r.source_id} was withdrawn on {r.withdrawn_at} and is not used.")
+                limitations.append(note)
         values = self._values(question, scope, used)
-        conflicts = self._conflicts(used, seen)
+        conflicts, replaced = self._conflicts(used, seen)
+        limitations += [f"{a} replaces {b}, so its different figure is no open conflict." for a, b in replaced]
         failure = None
         if not statements and not values:
             code = "only_untrusted_text" if excluded else "no_supporting_source"
@@ -320,7 +479,8 @@ class Library:
                     )  # fmt: skip
         return out
 
-    def _conflicts(self, used: list[Hit], seen: Seen) -> list[dict[str, Any]]:
+    def _conflicts(self, used: list[Hit], seen: Seen) -> tuple[list[dict[str, Any]], list[tuple[str, str]]]:
+        """Open conflicts, and pairs in which one source replaced the other. Figures are compared in one unit."""
         ids = {h.section.revision.source_id for h in used}
         out = [
             {
@@ -334,26 +494,34 @@ class Library:
         groups: dict[tuple[str, str, str, str], list[tuple[Revision, Measurement]]] = {}
         for r in seen.revisions.values():
             for m in r.measurements:
-                groups.setdefault((m.subject, m.metric, m.period, m.unit), []).append((r, m))
-        for (subject, metric, period, unit), rows in sorted(groups.items()):
+                unit = common_unit(m.value, m.unit)[1]
+                groups.setdefault((m.subject, m.metric, m.period, unit), []).append((r, m))
+        gone = self._replaced
+        replaced = []
+        for (subject, metric, period, _), rows in sorted(groups.items()):
             cited = any(
                 h.section.revision == r and h.section.start <= m.line <= h.section.end for h in used for r, m in rows
             )
             safe = [(r, m) for r, m in rows if not suspicion(r.text)]
-            if cited and len({_number(m.value) for _, m in safe}) > 1:
+            here = {r.source_id: common_unit(m.value, m.unit)[0] for r, m in safe}
+            old = {(a, b) for a, b in gone if a in here and b in here}
+            if cited:
+                replaced += sorted((a, b) for a, b in old if here[a] != here[b])
+            safe = [(r, m) for r, m in safe if r.source_id not in {b for _, b in old}]
+            if cited and len({common_unit(m.value, m.unit)[0] for _, m in safe}) > 1:
                 out.append(
                     {
                         "subject": f"{metric} of {subject}, {period}", "basis": "different_values",
                         "positions": [
                             {
                                 "source_id": r.source_id, "revision": r.revision, "line": m.line, "value": m.value,
-                                "unit": unit, "known_at": r.known_at,
+                                "unit": m.unit, "known_at": r.known_at,
                             }
                             for r, m in safe
                         ],
                     }
                 )  # fmt: skip
-        return out
+        return out, replaced
 
     # -- verification ----------------------------------------------------------------------------------------------
 
@@ -378,18 +546,25 @@ class Library:
                 name == s["citation"]["source_id"] for s in brief["source_statements"]
             ):
                 raise ResearchError(code, name)
+        refused = {r.source_id: f"{r.source_id}: {reason}" for r, reason in seen.refused}
         for item in brief["source_statements"]:
             where = item["citation"]
             r = seen.revisions.get(where["source_id"])
             if r is None or r.revision != where["revision"] or r.sha256 != where["source_sha256"]:
-                raise ResearchError("citation_not_current", where["source_id"])
+                raise ResearchError("citation_not_current", refused.get(where["source_id"], where["source_id"]))
             if item["quote"] not in r.text.split("\n")[where["line"] - 1]:
                 raise ResearchError("quote_not_in_source", where["source_id"])
+            for formula in item.get("formulas", ()):
+                if formula["text"] != r.text.split("\n")[formula["line"] - 1].strip():
+                    raise ResearchError("quote_not_in_source", where["source_id"])
             count += 1
         for p in positions:
             r = seen.revisions.get(p["source_id"])
-            if r is None or ("value" in p and p["value"] not in _amounts(r.text.split("\n")[p["line"] - 1])):
-                raise ResearchError("citation_not_current", p["source_id"])
+            if r is None or (
+                "value" in p
+                and (p["revision"] != r.revision or p["value"] not in _amounts(r.text.split("\n")[p["line"] - 1]))
+            ):
+                raise ResearchError("citation_not_current", refused.get(p["source_id"], p["source_id"]))
             count += 1
         runs = {r.run_id: r for r in self.runs if r.workspace == scope.workspace}
         for item in brief["run_values"]:
@@ -439,6 +614,36 @@ class Library:
         return out
 
 
+def _ask(admission: Admission, source_id: str, revision: str) -> tuple[Mapping[str, Any] | None, list[str]]:
+    """The terms and their problems. An owner that does not know the source, or cannot answer, admits nothing."""
+    try:
+        row = admission(source_id, revision)
+        problems = [str(p) for p in row["problems"]]
+        if (row["source_id"], row["revision"]) != (source_id, revision):
+            return None, ["terms_of_another_source"]
+        if row["read_until"] is None and not problems:
+            problems = ["right_to_read_missing"]
+        return row, problems
+    except GefiModelError as error:
+        return None, [error.code]
+    except (KeyError, TypeError):
+        return None, ["terms_malformed"]
+
+
+def _terms_of(m: Measurement) -> tuple[str, str, str]:
+    return m.subject, m.metric, m.period
+
+
+def _words(text: str) -> list[str]:
+    """Search words with financial names as one token each. A concept is never cut to its stem."""
+    return [w if is_concept(w) else stem(w) for w in terms(read(text)) if w not in FILLER]
+
+
+def _formulas(section: Section) -> list[dict[str, Any]]:
+    lines = section.text.split("\n")
+    return [{"line": section.start + n, "text": lines[n].strip()} for n in formula_lines(section.text)][:5]
+
+
 def _amounts(text: str) -> list[str]:
     return [m.rstrip(",") for m in _AMOUNT.findall(text)]
 
@@ -455,12 +660,14 @@ def _numbers(text: str) -> set[str]:
 
 
 def _quote(section: Section, question: str) -> tuple[int, str]:
-    """The line of the section that shares most words with the question."""
-    asked = {stem(w) for w in terms(question)}
+    """The line of the section that shares most words with the question, or its formula when one was asked for."""
+    asked = set(_words(question))
     lines = section.text.split("\n")
     rows = [(n, line) for n, line in enumerate(lines) if re.search(r"\w", line) and not line.startswith("#")]
     rows = rows or [(0, lines[0])]
-    at, line = max(rows, key=lambda r: (len(asked & {stem(w) for w in terms(r[1])}), -r[0]))
+    if ASKS_FORMULA.search(question) and (math_at := set(formula_lines(section.text))):
+        rows = [r for r in rows if r[0] in math_at]
+    at, line = max(rows, key=lambda r: (len(asked & set(_words(r[1]))), -r[0]))
     return section.start + at, line.strip()[:600]
 
 
@@ -471,13 +678,20 @@ class _Ranking:
         # A heading without text states nothing, so it can be no statement of a source.
         places = [Section(r, s.name, s.start, s.end) for r in revisions for s in markdown_sections(r.text)]
         self.sections = [p for p in places if re.search(r"(?m)^(?!\s*#).*\w", p.text)]
+        self.math = {n for n, p in enumerate(self.sections) if formula_lines(p.text)}
+        self.about: dict[str, set[int]] = {}
         self.words: list[Counter[str]] = []
         self.postings: dict[str, list[int]] = {}
         for number, section in enumerate(self.sections):
             r = section.revision
             words = Counter(
-                stem(w) for w in terms_all(f"{r.title} {section.heading} {section.text} {' '.join(r.models)}")
+                stem(w) for w in terms_all(greek(f"{r.title} {section.heading} {section.text} {' '.join(r.models)}"))
             )
+            # A name counts as its words and as one token. A question asks for the token, so parts are no match.
+            words.update(concepts(f"{r.title} {section.heading} {section.text}"))
+            if number in self.math and len(named := set(concepts(r.text))) == 1:
+                # A formula rarely repeats the name. A text about one thing leaves no doubt which it is.
+                self.about.setdefault(named.pop(), set()).add(number)
             self.words.append(words)
             for word in words:
                 self.postings.setdefault(word, []).append(number)
@@ -488,11 +702,15 @@ class _Ranking:
             self.related.setdefault(link.source, set()).add((link.target, link.kind))
             self.related.setdefault(link.target, set()).add((link.source, link.kind))
 
-    def find(self, question: str, limit: int, expand: bool) -> list[Hit]:
-        asked = list(dict.fromkeys(stem(w) for w in terms(question)))
+    def find(self, question: str, limit: int, expand: bool, now: str) -> list[Hit]:
+        math_wanted = bool(ASKS_FORMULA.search(question))
+        # "Formula" says which kind of section is wanted. A source need not contain the word.
+        asked = list(dict.fromkeys(_words(FORMULA_WORDS.sub(" ", question) if math_wanted else question)))
         if not asked or not self.sections or limit < 1:
             return []
         total = len(self.sections)
+        wanted = [w for w in asked if is_concept(w)]
+        amount = bool(ASKS_AMOUNT.search(question)) and not math_wanted
         # A word that no visible source uses weighs most: the question is then about something else.
         weight = {w: math.log(1 + (total - (n := len(self.postings.get(w, ()))) + 0.5) / (n + 0.5)) for w in asked}
         mass = sum(weight.values())
@@ -504,12 +722,31 @@ class _Ranking:
                 gain = weight[word] * count * 2.2 / (count + 1.2 * (0.25 + 0.75 * self.sizes[number] / self.mean))
                 scores[number] = scores.get(number, 0.0) + gain
                 covered[number] = covered.get(number, 0.0) + weight[word]
+        if math_wanted:
+            for word in wanted:
+                for n in self.about.get(word, set()) - set(self.postings.get(word, ())):
+                    scores[n], covered[n] = scores.get(n, 0.0) + weight[word], covered.get(n, 0.0) + weight[word]
+        for n in list(scores):
+            # A text that never names the thing cannot answer for it, however many other words agree. Nor can a text
+            # without a figure say how high something is.
+            named = any(w in self.words[n] or (math_wanted and n in self.about.get(w, ())) for w in wanted)
+            if (wanted and not named) or (amount and not states_amount(self.sections[n].text)):
+                del scores[n]
+                continue
+            if math_wanted and n in self.math:
+                scores[n] *= FORMULA_FIRST
+            if parse_timestamp(self.sections[n].revision.fresh_until) <= parse_timestamp(now):
+                scores[n] *= OVERDUE
         ranked = sorted(scores, key=lambda n: (-scores[n], self.sections[n].key))
         hits = [
             Hit(self.sections[n], scores[n], covered[n] / mass, "text")
             for n in ranked
             if covered[n] / mass >= MIN_COVERAGE
-        ][:limit]
+        ]
+        # "How is it computed" can be answered in words. Who asks for the formula gets one or no answer.
+        if math_wanted and (NAMES_FORMULA.search(question) or any(formula_lines(h.section.text) for h in hits)):
+            hits = [h for h in hits if formula_lines(h.section.text)]
+        hits = hits[:limit]
         if not expand or not hits:
             return hits
         best: dict[str, int] = {}
@@ -532,6 +769,52 @@ def terms_all(text: str) -> list[str]:
     """Every occurrence of a search term. `terms` keeps one of each, which is right for a question only."""
     allowed = set(terms(text))
     return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w in allowed]
+
+
+def model_links(brief: Mapping[str, Any], lookup: Callable[[str], Mapping[str, Any] | None]) -> list[dict[str, Any]]:
+    """The financial models that the cited sources name, with what the repository holds for each.
+
+    `lookup` returns the graph row of a model id, or None. That a source names a model does not say that the model
+    implements it, so the two are only put side by side. `tested_versions` have a declaration that
+    matches its digest and a passed experiment for that very version. That is no approval, and no file records one.
+    """
+    named: dict[str, list[str]] = {}
+    words: dict[str, set[str]] = {}
+    for item in brief["source_statements"]:
+        for model in item["models"]:
+            named.setdefault(model, []).append(item["citation"]["source_id"])
+            text = f"{item['title']} {item['citation']['section']} {item['quote']}"
+            words.setdefault(model, set()).update(CONCEPTS[c.removeprefix("concept")][-1] for c in concepts(text))
+    out = []
+    for model, cited in sorted(named.items()):
+        row = lookup(model)
+        found = [f"{c['path']}#{c['symbol']}" for c in row["calculations"] if c["found"]] if row else []
+        out.append(
+            {
+                "model_id": model, "named_by": sorted(set(cited)), "relation": "named_by_source",
+                "status": row["status"] if row else "not_in_repository",
+                "missing": list(row["missing"]) if row else [],
+                "calculations": found,
+                "concepts": sorted(words[model]),
+                "versions": [_version(c) for c in row.get("contracts", ())] if row else [],
+                "tested_versions": [c["version"] for c in row.get("contracts", ()) if _tested(c)] if row else [],
+                "input_data": row.get("data") if row else None,
+                "limits": list(row.get("limits", ())) if row else [],
+                "qualification": "no_record",
+            }
+        )  # fmt: skip
+    return out
+
+
+def _tested(contract: Mapping[str, Any]) -> bool:
+    states = contract.get("states") or {}
+    return (
+        states.get("declared") == "verified" and states.get("experiment") == "passed" and not contract.get("problems")
+    )
+
+
+def _version(contract: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: contract.get(k) for k in ("version", "input", "output", "states", "problems")}
 
 
 def render(library: Library, brief: Mapping[str, Any], scope: Scope) -> str:

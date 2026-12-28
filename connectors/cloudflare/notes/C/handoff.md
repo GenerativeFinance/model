@@ -1,3 +1,138 @@
+# Session C handoff, wave 7
+
+Refs #121, #122, #9, #11, #15, #23, #38, #65, #66, #67, #69. Branch `cf/w7-c-product-intelligence`, on top of
+`cf/w6-c-financial-knowledge-graph` at `0c8de31777ddbeb80129c7f18b09c56efdbaa696` ([PR 140](https://github.com/GenerativeFinance/model/pull/140)). `integration: mock`: no
+live account and no real research source was read, and nobody independent has reviewed this.
+
+## New
+
+| Part | Where | Evidence |
+| --- | --- | --- |
+| The product's model register at two commits, with five states for each version and a crosswalk for other lanes | [register.py](../../../../src/gefi_model/adapters/repo/register.py), `register` | `test_register.py`, [repository-graph.md](repository-graph.md) |
+| Uses that no import states: paths in strings, module names, moved files | [adapters/repo](../../../../src/gefi_model/adapters/repo/README.md) | `test_links.py`, `hard_cases.py` |
+| An investigation as a cited task that separates symptom, likely cause and reproduced cause | [proposal.py](../../../../src/gefi_model/diagnosis/proposal.py), `investigate --proposal` | `test_causes.py` |
+| CI evidence with a part missing is never a pass | [explain.py](../../../../src/gefi_model/adapters/ci/explain.py) | `test_ci.py` |
+| The owner of the sources is asked at every use of a kept brief | [kept.py](../../../../src/gefi_model/retrieval/kept.py) | `test_kept.py` |
+| Replacing an archive after a revocation, in steps that can be repeated | [archive-operations.md](archive-operations.md) | `compaction.test.ts` |
+| workers.dev, preview addresses, public address, custom domains and CORS of buckets | [exposure.ts](../../storage/read/exposure.ts), [workers/read](../../workers/read/index.ts) | `exposure.test.ts` |
+| HSTS, hosts of a firewall rule, target of a CNAME | [edge/read](../../edge/read/index.ts), [expression.ts](../../edge/read/expression.ts) | `exposure.test.ts` |
+
+## New facts in the inventory
+
+| Field | Meaning | When it is absent |
+| --- | --- | --- |
+| `worker.workers_dev`, `worker.preview_urls` | On or off | Not read. Never "off" |
+| `r2_bucket.public_address` | The r2.dev address is on. The address itself is dropped, because it holds an id | Not read. Never "private" |
+| `r2_bucket.public_domains` | How many custom domains are on, with those of other zones | The list was not read in full |
+| `r2_bucket.cors` | For each rule `any`, `pattern` or `listed`, and the methods. `[]` means no rules | Not read |
+| `zone.hsts` | `disabled`, or `enabled` with `max_age=` and flags | Not read, or `hsts` was not asked for |
+| `security_policy.scopes` | For each rule `all`, `hosts:…`, `within:…`, `unlisted`, `unknown` | Rules not read |
+| link `points_to` | A CNAME leads to this record or Pages project | See the unresolved list |
+
+`within` means that only some requests to the hosts match. `unlisted` means that a host is not in the inventory, so it is
+not named. Only a target inside a granted zone can be `missing`. A `pages.dev` name outside the account stays `unknown`.
+
+## For the others
+
+| Session | Offered or needed |
+| --- | --- |
+| A | The four reads in `PROPOSED_OPERATIONS` are your proposals and stay closed. A test fails if the paths differ. Once a person accepts one, add its transport entry, and the host names it in `confirmedOperations`. R2 answers for the default jurisdiction only |
+| B | `from-inventory.ts` can fill `preview_urls`, `dev_url`, `custom_domains`, `cors`, `hsts`, `hosts` and `target` from the table above. Please decide what each means for a finding. An absent field must stay `null`, and `within` does not protect a whole host |
+| D | `evidenceRecord` is unchanged. [The synthetic crosswalk](../../../../tests/repo/data/register-crosswalk.mock.json) shows the form of a real one |
+| E | `Shelf` in `kept.py` takes a callable that returns your `gefi.model.rights-state.v1` ([PR 144](https://github.com/GenerativeFinance/model/pull/144)). It refuses on `denied`, on `unavailable`, on a stale answer and for a reader without a needed clearance. The view behind a brief has to be frozen for `retrieval`. The crosswalk joins experiments to versions; skip rows with `ambiguous` |
+| F | The simulator has no zone setting `security_header`, so `hsts` is off unless asked for. After it is added, pass `hsts: true` in `mcp/handlers.ts` |
+
+## Rollback
+
+Each part is one commit and can be reverted alone. Snapshots written before stay readable. Snapshots with `points_to` or the
+new fields are refused by older code, so keep the old archive until the new code stays. The first comparison across the
+change shows `points_to` links as added, although the records did not change.
+
+## Limits and open checks
+
+- All checks ran on `60b15d5cc42f07e994f193584c8d397656e8a2b0`: 4,208 Python and 1,651 connector tests passed.
+- `test_two_processes_make_one_result_twenty_five_times` fails now and then, also with the code of `main`: 8 of 40 runs. In
+  `ops/publish.py` the process that wins the lock may not be the one that made the file, and then nobody removes it.
+- `not_run`: reads of a real account, the four proposed reads against the provider, real research sources, independent review.
+- `not_run`: the kept briefs in one process with Session E's store. It was tried by hand against `27ab581` in a temporary merge.
+- A rule expression with `not`, `ne`, `xor`, two conditions on the host or a raw string is `unknown`.
+- Compaction names what it cannot erase. It says nothing about storage media.
+
+# Session C handoff, wave 6
+
+Refs #65, #66, #67, #68, #69 here, and #9, #11, #15, #23, #35, #38 for the Python side. Branch
+`cf/w6-c-financial-knowledge-graph`, based on `main` at `862463b16c0d1efc61406a0e97e96f60c8fbd441`, which has [PR 108](https://github.com/GenerativeFinance/model/pull/108)
+and [PR 113](https://github.com/GenerativeFinance/model/pull/113). `integration: mock`: no live account and no real research
+source was read, and nobody independent has reviewed this. Older handoffs follow below.
+
+## Source pins
+
+| Source | Pin |
+| --- | --- |
+| `GenerativeFinance/gefi`, read only | `61d787a315a1883012273075efe56de12951be94` |
+| Session A's runtime, read as text before it was merged | `42b3328` ([PR 128](https://github.com/GenerativeFinance/model/pull/128)) |
+| `main` of this repository, merged in | `4c9f476c974109ff6f2253f5543d0bc2fff55165`, with the wave 6 work of Sessions A, B, D and E |
+| Session D's join of inventory and versions, read as text | `origin/cf/w5-d-release-and-quant` ([PR 109](https://github.com/GenerativeFinance/model/pull/109)) |
+
+## New
+
+| Part | Where | Evidence |
+| --- | --- | --- |
+| All 92 models followed from definition to code, API, pages, tests and host, with every missing link named | [financial.py](../../../../src/gefi_model/adapters/repo/financial.py), `map implementations` | `test_questions.py` |
+| Questions about code: where, which API, who shows it, data, tests, host, changes, issues | [questions.py](../../../../src/gefi_model/adapters/repo/questions.py), `where` | 27 questions in `data/engineering.json` |
+| Bounded context for six kinds of specialist. `context.research(library, scope)` brings a cited brief into it | [context.py](../../../../src/gefi_model/retrieval/context.py), `context` | `test_context.py` |
+| Research retrieval that reads terms, formulas, units and revisions | [retrieval](../../../../src/gefi_model/retrieval/README.md) | `test_research.py`, `test_terminology.py` |
+| Causes ranked by what a test loads, cutoff, replay plan, failed tests from logs, stale documents | [diagnosis](../../../../src/gefi_model/diagnosis), `investigate --plan`, `ci-log`, `map drift` | `test_causes.py` |
+| Index checked against itself and its commit | [consistency.py](../../../../src/gefi_model/adapters/repo/consistency.py), `map consistency` | `test_consistency.py` |
+| Another catalogue held against the product | `map implementations --against rows.csv` | `test_consistency.py` |
+| One resource with entrances, data, serving version, logs, reach of a change and what was not read | [infrastructure.ts](../../inventory/infrastructure.ts), `history.pictureAt` | `infrastructure.test.ts` |
+| What served when, with rollbacks | `history.servingChanges` | `infrastructure.test.ts` |
+| Evidence records for plans, and a check before use | [evidence.ts](../../inventory/evidence.ts) | `infrastructure.test.ts` |
+| Hiding told from erasing, and an archive written anew without a resource | [archive.ts](../../inventory/archive.ts), `dispositionOf`, `eraseInto` | `infrastructure.test.ts` |
+| Inventory answers as records for a specialist's context | [context.ts](../../inventory/context.ts), `context --inventory` | both test files |
+
+Removed: `inventory/posture.ts`. Session B's `posture/from-inventory.ts` is the only converter. On our test estates both gave
+the same items. They differed in the coverage label, in one denied read and in how a binding outside the profile is shown.
+
+## For the others
+
+| Session | Offered or needed |
+| --- | --- |
+| A | `Assembler.package` and `sources` in `retrieval/context.py` give the `sources` of `gefi.model.specialist-request.v1`. Pass `kinds`, because an undeclared kind is refused |
+| B | The false `dns-origin-leak` for stand-in addresses, which we reported, is fixed in `6429552`. The words in `effects` did not change |
+| D | `evidenceRecord(history, subject, at)` has the caller's handle, version, chain, configuration, serving versions, `valid_until` and `reasons`. Use it only when `reasons` is empty, and call `recheckEvidence` right before acting. Version names of the provider are not in it: `release/evidence.ts` still needs them from the host |
+| E | `catalogue_table` and `evidence` in `financial.py` for the specialist catalogue. 28 of 92 rows are accepted by Session E's reader, 64 are staged because the product declares several versions. `Library.admitted` takes an `Admission` callable, which should wrap `release_terms`, and asks it again at display |
+| F | `evidence.ts` and `context.ts` are drafts (`.draft1`). No tool answers with them yet |
+
+## After the review by Session F
+
+Session F read `7ce7117` and reported seven cases in [issue 152](https://github.com/GenerativeFinance/model/issues/152). All were right, and each is a test now.
+
+- The owner of a source is asked where every reader of the library starts. A refused source gives no hit, no side of a conflict,
+  no replacement and no support for a quote. One test calls every public reader after a withdrawal.
+- Inventory records are `gefi.cloudflare.context-records.draft3` with `valid_until` and `project`. A package compares it with its own time, by
+  default the clock. Files of `draft1` are refused.
+- Rights to research count at the time of the package, not at the time the reader was made.
+- Text in strings and between JSX tags counts as code when changes are compared.
+- Reading a CI log takes time in line with its length.
+
+## Erasure
+
+A revocation hides and can be undone. `eraseInto` needs a revocation first and writes a new file. The receipt names what is
+**not** erased: the old file, its copies, earlier answers and the resource at Cloudflare. The host deletes the old file and
+its backups. All digests change, so evidence that names the old chain is reported as `other_history`. Names of an erased
+resource can still occur in what stays, and `names_left` counts them. Owners recorded under another key than the inventory
+ref have to be named in `owners`.
+
+## Limits and open checks
+
+- All checks ran on the merge with `main`: 4,096 Python and 1,627 connector tests passed.
+- `not_run`: reads of a real account, real research sources, independent review, use of the context by a model.
+- The model graph follows links that are written down. Status says that parts are connected, not that a result is right.
+- The repository holds no list of 168 proposals or 140 extensions. They are reported as short, and none was made up.
+- No read exists for tail consumers and alert policies. A picture says so under `monitoring`.
+- The index format is now `gefi-model-index/2`. An older index is refused and has to be built again.
+
 # Session C handoff, wave 5
 
 Refs #65, #66, #67, #68, #69 here, and #3, #9, #11, #15, #23, #35, #38 for the Python side. Branch `cf/w5-c-knowledge-graph`, based
@@ -10,7 +145,7 @@ on `main` at `3a1b415` with [PR 108](https://github.com/GenerativeFinance/model/
 | --- | --- | --- |
 | History that survives a restart, with a chain that shows tampering, truncation and rollback | [archive.ts](../../inventory/archive.ts) | `archive.test.ts` |
 | What serves traffic now, apart from what was uploaded last | [serving.ts](../../inventory/serving.ts) | `archive.test.ts`, `source.test.ts` |
-| Input for the posture rules | [posture.ts](../../inventory/posture.ts) | `posture.test.ts` |
+| Input for the posture rules, replaced in wave 6 | `inventory/posture.ts` | `posture.test.ts` |
 | Coverage by product, with 16 products that nobody reads yet | [report.ts](../../inventory/report.ts) | `posture.test.ts` |
 | 10,000 to 100,000 resources | [bench-archive.ts](../../tests/C/bench-archive.ts) | [evaluation.md](evaluation.md) |
 | Packages, Wrangler files, Git history, stale documents, model map | [adapters/repo](../../../../src/gefi_model/adapters/repo/README.md) | `tests/repo/test_graph.py` |

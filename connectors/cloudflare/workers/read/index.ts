@@ -61,6 +61,7 @@ async function readWorkers(scan: Scan, place: Place, options: WorkerReadOptions)
     }, item);
     const region = str(rec(item, "placement"), "region");
     scan.placement(worker, place, "region", region, "workers.list");
+    await readAddresses(scan, place, worker, name);
     await readBindings(scan, place, worker, name);
     const versions = await readVersions(scan, place, worker, name);
     await readBuilds(scan, place, worker, str(item, "tag"), versions);
@@ -70,6 +71,17 @@ async function readWorkers(scan: Scan, place: Place, options: WorkerReadOptions)
       await compareWorkerSource(scan, place, { ref: worker, name }, expected, options.source.artifacts);
     }
   }
+}
+
+/** Whether a Worker answers under workers.dev, and whether each version has an address of its own. */
+async function readAddresses(scan: Scan, place: Place, worker: Ref, name: string): Promise<void> {
+  if (!scan.confirmed("workers.subdomain", place)) return;
+  const item = await scan.single("workers.subdomain", place, { path: { script_name: name }, subject: worker });
+  if (item === null) return;
+  const [workers_dev, preview_urls] = [bool(item, "enabled"), bool(item, "previews_enabled")];
+  // One without the other is not the published form, so neither is taken.
+  if (workers_dev === null || preview_urls === null) scan.gap("malformed", "worker", place, "workers.subdomain", worker);
+  else scan.builder.extend(worker, { attrs: { workers_dev, preview_urls } });
 }
 
 interface BindingTarget {
@@ -265,6 +277,7 @@ async function readPages(scan: Scan, place: Place): Promise<void> {
       kind: "pages_project",
       id: name,
       label: name,
+      names: str(item, "subdomain") === null ? [] : [(str(item, "subdomain") as string).toLowerCase()],
       attrs: {
         production_branch: str(item, "production_branch"),
         build_root: str(build, "root_dir"),

@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import posixpath
 import re
 import sqlite3
 from collections import deque
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -41,6 +43,11 @@ STOP = frozenset((
 Step = tuple[str, str | None, int, str, int]
 
 
+_PATHS = re.compile(rb"""(["'`])[^"'`]*/[^"'`]*\1""")
+_NO_USE = re.compile(rb"\s*(import\b|from\b|//|\*|#)")
+_SCRIPT = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
+
+
 class QueryError(GefiModelError):
     """The question names something the index does not hold."""
 
@@ -56,6 +63,7 @@ class Span:
     place: str
     score: float = 0.0
     why: tuple[str, ...] = ()
+    unit: int = field(default=0, compare=False, repr=False)  # its row in the search, where it came from there
 
     @property
     def key(self) -> tuple[str, int, int]:
@@ -93,6 +101,16 @@ class Index:
         self._rows: dict[str, tuple[Any, ...]] = {}
         self._routes: list[dict[str, Any]] | None = None
 
+    def close(self) -> None:
+        """Give the generation back. Without this it stays on the disk until Python collects the connection."""
+        self.db.close()
+
+    def __enter__(self) -> Index:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
     @property
     def integration(self) -> Integration:
         return Integration.INTEGRATED
@@ -110,6 +128,24 @@ class Index:
             self._rows[path] = row
         return self._rows[path]
 
+    def prefetch(self, paths: Iterable[str]) -> None:
+        """Remember the rows of many files with one statement. `file` reads one at a time."""
+        wanted = sorted(set(paths) - set(self._rows))
+        for row in self.db.execute(
+            "SELECT path,id,blob,class,status,lines,owner,decision,authority,test,rule FROM files "
+            "WHERE path IN (SELECT value FROM json_each(?))",
+            (json.dumps(wanted),),
+        ):
+            self._rows[row[0]] = row[1:]
+
+    def preload(self, paths: Iterable[str]) -> None:
+        """Read the text of many files with one call to Git. A withheld file is left out, and `data` refuses it."""
+        wanted = [p for p in dict.fromkeys(paths) if p not in self._text]
+        self.prefetch(wanted)
+        blobs = {p: self.file(p)[1] for p in wanted if not str(self.file(p)[3]).startswith("withheld:")}
+        found = self.git.blobs(blobs.values()) if blobs else {}
+        self._text.update({path: found[blob] for path, blob in blobs.items()})
+
     def data(self, path: str) -> bytes:
         row = self.file(path)
         if str(row[3]).startswith("withheld:"):
@@ -126,7 +162,9 @@ class Index:
             raise QueryError("lines_out_of_range", f"{path}:{start}-{end}")
         return b"\n".join(rows[start - 1 : end])
 
-    def cite(self, path: str, start: int | None = None, end: int | None = None) -> RetrievedSource:
+    def cite(
+        self, path: str, start: int | None = None, end: int | None = None, *, at: datetime | None = None
+    ) -> RetrievedSource:
         """The exact bytes of a file or a line range, with a reference whose digest is taken from those bytes."""
         content = self.data(path) if start is None or end is None else self.lines(path, start, end)
         where = path if start is None else f"{path}:{start}-{end}"
@@ -144,7 +182,7 @@ class Index:
             content_sha256=hashlib.sha256(content).hexdigest(),
             data_class=DataClass.INTERNAL,
             evidence_class=EvidenceClass.SPECIFICATION_ONLY,  # source text states intent; it measures nothing
-            retrieved_at=format_timestamp(datetime.now(UTC)),
+            retrieved_at=format_timestamp(at or datetime.now(UTC)),
         )
         return RetrievedSource(reference, content)
 
@@ -170,19 +208,24 @@ class Index:
         if not words or limit < 1:
             return []
         match = " OR ".join(f'"{w}"' for w in words)
+        deepest = self.db.execute(
+            "SELECT bm25(terms, 6.0, 4.0, 1.0) AS rank FROM terms WHERE terms MATCH ? ORDER BY rank LIMIT 1 OFFSET ?",
+            (match, max(400, limit * 20) - 1),
+        ).fetchone()
+        # All places with the last rank that counts, so that row numbers never decide which of them is seen.
         rows = self.db.execute(
-            "SELECT u.start,u.\"end\",u.name,u.kind,f.path,f.blob,f.class,f.test,m.rank FROM "
-            "(SELECT rowid, bm25(terms, 6.0, 4.0, 1.0) AS rank FROM terms WHERE terms MATCH ? ORDER BY rank LIMIT ?) m "
-            "JOIN units u ON u.id=m.rowid JOIN files f ON f.id=u.file",
-            (match, max(400, limit * 20)),
+            "SELECT u.id,u.start,u.\"end\",u.name,u.kind,f.path,f.blob,f.class,f.test,m.rank FROM "
+            "(SELECT rowid, bm25(terms, 6.0, 4.0, 1.0) AS rank FROM terms WHERE terms MATCH ?) m "
+            "JOIN units u ON u.id=m.rowid JOIN files f ON f.id=u.file WHERE m.rank <= ?",
+            (match, deepest[0] if deepest else 0.0),
         ).fetchall()  # fmt: skip
         asks_test = bool({"test", "tests", "tested", "spec", "cover", "coverage"} & set(words))
         found = []
-        for start, end, name, kind, path, blob, place, test, rank in rows:
+        for unit, start, end, name, kind, path, blob, place, test, rank in rows:
             if tests is not None and bool(test) != tests:
                 continue
             score = -rank * PRIOR[place] * (1.0 if asks_test or tests or not test else 0.7)
-            found.append(Span(path, blob, start, end, name, kind, place, score, ("text",)))
+            found.append(Span(path, blob, start, end, name, kind, place, score, ("text",), unit))
         found.sort(key=lambda s: (-s.score, s.path, s.start))
         return found[:limit]
 
@@ -262,19 +305,58 @@ class Index:
             raise QueryError("target_unknown", target)
         return [(spans[0].path, spans[0].name, spans[0].start)]
 
-    def _mentions(self, path: str, name: str, skip: str | None) -> list[tuple[str | None, int]]:
-        """Symbols of `path` whose text names `name`, plus (None, line) for a mention outside every symbol."""
+    def _exported_as(self, path: str, name: str) -> set[str]:
+        """The names under which other files can import `name`: its own, `default`, and an alias at the export."""
+        out = {name}
+        if path.endswith(_SCRIPT) and self.file(path)[3] == "ok":
+            text, word = self.data(path).decode(errors="replace"), re.escape(name)
+            if re.search(rf"\bexport\s+default\s+(?:async\s+)?(?:(?:function\*?|class)\s+)?{word}(?![\w$])", text):
+                out.add("default")
+            for group in re.findall(r"\bexport\s*\{([^}]*)\}(?!\s*from\b)", text):
+                out.update(re.findall(rf"(?<![\w$]){word}\s+as\s+([\w$]+)", group))
+        return out
+
+    def _passed_on(self, path: str, line: int, kind: str) -> bool:
+        """Whether an import gives the name to those who import this file."""
+        if kind == "use":
+            return bool(re.match(rb"\s*pub(\([^)]*\))?\s+use\b", self.lines(path, line, line)))
+        return kind == "reexport" or (kind == "import" and path.endswith("/__init__.py"))
+
+    def _mentions(
+        self, path: str, name: str, skip: str | None, owner: str | None = None
+    ) -> list[tuple[str | None, int]]:
+        """Symbols of `path` whose text names `name`, plus (None, line) for a mention outside every symbol.
+
+        With `owner` only `owner.name` counts, because the file imported all of a module under that name.
+        """
         if self.file(path)[3] != "ok":
             return []
-        word = re.compile(rb"(?<![\w$])" + re.escape(name.encode()) + rb"(?![\w$])")
+        before = rb"" if owner is None else re.escape(owner.encode()) + rb"(?:\s*(?:\??\.|::)\s*\w+)*\s*(?:\??\.|::)\s*"
+        word = re.compile(rb"(?<![\w$])" + before + re.escape(name.encode()) + rb"(?![\w$])")
         out: dict[str | None, int] = {}
         for number, line in enumerate(self.data(path).split(b"\n"), 1):
-            if word.search(line) and not re.match(rb"\s*(import\b|from\b|//|\*|#)", line):
+            if (
+                word.search(line)
+                and word.search(_PATHS.sub(b"", line))
+                and not re.match(rb"\s*(import\b|from\b|//|\*|#)", line)
+            ):
                 holder = self.enclosing(path, number)
                 key = holder.name if holder else None
                 if key != skip:
                     out.setdefault(key, number)
         return list(out.items())
+
+    def _behind(self, path: str, namespace: str, names: Collection[str]) -> list[Step]:
+        """Uses of `namespace.name` in files that import a namespace which `path` exports."""
+        out: list[Step] = []
+        for src, listed in self.db.execute(
+            "SELECT src,names FROM edges WHERE dst=? AND kind='import' AND names IS NOT NULL ORDER BY id", (path,)
+        ).fetchall():
+            for imported, local in json.loads(listed):
+                if imported == namespace:
+                    found = [m for n in sorted(names) for m in self._mentions(src, n, None, local)]
+                    out += [(src, who, at, "import", 1) for who, at in found]
+        return out
 
     def _next(self, path: str, symbol: str | None, first: bool) -> list[Step]:
         """[(path, symbol, line, edge kind, certainty rank)] of everything that uses this node directly."""
@@ -297,23 +379,55 @@ class Index:
             "SELECT kind,status,src,line,caller,symbol,names,target FROM edges WHERE dst=? ORDER BY id", (path,)
         ).fetchall()
         name = symbol.rsplit(".", 1)[-1] if symbol else None
+        outside: set[str] = self._exported_as(path, symbol.split(".")[0]) if symbol else set()
+        if name:
+            outside.add(name)
         for kind, _, src, line, caller, uid, names, target in rows:
             if kind == "call":
                 if symbol is None or (uid or "").split("#")[-1].rsplit("@", 1)[0] == symbol:
                     out.append((src, caller.split("#", 1)[1].rsplit("@", 1)[0] if caller else None, line, "call", 0))
             elif kind in ("import", "require", "reexport", "use", "mod", "dynamic-import"):
                 pairs = json.loads(names) if names else []
-                hits = [local for imported, local in pairs if symbol is None or imported in (name, "*")]
-                if symbol is not None and "." in symbol:  # a method is reached through its class
-                    hits += [local for imported, local in pairs if imported == symbol.split(".")[0]]
-                if kind == "reexport" and hits:
-                    out.append((src, name, line, kind, 0) if name else (src, None, line, kind, 0))
-                elif symbol is None or (not pairs and kind == "dynamic-import"):
-                    out.append((src, None, line, kind, 0 if first else 2))
-                else:
-                    for local in hits:
-                        found = self._mentions(src, local, None)
-                        out += [(src, who, at, kind, 1) for who, at in found] or [(src, None, line, kind, 0)]
+                if kind == "use" and (given := dict(re.findall(r"(\w+) as (\w+)", target or ""))):
+                    pairs = [[there, given.get(there, here)] for there, here in pairs]
+                if symbol is None:
+                    out.append((src, None, line, kind, 0 if first or kind == "reexport" else 2))
+                    continue
+                passed = self._passed_on(src, line, kind)
+                hits = [local for imported, local in pairs if imported in outside]
+                for local in hits:
+                    # A method is reached through its class, and keeps its own name behind a re-export.
+                    if passed:
+                        out.append((src, name if "." in symbol else local, line, kind, 0))
+                    if kind != "reexport" and (found := self._mentions(src, local, None)):
+                        out += [(src, who, at, kind, 1) for who, at in found]
+                    elif not passed:
+                        out.append((src, None, line, kind, 0))
+                stem = posixpath.basename(path).split(".")[0]
+                for imported, local in pairs:
+                    if kind == "reexport" and imported == "*":
+                        # `export * from` keeps the names. `export * as local from` puts them behind one.
+                        if local == "*":
+                            out.append((src, name, line, kind, 0))
+                        else:
+                            out += self._behind(src, local, outside) or [(src, local, line, kind, 2)]
+                    elif imported == local == "*":  # `from module import *`
+                        if passed:
+                            out.append((src, name, line, kind, 0))
+                        found = [m for n in sorted(outside) for m in self._mentions(src, n, None)]
+                        out += [(src, who, at, kind, 1) for who, at in found]
+                    elif imported in ("*", "*module*") or (path.endswith(".py") and imported == stem and not hits):
+                        found = [m for n in sorted(outside) for m in self._mentions(src, n, None, local)]
+                        out += [(src, who, at, kind, 1) for who, at in found] or [(src, None, line, kind, 2)]
+                if not pairs and kind == "dynamic-import":
+                    found = [m for n in sorted(outside) for m in self._mentions(src, n, None)]
+                    out += [(src, who, at, kind, 1) for who, at in found] or [(src, None, line, kind, 2)]
+            elif kind in ("module-ref", "file-ref"):
+                holder = self.enclosing(src, line)
+                who = holder.name if holder else None
+                # The string names the file. Which part of it is used shows only where the text names that part, too.
+                near = name is None or any(at == who for at, _ in self._mentions(src, name, None))
+                out.append((src, who, line, kind, 1 if near else 2))
             elif kind == "foreign-key" and symbol is not None and target == symbol:
                 holder = self.enclosing(src, line)
                 out.append((src, holder.name if holder else None, line, kind, 0))

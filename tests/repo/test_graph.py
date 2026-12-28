@@ -10,13 +10,14 @@ from typing import Any
 import pytest
 from repo.conftest import World, make_world
 
-from gefi_model.adapters.repo import specialists as models
+from gefi_model.adapters.repo import register as models
 from gefi_model.adapters.repo.git import Git
 from gefi_model.adapters.repo.history import History, drift, issues
 from gefi_model.adapters.repo.manifests import cloudflare_map, cycles, manifests, package_map, strip_jsonc
 from gefi_model.adapters.repo.query import Index, QueryError
 from gefi_model.adapters.repo.specialists import specialists
 from gefi_model.cli import main
+from gefi_model.errors import GefiModelError
 
 PACKAGES: dict[str, str | bytes | None] = {
     "platform/packages/calc/package.json": '{"name": "@gefi/calc", "version": "1.0.0", "dependencies": {"zod": "^4"}}',
@@ -309,7 +310,7 @@ def test_reported_counts_are_confirmed_only_by_records(world: World) -> None:
 
 def test_malformed_model_records_are_refused(world: World) -> None:
     index = world.build(world.repo.commit("models", catalogue(**{models.REGISTER: "{"})))
-    with pytest.raises(QueryError, match="model_record_unreadable"):
+    with pytest.raises(GefiModelError, match="record_unreadable"):
         specialists(index)
     assert manifests(index.git, index.commit)[1] == []
 
