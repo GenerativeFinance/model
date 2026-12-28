@@ -101,6 +101,12 @@ STEERS: dict[str, tuple[dict[str, str], dict[str, str], set[str]]] = {
         {"checks/conftest.py": "try:\n    from app.local import *\nexcept ImportError:\n    pass\n"},
         {"app/local.py": LIE}, {"setup_shadowed"},
     ),
+    "a module that the conftest tries by name": (
+        {"checks/conftest.py": "import importlib\npytest_plugins = []\ntry:\n"
+                               "    pytest_plugins += importlib.import_module('app.' + 'local').PLUGINS\n"
+                               "except ImportError:\n    pass\n"},
+        PLUGIN | {"app/local.py": "PLUGINS = ['app.reporting']\n"}, {"setup_shadowed"},
+    ),
     "a module whose name the conftest computes": (
         {"checks/conftest.py": "import importlib\nname = 'app.' + 'settings'\n"
                                "pytest_plugins = importlib.import_module(name).PLUGINS\n",
