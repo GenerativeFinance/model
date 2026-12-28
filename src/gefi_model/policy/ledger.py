@@ -2,6 +2,9 @@
 
 Budgets and single-use records live here rather than in memory, so neither a restart nor a second process resets them.
 Every decision and its audit row commit in one transaction: if the audit row cannot be written, nothing is allowed.
+
+Authority time never goes back. `control.last_time` is the latest time that anybody asked at, also when the answer was
+no. Otherwise a grant that was refused as expired would work again after the clock is set back.
 """
 
 from __future__ import annotations
@@ -13,7 +16,7 @@ import secrets
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -29,6 +32,8 @@ HALT_RELEASE = "gefi.model.halt-release.v1"
 GRANT_REVOCATION = "gefi.model.grant-revocation.v1"
 MAX_UNBUDGETED_ROWS = 1024
 MAX_TICKET_SECONDS = 600
+ADOPT_TIME = "adopt_time_floor"
+UNTIMED = "refusals_without_time"  # the resource of an adoption that found refusals whose time nobody wrote down
 CommandDigest = Callable[[str], str | None]
 _SCHEMA = """
 CREATE TABLE control (one INTEGER PRIMARY KEY CHECK (one = 1), epoch INTEGER NOT NULL, halted INTEGER NOT NULL,
@@ -73,6 +78,7 @@ class Ledger:
     def __init__(self, path: Path, keyring: Keyring, *, clock: Callable[[], int]) -> None:
         """`clock` returns Unix seconds."""
         self.path, self._keyring, self._clock = path, keyring, clock
+        self._seen = 0  # the latest time of this object, for when the file could not take it
         if not path.exists():
             os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
         with self.connect() as conn:
@@ -84,6 +90,38 @@ class Ledger:
             if _objects(conn) != _expected_objects():  # A missing trigger or a half-made migration.
                 raise Denied("ledger_integrity_failed")
         self.verify_audit()
+        self._adopt_time()
+
+    def _adopt_time(self) -> None:
+        """Bring over a ledger of a version that forgot the time of a refusal. Its rows still show most of them.
+
+        Refusals above the cap left no row, so nobody can say how late it was. Then the ledger halts, unless it is
+        halted already. The release moves the epoch, and no older grant, approval or ticket works again.
+        """
+        with self.connect() as conn:
+            if _names_floor(conn):
+                return
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                if not _names_floor(conn):  # Another process may have done it in between.
+                    rows = conn.execute("SELECT body FROM audit")
+                    latest = max(json.loads(raw)["at"] for (raw,) in rows)
+                    tx = Transaction(conn, ADOPT_TIME, None)
+                    tx.now = _raise_floor(conn, latest)
+                    halted, unbudgeted = conn.execute("SELECT halted, unbudgeted FROM control").fetchone()
+                    untimed = unbudgeted > MAX_UNBUDGETED_ROWS
+                    tx.resource = UNTIMED if untimed else None
+                    tx.append("allowed", None)
+                    if untimed and not halted:
+                        conn.execute("UPDATE control SET halt_seq = halt_seq + 1, halted = 1")
+                        stop = Transaction(conn, "engage_halt", None)
+                        stop.now, stop.amount = tx.now, 1
+                        stop.append("allowed", None)
+                conn.execute("COMMIT")
+            except BaseException:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -99,7 +137,7 @@ class Ledger:
     def decision(
         self, operation: str, *, actor: str | None = None, require_running: bool = True, stops: bool = False
     ) -> Iterator[Transaction]:
-        """One audited decision. On Denied, state changes roll back and only the denial row (and charge) remain.
+        """One audited decision. On Denied, state changes roll back. The denial row, its charge and the time remain.
 
         `stops` is for decisions that only take permission away. They also work while the clock is behind.
         """
@@ -107,9 +145,11 @@ class Ledger:
             conn.execute("BEGIN IMMEDIATE")
             tx = Transaction(conn, operation, actor)
             try:
+                behind = self._tick(conn, tx, stops)
                 conn.execute("SAVEPOINT work")
                 try:
-                    tx.now = self._tick(conn, stops)
+                    if behind:
+                        raise Denied("clock_moved_backwards")
                     if require_running and conn.execute("SELECT halted FROM control").fetchone()[0]:
                         raise Denied("emergency_halt")
                     yield tx
@@ -123,17 +163,18 @@ class Ledger:
             except BaseException:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK")
+                with suppress(sqlite3.Error):  # The decision is undone. That it was this late stays true.
+                    _raise_floor(conn, self._seen)
                 raise
 
-    def _tick(self, conn: sqlite3.Connection, stops: bool) -> int:
-        last = int(conn.execute("SELECT last_time FROM control").fetchone()[0])
+    def _tick(self, conn: sqlite3.Connection, tx: Transaction, stops: bool) -> bool:
+        """Set the time of a decision, before anything that a refusal undoes. True: the clock is behind, so refuse."""
         now = int(self._clock())
-        if now < last:
-            if stops:
-                return last
-            raise Denied("clock_moved_backwards")
-        conn.execute("UPDATE control SET last_time = ?", (now,))
-        return now
+        self._seen = max(self._seen, now)
+        floor = _raise_floor(conn, self._seen)
+        behind = now < floor
+        tx.now = floor if stops else now  # A refusal shows what the clock said. The row names the floor beside it.
+        return behind and not stops
 
     # Authority operations. Each takes a signed document.
 
@@ -256,21 +297,36 @@ class Ledger:
             return RedeemedRun(ticket, grant, row[0], manifest, {path: bytes(content) for path, content in proposed})
 
     def still_authorized(self, grant_digest: str) -> str | None:
-        """For a supervisor polling during a run. Returns None, or the reason the run must stop."""
+        """For a supervisor polling during a run. Returns None, or the reason the run must stop.
+
+        The time that it saw is kept too, or the grant that just ended a run would work again after a restart. It leaves
+        no row. When the file is busy, a poll that lets the run go on does not wait, and the next one stores the time.
+        """
+        reason, late = self._poll(grant_digest)
+        if late:
+            with suppress(sqlite3.Error), self.connect() as conn:
+                conn.execute(f"PRAGMA busy_timeout = {10_000 if reason else 50}")
+                _raise_floor(conn, self._seen)
+        return reason
+
+    def _poll(self, grant_digest: str) -> tuple[str | None, bool]:
+        """The reason to stop, and whether the file does not know yet how late it is."""
         with self.connect() as conn:
             conn.execute("BEGIN")
             tx = Transaction(conn, "poll", None)
             halted, last = conn.execute("SELECT halted, last_time FROM control").fetchone()
             tx.now = int(self._clock())  # After the read, or a decision in between would look like a clock gone back.
+            self._seen = max(self._seen, tx.now)
+            late = self._seen > last
             try:
                 if halted:
                     raise Denied("emergency_halt")
-                if tx.now < last:
+                if tx.now < max(last, self._seen):
                     raise Denied("clock_moved_backwards")
                 tx.live_grant(grant_digest)
             except Denied as error:
-                return error.code
-        return None
+                return error.code, late
+        return None, late
 
     # Read-only views for operators.
 
@@ -332,6 +388,9 @@ def _agrees(conn: sqlite3.Connection, events: list[dict[str, Any]]) -> bool:
     What a grant has spent may be more than its events show, never less. Events from before `binds` and `amount` name no
     approval, ticket or number of bytes. For those the rows are counted. Grants that `block_grants` revoked are in the
     trust register.
+
+    Every row names the time floor after its decision. Floors never go down, and the control row is not below the last
+    one. Rows from before that say so only when they allowed something, because a refusal lost its time then.
     """
     stopped, stops, epoch, last = True, 1, 1, 0  # A new ledger begins halted.
     counts: Counter[tuple[str, str]] = Counter()
@@ -339,6 +398,11 @@ def _agrees(conn: sqlite3.Connection, events: list[dict[str, Any]]) -> bool:
     spent: Counter[tuple[str, str]] = Counter()
     for event in events:
         operation, grant = event["operation"], event["grant_digest"]
+        if (floor := event.get("floor")) is not None:
+            wrong_clock = event["reason"] == "clock_moved_backwards"
+            if floor < last or (event["at"] > floor or (event["at"] < floor and not wrong_clock)):
+                return False
+            last = floor
         if event["outcome"] != "allowed":
             if grant is not None and operation in _CHARGED and event["reason"] not in _BEFORE_THE_CHARGE:
                 spent["calls", grant] += 1
@@ -384,6 +448,18 @@ def _agrees(conn: sqlite3.Connection, events: list[dict[str, Any]]) -> bool:
             if len(rows) != counts[operation, grant] or Counter(names) - Counter(rows):
                 return False
     return True
+
+
+def _raise_floor(conn: sqlite3.Connection, seen: int) -> int:
+    """Authority time, after somebody saw this time. One statement, so two processes cannot lower it."""
+    conn.execute("UPDATE control SET last_time = ? WHERE last_time < ?", (seen, seen))
+    return int(conn.execute("SELECT last_time FROM control").fetchone()[0])
+
+
+def _names_floor(conn: sqlite3.Connection) -> bool:
+    """Whether the newest row was written by a version that keeps the time of refusals. An empty chain has lost none."""
+    row = conn.execute("SELECT body FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
+    return row is None or json.loads(row[0]).get("floor") is not None
 
 
 def _approved(reviewer: str, approval: dict[str, Any]) -> str:
@@ -526,6 +602,7 @@ class Transaction:
             "reason": reason,
             "binds": self.binds if allowed else None,
             "amount": self.amount if allowed else None,
+            "floor": int(self.conn.execute("SELECT last_time FROM control").fetchone()[0]),
         }
         self.conn.execute("INSERT INTO audit VALUES (?, ?, ?)", (body["seq"], digest(body), canonical_bytes(body)))
 

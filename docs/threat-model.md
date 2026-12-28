@@ -100,6 +100,30 @@ audit row commit together, and if the row cannot be written the action does not 
 - Halting, revoking and blocking also work while the clock is behind the newest row. Everything that permits something is
   refused then with `clock_moved_backwards`, and running guests are stopped.
 
+## Authority time
+
+The ledger keeps the latest time at which anybody asked, the floor. It only rises. A refusal undoes its work and keeps
+its time, so a grant that was refused as expired does not work again when the clock is set back, also after a restart.
+
+| Who saw the time | What stays |
+| --- | --- |
+| An allowed or refused decision | The floor, and a row that names it. The refusal is paid once |
+| A refusal above the row cap | The floor and the count |
+| A decision that a storage fault undid | The floor, if the file can still take it. Otherwise this process remembers it |
+| `still_authorized`, the poll of a supervisor | The floor, without a row. The poll that ends a run waits for the file. Others try again at the next poll |
+| A decision with a clock behind the floor | The floor as it was. The row shows what the clock said as `at`, beside `floor` |
+
+`verify_audit` refuses a chain whose floor goes down, and a control row below the last floor. A floor that only a poll or a
+refusal above the cap has raised is in no row. Nobody can show that it was lowered.
+
+Versions before this forgot the time of a refusal. The first start brings such a ledger over and leaves a row
+`adopt_time_floor`. The floor becomes the latest time in any row. If there were refusals above the cap, their times are
+lost. The row then says `refusals_without_time` and the ledger halts until an operator releases it, which ends every older
+grant.
+
+A clock that was wrongly far ahead raises the floor too. There is no command that lowers it. See the
+[runbook](runbook.md).
+
 ## Revocation
 
 An operator can revoke a grant at any time, including during a halt. Registering the same grant again does not restore
