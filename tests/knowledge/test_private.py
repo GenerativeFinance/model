@@ -199,14 +199,29 @@ def test_links_on_the_way(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         refuses("state_path_is_link", private_directory, home / "loop" / "deep")
 
 
-@pytest.mark.skipif(os.getuid() != 0, reason="only root can give files away")
-def test_what_belongs_to_someone_else_is_refused(home: Path) -> None:
-    file = home / "s.db"
+def test_what_belongs_to_someone_else_is_refused(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file, theirs, look = home / "s.db", set[Path](), private._look
     RepositoryStore(file).close()
-    os.chown(file, 12345, -1)
+
+    def told(path: Path) -> os.stat_result | None:
+        found = look(path)
+        return os.stat_result((*found[:4], 12345, *found[5:])) if found and path in theirs else found
+
+    def give(path: Path, uid: int) -> None:
+        """Only root can give files away. For anybody else the owner that the system names is replaced."""
+        if os.getuid() == 0:
+            os.chown(path, uid, -1)
+        elif uid == os.getuid():
+            theirs.discard(path)
+        else:
+            theirs.add(path)
+
+    monkeypatch.setattr(private, "_look", told)
+    give(file, 12345)
     refuses("state_file_foreign", RepositoryStore, file)
-    os.chown(file, 0, -1)
-    os.chown(home, 12345, -1)
+    give(file, os.getuid())
+    RepositoryStore(file).close()
+    give(home, 12345)
     refuses("state_directory_foreign", RepositoryStore, file)
     refuses("state_directory_foreign", RepositoryStore, home / "inner" / "s.db")
 
