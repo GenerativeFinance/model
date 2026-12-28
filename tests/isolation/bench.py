@@ -75,6 +75,7 @@ class Bench:
         self.world.start()
         self.edits: Json = {}
         self.serial = 0
+        self.independence = False
         self.supervisor = self.supervise()
 
     def supervise(self) -> Supervisor:
@@ -94,6 +95,7 @@ class Bench:
             scratch=self.scratch,
             clock=lambda: self.world.now,
             synthetic_fixtures=self.synthetic,
+            independence=self.independence,
         )
 
     def restart(self) -> Supervisor:

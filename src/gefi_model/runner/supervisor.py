@@ -13,22 +13,41 @@ from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from gefi_model.canonical import digest, sha256_hex, strict_loads
-from gefi_model.contracts import ResourceBudget, TestOutcome, format_timestamp
+from gefi_model.contracts import Integration, ResourceBudget, TestOutcome, format_timestamp
 from gefi_model.errors import ContractError
 from gefi_model.policy.common import Denied, has_secret, path_key
 from gefi_model.policy.ledger import Ledger, RedeemedRun
 from gefi_model.policy.source import Source
 from gefi_model.ports import TestManifest
-from gefi_model.runner.boundary import GUARANTEES, Backend, Boundary, GuestLimits, GuestResult, GuestSpec
+from gefi_model.runner.boundary import (
+    GUARANTEES,
+    Backend,
+    Boundary,
+    GuestLimits,
+    GuestResult,
+    GuestSpec,
+    StopReason,
+)
 from gefi_model.runner.catalogue import HARNESSES, Catalogue, Command
 from gefi_model.runner.dependencies import LOCKS, check_locks
 from gefi_model.runner.evidence import RECEIPT, REPORT
 from gefi_model.runner.images import Image, ImageRegistry, fingerprint
+from gefi_model.runner.independence import (
+    SUPPORTED,
+    BaseOutcome,
+    Notes,
+    Outcome,
+    RunIndependence,
+    identify,
+    judge,
+)
 from gefi_model.runner.interference import interferes
 from gefi_model.runner.journal import Journal, RunKey
 from gefi_model.runner.trees import materialize
@@ -49,6 +68,12 @@ def _at_work(request_digest: str) -> Iterator[None]:
             _active[request_digest] -= 1
             if not _active[request_digest]:
                 del _active[request_digest]
+RECORDER, SETUP = Path(__file__).with_name("recorder.py"), "setup.json"
+_PASSED_LIMITS = {
+    "wall_exceeded", "cpu_exceeded", "memory_exceeded", "output_exceeded", "artifact_kind_forbidden",
+    "artifact_limit_exceeded",
+}  # fmt: skip
+_NOTES_BYTES, _KEPT_NOTES = 2 * _MIB, 64
 
 
 @dataclass
@@ -89,16 +114,22 @@ class Supervisor:
         scratch: Path,
         clock: Callable[[], int],
         synthetic_fixtures: bool = False,
+        independence: bool = False,
     ) -> None:
         """`synthetic_fixtures` accepts a weaker boundary, and then only images registered as synthetic.
 
         Set it only when the source, the tests and the patch are all invented for a test. `scratch` must be reachable
         by an unprivileged user, because the guest runs as one.
+
+        `independence` first runs the tests on the base commit, inside the same budget, and adds to the receipt whether
+        the candidate could change how it is judged. See independence.py.
         """
         self._ledger, self._source, self._catalogue, self._images = ledger, source, catalogue, images
         self._backend, self._scratch, self._clock, self._synthetic = backend, scratch, clock, synthetic_fixtures
         self.journal = Journal(state)
         self._proven: frozenset[str] | None = None
+        self._independence = independence
+        self._notes: dict[str, Notes] = {}  # of this process only, so nobody can place notes for it
         try:
             self.recovered = self._recover()
         except BaseException:
@@ -177,10 +208,10 @@ class Supervisor:
                 proven = self.check_boundary()
                 run = self._ledger.redeem_ticket(ticket_id, command_digest=self._catalogue.digest)
                 checked = self._check(run, manifest)
-                result = self._execute(run_id, checked, budget or run.grant.budget)
+                result, verdict = self._execute(run_id, checked, budget or run.grant.budget)
                 if fingerprint(checked.root) != checked.seen:
                     raise Denied("image_not_approved")  # Nobody knows which bytes the guest had.
-                record = self._record(run_id, key, checked, result, proven, started)
+                record = self._record(run_id, key, checked, result, proven, started, verdict)
             except Denied as error:
                 record = RunRecord(self._receipt(run_id, key.request_digest, "refused", error.code, started=started))
         finally:
@@ -231,7 +262,9 @@ class Supervisor:
         if len(known) != len(named) or check_locks(known, contract.packages, contract.omitted):
             raise Denied("dependency_mismatch")
 
-    def _execute(self, run_id: str, checked: Checked, budget: ResourceBudget) -> GuestResult:
+    def _execute(
+        self, run_id: str, checked: Checked, budget: ResourceBudget
+    ) -> tuple[GuestResult, RunIndependence | None]:
         run, granted = checked.run, checked.run.grant.budget
         folder = self._folder(run_id)
         folder.mkdir(mode=0o711)
@@ -240,20 +273,12 @@ class Supervisor:
             sorted({*run.grant.read_paths, *run.grant.write_paths, *(p.path for p in checked.manifest.protected)})
         )
         storage = min(budget.disk_mb, granted.disk_mb) * _MIB
-        materialize(self._source, scopes, run.files, folder / "work", max(storage, _MIB))
-        inputs = folder / "in"
-        inputs.mkdir(mode=0o755)
-        (inputs / "tests.json").write_text(json.dumps(list(checked.manifest.test_ids)), "utf-8")
-        command = checked.command
-        harness = HARNESSES[command.harness]
-        shutil.copyfile(harness, inputs / harness.name)
-        spec = GuestSpec(
-            run_id=run_id,
-            image=checked.root,
-            work=folder / "work",
-            inputs=inputs,
-            argv=command.argv,
-            env=dict(command.env),
+        spec = self._spec(
+            run_id,
+            checked,
+            folder,
+            scopes,
+            run.files,
             limits=GuestLimits(
                 wall_seconds=min(budget.wall_seconds, granted.wall_seconds),
                 cpu_seconds=min(budget.cpu_seconds, granted.cpu_seconds),
@@ -280,10 +305,138 @@ class Supervisor:
 
         if reason := stop():
             raise Denied(reason)
-        return self._backend.run(spec, stop)
+        if not self._independence:
+            return self._backend.run(spec, stop), None
+        notes, base = self._look(checked, folder, scopes, spec, stop)
+        if base is not None:  # Both runs share what was granted.
+            wall, cpu = spec.limits.wall_seconds, spec.limits.cpu_seconds
+            # What nobody measured counts with all that it could have used.
+            wall -= wall / 2 if base.wall_ms is None else base.wall_ms / 1000
+            cpu -= cpu / 2 if base.cpu_ms is None else base.cpu_ms / 1000
+            left = replace(spec.limits, wall_seconds=max(wall, 0.01), cpu_seconds=max(cpu, 0.01))
+            spec = replace(spec, limits=left)
+        result = self._backend.run(spec, stop)
+        verdict = self._independent(checked, notes, base, result, scopes, spec.limits.storage_bytes)
+        return (result if base is None else _both(base, result)), verdict
+
+    def _spec(
+        self,
+        run_id: str,
+        checked: Checked,
+        folder: Path,
+        scopes: tuple[str, ...],
+        files: Mapping[str, bytes],
+        limits: GuestLimits,
+    ) -> GuestSpec:
+        materialize(self._source, scopes, files, folder / "work", limits.storage_bytes)
+        inputs = folder / "in"
+        inputs.mkdir(mode=0o755)
+        (inputs / "tests.json").write_text(json.dumps(list(checked.manifest.test_ids)), "utf-8")
+        harness = HARNESSES[checked.command.harness]
+        shutil.copyfile(harness, inputs / harness.name)
+        return GuestSpec(
+            run_id=run_id,
+            image=checked.root,
+            work=folder / "work",
+            inputs=inputs,
+            argv=checked.command.argv,
+            env=dict(checked.command.env),
+            limits=limits,
+        )
+
+    def _look(
+        self, checked: Checked, folder: Path, scopes: tuple[str, ...], spec: GuestSpec, stop: StopReason
+    ) -> tuple[Notes | None, GuestResult | None]:
+        """What decides the tests on the base commit. No file of the candidate is in this guest."""
+        name = f"/in/{HARNESSES[checked.command.harness].name}"
+        if checked.command.harness not in SUPPORTED or name not in spec.argv:
+            return None, None
+        run = checked.run
+        known = digest(
+            {
+                "base_sha": run.grant.base_sha,
+                "scopes": list(scopes),
+                "command": run.ticket["command_digest"],
+                "tests": run.ticket["test_manifest_digest"],
+            }
+        )
+        if known in self._notes:
+            return self._notes[known], None
+        base = folder / "base"
+        base.mkdir(mode=0o711)
+        base.chmod(0o711)
+        limits = replace(
+            spec.limits,
+            wall_seconds=spec.limits.wall_seconds / 2,
+            cpu_seconds=spec.limits.cpu_seconds / 2,
+            artifact_bytes=_NOTES_BYTES,
+            artifact_files=1,
+        )
+        looking = self._spec(spec.run_id, checked, base, scopes, {}, limits)
+        shutil.copyfile(RECORDER, looking.inputs / RECORDER.name)
+        place = looking.argv.index(name)
+        argv = (*looking.argv[:place], f"/in/{RECORDER.name}", *looking.argv[place:])
+        result = self._backend.run(replace(looking, argv=argv), stop)
+        if result.state != "exited" and result.state not in _PASSED_LIMITS:
+            raise Denied(result.state)  # Somebody stopped the run, or its grant ended.
+        shutil.rmtree(base)
+        whole = result.state == "exited" and result.exit_code == 0
+        notes = Notes.parse(result.artifacts.get(SETUP, b""), checked.manifest.test_ids) if whole else None
+        if notes is not None:
+            if len(self._notes) >= _KEPT_NOTES:
+                del self._notes[next(iter(self._notes))]
+            self._notes[known] = notes
+        return notes, result
+
+    def _independent(
+        self,
+        checked: Checked,
+        notes: Notes | None,
+        base: GuestResult | None,
+        result: GuestResult,
+        scopes: tuple[str, ...],
+        storage: int,
+    ) -> RunIndependence:
+        run, harness = checked.run, checked.command.harness
+        files = [item.path for item in checked.manifest.protected if item.path.endswith(".py")]
+        tree = {item.path: item.data for item in self._source.tree(scopes, storage)}
+        found = judge(harness, notes, files, run.files, tree)
+        verdict, codes = found.verdict, set(found.codes)
+        held = {} if notes is None else notes.tests
+        missing = {
+            item["test_id"] for item in _outcomes(checked.manifest.test_ids, result) if item["outcome"] == "not_run"
+        }
+        if result.state == "exited" and any(held.get(test_id, "not_run") != "not_run" for test_id in missing):
+            codes.add("discovery_changed")
+            verdict = "not_independent"
+        certified = self.boundary is Boundary.CERTIFIED_VM
+        return RunIndependence(
+            verdict=verdict,
+            codes=tuple(sorted(codes)),
+            harness=harness,
+            harness_sha256=sha256_hex(HARNESSES[harness].read_bytes()),
+            recorder_sha256=sha256_hex(RECORDER.read_bytes()),
+            base_sha=run.grant.base_sha,
+            candidate_digest=run.ticket["candidate_digest"],
+            test_manifest_digest=run.ticket["test_manifest_digest"],
+            command_digest=run.ticket["command_digest"],
+            image_digest=checked.image.digest,
+            setup=identify(found.setup, tree),
+            under_test=found.under_test,
+            base_tests=tuple(BaseOutcome(test_id=name, outcome=cast(Outcome, held[name])) for name in sorted(held)),
+            base_run_ms=None if base is None else base.wall_ms,
+            integration=Integration.INTEGRATED if certified else Integration.MOCK,
+        )
 
     def _record(
-        self, run_id: str, key: RunKey, checked: Checked, result: GuestResult, proven: frozenset[str], started: int
+        self,
+        run_id: str,
+        key: RunKey,
+        checked: Checked,
+        result: GuestResult,
+        proven: frozenset[str],
+        started: int,
+        verdict: RunIndependence | None,
     ) -> RunRecord:
         for name, content in result.artifacts.items():
             path_key(name)
@@ -324,6 +477,8 @@ class Supervisor:
                 "peak_memory_bytes": result.peak_memory_bytes,
             },
         }
+        if verdict is not None and result.state == "exited":
+            receipt["independence"] = verdict.to_wire()
         return RunRecord(receipt, b"" if withheld else result.log, dict(result.artifacts))
 
     def _receipt(
@@ -346,6 +501,21 @@ class Supervisor:
 
 def _stamp(moment: int) -> str:
     return format_timestamp(datetime.fromtimestamp(moment, UTC))
+
+
+def _both(base: GuestResult, result: GuestResult) -> GuestResult:
+    """What the two guests used together. A part that nobody measured leaves the sum unknown."""
+
+    def sum_of(one: int | None, other: int | None) -> int | None:
+        return None if one is None or other is None else one + other
+
+    peaks = (base.peak_memory_bytes, result.peak_memory_bytes)
+    return replace(
+        result,
+        wall_ms=sum_of(base.wall_ms, result.wall_ms),
+        cpu_ms=sum_of(base.cpu_ms, result.cpu_ms),
+        peak_memory_bytes=None if None in peaks else max(peak or 0 for peak in peaks),
+    )
 
 
 def _outcomes(test_ids: Sequence[str], result: GuestResult) -> list[dict[str, str]]:
