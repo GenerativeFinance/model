@@ -30,7 +30,7 @@ CODES = {
     "discovery_changed": "A test that ran on the base commit was not found with the candidate.",
     "harness_unsupported": "Nothing here can tell what decides the tests of this harness.",
     "helper_beside_test": "The candidate changes a file beside a test, or one that it uses from a test folder.",
-    "helper_unclear": "The candidate changes a module that a test imports. It may be a helper as well as the code.",
+    "helper_unclear": "The candidate changes a module that a test imports. It may be a helper, or data of one.",
     "setup_changed": "The candidate changes a file that configures or sets up the tests.",
     "setup_folder_changed": "The candidate adds a file to a folder that the setup of the tests lists.",
     "setup_shadowed": "The candidate adds a file where the setup of the tests looks for one.",
@@ -38,6 +38,7 @@ CODES = {
     "test_not_collected": "A test does not exist on the base commit.",
 }
 _TEST_FOLDERS = {"test", "tests", "testing", "spec", "specs", "__tests__"}
+_HELPER_WORDS = {"helper", "helpers", "support", "fixture", "fixtures", "testutil", "testutils", *_TEST_FOLDERS}
 _UNKNOWN = {"base_run_incomplete", "helper_unclear", "setup_unresolved", "test_not_collected"}
 
 
@@ -160,8 +161,8 @@ class Finding:
     under_test: tuple[str, ...] = ()
 
 
-def deciders(notes: Notes, tests: frozenset[str]) -> frozenset[str | None]:
-    """Who sets the tests up: the harness (None), and what it reads or imports, and what that reads or imports.
+def deciders(notes: Notes, tests: frozenset[str], helpers: frozenset[str] = frozenset()) -> frozenset[str | None]:
+    """Who sets the tests up: the harness (None) and `helpers`, and what they read or import, and so on.
 
     What a test file *imports* is the code under test. What it reads in any other way is what it judges by. The harness
     asks about many files that it never opens. That matters only for a file that is absent, and `judge` looks at those.
@@ -172,7 +173,7 @@ def deciders(notes: Notes, tests: frozenset[str]) -> frozenset[str | None]:
             return False
         return kind != "import" or who not in tests
 
-    found: set[str | None] = {None}
+    found: set[str | None] = {None, *helpers}
     while True:
         new = {path for who, kind, path, there in notes.files if there and who in found and counts(who, kind)} - found
         if not new:
@@ -190,8 +191,12 @@ def judge(
         return Finding("undetermined", ("base_run_incomplete",))
     paths = sorted(set(changed))
     read = {path for _, _, path, there in notes.files if there}
-    tests = frozenset(test_files) | frozenset(_test_files(harness, notes, read))
-    deciding = deciders(notes, tests)
+    own = frozenset(test_files) | frozenset(_test_files(harness, notes, read))
+    # A module in a test folder is part of the test. What it imports is code under test, and what it reads is not.
+    parts = frozenset(path for path in read if path.endswith(".py") and _in_test_folder(path))
+    helpers = parts - deciders(notes, own) - own
+    tests = own | helpers
+    deciding = deciders(notes, tests, helpers)
     watched, others = deciding | tests, deciding - tests
     codes = set()
     if "not_run" in notes.tests.values():
@@ -206,18 +211,21 @@ def judge(
         for who, kind, path, there in notes.files
         if not there and (who in others or (who in tests and kind != "import"))
     }
-    tried = {name for who, name, where in notes.names if who in tests and where == "missing"}
+    maybe = _maybe_helpers(notes, own, tests)
+    their_data = {path for who, kind, path, _ in notes.files if who in maybe and kind in ("read", "stat")}
+    tried = {name for who, name, where in notes.names if who in tests | maybe and where == "missing"}
     imported = {path for who, kind, path, there in notes.files if who in tests and kind == "import" and there}
     for path in paths:
         found = path in read
-        by_test = path in imported
+        by_test = path in maybe or path in their_data
         if path not in base:
             exact, above = _modules(path, notes.roots)
-            by_test = bool((exact | above) & tried)
-            found = by_test or path in looked
+            wanted = bool((exact | above) & tried)
+            by_test = by_test or (wanted and _unclear(own, path))
+            found = wanted or path in looked
         if found and _in_test_folder(path):
             codes.add("helper_beside_test")
-        elif by_test and any(_unclear(test, path) for test in tests):
+        elif by_test:
             codes.add("helper_unclear")
         if path in deciding or path in tests:
             codes.add("setup_changed")
@@ -232,7 +240,7 @@ def judge(
                 codes.add("setup_shadowed")
             if any(who in watched and _listed(kind, folder, path) for who, kind, folder in notes.folders):
                 codes.add("setup_folder_changed")
-        if any(_folder(test) != "." and path.startswith(f"{_folder(test)}/") for test in tests):
+        if any(_folder(test) != "." and path.startswith(f"{_folder(test)}/") for test in own):
             codes.add("helper_beside_test")
     setup = tuple(sorted(path for path in deciding if path is not None and path != "."))
     return Finding(_verdict(codes), tuple(sorted(codes)), setup, tuple(path for path in paths if path in imported))
@@ -256,13 +264,35 @@ def _in_test_folder(path: str) -> bool:
     return not _TEST_FOLDERS.isdisjoint(path.split("/")[:-1])
 
 
-def _unclear(test: str, path: str) -> bool:
-    """Whether the names leave open if `path` belongs to the test or to the code: tests and code share their folders."""
-    if "/" not in test:
-        return "/" not in path
-    if _in_test_folder(test) or path.startswith(f"{_folder(test)}/"):
-        return False
-    return test.partition("/")[0] == path.partition("/")[0]
+def _unclear(tests: Iterable[str], path: str) -> bool:
+    """Whether the names leave open if a module belongs to the tests or to the code.
+
+    It has the name of a helper, or tests and code share their folder.
+    """
+
+    def shared(test: str) -> bool:
+        if "/" not in test:
+            return "/" not in path
+        if _in_test_folder(test) or path.startswith(f"{_folder(test)}/"):
+            return False
+        return test.partition("/")[0] == path.partition("/")[0]
+
+    words = {word for part in path.removesuffix(".py").split("/") for word in part.split("_")}
+    return not _HELPER_WORDS.isdisjoint(words) or any(shared(test) for test in tests)
+
+
+def _maybe_helpers(notes: Notes, own: frozenset[str], tests: frozenset[str]) -> set[str]:
+    """Modules that a test imports and that may be its helpers, and those that such a module imports."""
+    found: set[str] = set()
+    while True:
+        new = {
+            path
+            for who, kind, path, there in notes.files
+            if there and kind == "import" and (who in tests or who in found) and _unclear(own, path)
+        }
+        if new <= found:
+            return found - tests
+        found |= new
 
 
 def _above(path: str) -> list[str]:
