@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import factories
 import pytest
@@ -16,9 +17,10 @@ from gefi_model.adapters.mocks.forge import LocalForge
 from gefi_model.adapters.mocks.github_api import REPOSITORY_ID, FakeGitHub
 from gefi_model.config import Settings
 from gefi_model.contracts import Task, format_timestamp
+from gefi_model.controller.documents import CheckPolicy, RequiredCheck
 from gefi_model.controller.publication import PublicationDesk, Published
 from gefi_model.errors import GefiModelError
-from gefi_model.ports import Forge
+from gefi_model.ports import CheckRun, Forge
 
 SOURCE = f"{factories.SCOPE}/round.ts"
 SECOND = "halfEven(x, 2)"
@@ -49,6 +51,22 @@ def forge_grant(**changes: object) -> ForgeGrant:
     return ForgeGrant(**facts | changes)  # type: ignore[arg-type]
 
 
+ACTIONS = "app:15368"
+
+
+def check_policy(repo: str = SANDBOX, *required: RequiredCheck, **changes: object) -> CheckPolicy:
+    facts = {
+        "repo": repo, "base_branch": "main", "revision": 1, "set_by": factories.HUMAN,
+        "required": required or (RequiredCheck(name="unit", source=ACTIONS),), "set_at": format_timestamp(Clock().now),
+    }  # fmt: skip
+    return CheckPolicy(**facts | changes)  # type: ignore[arg-type]
+
+
+def unit(status: Any, log: bytes = b"", **facts: Any) -> CheckRun:
+    """The one check that the policy of a test asks for."""
+    return CheckRun("unit", status, log, **{"source": ACTIONS} | facts)
+
+
 class Workflow:
     """`forge` is what other people see and do. `port` is what the workflow uses: the same, or GitHub's API over it."""
 
@@ -59,13 +77,14 @@ class Workflow:
         self.task: Task = make_task(attempts=3).model_copy(update={"base_sha": self.base, "repo": repo})
         self.forge = LocalForge.from_commit(self.task.repo, clone, self.base, folder / "forge.git")
         self.github = FakeGitHub(self.forge)
+        self.policy: CheckPolicy | None = check_policy(repo)
         self.port: Forge = self.forge
         if kind == "github":
             self.port = GitHubForge(forge_grant(), self.github, now=self.h.clock, sleep=lambda seconds: None)
 
     @property
     def desk(self) -> PublicationDesk:
-        return PublicationDesk(self.h.controller, self.port)
+        return PublicationDesk(self.h.controller, self.port, policy=self.policy)
 
     def ready(self, new: str = "halfEven(x)", task: Task | None = None) -> str:
         """Drive the task to a packet that waits for a person. Returns the packet's digest."""

@@ -10,16 +10,18 @@ import base64
 import json
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from gefi_model.adapters.github.client import Response
 from gefi_model.adapters.mocks.forge import _ZERO, LocalForge, _git
 from gefi_model.contracts import Integration
 from gefi_model.errors import GefiModelError
+from gefi_model.ports import CheckRun
 
 REPOSITORY_ID = 4242
-_CONCLUSION = {"passed": "success", "failed": "failure"}
+_CONCLUSION = {"passed": "success", "failed": "failure", "skipped": "skipped", "canceled": "cancelled"}
+ACTIONS = 15368
 
 
 @dataclass
@@ -35,7 +37,7 @@ class FakeGitHub:
     facts: dict[str, Any] = field(default_factory=dict)
     accounts: dict[str, int] = field(default_factory=lambda: {"reader": 41, "Reader": 41, "Reader[bot]": 41})
     """Overrides of the repository's own description."""
-    statuses: dict[str, list[dict[str, str]]] = field(default_factory=dict)
+    statuses: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     integration = Integration.MOCK
 
     def send(self, method: str, path: str, query: Mapping[str, str], body: Mapping[str, Any] | None) -> Response:
@@ -56,9 +58,14 @@ class FakeGitHub:
 
     def _paged(self, status: int, value: Any, query: Mapping[str, str]) -> Response:
         size, number = min(int(query.get("per_page", self.page)), self.page), int(query.get("page", 1))
-        items = value if isinstance(value, list) else None
-        if items is None:
+        if isinstance(value, dict) and "total_count" in value:
+            return _json(
+                status,
+                {k: v[size * (number - 1) : size * number] if isinstance(v, list) else v for k, v in value.items()},
+            )
+        if not isinstance(value, list):
             return _json(status, value)
+        items = value
         more = len(items) > size * number
         return _json(status, items[size * (number - 1) : size * number], {"link": '<x>; rel="next"'} if more else {})
 
@@ -113,6 +120,13 @@ class FakeGitHub:
             for pull in self.local.pulls(self.local.repo)
         ]
 
+    def _pull(self, number: str) -> tuple[int, Any]:
+        found = next((pull for pull in self._pulls()[1] if pull["number"] == int(number)), None)
+        if found is None and int(number) in self.local._comments:
+            gone = {"ref": "gone", "sha": _ZERO, "repo": {"id": REPOSITORY_ID}}
+            return 200, {"number": int(number), "state": "closed", "head": gone, "base": gone}
+        return (200, {**found, "state": "open"}) if found else (404, {"message": "Not Found"})
+
     def _files(self, number: str) -> tuple[int, Any]:
         found = next((p for p in self.local.pulls(self.local.repo) if p.number == int(number)), None)
         return (200, [{"filename": path} for path in found.paths]) if found else (404, {})
@@ -125,30 +139,74 @@ class FakeGitHub:
                     "id": self.accounts.get(review.author, 999),
                     "type": "Bot" if review.author.endswith("[bot]") else "User",
                 },
+                "id": review.review_id or place,
+                "submitted_at": review.at or f"2026-01-01T00:00:{place:02}Z",
                 "state": review.verdict.upper(),
                 "commit_id": review.commit_sha,
                 "body": review.text,
             }
-            for review in self.local.reviews(self.local.repo, int(number))
+            for place, review in enumerate(self.local.reviews(self.local.repo, int(number)).items, start=1)
         ]
 
     def _comments(self, number: str) -> tuple[int, Any]:
         return 200, [{"user": {"login": who}, "body": text} for who, text in self.local._comments.get(int(number), [])]
 
+    def _checked(self, sha: str) -> list[tuple[int, CheckRun]]:
+        """A check without a source is one of Actions, in a workflow of its own."""
+        return [
+            (  # GitHub's numbers are its own for each commit.
+                check.check_id or place,
+                replace(
+                    check,
+                    source=check.source or f"app:{ACTIONS}",
+                    run_id=check.run_id or int(sha[:8], 16),
+                ),
+            )
+            for place, check in enumerate(self.local.checks(self.local.repo, sha).items, start=int(sha[:8], 16))
+        ]
+
     def _check_runs(self, sha: str) -> tuple[int, Any]:
         runs = [
             {
+                "id": number,
                 "name": check.name,
+                "head_sha": check.commit_sha,
+                "app": {"id": int(check.source.removeprefix("app:"))},
+                "check_suite": {"id": 1000 + check.run_id},
+                "started_at": check.at or "2026-01-01T00:00:00Z",
                 "status": "in_progress" if check.status == "pending" else "completed",
                 "conclusion": _CONCLUSION.get(check.status),
                 "output": {"title": None, "summary": "", "text": check.log.decode("utf-8", "replace")},
             }
-            for check in self.local.checks(self.local.repo, sha)
+            for number, check in self._checked(sha)
+            if check.source.startswith("app:")
         ]
         return 200, {"total_count": len(runs), "check_runs": runs}
 
-    def _status(self, sha: str) -> tuple[int, Any]:
-        return 200, {"state": "pending", "statuses": self.statuses.get(sha, [])}
+    def _runs(self) -> tuple[int, Any]:
+        """Of every commit. The forge asks for one, and the answer names it through the suite."""
+        found = {(sha, check.run_id): check for sha in self.local._checks for _, check in self._checked(sha)}
+        runs = [
+            {
+                "id": number, "head_sha": sha, "check_suite_id": 1000 + number,
+                "path": check.workflow or ".github/workflows/ci.yml", "event": check.event or "pull_request",
+                "status": "completed" if check.settled else "in_progress",
+            }
+            for (sha, number), check in found.items()
+        ]  # fmt: skip
+        return 200, {"total_count": len(runs), "workflow_runs": runs}
+
+    def _jobs(self, run: str) -> tuple[int, Any]:
+        jobs = [
+            {"id": number, "run_id": check.run_id, "name": check.name, "run_attempt": check.attempt or 1}
+            for sha in self.local._checks
+            for number, check in self._checked(sha)
+            if check.run_id == int(run) and check.current and check.source == f"app:{ACTIONS}"
+        ]
+        return 200, {"total_count": len(jobs), "jobs": jobs}
+
+    def _statuses(self, sha: str) -> tuple[int, Any]:
+        return 200, self.statuses.get(sha, [])
 
     def _new_ref(self, body: Mapping[str, Any]) -> tuple[int, Any]:
         branch = body["ref"].removeprefix("refs/heads/")
@@ -219,10 +277,13 @@ _ACTIONS: tuple[tuple[str, str, Callable[..., tuple[int, Any]]], ...] = (
     ("GET", "git/matching-refs/heads/(.+)", FakeGitHub._refs),
     ("GET", "commits/([0-9a-f]{40})", FakeGitHub._commit),
     ("GET", "commits/([0-9a-f]{40})/check-runs", FakeGitHub._check_runs),
-    ("GET", "commits/([0-9a-f]{40})/status", FakeGitHub._status),
+    ("GET", "commits/([0-9a-f]{40})/statuses", FakeGitHub._statuses),
+    ("GET", "actions/runs", FakeGitHub._runs),
+    ("GET", r"actions/runs/(\d+)/jobs", FakeGitHub._jobs),
     ("GET", "git/trees/([0-9a-f]{40})", FakeGitHub._tree),
     ("GET", "git/blobs/([0-9a-f]{40})", FakeGitHub._blob),
     ("GET", "pulls", FakeGitHub._pulls),
+    ("GET", r"pulls/(\d+)", FakeGitHub._pull),
     ("GET", r"pulls/(\d+)/files", FakeGitHub._files),
     ("GET", r"pulls/(\d+)/reviews", FakeGitHub._reviews),
     ("GET", r"issues/(\d+)/comments", FakeGitHub._comments),

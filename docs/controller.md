@@ -113,7 +113,8 @@ Other tests ran on the same machine, and with so few runs p95 is the slowest run
 
 1. An operator permits one exact packet. Another packet, a withdrawn permit or a moved base is refused.
 2. `publish` makes a branch, a commit and a draft. A repeated call or a crash at any point makes no second one.
-3. `intake` reads reviews and CI. Their text is untrusted, and only findings about the current commit count.
+3. `intake` reads reviews and CI, see [checks and reviews](#checks-and-reviews). Their text is untrusted, and only findings
+   about the current commit count.
 4. `revise` starts a new, counted attempt under a new lease. A later packet needs its own permit.
 
 `controller/attention.py` lists what a person should look at: expired leases, abandoned tasks, overlapping work, effects whose
@@ -149,15 +150,49 @@ program that passes a token and the grant. The adapter then sends only what is i
 - A new pull request that is no draft, or that lies in another repository, stops the publication. A person has to look.
 - The grant names each reviewer by login and by the number of the account. A login that somebody else took over does not count.
 - Only a review by a person whom the grant names can ask for a revision or count as an approval. A grant without reviewers is
-  valid, and then only checks count.
+  valid, and then nobody's review counts.
 - A write is sent once. If the answer is lost, `publish` asks what happened before it sends anything again.
 - The branch name comes from the task, and GitHub makes a branch only once. So two controllers cannot open two drafts for one
   task. Leases on paths exist only inside one journal.
-- A skipped or neutral check is left out. It is no pass.
 - `attention` lists a branch of the workflow that has no known task, or whose task ended.
 
 Its tests run the whole path to a draft, with every crash and lost answer, against an imitation of GitHub's API over a local
 repository. Whether the real API answers the same is `not_run`. For that an owner names a test repository.
+
+## Checks and reviews
+
+`intake` compares what GitHub reports with a `check-policy`: a person names each check that has to pass on one branch of one
+repository, who may report it (`app:15368` is GitHub Actions, `account:NUMBER` sends commit statuses), and if wanted the
+workflow file and its event. The caller passes the policy to `PublicationDesk`. No policy exists for a real repository, and
+nothing here reads or changes the settings at GitHub.
+
+| Outcome | When | What it leads to |
+|---|---|---|
+| `person_decides` | Every required check passed on this commit, and both lists were read to their end | A person can look. Nothing is approved or released |
+| `revise` | A required check failed on this commit, or a named person asks for changes | A writer may start the next counted attempt |
+| `waiting` | Everything else, also if there is no policy | Read again later |
+
+The receipt (`pull-feedback.v2`) names the policy, the commit, and for each required check its number, workflow, run and attempt:
+
+| Status | Reason | Meaning |
+|---|---|---|
+| `passed`, `failed`, `pending`, `skipped`, `canceled` | `reported` | What GitHub says. `neutral` is `skipped`, a time limit is `failed`, `action_required` is `pending` |
+| `pending` | `workflow_runs` | The check is done, but its workflow still runs and may repeat it |
+| `missing` | `not_reported` | No check has this name, however many others are green |
+| `missing` | `other_commit`, `other_source`, `other_workflow`, `other_event` | Something else has this name |
+| `missing` | `not_in_last_attempt` | It comes from an earlier attempt, or a workflow wrote it through the API and no job did |
+| `ambiguous` | `several_workflows`, `same_name_twice` | Two checks fit. Name the workflow and event, or rename a job |
+| `unavailable` | `throttled`, `not_found`, `too_many_pages`, `unexpected_response`, `changed_while_reading` | The list was not read to its end, so nothing in it is used |
+
+- A failed check that nobody requires is listed under `other_failures`. It costs no attempt.
+- Of each named person the last opinion about this commit counts, by the number of the account. A comment changes nothing.
+  A dismissed review ends an opinion, and an earlier one does not return.
+- The pull request is read again at the end. If it was closed, redirected or got another commit, nothing is kept.
+- One reading of a draft with one workflow and one page of checks takes 14 requests, 9 of them for checks and reviews. Each
+  further workflow adds one, and each further 100 checks or jobs add one.
+
+The shapes of the answers were compared once with GitHub's answers about a public commit of this repository, read without the
+adapter. How GitHub lists jobs that a partial repeat left out was not seen. If they are absent, the check is `missing`.
 
 ## Specialists that work together
 

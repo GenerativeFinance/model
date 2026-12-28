@@ -17,8 +17,9 @@ from typing import Any
 
 from gefi_model.canonical import digest
 from gefi_model.contracts import FailureReason, Principal, parse_timestamp
-from gefi_model.controller.documents import Feedback, PublicationPermit, ReviewPacket
+from gefi_model.controller.documents import CheckPolicy, Feedback, PublicationPermit, ReviewPacket
 from gefi_model.controller.engine import MAX_APPROVAL_SECONDS, SERVICE, Controller, Lease, TaskView
+from gefi_model.controller.feedback import classify, other_failures, verdicts
 from gefi_model.controller.journal import Transaction
 from gefi_model.controller.states import State
 from gefi_model.errors import GefiModelError, PolicyError, ReasonCode
@@ -54,8 +55,16 @@ def plain_failure(check: CheckRun) -> FailureReason:
 
 
 class PublicationDesk:
-    def __init__(self, controller: Controller, forge: Forge, analyst: Analyst = plain_failure) -> None:
-        self._c, self._forge, self._analyst = controller, forge, analyst
+    """Without a `policy` nobody has said which checks count. Then none can clear a draft or ask for a revision."""
+
+    def __init__(
+        self,
+        controller: Controller,
+        forge: Forge,
+        analyst: Analyst = plain_failure,
+        policy: CheckPolicy | None = None,
+    ) -> None:
+        self._c, self._forge, self._analyst, self._policy = controller, forge, analyst, policy
 
     # A person permits --------------------------------------------------------------------------------------------
 
@@ -185,8 +194,10 @@ class PublicationDesk:
     # Review and CI come back -------------------------------------------------------------------------------------
 
     def intake(self, task_id: str) -> tuple[str, Feedback]:
-        """Read checks and reviews of the published commit. Returns the digest and the summary."""
-        c, forge = self._c, self._forge
+        """Read checks and reviews of the published commit. Returns the digest and the summary.
+
+        Nothing is kept if the pull request changed while it was read."""
+        c, forge, policy = self._c, self._forge, self._policy
         with c._journal.transaction() as tx:
             row = c._begin(tx, task_id)
             packet = self._current(tx, row, row["packet_digest"])
@@ -202,31 +213,48 @@ class PublicationDesk:
             raise PolicyError("pull_closed", "the pull request is no longer open; a person has to look")
         if pull.head_sha != commit:
             raise PolicyError("foreign_commit", "the pull request holds a commit that this workflow did not make")
-        checks = forge.checks(repo, commit)
-        failed = tuple(self._explain(check) for check in checks if check.status == "failed")
-        pending = tuple(_line(check.name) for check in checks if check.status == "pending")
+        if policy is not None and (policy.repo.casefold(), policy.base_branch) != (repo.casefold(), pull.base):
+            raise PolicyError(ReasonCode.IDENTITY_MISMATCH, "the required checks are for another repository or branch")
+        checks, reviews = forge.checks(repo, commit), forge.reviews(repo, pull.number)
+        found = classify(policy, checks, commit) if policy else []
+        failed = tuple(self._explain(run) for result, run in found if result.status == "failed" and run)
         # Only people whom the owner named count: a stranger could otherwise use up the attempts. A writer's or the
         # workflow's own opinion does not count, and neither does one about an older commit.
-        own = {forge.identity.casefold(), packet.proposal.proposer.id.casefold()}
-        verdicts: dict[str, str] = {}
-        for review in forge.reviews(repo, pull.number):
-            counts = review.named and review.commit_sha == commit and review.author.casefold() not in own
-            if counts and review.verdict != "commented":
-                verdicts[review.author] = review.verdict
-        asked = tuple(sorted(_line(who) for who, verdict in verdicts.items() if verdict == "changes_requested"))
+        said = verdicts(reviews, commit, {forge.identity.casefold(), packet.proposal.proposer.id.casefold()})
+        by = {
+            word: tuple(sorted(_line(who) for who, verdict in said.items() if verdict == word))
+            for word in said.values()
+        }
+        asked, approved = by.get("changes_requested", ()), by.get("approved", ())
+        state = forge.pull_state(repo, pull.number)
+        if (state.open, state.branch, state.base) != (True, pull.branch, pull.base):
+            raise PolicyError("pull_closed", "the pull request was closed or redirected while it was read")
+        if state.head_sha != commit:
+            raise PolicyError("foreign_commit", "the pull request got another commit while it was read")
+        clear = bool(found) and all(result.status == "passed" for result, _ in found) and not reviews.problem
         with c._journal.transaction() as tx:
             row = c._begin(tx, task_id)
             self._current(tx, row, packet.digest())
             feedback = Feedback(
                 task_id=task_id,
+                repo=repo,
+                base_branch=pull.base,
                 pull_number=pull.number,
                 head_sha=commit,
-                # No check at all is not a pass.
-                outcome="revise" if failed or asked else "waiting" if pending or not checks else "person_decides",
+                outcome="revise" if failed or asked else "person_decides" if clear else "waiting",
+                policy_digest=tx.put(policy.canonical()) if policy else None,
+                checks=tuple(result for result, _ in found),
+                other_failures=tuple(_line(name) for name in other_failures(policy, checks))[:100],
+                unread=tuple(
+                    f"{what}/{seen.problem}"
+                    for what, seen in (("checks", checks), ("reviews", reviews))
+                    if seen.problem
+                ),
+                requests=checks.requests + reviews.requests,
                 failed_checks=failed[:100],
-                pending_checks=pending[:100],
                 changes_requested_by=asked[:100],
-                independent_approvals=sum(verdict == "approved" for verdict in verdicts.values()),
+                independent_approvals=len(approved),
+                approved_by=approved[:100],
                 integration=forge.integration,
                 read_at=c._stamp(tx.now),
             )

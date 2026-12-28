@@ -1,0 +1,146 @@
+{
+  "$defs": {
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    },
+    "RequiredCheck": {
+      "additionalProperties": false,
+      "description": "One check that has to pass, and who may report it. Without the source, any app could use the same name.",
+      "properties": {
+        "event": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z_]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event"
+        },
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "source": {
+          "pattern": "^(app|account):[1-9][0-9]{0,18}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "workflow": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow"
+        }
+      },
+      "required": [
+        "name",
+        "source",
+        "workflow",
+        "event"
+      ],
+      "title": "RequiredCheck",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:check-policy:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The checks that an owner wants to see for one branch of one repository. It is written by a person and compared\nwith nothing: whether the settings at the forge say the same is not known here.",
+  "properties": {
+    "base_branch": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Base Branch",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.check-policy.v1",
+      "default": "gefi.model.check-policy.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "identity_assurance": {
+      "const": "claimed",
+      "default": "claimed",
+      "title": "Identity Assurance",
+      "type": "string"
+    },
+    "repo": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+      "title": "Repo",
+      "type": "string"
+    },
+    "required": {
+      "items": {
+        "$ref": "#/$defs/RequiredCheck"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "title": "Required",
+      "type": "array"
+    },
+    "revision": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "set_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Set At",
+      "type": "string"
+    },
+    "set_by": {
+      "$ref": "#/$defs/Principal"
+    }
+  },
+  "required": [
+    "contract",
+    "repo",
+    "base_branch",
+    "revision",
+    "required",
+    "set_by",
+    "identity_assurance",
+    "set_at"
+  ],
+  "title": "CheckPolicy",
+  "type": "object"
+}
