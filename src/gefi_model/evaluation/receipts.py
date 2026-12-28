@@ -1,7 +1,8 @@
 """Reproducible evaluation receipts.
 
-A receipt binds every identity that can change a result. `verify` recomputes the score from the retained outcomes, so a
-receipt is only as good as the bytes behind it. It is not a signature and does not authenticate its evaluator.
+A receipt binds every identity that can change a result. `verify` recomputes the arithmetic from the retained outcomes
+and nothing else. Where the numbers came from is checked in provenance.py, and only that opens the way to an assessment.
+A receipt is not a signature and does not authenticate its evaluator.
 """
 
 from __future__ import annotations
@@ -17,8 +18,10 @@ from .canonical import EvalError, digest, identical, sha256_hex
 from .contamination import check_report
 from .plan import instant, plan_digest, schema
 from .schema import require
-from .scoring import score
+from .scoring import RULE, score
 
+SCHEMA = "gefi.model.eval-receipt.v2"
+LEGACY = "gefi.model.eval-receipt.v1"  # names no registration, so nobody can tell what was planned
 _FLOATING = {"latest", "main", "master", "head", "default"}
 
 
@@ -69,6 +72,18 @@ def _exposed(outcomes: list[dict[str, Any]]) -> list[str]:
     return sorted(o["slot_id"] for o in outcomes if o["exposed_to_fix"])
 
 
+def exposure(identity: dict[str, Any], outcomes: list[dict[str, Any]], reports: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the scan reports and the outcomes say together about earlier exposure."""
+    # An arm that retrieves documents was not checked by a scan of none.
+    empty = identity["retrieval_digest"] is not None
+    scanned = {report["slot_id"] for report in reports if report["corpus_documents"] or not empty}
+    return {
+        "digests": sorted(r["digest"] for r in reports),
+        "exposed": sorted({r["slot_id"] for r in reports if r["findings"]} | set(_exposed(outcomes))),
+        "not_scanned": sorted(o["slot_id"] for o in outcomes if o["slot_id"] not in scanned),
+    }
+
+
 def build(
     plan: dict[str, Any],
     outcomes: list[dict[str, Any]],
@@ -87,9 +102,13 @@ def build(
     finished_at: str,
     seed: int,
     abstentions: dict[str, bool] | None = None,
+    registration: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """`abstentions` is the custodian's expectation for each protected slot. The receipt does not store it, but the
-    reasons in its score can reveal it: a receipt for the protected split stays with the custodian."""
+    """`registration` is what was fixed before the run, from `provenance.register`.
+
+    `abstentions` is the custodian's expectation for each protected slot. The receipt does not store it, but the reasons
+    in its score can reveal it: a receipt for the protected split stays with the custodian.
+    """
     if instant(finished_at) < instant(started_at):
         raise EvalError("receipt_time_order")
     if evidence_class not in ("synthetic_benchmark", "reproduced", "demo"):
@@ -118,14 +137,11 @@ def build(
     )
     if integration == "integrated" and _mocked(outcomes):
         raise EvalError("outcome_is_mock", _mocked(outcomes)[0])
-    # An arm that retrieves documents was not checked by a scan of none.
-    empty = identity["retrieval_digest"] is not None
-    scanned = {report["slot_id"] for report in contamination if report["corpus_documents"] or not empty}
-    exposed = sorted({r["slot_id"] for r in contamination if r["findings"]} | set(_exposed(outcomes)))
-    unscanned = sorted(o["slot_id"] for o in outcomes if o["slot_id"] not in scanned)
     body = {
-        "schema": "gefi.model.eval-receipt.v1",
+        "schema": SCHEMA,
         "protocol": PROTOCOL,
+        "registration": registration["digest"] if registration else None,
+        "scoring_rule": RULE,
         "plan_digest": plan_digest(plan),
         "subject": identity,
         "subject_digest": subject,
@@ -140,11 +156,7 @@ def build(
         "integration": integration,
         "commands": commands,
         "outcomes_digest": digest(sorted(outcomes, key=lambda o: o["slot_id"])),
-        "contamination": {
-            "digests": sorted(r["digest"] for r in contamination),
-            "exposed": exposed,
-            "not_scanned": unscanned,
-        },
+        "contamination": exposure(identity, outcomes, contamination),
         "score": result,
         "started_at": started_at,
         "finished_at": finished_at,
@@ -159,8 +171,8 @@ def verify(
     outcomes: list[dict[str, Any]],
     abstentions: dict[str, bool] | None = None,
 ) -> list[str]:
-    """Recompute everything that can be recomputed. An empty list means the receipt reproduces."""
-    problems = []
+    """Recompute the arithmetic. An empty list means that the score follows from these outcomes, and no more."""
+    problems = [] if receipt.get("schema") in (SCHEMA, LEGACY) else ["receipt_schema_unknown"]
     body = {k: v for k, v in receipt.items() if k != "receipt_digest"}
     if digest(body) != receipt.get("receipt_digest"):
         problems.append("receipt_digest_mismatch")

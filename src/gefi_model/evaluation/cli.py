@@ -28,6 +28,10 @@ def configure(parser: argparse.ArgumentParser) -> None:
     score.add_argument("receipt", type=Path)
     score.add_argument("outcomes", type=Path)
     score.add_argument("--abstentions", type=Path, help="the custodian's expectations for protected slots")
+    whole = parts.add_parser("provenance", help="work a receipt out again with everything it rests on")
+    whole.add_argument("bundle", type=Path, nargs="?", help="receipt, registration, outcomes, cases, corpus, reports")
+    whole.add_argument("--key", type=Path, help="the custody key of a protected set, outside every git checkout")
+    whole.add_argument("--examples", action="store_true", help="synthetic records for other sessions")
     pair = parts.add_parser("compare", help="verify and compare two receipts of the same split")
     for name in ("baseline", "candidate"):
         pair.add_argument(name, type=Path)
@@ -94,7 +98,9 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
     if args.part == "verify":
         expected = load(args.abstentions) if args.abstentions else None
         problems = receipts.verify(load(args.receipt), load_plan(), load(args.outcomes), expected)
-        return {"problems": problems, "state": "failed" if problems else "passed"}
+        return {"problems": problems, "checked": "arithmetic_only", "state": "failed" if problems else "passed"}
+    if args.part == "provenance":
+        return _provenance(args)
     if args.part == "compare":
         return _compare(args)
     if args.part == "cash":
@@ -126,6 +132,21 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
     if args.mode == "control":
         return checks.evaluate(control.answer, tolerance_digest=declared)
     return checks.kill_matrix(declared)
+
+
+def _provenance(args: argparse.Namespace) -> dict[str, Any]:
+    from . import custody, handoff, provenance
+
+    if args.examples:
+        return {**handoff.examples(), "state": "passed"}
+    if args.bundle is None:
+        raise EvalError("argument_missing", "bundle")
+    held = load(args.bundle)
+    if held["receipt"].get("split") == "protected":
+        custody.private_file(args.bundle)
+    key = custody.private_file(args.key).read_bytes() if args.key else None
+    check = provenance.verify(held["receipt"], handoff.context(held, case_key=key))
+    return {"check": check, "state": "passed" if check["state"] == "verified" else "failed"}
 
 
 def _compare(args: argparse.Namespace) -> dict[str, Any]:

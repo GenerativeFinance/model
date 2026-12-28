@@ -6,7 +6,17 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from evaluation.support import EVALUATOR, OWNER, PLAN, edited, identity, outcome, outcomes, scanned
+from evaluation.support import (
+    EVALUATOR,
+    OWNER,
+    PLAN,
+    edited,
+    evidence,
+    identity,
+    outcome,
+    outcomes,
+    scanned,
+)
 
 from gefi_model.cli import main
 from gefi_model.contracts import QualificationReceipt
@@ -128,11 +138,18 @@ def assessed(level: int | None = 2, subject: str = "s", name: str = "r1", expire
 
 
 def decided(item: dict[str, Any], level: int = 2, approver: str = "human-1") -> dict[str, Any]:
-    return {"type": "decided", "assessment_digest": item["digest"], "level": level, "approver": approver}
+    return {
+        "type": "decided",
+        "assessment_digest": item["digest"],
+        "level": level,
+        "approver": approver,
+        "decided_at": NOW,
+    }
 
 
 def state(events: list[dict[str, Any]], now: str = NOW, verified: bool = True) -> dict[str, Any]:
-    return status("s", events, now=now, human_verifier=(lambda _: True) if verified else None)
+    yes = (lambda _: True) if verified else None
+    return status("s", events, now=now, human_verifier=yes, assessment_verifier=lambda _: True)
 
 
 def test_only_a_verified_independent_human_raises_a_level() -> None:
@@ -163,12 +180,12 @@ def test_downgrades_happen_without_a_human() -> None:
 
 
 def test_development_results_are_never_reviewable_for_a_level() -> None:
-    receipt = build(outcomes())
-    item = assessment(PLAN, receipt, issued_at=NOW, expires_at=LATER)
+    receipt, context = evidence("development", integration="mock")
+    item = assessment(receipt, context, issued_at=context.now, expires_at=LATER)
     assert item["highest_reviewable"] is None
-    assert item["blockers"] == ["split_not_protected", "integration_mock", "exposure_not_checked"]
+    assert item["blockers"] == ["split_not_protected", "integration_mock", "criteria_not_accepted_by_a_person"]
     with pytest.raises(EvalError, match="validity_window_invalid"):
-        assessment(PLAN, receipt, issued_at=NOW, expires_at=NOW)
+        assessment(receipt, context, issued_at=context.now, expires_at=context.now)
 
 
 PROTECTED = [s for s in PLAN["slots"] if s["split"] == "protected"]
@@ -190,48 +207,6 @@ def test_a_protected_receipt_needs_the_custodians_expectations() -> None:
     assert receipts.verify(receipt, PLAN, rows, other) == ["score_mismatch"]
     with pytest.raises(EvalError, match="abstention_expectation_unknown"):
         protected(abstentions=None)
-
-
-@pytest.mark.parametrize(
-    ("changes", "blocker"),
-    [
-        ({}, None),
-        ({"integration": "mock"}, "integration_mock"),
-        ({"evidence_class": "demo"}, "evidence_class_not_supported"),
-        ({"contamination": []}, "exposure_not_checked"),
-        (
-            {"contamination": [scanned(n, found=True) for n in EXPECTED]},
-            "benchmark_exposed",
-        ),
-    ],
-)
-def test_a_perfect_score_supports_no_level_when_its_evidence_cannot(
-    monkeypatch: pytest.MonkeyPatch, changes: dict[str, Any], blocker: str | None
-) -> None:
-    perfect = [{"level": n, "state": "met_and_supported"} for n in range(3)]
-    monkeypatch.setattr(qualification, "level_findings", lambda *_: perfect)
-    item = assessment(PLAN, protected(**changes)[0], issued_at=NOW, expires_at=LATER)
-    assert item["blockers"] == ([blocker] if blocker else [])
-    assert item["highest_reviewable"] == (None if blocker else 2)
-
-
-def test_an_assessment_is_bound_to_its_own_receipt() -> None:
-    receipt, _ = protected()
-
-    def sealed(**changes: Any) -> dict[str, Any]:
-        body = {k: v for k, v in {**receipt, **changes}.items() if k != "receipt_digest"}
-        return {**body, "receipt_digest": digest(body)}
-
-    better = {**receipt["score"], "missing": 7}
-    for wrong, code in (
-        ({**receipt, "score": better}, "receipt_digest_mismatch"),
-        (sealed(plan_digest="0" * 64), "plan_digest_mismatch"),
-        (sealed(subject=identity("arm-b")), "subject_digest_mismatch"),
-        (sealed(score={**receipt["score"], "arm": "arm-b"}), "score_of_other_run"),
-        (sealed(score=build(outcomes())["score"]), "score_of_other_run"),
-    ):
-        with pytest.raises(EvalError, match=code):
-            assessment(PLAN, wrong, issued_at=NOW, expires_at=LATER)
 
 
 @pytest.mark.parametrize("name", ["Writer-1", " writer-1", "\uff57riter-1", "EVALUATOR-1"])

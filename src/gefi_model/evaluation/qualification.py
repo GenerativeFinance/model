@@ -11,8 +11,9 @@ from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
-from .canonical import EvalError, digest, load, same_name
-from .plan import PROTOCOL_DIR, instant, plan_digest
+from . import provenance
+from .canonical import EvalError, digest, identical, load, same_name
+from .plan import PROTOCOL_DIR, instant
 from .stats import clopper_pearson_bps, minimum_perfect_trials
 
 LEVELS = PROTOCOL_DIR / "levels.json"
@@ -115,34 +116,75 @@ def evidence_blockers(receipt: dict[str, Any]) -> list[str]:
         "evidence_class_not_supported": receipt["evidence_class"] not in ("synthetic_benchmark", "reproduced"),
         "benchmark_exposed": bool(seen["exposed"]),
         "exposure_not_checked": bool(seen["not_scanned"]),
+        "evaluation_incomplete": bool(receipt["score"]["missing"]),
     }
     return [name for name, holds in facts.items() if holds]
 
 
-def assessment(plan: dict[str, Any], receipt: dict[str, Any], *, issued_at: str, expires_at: str) -> dict[str, Any]:
-    """Assess one receipt. Run `receipts.verify` first: only that recomputes the score from the retained outcomes."""
-    if digest({k: v for k, v in receipt.items() if k != "receipt_digest"}) != receipt.get("receipt_digest"):
-        raise EvalError("receipt_digest_mismatch")
-    if receipt["plan_digest"] != plan_digest(plan):
-        raise EvalError("plan_digest_mismatch")
-    if receipt["subject_digest"] != digest(receipt["subject"]):
-        raise EvalError("subject_digest_mismatch")
+Person = Callable[[dict[str, Any]], bool]
+_CRITERIA = {"type", "criteria_digest", "by", "decided_at", "expires_at"}
+
+
+def _criteria_blockers(
+    decision: dict[str, Any] | None, receipt: dict[str, Any], now: str, verifier: Person | None
+) -> list[str]:
+    """Whether a person had accepted these criteria before the run. The criteria themselves are a public file."""
+    if decision is None:
+        return ["criteria_not_accepted_by_a_person"]
+    if set(decision) != _CRITERIA or decision["type"] != "criteria_accepted":
+        raise EvalError("criteria_decision_fields")
+    if verifier is None or not verifier(decision):
+        return ["criteria_decision_not_verified"]
+    facts = {
+        "criteria_of_another_version": decision["criteria_digest"] != digest(policy()),
+        "criteria_accepted_after_the_start": instant(decision["decided_at"]) > instant(receipt["started_at"]),
+        "criteria_expired": instant(now) >= instant(decision["expires_at"]),
+        "criteria_accepted_by_a_participant": any(
+            same_name(decision["by"], receipt[role]) for role in ("evaluator", "subject_owner")
+        ),
+    }
+    return [name for name, holds in facts.items() if holds]
+
+
+def assessment(
+    receipt: dict[str, Any],
+    context: provenance.Context,
+    *,
+    issued_at: str,
+    expires_at: str,
+    criteria: dict[str, Any] | None = None,
+    human_verifier: Person | None = None,
+) -> dict[str, Any]:
+    """Assess one receipt. The receipt is verified in here, so no caller can forget it or bring an old result along.
+
+    `criteria` is a person's decision to accept levels.json, made before the run. Without one no level is reviewable.
+    """
+    checked = provenance.verify(receipt, context)
+    if checked["state"] != "verified":
+        raise EvalError(f"receipt_{checked['state']}", ", ".join(checked["findings"] or checked["missing"]))
+    if not instant(receipt["finished_at"]) <= instant(issued_at) <= instant(context.now) < instant(expires_at):
+        raise EvalError("validity_window_invalid", "finished, issued, now and expired have to follow each other")
     result = receipt["score"]
-    if result["split"] != receipt["split"] or result["arm"] != receipt["subject"]["arm"]:
-        raise EvalError("score_of_other_run")
-    if instant(expires_at) <= instant(issued_at):
-        raise EvalError("validity_window_invalid")
-    levels = level_findings(plan, result)
+    levels = level_findings(context.plan, result)
     best = None
     for row in levels:  # a level needs every level below it
         if row["state"] != "met_and_supported":
             break
         best = row["level"]
-    blockers = evidence_blockers(receipt)
+    waiting = any(s["status"] != "ready" for s in context.plan["slots"] if s["split"] == receipt["split"])
+    blockers = [
+        *evidence_blockers(receipt),
+        *(["plan_has_blocked_slots"] if waiting else []),
+        *_criteria_blockers(criteria, receipt, context.now, human_verifier),
+    ]
     body = {
-        "schema": "gefi.model.level-assessment.v1",
+        "schema": "gefi.model.level-assessment.v2",
         "subject_digest": receipt["subject_digest"],
         "receipt_digest": receipt["receipt_digest"],
+        "registration": receipt["registration"],
+        "provenance": {k: checked[k] for k in ("state", "evaluator_source_digest", "custody_head", "open")},
+        "criteria_digest": digest(policy()),
+        "criteria_decision": digest(criteria) if criteria else None,
         "evaluator": receipt["evaluator"],
         "subject_owner": receipt["subject_owner"],
         "split": result["split"],
@@ -156,17 +198,55 @@ def assessment(plan: dict[str, Any], receipt: dict[str, Any], *, issued_at: str,
     return {**body, "digest": digest(body)}
 
 
+def reassess(
+    receipt: dict[str, Any],
+    context: provenance.Context,
+    *,
+    criteria: dict[str, Any] | None = None,
+    human_verifier: Person | None = None,
+) -> Callable[[dict[str, Any]], bool]:
+    """For `status`: whether an assessment is what this receipt and its evidence give today."""
+
+    def same(item: dict[str, Any]) -> bool:
+        if item.get("receipt_digest") != receipt.get("receipt_digest"):
+            return False
+        try:
+            again = assessment(
+                receipt,
+                context,
+                issued_at=item["issued_at"],
+                expires_at=item["expires_at"],
+                criteria=criteria,
+                human_verifier=human_verifier,
+            )
+        except (EvalError, KeyError):
+            return False
+        return identical(again, item)
+
+    return same
+
+
+def _timely(decided_at: object, issued_at: str, now: str) -> bool:
+    return isinstance(decided_at, str) and instant(issued_at) <= instant(decided_at) <= instant(now)
+
+
 def status(
     subject_digest: str,
     events: list[dict[str, Any]],
     *,
     now: str,
-    human_verifier: Callable[[dict[str, Any]], bool] | None = None,
+    human_verifier: Person | None = None,
+    assessment_verifier: Callable[[dict[str, Any]], bool] | None = None,
 ) -> dict[str, Any]:
     """Replay an ordered event history into a current state.
 
     Events: `assessed` (an assessment), `decided` (a human decision naming one assessment digest), `revoked` (a digest)
     and `regressed` (a paired comparison that read as a regression). Unverified human decisions are ignored and named.
+
+    `assessment_verifier` works an assessment out again from its evidence, see `reassess`. One that was not worked out
+    again counts for nothing, because its own digest proves only that nobody changed it since.
+
+    A decision names its day. It holds only for the newest assessment, from the day that this was issued.
 
     After a regression only an assessment of a receipt that this history has not seen yet opens the way again. Each
     assessment carries at most one decision, so repeating old events restores nothing. A decision is revoked by the
@@ -198,6 +278,12 @@ def status(
             if item["subject_digest"] != subject_digest:
                 ignored.append("assessment_for_other_configuration")
                 continue
+            if instant(item["issued_at"]) > instant(now):
+                ignored.append("assessment_from_the_future")
+                continue
+            if assessment_verifier is None or not assessment_verifier(item):
+                ignored.append("assessment_not_verified")
+                continue
             if item["blockers"] and item["highest_reviewable"] is not None:
                 raise EvalError("assessment_contradicts_itself")
             if {item["digest"], item["receipt_digest"]} & revoked:
@@ -216,6 +302,8 @@ def status(
                 ignored.append("decision_revoked")
             elif current is None or event["assessment_digest"] != current["digest"]:
                 ignored.append("decision_not_for_newest_assessment")
+            elif not _timely(event.get("decided_at"), current["issued_at"], now):
+                ignored.append("decision_outside_its_time")
             elif current["highest_reviewable"] is None or event["level"] > current["highest_reviewable"]:
                 ignored.append("decision_exceeds_evidence")
             elif any(same_name(event["approver"], current[role]) for role in ("evaluator", "subject_owner")):

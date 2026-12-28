@@ -9,6 +9,7 @@ from .plan import schema
 from .schema import require
 from .stats import clopper_pearson_bps
 
+RULE = "gefi.model.task-score.v1"
 USAGE = ("wall_ms", "cpu_ms", "model_tokens", "tool_calls", "cost_microusd")
 _BUDGET = {
     "wall_ms": "max_wall_ms",
