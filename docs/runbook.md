@@ -73,6 +73,12 @@ silence before a worker counts as lost, retention, state size and an expiry date
   status still calls the limits ok. Correct the clock, then restore the last backup from before the jump.
 - If the clock is behind, the emergency halt and a revocation still work, and new work is refused with
   `clock_moved_backwards`. Halt first if you are not sure. Then correct the clock. Nothing resumes by itself.
+- Being refused does not make a moment not have happened. If the clock was far ahead while anybody asked, new work is
+  refused until the right time passes that moment. No command lowers it. Correct the clock, then restore the last backup
+  from before the jump.
+- A ledger of an earlier version may halt at its first start and show a row `adopt_time_floor` with
+  `refusals_without_time`. It refused more than 1024 requests that no grant paid for, and their times are lost. Check the
+  clock, then release the halt and issue new grants.
 
 ```bash
 uv run gefi-model ops scorecard --state ~/gefi-model/state --rates rates.json
