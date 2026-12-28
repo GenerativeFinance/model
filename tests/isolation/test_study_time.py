@@ -144,7 +144,7 @@ def test_processes_that_disagree_about_the_time_end_with_the_latest(tmp_path: Pa
     gate, answers = context.Barrier(4), context.Queue()
     clocks = (NOW, NOW + 1, LATE, LATE + 1)
     for at in clocks:
-        (tmp_path / str(at)).mkdir()
+        (tmp_path / str(at)).mkdir(mode=0o700)
     kind(tmp_path / "book.sqlite3", clock=lambda: NOW)
     workers = [context.Process(target=_ask, args=(kind, tmp_path, at, gate, answers)) for at in clocks]
     for worker in workers:
