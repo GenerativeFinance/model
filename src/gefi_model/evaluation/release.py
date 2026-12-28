@@ -27,7 +27,7 @@ def _calculated(product: Path, commit: str) -> tuple[Json, list[Json]]:
         reports = catalogue.run(engine, sweep=SWEEP)["reports"]
     finally:
         engine.close()
-    return bind(reports, catalogue.CAPABILITIES, commit=commit, kernels=catalogue.KERNELS), reports
+    return bind(reports, catalogue.ACCEPTED, commit=commit, kernels=catalogue.KERNELS), reports
 
 
 def reconciled(product: Path, view: Json, *, at: str) -> Json:
