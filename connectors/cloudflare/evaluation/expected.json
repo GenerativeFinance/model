@@ -96,6 +96,9 @@
   "tests/isolation/test_node.py": [
    "host_cannot"
   ],
+  "tests/isolation/test_private.py": [
+   "host_cannot"
+  ],
   "tests/isolation/test_protocols.py": [
    "product_clone_missing"
   ],
