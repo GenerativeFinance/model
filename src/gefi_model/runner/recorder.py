@@ -96,8 +96,6 @@ class Recorder:
             return
         if event == "open":
             self._file(arguments[0], "read")
-        elif event == "exec":
-            self._file(getattr(arguments[0], "co_filename", None), "import")
         elif event in ("os.listdir", "os.scandir"):
             self._folder("." if arguments[0] is None else arguments[0])
         elif event in _STARTS or (event == "ctypes.dlopen" and _below(arguments[0]) is not None):
@@ -111,10 +109,10 @@ class Recorder:
         try:
             who, passed = self._who()
             there = os.path.lexists(f"{WORK}/{place}")
-            if "importlib" in passed:
-                kind = "import"
-            elif kind == "read" and "linecache" in passed:
+            if "linecache" in passed:  # It may ask the import system for the lines, and still imports nothing.
                 kind = "shown"
+            elif "importlib" in passed:
+                kind = "import"
             self.files.add((who, kind, place, there))
         finally:
             self._on = True

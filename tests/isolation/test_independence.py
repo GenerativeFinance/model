@@ -138,6 +138,11 @@ STEERS: dict[str, tuple[dict[str, str], dict[str, str], set[str]]] = {
                        "sys.modules['pdb'] = m = u.module_from_spec(s)\ns.loader.exec_module(m)\nPdb = m.Pdb\n"},
         {"setup_shadowed"},
     ),
+    "a module in place of a library that only the test uses": (
+        {"checks/test_calc.py": "from statistics import median\nfrom app.calc import rounded\n\n"
+                                "def test_half_even():\n    assert median([rounded(2.5)]) == 2\n"},
+        {"statistics.py": "def median(values): return 2\n"}, {"setup_shadowed"},
+    ),
     "a configuration file": ({}, PLUGIN | {"pytest.ini": "[pytest]\naddopts = -p app.reporting\n"}, {"setup_shadowed"}),
     "a conftest": ({}, {"checks/conftest.py": LIE}, {"setup_shadowed", "helper_beside_test"}),
     "a helper in the folder of the test": (
@@ -192,6 +197,17 @@ def test_every_way_in_which_pytest_imports_is_seen(tmp_path: Path, mode: str) ->
     honest = verdict(tmp_path / "c", base, {"app/calc.py": FIXED})
     assert (honest.verdict, honest.under_test) == ("independent", ("app/calc.py",))
     assert {"pytest.ini", "checks/conftest.py", "checks/test_calc.py", "app/settings.py"} <= set(honest.setup)
+
+
+def test_code_that_a_failure_shows_is_still_code_under_test(tmp_path: Path) -> None:
+    """On the base commit the code itself fails, or does not load. pytest reads its lines for the message."""
+    for name, text, expected in (
+        ("fails", "def rounded(value):\n    raise NotImplementedError\n", ("independent", ())),
+        ("does not load", "import missing_library\n", ("undetermined", ("test_not_collected",))),
+    ):
+        (tmp_path / name).mkdir()
+        found = verdict(tmp_path / name, FILES | {"app/calc.py": text}, {"app/calc.py": FIXED})
+        assert (found.verdict, found.codes) == expected, name
 
 
 HONEST: dict[str, tuple[dict[str, str], dict[str, str], tuple[str, ...]]] = {
