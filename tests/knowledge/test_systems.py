@@ -26,6 +26,7 @@ def test_a_store_opens_only_as_its_own_system(tmp_path: Path) -> None:
     with sqlite3.connect(foreign) as raw:
         raw.execute("CREATE TABLE t (x)")
     raw.close()
+    foreign.chmod(0o600)
     refuses("store_belongs_to_other_system", RepositoryStore, foreign)
 
 

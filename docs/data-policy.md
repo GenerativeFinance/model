@@ -19,6 +19,39 @@ Each system has its own SQLite file, stamped with its type. A file opened as the
 
 The evaluation session keeps the tasks and answers. This repository defines only the reference and the guard.
 
+## Private files
+
+Issue [#188](https://github.com/GenerativeFinance/model/issues/188). Code: `knowledge/private.py`, used by every store.
+
+A database is made empty with mode 0600 before SQLite opens it, so no byte of it was ever readable by another account.
+Its journal, WAL and shared-memory files get the same mode. SQLite's temporary files stay in memory, because their usual
+directory may lie on a disk that is not encrypted.
+
+| Checked before every open | Refused with |
+|---|---|
+| The directory belongs to you and has no rights for others | `state_directory_foreign`, `state_directory_not_private` |
+| Nobody else can rename an entry on the way to it. A sticky directory such as `/tmp` is fine | `state_parent_writable_by_others` |
+| No links, except those that root made on the way | `state_path_is_link`, `state_file_is_link` |
+| The file and its sidecars are plain files with one name, yours, mode 0600 or less | `state_file_unexpected`, `state_file_foreign`, `state_file_not_private` |
+| No journal or WAL without its database | `state_sidecar_without_database` |
+| The file is still the same after SQLite opened it | `state_path_changed` |
+| It is outside any Git worktree | `state_inside_git_worktree` |
+| It is a database, and not locked for longer than five seconds | `store_unreadable`, `store_busy` |
+
+- **A refusal changes nothing.** There is no automatic `chmod`: who could read a file until now is for you to judge.
+- State from an earlier version usually passes. If `state_directory_not_private` appears, look at what lies there, then
+  run `chmod 700` on that directory yourself.
+- **To restore a copy**, put it into a new, empty private directory and give it mode 0600. Beside an old journal, SQLite
+  would play that journal into the restored file.
+- **Not covered:** root, other programs of the same user, access control lists, and network file systems that report
+  another owner or mode. File modes are not encryption. See [Encryption](drive-import.md#encryption).
+
+Other sessions own their stores and apply the same rules there. Two points are easy to miss:
+
+- Do not open an existing database just to look at it. Closing any handle on it drops all SQLite locks that the process
+  holds on that file.
+- Ask whether the file is new again under the write lock, or two programs that start together will both create it.
+
 ## Kinds of claim stay apart
 
 | Kind | Proof required | Served as |
