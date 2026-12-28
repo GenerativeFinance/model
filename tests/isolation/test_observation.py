@@ -302,6 +302,8 @@ def test_an_end_is_remembered_once_and_only_for_a_signed_record(tmp_path: Path) 
     broken = replace(whole, authorization=whole.authorization.replace(b"builder-1", b"builder-2"))
     assert "signature_invalid" in look(broken, NOW + 9 * 86_400)
     assert nonces.head()[0] == 0, "whoever can sign nothing cannot end anything"
+    assert "authorization_expired" in look(replace(whole, observation=None), NOW - 1)
+    assert nonces.head()[0] == 0, "too early is no end"
     for now in (NOW + 7200, NOW + 7300, NOW, NOW + 7200):
         assert "authorization_expired" in look(replace(whole, observation=None), now)
         assert nonces.head()[0] == 1
