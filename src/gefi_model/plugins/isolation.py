@@ -34,6 +34,9 @@ from gefi_model.runner.evidence import RunVerification
 from gefi_model.runner.images import ImageContract
 from gefi_model.runner.independence import RunIndependence
 from gefi_model.runner.machine import MachineContract, MachineQualification
+from gefi_model.runner.observation import HostObservation, HostRunAuthorization, HostVerification
+from gefi_model.runner.observation import configure as configure_host
+from gefi_model.runner.observation import run as run_host
 
 
 def _configure(parser: argparse.ArgumentParser) -> None:
@@ -109,6 +112,9 @@ PLUGIN = Plugin(
         RunVerification,
         MachineContract,
         MachineQualification,
+        HostRunAuthorization,
+        HostObservation,
+        HostVerification,
         RunIndependence,
     ),
     commands=(
@@ -117,6 +123,7 @@ PLUGIN = Plugin(
         Command("job-review", "Replay one recorded job trace.", _file(JobTrace.CONTRACT), _job),
         Command("release-review", "Review recorded release evidence.", _file(ReleaseEvidence.CONTRACT), _release),
         Command("machine-review", "Check a machine configuration without a machine.", _file("neutral JSON"), _machine),
+        Command("host-review", "Compare a machine's receipt with what was seen on its host.", configure_host, run_host),
         Command("ops", "Operate local state: health, halt, cost, withdrawal, backup, restore.", configure_ops, run_ops),
     ),
 )

@@ -30,7 +30,7 @@ STEPS: Mapping[int, tuple[Status, str]] = {
     **dict.fromkeys((1, 2, 3, 4), ("not_run", _PERSON)),
     **dict.fromkeys((5, 6, 7, 10, 11, 13, 14, 15), ("unavailable", _LAUNCHER)),
     **dict.fromkeys((8, 9, 12), ("unavailable", _PRODUCT)),
-    16: ("unavailable", "No command compares a receipt of a machine with independent facts."),
+    16: ("not_run", "`gefi-model host-review` compares the records. Nobody has supplied one of a real host."),
 }
 DRILLED = (5, 6, 10, 14)
 
