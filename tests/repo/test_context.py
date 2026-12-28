@@ -45,6 +45,7 @@ def outside(role: Any = "inventory", text: str = "worker api, version v2 active"
         "source_id": "inv-1", "role": role, "text": text, "sha256": hashlib.sha256(text.encode()).hexdigest(),
         "as_of": "2026-12-26T00:00:00Z", "data_class": "internal", "integration": "mock", "locator": {"record": "x"},
         "valid_until": "2099-01-01T00:00:00Z" if role == "inventory" else None,
+        "project": "gefi",
     }  # fmt: skip
     return Outside(**{**row, **change})
 
@@ -160,6 +161,22 @@ def test_sources_have_the_form_of_the_specialist_request(desk: Desk) -> None:
     assert sources(desk.index, made, project="gefi", kinds=["research"]) == []
 
 
+def test_evidence_of_another_project_is_not_relabelled(desk: Desk) -> None:
+    """`sources` wrote the name that the caller gave on every item (found by session B)."""
+
+    def rows(kind: str, asked_for: str, **said: Any) -> list[dict[str, Any]]:
+        reader = Assembler(desk, **{kind: lambda *_: [outside(kind, **said)]})
+        made = reader.package("cloudflare" if kind == "inventory" else "financial_research", "x", now=NOW)
+        return sources(desk.index, made, project=asked_for, kinds=["code", "inventory", "research"])
+
+    for kind in ("inventory", "research"):
+        assert "gefi" in {row["project"] for row in rows(kind, "gefi")}
+        with pytest.raises(ContextError, match="evidence_of_another_project: inv-1"):
+            rows(kind, "acme")
+        with pytest.raises(ContextError, match="evidence_without_project: inv-1"):
+            rows(kind, "gefi", project=None)
+
+
 def test_an_older_package_names_what_changed(desk: Desk, world: World) -> None:
     made = Assembler(desk).package("quantitative_python", "x", ["GF-M01"])
     git = desk.index.git
@@ -204,6 +221,7 @@ def test_inventory_records_come_from_a_file_of_the_connector(desk: Desk) -> None
         json.dumps({"contract": RECORDS, "records": [{**row, "text": 3}]}).encode(),
         json.dumps({"contract": RECORDS, "records": [row]}).encode(),
         json.dumps({"contract": RECORDS, "records": [{**row, "valid_until": 3}], "missing": []}).encode(),
+        json.dumps({"contract": RECORDS, "records": [{**row, "project": None}], "missing": []}).encode(),
         json.dumps({"contract": RECORDS, "records": [vars(outside(text="{}"))], "missing": []}).encode(),
     ):
         with pytest.raises(ContextError, match="records_malformed"):
