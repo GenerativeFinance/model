@@ -305,14 +305,15 @@ def test_a_name_that_is_taken_is_refused_and_its_guest_lives(folder: Path, backe
     with neighbour(folder, backend) as (_, run_id):
         with pytest.raises(Denied, match="isolation_unavailable"):
             ControlGroups(run_id).create(BASE, frozenset())
-        half = CGROUPS / "memory" / "gefi-run-half"
+        taken = f"t{os.urandom(8).hex()}"
+        half = CGROUPS / "memory" / f"gefi-run-{taken}"
         half.mkdir()  # The first group can be made, the second one exists.
         try:
             with pytest.raises(Denied, match="isolation_unavailable"):
-                ControlGroups("half").create(BASE, frozenset())
-            assert [kind for kind in CONTROLLERS if (CGROUPS / kind / "gefi-run-half").exists()] == ["memory"]
+                ControlGroups(taken).create(BASE, frozenset())
+            assert traces(taken) == [f"memory/{half.name}"]
         finally:
-            half.rmdir()
+            ControlGroups(taken).remove()
 
 
 # Owners and the report
