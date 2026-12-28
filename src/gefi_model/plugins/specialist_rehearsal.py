@@ -1,7 +1,8 @@
 """`gefi-model specialist-rehearsal`: one supervised question to the GF-M38 specialist on invented data.
 
 This file joins the modules of several sessions, which the modules themselves must not do: the dated data store and its
-rights (E), the router (A), the independent reference engine and the check of explanations (D) and the run (F).
+rights (E), the router and the guarded inference session (A), the independent reference engine and the check of
+explanations (D) and the run (F).
 
 The backend is `disabled` unless somebody names one. `fixture` answers from a file with invented data and a scripted
 model. `local` has no parts yet, so it says what is missing and ends. Nothing here falls back from one to another.
@@ -18,12 +19,18 @@ import os
 import resource
 import secrets
 import sys
+import tempfile
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from gefi_model.adapters.inference import contract
+from gefi_model.adapters.inference.mock import MockBackend
+from gefi_model.adapters.inference.profiling import approval, hardware, memory
+from gefi_model.adapters.inference.profiling.canon import Refusal
+from gefi_model.adapters.inference.session import Backend, Budget, InferenceSession
 from gefi_model.canonical import canonical_bytes, digest, sha256_hex, strict_loads
 from gefi_model.cli import emit, read_document
 from gefi_model.config import Settings
@@ -59,7 +66,7 @@ SHAPE: Mapping[str, tuple[str, ...]] = {
         "max_age_days",
     ),
     "input": ("cash",),
-    "reply": ("claims", "tokens"),
+    "reply": ("claims",),
 }  # fmt: skip
 NOTE = ("id", "text", "tenant", "available_at", "expires_at", "needed")
 NEEDED_FOR_LOCAL = (
@@ -144,13 +151,73 @@ def example(held: Json, run_key: str) -> SpecialistTask:
     )
 
 
+GIB = memory.GIB
+OUTPUT_TOKENS, CONTEXT_TOKENS, LONGEST_CALL_MS = 1_024, 4_096, 30_000
+
+
+def scripted_session(held: Json, backend: Backend, folder: Path, tokens: int, wall_ms: int) -> InferenceSession:
+    """Session A's session as it would run on a host. Machine, weights and approval are invented, no file is opened."""
+    model, at = held["model"], held["as_of"]
+    none = sha256_hex(b"no weights")
+    rights = dict.fromkeys(("commercial_use", "redistribution", "training", "fine_tuning"), False)
+    shape = {
+        "total_params": 1, "active_params": 1, "layers": 1, "max_context_tokens": CONTEXT_TOKENS, "experts": None,
+        "cache": [{"kind": "kv", "layers": 1, "kv_heads": 1, "head_dim": 1}],
+    }  # fmt: skip
+    entry = {
+        "schema": "gefi.model.entry.v1", "model_id": model["model_id"], "revision": "0" * 40, "task": "chat",
+        "format": "gguf", "quantization": {"scheme": "none", "bits_per_weight_milli": 4_000},
+        "files": [{"path": "none.gguf", "sha256": none, "bytes": 1}], "architecture": shape,
+        "license": {"status": "resolved", "spdx": "0BSD", "evidence_ref": "fixture", "expires_at": None},
+        "rights": {"decision": "approved", "decision_ref": "fixture", "grants": {"local_inference": True, **rights}},
+        "template_sha256": digest(model["prompt"]), "tokenizer_sha256": none,
+        "conversion": {
+            "source_repo": "fixture", "source_revision": "0" * 40, "tool": "none", "tool_version": "0",
+        },
+    }  # fmt: skip
+    machine = hardware.declared(
+        label="fixture", system_bytes=16 * GIB, chip="none", source="fixture",
+        storage={"total_bytes": 10 * GIB, "free_bytes": 5 * GIB},
+    )  # fmt: skip
+    limit = min(wall_ms, LONGEST_CALL_MS)
+    limits = {
+        "context_tokens": CONTEXT_TOKENS, "max_output_tokens": OUTPUT_TOKENS, "max_concurrency": 1,
+        "request_timeout_ms": limit, "load_timeout_ms": limit,
+    }  # fmt: skip
+    profile = approval.build(
+        entry=entry, hardware=machine, limits=limits,
+        memory_plan=memory.plan(
+            shape, 1, machine, memory.workload(context_tokens=CONTEXT_TOKENS), files_present=True
+        ),
+        stop={
+            "min_available_bytes": GIB, "max_swap_growth_bytes": GIB, "min_speed_limit_pct": 80, "refuse_level": "warn",
+        },
+        runtime={"kind": "mock", "version": "1", "artifact_sha256": none, "backend": "none"},
+        approval={
+            "approver": "fixture", "reference": "fixture", "approved_at": held["data"]["received_at"],
+            "expires_at": format_timestamp(parse_timestamp(at) + timedelta(days=1)),
+        },
+    )  # fmt: skip
+    places = [folder / "state", folder / "lock"]
+    for place in places:
+        place.mkdir(mode=0o700)
+    return InferenceSession(
+        profile=profile, entry=entry, hardware=machine, backend=backend, state_dir=places[0], lock_dir=places[1],
+        revocations=lambda: {"schema": approval.REVOCATIONS_SCHEMA, "epoch": 1, "revoked": []},
+        budget=Budget(calls=1, tokens=tokens, time_us=limit * 1_000), now=lambda: at, watch_seconds=0.05,
+        sample=lambda: hardware.pressure("normal", 8 * GIB, 0, 100),
+    )  # fmt: skip
+
+
 class FixtureParts:
     """Real components of four sessions over invented data. The model is a script. integration: mock"""
 
     integration = Integration.MOCK
 
-    def __init__(self, held: Json) -> None:
+    def __init__(self, held: Json, backend: Backend | None = None) -> None:
         self.held = held
+        text = canonical_bytes({"claims": held["reply"]["claims"]}).decode()
+        self.backend = backend or MockBackend([{"text": text}])
         self.engine_calls = self.model_calls = 0
 
     def identity(self, task: SpecialistTask, now: str) -> Found:
@@ -317,9 +384,38 @@ class FixtureParts:
         return Found(evidence, output=receipt)
 
     def inference(self, task: SpecialistTask, calculated: Any, key: str, tokens: int) -> Found:
-        """The script gives claims only. What they belong to is filled in here and never by a model."""
+        """One request to session A's guarded session. The script gives claims only. What they belong to is filled in
+        here and never by a model."""
+        model, notes = self.held["model"], {note["id"]: note["text"] for note in self.held["evidence"]}
+        told = {
+            "question": task.question, "calculation": calculated["answer"],
+            "evidence": [{"id": item.name, "text": notes[item.name]} for item in task.evidence],
+        }  # fmt: skip
         self.model_calls += 1
-        reply, model = self.held["reply"], self.held["model"]
+        with tempfile.TemporaryDirectory(prefix="gefi-rehearsal-") as folder:
+            session = scripted_session(self.held, self.backend, Path(folder), tokens, task.budget.wall_ms)
+            try:
+                session.load()
+                asked = contract.request(
+                    [
+                        {"role": "system", "content": model["prompt"]},
+                        {"role": "user", "content": canonical_bytes(told).decode()},
+                    ],
+                    max_output_tokens=OUTPUT_TOKENS,
+                )
+                answer = session.generate(asked, max_total_tokens=tokens, data_class="public")  # invented data
+            except Refusal as refusal:
+                # What a call used that did not end is not known, so the session counts all that it had reserved.
+                return Found({}, [refusal.reason], model_tokens=min(tokens, session.budget.spent["tokens"]))
+            finally:
+                session.unload()
+        used = answer["usage"]["prompt_tokens"] + answer["usage"]["completion_tokens"]
+        try:
+            reply = strict_loads(answer["result"]["text"].encode())
+        except (GefiModelError, KeyError):
+            reply = None
+        if not isinstance(reply, dict) or set(reply) != {"claims"} or not isinstance(reply["claims"], list):
+            return Found({}, ["model_reply_malformed"], model_tokens=used)
         case = self._case(task, calculated)
         explained = {
             "schema": "gefi.model.explanation.v1", "case": case and case["digest"], "tenant": task.scope.tenant,
@@ -330,8 +426,11 @@ class FixtureParts:
             "engine_version": calculated["version"], "data_vintage": self.held["data"]["as_of"], "state": "answered",
             "reason": None, "claims": reply["claims"],
         }  # fmt: skip
-        evidence = {"explanation": digest(explained), "model": digest(model), "prompt": digest(model["prompt"])}
-        return Found(evidence, (), (), explained, reply["tokens"])
+        evidence = {
+            "explanation": digest(explained), "model": digest(model), "prompt": digest(model["prompt"]),
+            "approval": answer["profile_digest"], "request": digest(asked),
+        }  # fmt: skip
+        return Found(evidence, (), (), explained, used)
 
     # Session D's check. Without it no explanation is shown.
 
