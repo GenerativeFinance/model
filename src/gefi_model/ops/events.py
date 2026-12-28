@@ -135,12 +135,16 @@ class EventLedger(ChainStore):
         started: AttemptStarted,
         limits: OpsLimits,
         integration: Integration = Integration.MOCK,
+        not_before: int = 0,
     ) -> int:
-        """Open a run inside the limits and return its attempt number."""
+        """Open a run inside the limits and return its attempt number.
+
+        A refusal leaves no event, so this file alone forgets how late it was. Pass `Ledger.observe()` as `not_before`.
+        """
         if repo not in SCOPE:
             raise Refused("repository_denied")
         with self.write() as conn:
-            now = self._now(conn)
+            now = max(self._now(conn), not_before)
             if stamp(now) >= limits.expires_at or stamp(now) < limits.issued_at:
                 raise Refused("limits_expired")
             task = conn.execute("SELECT repo, decision FROM tasks WHERE task_id = ?", (task_id,)).fetchone()

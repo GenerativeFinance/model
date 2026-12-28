@@ -312,6 +312,21 @@ class Ledger:
                 _raise_floor(conn, self._seen)
         return reason
 
+    def observe(self) -> int:
+        """Authority time: what the clock says, and never earlier than anybody ever saw it here.
+
+        Ask this, and not the clock, whether something has ended that no other method of this ledger checks. The time is
+        kept like that of a poll. If the file cannot take it, it holds for this object.
+        """
+        _, seen = self._look()
+        with self.connect() as conn:
+            floor = int(conn.execute("SELECT last_time FROM control").fetchone()[0])
+            if floor < seen:
+                with suppress(sqlite3.Error):
+                    conn.execute("PRAGMA busy_timeout = 1000")
+                    _raise_floor(conn, seen)
+        return max(floor, seen)
+
     def _poll(self, grant_digest: str) -> tuple[str | None, bool]:
         """The reason to stop, and whether the file does not know yet how late it is."""
         with self.connect() as conn:

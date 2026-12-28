@@ -112,7 +112,7 @@ class IsolatedExecutor:
             raise Denied("revision_mismatch")
         if grant.budget.exceeded_by(request.budget):
             raise Denied("count_out_of_range")
-        if not seconds(request.issued_at) <= self._clock() < seconds(request.expires_at):
+        if self._clock() < seconds(request.issued_at) or self._supervisor.now() >= seconds(request.expires_at):
             raise Denied("grant_expired")
         found = []
         for name in ("patch_digest", "test_manifest_digest"):

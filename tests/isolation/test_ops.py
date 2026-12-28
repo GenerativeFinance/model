@@ -23,7 +23,7 @@ from gefi_model.contracts.common import Integration
 from gefi_model.errors import GefiModelError
 from gefi_model.ops import backup as backup_module
 from gefi_model.ops.backup import COMPONENTS, KNOWLEDGE, back_up, file_of, restore
-from gefi_model.ops.common import REASONS
+from gefi_model.ops.common import REASONS, stamp
 from gefi_model.ops.contracts import (
     AttemptStarted,
     BackupManifest,
@@ -265,6 +265,39 @@ def test_limits_need_a_signature_and_expire(site: Site, ops: Operations) -> None
     assert codes == ["limits:limits_expired"]
     site.now -= 2 * DAY  # and before its start; the ledger alone would use its own, later time
     assert "limits:limits_expired" in refused("not_ready", lambda: start(ops, "run-1")).detail["checks"]
+
+
+@pytest.mark.parametrize("look", ["health", "start"])
+def test_expired_limits_never_work_again(site: Site, ops: Operations, look: str) -> None:
+    begin = site.now
+    ops.limits = limits(site)
+    assert ops.health().mode == "ready"
+    site.now += DAY
+    if look == "health":
+        assert ops.health().mode == "read_only"
+    else:
+        refused("not_ready", lambda: start(ops, "run-1"))
+    site.now = begin + 1  # within the time of the limits, if one believes the clock
+    assert "limits:limits_expired" in refused("not_ready", lambda: start(ops, "run-1")).detail["checks"]
+    again = site.operations(ops.noted_trust_head, limits=ops.limits)  # a restart
+    assert "limits:limits_expired" in refused("not_ready", lambda: start(again, "run-1")).detail["checks"]
+
+
+def test_a_run_begins_at_authority_time(site: Site, ops: Operations) -> None:
+    """The check and the start are two steps. Limits that end in between, or a clock that steps back, change nothing."""
+    ops.limits = limits(site)
+    ends = site.now + DAY
+    body = AttemptStarted(trust_entries=0, **about("task-1"))
+    given: dict[str, Any] = {
+        "repo": REPO,
+        "task_id": "task-1",
+        "run_id": "run-1",
+        "started": body,
+        "limits": ops.limits,
+    }
+    refused("limits_expired", lambda: ops.events.start(**given, not_before=ends))
+    ops.events.start(**given, not_before=ends - 1)
+    assert ops.events.events()[-1].at == stamp(ends - 1)
 
 
 def test_nothing_shaped_like_a_secret_or_like_text_enters_the_ledger(ops: Operations) -> None:
