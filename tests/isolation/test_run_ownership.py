@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 from isolation import image
@@ -28,7 +29,7 @@ from gefi_model.runner.boundary import GUARANTEES, GuestSpec
 from gefi_model.runner.journal import Journal, RunKey
 from gefi_model.runner.namespaces import CGROUPS, CONTROLLERS, ControlGroups, NamespaceBackend, proof_owner
 from gefi_model.runner.owner import Owner, _began
-from gefi_model.runner.supervisor import RunRecord
+from gefi_model.runner.supervisor import RunRecord, Supervisor
 
 PAIRS = int(os.environ.get("GEFI_OVERLAP_PAIRS", "3"))
 DEADLINE = 20.0
@@ -299,6 +300,38 @@ def test_a_copy_of_a_journal_does_not_end_the_runs_of_the_original(
         assert bench.run_ids() == [run_id]
         with pytest.raises(Denied, match="supervisor_busy"):
             bench.supervise()
+
+
+@pytest.mark.parametrize("which", ["a copy", "the journal itself, closed too early"])
+def test_a_second_supervisor_in_one_process_does_not_end_the_runs_of_the_first(
+    folder: Path, backend: NamespaceBackend, root: Path, monkeypatch: pytest.MonkeyPatch, which: str
+) -> None:
+    """The owner of the run is this process. That is no reason to end it."""
+    first = Bench(folder, backend, root)
+    first.supervisor._proven = frozenset(GUARANTEES)
+    original: Callable[..., Any] = backend.run
+
+    def second() -> Supervisor:
+        if which == "a copy":
+            monkeypatch.setattr(first, "folder", folder / "b")
+        return first.supervise()
+
+    def beside(spec: Any, stop: Any) -> Any:
+        if which == "a copy":
+            shutil.copytree(folder / "state", folder / "b/state")
+        else:
+            first.supervisor.close()
+        with pytest.raises(Denied, match="supervisor_busy"):
+            second()
+        return original(spec, stop)
+
+    monkeypatch.setattr(backend, "run", beside)
+    receipt = first.run({"app/calc.py": FIXED}).receipt
+    assert receipt["state"] == "exited"
+    made = second()  # It has ended. The copy does not know that, and may close it now.
+    assert made.recovered == ([receipt["run_id"]] if which == "a copy" else [])
+    made.close()
+    first.supervisor.close()
 
 
 def test_a_name_that_is_taken_is_refused_and_its_guest_lives(folder: Path, backend: NamespaceBackend) -> None:

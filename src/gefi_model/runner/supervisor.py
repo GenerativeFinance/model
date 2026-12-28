@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import json
 import shutil
-from collections.abc import Callable, Sequence
+import threading
+from collections import Counter
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,6 +34,21 @@ from gefi_model.runner.journal import Journal, RunKey
 from gefi_model.runner.trees import materialize
 
 _MIB = 1024 * 1024
+_active: Counter[str] = Counter()  # Requests that this process works on now, whichever supervisor started them.
+_counting = threading.Lock()
+
+
+@contextmanager
+def _at_work(request_digest: str) -> Iterator[None]:
+    with _counting:
+        _active[request_digest] += 1
+    try:
+        yield
+    finally:
+        with _counting:
+            _active[request_digest] -= 1
+            if not _active[request_digest]:
+                del _active[request_digest]
 
 
 @dataclass
@@ -106,11 +124,13 @@ class Supervisor:
 
         The lock on the journal shows that no other supervisor uses this file. It does not show that this file is the
         only one: beside a restored copy, the original may still be running. So the owner of every open run has to be
-        gone, or nothing is touched.
+        gone, or nothing is touched. If this process is the owner, it must not be working on the run any more.
         """
         orphans = self.journal.orphans()
-        if any(self.journal.owner_state(run_id) not in ("own", "gone") for run_id, _ in orphans):
-            raise Denied("supervisor_busy")
+        for run_id, request_digest in orphans:
+            state = self.journal.owner_state(run_id)
+            if state not in ("own", "gone") or (state == "own" and _active[request_digest]):
+                raise Denied("supervisor_busy")
         for run_id, request_digest in orphans:
             self._backend.reap(run_id)
             self._discard(run_id)
@@ -137,6 +157,10 @@ class Supervisor:
 
     def run(self, key: RunKey, ticket_id: str, manifest: bytes, budget: ResourceBudget | None = None) -> RunRecord:
         """One attempt. Always returns a receipt; a refusal before the start is a receipt too."""
+        with _at_work(key.request_digest):
+            return self._run(key, ticket_id, manifest, budget)
+
+    def _run(self, key: RunKey, ticket_id: str, manifest: bytes, budget: ResourceBudget | None) -> RunRecord:
         run_id, earlier = self.journal.begin(key)
         if earlier is not None:
             return RunRecord(earlier)

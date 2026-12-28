@@ -116,6 +116,9 @@ uv run python -m gefi_model.runner.residue --state path/to/journal --scratch pat
 If a run is `unclear` and you made sure that nobody runs it, open its journal once with `Journal(folder, adopt=True)` and close
 it again. The next start recovers the run. Adopting never covers a living owner.
 
+**On macOS** nothing here can tell when a process began, so every run that a crash left open is `unclear`, also with a test
+double. Each one needs an operator as above. The runner has no guest for macOS, so only its test doubles run there.
+
 A run has three control groups named `gefi-run-<run id>` and one folder of that name in the scratch folder. Both exist from the
 start of the run until its receipt is written. Proofs use `gefi-run-proof…` and `/tmp/gefi-proof-…`, and the next proof sweeps
 those of dead supervisors. A folder from an earlier version stays, because its name does not say enough about its owner.
