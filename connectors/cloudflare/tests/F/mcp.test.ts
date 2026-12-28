@@ -294,6 +294,63 @@ test('stdio: split and joined lines, bad bytes, batches and long lines', async (
   assert.deepEqual(lines.map((m: any) => m.error?.code ?? 'ok').sort(), [-32600, -32600, -32700, -32700, 'ok', 'ok', 'ok'].sort());
 });
 
+test('an ungranted tool is not listed, and a call to it learns nothing and reaches nothing', async () => {
+  for (const { name } of CATALOGUE) {
+    const { connector, request } = await session('healthy', { tools: CATALOGUE.map((t) => t.name).filter((other) => other !== name) });
+    assert.ok(!(await request('tools/list')).result.tools.some((t: any) => t.name === name), name);
+    // The grant is checked first, so an answer does not tell a good input from a bad one.
+    const errors = [];
+    for (const input of [{}, common(PAGE), { surprise: CANARY }, null, 'text']) {
+      const { structuredContent } = (await request('tools/call', { name, arguments: input })).result;
+      errors.push(JSON.stringify(structuredContent.error));
+    }
+    assert.equal(new Set(errors).size, 1, name);
+    assert.equal(JSON.parse(errors[0]!).code, 'denied');
+    assert.deepEqual([connector.provider.calls.length, connector.provider.effects.length, connector.audit.length], [0, 0, 5], name);
+  }
+});
+
+test('a cancelled call keeps its place until the host has ended it', async () => {
+  const { connector, server, call } = await session('healthy', {}, { limits: { maxConcurrent: 2 } });
+  const ends: (() => void)[] = [];
+  const invoke = connector.invoke.bind(connector);
+  connector.invoke = () => new Promise((resolve) => { ends.push(() => resolve({})); }); // A host that ignores the signal
+  for (const id of ['a', 'b']) {
+    const running = server.receive({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'cf_list', arguments: common({ kind: 'worker', ...PAGE }) } });
+    await server.receive({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } });
+    await running;
+  }
+  connector.invoke = invoke;
+  assert.equal((await call('cf_list', { kind: 'worker', ...PAGE })).error.code, 'rate_limited');
+  ends.forEach((end) => end());
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal((await call('cf_list', { kind: 'worker', ...PAGE })).status, 'ok');
+});
+
+test('stdio: a client that goes away or reads nothing ends the session, and running calls keep their record', async () => {
+  const lines = (...messages: JsonRecord[]) => messages.map((message) => `${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`).join('');
+  const start = lines({ id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } }, { method: 'notifications/initialized' });
+  const slow = lines({ id: 2, method: 'tools/call', params: { name: 'cf_list', arguments: common({ kind: 'worker', ...PAGE }) } });
+  for (const how of ['closes its input', 'breaks its output', 'breaks its input'] as const) {
+    const [input, output] = [new PassThrough(), new PassThrough()];
+    const connector = new ReferenceConnector(SCENARIOS['healthy']!);
+    connector.delayMs = 50;
+    const done = serveStdio((send) => new McpServer(CATALOGUE, connector, send), input, output);
+    input.write(start + slow);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    if (how === 'closes its input') input.end();
+    else if (how === 'breaks its output') output.destroy(new Error('EPIPE'));
+    else input.destroy(new Error('ECONNRESET'));
+    await done;
+    assert.deepEqual([connector.audit.length, connector.audit.at(-1)?.code], [1, 'timeout'], how);
+  }
+  const [input, output] = [new PassThrough(), new PassThrough()];
+  const done = serveStdio((send) => new McpServer(CATALOGUE, new ReferenceConnector(SCENARIOS['healthy']!), send), input, output, undefined, 100_000);
+  input.write(start + lines(...Array.from({ length: 50 }, (_, n) => ({ id: n + 2, method: 'tools/list' }))));
+  await done; // Ends by itself: nobody reads.
+  assert.ok(input.destroyed);
+});
+
 test('a refusal is recorded for the caller who made the call, not for the caller of now', async () => {
   const records: any[] = [];
   const now = { project: 'project-b', principal: { alias: 'bob' }, policyRevision: 'rev-2', lease: { expiresAtMs: 10 } };

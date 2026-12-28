@@ -682,6 +682,18 @@ class DecisionTest(unittest.TestCase):
         failed = {**live, "cards": [{**card, "integration": "live", "good": 1, "status": "failed"}]}
         self.assertEqual(codes(connector_receipt(failed, **about)), {"card_not_passed"})
         self.assertIn("mock_integration", codes(connector_receipt({**live, "cards": [card]}, **about)))
+        good = live["cards"][0]
+        for name, cards in (
+            ("card_unreadable", [good, {**good, "cases": 0, "good": 0}]),
+            ("card_unreadable", [good, {**good, "good": 106}]),
+            ("card_unreadable", [good, {**good, "good": True}]),
+            ("card_unreadable", [good, "passed"]),
+            ("card_twice", [good, good]),
+            ("card_contradicts_itself", [{**good, "failures": ["case-7"]}]),
+            ("nothing_measured", None),
+        ):
+            with self.subTest(name):
+                self.assertEqual(codes(connector_receipt({**live, "cards": cards}, **about)), {name})
 
 
 def asked_for(phases: dict[str, Any], needed: tuple[str, ...] = CONNECTOR_GATES) -> dict[str, Any]:

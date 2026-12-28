@@ -10,7 +10,7 @@ import factories
 import pytest
 from harness import FIXTURE_AUTHOR, MANIFEST, Clock, Harness, diff, make_task
 
-from gefi_model.adapters.github.forge import ForgeGrant, GitHubForge
+from gefi_model.adapters.github.forge import ForgeGrant, GitHubForge, NamedReviewer
 from gefi_model.adapters.mocks import TemplatePlanner
 from gefi_model.adapters.mocks.forge import LocalForge
 from gefi_model.adapters.mocks.github_api import REPOSITORY_ID, FakeGitHub
@@ -42,7 +42,8 @@ SANDBOX = "example-owner/workflow-sandbox"
 def forge_grant(**changes: object) -> ForgeGrant:
     facts = {
         "purpose": "test_repository", "repo": SANDBOX, "repository_id": REPOSITORY_ID, "account": "gefi-workflow",
-        "base_branch": "main", "max_writes": 100, "reviewers": ("Reader",), "granted_by": factories.HUMAN,
+        "base_branch": "main", "max_writes": 100,
+        "reviewers": (NamedReviewer(login="Reader", account_id=41),), "granted_by": factories.HUMAN,
         "granted_at": format_timestamp(Clock().now), "expires_at": format_timestamp(Clock().now + timedelta(days=7)),
     }  # fmt: skip
     return ForgeGrant(**facts | changes)  # type: ignore[arg-type]

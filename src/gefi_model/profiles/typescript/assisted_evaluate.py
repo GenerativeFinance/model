@@ -180,7 +180,7 @@ def evaluate_assisted(
     if (reviewers.proposer.describe(), challenger) != (plan.proposer, plan.challenger):
         raise GefiModelError(ReasonCode.IDENTITY_MISMATCH, "these are not the models of the plan")
     models = (reviewers.proposer, *([reviewers.challenger] if reviewers.challenger else []))
-    mock = any(m.integration is not Integration.INTEGRATED for m in models)
+    mock = reviewers.integration is not Integration.INTEGRATED
     if not mock and any(m.describe().weights_digest is None for m in models):
         raise GefiModelError(ReasonCode.IDENTITY_MISMATCH, "a real model needs the digest of its weights")
     total, classes = Tally(), dict[str, Tally]()

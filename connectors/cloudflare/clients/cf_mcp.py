@@ -58,7 +58,7 @@ class McpClient:
             )
             if info.get("protocolVersion") != PROTOCOL_VERSION:
                 raise ConnectorError("protocol_version_unsupported")
-            self.server = info["serverInfo"]
+            self.server = info.get("serverInfo", {})
             self._write({"jsonrpc": "2.0", "method": "notifications/initialized"})
         except BaseException:
             self.close()
@@ -127,12 +127,16 @@ class McpClient:
                 continue  # the wake-up of a call that had already ended
             try:
                 message = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 raise ConnectorError("server_output_malformed") from None
+            if not isinstance(message, dict):
+                raise ConnectorError("server_output_malformed")
             if message.get("id") != wanted:
                 continue  # a notification, or the late answer to an abandoned request
-            if "error" in message:
-                raise ConnectorError("protocol_error", str(message["error"].get("code")))
+            if isinstance(error := message.get("error"), dict):
+                raise ConnectorError("protocol_error", str(error.get("code")))
+            if not isinstance(message.get("result"), dict):
+                raise ConnectorError("server_output_malformed")
             return dict(message["result"])
 
     def _give_up(self, wanted: int, code: str) -> NoReturn:
@@ -144,6 +148,8 @@ class McpClient:
         cursor: str | None = None
         for _ in range(20):
             page = self.request("tools/list", {"cursor": cursor} if cursor else {})
+            if not isinstance(page.get("tools"), list):
+                raise ConnectorError("server_output_malformed")
             found += page["tools"]
             cursor = page.get("nextCursor")
             if not cursor:

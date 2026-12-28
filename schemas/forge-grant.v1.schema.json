@@ -1,5 +1,29 @@
 {
   "$defs": {
+    "NamedReviewer": {
+      "additionalProperties": false,
+      "description": "A login can change hands. The number of the account cannot, so both must fit.",
+      "properties": {
+        "account_id": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Account Id",
+          "type": "integer"
+        },
+        "login": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Login",
+          "type": "string"
+        }
+      },
+      "required": [
+        "login",
+        "account_id"
+      ],
+      "title": "NamedReviewer",
+      "type": "object"
+    },
     "Principal": {
       "additionalProperties": false,
       "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
@@ -96,11 +120,9 @@
     },
     "reviewers": {
       "default": [],
-      "description": "Logins of the people whose reviews count. Nobody else can ask for a revision or approve.",
+      "description": "The people whose reviews count. Nobody else can ask for a revision or approve.",
       "items": {
-        "maxLength": 500,
-        "minLength": 1,
-        "type": "string"
+        "$ref": "#/$defs/NamedReviewer"
       },
       "maxItems": 20,
       "title": "Reviewers",

@@ -113,6 +113,7 @@ class InfrastructureDesk:
     ) -> ToolResult:
         """Ask once. The call is counted before it leaves, so a crash can only lose a call, never add one."""
         c = self._c
+        c._journal.require_sound()
         with c._journal.transaction() as tx:
             permit = tx.sql.execute(
                 "SELECT * FROM permits WHERE digest = ? AND kind = ?", (grant_digest, KIND)

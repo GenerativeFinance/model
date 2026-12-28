@@ -83,6 +83,9 @@ class SandboxReplay:
             return Replayed("not_run", old, new, "the test did not run to an assertion on both versions")
         if new == "passed":
             return Replayed("not_reproduced", old, new)
+        # A test that depends on chance or on the clock can split the versions once. It does not do so twice in turn.
+        if (self._outcome(before, beside, test), self._outcome(after, beside, test)) != (old, new):
+            return Replayed("not_run", reason="the test gave another result when it ran again")
         return Replayed("reproduced" if old == "passed" else "also_before", old, new)
 
     def _outcome(self, files: Mapping[str, str], beside: str, test: str) -> Outcome:

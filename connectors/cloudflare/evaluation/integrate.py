@@ -121,6 +121,16 @@ def search_path() -> str:
     return path
 
 
+def why(text: str) -> list[str]:
+    """The lines that say what failed and where. A test that fails now and then is of no use with its name alone."""
+    lines, found = [line.strip() for line in text.splitlines()], []
+    for n, line in enumerate(lines):
+        if re.search(r"error TS|^not ok|✖|Error:|^(?:error|location): ", line):
+            # Node puts a longer message on the lines after this mark.
+            found.append((" ".join(lines[n : n + 5]) if line == "error: |-" else line)[:240])
+    return found[:20] or text.strip().splitlines()[:5]
+
+
 def run(job: Job, name: str = "") -> dict[str, Any]:
     command, cwd, extra = job
     # An empty environment: no token, proxy or cloud setting can reach the code under test.
@@ -153,9 +163,7 @@ def run(job: Job, name: str = "") -> dict[str, Any]:
     if done.returncode:
         # Also when the report of the suite looks good: a process that failed after its last test did fail.
         result["status"] = "failed"
-        result["detail"] = [
-            line.strip()[:240] for line in text.splitlines() if re.search(r"error TS|^not ok|✖|Error:", line)
-        ][:20] or text.strip().splitlines()[:5]
+        result["detail"] = why(text)
         # Compiler errors per file, so that each session sees its own.
         files = re.findall(r"^([^\s(]+\.ts)\(\d+,\d+\): error TS", text, re.M)
         if files:

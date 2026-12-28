@@ -57,7 +57,7 @@ from gefi_model.controller.journal import Journal, Transaction
 from gefi_model.controller.patch import check_patch
 from gefi_model.controller.roles import check_roles, select_writer
 from gefi_model.controller.states import ACTIVE, Event, State, next_state
-from gefi_model.controller.team import require_clear, require_writer, roster
+from gefi_model.controller.team import drop_questions, require_clear, require_settled, require_writer, roster
 from gefi_model.errors import GefiModelError, PolicyError, ReasonCode
 from gefi_model.paths import any_overlap
 from gefi_model.policy.checks import check_plan, check_request, check_result, check_review, check_task
@@ -308,6 +308,9 @@ class Controller:
 
     def propose(self, lease: Lease, patch: bytes, provenance: Provenance) -> TaskView:
         """Freeze a candidate patch. Each call uses up one attempt."""
+        if (provenance.model is None) != (provenance.prompt_digest is None):
+            # The receipts refuse this too, but only after the tests ran.
+            raise PolicyError(ReasonCode.INCONSISTENT_CONTRACT, "a model and the digest of its prompt go together")
         with self._journal.transaction() as tx:
             row = self._begin(tx, lease.task_id)
             self._check_lease(tx, lease)
@@ -363,6 +366,7 @@ class Controller:
 
     def run_tests(self, lease: Lease, executor: Executor) -> TaskView:
         """Run the planned tests once for this candidate."""
+        self._journal.require_sound()
         with self._journal.transaction() as tx:
             row = self._begin(tx, lease.task_id)
             self._check_lease(tx, lease)
@@ -488,6 +492,7 @@ class Controller:
             if self._repeated(tx, row, Event.HAND_OFF, SERVICE, [row["review_digest"]]):
                 return self._view(row)
             next_state(State(row["state"]), Event.HAND_OFF, SERVICE)
+            require_settled(tx, row)
             require_clear(tx, row, self._specialists)
             review = self._load(tx, ReviewReceipt, row["review_digest"])
             if tx.moment >= parse_timestamp(review.expires_at):
@@ -595,6 +600,11 @@ class Controller:
             self._sweep(tx)
             rows = tx.sql.execute("SELECT * FROM tasks ORDER BY task_id").fetchall()
             return tuple(self._view(row) for row in rows if row["state"] != before[row["task_id"]])
+
+    def void(self, operator: Principal, reason: str) -> None:
+        """After a restored backup: every grant, lease and authorization that was given until now stops counting."""
+        self._require_operator(operator)
+        self._journal.void(operator.to_wire(), reason[:500])
 
     # Internals: rows and events ----------------------------------------------------------------------------------
 
@@ -705,6 +715,8 @@ class Controller:
             f"UPDATE tasks SET {assignments} WHERE task_id = :id",  # noqa: S608 - names are literals in this file
             {**values, "id": row["task_id"]},
         )
+        if "proposal_digest" in columns:
+            drop_questions(tx, row["task_id"])
         attempt = columns.get("attempt", row["attempt"])
         self._record(tx, row["task_id"], event, row["state"], target, attempt, actor, refs, failure)
         self._fault(f"before-commit:{event}")
@@ -753,6 +765,10 @@ class Controller:
             raise PolicyError(ReasonCode.IDENTITY_MISMATCH, "the authorization covers another plan")
         if tx.moment >= parse_timestamp(document.expires_at):
             raise PolicyError(ReasonCode.EXPIRED, "the authorization has expired")
+        if parse_timestamp(document.authorized_at).timestamp() <= tx.epoch:
+            raise PolicyError(
+                "authority_voided", "the authorization is from before the journal was restored or upgraded"
+            )
         return document
 
     @staticmethod
@@ -761,6 +777,18 @@ class Controller:
             if Capability.PATCH_PROPOSE in step.capabilities:
                 return step
         raise PolicyError(ReasonCode.CAPABILITY_DENIED, "the plan is read-only")
+
+    @staticmethod
+    def _model_tokens(tx: Transaction, row: sqlite3.Row) -> int:
+        """Tokens reserved so far under this plan, by a writer and by every question to a specialist."""
+        return int(
+            tx.sql.execute(
+                "SELECT coalesce(sum(json_extract(body, '$.refs[2]')), 0) FROM events"
+                " WHERE task_id = ? AND json_extract(body, '$.event') = 'model_asked'"
+                " AND json_extract(body, '$.refs[0]') = ?",
+                (row["task_id"], row["plan_digest"]),
+            ).fetchone()[0]
+        )
 
     # Internals: operations ---------------------------------------------------------------------------------------
 

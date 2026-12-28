@@ -31,6 +31,41 @@
   "run_id": "run-1",
   "state": "refused"
  },
+ "appeal": {
+  "about": [
+   "version_suspended"
+  ],
+  "appeal_id": "appeal-1",
+  "contract": "gefi.model.specialist-appeal.v1",
+  "filed_by": {
+   "id": "analyst",
+   "kind": "human"
+  },
+  "model_id": "runway",
+  "project_id": "project-1",
+  "purpose": "cash_planning",
+  "shown_revision": "cabb827400b5a90e7bfec66f91fc3ceed54fb18b5b622d56e67c9f3b06d8c2bc",
+  "statement_digest": "516318a4cd79ad92f9bdec924dada9460999562f092c15adbdf6e56535c52218",
+  "version": "1.0.0"
+ },
+ "appeal_received": {
+  "appeal_id": "appeal-1",
+  "changes_eligibility": false,
+  "contract": "gefi.model.specialist-appeal-view.v1",
+  "decided_at": null,
+  "explanations": [],
+  "look_again": false,
+  "record": "6b023bc055ecb0fbdeb6f50b387a529ba9c6db0aec6c9d31d28b02b5d57f27d9",
+  "repeated": false,
+  "state": "received",
+  "still_open": [
+   {
+    "code": "version_suspended",
+    "resolved_by": "provider",
+    "text": "The version is suspended while something is checked."
+   }
+  ]
+ },
  "comparison_refused": {
   "comparable": false,
   "contract": "gefi.model.specialist-comparison.v1",
@@ -133,7 +168,7 @@
   "model_id": "runway",
   "purpose": "cash_planning",
   "release_digest": "48cb261e86b9c1bf17cdc3f3273e6909cd3c01de1f93a35df024a1292d41428d",
-  "revision": "2426804450a5a8a2509636d82750fba169248d98290d229c12d891d6249baafb",
+  "revision": "47b8cb21360d419eba3ddb0becb20286d0a16f3736ee48d76649b8df367305a4",
   "successor": null,
   "tasks": [
    "How many months of cash are left?"
@@ -209,7 +244,7 @@
   "model_id": "runway",
   "purpose": "cash_planning",
   "release_digest": "48cb261e86b9c1bf17cdc3f3273e6909cd3c01de1f93a35df024a1292d41428d",
-  "revision": "64f0ed17ee9dc21ed76678c423dfff8ba456b09ceff29020962bf3e5e746ba2f",
+  "revision": "4c977bdad3a69d80ab615aca0c0f103ef723ccd912d2fcf066ef034836aea920",
   "successor": "1.1.0",
   "tasks": [
    "How many months of cash are left?"
@@ -245,27 +280,29 @@
    "kind": "human"
   },
   "run_id": "run-1",
-  "shown_revision": "4969e278c3dbcc8f2cc8cf03e7da98a04952e0cf4725acf52c3a6e4ca08165da",
+  "shown_revision": "1350d92b95d9d539390e6db329358567a64809e79c77083fc4692e0d37c50b4c",
   "version": "1.0.0"
  },
  "shelf_empty": {
   "asked_at": "2026-01-02T00:00:00Z",
+  "complete": true,
   "contract": "gefi.model.specialist-shelf.v1",
   "integration": "mock",
   "listings": [],
   "project_id": "project-1",
   "purpose": "cash_planning",
-  "revision": "4969e278c3dbcc8f2cc8cf03e7da98a04952e0cf4725acf52c3a6e4ca08165da",
+  "revision": "1350d92b95d9d539390e6db329358567a64809e79c77083fc4692e0d37c50b4c",
   "state": "empty"
  },
  "shelf_unavailable": {
   "asked_at": "2026-01-02T00:00:00Z",
+  "complete": false,
   "contract": "gefi.model.specialist-shelf.v1",
   "integration": "mock",
   "listings": [],
   "project_id": "project-1",
   "purpose": "cash_planning",
-  "revision": "da2e572a3d0514088fd2b50cb8009f8a7c1b290486cac2831967d441a97720c4",
+  "revision": "08b7e51a80228717862fc9801158246958c998aa1174652a73447100ef541a35",
   "state": "unavailable"
  }
 }

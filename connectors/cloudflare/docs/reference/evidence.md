@@ -54,6 +54,15 @@ explain. With `--own FULL_COMMIT` it also merges a commit of Session F, which it
 
 Both work in a temporary worktree that is removed afterwards, with an empty environment, and never push.
 
+A green combination can hide that one commit fails alone, and a merge can lose tests without a failure. This compares them:
+
+```bash
+python3 evaluation/compare.py --together composite.json --alone single.json
+```
+
+It names each check that fails alone, breaks together, was not run together, or has fewer passing tests than alone. Reports
+that were made with different tools, or with pins that moved on, are not compared.
+
 ## The report, `cf.integration.report.v2`
 
 | Field | Content |

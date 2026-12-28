@@ -1,0 +1,850 @@
+{
+ "note": "Invented. For consumers of the marketplace's documents: each case is an example with some fields replaced. No case is a listing of a real version, and none may be served.",
+ "now": "2026-01-20T00:00:00Z",
+ "cases": [
+  {
+   "name": "nothing qualifies",
+   "view": "shelf",
+   "example": "shelf_empty",
+   "patch": {},
+   "valid": true,
+   "can_request": false,
+   "retry": false
+  },
+  {
+   "name": "the catalogue cannot be read",
+   "view": "shelf",
+   "example": "shelf_unavailable",
+   "patch": {},
+   "valid": true,
+   "can_request": false,
+   "retry": true,
+   "not_like": "nothing qualifies"
+  },
+  {
+   "name": "empty although something gave no answer",
+   "view": "shelf",
+   "example": "shelf_empty",
+   "patch": {
+    "complete": false
+   },
+   "valid": false
+  },
+  {
+   "name": "a shelf without the word complete",
+   "view": "shelf",
+   "example": "shelf_empty",
+   "patch": {
+    "complete": null
+   },
+   "valid": false
+  },
+  {
+   "name": "a shelf that lists nothing",
+   "view": "shelf",
+   "example": "shelf_empty",
+   "patch": {
+    "state": "listed"
+   },
+   "valid": false
+  },
+  {
+   "name": "a field that no version knows",
+   "view": "shelf",
+   "example": "shelf_empty",
+   "patch": {
+    "approved": true
+   },
+   "valid": false
+  },
+  {
+   "name": "another contract version",
+   "view": "shelf",
+   "example": "shelf_empty",
+   "patch": {
+    "contract": "gefi.model.specialist-shelf.v2"
+   },
+   "valid": false
+  },
+  {
+   "name": "reasons are open",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {},
+   "valid": true,
+   "can_request": false,
+   "retry": false
+  },
+  {
+   "name": "a withdrawn version",
+   "view": "listing",
+   "example": "listing_withdrawn",
+   "patch": {},
+   "valid": true,
+   "can_request": false,
+   "retry": false,
+   "not_like": "reasons are open",
+   "shows": [
+    "1.1.0"
+   ]
+  },
+  {
+   "name": "available with a fitting dataset",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {
+    "availability": "available",
+    "explanations": [],
+    "integration": "integrated",
+    "actions": [
+     "read_evidence",
+     "request_supervised_run"
+    ],
+    "evaluation": {
+     "suite_id": "gefi.specialist.s",
+     "suite_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "receipt_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "outcome": "qualified",
+     "metrics": [
+      {
+       "name": "exact",
+       "numerator": 19,
+       "denominator": 20
+      },
+      {
+       "name": "none",
+       "numerator": 0,
+       "denominator": 0
+      }
+     ],
+     "limits": [],
+     "valid_until": "2026-02-01T00:00:00Z"
+    },
+    "fits": [
+     {
+      "need_id": "cash",
+      "snapshot_id": "snap-1",
+      "compatible": true,
+      "problems": []
+     }
+    ]
+   },
+   "valid": true,
+   "can_request": true,
+   "shows": [
+    "19 of 20"
+   ],
+   "never": [
+    "0%",
+    "NaN",
+    "0 of 0"
+   ]
+  },
+  {
+   "name": "available and no dataset chosen",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {
+    "availability": "available",
+    "explanations": [],
+    "integration": "integrated",
+    "actions": [
+     "read_evidence",
+     "request_supervised_run"
+    ],
+    "evaluation": {
+     "suite_id": "gefi.specialist.s",
+     "suite_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "receipt_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "outcome": "qualified",
+     "metrics": [
+      {
+       "name": "exact",
+       "numerator": 19,
+       "denominator": 20
+      },
+      {
+       "name": "none",
+       "numerator": 0,
+       "denominator": 0
+      }
+     ],
+     "limits": [],
+     "valid_until": "2026-02-01T00:00:00Z"
+    },
+    "fits": []
+   },
+   "valid": true,
+   "can_request": false
+  },
+  {
+   "name": "available and a dataset that does not fit",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {
+    "availability": "available",
+    "explanations": [],
+    "integration": "integrated",
+    "actions": [
+     "read_evidence",
+     "request_supervised_run"
+    ],
+    "evaluation": {
+     "suite_id": "gefi.specialist.s",
+     "suite_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "receipt_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "outcome": "qualified",
+     "metrics": [
+      {
+       "name": "exact",
+       "numerator": 19,
+       "denominator": 20
+      },
+      {
+       "name": "none",
+       "numerator": 0,
+       "denominator": 0
+      }
+     ],
+     "limits": [],
+     "valid_until": "2026-02-01T00:00:00Z"
+    },
+    "fits": [
+     {
+      "need_id": "cash",
+      "snapshot_id": "snap-1",
+      "compatible": false,
+      "problems": [
+       {
+        "code": "dataset_field_unit",
+        "text": "Another unit.",
+        "resolved_by": "you"
+       }
+      ]
+     }
+    ]
+   },
+   "valid": true,
+   "can_request": false,
+   "shows": [
+    "Another unit."
+   ]
+  },
+  {
+   "name": "one of two inputs was compared",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {
+    "availability": "available",
+    "explanations": [],
+    "integration": "integrated",
+    "actions": [
+     "read_evidence",
+     "request_supervised_run"
+    ],
+    "evaluation": {
+     "suite_id": "gefi.specialist.s",
+     "suite_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "receipt_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "outcome": "qualified",
+     "metrics": [
+      {
+       "name": "exact",
+       "numerator": 19,
+       "denominator": 20
+      },
+      {
+       "name": "none",
+       "numerator": 0,
+       "denominator": 0
+      }
+     ],
+     "limits": [],
+     "valid_until": "2026-02-01T00:00:00Z"
+    },
+    "fits": [
+     {
+      "need_id": "cash",
+      "snapshot_id": "snap-1",
+      "compatible": true,
+      "problems": []
+     }
+    ],
+    "datasets+": [
+     {
+      "need_id": "debt",
+      "contract": "gefi.debt.v1",
+      "fields": [
+       {
+        "name": "amount",
+        "type": "number",
+        "unit": "EUR cents"
+       }
+      ],
+      "point_in_time": true,
+      "max_age_days": null
+     }
+    ]
+   },
+   "valid": false
+  },
+  {
+   "name": "the licence ends while the page is open",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {
+    "availability": "available",
+    "explanations": [],
+    "integration": "integrated",
+    "actions": [
+     "read_evidence",
+     "request_supervised_run"
+    ],
+    "evaluation": {
+     "suite_id": "gefi.specialist.s",
+     "suite_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "receipt_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "outcome": "qualified",
+     "metrics": [
+      {
+       "name": "exact",
+       "numerator": 19,
+       "denominator": 20
+      },
+      {
+       "name": "none",
+       "numerator": 0,
+       "denominator": 0
+      }
+     ],
+     "limits": [],
+     "valid_until": "2026-02-01T00:00:00Z"
+    },
+    "fits": [
+     {
+      "need_id": "cash",
+      "snapshot_id": "snap-1",
+      "compatible": true,
+      "problems": []
+     }
+    ],
+    "licence": {
+     "purpose": "cash_planning",
+     "valid_until": "2026-01-10T00:00:00Z",
+     "restrictions": []
+    }
+   },
+   "valid": true,
+   "can_request": false,
+   "retry": true
+  },
+  {
+   "name": "the evaluation ends while the page is open",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {
+    "availability": "available",
+    "explanations": [],
+    "integration": "integrated",
+    "actions": [
+     "read_evidence",
+     "request_supervised_run"
+    ],
+    "evaluation": {
+     "suite_id": "gefi.specialist.s",
+     "suite_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "receipt_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "outcome": "qualified",
+     "metrics": [
+      {
+       "name": "exact",
+       "numerator": 19,
+       "denominator": 20
+      },
+      {
+       "name": "none",
+       "numerator": 0,
+       "denominator": 0
+      }
+     ],
+     "limits": [],
+     "valid_until": "2026-01-10T00:00:00Z"
+    },
+    "fits": [
+     {
+      "need_id": "cash",
+      "snapshot_id": "snap-1",
+      "compatible": true,
+      "problems": []
+     }
+    ]
+   },
+   "valid": true,
+   "can_request": false,
+   "retry": true
+  },
+  {
+   "name": "available after its licence ended",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {
+    "availability": "available",
+    "explanations": [],
+    "integration": "integrated",
+    "actions": [
+     "read_evidence",
+     "request_supervised_run"
+    ],
+    "evaluation": {
+     "suite_id": "gefi.specialist.s",
+     "suite_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "receipt_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "outcome": "qualified",
+     "metrics": [
+      {
+       "name": "exact",
+       "numerator": 19,
+       "denominator": 20
+      },
+      {
+       "name": "none",
+       "numerator": 0,
+       "denominator": 0
+      }
+     ],
+     "limits": [],
+     "valid_until": "2026-02-01T00:00:00Z"
+    },
+    "fits": [
+     {
+      "need_id": "cash",
+      "snapshot_id": "snap-1",
+      "compatible": true,
+      "problems": []
+     }
+    ],
+    "licence": {
+     "purpose": "cash_planning",
+     "valid_until": "2026-01-01T00:00:00Z",
+     "restrictions": []
+    }
+   },
+   "valid": false
+  },
+  {
+   "name": "available without a licence",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {
+    "availability": "available",
+    "explanations": [],
+    "integration": "integrated",
+    "actions": [
+     "read_evidence",
+     "request_supervised_run"
+    ],
+    "evaluation": {
+     "suite_id": "gefi.specialist.s",
+     "suite_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "receipt_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "outcome": "qualified",
+     "metrics": [
+      {
+       "name": "exact",
+       "numerator": 19,
+       "denominator": 20
+      },
+      {
+       "name": "none",
+       "numerator": 0,
+       "denominator": 0
+      }
+     ],
+     "limits": [],
+     "valid_until": "2026-02-01T00:00:00Z"
+    },
+    "fits": [
+     {
+      "need_id": "cash",
+      "snapshot_id": "snap-1",
+      "compatible": true,
+      "problems": []
+     }
+    ],
+    "licence": {
+     "purpose": "cash_planning",
+     "valid_until": null,
+     "restrictions": []
+    }
+   },
+   "valid": false
+  },
+  {
+   "name": "a licence for another purpose",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {
+    "availability": "available",
+    "explanations": [],
+    "integration": "integrated",
+    "actions": [
+     "read_evidence",
+     "request_supervised_run"
+    ],
+    "evaluation": {
+     "suite_id": "gefi.specialist.s",
+     "suite_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "receipt_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "outcome": "qualified",
+     "metrics": [
+      {
+       "name": "exact",
+       "numerator": 19,
+       "denominator": 20
+      },
+      {
+       "name": "none",
+       "numerator": 0,
+       "denominator": 0
+      }
+     ],
+     "limits": [],
+     "valid_until": "2026-02-01T00:00:00Z"
+    },
+    "fits": [
+     {
+      "need_id": "cash",
+      "snapshot_id": "snap-1",
+      "compatible": true,
+      "problems": []
+     }
+    ],
+    "licence": {
+     "purpose": "trading",
+     "valid_until": "2026-02-01T00:00:00Z",
+     "restrictions": []
+    }
+   },
+   "valid": false
+  },
+  {
+   "name": "available from mock parts",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {
+    "availability": "available",
+    "explanations": [],
+    "integration": "mock",
+    "actions": [
+     "read_evidence",
+     "request_supervised_run"
+    ],
+    "evaluation": {
+     "suite_id": "gefi.specialist.s",
+     "suite_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "receipt_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "outcome": "qualified",
+     "metrics": [
+      {
+       "name": "exact",
+       "numerator": 19,
+       "denominator": 20
+      },
+      {
+       "name": "none",
+       "numerator": 0,
+       "denominator": 0
+      }
+     ],
+     "limits": [],
+     "valid_until": "2026-02-01T00:00:00Z"
+    },
+    "fits": [
+     {
+      "need_id": "cash",
+      "snapshot_id": "snap-1",
+      "compatible": true,
+      "problems": []
+     }
+    ]
+   },
+   "valid": false
+  },
+  {
+   "name": "available without an evaluation",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {
+    "availability": "available",
+    "explanations": [],
+    "integration": "integrated",
+    "actions": [
+     "read_evidence",
+     "request_supervised_run"
+    ],
+    "evaluation": null,
+    "fits": [
+     {
+      "need_id": "cash",
+      "snapshot_id": "snap-1",
+      "compatible": true,
+      "problems": []
+     }
+    ]
+   },
+   "valid": false
+  },
+  {
+   "name": "available with a failed evaluation",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {
+    "availability": "available",
+    "explanations": [],
+    "integration": "integrated",
+    "actions": [
+     "read_evidence",
+     "request_supervised_run"
+    ],
+    "evaluation": {
+     "suite_id": "gefi.specialist.s",
+     "suite_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "receipt_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "outcome": "not_qualified",
+     "metrics": [
+      {
+       "name": "exact",
+       "numerator": 19,
+       "denominator": 20
+      },
+      {
+       "name": "none",
+       "numerator": 0,
+       "denominator": 0
+      }
+     ],
+     "limits": [],
+     "valid_until": "2026-02-01T00:00:00Z"
+    },
+    "fits": [
+     {
+      "need_id": "cash",
+      "snapshot_id": "snap-1",
+      "compatible": true,
+      "problems": []
+     }
+    ]
+   },
+   "valid": false
+  },
+  {
+   "name": "available with an open reason",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {
+    "availability": "available",
+    "explanations": [
+     {
+      "code": "licence_expired",
+      "text": "No licence.",
+      "resolved_by": "you"
+     }
+    ],
+    "integration": "integrated",
+    "actions": [
+     "read_evidence",
+     "request_supervised_run"
+    ],
+    "evaluation": {
+     "suite_id": "gefi.specialist.s",
+     "suite_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "receipt_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "outcome": "qualified",
+     "metrics": [
+      {
+       "name": "exact",
+       "numerator": 19,
+       "denominator": 20
+      },
+      {
+       "name": "none",
+       "numerator": 0,
+       "denominator": 0
+      }
+     ],
+     "limits": [],
+     "valid_until": "2026-02-01T00:00:00Z"
+    },
+    "fits": [
+     {
+      "need_id": "cash",
+      "snapshot_id": "snap-1",
+      "compatible": true,
+      "problems": []
+     }
+    ]
+   },
+   "valid": false
+  },
+  {
+   "name": "closed and no reason",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {
+    "explanations": []
+   },
+   "valid": false
+  },
+  {
+   "name": "closed and a run is offered",
+   "view": "listing",
+   "example": "listing_unavailable",
+   "patch": {
+    "actions": [
+     "request_supervised_run"
+    ]
+   },
+   "valid": false
+  },
+  {
+   "name": "a refused run",
+   "view": "admission",
+   "example": "admission_refused",
+   "patch": {},
+   "valid": true
+  },
+  {
+   "name": "look at the listing again",
+   "view": "admission",
+   "example": "admission_look_again",
+   "patch": {},
+   "valid": true
+  },
+  {
+   "name": "a refusal without a reason",
+   "view": "admission",
+   "example": "admission_refused",
+   "patch": {
+    "explanations": []
+   },
+   "valid": false
+  },
+  {
+   "name": "a run that is said to have happened",
+   "view": "admission",
+   "example": "admission_refused",
+   "patch": {
+    "executed": true
+   },
+   "valid": false
+  },
+  {
+   "name": "a run waits without a record",
+   "view": "admission",
+   "example": "admission_refused",
+   "patch": {
+    "state": "awaiting_person",
+    "explanations": []
+   },
+   "valid": false
+  },
+  {
+   "name": "two versions that cannot be compared",
+   "view": "comparison",
+   "example": "comparison_refused",
+   "patch": {},
+   "valid": true,
+   "can_request": false
+  },
+  {
+   "name": "a comparison on the same questions",
+   "view": "comparison",
+   "example": "comparison_refused",
+   "patch": {
+    "comparable": true,
+    "explanations": [],
+    "suite_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "metrics": {
+     "exact": [
+      {
+       "name": "exact",
+       "numerator": 19,
+       "denominator": 20
+      },
+      {
+       "name": "exact",
+       "numerator": 17,
+       "denominator": 20
+      }
+     ]
+    }
+   },
+   "valid": true,
+   "can_request": false,
+   "shows": [
+    "19 of 20",
+    "17 of 20"
+   ]
+  },
+  {
+   "name": "numbers without the same questions",
+   "view": "comparison",
+   "example": "comparison_refused",
+   "patch": {
+    "metrics": {
+     "exact": [
+      {
+       "name": "exact",
+       "numerator": 19,
+       "denominator": 20
+      },
+      {
+       "name": "exact",
+       "numerator": 17,
+       "denominator": 20
+      }
+     ]
+    }
+   },
+   "valid": false
+  },
+  {
+   "name": "an appeal waits",
+   "view": "appeal",
+   "example": "appeal_received",
+   "patch": {},
+   "valid": true,
+   "can_request": false
+  },
+  {
+   "name": "an upheld appeal and the reason still holds",
+   "view": "appeal",
+   "example": "appeal_received",
+   "patch": {
+    "state": "upheld",
+    "decided_at": "2026-01-20T00:00:00Z"
+   },
+   "valid": true,
+   "can_request": false,
+   "not_like": "an appeal waits"
+  },
+  {
+   "name": "an appeal is said to open a version",
+   "view": "appeal",
+   "example": "appeal_received",
+   "patch": {
+    "changes_eligibility": true
+   },
+   "valid": false
+  },
+  {
+   "name": "a decided appeal without a time",
+   "view": "appeal",
+   "example": "appeal_received",
+   "patch": {
+    "state": "rejected"
+   },
+   "valid": false
+  }
+ ]
+}

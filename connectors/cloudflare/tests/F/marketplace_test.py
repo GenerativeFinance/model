@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import dataclasses
 import sys
+import tempfile
+import threading
 import time
 import unittest
 from collections.abc import Callable
@@ -16,7 +18,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import decisions_test as shared
 from decisions import Area, Release
-from marketplace import Approval, Licence, Marketplace, PastRun, Snapshot, Version
+from marketplace import Approval, Licence, Marketplace, PastRun, RunBook, Snapshot, Version
 from scientific import PROPOSED, Stage
 
 from gefi_model.canonical import digest
@@ -314,12 +316,50 @@ class MarketplaceTest(unittest.TestCase):
         shop.publish(snapshot(withdrawn=frozenset({specialist})))
         again = shop.admit(NORTH, KEY, USE, NOW, shown="any", run_id="run-1")
         self.assertEqual((again.run, again.may_begin), (first, False), "a retry is one run, and its evidence is gone")
-        self.refused("conflict", shop.admit, SOUTH, KEY, USE, NOW, shown=shop.revision, run_id="run-1")
+        self.refused("capability_denied", shop.admit, SOUTH, KEY, USE, NOW, shown=shop.revision, run_id="run-1")
         self.refused("capability_denied", shop.admit, NORTH, KEY, USE, NOW, shown=shop.revision, run_id="run-2")
         ((kept, since),) = shop.history(NORTH)
         self.assertEqual((kept, kept.labels), (first, ("available for supervised use",)))
         self.assertEqual(since, (f"withdrawn_since:{specialist}",))
         self.assertEqual(shop.history(SOUTH), ())
+
+    def test_a_run_begins_once_for_all_programs_and_after_a_restart(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "runs.sqlite3"
+            answers: list[bool] = []
+            start = threading.Barrier(8)
+
+            def program() -> None:
+                shop = Marketplace(snapshot(), Shelf(), book=RunBook(file))
+                start.wait()
+                answers.append(shop.admit(NORTH, KEY, USE, NOW, shown=shop.revision, run_id="run-1").may_begin)
+
+            programs = [threading.Thread(target=program) for _ in range(8)]
+            for one in programs:
+                one.start()
+            for one in programs:
+                one.join()
+            self.assertEqual(sorted(answers), [False] * 7 + [True])
+            later = Marketplace(snapshot(), Shelf(), book=RunBook(file))
+            again = later.admit(NORTH, KEY, USE, NOW, shown=later.revision, run_id="run-1")
+            self.assertEqual((again.repeated, again.may_begin, again.problems), (True, False, ()))
+            self.assertEqual(len(later.history(NORTH)), 1)
+
+    def test_a_run_id_belongs_to_its_tenant(self) -> None:
+        shop, _ = self.two_tenants()
+        runs = [shop.admit(t, KEY, USE, NOW, shown=shop.revision, run_id="run-1") for t in (NORTH, SOUTH)]
+        self.assertEqual([r.may_begin for r in runs], [True, True])
+        self.assertEqual([len(shop.history(t)) for t in (NORTH, SOUTH)], [1, 1])
+
+    def test_a_version_that_was_released_again_does_not_continue_an_old_run(self) -> None:
+        shop = market()
+        shop.admit(NORTH, KEY, USE, NOW, shown=shop.revision, run_id="run-1")
+        subjects = {**parts(KEY).subjects, Area.ENGINEERING: digest("another configuration")}
+        version = dataclasses.replace(
+            snapshot().versions[0], release=dataclasses.replace(parts(KEY), subjects=subjects)
+        )
+        shop.publish(snapshot(versions=(version,)))
+        self.assertIn("release_changed", shop.admit(NORTH, KEY, USE, NOW, shown=shop.revision, run_id="run-1").problems)
 
     def test_a_changed_record_is_refused(self) -> None:
         shop = market()

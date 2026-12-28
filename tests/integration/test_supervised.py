@@ -33,6 +33,7 @@ from gefi_model.ports import RetrievedSource
 
 REHEARSAL = Path(__file__).resolve().parents[2] / "pilots" / "rehearsal"
 TEAM = REHEARSAL.with_name("team")
+FAMILIES = REHEARSAL.with_name("families")
 FILE = f"{factories.SCOPE}/round.ts"
 BEFORE = b"export const r = Math.round(x);\n"
 
@@ -220,15 +221,19 @@ def test_a_version_1_journal_is_extended_and_keeps_its_events(tmp_path: Path) ->
     before = h.journal.events()
     h.journal.close()
     with closing(sqlite3.connect(path)) as connection:
-        connection.executescript("DROP TABLE permits; DROP TABLE effects; PRAGMA user_version = 1;")
+        connection.executescript(
+            "DROP TABLE permits; DROP TABLE effects; DROP TABLE changes; DROP INDEX events_of_task;"
+            "DELETE FROM meta WHERE key = 'epoch'; PRAGMA user_version = 1;"
+        )
     h.open()
-    assert h.journal.events() == before
+    assert h.journal.events()[:-1] == before
+    assert h.journal.events()[-1]["event"] == "authority_voided"
     assert h.journal.verify()["tasks"] == 1
     h.journal.close()
     with closing(sqlite3.connect(path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (2,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (3,)
         assert connection.execute("SELECT count(*) FROM permits").fetchone() == (0,)
-        connection.execute("PRAGMA user_version = 3")
+        connection.execute("PRAGMA user_version = 4")
     refused("conflict", Journal, path)
 
 
@@ -251,6 +256,21 @@ def test_a_rehearsal_stops_at_the_human_decision(tmp_path: Path, name: str) -> N
     assert report["forge_effects"] == {
         "create_branch": 1, "commit": 1 + revised, "open_draft": 1, **({"comment": 1} if revised else {})
     }  # fmt: skip
+    assert (report["main_unchanged"], report["independent_approvals"]) == (True, 0)
+
+
+@pytest.mark.parametrize("name", ["last-page", "tenant-in-the-key", "hidden-gap", "entries-in-order", "day-in-utc"])
+def test_a_plausible_repair_of_each_family_is_caught_and_revised(tmp_path: Path, name: str) -> None:
+    node_or_skip()
+    cases = load(FAMILIES)
+    assert {case.case_id for case in cases.cases} == {
+        "last-page", "tenant-in-the-key", "hidden-gap", "entries-in-order", "day-in-utc"
+    }  # fmt: skip
+    case = next(c for c in cases.cases if c.case_id == name)
+    base = make_product(FAMILIES, tmp_path / "product")
+    report = rehearse(case, cases.repo, tmp_path / "product", base, tmp_path, Sandbox(require_isolation=False))
+    assert (report["stopped_at_the_human_decision"], report["integration"]) == (True, "mock")
+    assert (report["attempts"], report["failed_checks_seen"], len(report["pull_requests"])) == (2, 1, 1)
     assert (report["main_unchanged"], report["independent_approvals"]) == (True, 0)
 
 

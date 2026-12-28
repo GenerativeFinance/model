@@ -166,6 +166,86 @@ class Infrastructure(Component, Protocol):
 
 
 @dataclass(frozen=True)
+class Specialist:
+    """One specialist that a runtime can serve, and the most that one question to it can use."""
+
+    specialist_id: str
+    version: str
+    area: str
+    binding_digest: str
+    model_tokens: int
+    wall_seconds: int
+    open_evaluations: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Assigned:
+    """Which specialist a question is for. Without a `specialist_id` a person has to choose."""
+
+    state: Literal["assigned", "clarify", "abstained"]
+    why: str
+    digest: str
+    specialist_id: str | None = None
+    candidates: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SpecialistAnswer:
+    """What one specialist said. `document` is the runtime's own sealed record, kept as it came."""
+
+    request_id: str
+    specialist_id: str
+    version: str
+    binding_digest: str
+    state: Literal["completed", "proposed", "calculation", "abstained", "cancelled"]
+    reasons: tuple[str, ...]
+    model: ModelIdentity | None
+    model_tokens: int
+    integration: Integration
+    document: bytes
+
+
+@dataclass(frozen=True)
+class SpecialistSource:
+    source_id: str
+    kind: str
+    text: str
+    data_class: str
+    as_of: str | None = None
+    optional: bool = False
+
+
+@dataclass(frozen=True)
+class SpecialistRequest:
+    request_id: str
+    specialist_id: str
+    version: str
+    project: str
+    data_class: str
+    text: str
+    sources: tuple[SpecialistSource, ...]
+    tools: tuple[str, ...]
+    files: int | None
+    """How many files the question is about, when the asker named them. It helps to tell how hard it is."""
+    figure: bool
+    """The answer is a financial figure. Only a registered calculation may give one."""
+    author_weights: str | None
+    """Weights of the model whose work the question is about, so that it does not judge itself."""
+
+
+class Specialists(Component, Protocol):
+    """Session 6's specialist runtime (#39). It proposes and drafts; it carries nothing out."""
+
+    def offered(self) -> tuple[Specialist, ...]: ...
+
+    def assign(self, text: str, paths: tuple[str, ...], permitted: frozenset[tuple[str, str]]) -> Assigned: ...
+
+    def ask(self, request: SpecialistRequest, wanted: Callable[[], bool]) -> SpecialistAnswer:
+        """`wanted` turns false when the answer is no longer needed. The runtime then stops."""
+        ...
+
+
+@dataclass(frozen=True)
 class Pull:
     number: int
     branch: str

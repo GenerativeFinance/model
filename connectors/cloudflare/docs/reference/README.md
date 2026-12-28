@@ -13,7 +13,7 @@ and says `integration: "mock"`. There is no login, no token and no way to reach 
 | [evidence.md](evidence.md) | What a green run shows, how to test one commit or several together, and how to read the report |
 | [phases.md](phases.md) | How far a candidate has come through the five phases of #48, and what old reviews are still good for |
 | [scientific-review.md](scientific-review.md) | For the owner, the custodian and the reviewer of a financial specialist |
-| [http-transport.md](http-transport.md) | Specification of an optional HTTP transport. Not implemented |
+| [http-transport.md](http-transport.md) | HTTP for local tests only. Off, and nothing turns it on |
 | [Runbooks](../runbooks/README.md) | What to do when something goes wrong |
 
 ## What works today

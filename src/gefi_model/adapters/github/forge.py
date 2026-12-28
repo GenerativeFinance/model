@@ -30,7 +30,16 @@ from pydantic import Field, model_validator
 
 from gefi_model.adapters.github.client import HOST, MAX_PAGES, GitHubReader, HttpsTransport, Response, _NoRedirect
 from gefi_model.contracts import Contract, Integration, Principal, parse_timestamp
-from gefi_model.contracts.common import Positive, RepoName, ShortText, Timestamp, inconsistent, require_order
+from gefi_model.contracts.common import (
+    Model,
+    Positive,
+    RepoName,
+    ShortText,
+    Timestamp,
+    inconsistent,
+    require_order,
+    require_unique,
+)
 from gefi_model.controller.patch import changed_paths
 from gefi_model.errors import GefiModelError, PolicyError, ReasonCode
 from gefi_model.paths import normalize_path
@@ -73,6 +82,13 @@ ROUTES: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
 )
 
 
+class NamedReviewer(Model):
+    """A login can change hands. The number of the account cannot, so both must fit."""
+
+    login: ShortText
+    account_id: Positive
+
+
 class ForgeGrant(Contract):
     """An owner's permission to try the workflow on one test repository. It permits drafts and nothing after them."""
 
@@ -89,9 +105,9 @@ class ForgeGrant(Contract):
     max_writes: Annotated[int, Field(ge=1, le=500)] = Field(
         description="Write requests that one forge object may send. A restart counts anew."
     )
-    reviewers: Annotated[tuple[ShortText, ...], Field(max_length=20)] = Field(
+    reviewers: Annotated[tuple[NamedReviewer, ...], Field(max_length=20)] = Field(
         default=(),
-        description="Logins of the people whose reviews count. Nobody else can ask for a revision or approve.",
+        description="The people whose reviews count. Nobody else can ask for a revision or approve.",
     )
     granted_by: Principal
     identity_assurance: Literal["claimed"] = "claimed"
@@ -105,8 +121,9 @@ class ForgeGrant(Contract):
             raise inconsistent("a grant lasts at most seven days")
         if self.granted_by.kind != "human" or self.granted_by.id.casefold() == self.account.casefold():
             raise inconsistent("a person other than the writing account grants it")
-        if self.account.casefold() in {login.casefold() for login in self.reviewers}:
+        if self.account.casefold() in {who.login.casefold() for who in self.reviewers}:
             raise inconsistent("the writing account does not review")
+        require_unique([str(who.account_id) for who in self.reviewers], "reviewer")
         if self.repo.casefold() in NEVER:
             raise inconsistent("this repository can never be a test repository")
         if self.base_branch.startswith(PREFIX) or not re.fullmatch(_ANY_BRANCH, self.base_branch):
@@ -314,7 +331,7 @@ class GitHubForge:
     # Writing -----------------------------------------------------------------------------------------------------
 
     def create_branch(self, repo: str, branch: str, commit_sha: str) -> None:
-        self._open(repo)
+        self._open(repo, again=True)
         made = self._write("POST", "git/refs", {"ref": f"refs/heads/{branch}", "sha": commit_sha}, "the branch exists")
         if _text(made, "object", "sha") != commit_sha:
             raise _unexpected("the new branch points elsewhere")
@@ -330,6 +347,7 @@ class GitHubForge:
         still_allowed: Callable[[], object] = lambda: None,
     ) -> str:
         """Blobs, a tree and a commit change nothing that anybody sees. Only the last request moves the branch."""
+        self._open(repo, again=True)
         if self.head(repo, branch) != parent:
             raise PolicyError(ReasonCode.CONFLICT, "the branch has moved")
         if any(part in GUARDED for path in changed_paths(patch) for part in path.casefold().split("/")):
@@ -345,6 +363,7 @@ class GitHubForge:
         tree = _text(self._write("POST", "git/trees", {"base_tree": root, "tree": entries}), "sha")
         described = {"message": message, "tree": tree, "parents": [parent]}
         new = _text(self._write("POST", "git/commits", described), "sha")
+        self._open(repo, again=True)
         still_allowed()
         # GitHub refuses a move that is not forward. The commit's only parent is `parent`, so nobody's work is lost.
         moved = self._write(
@@ -355,7 +374,7 @@ class GitHubForge:
         return new
 
     def open_draft(self, repo: str, branch: str, base: str, title: str, body: str) -> int:
-        self._open(repo)
+        self._open(repo, again=True)
         if base != self._grant.base_branch:
             raise PolicyError("base_denied", "the grant names another base branch")
         made = self._write(
@@ -364,24 +383,27 @@ class GitHubForge:
             {"title": title, "head": branch, "base": base, "body": body, "draft": True, "maintainer_can_modify": False},
             "the branch already has an open pull request",
         )
+        if _of(made, int, "base", "repo", "id") != self._grant.repository_id:
+            raise _unexpected("the draft is in another repository; a person has to look")
         if made.get("draft") is not True:
             raise _unexpected("the pull request is not a draft; a person has to look")
         return _of(made, int, "number")
 
     def comment(self, repo: str, number: int, body: str) -> None:
-        self._open(repo)
+        self._open(repo, again=True)
         if not any(self._made(item) and item.get("number") == number for item in self._list("pulls")):
             raise PolicyError("comment_denied", "this is no open draft of this workflow")
         self._write("POST", f"issues/{number}/comments", {"body": body})
 
     # Internals ---------------------------------------------------------------------------------------------------
 
-    def _open(self, repo: str) -> None:
-        """The grant is checked on every call. The repository behind the name is checked once."""
+    def _open(self, repo: str, *, again: bool = False) -> None:
+        """The grant is checked on every call. The repository behind the name is checked once, and `again` before a
+        write: somebody can rename it and put another one in its place while a task runs."""
         if repo.casefold() != self._grant.repo.casefold():
             raise PolicyError(ReasonCode.REPOSITORY_DENIED, "the grant names another repository")
         self._in_time()
-        if self._checked:
+        if self._checked and not again:
             return
         found = self._get("")
         same = str(found.get("full_name")).casefold() == self._grant.repo.casefold()
@@ -403,8 +425,8 @@ class GitHubForge:
 
     def _named(self, user: Any) -> bool:
         who = user if isinstance(user, dict) else {}
-        return who.get("type") == "User" and str(who.get("login")).casefold() in {
-            login.casefold() for login in self._grant.reviewers
+        return who.get("type") == "User" and (who.get("id"), str(who.get("login")).casefold()) in {
+            (person.account_id, person.login.casefold()) for person in self._grant.reviewers
         }
 
     def _made(self, item: dict[str, Any]) -> bool:

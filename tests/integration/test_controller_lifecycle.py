@@ -305,7 +305,7 @@ def test_authorization_needs_an_operator_and_the_exact_plan(harness: Harness) ->
 def test_only_the_model_that_the_operator_named_may_propose(harness: Harness) -> None:
     named = ModelIdentity(model_id="invented/coder", revision="r1", weights_digest=None, runtime="scripted")
     other = named.model_copy(update={"revision": "r2"})
-    real = Provenance(integration=Integration.INTEGRATED, model=named)
+    real = Provenance(integration=Integration.INTEGRATED, model=named, prompt_digest="d" * 64)
     lease = harness.to_authorized()
     assert refused(harness.controller.propose, lease, diff(), real) == "model_not_authorized"
 
@@ -314,7 +314,7 @@ def test_only_the_model_that_the_operator_named_may_propose(harness: Harness) ->
     lease = harness.controller.acquire("task-2", WRITER)
     patch = diff("platform/packages/money/round.ts")
     for integration in Integration.INTEGRATED, Integration.MOCK:
-        wrong = Provenance(integration=integration, model=other)
+        wrong = Provenance(integration=integration, model=other, prompt_digest="d" * 64)
         assert refused(harness.controller.propose, lease, patch, wrong) == "model_not_authorized"
     assert harness.controller.propose(lease, patch, real).state is State.PROPOSED
 

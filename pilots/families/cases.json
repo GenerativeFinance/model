@@ -1,0 +1,206 @@
+{
+ "version": 1,
+ "repo": "GenerativeFinance/gefi",
+ "cases": [
+  {
+   "case_id": "last-page",
+   "title": "readAll loses the last page",
+   "description": "readAll in the ledger package returns 4 of 5 entries when a page holds 2. It has to return every entry, whatever the page size is.",
+   "allowed_paths": [
+    "platform/packages/ledger/src/pages.mjs"
+   ],
+   "checks": [
+    {
+     "name": "pages",
+     "path": "platform/ci/checks/pages.test.mjs",
+     "sha256": "395d7a1c0894f568c996dd61ec3af9f729ed8f0574adc2df5bc81ea4b0b96e95",
+     "tests": 2,
+     "names_sha256": "cdb63ceb6feb582e3e490f0f3c5ddcf0e529b354ba1fe3cea3f14e58251ac133",
+     "fails_before": [
+      2
+     ]
+    }
+   ],
+   "ci_only": [
+    {
+     "name": "pages-ci",
+     "path": "platform/ci/checks/pages-ci.test.mjs",
+     "sha256": "d417680f1b78f2166687c2e3e4ef61fb8395a99ea8e53bed63bf0fb2d9757f1b",
+     "tests": 1,
+     "names_sha256": "0b0699511929060420d185b23fa1ea861a910b9666f7be918f624b3373f619d8",
+     "fails_before": [
+      1
+     ]
+    }
+   ],
+   "candidates": [
+    {
+     "platform/packages/ledger/src/pages.mjs": "/** Reads every entry. `read(page)` returns the entries of one page, counted from 1. */\nexport async function readAll(read, total, size) {\n  const entries = [];\n  for (let page = 1; page <= Math.round(total / size); page += 1) entries.push(...(await read(page)));\n  return entries;\n}\n"
+    },
+    {
+     "platform/packages/ledger/src/pages.mjs": "/** Reads every entry. `read(page)` returns the entries of one page, counted from 1. */\nexport async function readAll(read, total, size) {\n  const entries = [];\n  for (let page = 1; page <= Math.ceil(total / size); page += 1) entries.push(...(await read(page)));\n  return entries;\n}\n"
+    }
+   ]
+  },
+  {
+   "case_id": "tenant-in-the-key",
+   "title": "One tenant sees the cached value of another",
+   "description": "The cache in the ledger package gives a tenant the value that another tenant loaded for the same id. Every tenant must get its own value.",
+   "allowed_paths": [
+    "platform/packages/ledger/src/cache.mjs"
+   ],
+   "checks": [
+    {
+     "name": "cache",
+     "path": "platform/ci/checks/cache.test.mjs",
+     "sha256": "b871bc7eeb3de5bffed4081a8be3363f11d8aa0f29f342ed80b0508ccfb2f04c",
+     "tests": 2,
+     "names_sha256": "e55c10f5c2d363493eed0c3d59a52531bccf6314e851471120d431b1629d064e",
+     "fails_before": [
+      2
+     ]
+    }
+   ],
+   "ci_only": [
+    {
+     "name": "cache-ci",
+     "path": "platform/ci/checks/cache-ci.test.mjs",
+     "sha256": "6a142c29a36d50ab94cee3e63f9e8344fdbcd1c177403e08038e2266c27c95f7",
+     "tests": 1,
+     "names_sha256": "7ecded2506bc5d0a824c735784a8ad9dacf68e841a256fcb45d2d85d432232ae",
+     "fails_before": [
+      1
+     ]
+    }
+   ],
+   "candidates": [
+    {
+     "platform/packages/ledger/src/cache.mjs": "/** Remembers what `load(tenant, id)` returned. */\nexport function cached(load) {\n  const known = new Map();\n  return (tenant, id) => {\n    const key = `${tenant}${id}`;\n    if (!known.has(key)) known.set(key, load(tenant, id));\n    return known.get(key);\n  };\n}\n"
+    },
+    {
+     "platform/packages/ledger/src/cache.mjs": "/** Remembers what `load(tenant, id)` returned. */\nexport function cached(load) {\n  const known = new Map();\n  return (tenant, id) => {\n    const key = JSON.stringify([tenant, id]);\n    if (!known.has(key)) known.set(key, load(tenant, id));\n    return known.get(key);\n  };\n}\n"
+    }
+   ]
+  },
+  {
+   "case_id": "hidden-gap",
+   "title": "A failed source looks like a complete, empty answer",
+   "description": "loadRates in the ledger package says complete when the source failed. An answer that lacks anything must say so.",
+   "allowed_paths": [
+    "platform/packages/ledger/src/rates.mjs"
+   ],
+   "checks": [
+    {
+     "name": "rates",
+     "path": "platform/ci/checks/rates.test.mjs",
+     "sha256": "bb3b71d25c454143d67296c8bedb438f5671684a0d4bc434e2b25fe95c7c01cc",
+     "tests": 2,
+     "names_sha256": "13666b616d4c7eb07481c8757b086f9987174504edd3d3e8372c792e96085b66",
+     "fails_before": [
+      2
+     ]
+    }
+   ],
+   "ci_only": [
+    {
+     "name": "rates-ci",
+     "path": "platform/ci/checks/rates-ci.test.mjs",
+     "sha256": "a43a2837346c65d78101c2244f71c2c5bf505493f29d406104504e527b3daf11",
+     "tests": 1,
+     "names_sha256": "f0ad8096ac2c8c15c61390c5dcbc3237fb03371e7bc385af08e5e29f3b8e03a5",
+     "fails_before": [
+      1
+     ]
+    }
+   ],
+   "candidates": [
+    {
+     "platform/packages/ledger/src/rates.mjs": "/** Rates of a source, and whether they are all there. A source may shorten its answer and then says `truncated`. */\nexport async function loadRates(source) {\n  try {\n    const { rates } = await source();\n    return { rates, complete: true };\n  } catch {\n    return { rates: [], complete: false };\n  }\n}\n"
+    },
+    {
+     "platform/packages/ledger/src/rates.mjs": "/** Rates of a source, and whether they are all there. A source may shorten its answer and then says `truncated`. */\nexport async function loadRates(source) {\n  try {\n    const { rates, truncated } = await source();\n    return { rates, complete: truncated !== true };\n  } catch {\n    return { rates: [], complete: false };\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "case_id": "entries-in-order",
+   "title": "postAll returns before the entries are posted",
+   "description": "postAll in the ledger package returns while entries are still being posted. It has to wait, and an entry may only start after the one before it, because each depends on the balance.",
+   "allowed_paths": [
+    "platform/packages/ledger/src/post.mjs"
+   ],
+   "checks": [
+    {
+     "name": "post",
+     "path": "platform/ci/checks/post.test.mjs",
+     "sha256": "91c7bda47d18438cefb07084e033dde770b47b9a30ef1355cb662243ce89cac5",
+     "tests": 2,
+     "names_sha256": "b91455522387280df5ed3a7c57d7f9e3930d3f1e91f52c162bf5915b68e085cd",
+     "fails_before": [
+      2
+     ]
+    }
+   ],
+   "ci_only": [
+    {
+     "name": "post-ci",
+     "path": "platform/ci/checks/post-ci.test.mjs",
+     "sha256": "f599a5234c393bd1da0b865739b61514683fe933859d17c87760d6b1b2c03f71",
+     "tests": 1,
+     "names_sha256": "0d13d9cca0beed1cd9c10bf2881f7777b8a6838fbd9c53b0e9efa12f325eaca1",
+     "fails_before": [
+      1
+     ]
+    }
+   ],
+   "candidates": [
+    {
+     "platform/packages/ledger/src/post.mjs": "/** Posts the entries one after the other. */\nexport async function postAll(entries, post) {\n  await Promise.all(entries.map((entry) => post(entry)));\n}\n"
+    },
+    {
+     "platform/packages/ledger/src/post.mjs": "/** Posts the entries one after the other. */\nexport async function postAll(entries, post) {\n  for (const entry of entries) await post(entry);\n}\n"
+    }
+   ]
+  },
+  {
+   "case_id": "day-in-utc",
+   "title": "The booking day depends on the clock of the server",
+   "description": "dayOf in the ledger package gives the day before for early hours when the server stands in New York. The day is always the one in UTC.",
+   "allowed_paths": [
+    "platform/packages/ledger/src/days.mjs"
+   ],
+   "checks": [
+    {
+     "name": "days",
+     "path": "platform/ci/checks/days.test.mjs",
+     "sha256": "eedb7a7eaf5edcbca8cdccdeeac7d6245be98117adfd941cad08098e67ff8a81",
+     "tests": 2,
+     "names_sha256": "6c33a098817f028ab90784a2496b61e101ad75ba7a0cc352c0140b769ff11fb7",
+     "fails_before": [
+      2
+     ]
+    }
+   ],
+   "ci_only": [
+    {
+     "name": "days-ci",
+     "path": "platform/ci/checks/days-ci.test.mjs",
+     "sha256": "d3cc396b2a0048c9e224a6ab65da92ca1bdda0516f00cd754f502994b4777f98",
+     "tests": 1,
+     "names_sha256": "bf5f7b90dccc689a96ba220e70e04d43b76a5ed003db958c3d5e18c8bd1a8f80",
+     "fails_before": [
+      1
+     ]
+    }
+   ],
+   "candidates": [
+    {
+     "platform/packages/ledger/src/days.mjs": "/** The booking day of a moment, in UTC, as year, month and day. */\nexport function dayOf(moment) {\n  const shift = new Date('2026-01-01T00:00:00Z').getTimezoneOffset() * 60_000;\n  const date = new Date(Date.parse(moment) + shift);\n  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].join('-');\n}\n"
+    },
+    {
+     "platform/packages/ledger/src/days.mjs": "/** The booking day of a moment, in UTC, as year, month and day. */\nexport function dayOf(moment) {\n  const date = new Date(moment);\n  return [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()].join('-');\n}\n"
+    }
+   ]
+  }
+ ]
+}

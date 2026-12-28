@@ -1,11 +1,11 @@
 # Session F handoff
 
-Refs #12, #16, #42, #43, #45, #52, #59, #79 to #83, #116, #129, #130, #131 (epics #54, #55, #56). `integration: mock` throughout.
+Refs #12, #14, #16, #39, #42, #43, #45, #46, #52, #59, #79 to #83, #116, #129, #130, #131 (epics #54, #55, #56). `integration: mock` throughout.
 
 | Read | For |
 | --- | --- |
 | [report.md](report.md) | Revisions, test matrix, skips, findings and the recommended order |
-| [issues.md](issues.md) | All 96 open issues: code, merge, criteria and what is missing |
+| [issues.md](issues.md) | All 118 open issues: code, merge, criteria and what is missing |
 | [walkthrough.md](walkthrough.md) | One question through all six sessions, and every way it is refused (#116) |
 | [evidence/59.md](evidence/59.md) | For the reviewer of the tool contract |
 | [pull-requests.md](pull-requests.md) | Where a reviewer begins in each open branch, and older ones as a record |
@@ -26,6 +26,17 @@ Refs #12, #16, #42, #43, #45, #52, #59, #79 to #83, #116, #129, #130, #131 (epic
 | #83 | `docs/reference/` | Handbook. `tools.md` is generated and every example is run |
 | #85 | `docs/runbooks/` | Seven runbooks and a program that rehearses them |
 | All | `tests/F/harness/stack.ts` | The full connector as one test object. `serve-stack.ts` offers it to Python |
+
+## Wave 7
+
+| Issue | What is new | Tests |
+| --- | --- | --- |
+| #12, #14, #39, #45 | `plugins/specialists.py` puts A's runtime behind the controller. `controller/consult.py` keeps each request in a journal before it is sent, so a stopped task goes on without asking twice | `tests/integration/test_consult.py` |
+| #16, #45 | `controller/handoff.py`: task, evidence and scope of each handoff. Nobody approves their own work, and a review counts for one revision | `tests/integration/test_handoff.py`, `test_supervised.py` |
+| #43, #129 | Listing, run and appeal documents, and a harness for a consumer | `marketplace_test.py`, `shelf_test.py` |
+| #79, #80, #83 | HTTP for local tests only. [Why](../../docs/reference/http-transport.md) | `tests/F/http.test.ts`, `clients_test.py` |
+| #82, #131 | `compare.py`, contradicting receipts, `like-github.sh` | `tests/F/evidence_test.py` |
+| #46, #116 | One specialist from its question to its withdrawal | `tests/integration/test_platform_lifecycle.py`, `test_outcome_lineage.py` |
 
 ## Issues of wave 6
 
@@ -51,6 +62,12 @@ From the root, for the connector's Python files:
 ./connectors/cloudflare/evaluation/python.sh
 ```
 
+From the root, the Python suites with the limits of GitHub's runners. Run nothing beside it:
+
+```bash
+PYTHON=.venv/bin/python ./connectors/cloudflare/evaluation/like-github.sh
+```
+
 The whole matrix is in [report.md](report.md#test-matrix).
 
 ## When a session pushes
@@ -58,17 +75,20 @@ The whole matrix is in [report.md](report.md#test-matrix).
 1. Read the difference to the old pin. Search it for input, output, processes and network.
 2. Set `sha`, `reviewed_sha` and `review` in `evaluation/pins.json`. `foreign` names older commits of Session F that a branch carries.
 3. Run `integrate.py` with `--own` and your commit, fix only files of Session F, and report the rest to its owner.
+   A run that is stopped midway leaves control groups named `gefi-run-*` and a mounted folder behind. B's tests of clean ends then
+   fail in every later run on that computer, until you remove them.
 4. Run `node docs/reference/generate.ts` if the contract, register or a handler changed.
 
 ## Next
 
-The [report](report.md#remaining-engineering-work) lists the work by priority. For Session F first:
+The [report](report.md#next-engineering-work) lists the work by priority. For Session F first:
 
 1. When a branch is merged: read what changed since its pin, raise its number in `expected.json` or list its new suite, and
    run `integrate.py --revision` on the new `main`.
-2. Join Session A's runtime to the controller in a plugin. 128 is in `main` now. `tests/integration/test_peers.py` shows how.
+2. When A's branch is merged: `plugins/specialists.py` calls `runtime.verify` for each answer and gives the limits of the task as `within`.
 3. Independent review, first of `mcp/compose.ts` (can a tool appear that policy does not admit?), `evaluation/decisions.py` (can a mock
-   pass?), `controller/peers.py` and `adapters/github/forge.py` (can it write outside the granted repository?).
+   pass?), `controller/peers.py` and `adapters/github/forge.py` (can it write outside the granted repository?),
+   and `controller/consult.py` (can a stopped task ask twice?).
 
 ## Rollback
 

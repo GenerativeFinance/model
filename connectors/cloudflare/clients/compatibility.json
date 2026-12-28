@@ -93,6 +93,11 @@
       "transcript": "passed",
       "version": "1.32.3"
     },
+    "official_typescript_sdk_http": {
+      "kind": "real_client",
+      "reason": "Only the stand-in server is offered over HTTP.",
+      "transcript": "not_run"
+    },
     "python_bridge": {
       "kind": "real_client",
       "results": [
@@ -119,7 +124,7 @@
       ],
       "tools": 8,
       "transcript": "passed",
-      "version": "3.12.3"
+      "version": "3.13.18"
     }
   },
   "contract": "cf.client.compatibility.v1",

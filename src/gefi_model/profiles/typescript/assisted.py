@@ -38,7 +38,7 @@ from gefi_model.profiles.typescript.context import ChangeContext, ChangedUnit, R
 from gefi_model.profiles.typescript.finding import DefectClass, Finding
 from gefi_model.profiles.typescript.knowledge import KNOWLEDGE
 from gefi_model.profiles.typescript.replay import Outcome, Replay, Replayed
-from gefi_model.profiles.typescript.specialist import SourceSet, claim_finding, product_context
+from gefi_model.profiles.typescript.specialist import SourceSet, blob_sha, claim_finding, product_context
 
 BATCH_BYTES = 60_000
 MAX_CLAIMS = 20
@@ -102,6 +102,14 @@ class ChangeNote(Model):
     after: str
 
 
+def _apart(first: ModelIdentity, second: ModelIdentity, integration: Integration) -> bool:
+    """Other weights, and not only another name for them. For real models the digests of both must be known."""
+    if integration is Integration.INTEGRATED and None in (first.weights_digest, second.weights_digest):
+        return False
+    same = first.weights_digest is not None and first.weights_digest == second.weights_digest
+    return first.model_id != second.model_id and not same
+
+
 class AssistedReview(Contract):
     """What a model-assisted review of one change found. It approves nothing."""
 
@@ -126,7 +134,9 @@ class AssistedReview(Contract):
 
     @model_validator(mode="after")
     def _separate(self) -> Self:
-        if self.independent_challenge and (self.challenger is None or self.challenger == self.proposer):
+        if self.independent_challenge and (
+            self.challenger is None or not _apart(self.proposer, self.challenger, self.integration)
+        ):
             raise inconsistent("a model cannot be its own independent challenger")
         return self
 
@@ -139,12 +149,16 @@ class Reviewers:
 
     @property
     def independent(self) -> bool:
-        """Other weights, and not only another name for them."""
         if self.challenger is None:
             return False
-        first, second = self.proposer.describe(), self.challenger.describe()
-        same_weights = first.weights_digest is not None and first.weights_digest == second.weights_digest
-        return first.model_id != second.model_id and not same_weights
+        return _apart(self.proposer.describe(), self.challenger.describe(), self.integration)
+
+    @property
+    def integration(self) -> Integration:
+        """One script among them makes the whole review a mock."""
+        models = (self.proposer, *([self.challenger] if self.challenger else []))
+        real = all(model.integration is Integration.INTEGRATED for model in models)
+        return Integration.INTEGRATED if real else Integration.MOCK
 
 
 def batches(context: ChangeContext, limit: int = BATCH_BYTES) -> tuple[list[list[ChangedUnit]], list[str]]:
@@ -323,8 +337,6 @@ def review_with_models(
                     challenge_reason=reason,
                 )
             )
-    models = (reviewers.proposer, *([reviewers.challenger] if reviewers.challenger else []))
-    mock = any(m.integration is not Integration.INTEGRATED for m in models)
     not_checked = [
         "This pipeline has never been measured with a real model. A quiet report means nothing",
         "A reproduced claim shows that the versions differ, not that the test asks for the right thing",
@@ -343,9 +355,58 @@ def review_with_models(
         notes=tuple(ChangeNote.model_validate(n.to_json()) for u in context.units for n in u.notes),
         claims=tuple(sorted(claims, key=_order)), refused=tuple(refused), proposer=proposer.identity,
         challenger=challenger.identity if challenger else None, independent_challenge=reviewers.independent,
-        integration=Integration.MOCK if mock else Integration.INTEGRATED,
+        integration=reviewers.integration,
         output_tokens=proposer.spent + (challenger.spent if challenger else 0), not_checked=tuple(not_checked),
     )  # fmt: skip
+
+
+def recheck(
+    report: AssistedReview,
+    base: SourceSet,
+    head: SourceSet,
+    *,
+    relations: Relations | None = None,
+    replay: Replay | None = None,
+) -> tuple[FailureReason, ...]:
+    """Check a stored report without any model: the same versions, context, notes and quotes, and every test once more.
+
+    Empty means that all of it came out the same. It does not mean that a claim is right.
+    """
+    found: list[FailureReason] = []
+
+    def differs(code: str, message: str) -> None:
+        found.append(FailureReason(code=code, message=message[:500]))
+
+    versions = (report.repo, report.repo, report.base_sha, report.head_sha)
+    if versions != (base.repo, head.repo, base.commit_sha, head.commit_sha):
+        raise GefiModelError(ReasonCode.IDENTITY_MISMATCH, "the report is about other versions")
+    before, after = _texts(base), _texts(head)
+    context = understand(before, after, relations, product_context(head))
+    if digest([u.to_json() for u in context.units]) != report.context_digest:
+        differs("context_changed", "the models were shown something else than these versions give now")
+    if tuple(ChangeNote.model_validate(n.to_json()) for u in context.units for n in u.notes) != report.notes:
+        differs("notes_changed", "the deterministic reader finds other notes")
+    for claim in report.claims:
+        where = claim.finding.citations[0].locator
+        assert where.kind == "git"  # noqa: S101 - Finding validates this
+        name = f"{where.path}:{where.line_start}"
+        first, last = where.line_start or 0, where.line_end or 0
+        file = context.files.get(where.path)
+        if file is None or blob_sha(head.files[where.path]) != where.blob_sha:
+            differs("citation_changed", f"{name}: the cited file is not this one")
+            continue
+        if sha256_hex(file.lines(first, last).encode()) != claim.finding.citations[0].content_sha256:
+            differs("citation_changed", f"{name}: the cited lines read differently")
+        test, old = claim.replay.test, claim.replay
+        if (sha256_hex(test.encode()) if test else None) != old.test_sha256:
+            differs("test_changed", f"{name}: the test is not the one that was run")
+        elif test and replay is not None:
+            ran = replay.run(before, after, where.path, test)
+            if (ran.standing, ran.before, ran.after) != (old.standing, old.before, old.after):
+                differs("replay_differs", f"{name}: {old.standing} in the report, {ran.standing} now")
+        elif test and old.standing != "not_run":
+            differs("replay_not_run", f"{name}: no sandbox was given, so nothing shows that it is {old.standing}")
+    return tuple(found)
 
 
 def _order(claim: AssistedClaim) -> tuple[bool, bool, str, int]:
@@ -374,4 +435,4 @@ def _texts(sources: SourceSet) -> dict[str, str]:
 
 
 __all__ = ["AssistedClaim", "AssistedReview", "Proposal", "Reviewers", "Verdict", "batches", "challenge_prompt",
-           "proposal_prompt", "review_with_models"]  # fmt: skip
+           "proposal_prompt", "recheck", "review_with_models"]  # fmt: skip

@@ -238,7 +238,15 @@ def connector_receipt(
     blockers = dict.fromkeys(found, "issue 48 asks for it")
     if not needed:
         blockers["gate_none"] = "no gate was asked for"
-    cards = [c for c in report.get("cards", []) if isinstance(c, Mapping) and c.get("cases")]
+    listed = report.get("cards")
+    given = listed if isinstance(listed, list) else []
+    cards = [c for c in given if _readable(c)]
+    if len(cards) != len(given):
+        blockers["card_unreadable"] = "a card has no cases, or its counts are impossible"
+    if len({(c["dimension"], c.get("name"), c.get("integration")) for c in cards}) != len(cards):
+        blockers["card_twice"] = "two cards speak about the same thing"
+    if any(c.get("status") == "passed" and c.get("failures") and c["good"] == c["cases"] for c in cards):
+        blockers["card_contradicts_itself"] = "a card lists failures and counts none"
     if any(c.get("status") != "passed" for c in cards):
         blockers["card_not_passed"] = "a card failed or has no grade"
     mock = report.get("integration") != "live" or any(c.get("integration") != "live" for c in cards)
@@ -264,6 +272,14 @@ def connector_receipt(
         valid_from=valid[0],
         valid_until=valid[1],
     )
+
+
+def _readable(card: object) -> bool:
+    """A card without cases was not measured. It must not vanish beside the others."""
+    if not isinstance(card, Mapping) or not isinstance(card.get("dimension"), str):
+        return False
+    good, cases = card.get("good"), card.get("cases")
+    return type(good) is int and type(cases) is int and 0 <= good <= cases and cases > 0
 
 
 def _plain(value: Any) -> Any:

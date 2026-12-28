@@ -195,13 +195,20 @@ const { Client } = load('@modelcontextprotocol/sdk/client/index.js');
 const { StdioClientTransport } = load('@modelcontextprotocol/sdk/client/stdio.js');
 const [command, ...args] = JSON.parse(server);
 const client = new Client({ name: 'sdk-check', version: '1' });
-await client.connect(new StdioClientTransport({ command, args, env: {} }));
+let transport = new StdioClientTransport({ command, args, env: {} });
+if (command.startsWith('http://127.0.0.1:')) {
+  const { StreamableHTTPClientTransport } = load('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const requestInit = { headers: { authorization: args[0] } };
+  transport = new StreamableHTTPClientTransport(new URL(command), { requestInit });
+}
+await client.connect(transport);
 const { tools } = await client.listTools();
 const envelopes = [];
 for (const { tool, arguments: own } of JSON.parse(steps)) {
   const answer = await client.callTool({ name: tool, arguments: { ...own, ...JSON.parse(host) } });
   envelopes.push(answer.structuredContent);
 }
+if (transport.terminateSession) await transport.terminateSession();
 await client.close();
 const version = JSON.parse(readFileSync(dir + '/node_modules/@modelcontextprotocol/sdk/package.json')).version;
 console.log(JSON.stringify({ version, tools: tools.length, envelopes }));
@@ -232,6 +239,23 @@ def sdk(directory: str, node: str, server: list[str]) -> Json:
     }
 
 
+def sdk_http(directory: str, node: str) -> Json:
+    """The same client over HTTP on 127.0.0.1. The server is the stand-in of the tests and ends with this function."""
+    command = [node, "--no-warnings", str(ROOT / "tests/F/harness/serve-http.ts")]
+    with subprocess.Popen(command, env={}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:
+        try:
+            address = json.loads(server.stdout.readline() if server.stdout else "")
+            found = sdk(directory, node, [address["url"], f"Bearer {address['token']}"])
+        finally:
+            if server.stdin:
+                server.stdin.close()
+            try:
+                server.wait(10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+    return found | {"note": "Streamable HTTP for local tests. Nothing outside the tests opens this port."}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--node", required=True)
@@ -246,6 +270,9 @@ def main() -> int:
         "claude_code": claude_code(options.claude, server) if options.claude else absent,
         "codex_cli": codex(options.codex, server) if options.codex else absent,
         "official_typescript_sdk": sdk(options.sdk, options.node, server) if options.sdk else absent,
+        "official_typescript_sdk_http": sdk_http(options.sdk, options.node)
+        if options.sdk and not CORE
+        else absent | {"reason": "Only the stand-in server is offered over HTTP." if CORE else absent["reason"]},
         "mlx_host": {
             "kind": "simulation",
             "transcript": "not_run",

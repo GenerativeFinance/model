@@ -2,6 +2,8 @@
 
 from gefi_model.marketplace.documents import (
     Admission,
+    Appeal,
+    AppealView,
     Comparison,
     DatasetField,
     DatasetNeed,
@@ -16,6 +18,8 @@ from gefi_model.marketplace.fit import fit
 
 __all__ = [
     "Admission",
+    "Appeal",
+    "AppealView",
     "Comparison",
     "DatasetField",
     "DatasetNeed",

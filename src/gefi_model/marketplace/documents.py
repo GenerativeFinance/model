@@ -12,7 +12,17 @@ from typing import Annotated, ClassVar, Literal, Self
 from pydantic import Field, model_validator
 
 from gefi_model.contracts import Contract, Integration, Principal
-from gefi_model.contracts.common import Code, Count, Digest, Identifier, Model, ShortText, Timestamp, inconsistent
+from gefi_model.contracts.common import (
+    Code,
+    Count,
+    Digest,
+    Identifier,
+    Model,
+    ShortText,
+    Timestamp,
+    inconsistent,
+    require_unique,
+)
 
 Availability = Literal["available", "unavailable", "withdrawn"]
 Resolver = Literal["you", "provider", "evaluator", "reviewer", "owner", "platform", "nobody"]
@@ -52,6 +62,11 @@ class DatasetOffer(Model):
     dated: bool
     quality_accepted: bool
     use_permitted: bool | None = Field(description="The product's own decision about its data policy. Null: not asked.")
+
+    @model_validator(mode="after")
+    def _one_meaning(self) -> Self:
+        require_unique([f.name for f in self.fields], "field")
+        return self
 
 
 class Fit(Model):
@@ -140,6 +155,14 @@ class Listing(Contract):
             raise inconsistent("an available version has a qualified evaluation")
         if free and self.licence.valid_until is None:
             raise inconsistent("an available version has a licence")
+        if free and self.licence.valid_until is not None and self.licence.valid_until <= self.asked_at:
+            raise inconsistent("the licence of an available version still holds")
+        if free and self.evaluation is not None and self.evaluation.valid_until <= self.asked_at:
+            raise inconsistent("the evaluation of an available version still holds")
+        if self.fits and [f.need_id for f in self.fits] != [n.need_id for n in self.datasets]:
+            raise inconsistent("either every input was compared with a dataset or none")
+        if self.licence.purpose != self.purpose:
+            raise inconsistent("the licence is for the purpose of the listing")
         return self
 
 
@@ -156,11 +179,14 @@ class Shelf(Contract):
     state: Literal["listed", "empty", "unavailable"] = Field(
         description="`empty` is an answer. `unavailable` means that there was none; do not show it as empty."
     )
+    complete: bool = Field(description="False: the list is right, and there may be more. Say so and offer a retry.")
     listings: tuple[Listing, ...]
     integration: Integration
 
     @model_validator(mode="after")
     def _state_matches(self) -> Self:
+        if self.state != "listed" and self.complete != (self.state == "empty"):
+            raise inconsistent("only a complete answer can say that nothing is listed")
         if (self.state == "listed") != bool(self.listings):
             raise inconsistent("the state must say whether something is listed")
         if any(x.availability != "available" or x.purpose != self.purpose for x in self.listings):
@@ -234,4 +260,56 @@ class Comparison(Contract):
             raise inconsistent("two versions can be compared exactly when nothing is missing")
         if self.comparable != (self.suite_digest is not None) or (self.metrics and not self.comparable):
             raise inconsistent("only a comparison over one suite shows numbers")
+        return self
+
+
+class Appeal(Contract):
+    """A person disputes reasons that a listing showed. What they wrote stays with the product; here is its digest."""
+
+    CONTRACT: ClassVar[str] = "gefi.model.specialist-appeal.v1"
+    contract: Literal["gefi.model.specialist-appeal.v1"] = "gefi.model.specialist-appeal.v1"
+
+    appeal_id: Identifier = Field(description="Made once by the client. A retry sends the same one.")
+    project_id: Identifier
+    model_id: Identifier
+    version: Identifier
+    purpose: Identifier
+    shown_revision: Digest
+    about: Annotated[tuple[Code, ...], Field(min_length=1, max_length=50)] = Field(
+        description="Codes from the listing."
+    )
+    statement_digest: Digest
+    filed_by: Principal
+
+    @model_validator(mode="after")
+    def _person(self) -> Self:
+        require_unique(self.about, "reason")
+        if self.filed_by.kind != "human":
+            raise inconsistent("a person files an appeal")
+        return self
+
+
+class AppealView(Contract):
+    """Where an appeal stands. An upheld appeal opens nothing: the owner of each reason has to change it."""
+
+    CONTRACT: ClassVar[str] = "gefi.model.specialist-appeal-view.v1"
+    contract: Literal["gefi.model.specialist-appeal-view.v1"] = "gefi.model.specialist-appeal-view.v1"
+
+    appeal_id: Identifier
+    state: Literal["received", "refused", "upheld", "rejected"]
+    explanations: tuple[Explanation, ...] = Field(description="Why it was refused. Otherwise empty.")
+    still_open: tuple[Explanation, ...] = Field(description="Reasons of the appeal that still hold now.")
+    look_again: bool
+    repeated: bool
+    record: Digest | None
+    decided_at: Timestamp | None
+    changes_eligibility: Literal[False] = False
+
+    @model_validator(mode="after")
+    def _whole(self) -> Self:
+        refused = self.state == "refused"
+        if refused != bool(self.explanations) or refused != (self.record is None):
+            raise inconsistent("a refused appeal has a reason and no record, and every other one has a record")
+        if (self.decided_at is not None) != (self.state in ("upheld", "rejected")):
+            raise inconsistent("exactly a decided appeal has the time of its decision")
         return self

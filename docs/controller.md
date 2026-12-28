@@ -32,7 +32,8 @@ From any active state a task can also end as `cancelled`, `timed_out`, `supersed
 | Approvals bind exact bytes | Authorization names the plan and test manifest. The decision names the packet, and through it the patch and base |
 | No self-review | Writer, evaluator and operator must have different names |
 | No patch steers its own tests | A protected test, or a file that decides how tests run (`conftest.py`, `package.json`, `vitest.config.ts`), is refused. The authorized plan can name such a file exactly; a folder is not enough |
-| Tamper evidence | Events form a hash chain. Documents are stored under their digest |
+| Tamper evidence | Events form a hash chain, and so do all changes of rows. Documents are stored under their digest |
+| Nothing leaves on unexplained state | Tests, model questions, connector calls and forge calls need one successful check of the whole journal in this process |
 | No GitHub writes by any command | What the commands use can only send GET requests to one host, and accepts no credential |
 | No duplicate effects | A branch, commit, draft or notice has a key made of the task and the packet. It is recorded before it is sent, and the forge is asked before it is sent again |
 | No merge or approval | `ports.Forge` has no method for it, nor for marking ready, deleting or rewriting history |
@@ -42,11 +43,64 @@ From any active state a task can also end as `cancelled`, `timed_out`, `supersed
 
 - **Identity.** Names are claims. Anyone who can run the tool as you can name an operator. Every decision records
   `identity_assurance: claimed`.
-- **Tamper proofing.** Someone who can edit the journal could rebuild the whole chain. Keep the digest of a packet
-  somewhere else if that matters.
+- **Tamper proofing.** Someone who can edit the journal could rebuild every chain, or put an old copy in its place. Only a
+  head that you keep somewhere else shows that.
+- **Changes while it runs.** A process checks the whole journal once before its first effect, not before each one. It
+  trusts the file in between, which only this user can write.
 - **Exactly-once effects.** A command that was running during a crash may have finished. The controller does not know, so
   it reports the attempt as interrupted and does not count it as a pass.
 - **Containment.** The controller trusts the executor's report about isolation and shows it. It does not check it.
+
+## The journal and its history
+
+Tasks, leases, operations, permits and effects are rows that change. Each commit that changes one of them, or adds an event
+or a document, also appends one record to the table `changes`: which rows, their new values, the time and the newest event.
+SQLite triggers collect the rows, so no code path can forget one. The records form a hash chain.
+
+`task verify` reads one snapshot, builds all rows again from this chain and compares them with the tables. A commit by another
+process meanwhile belongs to the next answer. It also refuses a history that the controller could not have made: a permit
+that is valid again, a counter that went back, a fencing token used twice, a finished effect that changed, a step that the
+state machine does not have, a named document that is missing, or a changed trigger.
+
+```bash
+uv run gefi-model task verify
+```
+
+| Result | Meaning |
+|---|---|
+| `"history": "complete"` | Every row is explained from the first commit |
+| `"history": "since_baseline"` | The journal is older than version 3. Its rows were taken over as they were, and nothing vouches for how they came about |
+| `journal_corrupt` | A row, document, event or record does not fit. Nothing is repaired. Restore a backup |
+| `journal_behind` | The journal does not contain the head that you noted: records were cut off, or it is another or older copy |
+| `private_state_unsafe` | The file or a folder on the way is a link, belongs to somebody else, or is open to others, or a journal of SQLite is left without its database. It is left as it is. Look at it, then `chmod 700` the folder and `chmod 600` the file yourself |
+
+**Note the head.** The output names the `head`. Keep the newest one outside this machine, and pass it later as `--head HEAD`.
+A backup is a sound journal of an earlier time, so without a noted head nobody can tell.
+
+**After you restored a backup**, end what it still permits before you do anything else:
+
+```bash
+uv run gefi-model task void --operator alice --reason "restored the backup of Monday"
+```
+
+This withdraws every permit, removes every lease, makes every authorization too old to count, and moves the fencing tokens
+past any that the lost part gave out. Teams, handoffs and opinions stay, because they limit a task. Each open task gets an
+event that says so. Authorize a plan again to go on. An effect that was `started` or `unknown` stays so and is never sent
+again by itself. Taking over an older journal does the same.
+
+**Time.** The latest time that the journal saw is kept even if the request is refused. So a clock that steps back does not
+revive what expired.
+
+**Cost**, measured by `tests/integration/journal_benchmark.py` in a cloud container with 4 cores, on invented tasks with six
+events each. A commit is held up while a check reads, and waits up to 10 seconds.
+
+| Events | Check p50 | Check p95 | Runs | Commit p95 (synced) | Longest wait of a writer | File | Memory |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | 25 ms | 42 ms | 20 | 1.1 ms | 20 ms | 1.8 MB | 37 MB |
+| 10,000 | 193 ms | 226 ms | 6 | 1.5 ms | 352 ms | 17 MB | 44 MB |
+| 100,000 | 2.1 s | 2.4 s | 3 | 2.4 ms | 2.7 s | 170 MB | 107 MB |
+
+Other tests ran on the same machine, and with so few runs p95 is the slowest run. Beyond some 300,000 events a writer could run into its limit during a check.
 
 ## From a reviewed packet to a draft
 
@@ -90,6 +144,10 @@ program that passes a token and the grant. The adapter then sends only what is i
   more right before that. After a lost answer a commit counts as ours only if its files are exactly the reviewed ones.
 - The grant's end is checked before every write, also in the middle of a commit. The number of writes counts for one running
   program: a restart counts anew.
+- The repository's number is read again before every write that somebody can see. If the name now leads to another repository, the
+  write is refused.
+- A new pull request that is no draft, or that lies in another repository, stops the publication. A person has to look.
+- The grant names each reviewer by login and by the number of the account. A login that somebody else took over does not count.
 - Only a review by a person whom the grant names can ask for a revision or count as an approval. A grant without reviewers is
   valid, and then only checks count.
 - A write is sent once. If the answer is lost, `publish` asks what happened before it sends anything again.
@@ -136,6 +194,53 @@ an operator lets one proposal go on to that decision. `stop` ends the proposal, 
 A task without a team works as before. The kinds of knowledge are a declaration for the code that builds a request: the
 controller stores no sources of its own, so it cannot check them.
 
+## Handoffs between agents
+
+`controller/handoff.py` records how agents pass work to each other in one task: research, planning, coding, testing, security and
+review. `HandoffDesk.give` writes a `gefi.model.agent-handoff.v1`, and `take` accepts it.
+
+- A handoff holds the digests of the task, the plan and the proposal, the two agents, the paths, the open points and evidence. The
+  evidence must be a document of this very task in the journal, and the paths must lie in the task's scope.
+- Only the receiver can take it, and only what somebody took can be passed on. So the handoffs form one chain without gaps.
+- Who codes in a task never tests or reviews it, and the other way round. The author of the proposal judges nothing. If an operator
+  assigned a team, the parts of the team hold.
+- Another plan or proposal makes a handoff outdated. It can then no longer be taken.
+- A packet does not go to a person while a handoff about the current proposal waits for its receiver. An operator can withdraw it.
+
+A handoff permits nothing. The lease, the team and the human review decide as before. The names of the agents are claimed, as
+everywhere in the controller.
+
+## Questions to a specialist runtime
+
+`ConsultationDesk` puts a question to a specialist of the local runtime, inside one authorized plan step. The desk knows the
+runtime only through `ports.Specialists`. [plugins/specialists.py](../src/gefi_model/plugins/specialists.py) joins it to Session 6's
+`SpecialistRuntime`.
+
+1. An operator permits named specialists, the agents that may ask, the tools a specialist may propose, and a number of calls.
+2. An agent asks. A question has no time in it, so the same question is one document and is answered once. The file types or a router name
+   the specialist. The name has to be on the permit.
+3. The service runs it. The call, its most expensive use of tokens and a fencing token are committed before it starts. Writers and
+   questions share the token budget of the plan. The operations gate, if there is one, can refuse or void the run.
+4. The answer counts only if it names this request, this specialist, the same binding and a model, and stays inside the reservation. A
+   reviewer's question about a proposal never counts if the model that wrote the proposal answers it.
+5. A specialist's patch becomes a candidate through `propose`, which applies every rule for a patch. The packet names the model and the
+   question.
+
+| What happens | Result |
+|---|---|
+| No specialist, several, no model, a refusal, a fault or a stop | `needs_person`. An operator chooses a specialist or closes the question |
+| A crash while a call runs | The call stays counted. After its deadline, `run` makes a new counted call. A late answer is refused |
+| A crash after the answer was recorded | `run` returns it and asks nobody |
+| A reviewer of the task disputes an answer (`escalate`) | The answer cannot be used until an operator keeps or closes it |
+| An operator closes the question, withdraws the permit or cancels the task | The runtime stops at its next event, and no other model starts |
+| The proposal changes | Open questions close. An earlier answer is outdated. A disputed one still waits for an operator |
+
+No packet goes to a person while a question is open. An answer approves nothing, and one from a simulated session makes the task a mock.
+A specialist's time limit has to fit into the step: Session 6 allows 300 seconds.
+
+`gefi-model specialists list` shows the specialists, their limits and the evaluations that are still open. `gefi-model specialists assign`
+shows who would get a task. Neither loads a model. No command runs a real model, because none is approved.
+
 ## Documents of other sessions
 
 `controller/peers.py` reads these documents and imports no other session's package. A plugin or a test joins the parts.
@@ -153,6 +258,18 @@ stops at the first refusal, so later components are not called. The record is `g
 says `authorizes: nothing`, and with a mock in it the best outcome is `simulated`. See the
 [walkthrough](../connectors/cloudflare/notes/F/walkthrough.md).
 
+`differences(before, after)` compares two traces of the same question. It names all evidence that was replaced, is gone or
+is new, and every new refusal. A monitor can use it to withdraw what a release rests on.
+`tests/integration/test_platform_lifecycle.py` does that with session D's release rehearsal: question, shelf, a specialist's
+answer, two generations, a changed input, the way back, and the withdrawal of the source. It gives the same record from
+every clean start, and it is stopped once at every write. All of it is a mock, so no version is ever offered.
+
+What later became true may judge the answer, if it was not its input. `tests/integration/test_outcome_lineage.py` asks session
+E's pairing for that (issue 133). It is skipped until that part is in `main`.
+
+One link is missing between real parts. The catalogue identifies a specialist by its profile, and the runtime by its
+binding. No document says that the two belong together, so the shelf answers `runtime_lacks_this_version`.
+
 ## Rehearsal
 
 ```bash
@@ -163,6 +280,9 @@ It takes three invented tasks, a dependency upgrade, a documentation change and 
 forge, with one failed CI run and one revision. A `simulated-operator` stands in for the person who authorizes the plan and
 permits the draft. Nobody stands in for the reviewer or for the final decision, so each run stops there. Everything is marked
 `mock`, the candidate patches come from the case file, and no result says how well a model repairs code.
+
+`uv run gefi-model rehearse --dir pilots/families` runs five repairs of different [kinds of faults](../pilots/families/README.md).
+In each one the first candidate looks right and passes the frozen tests, and a check that only CI runs refutes it.
 
 `uv run gefi-model rehearse --team` runs four more tasks from [pilots/team](../pilots/team/README.md), each with three or
 four specialists.
@@ -199,5 +319,5 @@ other sessions, and are available through the Python API. Use `task export`, `ta
 
 Once a mock takes part, the task is marked `mock` for good, and its packet lists that as a qualification blocker.
 
-The journal has schema version 2. Opening a journal of version 1 adds the new tables and changes nothing in it. An older program
-then refuses it. Any other version is refused.
+The journal has schema version 3, see [the journal and its history](#the-journal-and-its-history). An older program refuses
+it. Opening a journal of version 1 or 2 takes it over and ends every permission in it.

@@ -20,9 +20,12 @@ from gefi_model.contracts import (
     Task,
 )
 from gefi_model.contracts.common import (
+    Count,
+    DataClass,
     Digest,
     GitSha,
     Identifier,
+    LongText,
     Model,
     Positive,
     RepoName,
@@ -314,6 +317,131 @@ class EscalationAnswer(Contract):
     answered_at: Timestamp
 
 
+class SpecialistRef(Model):
+    specialist_id: Identifier
+    version: Identifier
+
+
+class ConsultationPermit(Contract):
+    """An operator lets agents put a limited number of questions to named specialists, for one plan step."""
+
+    CONTRACT: ClassVar[str] = "gefi.model.consultation-permit.v1"
+    contract: Literal["gefi.model.consultation-permit.v1"] = "gefi.model.consultation-permit.v1"
+
+    task_id: Identifier
+    plan_digest: Digest
+    step_id: Identifier
+    specialists: Annotated[tuple[SpecialistRef, ...], Field(min_length=1, max_length=32)]
+    askers: Annotated[tuple[Principal, ...], Field(min_length=1, max_length=16)]
+    tools: Annotated[tuple[Identifier, ...], Field(max_length=16)]
+    """Tools that a specialist may propose. Nothing here runs one."""
+    max_calls: Annotated[int, Field(ge=1, le=1000)]
+    permitted_by: Principal
+    identity_assurance: Literal["claimed"] = "claimed"
+    permitted_at: Timestamp
+    expires_at: Timestamp
+
+    @model_validator(mode="after")
+    def _distinct(self) -> Self:
+        require_unique([s.specialist_id for s in self.specialists], "specialist")
+        require_unique([a.id.casefold() for a in self.askers], "asker")
+        if self.permitted_by.id.casefold() in {a.id.casefold() for a in self.askers}:
+            raise ValueError("nobody permits their own questions")
+        return self
+
+
+class QuestionSource(Model):
+    source_id: Identifier
+    kind: Identifier
+    sha256: Digest
+    data_class: DataClass
+    as_of: Timestamp | None
+    optional: bool
+
+
+class SpecialistQuestion(Contract):
+    """One question. It holds no time, so the same question has the same digest and is asked once."""
+
+    CONTRACT: ClassVar[str] = "gefi.model.specialist-question.v1"
+    contract: Literal["gefi.model.specialist-question.v1"] = "gefi.model.specialist-question.v1"
+
+    task_id: Identifier
+    task_digest: Digest
+    permit_digest: Digest
+    asked_by: Principal
+    about_proposal: Digest | None
+    """The proposal that stood when the question was asked. An answer says nothing about a later one."""
+    text: LongText
+    paths: Annotated[tuple[RepoPath, ...], Field(max_length=64)]
+    sources: Annotated[tuple[QuestionSource, ...], Field(max_length=64)]
+    figure: bool
+
+
+class SpecialistReply(Contract):
+    """What came back, bound to its question. A draft or a proposal: it approves nothing and nothing was carried out."""
+
+    CONTRACT: ClassVar[str] = "gefi.model.specialist-reply.v1"
+    contract: Literal["gefi.model.specialist-reply.v1"] = "gefi.model.specialist-reply.v1"
+
+    question_digest: Digest
+    call: Positive
+    specialist: SpecialistRef
+    binding_digest: Digest
+    state: Literal["completed", "proposed", "calculation", "abstained", "cancelled", "failed"]
+    reasons: Annotated[tuple[ShortText, ...], Field(max_length=100)]
+    model: ModelIdentity | None
+    model_tokens: Count
+    document_digest: Digest | None
+    integration: Integration
+    executed: Literal[False] = False
+    received_at: Timestamp
+
+    @model_validator(mode="after")
+    def _says_who_and_why(self) -> Self:
+        if self.state in ("completed", "proposed") and (self.model is None or self.document_digest is None):
+            raise ValueError("an answer names its model and its document")
+        if self.state in ("abstained", "cancelled", "failed") and not self.reasons:
+            raise ValueError("no answer needs a reason")
+        return self
+
+
+Stage = Literal["research", "planning", "coding", "testing", "security", "review"]
+
+
+class Handoff(Contract):
+    """One agent passes its part of a task to the next. It carries evidence and open points, and no permission: what the
+    receiver may do follows from the task, the plan, the team and the lease, as before."""
+
+    CONTRACT: ClassVar[str] = "gefi.model.agent-handoff.v1"
+    contract: Literal["gefi.model.agent-handoff.v1"] = "gefi.model.agent-handoff.v1"
+
+    task_id: Identifier
+    task_digest: Digest
+    plan_digest: Digest | None
+    proposal_digest: Digest | None
+    """The proposal that stood when the work was passed on. Another one makes the handoff outdated."""
+    previous: Digest | None
+    """The handoff with which the giver got the work. None for the first one of a task."""
+    from_stage: Stage
+    to_stage: Stage
+    given_by: Principal
+    given_to: Principal
+    paths: Annotated[tuple[RepoPath, ...], Field(max_length=64)]
+    evidence: Annotated[tuple[Digest, ...], Field(min_length=1, max_length=64)]
+    """Documents of this task in the controller's journal."""
+    open_points: Annotated[tuple[FailureReason, ...], Field(max_length=50)]
+    given_at: Timestamp
+
+    @model_validator(mode="after")
+    def _between_two(self) -> Self:
+        if self.given_by.id.casefold() == self.given_to.id.casefold():
+            raise ValueError("nobody hands work to themselves")
+        if self.from_stage == self.to_stage:
+            raise ValueError("a handoff leads to another stage")
+        require_unique(list(self.evidence), "evidence")
+        return self
+
+
 CONTROLLER_CONTRACTS: tuple[type[Contract], ...] = (
     Authorization,
     Proposal,
@@ -327,4 +455,8 @@ CONTROLLER_CONTRACTS: tuple[type[Contract], ...] = (
     TeamAssignment,
     Opinion,
     EscalationAnswer,
+    ConsultationPermit,
+    SpecialistQuestion,
+    SpecialistReply,
+    Handoff,
 )
