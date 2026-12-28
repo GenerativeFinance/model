@@ -60,7 +60,9 @@ export const removalPreflight: Preflight = (change, plan, inventory, now, policy
     if (cleared.holdUntil !== null && cleared.holdUntil > now) found.push("retention_hold");
     if (cleared.clearedAt > now || Date.parse(now) - Date.parse(cleared.clearedAt) > policy.maxProofAgeSeconds * 1000) found.push("retention_clearance_too_old");
   }
-  if (HOLDS_DATA.has(change.kind)) {
+  // The objects of a Worker keep their data in the Worker, so it goes with it.
+  const objects = change.kind === "worker" && ((seen?.state ?? null) as { lifecycleDigest?: unknown } | null)?.lifecycleDigest !== null;
+  if (HOLDS_DATA.has(change.kind) || objects) {
     if (plan.recovery.dataRecoveryPlan === null) found.push("data_recovery_plan_missing");
     if (change.kind === "d1_database" && seen !== null && !historyKnown(seen.state)) found.push("migration_state_unknown");
     found.push(...restoreProblems(change.restore, change.ref, appliedNames(seen?.state ?? null).length, now, policy.maxProofAgeSeconds));

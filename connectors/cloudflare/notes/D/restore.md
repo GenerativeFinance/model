@@ -14,10 +14,14 @@ runs, no receipt is written and no other job gets the environment. Opening compa
 
 | Compared | Findings that need better evidence | Findings that a person can decide |
 |---|---|---|
-| The journal with the last record | `journal_damaged`, `journal_diverged` | `backup_stale`, `checkpoint_missing`, `unknown_send` |
+| The journal with the last record | `journal_damaged`, `journal_diverged` | `backup_stale`, `checkpoint_missing`, `owner_changed`, `unknown_send` |
 | The approvals | `approval_checkpoint_missing`, `approval_ledger_behind`, `epoch_not_advanced` | `grant_changed` |
 | Session C's evidence | `inventory_incomplete`, `inventory_older_than_checkpoint`, `inventory_older_than_journal` | `state_unexplained`, `origin_missing`, `version_missing` |
 | The migrations | `migration_history_unread` | `migration_behind`, `migration_incompatible` |
+
+The witness is asked about the owner and about uncertain commands too. A job that the old store has never heard of is
+still named when the witness knows that its command may arrive. An owner line that a receipt names and that is gone
+counts as `journal_damaged`.
 
 - **Accepted**: nothing was found. The environment opens. Jobs that were verified stay verified.
 - **Held**: a person with class H signs a decision about exactly this result. It names the digest, the restore, the epoch
@@ -51,12 +55,15 @@ environment closed. Calling `open` again is safe.
 
 | Store from | Witness | Result |
 |---|---|---|
-| Before this change (`862463b`, PR 109) | None | Works as before. A restore is not noticed |
-| Before this change | New and empty | Works. A restore needs `begin`, and is held with `checkpoint_missing` |
+| From before 27 December 2026 | Any | Refused as `journal_damaged` as soon as it has an owner line |
+| This change | None | Works. A restore is not noticed |
+| This change | New and empty | Works. A restore needs `begin`, and is held with `checkpoint_missing` |
 | This change | With records | Restores are noticed and compared |
 | This change, read by older code | Ignored | The older code reads the same receipts and has no gate. Do not go back to it while an environment is closed |
 
-The format of the receipts did not change. `Host.gate` and `Ports.fence` are optional.
+`Host.gate` and `Ports.fence` are optional. **Since 27 December 2026 the owner lines carry a digest.** A store from before
+that is refused as `journal_damaged`, and older code ignores the digests. No such store exists outside tests, so there is
+no conversion.
 
 ## Offline recipe: go back after a restore
 

@@ -10,8 +10,14 @@ const MODULE: Readonly<Record<string, string>> = {
   sql: "text/plain", bin: "application/octet-stream", map: "application/source-map",
 };
 
+/** Settings that belong to the Worker and not to a version. A change of them needs a `worker.configure` of its own. */
+export interface Kept {
+  readonly observability: boolean;
+  readonly logpush: boolean;
+}
+
 /** The upload for one built Worker. Its bindings are inherited: `publish` has checked that they do not change. */
-export function uploadBody(files: Built, target: string | null, planned: Json): Json {
+export function uploadBody(files: Built, target: string | null, planned: Json, now: Kept): Json {
   const source = new TextDecoder().decode(files.config);
   const config = readWranglerConfig(source, target);
   if (config.worker !== files.worker || !same(config.bindings as unknown as Json, planned)) throw new Refusal("artifact_differs", "the configuration is not that of the plan");
@@ -20,6 +26,16 @@ export function uploadBody(files: Built, target: string | null, planned: Json): 
   const setting = (key: string): Json | undefined => own[key] ?? root[key];
   // The version endpoint takes none of these, so the new version would silently run without them.
   for (const key of ["placement", "limits", "assets"]) if (setting(key) !== undefined) throw new Refusal("upload_setting_unsupported", `${key} cannot be sent with a version`);
+  if (config.consumers > 0) throw new Refusal("upload_setting_unsupported", "a queue consumer is a change of its own");
+  const wants: Record<string, Json | undefined> = { observability: setting("observability"), logpush: setting("logpush") };
+  if (wants["observability"] !== undefined) {
+    const { enabled, ...rest } = wants["observability"] as JsonObject;
+    if (typeof enabled !== "boolean" || Object.keys(rest).length > 0) throw new Refusal("upload_setting_unsupported", "observability has more settings than this connector can compare");
+    wants["observability"] = enabled;
+  }
+  for (const key of ["observability", "logpush"] as const) {
+    if (wants[key] !== undefined && wants[key] !== now[key]) throw new Refusal("upload_setting_unsupported", `${key} differs from the Worker as it is, and a version does not carry it`);
+  }
   const main = String(setting("main") ?? "").split("/").at(-1)!.replace(/\.[cm]?tsx?$/, ".js");
   if (!files.bundle.some((file) => file.path === main)) throw new Refusal("main_module_missing", "the bundle does not hold the main module");
   const date = setting("compatibility_date");
