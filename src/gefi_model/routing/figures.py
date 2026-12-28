@@ -83,6 +83,11 @@ def each(text: str) -> Iterator[tuple[int, Decimal, str]]:
         yield hit.start("digits"), value, unit
 
 
+def without(text: str) -> str:
+    """The text without its figures and their units."""
+    return _NUMBER.sub(" ", _plain(text))
+
+
 def amounts(text: str) -> set[Decimal]:
     """The figures as plain numbers: `$1,200` is 1200 and `1.2 million` is 1200000.
 
