@@ -21,7 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, ClassVar, Literal, Protocol, Self
@@ -44,7 +44,7 @@ from gefi_model.controller.patch import changed_paths
 from gefi_model.errors import GefiModelError, PolicyError, ReasonCode
 from gefi_model.paths import normalize_path
 from gefi_model.pilots.tree import apply_patch
-from gefi_model.ports import CheckRun, CommitInfo, Pull, PullReview
+from gefi_model.ports import CheckRun, CommitInfo, Pull, PullReview, PullState, Seen
 
 PREFIX = "gefi/"
 NEVER = frozenset({"generativefinance/gefi", "generativefinance/model"})
@@ -56,7 +56,27 @@ MAX_LOG_BYTES = 64 * 1024
 GUARDED = (".github", ".gitmodules", ".gitattributes")
 """A workflow file on a branch already runs with the repository's rights. No draft of this workflow brings one."""
 
-_STATES: dict[str, Literal["pending", "passed", "failed"]] = {"success": "passed", "pending": "pending"}
+Status = Literal["pending", "passed", "failed", "skipped", "canceled", "unavailable"]
+_STATES: dict[str, Status] = {
+    "success": "passed", "pending": "pending", "skipped": "skipped", "neutral": "skipped", "cancelled": "canceled",
+    "failure": "failed", "error": "failed", "timed_out": "failed", "startup_failure": "failed",
+    "action_required": "pending", "stale": "unavailable",
+}  # fmt: skip
+"""Of check runs and commit statuses. A word that is not here is `unavailable`, never a pass or a failure."""
+
+ACTIONS = 15368
+"""GitHub Actions. Its checks count only if the workflow's own list of jobs names them: a workflow may also write a
+check with any name through the API."""
+_UNREAD = frozenset(
+    {
+        "throttled",
+        "too_many_pages",
+        "unexpected_response",
+        "changed_while_reading",
+        ReasonCode.UNAVAILABLE,
+        ReasonCode.NOT_FOUND,
+    }
+)
 
 _SHA = r"[0-9a-f]{40}"
 _OURS = r"gefi/[A-Za-z0-9][A-Za-z0-9._-]{0,100}"
@@ -71,8 +91,9 @@ ROUTES: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
         ("GET", rf"git/ref/heads/{_ANY_BRANCH}"),
         ("GET", rf"git/matching-refs/heads/{PREFIX}"),
         ("GET", rf"git/(?:trees|blobs)/{_SHA}"),
-        ("GET", rf"commits/{_SHA}(?:/check-runs|/status)?"),
-        ("GET", r"pulls(?:/\d{1,9}/(?:files|reviews))?"),
+        ("GET", rf"commits/{_SHA}(?:/check-runs|/statuses)?"),
+        ("GET", r"actions/runs(?:/\d{1,19}/jobs)?"),
+        ("GET", r"pulls(?:/\d{1,9}(?:/(?:files|reviews))?)?"),
         ("GET", r"issues/\d{1,9}/comments"),
         ("POST", r"git/(?:refs|blobs|trees|commits)"),
         ("POST", r"pulls"),
@@ -178,6 +199,8 @@ class _Guard:
 
     sender: Sender
     repo: str
+    sent: list[str] = field(default_factory=list)
+    """The method of every request, to count them."""
 
     def send(
         self, method: str, path: str, query: Mapping[str, str] | None = None, body: Mapping[str, Any] | None = None
@@ -194,11 +217,13 @@ class _Guard:
                 raise PolicyError("route_denied", "only drafts are opened")
             if not re.fullmatch(_OURS, str((body or {}).get("head"))):
                 raise PolicyError("route_denied", "a draft comes from a branch of this workflow")
+        self.sent.append(method)
         return self.sender.send(method, f"/repos/{self.repo}/{path}".rstrip("/"), query or {}, body)
 
     def get(self, path: str, query: Mapping[str, str]) -> Response:
         """`client.Transport`, so that reads share the reader's paging, limits and retries."""
         if path == f"/repos/{self.repo}/{WHO}":
+            self.sent.append("GET")
             return self.sender.send("GET", "/user", {}, None)
         return self.send("GET", path.removeprefix(f"/repos/{self.repo}/").removeprefix(f"/repos/{self.repo}"), query)
 
@@ -299,34 +324,105 @@ class GitHubForge:
         found = self._list(f"issues/{number}/comments")
         return tuple(item.get("body") or "" for item in found if _login(item, "user") == self.identity)
 
-    def checks(self, repo: str, commit_sha: str) -> tuple[CheckRun, ...]:
-        """Check runs and commit statuses. One that was skipped says nothing, so it is left out."""
-        self._open(repo)
-        out = []
-        for run in self._list(f"commits/{commit_sha}/check-runs", "check_runs"):
-            words = run.get("output") or {}
-            log = "\n".join(str(words.get(key) or "") for key in ("title", "summary", "text")).encode(
-                "utf-8", "replace"
-            )
-            conclusion = run.get("conclusion") if run.get("status") == "completed" else "pending"
-            if conclusion not in ("skipped", "neutral"):
-                out.append(CheckRun(_text(run, "name"), _STATES.get(str(conclusion), "failed"), log[:MAX_LOG_BYTES]))
-        for item in self._list(f"commits/{commit_sha}/status", "statuses"):
-            out.append(CheckRun(_text(item, "context"), _STATES.get(_text(item, "state"), "failed")))
-        return tuple(out)
+    def pull_state(self, repo: str, number: int) -> PullState:
+        self._open(repo, again=True)
+        found = self._get(f"pulls/{number}")
+        ours = _of(found, int, "base", "repo", "id") == self._grant.repository_id
+        same = ((found.get("head") or {}).get("repo") or {}).get("id") == self._grant.repository_id
+        return PullState(
+            found.get("state") == "open" and ours and same,
+            _text(found, "head", "ref"),
+            _text(found, "base", "ref"),
+            _text(found, "head", "sha"),
+        )
 
-    def reviews(self, repo: str, number: int) -> tuple[PullReview, ...]:
-        self._open(repo)
-        verdicts: dict[str, Literal["approved", "changes_requested", "commented"]] = {
-            "APPROVED": "approved", "CHANGES_REQUESTED": "changes_requested",
+    def checks(self, repo: str, commit_sha: str) -> Seen[CheckRun]:
+        """Check runs, with the workflow and attempt behind each, and commit statuses."""
+        return self._seen(repo, lambda: [*self._check_runs(commit_sha), *self._statuses(commit_sha)])
+
+    def reviews(self, repo: str, number: int) -> Seen[PullReview]:
+        return self._seen(repo, lambda: self._reviews(number))
+
+    def _seen[T](self, repo: str, read: Callable[[], list[T]]) -> Seen[T]:
+        """Everything or nothing. A grant or a repository that does not fit is still an error."""
+        before = len(self._guard.sent)
+        self._open(repo, again=True)
+        problem, found = "", list[T]()
+        try:
+            found = read()
+        except PolicyError:
+            raise
+        except GefiModelError as error:
+            if error.code not in _UNREAD:
+                raise
+            problem = str(error.code)
+        return Seen(tuple(found), problem, len(self._guard.sent) - before)
+
+    def _check_runs(self, commit_sha: str) -> list[CheckRun]:
+        # Without `all`, GitHub leaves out earlier ones by a rule of its own.
+        found = self._list(f"commits/{commit_sha}/check-runs", "check_runs", filter="all")
+        flows: dict[int, dict[str, Any]] = {}
+        jobs: dict[int, dict[str, Any]] = {}
+        if any(_of(run, int, "app", "id") == ACTIONS for run in found):
+            for flow in self._list("actions/runs", "workflow_runs", head_sha=commit_sha):
+                if _text(flow, "head_sha") != commit_sha:
+                    continue
+                number = _of(flow, int, "id")
+                flows[_of(flow, int, "check_suite_id")] = flow
+                jobs |= {
+                    _of(job, int, "id"): job
+                    for job in self._list(f"actions/runs/{number}/jobs", "jobs", filter="latest")
+                }
+        return [self._check_run(run, flows, jobs) for run in found]
+
+    @staticmethod
+    def _check_run(run: dict[str, Any], flows: dict[int, dict[str, Any]], jobs: dict[int, dict[str, Any]]) -> CheckRun:
+        number, app = _of(run, int, "id"), _of(run, int, "app", "id")
+        words = run.get("output") or {}
+        log = "\n".join(str(words.get(key) or "") for key in ("title", "summary", "text")).encode("utf-8", "replace")
+        word = run.get("conclusion") if run.get("status") == "completed" else "pending"
+        facts: dict[str, Any] = {}
+        if app == ACTIONS:
+            flow, job = flows.get(_of(run, int, "check_suite", "id")), jobs.get(number)
+            facts = {"current": False}
+            if flow is not None:
+                facts |= {
+                    "workflow": _text(flow, "path"), "event": _text(flow, "event"), "run_id": _of(flow, int, "id"),
+                    "settled": flow.get("status") == "completed",
+                }  # fmt: skip
+                if job is not None and job.get("name") == run.get("name") and job.get("run_id") == flow["id"]:
+                    facts |= {"current": True, "attempt": _of(job, int, "run_attempt")}
+        return CheckRun(
+            _text(run, "name"), _STATES.get(str(word), "unavailable"), log[:MAX_LOG_BYTES], number, f"app:{app}",
+            _text(run, "head_sha"), at=run.get("started_at") or "", **facts,
+        )  # fmt: skip
+
+    def _statuses(self, commit_sha: str) -> list[CheckRun]:
+        """The list with every status, because the short one does not say who sent it. The newest of each counts."""
+        newest: dict[tuple[str, int], CheckRun] = {}
+        for item in self._list(f"commits/{commit_sha}/statuses"):
+            who = _of(item, int, "creator", "id")
+            made = CheckRun(
+                _text(item, "context"), _STATES.get(_text(item, "state"), "unavailable"), check_id=_of(item, int, "id"),
+                source=f"account:{who}", commit_sha=commit_sha, at=_text(item, "created_at"),
+            )  # fmt: skip
+            old = newest.get((made.name, who))
+            if old is None or (old.at, old.check_id) < (made.at, made.check_id):
+                newest[made.name, who] = made
+        return list(newest.values())
+
+    def _reviews(self, number: int) -> list[PullReview]:
+        verdicts: dict[str, Literal["approved", "changes_requested", "dismissed"]] = {
+            "APPROVED": "approved", "CHANGES_REQUESTED": "changes_requested", "DISMISSED": "dismissed",
         }  # fmt: skip
-        return tuple(
+        return [
             PullReview(
                 _login(item, "user"), verdicts.get(_text(item, "state"), "commented"), item.get("commit_id") or "",
-                item.get("body") or "", self._named(item.get("user")),
+                item.get("body") or "", self._named(item.get("user")), (item.get("user") or {}).get("id") or 0,
+                _of(item, int, "id"), item.get("submitted_at") or "",
             )
             for item in self._list(f"pulls/{number}/reviews")
-        )  # fmt: skip
+        ]  # fmt: skip
 
     # Writing -----------------------------------------------------------------------------------------------------
 
@@ -441,21 +537,31 @@ class GitHubForge:
             raise _unexpected("GitHub did not return an object")
         return value
 
-    def _list(self, path: str, key: str | None = None) -> list[dict[str, Any]]:
+    def _list(self, path: str, key: str | None = None, **query: str) -> list[dict[str, Any]]:
+        """All of it, or an error. A list that changed between two pages can lack an item or have one twice."""
         if key is None:
             items = self._reader.pages(self._grant.repo, path)
         else:
-            items = []
+            items, total = [], None
             for page in range(1, MAX_PAGES + 1):
-                found = self._reader.get(self._grant.repo, path, {"per_page": "100", "page": str(page)})
-                part = _of(found, list, key)
+                asked = {"per_page": "100", "page": str(page), **query}
+                found = self._reader.get(self._grant.repo, path, asked)
+                part, count = _of(found, list, key), _of(found, int, "total_count")
                 items += part
-                if len(part) < 100:
+                if total not in (None, count):
+                    raise GefiModelError("changed_while_reading", "the list changed between two pages")
+                total = count
+                if not part or len(items) >= count:
                     break
             else:
                 raise GefiModelError("too_many_pages", f"more than {MAX_PAGES} pages", detail={"path": path})
+            if len(items) != total:
+                raise GefiModelError("changed_while_reading", "the list is not as long as GitHub said")
         if not all(isinstance(item, dict) for item in items):
             raise _unexpected("GitHub sent a list of something else")
+        numbers = [item["id"] for item in items if "id" in item]
+        if len(set(map(str, numbers))) != len(numbers):
+            raise GefiModelError("changed_while_reading", "the list has an item twice")
         return items
 
     def _write(self, method: str, path: str, body: Mapping[str, Any], conflict: str = "") -> dict[str, Any]:

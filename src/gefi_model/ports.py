@@ -265,22 +265,60 @@ class CommitInfo:
 
 
 @dataclass(frozen=True)
+class Seen[T]:
+    """What one reading of a forge gave. A list that was not read to its end proves nothing, so then there is none."""
+
+    items: tuple[T, ...]
+    problem: str = ""
+    """A stable code if the reading is not complete."""
+    requests: int = 0
+
+
+@dataclass(frozen=True)
 class CheckRun:
     name: str
-    status: Literal["pending", "passed", "failed"]
+    status: Literal["pending", "passed", "failed", "skipped", "canceled", "unavailable"]
     log: bytes = b""
     """Untrusted output."""
+    check_id: int = 0
+    source: str = ""
+    """Who reported it: `app:15368` for a check run, `account:41` for a commit status. A name anybody can choose."""
+    commit_sha: str = ""
+    workflow: str = ""
+    """The path of the workflow file, only if the forge's own record of that workflow lists this check."""
+    event: str = ""
+    run_id: int = 0
+    attempt: int = 0
+    current: bool = True
+    """False for a check of an earlier attempt, and for one that no job of its workflow made."""
+    settled: bool = True
+    """False while its workflow still runs: a job may be repeated there."""
+    at: str = ""
 
 
 @dataclass(frozen=True)
 class PullReview:
     author: str
-    verdict: Literal["approved", "changes_requested", "commented"]
+    verdict: Literal["approved", "changes_requested", "commented", "dismissed"]
     commit_sha: str
     text: str = ""
     """Untrusted words of a reviewer."""
     named: bool = False
     """Whether an owner named this person as a reviewer. Anybody can review in a public repository, and so can a bot."""
+    reviewer_id: int = 0
+    """The number of the account. A login can change hands."""
+    review_id: int = 0
+    at: str = ""
+
+
+@dataclass(frozen=True)
+class PullState:
+    """Where one pull request stands right now."""
+
+    open: bool
+    branch: str
+    base: str
+    head_sha: str
 
 
 class Forge(Component, Protocol):
@@ -318,9 +356,15 @@ class Forge(Component, Protocol):
         """Bodies of the comments that `identity` wrote."""
         ...
 
-    def checks(self, repo: str, commit_sha: str) -> tuple[CheckRun, ...]: ...
+    def pull_state(self, repo: str, number: int) -> PullState:
+        """Read it again, after the identity of the repository."""
+        ...
 
-    def reviews(self, repo: str, number: int) -> tuple[PullReview, ...]: ...
+    def checks(self, repo: str, commit_sha: str) -> Seen[CheckRun]:
+        """Every check of this commit, also the skipped, repeated and canceled ones."""
+        ...
+
+    def reviews(self, repo: str, number: int) -> Seen[PullReview]: ...
 
     def create_branch(self, repo: str, branch: str, commit_sha: str) -> None:
         """Refuse if the branch exists."""

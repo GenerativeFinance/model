@@ -1,0 +1,279 @@
+{
+  "$defs": {
+    "CheckResult": {
+      "additionalProperties": false,
+      "description": "What is known about one required check. Only `passed` is a pass.",
+      "properties": {
+        "attempt": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "check_id": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Check Id",
+          "type": "integer"
+        },
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "reason": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Reason",
+          "type": "string"
+        },
+        "run_id": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Run Id",
+          "type": "integer"
+        },
+        "source": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "failed",
+            "pending",
+            "skipped",
+            "canceled",
+            "unavailable",
+            "missing",
+            "ambiguous"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "workflow": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Workflow"
+        }
+      },
+      "required": [
+        "name",
+        "source",
+        "status",
+        "reason",
+        "check_id",
+        "workflow",
+        "run_id",
+        "attempt"
+      ],
+      "title": "CheckResult",
+      "type": "object"
+    },
+    "FailureReason": {
+      "additionalProperties": false,
+      "description": "Explicit reason for any result that is not a success.",
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "title": "FailureReason",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:pull-feedback:v2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What reviewers and checks said about one published commit. The words of others are counted, never obeyed.\n\nIt informs a person. No outcome approves, merges or releases anything.",
+  "properties": {
+    "approved_by": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Approved By",
+      "type": "array"
+    },
+    "base_branch": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Base Branch",
+      "type": "string"
+    },
+    "changes_requested_by": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Changes Requested By",
+      "type": "array"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/CheckResult"
+      },
+      "maxItems": 100,
+      "title": "Checks",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.pull-feedback.v2",
+      "default": "gefi.model.pull-feedback.v2",
+      "title": "Contract",
+      "type": "string"
+    },
+    "failed_checks": {
+      "items": {
+        "$ref": "#/$defs/FailureReason"
+      },
+      "maxItems": 100,
+      "title": "Failed Checks",
+      "type": "array"
+    },
+    "head_sha": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Head Sha",
+      "type": "string"
+    },
+    "independent_approvals": {
+      "minimum": 0,
+      "title": "Independent Approvals",
+      "type": "integer"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "other_failures": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Other Failures",
+      "type": "array"
+    },
+    "outcome": {
+      "enum": [
+        "waiting",
+        "revise",
+        "person_decides"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "policy_digest": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Policy Digest"
+    },
+    "pull_number": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Pull Number",
+      "type": "integer"
+    },
+    "read_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Read At",
+      "type": "string"
+    },
+    "repo": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+      "title": "Repo",
+      "type": "string"
+    },
+    "requests": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Requests",
+      "type": "integer"
+    },
+    "task_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "unread": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Unread",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "task_id",
+    "repo",
+    "base_branch",
+    "pull_number",
+    "head_sha",
+    "outcome",
+    "policy_digest",
+    "checks",
+    "other_failures",
+    "unread",
+    "requests",
+    "failed_checks",
+    "changes_requested_by",
+    "independent_approvals",
+    "approved_by",
+    "integration",
+    "read_at"
+  ],
+  "title": "Feedback",
+  "type": "object"
+}

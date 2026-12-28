@@ -1,0 +1,215 @@
+{
+  "$defs": {
+    "Check": {
+      "additionalProperties": false,
+      "description": "One line of the report.",
+      "properties": {
+        "evidence_class": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceClass"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next"
+        },
+        "producer": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Producer"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "receipt": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Receipt"
+        },
+        "requirement": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Requirement",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "operator",
+            "model-owner",
+            "host-owner",
+            "rights-officer",
+            "scientific-reviewer",
+            "engine-owner"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "held",
+            "missing",
+            "refused",
+            "unavailable"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requirement",
+        "state",
+        "reason",
+        "producer",
+        "receipt",
+        "evidence_class",
+        "expires_at",
+        "role",
+        "next"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "EvidenceClass": {
+      "description": "How strong a result is. Never collapse these; see the programme epic.",
+      "enum": [
+        "production_measured",
+        "reproduced",
+        "synthetic_benchmark",
+        "demo",
+        "research_only",
+        "specification_only",
+        "unavailable",
+        "failed",
+        "inconclusive"
+      ],
+      "title": "EvidenceClass",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:readiness-report:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "as_of": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "As Of",
+      "type": "string"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/Check"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Checks",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.readiness-report.v1",
+      "default": "gefi.model.readiness-report.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "rehearse",
+        "benchmark",
+        "use"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "permits": {
+      "const": "nothing",
+      "default": "nothing",
+      "title": "Permits",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "nothing_missing",
+        "blocked"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "subject": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Digest of the subject. A rehearsal has none.",
+      "title": "Subject"
+    }
+  },
+  "required": [
+    "contract",
+    "mode",
+    "subject",
+    "as_of",
+    "checks",
+    "state",
+    "permits"
+  ],
+  "title": "ReadinessReport",
+  "type": "object"
+}

@@ -113,7 +113,8 @@ Other tests ran on the same machine, and with so few runs p95 is the slowest run
 
 1. An operator permits one exact packet. Another packet, a withdrawn permit or a moved base is refused.
 2. `publish` makes a branch, a commit and a draft. A repeated call or a crash at any point makes no second one.
-3. `intake` reads reviews and CI. Their text is untrusted, and only findings about the current commit count.
+3. `intake` reads reviews and CI, see [checks and reviews](#checks-and-reviews). Their text is untrusted, and only findings
+   about the current commit count.
 4. `revise` starts a new, counted attempt under a new lease. A later packet needs its own permit.
 
 `controller/attention.py` lists what a person should look at: expired leases, abandoned tasks, overlapping work, effects whose
@@ -149,15 +150,49 @@ program that passes a token and the grant. The adapter then sends only what is i
 - A new pull request that is no draft, or that lies in another repository, stops the publication. A person has to look.
 - The grant names each reviewer by login and by the number of the account. A login that somebody else took over does not count.
 - Only a review by a person whom the grant names can ask for a revision or count as an approval. A grant without reviewers is
-  valid, and then only checks count.
+  valid, and then nobody's review counts.
 - A write is sent once. If the answer is lost, `publish` asks what happened before it sends anything again.
 - The branch name comes from the task, and GitHub makes a branch only once. So two controllers cannot open two drafts for one
   task. Leases on paths exist only inside one journal.
-- A skipped or neutral check is left out. It is no pass.
 - `attention` lists a branch of the workflow that has no known task, or whose task ended.
 
 Its tests run the whole path to a draft, with every crash and lost answer, against an imitation of GitHub's API over a local
 repository. Whether the real API answers the same is `not_run`. For that an owner names a test repository.
+
+## Checks and reviews
+
+`intake` compares what GitHub reports with a `check-policy`: a person names each check that has to pass on one branch of one
+repository, who may report it (`app:15368` is GitHub Actions, `account:NUMBER` sends commit statuses), and if wanted the
+workflow file and its event. The caller passes the policy to `PublicationDesk`. No policy exists for a real repository, and
+nothing here reads or changes the settings at GitHub.
+
+| Outcome | When | What it leads to |
+|---|---|---|
+| `person_decides` | Every required check passed on this commit, and both lists were read to their end | A person can look. Nothing is approved or released |
+| `revise` | A required check failed on this commit, or a named person asks for changes | A writer may start the next counted attempt |
+| `waiting` | Everything else, also if there is no policy | Read again later |
+
+The receipt (`pull-feedback.v2`) names the policy, the commit, and for each required check its number, workflow, run and attempt:
+
+| Status | Reason | Meaning |
+|---|---|---|
+| `passed`, `failed`, `pending`, `skipped`, `canceled` | `reported` | What GitHub says. `neutral` is `skipped`, a time limit is `failed`, `action_required` is `pending` |
+| `pending` | `workflow_runs` | The check is done, but its workflow still runs and may repeat it |
+| `missing` | `not_reported` | No check has this name, however many others are green |
+| `missing` | `other_commit`, `other_source`, `other_workflow`, `other_event` | Something else has this name |
+| `missing` | `not_in_last_attempt` | It comes from an earlier attempt, or a workflow wrote it through the API and no job did |
+| `ambiguous` | `several_workflows`, `same_name_twice` | Two checks fit. Name the workflow and event, or rename a job |
+| `unavailable` | `throttled`, `not_found`, `too_many_pages`, `unexpected_response`, `changed_while_reading` | The list was not read to its end, so nothing in it is used |
+
+- A failed check that nobody requires is listed under `other_failures`. It costs no attempt.
+- Of each named person the last opinion about this commit counts, by the number of the account. A comment changes nothing.
+  A dismissed review ends an opinion, and an earlier one does not return.
+- The pull request is read again at the end. If it was closed, redirected or got another commit, nothing is kept.
+- One reading of a draft with one workflow and one page of checks takes 14 requests, 9 of them for checks and reviews. Each
+  further workflow adds one, and each further 100 checks or jobs add one.
+
+The shapes of the answers were compared once with GitHub's answers about a public commit of this repository, read without the
+adapter. How GitHub lists jobs that a partial repeat left out was not seen. If they are absent, the check is `missing`.
 
 ## Specialists that work together
 
@@ -286,6 +321,78 @@ In each one the first candidate looks right and passes the frozen tests, and a c
 
 `uv run gefi-model rehearse --team` runs four more tasks from [pilots/team](../pilots/team/README.md), each with three or
 four specialists.
+
+## One question to the GF-M38 specialist
+
+`specialist-rehearsal` takes one read-only question from its task to an answer. Company, amounts, rights, model and its
+reply are invented and come from a file in the package. The data store, the router, the reference engine and the check of
+explanations are the real components of the other sessions. Every record says `mock`, and none qualifies anything.
+
+```bash
+uv run gefi-model specialist-rehearsal example run-1 > task.json
+uv run gefi-model specialist-rehearsal authorize task.json --operator you
+uv run gefi-model specialist-rehearsal run task.json --backend fixture --grant <digest> --answer answer.json --timings times.json
+uv run gefi-model specialist-rehearsal show run-1
+uv run gefi-model specialist-readiness timings run-1 times.json
+```
+
+The steps are identity, rights, selection, calculation, inference, explanation and delivery.
+
+- **No backend is the default.** `--backend local` is for a real model. It has no parts yet, so it names what is missing and
+  ends. Nothing falls back to the fixture.
+- **One authorization, one start.** It names one task and ends after 15 minutes unless you say otherwise. Whoever asks cannot
+  authorize. Going on after an interruption needs a new one. Operator names are claims, not a login.
+- **Looked up again.** Identity, rights, clearance, budget and authorization are checked right before each of the two calls
+  and right before the answer is handed over.
+- **No call twice.** A call is written down before it is made. If the process ends before the answer is written down as well,
+  the run ends with `call_outcome_unknown`, and the call counts as made.
+- **The engine gives the amounts.** The explanation is shown only when session D's check accepted all of it and it holds no
+  free text. Otherwise the outcome is `calculation_only`.
+- **The record is public, the answer is not.** The record holds digests, codes and counts. Question, amounts and texts stay in
+  `specialist-runs.sqlite3` in the state folder and in the answer file, both with mode 0600.
+
+To switch all runs off, use `specialist-rehearsal disable`. `cancel` ends one run and `revoke` takes one authorization back.
+All three also stop a run that is under way, before its next step.
+
+| Code | What it means | What to do |
+|---|---|---|
+| `specialist_backend_disabled` | No backend was chosen | Add `--backend fixture` for a rehearsal |
+| `specialist_backend_unavailable` | A real run has no parts yet | See `missing` in the output |
+| `grant_expired`, `grant_used` | The authorization is over | Authorize again. The run goes on where it stopped |
+| `grant_of_another_task` | The task was edited after it was authorized | Authorize the task as it is now |
+| `call_outcome_unknown:...` | The run stopped during a call | Look at the backend, then use a new run key |
+| `engine_changed`, `model_changed`, `profile_changed`, `policy_changed` | What is installed is not what was pinned | Look at the change, then make a new task |
+| `evidence_changed:...` | Something changed since the run began | Look at the change, then make a new task |
+| `evidence_withdrawn:...`, `evidence_expired:...` | The right to use it has ended | Ask its owner |
+| `budget_exceeded:...` | A limit of the task was reached | Authorize a task with another budget |
+| `validator_missing` | Session D's check is not installed | Use the calculation alone |
+| `run_record_altered` | The stored run is not what was written | Keep the file, use a new run key |
+| `package_asset_missing` | The installation is incomplete | Install the wheel again |
+
+**Limits.** The time budget is checked between steps and does not stop a call that hangs. If the process ends after the last
+write and before the answer file is there, the run counts as delivered, and the answer is only in the private store. Session
+A's runtime is not joined yet, so tokens and time of a model are those of a script.
+
+### What is missing before a real one
+
+```bash
+uv run gefi-model specialist-readiness check rehearse
+uv run gefi-model specialist-readiness check benchmark --subject subject.json --evidence clearance.json
+```
+
+There are three separate questions: may it be rehearsed, may it be measured, may its result be used. Each has its own list, and
+a yes to one is no yes to the next. A measurement does not ask for a qualified model, because the measurement comes first. No
+report is a permission: `permits` is always `nothing`. The command only reads and opens no connection.
+
+Evidence counts for one exact model, host, tenant, protocol and commit. It is refused when it is a mock, expired, from the
+future, about another subject, of a class too weak, or when a newer decision says no. Even then it counts only if the producer's
+own check confirms it now. None of these checks is joined yet, so today every piece of real evidence ends as
+`evidence_not_verified`, and `benchmark` and `use` are always blocked. Withdraw a decision at its producer. A newer document with
+`"verdict": "no"` also ends an older yes here. The receipts stay with their producers; hand over documents that point to them.
+
+`timings` joins what several components measured about one run. Stages that overlap count once in `busy_ms`. Estimates stay
+apart, a stage that nobody measured is unknown and not zero, and there is no price per task without prices or without an
+accepted task.
 
 ## Commands
 

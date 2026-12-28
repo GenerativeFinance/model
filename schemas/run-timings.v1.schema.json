@@ -1,0 +1,146 @@
+{
+  "$defs": {
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "Sample": {
+      "additionalProperties": false,
+      "description": "One stretch of one stage. The times are of one clock that only this run uses.",
+      "properties": {
+        "basis": {
+          "enum": [
+            "measured",
+            "estimated"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "begin_ms": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Begin Ms",
+          "type": "integer"
+        },
+        "end_ms": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "End Ms",
+          "type": "integer"
+        },
+        "peak_memory_kib": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Peak Memory Kib"
+        },
+        "stage": {
+          "enum": [
+            "queue",
+            "retrieval",
+            "model_load",
+            "inference",
+            "tool",
+            "reviewer",
+            "retry"
+          ],
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "basis",
+        "begin_ms",
+        "end_ms",
+        "peak_memory_kib"
+      ],
+      "title": "Sample",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:run-timings:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What one component measured about one run. The run is an opaque name.",
+  "properties": {
+    "accepted": {
+      "anyOf": [
+        {
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Tasks that a person or an independent check accepted. Null when nobody looked.",
+      "title": "Accepted"
+    },
+    "contract": {
+      "const": "gefi.model.run-timings.v1",
+      "default": "gefi.model.run-timings.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "cost_microusd": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null when a price or the usage is unknown. Zero only when it is known to be free.",
+      "title": "Cost Microusd"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "producer": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Producer",
+      "type": "string"
+    },
+    "run_key": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Run Key",
+      "type": "string"
+    },
+    "samples": {
+      "items": {
+        "$ref": "#/$defs/Sample"
+      },
+      "maxItems": 1000,
+      "title": "Samples",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "run_key",
+    "producer",
+    "integration",
+    "samples",
+    "accepted",
+    "cost_microusd"
+  ],
+  "title": "RunTimings",
+  "type": "object"
+}
