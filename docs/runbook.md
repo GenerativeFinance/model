@@ -23,6 +23,21 @@ Update it whenever a command prints `trust_head` or `note_elsewhere`.
 Backups are **not encrypted**. They can hold unpublished patches and research text. Keep them on an encrypted disk of the
 same owner. Held-out evaluation data, keys and model weights are refused.
 
+### `private_state_unsafe`
+
+The ledgers of grants, events, withdrawals and runs open only if nobody else can read or replace them. `detail.why` names
+the reason. Nothing was changed, and there is no automatic repair: who could read a file until now is for you to judge.
+
+| `why` | Do this |
+|---|---|
+| Others have rights to it, or can enter the folder | Look at what lies there and who has accounts. Then `chmod 700` the folder and `chmod 600` the file |
+| Others can replace a folder on the way | Move the state to a folder whose parents belong to you or root |
+| It is a link, or it has a second name | Find out who made it. Use the real folder, or remove the second name |
+| A journal is there without its database | The database was moved or deleted. Restore a backup into a new folder. Keep the journal |
+| The database is gone or was replaced | Stop. Compare with the audit head in your note |
+
+Files from earlier versions have the right mode. A copy that you made by hand often has not.
+
 ## First setup
 
 ```bash
@@ -79,6 +94,20 @@ silence before a worker counts as lost, retention, state size and an expiry date
 - A ledger of an earlier version may halt at its first start and show a row `adopt_time_floor` with
   `refusals_without_time`. It refused more than 1024 requests that no grant paid for, and their times are lost. Check the
   clock, then release the halt and issue new grants.
+
+- The authority ledger is replayed at every start, and no row is ever deleted. 100,000 rows take about 1.7 seconds and 12 MB,
+  and both grow in proportion. To measure it here, with synthetic ledgers in a folder that does not exist yet:
+
+```bash
+PYTHONPATH=tests uv run python -m isolation.audit_load make /tmp/audit-load 1000 10000 100000
+```
+
+```bash
+PYTHONPATH=tests uv run python -m isolation.audit_load measure /tmp/audit-load
+```
+
+- To replay a ledger against a head that was noted outside, use `gefi-model ops status --audit-head`. Without such a head
+  nobody can show that the newest rows are missing.
 
 ```bash
 uv run gefi-model ops scorecard --state ~/gefi-model/state --rates rates.json

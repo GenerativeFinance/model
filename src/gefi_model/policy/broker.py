@@ -26,10 +26,11 @@ from gefi_model.policy.common import (
     is_protected,
     matching,
     path_key,
+    seconds,
     steers_tests,
 )
 from gefi_model.policy.grants import Grant, run_subject
-from gefi_model.policy.ledger import MAX_TICKET_SECONDS, CommandDigest, Ledger, Transaction, seconds
+from gefi_model.policy.ledger import MAX_TICKET_SECONDS, CommandDigest, Ledger, Transaction
 from gefi_model.policy.source import Source
 
 REQUEST = "gefi.model.broker-request.v1"

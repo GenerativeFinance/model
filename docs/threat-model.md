@@ -143,6 +143,11 @@ with `ledger_integrity_failed`. Rows name the digest of each approval and ticket
 found too. Rows from before this change name none and are only counted. A grant that `block_grants` revoked is not found
 here. The trust register knows it.
 
+Every start replays the whole chain. It keeps no row in memory, and it reads each other table once. A row must also have the
+one form that its content can have. There is no checkpoint and no cache: a file beside the ledger that says "checked up to
+here" could be edited together with it, and a full replay of 100,000 rows takes about two seconds. The tests keep the
+earlier, slower replay and compare both.
+
 The event ledger is compared in the same way: runs, usage, cost, and the decision and repository of each task. Retention
 leaves an event about what it removed, so a beginning that somebody cut off is told from it. Not found is an edited
 heartbeat, because no event records it.

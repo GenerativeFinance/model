@@ -136,6 +136,10 @@ class Supervisor:
             self.journal.close()  # Nothing may run before the orphans are gone, and a later attempt needs the lock.
             raise
 
+    def now(self) -> int:
+        """Authority time, which never goes back."""
+        return self._ledger.observe()
+
     @property
     def boundary(self) -> Boundary:
         return self._backend.boundary

@@ -13,7 +13,6 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from gefi_model.canonical import canonical_bytes
 from gefi_model.contracts.common import Integration, parse_timestamp
 from gefi_model.ops.common import CHAIN, ChainStore, Refused, stamp
 from gefi_model.ops.contracts import (
@@ -135,12 +134,16 @@ class EventLedger(ChainStore):
         started: AttemptStarted,
         limits: OpsLimits,
         integration: Integration = Integration.MOCK,
+        not_before: int = 0,
     ) -> int:
-        """Open a run inside the limits and return its attempt number."""
+        """Open a run inside the limits and return its attempt number.
+
+        A refusal leaves no event, so this file alone forgets how late it was. Pass `Ledger.observe()` as `not_before`.
+        """
         if repo not in SCOPE:
             raise Refused("repository_denied")
         with self.write() as conn:
-            now = self._now(conn)
+            now = max(self._now(conn), not_before)
             if stamp(now) >= limits.expires_at or stamp(now) < limits.issued_at:
                 raise Refused("limits_expired")
             task = conn.execute("SELECT repo, decision FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
@@ -317,7 +320,15 @@ class EventLedger(ChainStore):
     # Reading
 
     def events(self, expected_head: str | None = None) -> list[OpsEvent]:
-        return [OpsEvent.model_validate_json(canonical_bytes(entry)) for entry in self.entries(expected_head)]
+        with self.connect() as conn:
+            conn.execute("BEGIN")
+            return [self._event(raw) for raw, _ in self.walk(conn, expected_head)]
+
+    def _event(self, raw: bytes) -> OpsEvent:
+        try:
+            return OpsEvent.model_validate_json(raw)
+        except ValueError:  # Somebody wrote an entry, with the right digests, that this code never writes.
+            raise Refused("chain_broken", file=self.path.name) from None
 
     def open_runs(self) -> list[str]:
         with self.connect() as conn:
@@ -352,29 +363,62 @@ class EventLedger(ChainStore):
         return last.checkpoint if usable else None
 
     def verify(self, expected_head: str | None = None) -> None:
-        """Check the chain, and that the tables say what the events say."""
-        events = self.events(expected_head)
-        runs = history(events)
+        """Check the chain, and that the tables say what the events say.
+
+        It reads everything at one moment and keeps no event. A run is compared when it ends, and only its id stays.
+        """
         with self.connect() as conn:
-            stored = {row[0]: row[1:] for row in conn.execute(f"SELECT {_VERIFIED} FROM runs")}  # noqa: S608
-            tasks = {row[0]: row[1:] for row in conn.execute("SELECT task_id, repo, decision FROM tasks")}
-            anchor = tuple(conn.execute("SELECT seq, digest FROM anchor").fetchone())
-        closed = {e.correlation.task_id: e.body for e in events if e.correlation and isinstance(e.body, TaskClosed)}
-        cuts = {(e.body.removed_through, e.body.removed_head) for e in events if isinstance(e.body, RetentionApplied)}
+            conn.execute("BEGIN")
+            if not self._agrees(conn, expected_head):
+                raise Refused("chain_broken", file=self.path.name)
+
+    def _agrees(self, conn: sqlite3.Connection, expected_head: str | None) -> bool:
+        going: dict[str, Run] = {}
+        ended: set[str] = set()
+        closed: dict[str, str] = {}
+        cuts: set[tuple[int, str]] = set()
+        sound = True
+
+        def compare(run_id: str, run: Run) -> bool:
+            stored = conn.execute(f"SELECT {_VERIFIED} FROM runs WHERE run_id = ?", (run_id,)).fetchone()  # noqa: S608
+            return stored is not None and tuple(stored[1:]) == _row(run)
+
+        for raw, _ in self.walk(conn, expected_head):
+            event = self._event(raw)
+            body = event.body
+            if isinstance(body, RetentionApplied):
+                cuts.add((body.removed_through, body.removed_head))
+            if event.correlation is None:
+                continue
+            run_id = event.correlation.run_id
+            if isinstance(body, TaskClosed):
+                closed[event.correlation.task_id] = body.decision
+            elif isinstance(body, (AttemptStarted, AttemptFinished)) and run_id in ended:
+                sound = False  # Nothing begins or ends twice.
+            elif isinstance(body, AttemptStarted):
+                sound &= run_id not in going
+                going[run_id] = Run(event.correlation, body, event.integration is Integration.MOCK)
+            elif isinstance(body, AttemptFinished) and run_id in going:
+                run = going.pop(run_id)
+                run.finished, run.ended = body, _seconds(event.at)
+                sound &= compare(run_id, run)
+                ended.add(run_id)
+        sound &= all(compare(run_id, run) for run_id, run in going.items())
+        anchor = tuple(conn.execute("SELECT seq, digest FROM anchor").fetchone())
         # Retention notes what it removed, in an event that stays. A beginning that is missing without one was cut off.
         cut = anchor[0] > 0
-        sound = not cut or anchor in cuts
-        sound &= all(stored.get(run_id) == _row(run) for run_id, run in runs.items())
-        for run_id, row in stored.items():
-            task = tasks.get(row[1])
-            sound &= task is not None and task[0] == row[0]
+        sound &= not cut or anchor in cuts
+        rows = conn.execute(
+            "SELECT run_id, runs.repo = tasks.repo, ended IS NOT NULL AND decision IS NOT NULL"
+            " FROM runs LEFT JOIN tasks USING (task_id)"
+        )
+        for run_id, same_repo, over in rows:
             # Only events of a closed task are ever removed, so only its runs may have none.
-            sound &= run_id in runs or (cut and row[-1] is not None and task is not None and task[1] is not None)
-        for task_id, (_, decision) in tasks.items():
-            body = closed.get(task_id)
-            sound &= decision == body.decision if body else decision is None or cut
-        if not sound or not closed.keys() <= tasks.keys():
-            raise Refused("chain_broken", file=self.path.name)
+            sound &= same_repo == 1 and (run_id in ended or run_id in going or (cut and over == 1))
+        for task_id, decision in conn.execute("SELECT task_id, decision FROM tasks"):
+            known = closed.pop(task_id, None)
+            sound &= decision == known if known is not None else decision is None or cut
+        return bool(sound) and not closed
 
 
 def history(events: list[OpsEvent]) -> dict[str, Run]:

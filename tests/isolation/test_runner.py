@@ -16,7 +16,7 @@ from isolation.bench import FIXED, SKIPPED_ID, SOURCE, TEST_ID, TESTS, Bench, gi
 
 from gefi_model.canonical import sha256_hex
 from gefi_model.contracts import Capability, Integration, Principal
-from gefi_model.policy.common import Denied
+from gefi_model.policy.common import Denied, seconds
 from gefi_model.policy.source import MemorySource
 from gefi_model.ports import Executor
 from gefi_model.runner.boundary import (
@@ -589,6 +589,18 @@ def test_a_patch_meets_the_same_rules_as_a_proposal(bench: Bench, files: dict[st
     result = executor.execute(bench.request(grant, patch, manifest), blobs)
     assert (result.status, result.failure and result.failure.code) == ("refused", code)
     assert bench.world.state() == before
+
+
+def test_a_request_that_was_refused_as_expired_stays_expired(bench: Bench, script: Script) -> None:
+    executor, grant = bench.executor()
+    patch, manifest = bench.patch({"app/calc.py": FIXED}), bench.manifest()
+    blobs = {sha256_hex(patch): patch, sha256_hex(manifest): manifest}
+    request = bench.request(grant, patch, manifest)
+    began, ends = bench.world.now, seconds(request.expires_at)
+    for bench.world.now in (ends, began + 1):
+        result = executor.execute(request, blobs)
+        assert (result.status, result.failure and result.failure.code) == ("refused", "grant_expired")
+    assert script.calls == 0
 
 
 @pytest.mark.parametrize(

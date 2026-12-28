@@ -9,6 +9,9 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import threading
+import time
+import tracemalloc
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import replace
@@ -17,13 +20,13 @@ from typing import Any
 
 import pytest
 
-from gefi_model.canonical import canonical_bytes
+from gefi_model.canonical import canonical_bytes, digest, sha256_hex
 from gefi_model.cli import main
 from gefi_model.contracts.common import Integration
 from gefi_model.errors import GefiModelError
 from gefi_model.ops import backup as backup_module
 from gefi_model.ops.backup import COMPONENTS, KNOWLEDGE, back_up, file_of, restore
-from gefi_model.ops.common import REASONS
+from gefi_model.ops.common import REASONS, ChainStore, stamp
 from gefi_model.ops.contracts import (
     AttemptStarted,
     BackupManifest,
@@ -267,6 +270,56 @@ def test_limits_need_a_signature_and_expire(site: Site, ops: Operations) -> None
     assert "limits:limits_expired" in refused("not_ready", lambda: start(ops, "run-1")).detail["checks"]
 
 
+@pytest.mark.parametrize("look", ["health", "start"])
+def test_expired_limits_never_work_again(site: Site, ops: Operations, look: str) -> None:
+    begin = site.now
+    ops.limits = limits(site)
+    assert ops.health().mode == "ready"
+    site.now += DAY
+    if look == "health":
+        assert ops.health().mode == "read_only"
+    else:
+        refused("not_ready", lambda: start(ops, "run-1"))
+    site.now = begin + 1  # within the time of the limits, if one believes the clock
+    assert "limits:limits_expired" in refused("not_ready", lambda: start(ops, "run-1")).detail["checks"]
+    again = site.operations(ops.noted_trust_head, limits=ops.limits)  # a restart
+    assert "limits:limits_expired" in refused("not_ready", lambda: start(again, "run-1")).detail["checks"]
+
+
+def test_a_run_begins_at_authority_time(site: Site, ops: Operations) -> None:
+    """The check and the start are two steps. Limits that end in between, or a clock that steps back, change nothing."""
+    ops.limits = limits(site)
+    ends = site.now + DAY
+    body = AttemptStarted(trust_entries=0, **about("task-1"))
+    given: dict[str, Any] = {
+        "repo": REPO,
+        "task_id": "task-1",
+        "run_id": "run-1",
+        "started": body,
+        "limits": ops.limits,
+    }
+    refused("limits_expired", lambda: ops.events.start(**given, not_before=ends))
+    ops.events.start(**given, not_before=ends - 1)
+    assert ops.events.events()[-1].at == stamp(ends - 1)
+
+
+def test_a_start_uses_the_time_that_the_authority_has_seen(site: Site, ops: Operations) -> None:
+    ops.limits = limits(site)
+    begin = site.now
+    site.now += 100
+    assert ops.health().mode == "ready"
+    site.now = begin + 1
+    start(ops, "run-1")
+    assert ops.events.events()[-1].at == stamp(begin + 100)
+
+
+def test_limits_that_have_not_begun_start_nothing(site: Site, ops: Operations) -> None:
+    ops.limits = limits(site)
+    site.now -= 1
+    assert ops.health().mode == "read_only"
+    assert refused("not_ready", lambda: start(ops, "run-1")).detail["checks"] == ["limits:limits_expired"]
+
+
 def test_nothing_shaped_like_a_secret_or_like_text_enters_the_ledger(ops: Operations) -> None:
     token = "ghp_" + "a" * 36
     refused("secret_in_record", lambda: start(ops, "run-1", task_id=token))
@@ -339,6 +392,111 @@ def test_tables_that_disagree_with_the_events_are_found(ops: Operations) -> None
         refused("chain_broken", ops.events.verify)
         ops.events.path.write_bytes(before)
     ops.events.verify()
+
+
+def chained(path: Path, *bodies: dict[str, Any]) -> None:
+    """Appends entries with the right digests, as somebody could who knows the format and can write the file."""
+    with closing(sqlite3.connect(path, isolation_level=None)) as conn:
+        for body in bodies:
+            seq, previous = conn.execute("SELECT seq, digest FROM chain ORDER BY seq DESC LIMIT 1").fetchone()
+            entry = body | {"seq": seq + 1, "previous": previous}
+            conn.execute("INSERT INTO chain VALUES (?, ?, ?)", (seq + 1, digest(entry), canonical_bytes(entry)))
+
+
+def test_entries_with_the_right_digests_must_still_make_sense(ops: Operations) -> None:
+    start(ops, "run-1")
+    ops.events.finish("run-1", "failed", Usage())
+    start(ops, "run-2", task_id="task-2")
+    began, ended, going = ops.events.entries()
+    before = ops.events.path.read_bytes()
+    for wrong in (
+        [began], [ended], [going], [began, ended], [began | {"note": "x"}], [{"contract": "other"}],
+        [ended | {"body": ended["body"] | {"outcome": "succeeded"}}],
+        [ended | {"body": {"kind": "task_closed", "decision": "accepted", "decision_digest": D1}}],
+    ):  # fmt: skip
+        chained(ops.events.path, *wrong)
+        refused("chain_broken", ops.events.verify)
+        assert ops.health().mode == "stopped"
+        ops.events.path.write_bytes(before)
+    noncanonical = json.dumps(began).encode()
+    damage(ops.events.path, "DROP TRIGGER chain_no_update")
+    with closing(sqlite3.connect(ops.events.path, isolation_level=None)) as conn:
+        conn.execute("UPDATE chain SET body = ? WHERE seq = 1", (noncanonical,))
+    refused("chain_broken", ops.events.verify)
+    ops.events.path.write_bytes(before)
+    ops.events.verify()
+
+
+@pytest.mark.parametrize("wrong", ["digest", "previous", "number", "form"])
+def test_each_link_of_a_chain_is_checked_in_every_way(tmp_path: Path, wrong: str) -> None:
+    """Exactly one thing is wrong with the last entry, and everything else fits."""
+    (tmp_path / "own").mkdir(mode=0o700)
+    store = ChainStore(tmp_path / "own" / "chain.sqlite3", clock=lambda: 0)
+    with store.write() as conn:
+        first = store.add(conn, {"seq": 1, "previous": None})
+    entry = {"seq": 2, "previous": "0" * 64 if wrong == "previous" else first}
+    raw = json.dumps(entry).encode() if wrong == "form" else canonical_bytes(entry)
+    before = store.path.read_bytes()
+    for number, identity, sound in (
+        (3 if wrong == "number" else 2, "0" * 64 if wrong == "digest" else sha256_hex(raw), False),
+        (2, sha256_hex(raw), wrong in ("digest", "number")),
+    ):
+        with closing(sqlite3.connect(store.path, isolation_level=None)) as conn:
+            conn.execute("INSERT INTO chain VALUES (?, ?, ?)", (number, identity, raw))
+        if sound:
+            assert len(store.entries()) == 2
+        else:
+            refused("chain_broken", store.entries)
+        store.path.write_bytes(before)
+
+
+def test_the_row_of_an_open_run_has_to_follow_from_its_events(ops: Operations) -> None:
+    start(ops, "run-1")
+    ops.events.verify()
+    damage(ops.events.path, "UPDATE runs SET role = 'reviewer'")
+    refused("chain_broken", ops.events.verify)
+
+
+def test_a_check_beside_a_working_process_finds_no_damage(ops: Operations) -> None:
+    """Events and tables are read at one moment. Before, each check during a write called a sound ledger broken."""
+    for number in range(100):
+        start_directly(ops, f"old-{number}")
+    stop = threading.Event()
+
+    def work() -> None:
+        number = 0
+        while not stop.is_set():
+            number += 1
+            start_directly(ops, f"new-{number}")
+            time.sleep(0.002)
+
+    worker = threading.Thread(target=work)
+    worker.start()
+    try:
+        for _ in range(40):
+            ops.events.verify()
+    finally:
+        stop.set()
+        worker.join()
+
+
+def test_checking_a_long_ledger_keeps_no_event_in_memory(ops: Operations) -> None:
+    peaks = []
+    for number in range(600):
+        start_directly(ops, f"run-{number}")
+        if number in (199, 599):
+            tracemalloc.start()
+            ops.events.verify()
+            peaks.append(tracemalloc.get_traced_memory()[1])
+            tracemalloc.stop()
+    assert peaks[1] - peaks[0] < 400 * 500  # An event alone has more than 700 bytes, and each run has two of them.
+
+
+def start_directly(ops: Operations, name: str) -> None:
+    body = AttemptStarted(trust_entries=0, **(about(name) | {"reserved_machine_ms": 0}))
+    assert ops.limits is not None
+    ops.events.start(repo=REPO, task_id=name, run_id=name, started=body, limits=ops.limits)
+    ops.events.finish(name, "failed", Usage(machine_ms=0))
 
 
 def test_a_beginning_that_was_cut_off_is_told_from_retention(site: Site, ops: Operations) -> None:
@@ -1070,6 +1228,7 @@ def test_every_allowed_component_can_be_backed_up_and_all_knowledge_left_out(sit
     for name in COMPONENTS:
         if not (path := file_of(site.folder, name)).exists():
             damage(path, "CREATE TABLE t (x)")
+            path.chmod(0o600)
     manifest = site.back_up("b1", ops)
     shutil.rmtree(site.folder)
     request = replace(site.restore_request("b1", manifest, ops.noted_trust_head), omit=KNOWLEDGE)

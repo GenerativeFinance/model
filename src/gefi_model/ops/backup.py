@@ -38,6 +38,7 @@ from gefi_model.ops.contracts import (
 from gefi_model.ops.events import EventLedger
 from gefi_model.ops.publish import must_be_absent, staged
 from gefi_model.ops.trust import NoStore, WithdrawalTarget, highest_epoch, problems, reconcile, withdrawals
+from gefi_model.policy import private
 from gefi_model.policy.ledger import Ledger
 from gefi_model.policy.signing import Keyring
 
@@ -111,7 +112,7 @@ def back_up(
             for name in sorted(state):
                 if not state[name].is_file():
                     raise Refused("backup_corrupt", component=name)
-                lock = sqlite3.connect(state[name], isolation_level=None, timeout=5)
+                lock = private.connect(state[name], timeout=5)
                 held.callback(lock.close)
                 try:
                     lock.execute("BEGIN IMMEDIATE")
@@ -316,4 +317,6 @@ def attempt(name: str, call: Callable[[], Any]) -> Check:
         call()
     except GefiModelError as error:
         return verdict(name, error.code)
+    except sqlite3.Error:  # Busy or out of reach. A check that cannot run has not passed.
+        return Check(name=name, status="unknown", code="check_failed_to_run")
     return verdict(name, None)

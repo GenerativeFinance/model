@@ -186,7 +186,8 @@ def test_a_full_disk_gives_no_result_and_leaves_nothing(bench: Bench, full: str)
     ticket = bench.ticket({"app/calc.py": "x = 1\n" * 1000}, manifest)
     bench.supervisor.close()
     place = bench.folder / full
-    subprocess.run(["mount", "-t", "tmpfs", "-o", "size=128k,mode=711", "none", str(place)], check=True)
+    mode = "700" if full == "state" else "711"  # Guests enter the scratch folder and never the state.
+    subprocess.run(["mount", "-t", "tmpfs", "-o", f"size=128k,mode={mode}", "none", str(place)], check=True)
     try:
         bench.supervisor = bench.supervise()
         bench.supervisor._proven = frozenset(GUARANTEES)
