@@ -15,7 +15,17 @@ from typing import Any
 import pytest
 from evaluation.support import PLAN
 
-from gefi_model.evaluation import GEFI_PIN, catalogue, explanation, navigation, qualification, release, stats
+from gefi_model.evaluation import (
+    GEFI_PIN,
+    capability,
+    catalogue,
+    credit,
+    explanation,
+    navigation,
+    qualification,
+    release,
+    stats,
+)
 from gefi_model.evaluation import explanation_examples as explanations
 from gefi_model.evaluation.canonical import EvalError, digest, load
 from gefi_model.evaluation.corporate import arithmetic, product_suite, runner, sweep
@@ -329,14 +339,62 @@ def test_the_shared_evaluation_sees_seeded_product_faults(product: Path, name: s
     assert (out["state"], out["authority"]) == ("failed", "unpinned")
 
 
+def test_a_valid_long_exposure_stops_the_credit_loss_kernel_and_nothing_else_is_wrong(product: Path) -> None:
+    """The failing original, the same kernel without the limit of 4,300 digits, and what the evidence says of it."""
+    key = "GF-M81/expected-loss@ecl-1.0.0"
+
+    def judged(edits: tuple[tuple[str, str, str], ...]) -> tuple[str, dict[str, int], list[str]]:
+        engine = catalogue.PinnedProduct(product, edits)
+        try:
+            report = catalogue.run(engine, key, sweep=40)["reports"][0]
+        finally:
+            engine.close()
+        return report["state"], report["failures"], [c["case_id"] for c in report["cases"] if c["state"] != "passed"]
+
+    assert judged(()) == ("failed", {"engine_unavailable": 1}, ["E-26-1200-monthly-periods"])
+    assert judged((credit.LONG_NUMBERS,)) == ("passed", {}, [])
+    assert "failed" in catalogue.evidence(product, GEFI_PIN, key)["capabilities"][0]["refused"][0]
+
+
+def test_four_plain_mortgages_stop_the_credit_loss_kernel(product: Path) -> None:
+    """Three are answered rightly, the fourth stops it. In the copy without the limit all of them come out right."""
+    item = next(c for c in catalogue.CAPABILITIES if c.model == "GF-M81")
+    asked = [credit.mortgages(count) for count in (3, 4, 20)]
+    right = [item.oracles[0].answer(value)["value"] for value in asked]
+    found = {}
+    for name, edits in {"pinned": (), "without_limit": (credit.LONG_NUMBERS,)}.items():
+        engine = catalogue.PinnedProduct(product, edits)
+        try:
+            found[name] = engine.batch([("GF-M81/expected-loss", value) for value in asked])
+        finally:
+            engine.close()
+    assert capability._differences(right[0], found["pinned"][0]["value"], {}) == []
+    assert found["pinned"][1:] == [{"error": "CRASH:ValueError"}] * 2
+    for wanted, answer in zip(right, found["without_limit"], strict=True):
+        assert capability._differences(wanted, answer["value"], {}) == []
+
+
+def test_what_the_documents_leave_open_about_credit_is_what_the_product_does(product: Path) -> None:
+    """Not a judgement. When the product changes one of these, somebody has to look at the list again."""
+    rows = {c["operation"]: c for c in load(ROOT / "cases" / "quant" / "credit.v1.json")["unscored"]}
+    names = ("GF-M81/expected-loss", "GF-M48/schedule")
+    engine = catalogue.PinnedProduct(product)
+    try:
+        blocked, late = engine.batch([(name, rows[name]["input"]) for name in names])
+    finally:
+        engine.close()
+    assert blocked["value"]["computationStatus"] == "blocked"
+    assert late == {"error": "DRAW_NOT_PERMITTED"}
+
+
 def test_the_further_models_see_every_seeded_fault(product: Path) -> None:
     out = catalogue.faults(product)
-    assert (out["state"], out["missed"], len(out["rows"])) == ("passed", [], 18)
+    assert (out["state"], out["missed"], len(out["rows"])) == ("passed", [], 34)
 
 
 def test_evidence_is_bound_to_the_commit_that_holds_the_kernels(product: Path) -> None:
     held = catalogue.evidence(product, GEFI_PIN, sweep=20)
-    assert (held["state"], held["qualified"], len(held["capabilities"])) == ("verified_synthetic", False, 10)
+    assert (held["state"], held["qualified"], len(held["capabilities"])) == ("verified_synthetic", False, 11)
     assert held["source"]["commit"] == GEFI_PIN
     with pytest.raises(EvalError, match="product_blob_unavailable"):
         catalogue.evidence(product, "0" * 40)

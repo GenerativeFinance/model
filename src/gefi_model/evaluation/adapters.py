@@ -14,7 +14,7 @@ from datetime import date, timedelta
 from fractions import Fraction
 from typing import Any
 
-from .capability import Capability, Field, Relation
+from .capability import Capability, Field, Relation, whole
 from .derivation import oracles, portfolio
 
 Json = dict[str, Any]
@@ -28,7 +28,7 @@ def _n(value: Any) -> int:
 
 
 def _q(value: Json) -> Fraction:
-    return Fraction(int(value["numerator"]), int(value["denominator"]))
+    return Fraction(whole(value["numerator"]), whole(value["denominator"]))
 
 
 def _with(value: Json, change: Callable[[Json], Any]) -> Json:

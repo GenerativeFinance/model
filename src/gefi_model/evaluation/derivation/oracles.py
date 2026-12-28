@@ -16,7 +16,7 @@ from typing import Any
 
 from ..canonical import canonical_bytes, digest, sha256_hex
 from ..capability import ANY_CODE, Answer, Oracle
-from . import comparison, lease_buy, liquidation, portfolio, venture
+from . import comparison, credit_loss, debt, lease_buy, liquidation, portfolio, venture
 
 Json = dict[str, Any]
 HERE = Path(__file__).parent
@@ -47,6 +47,7 @@ SILENT: dict[str, tuple[str, ...]] = {
         "constraintReport",  # names and order of the lines. The certificate checks their content
         "volatility",  # approximate by definition. The certificate checks it
     ),
+    "GF-M48/schedule": ("periods.*.cashEvents.*.id",),
 }
 CODES: dict[str, tuple[str, ...]] = {
     "GF-M31/plan": _CORE,
@@ -58,6 +59,18 @@ CODES: dict[str, tuple[str, ...]] = {
     "GF-M19/liquidation": ("LEDGER_ID", "INVALID_DATE", "INVALID_INTEGER"),
     "GF-M47/lease-or-buy": ("LEASE_DEPOSIT_OR_TERMINATION_TERMS", "PERIOD_LIMIT", "INVALID_INTEGER", "DATE_RANGE"),
     "GF-M79/comparison": ("INVALID_INPUT", "CURRENCY_REQUIRED", "DUPLICATE_METRIC", "THRESHOLD_TERMS"),
+    # The declaration lists these codes and does not say when each is raised.
+    "GF-M48/schedule": (
+        "FACILITY_ID",
+        "FACILITY_TERMS",
+        "FACILITY_ACTIONS_REQUIRED",
+        "FACILITY_ACTION_ID",
+        "DEFAULT_TERMS_REQUIRED",
+        "DATE_ORDER",
+        "PERIOD_LIMIT",
+        "INVALID_INTEGER",
+        "INPUT_FIELDS",
+    ),
 }
 
 
@@ -106,14 +119,18 @@ SECOND: dict[str, Callable[[Any], Json]] = {
     "GF-M19/liquidation": liquidation.liquidation,
     "GF-M02/portfolio": solved,
     "GF-M79/comparison": compared,
+    "GF-M81/expected-loss": credit_loss.expected_credit_loss,
+    "GF-M48/schedule": debt.debt_schedule,
 }
 _FILES: dict[str, tuple[str, ...]] = {
     "GF-M47/lease-or-buy": ("lease_buy",),
     "GF-M19/liquidation": ("liquidation", "lease_buy"),
     "GF-M02/portfolio": ("portfolio",),
     "GF-M79/comparison": ("comparison", "portfolio"),
+    "GF-M81/expected-loss": ("credit_loss",),
+    "GF-M48/schedule": ("debt",),
 }
-REFUSALS = (venture.Refused, lease_buy.Refused, portfolio.Refused)
+REFUSALS = (venture.Refused, lease_buy.Refused, portfolio.Refused, credit_loss.Refused, debt.Refused)
 
 
 def calculate(name: str, value: Json) -> Answer:
@@ -138,6 +155,8 @@ def _drop(value: Any, path: str) -> None:
 
 def code(name: str, found: str) -> str:
     """The code if a document ties it to the case, and otherwise `*`."""
+    if name == "GF-M81/expected-loss":
+        return found if found == "INPUT_FIELDS" else ANY_CODE  # the only code that a document ties to a case
     return ANY_CODE if name == "GF-M02/portfolio" or found in CODES.get(name, ()) else found
 
 
@@ -159,9 +178,36 @@ def stated(name: str, value: Json) -> Answer:
     elif name == "GF-M79/comparison":
         out.pop("scenarioPayload", None)  # the order of facts is open. An invariant compares them by name
         out.pop("configurationSha256", None)
+    elif name == "GF-M81/expected-loss":
+        _losses(value, out)
+    elif name == "GF-M48/schedule":
+        _debts(out)
     elif name == "GF-M02/portfolio":
         out.pop("configurationSha256", None)
     return answer
+
+
+def _losses(value: Json, out: Json) -> None:
+    """Three things about an allowance that no document settles."""
+    moved = out["bridge"]["movements"]
+    out["bridge"]["movements"] = {k: v for k, v in moved.items() if v != "0"}  # whether zero is listed
+    for row, given in zip(out["exposures"], value["exposures"], strict=True):
+        if value["framework"] == "cecl":
+            row.pop("weightedLifetimePd")  # over the whole life, or over the forecast
+        elif len(row["stageReasons"]) > 1 or (row["stage"] == 3 and given["stage"] == 3):
+            row.pop("stageReasons")  # their order, and whether a supplied stage 3 names the impairment too
+
+
+def _debts(out: Json) -> None:
+    """What the documents leave open about a schedule. The invariants still compare the sums of what is dropped here."""
+    short = [p["fundingShortfallMinor"] != "0" for p in out["periods"]]
+    if any(short) and not short[-1]:
+        out.pop("fundingStatus")  # any period that is short, or the last one
+    for period in out["periods"]:
+        due = period["remainingMaturityConcentrationMinor"]
+        period["remainingMaturityConcentrationMinor"] = {k: v for k, v in due.items() if v != "0"}
+        if len(period["facilities"]) > 1 or len(period["cashEvents"]) != 2:
+            period.pop("cashEvents")  # order, and whether an amount of zero is an event
 
 
 def _settled(states: Json) -> None:
