@@ -28,6 +28,16 @@ def configure(parser: argparse.ArgumentParser) -> None:
     score.add_argument("receipt", type=Path)
     score.add_argument("outcomes", type=Path)
     score.add_argument("--abstentions", type=Path, help="the custodian's expectations for protected slots")
+    whole = parts.add_parser("provenance", help="work a receipt out again with everything it rests on")
+    whole.add_argument("bundle", type=Path, nargs="?", help="receipt, registration, outcomes, cases, corpus, reports")
+    whole.add_argument("--key", type=Path, help="the custody key of a protected set, outside every git checkout")
+    whole.add_argument("--custody", type=Path, help="what the custodian's book says, read by you and not by the bundle")
+    whole.add_argument("--canaries", type=Path, help="JSON list of the canaries, outside every git checkout")
+    whole.add_argument("--at", help="time to check for, when you repeat an earlier check; default is now")
+    whole.add_argument("--examples", action="store_true", help="synthetic records for other sessions")
+    parts.add_parser("arms", help="tools, retrieval and specialist on the same cases; declared synthetic outcomes")
+    said = parts.add_parser("explanation", help="judge explanations of engine receipts; without a file, the examples")
+    said.add_argument("bundle", type=Path, nargs="?", help="cases, receipts, evidence texts and explanations")
     pair = parts.add_parser("compare", help="verify and compare two receipts of the same split")
     for name in ("baseline", "candidate"):
         pair.add_argument(name, type=Path)
@@ -94,7 +104,15 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
     if args.part == "verify":
         expected = load(args.abstentions) if args.abstentions else None
         problems = receipts.verify(load(args.receipt), load_plan(), load(args.outcomes), expected)
-        return {"problems": problems, "state": "failed" if problems else "passed"}
+        return {"problems": problems, "checked": "arithmetic_only", "state": "failed" if problems else "passed"}
+    if args.part == "provenance":
+        return _provenance(args)
+    if args.part == "arms":
+        from . import arms_examples
+
+        return arms_examples.run()
+    if args.part == "explanation":
+        return _explanation(args)
     if args.part == "compare":
         return _compare(args)
     if args.part == "cash":
@@ -126,6 +144,52 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
     if args.mode == "control":
         return checks.evaluate(control.answer, tolerance_digest=declared)
     return checks.kill_matrix(declared)
+
+
+def _provenance(args: argparse.Namespace) -> dict[str, Any]:
+    from . import custody, handoff, provenance
+
+    if args.examples:
+        return {**handoff.examples(), "state": "passed"}
+    if args.bundle is None:
+        raise EvalError("argument_missing", "bundle")
+    held = load(args.bundle)
+    if held["receipt"].get("split") == "protected":
+        custody.private_file(args.bundle)
+    known: dict[str, Any] = {}
+    if args.key:
+        known["case_key"] = custody.private_file(args.key).read_bytes()
+    if args.custody:
+        book = load(custody.private_file(args.custody))
+        known |= {"custody": book["book"], "opened_before": book["opened_before"]}
+    if args.canaries:
+        known["canaries"] = tuple(load(custody.private_file(args.canaries)))
+    # A bundle that brought its own clock or book would vouch for itself.
+    now = args.at or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    check = provenance.verify(held["receipt"], handoff.context(held, now=now, **known))
+    state = "passed" if check["state"] == "verified" else "failed"
+    clock = "given_by_the_caller" if args.at else "this_host"
+    return {"check": check, "clock": clock, "left_aside": handoff.claimed(held), "state": state}
+
+
+def _explanation(args: argparse.Namespace) -> dict[str, Any]:
+    from . import explanation, explanation_examples
+
+    if args.bundle is None:
+        return {**explanation_examples.examples(), "state": "passed"}
+    held = load(args.bundle)
+    world = explanation.World(
+        now=held["now"],
+        receipts={r["digest"]: r for r in held["receipts"]},
+        texts=held["texts"],
+        revoked=frozenset(held["revoked"]),
+    )
+    given = {e["case"]: e["explanation"] for e in held["explanations"]}
+    if len(given) != len(held["explanations"]):
+        raise EvalError("explanation_twice")
+    facts = {k: held[k] for k in ("subject", "owner", "evaluator", "integration", "exposed_to_fix")}
+    report = explanation.evaluate(held["cases"], given, world, **facts)["report"]
+    return {"report": report, "state": "passed" if report["all_held"] else "failed"}
 
 
 def _compare(args: argparse.Namespace) -> dict[str, Any]:

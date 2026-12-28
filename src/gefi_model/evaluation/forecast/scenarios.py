@@ -15,7 +15,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
-from ..canonical import EvalError, digest, load, sha256_hex
+from ..canonical import EvalError, digest, identical, load, sha256_hex
 from ..corporate.reference import nearest_even
 from .harness import Json
 
@@ -161,9 +161,9 @@ def run(checkout: Path | None = None) -> Json:
         elif "error" in answer:
             bad.append(f"refused:{answer['error']}")
         else:
-            bad += [f"hand:{n}" for n, p in want["paths"].items() if answer["paths"][n] != p]
-            bad += [] if answer["weighted"] == want["weighted"] else ["hand:weighted"]
-            bad += [f"reference:{k}" for k in ("paths", "weighted") if answer[k] != own[k]]
+            bad += [f"hand:{n}" for n, p in want["paths"].items() if not identical(answer["paths"][n], p)]
+            bad += [] if identical(answer["weighted"], want["weighted"]) else ["hand:weighted"]
+            bad += [f"reference:{k}" for k in ("paths", "weighted") if not identical(answer[k], own[k])]
             bad += [] if answer["obligations"] == digest(spec["obligations"]) else ["obligations_moved"]
         rows.append({"case_id": case["case_id"], "problems": bad})
     source = checkout / "platform/evaluation/scenario_set.py" if checkout else None

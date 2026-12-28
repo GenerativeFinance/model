@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from copy import deepcopy
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +20,7 @@ Json = dict[str, Any]
 PLAN = load_plan()["slots"]
 SLOTS = [s["slot_id"] for s in PLAN if s["split"] == "protected"]
 PUBLIC = [s for s in PLAN if s["split"] == "development"]
-BOOK = load(ROOT / "eval" / "practice" / "tasks.v1.json")
+BOOK = load(ROOT / "eval" / "practice" / "tasks.v2.json")
 TASKS: list[Json] = BOOK["tasks"]
 KEY = b"k" * 32
 SUBJECT: Json = {"digest": "a" * 64, "owner": "owner", "integration": "integrated", "exposed_to_fix": False}
@@ -34,7 +35,8 @@ def invented() -> list[Json]:
             "lineage": f"test:{name}",
             "failure_family": f"test-{name}",
             "prompt": f"Which number belongs to {name}?",
-            "answer": f"secret-{i}",
+            "form": {"type": "text"},
+            "answer": {"type": "text", "value": f"secret-{i}"},
         }
         for i, name in enumerate(SLOTS)
     ]
@@ -66,7 +68,7 @@ def test_the_practice_set_says_what_it_is_and_fills_no_protected_slot() -> None:
     assert (out["state"], out["exposure"], out["sealed"]["blinded"]) == ("passed", [], False)
     # Not even a perfect practice result is free of blockers.
     perfect = out["results"]["knows_every_answer"]
-    assert (perfect["right"], perfect["qualified"]) == (len(TASKS), False)
+    assert (perfect["accepted"], perfect["qualified"]) == (len(TASKS), False)
     assert "practice_set" in perfect["blockers"]
     assert out == custody.practice(SLOTS, PUBLIC)
     stolen = [{**TASKS[0], "slot_id": SLOTS[0]}]
@@ -84,16 +86,18 @@ def test_the_plan_still_has_no_protected_task() -> None:
 def test_the_numbers_of_the_practice_answers_are_right() -> None:
     answers = {t["slot_id"]: t["answer"] for t in TASKS}
     month = next(m for m in range(1, 99) if 100_000 - 30_000 * m < 0)
-    assert answers["practice-num-1"] == str(month)
+    assert answers["practice-num-1"] == {"type": "integer", "value": month}
+    assert answers["practice-num-3"]["minor"] == str(2 * 30_000)
+    assert Fraction(answers["practice-num-4"]["value"]) == Fraction(1, 8)
     with pytest.raises(IndexError):
         [4][len([4])]
 
 
 def test_the_public_half_shows_no_task_and_no_answer() -> None:
     text = json.dumps(SEALED)
-    assert not any(t["answer"] in text or t["prompt"] in text or t["lineage"] in text for t in HELD)
-    result = scored({**RIGHT, SLOTS[3]: "wrong"})
-    assert (result["right"], result["wrong"]) == (23, None)
+    assert not any(t["answer"]["value"] in text or t["prompt"] in text or t["lineage"] in text for t in HELD)
+    result = scored({**RIGHT, SLOTS[3]: {"type": "text", "value": "wrong"}})
+    assert (result["accepted"], result["outcomes"]["wrong"], result["by_task"]) == (23, 1, None)
     assert SLOTS[3] not in json.dumps(result)
     assert "secret-" not in json.dumps(result)
 
@@ -101,7 +105,7 @@ def test_the_public_half_shows_no_task_and_no_answer() -> None:
 @pytest.mark.parametrize("field", sorted(custody.TASK - {"slot_id"}))
 def test_every_part_of_a_task_is_bound(field: str) -> None:
     changed = deepcopy(HELD)
-    changed[5][field] = "other"
+    changed[5][field] = {"form": {"type": "json"}, "answer": {"type": "text", "value": "x"}}.get(field, "other")
     refused("sealed_set_differs", lambda: custody.verify(SEALED, changed, KEY))
 
 
@@ -125,7 +129,7 @@ def test_a_set_has_to_be_whole_unaltered_and_opened_with_its_key() -> None:
 
 def test_a_clean_run_still_has_no_threshold_and_does_not_qualify() -> None:
     result = scored(RIGHT)
-    assert (result["right"], result["blockers"]) == (24, [])
+    assert (result["accepted"], result["blockers"]) == (24, [])
     assert (result["threshold"], result["qualified"]) == ("not_approved", False)
 
 
@@ -145,7 +149,8 @@ def test_what_stops_a_result(blocker: str, subject: Json, more: Json) -> None:
 
 def test_missing_answers_stay_in_the_count() -> None:
     result = scored({SLOTS[0]: RIGHT[SLOTS[0]]})
-    assert (result["tasks"], result["answered"], result["right"], result["blockers"]) == (24, 1, 1, ["incomplete"])
+    assert (result["tasks"], result["accepted"], result["outcomes"]["missing"]) == (24, 1, 23)
+    assert result["blockers"] == ["incomplete"]
 
 
 def test_answers_are_bound_to_one_set_and_cannot_change() -> None:
@@ -169,7 +174,7 @@ def test_exposed_tasks_are_found_without_showing_them() -> None:
     tasks[0]["lineage"] = PUBLIC[0]["lineage"]
     tasks[1]["failure_family"] = PUBLIC[0]["failure_family"]
     tasks[2]["prompt"] = tasks[3]["prompt"]
-    tasks[4]["answer"] = "the retry loop never waits"
+    tasks[4]["answer"] = {"type": "text", "value": "the retry loop never waits"}
     tasks[4]["prompt"] = "Is it true that the retry loop never waits here?"
     known = custody.exposure(tasks, PUBLIC, texts=["Notes. " + tasks[5]["prompt"]])
     assert [(f["slot_id"], f["code"]) for f in known] == [
@@ -197,7 +202,7 @@ def test_the_commands_of_the_custodian(tmp_path: Path, capsys: pytest.CaptureFix
         (tmp_path / name).write_text(json.dumps(body))
         named += [f"--{name}", str(tmp_path / name)]
     main(["eval", "custody", "score", *named, "--custodian", "keeper"])
-    assert json.loads(capsys.readouterr().out)["right"] == 24
+    assert json.loads(capsys.readouterr().out)["accepted"] == 24
     main(["eval", "custody", "score", *named])
     assert "argument_missing" in "".join(capsys.readouterr())
 
@@ -208,3 +213,40 @@ def test_protected_files_are_refused_inside_a_checkout(tmp_path: Path) -> None:
     (tmp_path / ".git").write_text("gitdir: elsewhere")  # a linked worktree has a file here
     (tmp_path / "deep").mkdir()
     refused("custody_inside_repository", lambda: custody.private_file(tmp_path / "deep" / "tasks.json"))
+
+
+def test_records_of_the_first_version_are_named_and_never_read_as_typed() -> None:
+    bound = custody.bind(SEALED, SUBJECT, RIGHT)
+    result = scored(RIGHT)
+    assert {custody.standing(r) for r in (SEALED, bound, result)} == {"current"}
+    old = {k: v for k, v in SEALED.items() if k != "digest"} | {"schema": "gefi.model.sealed-set.v1"}
+    old = {**old, "digest": digest(old)}
+    assert custody.standing(old) == custody.standing({"schema": "gefi.model.blinded-result.v1"}) == "legacy"
+    refused("custody_record_legacy", lambda: custody.verify(old, HELD, KEY))
+    refused("custody_record_legacy", lambda: custody.bind(old, SUBJECT, RIGHT))
+    refused("custody_record_unknown", lambda: custody.standing({"schema": "gefi.model.sealed-set.v9"}))
+    body = {k: v for k, v in bound.items() if k != "digest"} | {"rule": "another"}
+    other = {**body, "digest": digest(body)}
+    refused("submission_for_another_rule", lambda: custody.score(SEALED, HELD, KEY, other, custodian="keeper"))
+
+
+def test_a_protected_result_groups_the_ways_to_be_wrong() -> None:
+    money = {"type": "amount", "currency": "EUR", "minor_digits": 2, "period": None}
+    tasks = [{**t, "form": money, "answer": {**money, "minor": "100"}} for t in HELD]
+    sealed = custody.seal(tasks, KEY, set_id="money", kind="protected", slots=SLOTS)
+    answers: Json = {t["slot_id"]: t["answer"] for t in tasks}
+    answers[SLOTS[0]] = {**answers[SLOTS[0]], "currency": "USD"}
+    answers[SLOTS[1]] = {**answers[SLOTS[1]], "minor": 100}
+    answers[SLOTS[2]] = 1.5
+    answers[SLOTS[3]] = {"type": "abstain"}
+    result = custody.score(sealed, tasks, KEY, custody.bind(sealed, SUBJECT, answers), custodian="keeper")
+    assert result["outcomes"] == {
+        "right": 20,
+        "wrong": 1,
+        "invalid_type": 2,
+        "missing": 0,
+        "abstained_rightly": 0,
+        "abstained_wrongly": 1,
+        "answered_the_undecidable": 0,
+    }
+    assert "currency" not in json.dumps(result)

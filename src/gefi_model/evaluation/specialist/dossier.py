@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ..canonical import EvalError, digest
+from ..canonical import EvalError, digest, identical
 from .manifest import PREREQUISITES, SIGNAL_MAX_AGE_SECONDS, SIGNALS
 
 Json = dict[str, Any]
@@ -153,11 +153,11 @@ def watch(dossier: Json, seen: Json) -> list[str]:
     named |= {r["report_digest"] for r in dossier["calculation"]["capabilities"] if "report_digest" in r}
     ages = seen.get("signal_age_seconds") or {}
     found = {
-        "code_changed": seen.get("kernels") != dossier["identity"]["kernels"],
+        "code_changed": not identical(seen.get("kernels"), dossier["identity"]["kernels"]),
         "register_changed": seen.get("register_sha256") != dossier["sources"]["register_sha256"],
         "answer_not_reproduced": seen.get("composed_result") != dossier["calculation"]["composed_result"],
         "one_cent_not_seen": seen.get("one_cent_changes_the_answer") is not True,
-        "oracles_disagree": seen.get("differences") != 0,
+        "oracles_disagree": not identical(seen.get("differences"), 0),
         "evidence_withdrawn": seen.get("withdrawn") is None or bool(named & set(seen["withdrawn"])),
         "signal_not_current": any(
             type(ages.get(s)) is not int or not 0 <= ages[s] <= SIGNAL_MAX_AGE_SECONDS for s in SIGNALS

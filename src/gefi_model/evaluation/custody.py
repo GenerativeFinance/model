@@ -6,6 +6,9 @@ only then the custodian opens the set and scores. Each step names the digest of 
 A `practice` set exists to try the steps. Its tasks, labels and key are public, so it says nothing about a subject. A
 `protected` set belongs to the custodian. Its files are refused inside a git checkout, and nothing that this module
 prints holds one of its tasks, an answer or which task was wrong.
+
+Answers are typed and compared by the rule in answers.py. Records of the first version compared Python values, where
+`true` equals 1. They are refused here and never read as if they followed this rule.
 """
 
 from __future__ import annotations
@@ -16,19 +19,42 @@ from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import Any
 
+from . import answers as typed
 from .canonical import EvalError, canonical_bytes, digest, load
 from .contamination import CONTAINMENT_LIMIT_BPS, commit, containment_bps
 from .plan import ROOT, words
 
 Json = dict[str, Any]
-SET = "gefi.model.sealed-set.v1"
-SUBMISSION = "gefi.model.bound-answers.v1"
-TASK = {"slot_id", "family", "language", "difficulty", "lineage", "failure_family", "prompt", "cutoff", "answer"}
+SET = "gefi.model.sealed-set.v2"
+SUBMISSION = "gefi.model.bound-answers.v2"
+RESULT = "gefi.model.blinded-result.v2"
+LEGACY = frozenset({"gefi.model.sealed-set.v1", "gefi.model.bound-answers.v1", "gefi.model.blinded-result.v1"})
+TASK = {
+    "slot_id",
+    "family",
+    "language",
+    "difficulty",
+    "lineage",
+    "failure_family",
+    "prompt",
+    "cutoff",
+    "form",
+    "answer",
+}
 KINDS = ("practice", "protected")
-ABSTAIN = "cannot_be_decided"
 PRACTICE_KEY = b"public key of the practice set, protects nothing"
 TELLING_WORDS = 4
 _TOTALS = ("family", "language", "difficulty")
+# How an answer broke the form of its question can hint at the question. A protected result shows these groups only.
+_GROUPS = {
+    "right": ("right",),
+    "wrong": ("wrong_value", "wrong_currency", "wrong_scale", "wrong_period"),
+    "invalid_type": ("wrong_type", "malformed"),
+    "missing": ("missing",),
+    "abstained_rightly": ("abstained_rightly",),
+    "abstained_wrongly": ("abstained_wrongly",),
+    "answered_the_undecidable": ("answered_the_undecidable",),
+}
 
 
 def _commitment(key: bytes, task: Json) -> str:
@@ -49,6 +75,8 @@ def check_tasks(tasks: Sequence[Json], kind: str, slots: Collection[str]) -> Non
         raise EvalError("practice_in_protected_slot", "an author-written task may never fill a protected slot")
     if kind == "protected" and set(names) != set(slots):
         raise EvalError("protected_set_incomplete", f"{len(set(slots) - set(names))} slots without a task")
+    for task in tasks:
+        typed.check_expected(task["form"], task["answer"])
 
 
 def seal(tasks: Sequence[Json], key: bytes, *, set_id: str, kind: str, slots: Collection[str]) -> Json:
@@ -63,13 +91,24 @@ def seal(tasks: Sequence[Json], key: bytes, *, set_id: str, kind: str, slots: Co
         "kind": kind,
         "commitments": [{"slot_id": t["slot_id"], "commitment": _commitment(key, t)} for t in rows],
         "totals": {name: dict(sorted(Counter(str(t[name]) for t in rows).items())) for name in _TOTALS},
-        "undecidable": sum(t["answer"] == ABSTAIN for t in rows),
+        "undecidable": sum(t["answer"]["type"] == "abstain" for t in rows),
         "blinded": kind == "protected",
     }
     return {**body, "digest": digest(body)}
 
 
+def standing(record: Json) -> str:
+    """`current`, or `legacy` for a record of the first version. A legacy score needs a fresh sealing and scoring."""
+    if record.get("schema") in LEGACY:
+        return "legacy"
+    if record.get("schema") not in (SET, SUBMISSION, RESULT):
+        raise EvalError("custody_record_unknown")
+    return "current"
+
+
 def _whole(record: Json, code: str) -> None:
+    if standing(record) == "legacy":
+        raise EvalError("custody_record_legacy", "seal, bind and score again: the first version did not compare types")
     if digest({k: v for k, v in record.items() if k != "digest"}) != record.get("digest"):
         raise EvalError(code)
 
@@ -106,19 +145,26 @@ def exposure(tasks: Sequence[Json], public: Sequence[Json], *, texts: Sequence[s
                 out.append({"slot_id": name, "code": "question_is_public"})
                 break
         # A question may offer its possible answers. Only a longer answer that stands in the question gives it away.
-        answer = task["answer"] if isinstance(task["answer"], str) else canonical_bytes(task["answer"]).decode()
-        long = task["answer"] != ABSTAIN and len(words(answer)) >= TELLING_WORDS
-        if long and containment_bps(answer, str(task["prompt"])) >= CONTAINMENT_LIMIT_BPS:
+        held = task["answer"].get("value", "")
+        answer = held if isinstance(held, str) else canonical_bytes(held).decode()
+        if (
+            len(words(answer)) >= TELLING_WORDS
+            and containment_bps(answer, str(task["prompt"])) >= CONTAINMENT_LIMIT_BPS
+        ):
             out.append({"slot_id": name, "code": "answer_in_question"})
     return out
 
 
 def bind(sealed: Json, subject: Json, answers: Json) -> Json:
-    """The answers of one subject, fixed before anybody opens the set. `subject` states its own exposure."""
+    """The answers of one subject, fixed before anybody opens the set. `subject` states its own exposure.
+
+    What is no typed answer is kept as malformed: it stays in the count, and nobody can mend it later.
+    """
     _whole(sealed, "sealed_set_altered")
     if set(subject) != {"digest", "owner", "integration", "exposed_to_fix"}:
         raise EvalError("subject_fields")
-    body = {"schema": SUBMISSION, "set": sealed["digest"], "subject": subject, "answers": answers}
+    kept = {name: typed.receive(answer) for name, answer in answers.items()}
+    body = {"schema": SUBMISSION, "rule": typed.RULE, "set": sealed["digest"], "subject": subject, "answers": kept}
     return {**body, "digest": digest(body)}
 
 
@@ -127,7 +173,8 @@ def score(
 ) -> Json:
     """Opens the set for one submission. `used` are digests of subjects that this set was already opened for.
 
-    Exact answers only. A task that needs a judge is not scored here. No threshold is applied: nobody has approved one.
+    Typed, exact answers only. A task that needs a judge is not scored here. No threshold is applied: nobody has
+    approved one.
     """
     verify(sealed, tasks, key)
     _whole(bound, "submission_altered")
@@ -137,10 +184,12 @@ def score(
     names = {t["slot_id"] for t in tasks}
     if set(given) - names:
         raise EvalError("submission_slot_unknown")
-    right = [t["slot_id"] for t in tasks if t["slot_id"] in given and given[t["slot_id"]] == t["answer"]]
-    unsure = [t for t in tasks if t["answer"] == ABSTAIN]
+    if bound["rule"] != typed.RULE:
+        raise EvalError("submission_for_another_rule", str(bound["rule"]))
+    ends = {t["slot_id"]: typed.judge(t["form"], t["answer"], given.get(t["slot_id"])) for t in tasks}
+    seen, practised = typed.totals(ends.values()), sealed["kind"] == "practice"
     blockers = {
-        "practice_set": sealed["kind"] == "practice",
+        "practice_set": practised,
         "mock_run": subject["integration"] != "integrated",
         "exposed_to_fix": subject["exposed_to_fix"] is not False,
         "incomplete": set(given) != names,
@@ -149,21 +198,17 @@ def score(
         "custodian_owns_the_subject": custodian.casefold() == str(subject["owner"]).casefold(),
     }
     body = {
-        "schema": "gefi.model.blinded-result.v1",
+        "schema": RESULT,
+        "rule": typed.RULE,
         "set": sealed["digest"],
         "submission": bound["digest"],
         "subject": subject["digest"],
         "custodian": custodian,
         "tasks": len(tasks),
-        "answered": len(given),
-        "right": len(right),
-        "undecidable": len(unsure),
-        "undecidable_recognised": sum(given.get(t["slot_id"]) == ABSTAIN for t in unsure),
-        "claimed_undecidable_wrongly": sum(
-            given.get(t["slot_id"]) == ABSTAIN and t["answer"] != ABSTAIN for t in tasks
-        ),
-        # Which one was wrong would give away part of an answer. For practice everything is public anyway.
-        "wrong": sorted(names - set(right)) if sealed["kind"] == "practice" else None,
+        "accepted": sum(seen[name] for name in typed.GOOD),
+        "outcomes": {name: sum(seen[part] for part in parts) for name, parts in _GROUPS.items()},
+        # Which task ended how would give away part of an answer. For practice everything is public anyway.
+        "by_task": dict(sorted(ends.items())) if practised else None,
         "blockers": [name for name, holds in blockers.items() if holds],
         "threshold": "not_approved",
         "evidence_class": "synthetic_benchmark",
@@ -181,14 +226,19 @@ def private_file(path: Path) -> Path:
 
 
 def practice(slots: Collection[str], public: Sequence[Json]) -> Json:
-    """Every step on the public practice set. One invented subject knows all answers, another always gives the same."""
-    held = load(ROOT / "eval" / "practice" / "tasks.v1.json")
+    """Every step on the public practice set.
+
+    Three invented subjects: one knows every answer, one never decides, and one writes every value as text.
+    """
+    held = load(ROOT / "eval" / "practice" / "tasks.v2.json")
     tasks = held["tasks"]
     sealed = seal(tasks, PRACTICE_KEY, set_id=held["set_id"], kind=held["kind"], slots=slots)
     results = {}
+    right = {t["slot_id"]: t["answer"] for t in tasks}
     for name, answers in (
-        ("knows_every_answer", {t["slot_id"]: t["answer"] for t in tasks}),
-        ("always_undecided", {t["slot_id"]: ABSTAIN for t in tasks}),
+        ("knows_every_answer", right),
+        ("always_undecided", dict.fromkeys(right, typed.ABSTAINED)),
+        ("everything_as_text", {k: {"type": "text", "value": str(v.get("value", ""))} for k, v in right.items()}),
     ):
         subject = {"digest": digest(name), "owner": "practice", "integration": "mock", "exposed_to_fix": True}
         results[name] = score(

@@ -249,6 +249,7 @@ STOPPED: list[tuple[str, Callable[[Json], Any]]] = [
     ("answer_not_reproduced", lambda s: s.update(composed_result="0" * 64)),
     ("one_cent_not_seen", lambda s: s.update(one_cent_changes_the_answer=False)),
     ("oracles_disagree", lambda s: s.update(differences=1)),
+    ("oracles_disagree", lambda s: s.update(differences=False)),
     ("evidence_withdrawn", lambda s: s.update(withdrawn=[WHOLE["calculation"]["evidence"]])),
     ("evidence_withdrawn", lambda s: s.update(withdrawn=[WHOLE["calculation"]["capabilities"][0]["report_digest"]])),
     ("signal_not_current", lambda s: s["signal_age_seconds"].update({SIGNALS[0]: 3601})),

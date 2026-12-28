@@ -20,7 +20,7 @@ from typing import Any, Protocol
 
 from gefi_model.errors import GefiModelError
 
-from .canonical import EvalError, digest
+from .canonical import EvalError, digest, identical
 from .claims import calculation_receipt, check_review
 
 Json = dict[str, Any]
@@ -293,7 +293,7 @@ def _differences(expected: Any, found: Any, precision: Mapping[str, Fraction], w
         return [row for part in rows for row in part]
     if isinstance(expected, list) and isinstance(found, list) and len(expected) == len(found):
         return [r for i, v in enumerate(expected) for r in _differences(v, found[i], precision, f"{where}.{i}")]
-    if type(expected) is type(found) and expected == found:
+    if identical(expected, found):
         return []
     path = where.strip(".") or "$"
     limit = precision.get(re.sub(r"\.\d+(?=\.|$)", ".*", path))
@@ -344,7 +344,7 @@ def _judge(item: Capability, oracles: tuple[Oracle, ...], case: Json, answers: t
         problems.append({"path": path, "expected": want, "found": found, "kind": kind})
 
     unsettled = _unsettled(said, wanted)
-    if first != again:
+    if not identical(first, again):
         add("not_repeatable")
     if set(first) not in ({"value"}, {"error"}) or str(first.get("error", "")).startswith("CRASH"):
         add("engine_unavailable", found=first.get("error"))
@@ -360,7 +360,7 @@ def _judge(item: Capability, oracles: tuple[Oracle, ...], case: Json, answers: t
         for path in shape(item, output):
             add("output_contract", path)
         for asked, given in item.units:
-            if read(case["input"], asked) != read(output, given):
+            if not identical(read(case["input"], asked), read(output, given)):
                 add("currency_or_scale", given, read(case["input"], asked), None)
         for oracle, answer in zip(oracles, said, strict=True):
             rows = _differences(answer.get("value", {}), output, oracle.precision)

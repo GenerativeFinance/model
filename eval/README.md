@@ -16,6 +16,10 @@ Do not index `eval/` or `cases/` for retrieval. They hold development answers.
 | Path | Contents |
 |---|---|
 | `ADAPTERS.md` | Ten registered calculations: input, oracle, failure cases, assumptions, silent documents |
+| `ANSWERS.md` | How answers are typed, compared and counted, and what happened to the first version |
+| `EXPLANATIONS.md` | How an explanation of a calculation is judged against the engine's receipt |
+| `ARMS.md` | Tools alone, with retrieval and with a specialist, on the same cases |
+| `PROVENANCE.md` | What has to hold before a receipt can be assessed, with examples for other sessions |
 | `CUSTODIAN.md` | How the custodian writes and keeps the protected tasks |
 | `protocol-v1/plan.json` | 48 slots: 24 public development tasks and 24 protected ones that are not written yet |
 | `protocol-v1/protocol.json` | Arms, rules, judges and what the custodian's slots must cover |
@@ -203,13 +207,16 @@ PYTHONPATH=/path/to/that/checkout/src:/path/to/that/checkout/tests uv run python
 ## Evaluate a candidate
 
 1. Freeze the plan digest, prompt, tools, retrieval index and budgets. `receipts.check_identity` turns them into one
-   subject digest. Any later change is a new subject.
+   subject digest. Any later change is a new subject. `provenance.register` then fixes tasks, documents, evaluator and
+   criteria before the run.
 2. Run `contamination.scan` on each task's prompt and corpus, with the digest of the subject.
 3. Give the task to the candidate. Judge a frozen patch with `replay.ReplayEvaluator`, which implements the `Evaluator`
    port. Judge synthetic tasks with `synthetic.judge_*` and questions with `navigation.judge`.
 4. Record one outcome per slot. `probes.outcome_from` builds it from controller receipts. A slot without an outcome
    counts as a failure.
-5. `receipts.build` scores and binds everything. Anyone can recompute it:
+5. `receipts.build` scores and binds everything. Anyone can recompute the arithmetic with the first command below.
+   Before an assessment, `eval provenance` works out the scans too and names whatever was not handed over. See
+   [PROVENANCE.md](PROVENANCE.md).
 
 ```bash
 uv run gefi-model eval verify receipt.json outcomes.json
