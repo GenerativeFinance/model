@@ -18,6 +18,7 @@ from gefi_model.knowledge.library import SpecialistCard
 from gefi_model.knowledge.offer import OfferEvidence, VersionTerms
 from gefi_model.knowledge.pairing import PairDecision
 from gefi_model.knowledge.products import ProductTerms
+from gefi_model.knowledge.rights import RightsState
 from gefi_model.knowledge.tabular import DatedView
 from gefi_model.plugins import Plugin
 
@@ -38,7 +39,7 @@ WAVE_6 = (
     OfferEvidence,
     ImprovementProposal,
 )
-WAVE_7 = (PairDecision,)
+WAVE_7 = (PairDecision, RightsState)
 PLUGIN = Plugin(
     name="knowledge",
     owner="knowledge",
