@@ -9,6 +9,9 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import threading
+import time
+import tracemalloc
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import replace
@@ -17,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from gefi_model.canonical import canonical_bytes
+from gefi_model.canonical import canonical_bytes, digest
 from gefi_model.cli import main
 from gefi_model.contracts.common import Integration
 from gefi_model.errors import GefiModelError
@@ -372,6 +375,81 @@ def test_tables_that_disagree_with_the_events_are_found(ops: Operations) -> None
         refused("chain_broken", ops.events.verify)
         ops.events.path.write_bytes(before)
     ops.events.verify()
+
+
+def chained(path: Path, *bodies: dict[str, Any]) -> None:
+    """Appends entries with the right digests, as somebody could who knows the format and can write the file."""
+    with closing(sqlite3.connect(path, isolation_level=None)) as conn:
+        for body in bodies:
+            seq, previous = conn.execute("SELECT seq, digest FROM chain ORDER BY seq DESC LIMIT 1").fetchone()
+            entry = body | {"seq": seq + 1, "previous": previous}
+            conn.execute("INSERT INTO chain VALUES (?, ?, ?)", (seq + 1, digest(entry), canonical_bytes(entry)))
+
+
+def test_entries_with_the_right_digests_must_still_make_sense(ops: Operations) -> None:
+    start(ops, "run-1")
+    ops.events.finish("run-1", "failed", Usage())
+    start(ops, "run-2", task_id="task-2")
+    began, ended, going = ops.events.entries()
+    before = ops.events.path.read_bytes()
+    for wrong in (
+        [began], [ended], [going], [began, ended], [began | {"note": "x"}], [{"contract": "other"}],
+        [ended | {"body": ended["body"] | {"outcome": "succeeded"}}],
+        [ended | {"body": {"kind": "task_closed", "decision": "accepted", "decision_digest": D1}}],
+    ):  # fmt: skip
+        chained(ops.events.path, *wrong)
+        refused("chain_broken", ops.events.verify)
+        assert ops.health().mode == "stopped"
+        ops.events.path.write_bytes(before)
+    noncanonical = json.dumps(began).encode()
+    damage(ops.events.path, "DROP TRIGGER chain_no_update")
+    with closing(sqlite3.connect(ops.events.path, isolation_level=None)) as conn:
+        conn.execute("UPDATE chain SET body = ? WHERE seq = 1", (noncanonical,))
+    refused("chain_broken", ops.events.verify)
+    ops.events.path.write_bytes(before)
+    ops.events.verify()
+
+
+def test_a_check_beside_a_working_process_finds_no_damage(ops: Operations) -> None:
+    """Events and tables are read at one moment. Before, each check during a write called a sound ledger broken."""
+    for number in range(100):
+        start_directly(ops, f"old-{number}")
+    stop = threading.Event()
+
+    def work() -> None:
+        number = 0
+        while not stop.is_set():
+            number += 1
+            start_directly(ops, f"new-{number}")
+            time.sleep(0.002)
+
+    worker = threading.Thread(target=work)
+    worker.start()
+    try:
+        for _ in range(40):
+            ops.events.verify()
+    finally:
+        stop.set()
+        worker.join()
+
+
+def test_checking_a_long_ledger_keeps_no_event_in_memory(ops: Operations) -> None:
+    peaks = []
+    for number in range(600):
+        start_directly(ops, f"run-{number}")
+        if number in (199, 599):
+            tracemalloc.start()
+            ops.events.verify()
+            peaks.append(tracemalloc.get_traced_memory()[1])
+            tracemalloc.stop()
+    assert peaks[1] - peaks[0] < 400 * 500  # An event alone has more than 700 bytes, and each run has two of them.
+
+
+def start_directly(ops: Operations, name: str) -> None:
+    body = AttemptStarted(trust_entries=0, **(about(name) | {"reserved_machine_ms": 0}))
+    assert ops.limits is not None
+    ops.events.start(repo=REPO, task_id=name, run_id=name, started=body, limits=ops.limits)
+    ops.events.finish(name, "failed", Usage(machine_ms=0))
 
 
 def test_a_beginning_that_was_cut_off_is_told_from_retention(site: Site, ops: Operations) -> None:

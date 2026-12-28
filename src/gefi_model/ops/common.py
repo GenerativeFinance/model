@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from collections.abc import Callable, Iterator
@@ -10,11 +11,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from gefi_model.canonical import canonical_bytes, digest, strict_loads
+from gefi_model.canonical import canonical_bytes, digest, sha256_hex, strict_loads
 from gefi_model.contracts.common import format_timestamp
 from gefi_model.errors import ContractError, PolicyError
 from gefi_model.policy import private
 
+_encode = json.JSONEncoder(sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode
 Clock = Callable[[], int]
 """Unix seconds."""
 
@@ -164,24 +166,30 @@ class ChainStore:
         """
         with self.connect() as conn:
             conn.execute("BEGIN")
-            seq, previous = conn.execute("SELECT seq, digest FROM anchor").fetchone()
-            rows = conn.execute("SELECT seq, digest, body FROM chain ORDER BY seq").fetchall()
-        heads, found = {previous}, []
-        for number, identity, raw in rows:
+            return [body for _, body in self.walk(conn, expected_head)]
+
+    def walk(self, conn: sqlite3.Connection, expected_head: str | None = None) -> Iterator[tuple[bytes, Any]]:
+        """Each entry as stored and as read, one after the other. Only a walk that came to its end proves the chain.
+
+        Call it inside one transaction, or a writer in between would look like an edit.
+        """
+        seq, previous = conn.execute("SELECT seq, digest FROM anchor").fetchone()
+        found = expected_head is None or expected_head == previous
+        for number, identity, raw in conn.execute("SELECT seq, digest, body FROM chain ORDER BY seq"):
             seq += 1
             try:
                 body = strict_loads(raw)
-                sound = number == seq == body["seq"] and body["previous"] == previous and digest(body) == identity
+                sound = number == seq == body["seq"] and body["previous"] == previous
+                sound = sound and sha256_hex(raw) == identity and _encode(body).encode() == raw
             except (ContractError, KeyError, TypeError):
                 sound = False
             if not sound:
                 raise Refused("chain_broken", file=self.path.name, seq=seq)
             previous = identity
-            heads.add(identity)
-            found.append(body)
-        if expected_head is not None and expected_head not in heads:
+            found = found or identity == expected_head
+            yield raw, body
+        if not found:
             raise Refused("head_missing", file=self.path.name)
-        return found
 
 
 def statements(script: str) -> Iterator[str]:

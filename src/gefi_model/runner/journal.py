@@ -173,6 +173,7 @@ class Journal:
 
     def receipt_of(self, request_digest: str) -> dict[str, Any] | None:
         with self._connect() as conn:
+            conn.execute("BEGIN")  # One moment for all reads, or a run that ends in between would look like an edit.
             row = conn.execute("SELECT run_id FROM runs WHERE request_digest = ?", (request_digest,)).fetchone()
             return None if row is None else _checked(conn, row[0])
 
@@ -205,6 +206,7 @@ class Journal:
 
     def receipts(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
+            conn.execute("BEGIN")
             rows = conn.execute("SELECT run_id FROM runs WHERE receipt IS NOT NULL ORDER BY rowid").fetchall()
             return [receipt for (run_id,) in rows if (receipt := _checked(conn, run_id)) is not None]
 

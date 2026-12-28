@@ -6,6 +6,7 @@ import copy
 import json
 import os
 import sqlite3
+import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -18,6 +19,7 @@ from isolation.test_images import contract
 from gefi_model.canonical import canonical_bytes, digest, sha256_hex
 from gefi_model.policy.common import Denied
 from gefi_model.policy.grants import Grant
+from gefi_model.runner import journal as journal_module
 from gefi_model.runner.artifacts import ArtifactStore
 from gefi_model.runner.boundary import GUARANTEES, Boundary, GuestResult, TestDouble
 from gefi_model.runner.evidence import Facts, verify_run
@@ -155,9 +157,35 @@ def test_a_journal_from_before_the_chain_is_taken_over_once(tmp_path: Path, jour
         Journal(tmp_path / "state", adopt=True)
 
 
+def test_a_run_that_ends_while_its_receipt_is_read_is_no_damage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = Journal(tmp_path / "state")
+    key = RunKey("r", "0" * 64, "t", 1)
+    run_id, _ = held.begin(key)
+    real = journal_module._facts
+    ending: list[threading.Thread] = []
+
+    def facts(conn: Any, asked: str) -> Any:
+        """Another thread ends the run between the two reads. It has to wait until both are done."""
+        if not ending:
+            ending.append(threading.Thread(target=held.finish, args=(run_id, {"state": "exited"})))
+            ending[0].start()
+            ending[0].join(0.3)
+        return real(conn, asked)
+
+    monkeypatch.setattr(journal_module, "_facts", facts)
+    assert held.receipt_of(key.request_digest) is None
+    ending[0].join()
+    assert held.receipt_of(key.request_digest) == {"state": "exited"}
+    ending.clear()
+    held.close()
+
+
 def test_a_journal_that_is_no_database_refuses(tmp_path: Path) -> None:
-    (tmp_path / "state").mkdir()
+    (tmp_path / "state").mkdir(mode=0o700)
     (tmp_path / "state/runs.sqlite3").write_bytes(b"not a database, and long enough to be looked at " * 40)
+    (tmp_path / "state/runs.sqlite3").chmod(0o600)
     refused("ledger_integrity_failed", Journal, tmp_path / "state")
 
 
