@@ -10,10 +10,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import datetime
-from typing import Annotated, ClassVar, Literal, Protocol, Self
+from typing import Annotated, Any, ClassVar, Literal, Protocol, Self
 
 from pydantic import Field, model_validator
 
+from gefi_model.canonical import canonical_bytes
 from gefi_model.contracts import (
     CandidateBinding,
     Contract,
@@ -21,10 +22,13 @@ from gefi_model.contracts import (
     FailureReason,
     Integration,
     Principal,
+    ToolRequest,
+    ToolResult,
     parse_timestamp,
 )
 from gefi_model.contracts.common import Digest, Identifier, Timestamp, inconsistent, require_order, require_unique
 from gefi_model.controller.patch import among_tests, steers_tests
+from gefi_model.ports import Blobs, Executor
 
 
 class IndependenceAnswer(Contract):
@@ -70,6 +74,43 @@ class IndependenceSource(Protocol):
     """Session 4. Answers for one finished run, or None if it does not know it. It starts nothing."""
 
     def about(self, request_digest: str, result_digest: str) -> IndependenceAnswer | None: ...
+
+
+class Runner(Executor, Protocol):
+    """An executor whose runner also knows where the tests came from."""
+
+    def statement(self, request: ToolRequest, result: ToolResult, issued_by: Principal) -> dict[str, Any] | None:
+        """An `IndependenceAnswer` in wire form, or None if the runner does not know this run."""
+        ...
+
+
+class Witness:
+    """An executor that can also say what its runner knows about each run it made.
+
+    Give the same one to `run_tests`, to the evaluator that replays, and to the controller as `independence`. It knows
+    only the runs of this process. After a restart it answers nothing, which leaves a reason for a person.
+    """
+
+    def __init__(self, runner: Runner, principal: Principal) -> None:
+        self._runner, self._principal = runner, principal
+        self._runs: dict[tuple[str, str], tuple[ToolRequest, ToolResult]] = {}
+
+    @property
+    def integration(self) -> Integration:
+        return self._runner.integration
+
+    def execute(self, request: ToolRequest, blobs: Blobs) -> ToolResult:
+        result = self._runner.execute(request, blobs)
+        self._runs[request.digest(), result.digest()] = request, result
+        return result
+
+    def cancel(self, request_id: str) -> None:
+        self._runner.cancel(request_id)
+
+    def about(self, request_digest: str, result_digest: str) -> IndependenceAnswer | None:
+        run = self._runs.get((request_digest, result_digest))
+        found = None if run is None else self._runner.statement(*run, self._principal)
+        return None if found is None else IndependenceAnswer.model_validate_json(canonical_bytes(found))
 
 
 def ask(source: IndependenceSource | None, receipt: ExecutionReceipt) -> IndependenceAnswer | None:
