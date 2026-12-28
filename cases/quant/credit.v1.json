@@ -1,0 +1,8906 @@
+{
+ "schema": "gefi.model.derived-cases.v1",
+ "origin": "synthetic",
+ "blinded": false,
+ "author": "two separate AI agents, one for each model, from the published documents only",
+ "independent_review": "absent",
+ "cases": [
+  {
+   "case_id": "E-01-ifrs9-stage1-annual",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "100000",
+       "100000",
+       "100000"
+      ],
+      "eirPpm": 250000,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.5",
+        "0.5",
+        "0.5"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.stage": 1,
+    "exposures.0.measurement": "twelve_month",
+    "exposures.0.horizonPeriods": 1,
+    "exposures.0.allowanceMinor": "4000",
+    "exposures.0.weightedEcl": {
+     "numerator": "4000",
+     "denominator": "1"
+    },
+    "exposures.0.weightedLifetimePd": {
+     "numerator": "3",
+     "denominator": "10"
+    },
+    "exposures.0.stageReasons": [
+     "supplied_stage"
+    ],
+    "allowanceMinor": "4000",
+    "postingRoundingResidual": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "stageAllowancesMinor": {
+     "1": "4000",
+     "2": "0",
+     "3": "0"
+    }
+   },
+   "why": "Annual grid, so 12 months = 1 period. EIR 25%: DF1 = 1/1.25 = 0.8. Loss 0.1*0.5*100000 = 5000; 5000*0.8 = 4000. Lifetime PD still counts all 3 periods: 0.3."
+  },
+  {
+   "case_id": "E-02-ifrs9-stage2-annual",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "100000",
+       "100000",
+       "100000"
+      ],
+      "eirPpm": 250000,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.5",
+        "0.5",
+        "0.5"
+       ]
+      },
+      "stage": 2,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.stage": 2,
+    "exposures.0.measurement": "lifetime",
+    "exposures.0.horizonPeriods": 3,
+    "exposures.0.allowanceMinor": "9760",
+    "exposures.0.weightedEcl": {
+     "numerator": "9760",
+     "denominator": "1"
+    },
+    "stageAllowancesMinor": {
+     "1": "0",
+     "2": "9760",
+     "3": "0"
+    }
+   },
+   "why": "Same loan, all 3 periods: 5000*(0.8 + 0.64 + 0.512) = 5000*1.952 = 9760."
+  },
+  {
+   "case_id": "E-03-ifrs9-stage3-impaired",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "0.75"
+     },
+     {
+      "id": "down",
+      "weight": "0.25"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "90000",
+       "10"
+      ],
+      "eirPpm": 250000,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ],
+       "down": [
+        "0.2",
+        "0.2"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.6",
+        "0.1"
+       ],
+       "down": [
+        "0.8",
+        "0.1"
+       ]
+      },
+      "stage": 3,
+      "originationLifetimePd": null,
+      "daysPastDue": 120,
+      "creditImpaired": true
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.stage": 3,
+    "exposures.0.measurement": "lifetime_credit_impaired",
+    "exposures.0.horizonPeriods": 0,
+    "exposures.0.scenarioEcl": {
+     "base": {
+      "numerator": "54000",
+      "denominator": "1"
+     },
+     "down": {
+      "numerator": "72000",
+      "denominator": "1"
+     }
+    },
+    "exposures.0.weightedEcl": {
+     "numerator": "58500",
+     "denominator": "1"
+    },
+    "exposures.0.allowanceMinor": "58500",
+    "exposures.0.weightedLifetimePd": {
+     "numerator": "1",
+     "denominator": "4"
+    },
+    "stageAllowancesMinor.3": "58500"
+   },
+   "why": "LGD1*EAD1 per scenario, no PD, no discount: 0.6*90000 = 54000; 0.8*90000 = 72000. 0.75*54000 + 0.25*72000 = 40500 + 18000 = 58500. PD: 0.75*0.2 + 0.25*0.4 = 0.15 + 0.10 = 0.25."
+  },
+  {
+   "case_id": "E-04-ifrs9-stage1-quarterly",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 4,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000"
+      ],
+      "eirPpm": 1000000,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1",
+        "0.1",
+        "0.1",
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.horizonPeriods": 4,
+    "exposures.0.weightedEcl": {
+     "numerator": "11808",
+     "denominator": "5"
+    },
+    "exposures.0.allowanceMinor": "2362",
+    "exactWeightedEcl": {
+     "numerator": "11808",
+     "denominator": "5"
+    },
+    "postingRoundingResidual": {
+     "numerator": "2",
+     "denominator": "5"
+    }
+   },
+   "why": "Quarterly rate 100%/4 = 25%, DF = 0.8^t. 4 quarters: 1000*(0.8+0.64+0.512+0.4096) = 2361.6 = 11808/5, posted 2362, residual 2362-2361.6 = 0.4."
+  },
+  {
+   "case_id": "E-05-ifrs9-stage2-quarterly",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 4,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000"
+      ],
+      "eirPpm": 1000000,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1",
+        "0.1",
+        "0.1",
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1"
+       ]
+      },
+      "stage": 2,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.horizonPeriods": 6,
+    "exposures.0.weightedEcl": {
+     "numerator": "368928",
+     "denominator": "125"
+    },
+    "exposures.0.allowanceMinor": "2951",
+    "postingRoundingResidual": {
+     "numerator": "-53",
+     "denominator": "125"
+    }
+   },
+   "why": "Adds 0.32768 + 0.262144 to 2.3616: 2.951424*1000 = 2951.424 = 368928/125, posted 2951, residual -0.424 = -53/125."
+  },
+  {
+   "case_id": "E-06-ifrs9-monthly-limit",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 12,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "s1",
+      "eadMinor": [
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     },
+     {
+      "id": "s2",
+      "eadMinor": [
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000",
+       "10000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01",
+        "0.01"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5"
+       ]
+      },
+      "stage": 2,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.horizonPeriods": 12,
+    "exposures.0.allowanceMinor": "600",
+    "exposures.1.horizonPeriods": 14,
+    "exposures.1.allowanceMinor": "700",
+    "allowanceMinor": "1300",
+    "stageAllowancesMinor": {
+     "1": "600",
+     "2": "700",
+     "3": "0"
+    },
+    "scenarioOnlyEcl.base": {
+     "numerator": "1300",
+     "denominator": "1"
+    }
+   },
+   "why": "No discount. 0.01*0.5*10000 = 50 a month. Stage 1: 12*50 = 600. Stage 2: 14*50 = 700."
+  },
+  {
+   "case_id": "E-07-ifrs9-stage1-life-below-a-year",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 12,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "16900",
+       "16900"
+      ],
+      "eirPpm": 1000000,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.horizonPeriods": 2,
+    "exposures.0.weightedEcl": {
+     "numerator": "3000",
+     "denominator": "1"
+    },
+    "exposures.0.allowanceMinor": "3000",
+    "exposures.0.measurement": "twelve_month"
+   },
+   "why": "Monthly rate 1/12, DF = 12/13. 1690*12/13 = 1560; 1690*144/169 = 1440; sum 3000. Horizon min(12, 2) = 2."
+  },
+  {
+   "case_id": "E-08-half-even-by-exposure",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "5"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.5"
+       ]
+      },
+      "stage": 3,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": true
+     },
+     {
+      "id": "b",
+      "eadMinor": [
+       "5"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.5"
+       ]
+      },
+      "stage": 3,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": true
+     },
+     {
+      "id": "c",
+      "eadMinor": [
+       "7"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.5"
+       ]
+      },
+      "stage": 3,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": true
+     },
+     {
+      "id": "d",
+      "eadMinor": [
+       "1"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.5"
+       ]
+      },
+      "stage": 3,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": true
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.allowanceMinor": "2",
+    "exposures.0.weightedEcl": {
+     "numerator": "5",
+     "denominator": "2"
+    },
+    "exposures.2.allowanceMinor": "4",
+    "exposures.3.allowanceMinor": "0",
+    "allowanceMinor": "8",
+    "exactWeightedEcl": {
+     "numerator": "9",
+     "denominator": "1"
+    },
+    "postingRoundingResidual": {
+     "numerator": "-1",
+     "denominator": "1"
+    }
+   },
+   "why": "Halves: 2.5->2, 2.5->2, 3.5->4, 0.5->0. Posted 8. Exact 2.5+2.5+3.5+0.5 = 9. Residual 8-9 = -1. Rounding the total would give 9."
+  },
+  {
+   "case_id": "E-09-rule-at-threshold",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "0.75"
+     },
+     {
+      "id": "down",
+      "weight": "0.25"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "lifetime_pd_ratio_rule",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.04",
+        "0.04"
+       ],
+       "down": [
+        "0.08",
+        "0.08"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.5",
+        "0.5"
+       ],
+       "down": [
+        "0.5",
+        "0.5"
+       ]
+      },
+      "stage": null,
+      "originationLifetimePd": "0.05",
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.stage": 2,
+    "exposures.0.stageReasons": [
+     "lifetime_pd_ratio"
+    ],
+    "exposures.0.weightedLifetimePd": {
+     "numerator": "1",
+     "denominator": "10"
+    },
+    "exposures.0.scenarioEcl": {
+     "base": {
+      "numerator": "40",
+      "denominator": "1"
+     },
+     "down": {
+      "numerator": "80",
+      "denominator": "1"
+     }
+    },
+    "exposures.0.allowanceMinor": "50"
+   },
+   "why": "Weighted lifetime PD 0.75*0.08 + 0.25*0.16 = 0.06+0.04 = 0.10 = 2*0.05, and >= counts equality. Base 2*0.04*0.5*1000 = 40, down 80; 0.75*40+0.25*80 = 30+20 = 50."
+  },
+  {
+   "case_id": "E-10-rule-below-threshold",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "0.75"
+     },
+     {
+      "id": "down",
+      "weight": "0.25"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "lifetime_pd_ratio_rule",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.04",
+        "0.04"
+       ],
+       "down": [
+        "0.08",
+        "0.08"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.5",
+        "0.5"
+       ],
+       "down": [
+        "0.5",
+        "0.5"
+       ]
+      },
+      "stage": null,
+      "originationLifetimePd": "0.051",
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.stage": 1,
+    "exposures.0.stageReasons": [
+     "no_significant_increase"
+    ],
+    "exposures.0.horizonPeriods": 1,
+    "exposures.0.scenarioEcl": {
+     "base": {
+      "numerator": "20",
+      "denominator": "1"
+     },
+     "down": {
+      "numerator": "40",
+      "denominator": "1"
+     }
+    },
+    "exposures.0.allowanceMinor": "25"
+   },
+   "why": "Threshold 2*0.051 = 0.102 > 0.10, so stage 1. First period only: 20 and 40; 15+10 = 25."
+  },
+  {
+   "case_id": "E-11-days-past-due-backstop",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "lifetime_pd_ratio_rule",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "d30",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": null,
+      "originationLifetimePd": "0.2",
+      "daysPastDue": 30,
+      "creditImpaired": false
+     },
+     {
+      "id": "d29",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": null,
+      "originationLifetimePd": "0.2",
+      "daysPastDue": 29,
+      "creditImpaired": false
+     },
+     {
+      "id": "both",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": null,
+      "originationLifetimePd": "0.1",
+      "daysPastDue": 30,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.stage": 2,
+    "exposures.0.stageReasons": [
+     "days_past_due_backstop"
+    ],
+    "exposures.0.allowanceMinor": "200",
+    "exposures.1.stage": 1,
+    "exposures.1.stageReasons": [
+     "no_significant_increase"
+    ],
+    "exposures.1.allowanceMinor": "100",
+    "exposures.2.stage": 2,
+    "exposures.2.allowanceMinor": "200",
+    "stageAllowancesMinor": {
+     "1": "100",
+     "2": "400",
+     "3": "0"
+    }
+   },
+   "why": "Lifetime PD 0.2. Threshold 2*0.2 = 0.4 is not reached for the first two; 30 >= 30 moves the first only. Third: 0.2 >= 2*0.1 and 30 days, both triggers (their order is not documented, so not asserted). 100 a period."
+  },
+  {
+   "case_id": "E-12-rule-credit-impaired",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "lifetime_pd_ratio_rule",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "900"
+      ],
+      "eirPpm": 500000,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.4",
+        "0.9"
+       ]
+      },
+      "stage": null,
+      "originationLifetimePd": "0.5",
+      "daysPastDue": 0,
+      "creditImpaired": true
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.stage": 3,
+    "exposures.0.measurement": "lifetime_credit_impaired",
+    "exposures.0.horizonPeriods": 0,
+    "exposures.0.allowanceMinor": "400",
+    "exposures.0.stageReasons": [
+     "credit_impaired"
+    ]
+   },
+   "why": "PD 0.2 < 1.0 and 0 days, but creditImpaired goes first: stage 3. 0.4*1000 = 400, not discounted."
+  },
+  {
+   "case_id": "E-13-origination-pd-zero",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "lifetime_pd_ratio_rule",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.01",
+        "0.01"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": null,
+      "originationLifetimePd": "0",
+      "daysPastDue": 0,
+      "creditImpaired": false
+     },
+     {
+      "id": "z",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0",
+        "0"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": null,
+      "originationLifetimePd": "0",
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.stage": 2,
+    "exposures.0.allowanceMinor": "20",
+    "exposures.0.stageReasons": [
+     "lifetime_pd_ratio"
+    ],
+    "exposures.1.allowanceMinor": "0",
+    "exposures.1.weightedLifetimePd": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "exposures.1.weightedEcl": {
+     "numerator": "0",
+     "denominator": "1"
+    }
+   },
+   "why": "Origination 0 and weighted PD 0.02 > 0: stage 2, 10+10 = 20. Zero PD gives zero loss in either stage; the stage of z is ambiguous in the protocol, so not asserted."
+  },
+  {
+   "case_id": "E-14-cecl-immediate",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "USD",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "cecl",
+    "policy": {
+     "forecastPeriods": 2,
+     "reversionPeriods": 0,
+     "reversion": "immediate",
+     "historicalLossRate": "0.02",
+     "discounting": "undiscounted"
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000",
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1",
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.4",
+        "0.4",
+        "0.4",
+        "0.4"
+       ]
+      }
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.stage": null,
+    "exposures.0.stageReasons": null,
+    "exposures.0.measurement": "lifetime",
+    "exposures.0.horizonPeriods": 4,
+    "exposures.0.allowanceMinor": "120",
+    "stageAllowancesMinor": null,
+    "allowanceMinor": "120"
+   },
+   "why": "Rate 0.1*0.4 = 0.04 for 2 periods, then 0.02: 40+40+20+20 = 120."
+  },
+  {
+   "case_id": "E-15-cecl-straight-line",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "USD",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "cecl",
+    "policy": {
+     "forecastPeriods": 1,
+     "reversionPeriods": 3,
+     "reversion": "straight_line",
+     "historicalLossRate": "0",
+     "discounting": "undiscounted"
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000",
+       "1000",
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.08",
+        "0.08",
+        "0.08",
+        "0.08",
+        "0.08"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5",
+        "0.5"
+       ]
+      }
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.allowanceMinor": "100",
+    "exposures.0.weightedEcl": {
+     "numerator": "100",
+     "denominator": "1"
+    }
+   },
+   "why": "Last rate 0.04, historical 0, step 0.04/(3+1) = 0.01: rates 0.04, 0.03, 0.02, 0.01, 0 -> 40+30+20+10+0 = 100. Dividing by 3 would give 80."
+  },
+  {
+   "case_id": "E-16-cecl-discounted",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "USD",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "cecl",
+    "policy": {
+     "forecastPeriods": 1,
+     "reversionPeriods": 0,
+     "reversion": "immediate",
+     "historicalLossRate": "0.1",
+     "discounting": "eir"
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1600",
+       "1600",
+       "1600"
+      ],
+      "eirPpm": 1000000,
+      "marginalPd": {
+       "base": [
+        "0.2",
+        "0.2",
+        "0.2"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1",
+        "1"
+       ]
+      }
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.allowanceMinor": "220"
+   },
+   "why": "EIR 100%: DF 1/2, 1/4, 1/8. 320/2 + 160/4 + 160/8 = 160+40+20 = 220."
+  },
+  {
+   "case_id": "E-17-cecl-forecast-beyond-life",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "USD",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "cecl",
+    "policy": {
+     "forecastPeriods": 5,
+     "reversionPeriods": 2,
+     "reversion": "straight_line",
+     "historicalLossRate": "0.5",
+     "discounting": "undiscounted"
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "200",
+       "200"
+      ],
+      "eirPpm": 1000000,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.5",
+        "0.5"
+       ]
+      }
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.allowanceMinor": "20",
+    "exposures.0.horizonPeriods": 2
+   },
+   "why": "Life 2 ends inside the 5 forecast periods, so no reversion: 200*0.05 = 10 twice = 20. Undiscounted, so the EIR of 100% has no effect."
+  },
+  {
+   "case_id": "E-18-cecl-scenario-reversion",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "USD",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "0.5"
+     },
+     {
+      "id": "down",
+      "weight": "0.5"
+     }
+    ],
+    "framework": "cecl",
+    "policy": {
+     "forecastPeriods": 1,
+     "reversionPeriods": 1,
+     "reversion": "straight_line",
+     "historicalLossRate": "0.02",
+     "discounting": "undiscounted"
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.04",
+        "0.04",
+        "0.04"
+       ],
+       "down": [
+        "0.1",
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1",
+        "1"
+       ],
+       "down": [
+        "1",
+        "1",
+        "1"
+       ]
+      }
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.scenarioEcl": {
+     "base": {
+      "numerator": "90",
+      "denominator": "1"
+     },
+     "down": {
+      "numerator": "180",
+      "denominator": "1"
+     }
+    },
+    "exposures.0.allowanceMinor": "135",
+    "scenarioOnlyEcl": {
+     "base": {
+      "numerator": "90",
+      "denominator": "1"
+     },
+     "down": {
+      "numerator": "180",
+      "denominator": "1"
+     }
+    }
+   },
+   "why": "Base rates 0.04, 0.03, 0.02 -> 90. Down 0.10, (0.10+0.02)/2 = 0.06, 0.02 -> 180. Average 135."
+  },
+  {
+   "case_id": "E-19-cecl-last-forecast-rate",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "USD",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "cecl",
+    "policy": {
+     "forecastPeriods": 2,
+     "reversionPeriods": 1,
+     "reversion": "straight_line",
+     "historicalLossRate": "0.01",
+     "discounting": "undiscounted"
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "100",
+       "200",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.2",
+        "0.7"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.5",
+        "0.25",
+        "1"
+       ]
+      }
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.allowanceMinor": "45"
+   },
+   "why": "Rates 0.05, 0.05, then midway from 0.05 to 0.01 = 0.03; the supplied 0.7*1 is not used. 5 + 10 + 30 = 45. Cumulative PD is exactly 1."
+  },
+  {
+   "case_id": "E-20-ifrs9-bridge",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "A",
+      "eadMinor": [
+       "1500"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     },
+     {
+      "id": "B",
+      "eadMinor": [
+       "4000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1"
+       ]
+      },
+      "stage": 2,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     },
+     {
+      "id": "C",
+      "eadMinor": [
+       "500"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     },
+     {
+      "id": "E",
+      "eadMinor": [
+       "300"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": [
+     {
+      "id": "A",
+      "allowanceMinor": "100",
+      "stage": 1
+     },
+     {
+      "id": "B",
+      "allowanceMinor": "100",
+      "stage": 1
+     },
+     {
+      "id": "C",
+      "allowanceMinor": "200",
+      "stage": 2
+     },
+     {
+      "id": "D",
+      "allowanceMinor": "70",
+      "stage": 3
+     }
+    ]
+   },
+   "expected": {
+    "bridge.openingMinor": "470",
+    "bridge.closingMinor": "630",
+    "bridge.residualMinor": "0",
+    "bridge.movements.remeasurement": "50",
+    "bridge.movements.transfer_stage_1_to_2": "300",
+    "bridge.movements.transfer_stage_2_to_1": "-150",
+    "bridge.movements.derecognised": "-70",
+    "bridge.movements.new_exposures": "30"
+   },
+   "why": "Closing 150+400+50+30 = 630. Opening 100+100+200+70 = 470. A +50, B +300, C 50-200 = -150, D -70, E +30: sum 160 = 630-470."
+  },
+  {
+   "case_id": "E-21-cecl-bridge",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "USD",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "cecl",
+    "policy": {
+     "forecastPeriods": 1,
+     "reversionPeriods": 0,
+     "reversion": "immediate",
+     "historicalLossRate": "0",
+     "discounting": "undiscounted"
+    },
+    "exposures": [
+     {
+      "id": "X",
+      "eadMinor": [
+       "600"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1"
+       ]
+      }
+     },
+     {
+      "id": "Z",
+      "eadMinor": [
+       "150"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1"
+       ]
+      }
+     }
+    ],
+    "priorAllowances": [
+     {
+      "id": "X",
+      "allowanceMinor": "100",
+      "stage": null
+     },
+     {
+      "id": "Y",
+      "allowanceMinor": "25",
+      "stage": null
+     }
+    ]
+   },
+   "expected": {
+    "bridge.openingMinor": "125",
+    "bridge.closingMinor": "75",
+    "bridge.residualMinor": "0",
+    "bridge.movements.remeasurement": "-40",
+    "bridge.movements.derecognised": "-25",
+    "bridge.movements.new_exposures": "15"
+   },
+   "why": "X 60-100 = -40, Y -25, Z +15. 125-40-25+15 = 75 = 60+15."
+  },
+  {
+   "case_id": "E-22-pd-reaches-one-and-zero-ead",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 1000000,
+      "marginalPd": {
+       "base": [
+        "0.5",
+        "0.5"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 2,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     },
+     {
+      "id": "n",
+      "eadMinor": [
+       "0",
+       "0"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.5",
+        "0.5"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 2,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.allowanceMinor": "375",
+    "exposures.0.weightedLifetimePd": {
+     "numerator": "1",
+     "denominator": "1"
+    },
+    "exposures.1.allowanceMinor": "0",
+    "exposures.1.weightedEcl": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "exposures.1.horizonPeriods": 2,
+    "allowanceMinor": "375"
+   },
+   "why": "Cumulative PD exactly 1 is allowed. 500/2 + 500/4 = 250+125 = 375. Zero EAD: 0."
+  },
+  {
+   "case_id": "E-23-zero-weight-scenario",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     },
+     {
+      "id": "down",
+      "weight": "0"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1"
+       ],
+       "down": [
+        "1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "0.5"
+       ],
+       "down": [
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.allowanceMinor": "50",
+    "exposures.0.weightedLifetimePd": {
+     "numerator": "1",
+     "denominator": "10"
+    },
+    "scenarioOnlyEcl": {
+     "base": {
+      "numerator": "50",
+      "denominator": "1"
+     },
+     "down": {
+      "numerator": "1000",
+      "denominator": "1"
+     }
+    }
+   },
+   "why": "Base 50, down 1000 with weight 0: weighted 50, but the down scenario is still reported."
+  },
+  {
+   "case_id": "E-24-half-from-weights",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "0.5"
+     },
+     {
+      "id": "down",
+      "weight": "0.5"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "10"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.2"
+       ],
+       "down": [
+        "0.3"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1"
+       ],
+       "down": [
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.weightedEcl": {
+     "numerator": "5",
+     "denominator": "2"
+    },
+    "exposures.0.allowanceMinor": "2",
+    "postingRoundingResidual": {
+     "numerator": "-1",
+     "denominator": "2"
+    }
+   },
+   "why": "(2+3)/2 = 2.5, half to even 2, residual -1/2."
+  },
+  {
+   "case_id": "E-25-total-above-int64",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "9223372036854775807"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1"
+       ]
+      },
+      "stage": 3,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": true
+     },
+     {
+      "id": "b",
+      "eadMinor": [
+       "9223372036854775807"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1"
+       ]
+      },
+      "stage": 3,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": true
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "allowanceMinor": "18446744073709551614",
+    "bridge.closingMinor": "18446744073709551614"
+   },
+   "why": "2*(2^63-1) = 2^64-2 = 18446744073709551614. The declaration lets portfolio totals pass the bound of one exposure."
+  },
+  {
+   "case_id": "E-26-1200-monthly-periods",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 12,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000",
+       "1000000"
+      ],
+      "eirPpm": 120001,
+      "marginalPd": {
+       "base": [
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005",
+        "0.0005"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1"
+       ]
+      },
+      "stage": 2,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.allowanceMinor": "49999",
+    "exposures.0.horizonPeriods": 1200,
+    "exposures.0.weightedLifetimePd": {
+     "numerator": "3",
+     "denominator": "5"
+    }
+   },
+   "why": "500 a month at i = 120001/12000000. Forever: 500*12000000/120001 = 49999.583. The tail after 1200 months is (1+i)^-1200 = e^-11.94 = 0.0000065 of that, 0.326. 49999.583-0.326 = 49999.257 -> 49999. The exact denominator has far more than 4300 digits, above Python's default int-to-str limit."
+  },
+  {
+   "case_id": "E-27-supplied-stage-ignores-backstop",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 90,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "exposures.0.stage": 1,
+    "exposures.0.stageReasons": [
+     "supplied_stage"
+    ],
+    "exposures.0.allowanceMinor": "100"
+   },
+   "why": "The backstop is part of the rule, and this stage is supplied: stays at 1, 0.1*1000 = 100. Depends on a documented reading, see notes.md."
+  },
+  {
+   "case_id": "E-50-weights-not-one",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "0.6"
+     },
+     {
+      "id": "down",
+      "weight": "0.3"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1"
+       ],
+       "down": [
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1"
+       ],
+       "down": [
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "error": "*"
+   },
+   "why": "0.6+0.3 = 0.9, not 1 (handoff)."
+  },
+  {
+   "case_id": "E-51-pd-curve-short",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "error": "*"
+   },
+   "why": "1 PD point for 2 EAD periods."
+  },
+  {
+   "case_id": "E-52-lgd-curve-long",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1",
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "error": "*"
+   },
+   "why": "3 LGD points for 2 EAD periods."
+  },
+  {
+   "case_id": "E-53-duplicate-exposure",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     },
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "error": "*"
+   },
+   "why": "Two exposures named a."
+  },
+  {
+   "case_id": "E-54-duplicate-scenario",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "0.5"
+     },
+     {
+      "id": "base",
+      "weight": "0.5"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "error": "*"
+   },
+   "why": "Weights sum to 1 but the id repeats."
+  },
+  {
+   "case_id": "E-55-duplicate-prior",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": [
+     {
+      "id": "a",
+      "allowanceMinor": "1",
+      "stage": 1
+     },
+     {
+      "id": "a",
+      "allowanceMinor": "1",
+      "stage": 1
+     }
+    ]
+   },
+   "expected": {
+    "error": "*"
+   },
+   "why": "Two prior entries named a."
+  },
+  {
+   "case_id": "E-56-framework-flipped",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "cecl",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "error": "INPUT_FIELDS"
+   },
+   "why": "IFRS 9 policy and exposure fields under framework cecl (handoff names the code)."
+  },
+  {
+   "case_id": "E-57-cecl-with-ifrs9-exposure",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "USD",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "cecl",
+    "policy": {
+     "forecastPeriods": 1,
+     "reversionPeriods": 0,
+     "reversion": "immediate",
+     "historicalLossRate": "0.1",
+     "discounting": "undiscounted"
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": null,
+      "originationLifetimePd": "0.04",
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "error": "INPUT_FIELDS"
+   },
+   "why": "The protocol's exposure_fields_crossed variant; the CECL policy is right."
+  },
+  {
+   "case_id": "E-58-ifrs9-with-cecl-exposure",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      }
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "error": "INPUT_FIELDS"
+   },
+   "why": "Stage fields are missing under IFRS 9."
+  },
+  {
+   "case_id": "E-59-cumulative-pd-above-one",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.5",
+        "0.500000000001"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "error": "*"
+   },
+   "why": "0.5+0.500000000001 > 1."
+  },
+  {
+   "case_id": "E-60-impaired-supplied-stage-2",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 2,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": true
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "error": "*"
+   },
+   "why": "A credit-impaired exposure must be stage 3 (handoff)."
+  },
+  {
+   "case_id": "E-61-ead-above-int64",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "9223372036854775808",
+       "0"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "error": "*"
+   },
+   "why": "2^63 has 19 digits, passes the pattern, and is above 2^63-1."
+  },
+  {
+   "case_id": "E-62-supplied-policy-without-stage",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": null,
+      "originationLifetimePd": "0.1",
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "error": "*"
+   },
+   "why": "stageAssignment supplied needs a stage and a null origination PD."
+  },
+  {
+   "case_id": "E-63-scenario-key-mismatch",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "other": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "error": "*"
+   },
+   "why": "The LGD curve key is not a scenario."
+  },
+  {
+   "case_id": "E-64-immediate-with-reversion-periods",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "USD",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "cecl",
+    "policy": {
+     "forecastPeriods": 1,
+     "reversionPeriods": 1,
+     "reversion": "immediate",
+     "historicalLossRate": "0.1",
+     "discounting": "undiscounted"
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      }
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "error": "*"
+   },
+   "why": "The schema fixes reversionPeriods at 0 for immediate."
+  },
+  {
+   "case_id": "E-65-cecl-prior-with-stage",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "USD",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "cecl",
+    "policy": {
+     "forecastPeriods": 1,
+     "reversionPeriods": 0,
+     "reversion": "immediate",
+     "historicalLossRate": "0.1",
+     "discounting": "undiscounted"
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      }
+     }
+    ],
+    "priorAllowances": [
+     {
+      "id": "a",
+      "allowanceMinor": "1",
+      "stage": 1
+     }
+    ]
+   },
+   "expected": {
+    "error": "*"
+   },
+   "why": "A CECL prior stage must be null."
+  },
+  {
+   "case_id": "E-66-impossible-date",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "none",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-02-29",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "error": "*"
+   },
+   "why": "2026 is not a leap year."
+  },
+  {
+   "case_id": "B-01-one-fixed-facility",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "1000",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 10000,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 50000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "5000",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "2000",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "computationStatus": "computed",
+    "fundingStatus": "covered",
+    "periods.0.openingCashMinor": "1000",
+    "periods.0.drawsMinor": "0",
+    "periods.0.cashPaidMinor": "2600",
+    "periods.0.closingCashMinor": "3400",
+    "periods.0.fundingShortfallMinor": "0",
+    "periods.0.unpaidMandatoryMinor": "0",
+    "periods.0.remainingMaturityConcentrationMinor.2030-01-01": "118000",
+    "periods.0.facilities.0.accruedInterestMinor": "600",
+    "periods.0.facilities.0.accruedFeesMinor": "0",
+    "periods.0.facilities.0.mandatoryPrincipalDueMinor": "2000",
+    "periods.0.facilities.0.closingPrincipalMinor": "118000",
+    "periods.0.facilities.0.undrawnCapacityMinor": "2000",
+    "periods.0.facilities.0.segments.0.effectiveRatePpm": 60000,
+    "periods.0.facilities.0.segments.0.yearFractionNumerator": "1",
+    "periods.0.facilities.0.segments.0.yearFractionDenominator": "12",
+    "periods.0.facilities.0.annualizedAccrualCost.numerator": "3",
+    "periods.0.facilities.0.annualizedAccrualCost.denominator": "50",
+    "periods.0.facilities.0.annualizedAccrualCost.status": "finite"
+   },
+   "why": "Rate 5%+1%=6%. 30 days/360=1/12. 120000*6%/12=600. Cash 1000+5000-600-2000=3400. Principal 118000, unused 120000-118000=2000. Cost 600/(120000/12)=600/10000=3/50."
+  },
+  {
+   "case_id": "B-02-rate-reset-inside-period",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "360000",
+      "openingPrincipalMinor": "360000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 30000
+       },
+       {
+        "effectiveDate": "2026-01-11",
+        "referenceRatePpm": 60000
+       },
+       {
+        "effectiveDate": "2026-01-31",
+        "referenceRatePpm": 900000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "1500",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "fundingStatus": "covered",
+    "periods.0.facilities.0.accruedInterestMinor": "1500",
+    "periods.0.facilities.0.segments.0.startDate": "2026-01-01",
+    "periods.0.facilities.0.segments.0.endExclusive": "2026-01-11",
+    "periods.0.facilities.0.segments.0.yearFractionNumerator": "1",
+    "periods.0.facilities.0.segments.0.yearFractionDenominator": "36",
+    "periods.0.facilities.0.segments.0.effectiveRatePpm": 30000,
+    "periods.0.facilities.0.segments.1.startDate": "2026-01-11",
+    "periods.0.facilities.0.segments.1.endExclusive": "2026-01-31",
+    "periods.0.facilities.0.segments.1.yearFractionNumerator": "1",
+    "periods.0.facilities.0.segments.1.yearFractionDenominator": "18",
+    "periods.0.facilities.0.segments.1.effectiveRatePpm": 60000,
+    "periods.0.facilities.0.annualizedAccrualCost.numerator": "1",
+    "periods.0.facilities.0.annualizedAccrualCost.denominator": "20",
+    "periods.0.facilities.0.annualizedAccrualCost.status": "finite",
+    "periods.0.closingCashMinor": "0"
+   },
+   "why": "Days 1-10 at 3%: 360000*3%*10/360=300. Days 11-30 at 6%: 360000*6%*20/360=1200. Sum 1500. The 90% quote starts on the excluded end date, so it has no effect. Cost 1500/(360000/12)=1500/30000=1/20."
+  },
+  {
+   "case_id": "B-03-rate-floor",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": 0,
+      "spreadPpm": 30000,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": -20000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     },
+     {
+      "id": "f2",
+      "kind": "term",
+      "priority": 1,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 30000,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": -20000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "400",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       },
+       {
+        "facilityId": "f2",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "periods.0.facilities.0.accruedInterestMinor": "300",
+    "periods.0.facilities.0.segments.0.referenceRatePpm": -20000,
+    "periods.0.facilities.0.segments.0.effectiveRatePpm": 30000,
+    "periods.0.facilities.1.accruedInterestMinor": "100",
+    "periods.0.facilities.1.segments.0.effectiveRatePpm": 10000,
+    "periods.0.cashPaidMinor": "400",
+    "periods.0.closingCashMinor": "0"
+   },
+   "why": "f1: max(-2%,0%)+3%=3%, 120000*3%/12=300. f2: floor -100% does not bind, -2%+3%=1%, 120000*1%/12=100. A floor applied after the spread would give f1 1%."
+  },
+  {
+   "case_id": "B-04-act-365f-leap-february",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "365000",
+      "openingPrincipalMinor": "365000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/365F",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 100000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2028-02-01",
+      "endExclusive": "2028-03-01",
+      "operatingCashFlowMinor": "2900",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "periods.0.facilities.0.accruedInterestMinor": "2900",
+    "periods.0.facilities.0.segments.0.yearFractionNumerator": "29",
+    "periods.0.facilities.0.segments.0.yearFractionDenominator": "365",
+    "periods.0.facilities.0.annualizedAccrualCost.numerator": "1",
+    "periods.0.facilities.0.annualizedAccrualCost.denominator": "10",
+    "periods.0.facilities.0.annualizedAccrualCost.status": "finite"
+   },
+   "why": "February 2028 has 29 days; the denominator stays 365. 365000*10%=36500 a year, 100 a day, times 29=2900. Cost 2900/29000=1/10."
+  },
+  {
+   "case_id": "B-05-act-act-isda-into-leap-year",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "1335900",
+      "openingPrincipalMinor": "1335900",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/ACT_ISDA",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 100000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2027-12-22",
+      "endExclusive": "2028-01-21",
+      "operatingCashFlowMinor": "10960",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "periods.0.facilities.0.accruedInterestMinor": "10960",
+    "periods.0.facilities.0.segments.0.yearFractionNumerator": "1096",
+    "periods.0.facilities.0.segments.0.yearFractionDenominator": "13359",
+    "periods.0.facilities.0.annualizedAccrualCost.numerator": "1",
+    "periods.0.facilities.0.annualizedAccrualCost.denominator": "10",
+    "periods.0.facilities.0.annualizedAccrualCost.status": "finite"
+   },
+   "why": "10 days in 2027 and 20 in 2028: 10/365+20/366=(3660+7300)/133590=10960/133590=1096/13359. 1335900*10%=133590; 133590*10960/133590=10960."
+  },
+  {
+   "case_id": "B-06-act-act-isda-reset-at-new-year-rounds-once",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "13359000",
+      "openingPrincipalMinor": "13359000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/ACT_ISDA",
+      "ratePath": [
+       {
+        "effectiveDate": "2028-01-01",
+        "referenceRatePpm": 36600
+       },
+       {
+        "effectiveDate": "2029-01-01",
+        "referenceRatePpm": 36500
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2028-12-27",
+      "endExclusive": "2029-01-06",
+      "operatingCashFlowMinor": "13359",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "periods.0.facilities.0.accruedInterestMinor": "13359",
+    "periods.0.facilities.0.segments.0.yearFractionNumerator": "5",
+    "periods.0.facilities.0.segments.0.yearFractionDenominator": "366",
+    "periods.0.facilities.0.segments.1.yearFractionNumerator": "1",
+    "periods.0.facilities.0.segments.1.yearFractionDenominator": "73",
+    "periods.0.closingCashMinor": "0"
+   },
+   "why": "5 days at 3.66%/366=0.01% a day: 13359000*0.0001*5=6679.5. 5 days at 3.65%/365=0.01% a day: 6679.5. Sum 13359 exactly. Rounding each segment would give 6680+6680=13360. 5/365=1/73."
+  },
+  {
+   "case_id": "B-07-undrawn-fee-plus-fixed-fee",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "revolver",
+      "priority": 0,
+      "commitmentMinor": "500000",
+      "openingPrincipalMinor": "100000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "up_to_commitment",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 10000,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 60000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "1000",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "40000",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "25"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "periods.0.facilities.0.drawMinor": "40000",
+    "periods.0.facilities.0.deniedDrawMinor": "0",
+    "periods.0.facilities.0.principalBeforePaymentMinor": "140000",
+    "periods.0.facilities.0.accruedInterestMinor": "700",
+    "periods.0.facilities.0.accruedFeesMinor": "325",
+    "periods.0.facilities.0.feesPaidMinor": "325",
+    "periods.0.facilities.0.undrawnCapacityMinor": "360000",
+    "periods.0.facilities.0.annualizedAccrualCost.numerator": "123",
+    "periods.0.facilities.0.annualizedAccrualCost.denominator": "1400",
+    "periods.0.facilities.0.annualizedAccrualCost.status": "finite",
+    "periods.0.drawsMinor": "40000",
+    "periods.0.cashPaidMinor": "1025",
+    "periods.0.closingCashMinor": "39975",
+    "periods.0.cashEvents.0.date": "2026-01-01",
+    "periods.0.cashEvents.0.amountMinor": "40000",
+    "periods.0.cashEvents.1.date": "2026-01-31",
+    "periods.0.cashEvents.1.amountMinor": "-1025"
+   },
+   "why": "The draw is at the start, so principal is 140000 and unused 360000. Interest 140000*6%/12=700. Fee 360000*1%/12=300, plus 25=325. Cash 1000+40000-1025=39975. Cost 1025/(140000/12)=12300/140000=123/1400."
+  },
+  {
+   "case_id": "B-08-draws-and-repayments",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "revolver",
+      "priority": 0,
+      "commitmentMinor": "100000",
+      "openingPrincipalMinor": "90000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "up_to_commitment",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "50000",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "30000",
+        "scheduledPrincipalMinor": "40000",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     },
+     {
+      "startDate": "2026-01-31",
+      "endExclusive": "2026-03-02",
+      "operatingCashFlowMinor": "50000",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "5000",
+        "scheduledPrincipalMinor": "100000",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "periods.0.facilities.0.drawMinor": "10000",
+    "periods.0.facilities.0.deniedDrawMinor": "20000",
+    "periods.0.facilities.0.accruedInterestMinor": "1000",
+    "periods.0.facilities.0.mandatoryPrincipalPaidMinor": "40000",
+    "periods.0.facilities.0.closingPrincipalMinor": "60000",
+    "periods.0.facilities.0.undrawnCapacityMinor": "40000",
+    "periods.0.closingCashMinor": "19000",
+    "periods.1.facilities.0.openingPrincipalMinor": "60000",
+    "periods.1.facilities.0.principalBeforePaymentMinor": "65000",
+    "periods.1.facilities.0.accruedInterestMinor": "650",
+    "periods.1.facilities.0.mandatoryPrincipalDueMinor": "65000",
+    "periods.1.facilities.0.mandatoryPrincipalPaidMinor": "65000",
+    "periods.1.facilities.0.closingPrincipalMinor": "0",
+    "periods.1.facilities.0.undrawnCapacityMinor": "100000",
+    "periods.1.openingCashMinor": "19000",
+    "periods.1.cashPaidMinor": "65650",
+    "periods.1.closingCashMinor": "8350",
+    "computationStatus": "computed"
+   },
+   "why": "Room 100000-90000=10000, so 20000 is denied. 12%/12=1%. P1: interest 1000, cash 50000+10000-1000-40000=19000, principal 60000. P2 (30 days): principal 65000, interest 650, scheduled 100000 capped at 65000, cash 19000+50000+5000-65650=8350."
+  },
+  {
+   "case_id": "B-09-sweep-reserve-three-facilities",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "10000",
+    "sweepPpm": 500000,
+    "facilities": [
+     {
+      "id": "c",
+      "kind": "term",
+      "priority": 2,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": true,
+      "maturityDate": "2032-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     },
+     {
+      "id": "a",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     },
+     {
+      "id": "b",
+      "kind": "term",
+      "priority": 1,
+      "commitmentMinor": "3000",
+      "openingPrincipalMinor": "3000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": true,
+      "maturityDate": "2031-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "52430",
+      "actions": [
+       {
+        "facilityId": "c",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       },
+       {
+        "facilityId": "a",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       },
+       {
+        "facilityId": "b",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "periods.0.cashPaidMinor": "22430",
+    "periods.0.closingCashMinor": "30000",
+    "periods.0.fundingShortfallMinor": "0",
+    "periods.0.remainingMaturityConcentrationMinor.2030-01-01": "120000",
+    "periods.0.remainingMaturityConcentrationMinor.2032-01-01": "103000",
+    "fundingStatus": "covered"
+   },
+   "why": "Interest 1%: a 1200, b 30, c 1200 = 2430. Left 50000; above reserve 40000; half is 20000. a may not prepay, b takes all 3000, c takes 17000 and keeps 103000. Cash 50000-20000=30000. The input order is c, a, b on purpose; paths used do not depend on output order."
+  },
+  {
+   "case_id": "B-10-rounding-exactly-at-a-half",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 500000,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "600",
+      "openingPrincipalMinor": "300",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": true,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 100000,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 100000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     },
+     {
+      "id": "f2",
+      "kind": "term",
+      "priority": 1,
+      "commitmentMinor": "420",
+      "openingPrincipalMinor": "420",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 100000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "14",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "1"
+       },
+       {
+        "facilityId": "f2",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "periods.0.facilities.0.accruedInterestMinor": "2",
+    "periods.0.facilities.0.accruedFeesMinor": "3",
+    "periods.0.facilities.1.accruedInterestMinor": "4",
+    "periods.0.facilities.0.sweepPrincipalPaidMinor": "2",
+    "periods.0.facilities.0.closingPrincipalMinor": "298",
+    "periods.0.closingCashMinor": "3",
+    "periods.0.facilities.0.annualizedAccrualCost.numerator": "1",
+    "periods.0.facilities.0.annualizedAccrualCost.denominator": "5",
+    "periods.0.facilities.0.annualizedAccrualCost.status": "finite"
+   },
+   "why": "f1 interest 300*10%/12=2.5 to 2. Undrawn fee 2.5 to 2, then plus 1=3 (rounding 3.5 would give 4). f2 420*10%/12=3.5 to 4. Paid 9, left 5, half 2.5 to 2. Cash 3. Cost on posted amounts (2+3)/(300/12)=5/25=1/5; on unrounded amounts it would be 6/25."
+  },
+  {
+   "case_id": "B-11-shortfall-blocks-next-period",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "50",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     },
+     {
+      "id": "f2",
+      "kind": "term",
+      "priority": 1,
+      "commitmentMinor": "60000",
+      "openingPrincipalMinor": "60000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "2500",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "1000",
+        "fixedFeeMinor": "100"
+       },
+       {
+        "facilityId": "f2",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "500",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     },
+     {
+      "startDate": "2026-01-31",
+      "endExclusive": "2026-03-02",
+      "operatingCashFlowMinor": "9000",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       },
+       {
+        "facilityId": "f2",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "computationStatus": "blocked",
+    "reason": "DEFAULT_OR_ARREARS_TERMS_REQUIRED",
+    "blockedPeriodIndex": 1,
+    "fundingStatus": "shortfall",
+    "periods.0.facilities.0.feesPaidMinor": "100",
+    "periods.0.facilities.0.interestPaidMinor": "1200",
+    "periods.0.facilities.0.mandatoryPrincipalPaidMinor": "1000",
+    "periods.0.facilities.1.interestPaidMinor": "200",
+    "periods.0.facilities.1.unpaidInterestMinor": "400",
+    "periods.0.facilities.1.mandatoryPrincipalDueMinor": "500",
+    "periods.0.facilities.1.mandatoryPrincipalPaidMinor": "0",
+    "periods.0.facilities.1.closingPrincipalMinor": "60000",
+    "periods.0.unpaidMandatoryMinor": "900",
+    "periods.0.fundingShortfallMinor": "950",
+    "periods.0.closingCashMinor": "0"
+   },
+   "why": "f1 takes 100+1200+1000=2300 of 2500. 200 is left for f2 interest 600: 400 unpaid, and principal 500 unpaid. 900 unpaid plus 50 to reach the reserve=950. Period 2 (index 1 from zero) is not computed."
+  },
+  {
+   "case_id": "B-12-negative-cash-and-opening-arrears",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "-5000",
+    "reserveCashMinor": "1000",
+    "sweepPpm": 1000000,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "300",
+      "openingUnpaidFeesMinor": "50",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "2000",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "computationStatus": "computed",
+    "fundingStatus": "shortfall",
+    "periods.0.facilities.0.accruedInterestMinor": "1200",
+    "periods.0.facilities.0.interestDueMinor": "1500",
+    "periods.0.facilities.0.feesDueMinor": "50",
+    "periods.0.facilities.0.interestPaidMinor": "0",
+    "periods.0.facilities.0.unpaidInterestMinor": "1500",
+    "periods.0.facilities.0.unpaidFeesMinor": "50",
+    "periods.0.facilities.0.sweepPrincipalPaidMinor": "0",
+    "periods.0.facilities.0.annualizedAccrualCost.numerator": "3",
+    "periods.0.facilities.0.annualizedAccrualCost.denominator": "25",
+    "periods.0.facilities.0.annualizedAccrualCost.status": "finite",
+    "periods.0.cashPaidMinor": "0",
+    "periods.0.closingCashMinor": "-3000",
+    "periods.0.unpaidMandatoryMinor": "1550",
+    "periods.0.fundingShortfallMinor": "5550"
+   },
+   "why": "Cash -5000+2000=-3000, so nothing is paid. Interest due 300+1200=1500, fees due 50. Shortfall 1550+(1000+3000)=5550. It is the last period, so the result is computed. Cost leaves out arrears: 1200/10000=3/25."
+  },
+  {
+   "case_id": "B-14-annualized-cost-undefined",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "revolver",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "0",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "up_to_commitment",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 10000,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "110",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "10"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "periods.0.facilities.0.accruedFeesMinor": "110",
+    "periods.0.facilities.0.accruedInterestMinor": "0",
+    "periods.0.facilities.0.annualizedAccrualCost.status": "undefined",
+    "periods.0.facilities.0.annualizedAccrualCost.reason": "no_borrowed_principal",
+    "periods.0.facilities.0.annualizedAccrualCost.numerator": null,
+    "periods.0.facilities.0.annualizedAccrualCost.denominator": null,
+    "periods.0.facilities.0.undrawnCapacityMinor": "120000",
+    "periods.0.closingCashMinor": "0"
+   },
+   "why": "120000*1%/12=100, plus 10=110. No principal, so the ratio has a zero denominator."
+  },
+  {
+   "case_id": "B-15-reserve-deficit-only",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "500",
+    "reserveCashMinor": "1000",
+    "sweepPpm": 1000000,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": true,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 10000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "0",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "computationStatus": "computed",
+    "fundingStatus": "shortfall",
+    "periods.0.unpaidMandatoryMinor": "0",
+    "periods.0.closingCashMinor": "400",
+    "periods.0.fundingShortfallMinor": "600",
+    "periods.0.facilities.0.sweepPrincipalPaidMinor": "0"
+   },
+   "why": "Interest 120000*1%/12=100, paid. Cash 400, reserve 1000, gap 600. Nothing is above the reserve, so no sweep."
+  },
+  {
+   "case_id": "B-16-same-rate-quote-still-splits",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "360000",
+      "openingPrincipalMinor": "360000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 60000
+       },
+       {
+        "effectiveDate": "2026-01-11",
+        "referenceRatePpm": 60000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "1800",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "periods.0.facilities.0.accruedInterestMinor": "1800",
+    "periods.0.facilities.0.segments.0.endExclusive": "2026-01-11",
+    "periods.0.facilities.0.segments.1.startDate": "2026-01-11"
+   },
+   "why": "360000*6%/12=1800. The protocol splits at every quote date strictly inside the period, whether or not the rate changes."
+  },
+  {
+   "case_id": "B-17-effective-rate-exactly-zero",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 30000,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": -30000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "0",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "periods.0.facilities.0.segments.0.effectiveRatePpm": 0,
+    "periods.0.facilities.0.accruedInterestMinor": "0",
+    "periods.0.facilities.0.annualizedAccrualCost.numerator": "0",
+    "periods.0.facilities.0.annualizedAccrualCost.denominator": "1",
+    "periods.0.facilities.0.annualizedAccrualCost.status": "finite",
+    "fundingStatus": "covered"
+   },
+   "why": "-3%+3%=0, which is not negative, so it is allowed. Cost 0/10000=0."
+  },
+  {
+   "case_id": "B-20-missing-opening-quote",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2026-01-02",
+        "referenceRatePpm": 50000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "0",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "error": "MISSING_OPENING_RATE"
+   },
+   "why": "First quote 2026-01-02 is after the start 2026-01-01."
+  },
+  {
+   "case_id": "B-21-maturity-inside-period",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2026-01-15",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "0",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "error": "MATURITY_PERIOD_BOUNDARY_REQUIRED"
+   },
+   "why": "15 January is strictly inside 1-31 January."
+  },
+  {
+   "case_id": "B-22-duplicate-facility-id",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     },
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 1,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "0",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       },
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "error": "*"
+   },
+   "why": "Ids must be unique. FACILITY_ID looks right, but no document ties it to duplicates."
+  },
+  {
+   "case_id": "B-23-effective-rate-below-zero",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 10000,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": -20000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "0",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "error": "NEGATIVE_COUPON_TERMS_REQUIRED"
+   },
+   "why": "-2%+1%=-1% with a floor of -100%."
+  },
+  {
+   "case_id": "B-24-duplicate-priority",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     },
+     {
+      "id": "f2",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "0",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       },
+       {
+        "facilityId": "f2",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "error": "AMBIGUOUS_PRIORITY"
+   },
+   "why": "Two facilities share priority 0."
+  },
+  {
+   "case_id": "B-25-gap-between-periods",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "9000",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     },
+     {
+      "startDate": "2026-02-01",
+      "endExclusive": "2026-03-02",
+      "operatingCashFlowMinor": "9000",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "error": "NONCONTIGUOUS_PERIODS"
+   },
+   "why": "Period 1 ends 31 January, period 2 starts 1 February."
+  },
+  {
+   "case_id": "B-26-draw-on-facility-without-draws",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "200000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "0",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "1",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "error": "DRAW_NOT_PERMITTED"
+   },
+   "why": "drawPolicy is none and a draw of 1 is asked."
+  },
+  {
+   "case_id": "B-27-opening-above-commitment",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "100",
+      "openingPrincipalMinor": "101",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "0",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "error": "COMMITMENT_EXCEEDED"
+   },
+   "why": "101 is more than 100."
+  },
+  {
+   "case_id": "B-28-day-count-30-360",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "30/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "0",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "error": "UNSUPPORTED_DAY_COUNT"
+   },
+   "why": "The handoff refuses 30/360 variants."
+  },
+  {
+   "case_id": "B-29-missing-key",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "120000",
+      "openingPrincipalMinor": "120000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "0",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "error": "INPUT_FIELDS"
+   },
+   "why": "Every key is required; the reserve is left out."
+  },
+  {
+   "case_id": "B-30-cash-above-int64",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "9223372036854775807",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "term",
+      "priority": 0,
+      "commitmentMinor": "0",
+      "openingPrincipalMinor": "0",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "none",
+      "prepayAllowed": false,
+      "maturityDate": "2030-01-01",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 0,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "1",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "error": "AMOUNT_RANGE"
+   },
+   "why": "2^63-1 plus 1 is over the signed 64-bit limit."
+  }
+ ],
+ "unscored": [
+  {
+   "case_id": "E-67-proof-required",
+   "operation": "GF-M81/expected-loss",
+   "input": {
+    "requestedAssurance": "proof_required",
+    "currency": "EUR",
+    "minorDigits": 2,
+    "reportingDate": "2026-12-31",
+    "periodsPerYear": 1,
+    "scenarios": [
+     {
+      "id": "base",
+      "weight": "1"
+     }
+    ],
+    "framework": "ifrs9",
+    "policy": {
+     "stageAssignment": "supplied",
+     "sicrLifetimePdRatio": "2",
+     "dpdBackstop": 30
+    },
+    "exposures": [
+     {
+      "id": "a",
+      "eadMinor": [
+       "1000",
+       "1000"
+      ],
+      "eirPpm": 0,
+      "marginalPd": {
+       "base": [
+        "0.1",
+        "0.1"
+       ]
+      },
+      "lgd": {
+       "base": [
+        "1",
+        "1"
+       ]
+      },
+      "stage": 1,
+      "originationLifetimePd": null,
+      "daysPastDue": 0,
+      "creditImpaired": false
+     }
+    ],
+    "priorAllowances": []
+   },
+   "expected": {
+    "code": "UNSUPPORTED_CAPABILITY"
+   },
+   "why": "A returned blocked result, not an error (handoff and output schema).",
+   "unscored": "A blocked answer has no figures. A test checks its status alone."
+  },
+  {
+   "case_id": "B-13-maturity-on-boundary-then-matured",
+   "operation": "GF-M48/schedule",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "openingCashMinor": "0",
+    "reserveCashMinor": "0",
+    "sweepPpm": 0,
+    "facilities": [
+     {
+      "id": "f1",
+      "kind": "revolver",
+      "priority": 0,
+      "commitmentMinor": "150000",
+      "openingPrincipalMinor": "50000",
+      "openingUnpaidInterestMinor": "0",
+      "openingUnpaidFeesMinor": "0",
+      "drawPolicy": "up_to_commitment",
+      "prepayAllowed": false,
+      "maturityDate": "2026-01-31",
+      "referenceFloorPpm": -1000000,
+      "spreadPpm": 0,
+      "undrawnFeePpm": 120000,
+      "dayCount": "ACT/360",
+      "ratePath": [
+       {
+        "effectiveDate": "2020-01-01",
+        "referenceRatePpm": 120000
+       }
+      ],
+      "prepaymentFeePolicy": "none",
+      "interestCapitalization": "none",
+      "arrearsPolicy": "stop_on_missed_mandatory"
+     }
+    ],
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-01-31",
+      "operatingCashFlowMinor": "60000",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "0",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "0"
+       }
+      ]
+     },
+     {
+      "startDate": "2026-01-31",
+      "endExclusive": "2026-03-02",
+      "operatingCashFlowMinor": "0",
+      "actions": [
+       {
+        "facilityId": "f1",
+        "drawMinor": "1000",
+        "scheduledPrincipalMinor": "0",
+        "fixedFeeMinor": "10"
+       }
+      ]
+     }
+    ],
+    "waterfall": "facility_priority_fees_interest_principal_then_sweep"
+   },
+   "expected": {
+    "periods.0.facilities.0.mandatoryPrincipalDueMinor": "50000",
+    "periods.0.facilities.0.accruedInterestMinor": "500",
+    "periods.0.facilities.0.accruedFeesMinor": "1000",
+    "periods.0.facilities.0.closingPrincipalMinor": "0",
+    "periods.0.facilities.0.undrawnCapacityMinor": "0",
+    "periods.0.closingCashMinor": "8500",
+    "periods.1.facilities.0.drawMinor": "0",
+    "periods.1.facilities.0.deniedDrawMinor": "1000",
+    "periods.1.facilities.0.accruedInterestMinor": "0",
+    "periods.1.facilities.0.accruedFeesMinor": "10",
+    "periods.1.facilities.0.undrawnCapacityMinor": "0",
+    "periods.1.facilities.0.annualizedAccrualCost.status": "undefined",
+    "periods.1.closingCashMinor": "8490"
+   },
+   "why": "P1: interest 50000*1%=500, fee 100000*1%=1000, all 50000 due at maturity with scheduled 0. Cash 60000-51500=8500. P2: matured, so no room, the draw is denied, no undrawn fee, only fixed 10. Cash 8490.",
+   "unscored": "Undecided. The protocol gives a matured facility a capacity of 0 and reports the denied part of a draw, which this author reads as an answer. The product refuses the whole input with DRAW_NOT_PERMITTED, a code that no document ties to a case."
+  }
+ ]
+}

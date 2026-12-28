@@ -26,14 +26,14 @@ ITEMS = {f"{c.model}/{c.operation}": c for c in catalogue.CAPABILITIES}
 ROWS = [c for path in catalogue._DERIVED for c in load(path)["cases"]]
 
 
-def of(name: str, prefix: str = "D-") -> list[Json]:
+def of(name: str, prefix: str | tuple[str, ...] = ("D-", "B-", "E-")) -> list[Json]:
     return [
         c for c in ROWS if c["operation"] == name and c["case_id"].startswith(prefix) and "error" not in c["expected"]
     ]
 
 
 def test_every_hand_value_of_the_second_author_is_met_by_that_author() -> None:
-    assert len(ROWS) == 163
+    assert len(ROWS) == 163 + 71
     for case in ROWS:
         name, wanted = case["operation"], case["expected"]
         found = oracles.calculate(name, case["input"])
@@ -186,7 +186,7 @@ def test_a_tie_leaves_open_who_gets_the_unit_and_nothing_more() -> None:
     assert [c["reservedMinor"] for c in clear["claims"]] == ["0", "1"]
 
 
-MAKERS = adapters.GENERATORS | {"GF-M49/forecast": catalogue._periods}
+MAKERS = catalogue.GENERATORS | {"GF-M49/forecast": catalogue._periods}
 
 
 @pytest.mark.parametrize("name", sorted(MAKERS))

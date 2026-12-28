@@ -183,6 +183,15 @@ def oracles_for(item: Capability, engine: Engine) -> tuple[Oracle, ...]:
 # ---------------------------------------------------------------- reading an answer
 
 
+def whole(text: str) -> int:
+    """A whole number of any length. `int` alone refuses more than 4,300 digits, which an exact fraction can have."""
+    digits, total = text.removeprefix("-"), 0
+    for i in range(0, len(digits), 4_000):
+        part = digits[i : i + 4_000]
+        total = total * 10 ** len(part) + int(part)
+    return -total if text.startswith("-") else total
+
+
 def read(value: Any, path: str) -> Any:
     for part in path.split("."):
         if isinstance(value, dict) and part in value:
@@ -217,7 +226,7 @@ def _fits(value: Any, kind: str) -> bool:
             isinstance(value, dict)
             and {"numerator", "denominator"} <= set(value)
             and all(isinstance(value[k], str) and _MONEY.fullmatch(value[k]) for k in ("numerator", "denominator"))
-            and int(value["denominator"]) > 0
+            and whole(value["denominator"]) > 0
         )
     if not isinstance(value, str):
         return False
@@ -241,7 +250,7 @@ def shape(item: Capability, output: Json) -> list[str]:
 
 
 def _number(value: Any) -> int | None:
-    return int(value) if isinstance(value, str) and _MONEY.fullmatch(value) else None
+    return whole(value) if isinstance(value, str) and _MONEY.fullmatch(value) else None
 
 
 def difference_kind(expected: Any, found: Any) -> str:
@@ -270,7 +279,7 @@ def _same_fraction(expected: Any, found: Any) -> bool:
     """2/4 and 1/2 are one number. The documents promise an exact fraction and no lowest terms."""
     if not (_fits(expected, "fraction") and _fits(found, "fraction")):
         return False
-    a, b = (Fraction(int(v["numerator"]), int(v["denominator"])) for v in (expected, found))
+    a, b = (Fraction(whole(v["numerator"]), whole(v["denominator"])) for v in (expected, found))
     rest = [{k: v for k, v in x.items() if k not in ("numerator", "denominator")} for x in (expected, found)]
     return a == b and all(rest[1].get(k, _ABSENT) == v for k, v in rest[0].items())
 

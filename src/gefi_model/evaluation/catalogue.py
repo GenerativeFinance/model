@@ -15,11 +15,14 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
-from .adapters import ADAPTERS, FAULTS, GENERATORS
+from .adapters import ADAPTERS
+from .adapters import FAULTS as _FAULTS
+from .adapters import GENERATORS as _GENERATORS
 from .canonical import digest, load, sha256_hex
 from .capability import Answer, Capability, Dataset, Engine, Field, Oracle, Registry
 from .corporate import reference as cash
 from .corporate.runner import CASES, generated, load_cases
+from .credit import CREDIT, CREDIT_FAULTS, CREDIT_GENERATORS, LONG_NUMBERS
 from .derivation import oracles
 from .evidence import bind
 from .venture import reference as venture
@@ -41,6 +44,8 @@ _SOURCES = tuple(Path(m.__file__ or "") for m in (cash, venture))
 
 
 KERNELS = PINNED | FURTHER
+GENERATORS = _GENERATORS | CREDIT_GENERATORS
+FAULTS = _FAULTS | CREDIT_FAULTS
 
 
 def reference_answer(name: str, value: Json) -> Answer:
@@ -466,7 +471,15 @@ CAPABILITIES = (
         {"order_of_invoices_does_not_matter": _invoice_order},
     ),
     *ADAPTERS,
+    *CREDIT,
 )
+
+
+# Models that fail at the pinned commit. They run when asked for by name, and give no evidence.
+HELD_BACK = {
+    "GF-M81/expected-loss@ecl-1.0.0": "the kernel stops on valid portfolios such as four loans of 30 years, see ADAPTERS.md",
+}
+ACCEPTED = tuple(c for c in CAPABILITIES if c.key not in HELD_BACK)
 
 
 def registry() -> Registry:
@@ -555,7 +568,8 @@ def dataset(item: Capability, *, sweep: int = 0, seed: int = 20261227) -> Datase
     return replace(held, revision=f"v1+{sweep}@{seed}", cases=(*held.cases, *more))
 
 
-_DERIVED = (CASES / "derivation.v1.json", CASES.parent / "quant" / "derivation.v1.json")
+_QUANT = CASES.parent / "quant"
+_DERIVED = (CASES / "derivation.v1.json", _QUANT / "derivation.v1.json", _QUANT / "credit.v1.json")
 
 
 def _derived(name: str) -> list[Json]:
@@ -607,11 +621,11 @@ def _paths(expected: Json) -> Json:
 
 
 def run(engine: Engine, wanted: str | None = None, *, sweep: int = 0) -> Json:
-    """Every registered capability, each with its own report."""
+    """Every accepted capability, each with its own report. One that is held back has to be asked for by name."""
     from .capability import evaluate
 
     known = registry()
-    names = [k for k in known.names() if wanted in (None, k)]
+    names = [k for k in known.names() if (k not in HELD_BACK if wanted is None else k == wanted)]
     items = [next(c for c in CAPABILITIES if c.key == name) for name in names]
     reports = [evaluate(item, engine, dataset(item, sweep=sweep)) for item in items]
     states = {r["state"] for r in reports}
@@ -619,6 +633,7 @@ def run(engine: Engine, wanted: str | None = None, *, sweep: int = 0) -> Json:
         "schema": "gefi.model.capability-run.v1",
         "authority": engine.authority,
         "reports": reports,
+        "held_back": HELD_BACK if wanted is None else {},
         "qualified": False,
         "state": "failed"
         if "failed" in states or not reports
@@ -634,11 +649,18 @@ def evidence(product: Path, commit: str, wanted: str | None = None, *, sweep: in
         reports = run(engine, wanted, sweep=sweep)["reports"]
     finally:
         engine.close()
-    return bind(reports, [c for c in CAPABILITIES if wanted in (None, c.key)], commit=commit, kernels=KERNELS)
+    return bind(reports, [c for c in CAPABILITIES if c.key == wanted] or ACCEPTED, commit=commit, kernels=KERNELS)
 
 
 # Which model a fault of `adapters` is in.
-_JUDGED = {"lease": "GF-M47", "estate": "GF-M19", "portfolio": "GF-M02", "comparison": "GF-M79"}
+_JUDGED = {
+    "lease": "GF-M47",
+    "estate": "GF-M19",
+    "portfolio": "GF-M02",
+    "comparison": "GF-M79",
+    "loss": "GF-M81",
+    "debt": "GF-M48",
+}
 
 
 def faults(product: Path, *, sweep: int = 40) -> Json:
@@ -646,7 +668,9 @@ def faults(product: Path, *, sweep: int = 40) -> Json:
 
     def one(name: str) -> Json:
         item = next(c for c in CAPABILITIES if c.model == _JUDGED[name.split("-")[0]])
-        engine = PinnedProduct(product, (FAULTS[name],))
+        # GF-M81 fails without a fault too. Its known cause goes first, or every fault would seem to be seen.
+        known = (LONG_NUMBERS,) if item.model == "GF-M81" else ()
+        engine = PinnedProduct(product, (*known, FAULTS[name]))
         try:
             report = run(engine, item.key, sweep=sweep)["reports"][0]
         finally:
