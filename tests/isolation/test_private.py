@@ -143,15 +143,29 @@ def test_unsafe_state_is_refused_and_left_as_it_is(store: tuple[Path, Callable[[
     ]
 
 
-@pytest.mark.skipif(os.geteuid() != 0, reason="only root can give a file away")
 @pytest.mark.parametrize(("part", "reason"), [
     ("file", "it belongs to another user"), ("folder", "a folder belongs to another user"),
 ])  # fmt: skip
-def test_state_of_another_user_is_refused(store: tuple[Path, Callable[[Path], Any]], part: str, reason: str) -> None:
+def test_state_of_another_user_is_refused(
+    store: tuple[Path, Callable[[Path], Any]], part: str, reason: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only root can give a file away. So the system first reports another owner, and root does it for real as well."""
     path, opened = store
     opened(path)
-    os.chown(path if part == "file" else path.parent, 12345, 12345)
-    assert why(lambda: opened(path)) == reason
+    given = path if part == "file" else path.parent
+    real = Path.lstat
+
+    def lstat(asked: Path) -> os.stat_result:
+        found = real(asked)
+        return os.stat_result([*found[:4], os.geteuid() + 1, *found[5:10]]) if asked == given else found
+
+    with monkeypatch.context() as changed:
+        changed.setattr(Path, "lstat", lstat)
+        assert why(lambda: opened(path)) == reason
+    opened(path)
+    if os.geteuid() == 0:
+        os.chown(given, 12345, 12345)
+        assert why(lambda: opened(path)) == reason
 
 
 def test_a_lost_or_replaced_database_is_not_an_empty_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
