@@ -171,6 +171,7 @@ export class Ledger {
   readonly #db: DatabaseSync;
   readonly keyring: Keyring;
   readonly #clock: () => number;
+  #seen = 0; // The latest time of this process, for when the file could not take it.
 
   constructor(path: string, keyring: Keyring, clock: () => number) {
     this.path = path;
@@ -213,7 +214,9 @@ export class Ledger {
   /** Null when the clock itself says that it cannot be trusted. A halt and a withdrawal work without it. */
   #read(): number | null {
     try {
-      return this.#clock();
+      const now = this.#clock();
+      this.#seen = Math.max(this.#seen, now);
+      return now;
     } catch {
       return null;
     }
@@ -225,14 +228,15 @@ export class Ledger {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
       const control = this.status();
+      const floor = Math.max(control.last_time, this.#seen);
       const clock = this.#read();
-      const now = Math.max(clock ?? 0, control.last_time);
+      const now = Math.max(clock ?? 0, floor);
       // Before the savepoint: a refusal undoes its work, and not that it was this late. An approval that was refused as
       // expired would otherwise work again after the clock went back.
       this.#db.prepare("UPDATE control SET last_time = ?").run(now);
       this.#db.exec("SAVEPOINT work");
       try {
-        if ((clock === null || clock < control.last_time) && !options.whileHalted) throw new Denied("clock_moved_backwards");
+        if ((clock === null || clock < floor) && !options.whileHalted) throw new Denied("clock_moved_backwards");
         if (control.halted && !options.whileHalted) throw new Denied("halted");
         const result = work(draft, now);
         this.#append(draft, now);
@@ -961,7 +965,11 @@ export class Ledger {
     const reason = this.#look(attempt, handle, generation);
     // A look leaves no event. When it refuses, its time is kept, or the same attempt could go on after the clock went back.
     const now = reason === null ? null : this.#read();
-    if (now !== null) this.#db.prepare("UPDATE control SET last_time = ? WHERE last_time < ?").run(now, now);
+    try {
+      if (now !== null) this.#db.prepare("UPDATE control SET last_time = ? WHERE last_time < ?").run(now, now);
+    } catch {
+      // Another process holds the file. The refusal stands, and the next decision of this process stores the time.
+    }
     return reason;
   }
   #look(attempt: string, handle: string | null, generation: number): Reason | null {
@@ -970,7 +978,7 @@ export class Ledger {
       if (control.halted) return "halted";
       const { state, bound } = this.#attempt(attempt);
       if (state !== (handle === null ? "reserved" : "dispatched")) return "attempt_unknown";
-      this.#recheck(bound, Math.max(this.#clock(), control.last_time));
+      this.#recheck(bound, Math.max(this.#clock(), control.last_time, this.#seen));
       if (bound.stepwise && !["open", "done"].includes(this.#releaseOf(bound.plan_digest!).state)) return "release_stopped";
       return handle !== null && generation < this.lowestUsable(handle) ? "credential_revoked" : null;
     } catch (error) {

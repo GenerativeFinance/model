@@ -121,6 +121,24 @@ test("the last look before data leaves keeps its time when it refuses, and an at
   assert.equal(w.ledger.stillAuthorized(reserved.attempt, null), "approval_expired");
 });
 
+test("a last look that refuses while another process holds the file still gives its reason, and its time is not lost", (t) => {
+  const w = world(t);
+  const [plan, start] = [w.plan(), w.now];
+  const caller = { principal: { kind: "agent", id: "demo-gefi-agent" }, task: "task-one", session: "session-one" } as const;
+  const reserved = w.ledger.admit(caller, w.change(plan, w.approve(plan)) as never, (p, ref) => w.references.resolve(p, ref), plan);
+  const other = new DatabaseSync(w.ledger.path);
+  other.exec("BEGIN IMMEDIATE");
+  w.now = start + 901;
+  assert.equal(w.ledger.stillAuthorized(reserved.attempt, null), "approval_expired");
+  other.exec("ROLLBACK");
+  other.close();
+  assert.equal(w.ledger.status().last_time, start, "the file could not take it");
+  w.now = start + 10;
+  assert.equal(w.ledger.stillAuthorized(reserved.attempt, null), "approval_expired");
+  w.ledger.engageHalt();
+  assert.equal(w.ledger.status().last_time, start + 901);
+});
+
 test("a ledger whose version forgot the time of refusals takes it from their events", async (t) => {
   const w = world(t);
   const [plan, start] = [w.plan(), w.now];
