@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import gc
+import hashlib
 import json
 import os
 import shutil
@@ -359,6 +360,35 @@ def test_the_two_pointers_of_the_older_format(world: World) -> None:
     (root / CATALOGUE).unlink()
     (root / "CURRENT").write_text("../../etc\n")
     assert _code(world.store.open) == "index_corrupt"
+
+
+def test_a_store_that_the_older_code_wrote(world: World) -> None:
+    """Format 3 has another version in the receipt and the index, no `made_by`, and two pointer files.
+
+    Building its own commit again ended with a `KeyError` (found by session F in review).
+    """
+    _build(world)
+    root, name = world.store.root, str(world.store.current())
+    folder = world.store.generations / name
+    db = sqlite3.connect(folder / "index.sqlite")
+    db.execute("UPDATE meta SET value='gefi-model-index/3' WHERE key='version'")
+    db.execute("DELETE FROM meta WHERE key='rules'")
+    db.commit()
+    db.close()
+    kept = ("made_by", "digest")
+    receipt = {k: v for k, v in json.loads((folder / "receipt.json").read_bytes()).items() if k not in kept}
+    receipt["version"] = "gefi-model-index/3"
+    receipt["files"]["index.sqlite"] = hashlib.sha256((folder / "index.sqlite").read_bytes()).hexdigest()
+    (folder / "receipt.json").write_bytes(pretty(seal(receipt)))
+    (root / CATALOGUE).unlink()
+    for pointer in ("CURRENT", "HISTORY"):
+        (root / pointer).write_text(name + "\n")
+
+    assert _code(world.store.open) == "index_version"
+    made = world.store.build(world.git, world.bridge, world.commit, use_members=False)
+    assert made["work"]["reuse"] == "rules_changed"
+    assert _whole(world) == world.commit
+    assert not {"CURRENT", "HISTORY"} & {f.name for f in root.iterdir()}
 
 
 def test_a_store_that_may_only_be_read(world: World) -> None:
