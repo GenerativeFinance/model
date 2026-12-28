@@ -110,7 +110,7 @@ Session F read `7ce7117` and reported seven cases in [issue 152](https://github.
 
 - The owner of a source is asked where every reader of the library starts. A refused source gives no hit, no side of a conflict,
   no replacement and no support for a quote. One test calls every public reader after a withdrawal.
-- Inventory records are `gefi.cloudflare.context-records.draft2` with `valid_until`. A package compares it with its own time, by
+- Inventory records are `gefi.cloudflare.context-records.draft3` with `valid_until` and `project`. A package compares it with its own time, by
   default the clock. Files of `draft1` are refused.
 - Rights to research count at the time of the package, not at the time the reader was made.
 - Text in strings and between JSX tags counts as code when changes are compared.

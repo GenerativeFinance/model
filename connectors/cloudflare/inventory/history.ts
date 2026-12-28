@@ -214,6 +214,12 @@ export class History {
     return version;
   }
 
+  /** The one project of this history. `append` refuses a snapshot of another. */
+  get project(): string | null {
+    const last = this.#versions.at(-1);
+    return last === undefined ? null : this.#snapshot(last.digest).project;
+  }
+
   /** Newest version at that time. Null when the history had not begun, or had not reached the project yet. */
   versionAt(at: string): Version | null {
     const wanted = time(at);
