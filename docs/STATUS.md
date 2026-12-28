@@ -1,11 +1,11 @@
 # Status
 
-Session 1 (workspace) keeps this file so that work can restart from it. State on 2026-12-27, `main` at `3a1b415`.
+Session 1 (workspace) keeps this file so that work can restart from it. State on 2026-12-27, `main` at `4c9f476`.
 
 Product pin: `GenerativeFinance/gefi@a81d26931d59006789e1157a0260df00c39da205`
 
 **The software works on invented data. No model, no hardware and no Cloudflare account is qualified, and no pull request
-has a review by a person on GitHub.** All 78 issues are open. What each one still needs is in the
+has a review by a person on GitHub.** All 96 issues are open. What each one still needs is in the
 [issue matrix](../connectors/cloudflare/notes/F/issues.md).
 
 ## In `main`
@@ -18,30 +18,32 @@ has a review by a person on GitHub.** All 78 issues are open. What each one stil
 | Broker, contained runner, protocol and job reviews, operations | 4 Isolation | 5, 13, 19, 20, 24 | 86 to 90 |
 | Local models, routing, capacity | 6 Inference | 7, 10, 22, 25 | 33 |
 | Cloudflare connector, sessions A to F | see epic 48 | 48 to 85 | 91 to 96, 99 to 105 |
+| Wave 5 | all | see the matrix | 108 to 115 |
+| Wave 6 of A | 6 Inference | 39, 47, 48, 60 | 128 |
+| Wave 6 of B | 4 Isolation | 5, 13, 19, 44, 63, 64, 132 | 138, 139 |
+| Wave 6 of D, with session 5's evaluation | 5 Evaluation | 6, 17, 18, 40, 41, 46 | 136 |
+| Wave 6 of E | 3 Knowledge | 26, 35, 36, 37, 43, 47, 78, 84 | 135 |
 
-PR 97 brought 28 to 32 and 86 to 90 into `main`. Session 5's evaluation code (issues 6, 17 and 18) is not in `main` yet.
+PR 97 brought 28 to 32 and 86 to 90 into `main`.
 
-## Open drafts, wave 5
+## Open branches, wave 6
 
-| Pull request | Session | Python part | Connector part |
+| Branch | Session | Python part | Connector part |
 |---|---|---|---|
-| [109](https://github.com/GenerativeFinance/model/pull/109) | D | Session 5's evaluation, quantitative and forecast checks | Plans, releases |
-| [110](https://github.com/GenerativeFinance/model/pull/110) | E | Catalogue, rights to data, improvement without training | Monitoring, cost, incidents |
-| [111](https://github.com/GenerativeFinance/model/pull/111) | F | Controller, supervised drafts, TypeScript specialist | MCP, decisions, marketplace |
-| [112](https://github.com/GenerativeFinance/model/pull/112) | A | Local inference, financial routing | Contracts, register |
-| [113](https://github.com/GenerativeFinance/model/pull/113), which contains [108](https://github.com/GenerativeFinance/model/pull/108) | C | Repository intelligence, research briefs | Inventory |
-| [114](https://github.com/GenerativeFinance/model/pull/114) | B | Runner, federated studies | Policy, credentials, posture |
+| `cf/w6-c-financial-knowledge-graph` | C | Model map, bounded context, causes of failures | Archive without a revoked resource |
+| [137](https://github.com/GenerativeFinance/model/pull/137) | F | Nine specialist agents, TypeScript pipeline, GitHub forge (off), documents of the other sessions | Evidence of CI runs, phases, MCP with all tools |
 
-They merge together without a conflict. Exact commits, results and findings are in the
+They merge together without a conflict, and all tests pass. Exact commits, results and findings are in the
 [integration report](../connectors/cloudflare/notes/F/report.md).
+The [walkthrough](../connectors/cloudflare/notes/F/walkthrough.md) follows one question through all of them.
 
 ## Next
 
-1. A person reviews and merges the drafts. The report gives an order and what to repair first.
+1. A person reviews and merges the branches. The report gives an order and what to repair first.
 2. A person who wrote none of the code reviews #59, #63 and #64 for security. These issues are closest to acceptance.
 3. An owner approves one computer and one model. Without them #7, #10, #14, #16 and #54 cannot move.
 4. The custodian writes the 24 protected tasks of #6.
-5. The supervised path of #12 gets an adapter for one test repository that the owner names.
+5. The owner names one test repository. The forge for it is written and switched off (#12).
 
 ## Decisions for a person
 

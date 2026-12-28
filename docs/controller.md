@@ -33,7 +33,7 @@ From any active state a task can also end as `cancelled`, `timed_out`, `supersed
 | No self-review | Writer, evaluator and operator must have different names |
 | No patch steers its own tests | A protected test, or a file that decides how tests run (`conftest.py`, `package.json`, `vitest.config.ts`), is refused. The authorized plan can name such a file exactly; a folder is not enough |
 | Tamper evidence | Events form a hash chain. Documents are stored under their digest |
-| No GitHub writes | The client can only send GET requests to one host, and accepts no credential |
+| No GitHub writes by any command | What the commands use can only send GET requests to one host, and accepts no credential |
 | No duplicate effects | A branch, commit, draft or notice has a key made of the task and the packet. It is recorded before it is sent, and the forge is asked before it is sent again |
 | No merge or approval | `ports.Forge` has no method for it, nor for marking ready, deleting or rewriting history |
 | No infrastructure change | The capability enum has reading and planning only. The connector's own policy decides each call again |
@@ -50,8 +50,12 @@ From any active state a task can also end as `cancelled`, `timed_out`, `supersed
 
 ## From a reviewed packet to a draft
 
-`controller/publication.py` works against a forge. The only one in this repository is `adapters/mocks/forge.py`, a local bare
-Git repository without a remote. There is no adapter that writes to GitHub.
+`controller/publication.py` works against a forge. There are two:
+
+| Forge | Where | State |
+|---|---|---|
+| `adapters/mocks/forge.py` | A local bare Git repository without a remote | Used by `rehearse` |
+| `adapters/github/forge.py` | One test repository on GitHub | Off. No command or setting makes one, and it has never met GitHub |
 
 1. An operator permits one exact packet. Another packet, a withdrawn permit or a moved base is refused.
 2. `publish` makes a branch, a commit and a draft. A repeated call or a crash at any point makes no second one.
@@ -67,6 +71,88 @@ so it never replaces a decision there. See [ADR 0004](adr/0004-infrastructure-ca
 
 `ports.RunGate` puts session 4's operating limits around each run: machine time, tries, health and the emergency halt.
 
+## The GitHub forge
+
+It needs a `forge-grant` of an owner: one repository with GitHub's own number, one account, one base branch, a number of
+writes, the people whose reviews count, and at most seven days. The product and this repository can never be granted. The person who runs it writes a small
+program that passes a token and the grant. The adapter then sends only what is in its closed list of routes:
+
+| Can | Cannot, because no route or body for it passes |
+|---|---|
+| Read branches, commits, files, pull requests, reviews and checks | Read secrets, settings or another repository |
+| Make a branch under `gefi/`, and move it forward | Touch another branch, force or delete |
+| Open a draft and add a comment to it | Mark it ready, review, approve or merge, or comment elsewhere |
+| Add, change and delete ordinary files | Touch `.github`, `.gitmodules` or `.gitattributes` |
+
+- The token has to belong to the account of the grant. GitHub answers that for a person's token. A token of a GitHub App has
+  no such answer and is refused, until an owner decides how an App proves its name.
+- `publish` moves the branch only while the pull request is open, a draft and on the permitted base. The permit is read once
+  more right before that. After a lost answer a commit counts as ours only if its files are exactly the reviewed ones.
+- The grant's end is checked before every write, also in the middle of a commit. The number of writes counts for one running
+  program: a restart counts anew.
+- Only a review by a person whom the grant names can ask for a revision or count as an approval. A grant without reviewers is
+  valid, and then only checks count.
+- A write is sent once. If the answer is lost, `publish` asks what happened before it sends anything again.
+- The branch name comes from the task, and GitHub makes a branch only once. So two controllers cannot open two drafts for one
+  task. Leases on paths exist only inside one journal.
+- A skipped or neutral check is left out. It is no pass.
+- `attention` lists a branch of the workflow that has no known task, or whose task ended.
+
+Its tests run the whole path to a draft, with every crash and lost answer, against an imitation of GitHub's API over a local
+repository. Whether the real API answers the same is `not_run`. For that an owner names a test repository.
+
+## Specialists that work together
+
+A specialist agent is a configuration, not a program. [specialists.json](../src/gefi_model/controller/specialists.json)
+holds nine of them, and all use the one controller, journal, sandbox and forge.
+
+| Specialist | Writes | Gives an opinion on others' work | Reviewed by |
+|---|---|---|---|
+| `software-engineering` | documents, workspace manifest and lock file | no | QA, security |
+| `typescript` | apps and packages | no | QA, security |
+| `python` | evaluation code, tests of the quant engine | no | QA, security |
+| `financial-model-engineering` | quant engine | no | QA, security, quantitative research |
+| `rust`, `infrastructure` | nothing | only if an operator adds it to a team | |
+| `qa-testing`, `security-review`, `quantitative-research` | nothing | yes | |
+
+Each entry declares its responsibilities, the kinds of knowledge it may and may never be given, its tools, its limits,
+the evaluations that have to exist, and the conditions under which it stops for a person. A roster is refused if an entry
+has more than its controller role allows, writes without a reviewer, or is reviewed by somebody who can write. `rust`
+only reads because the product keeps those paths review-only for agents. `model_area` names the area of session A's model
+binding by its name. Nothing here loads it, and no field can say that a specialist is qualified.
+
+An operator assigns a team to a plan before the first attempt. From then on the controller enforces, also after a restart:
+
+- only the assigned writer gets the lease, and an infrastructure grant names only tools of an assigned specialist;
+- every reviewer gives one opinion on the exact tested proposal. A new candidate needs new opinions;
+- a missing opinion, an objection or an unanswered escalation keeps the packet back;
+- some conditions follow from the documents, such as the last attempt, a changed lock file or a patch above its limit.
+  No specialist can leave those out;
+- a new plan needs a new assignment, and every member and the operator are different identities.
+
+An opinion is not an approval. The independent replay and the human decision on the packet stay as they were. An answer of
+an operator lets one proposal go on to that decision. `stop` ends the proposal, and the writer needs a new candidate.
+
+A task without a team works as before. The kinds of knowledge are a declaration for the code that builds a request: the
+controller stores no sources of its own, so it cannot check them.
+
+## Documents of other sessions
+
+`controller/peers.py` reads these documents and imports no other session's package. A plugin or a test joins the parts.
+
+| Document | From | What the controller checks itself |
+|---|---|---|
+| `gefi.model.specialist-result.v1` | Inference, the specialist runtime | The seal, the exact request, the specialist and its version, and that nothing in it claims to be executed, qualified or authoritative. Only a proposed patch is used, and it goes through the same limits as any other |
+| `gefi.model.context-package.draft` | Repository | The digest, the commit, whether each item may be read, and every gap that the task cannot do without |
+| `gefi.model.study-report.v1`, `gefi.model.study-generation.v1` | Evaluation | The digests, the commit of the product and that both belong together. It lists each claim that a person has not decided, and what is open about the model. It never counts in favour of a model |
+| `gefi.model.venture-receipt.v1` | Evaluation | The digests of input and output, tenant, model version and engine, and every figure exactly. One cent is a difference |
+
+`controller/trace.py` follows one question through six steps: identity, data rights, proposal, calculation, scientific
+status and marketplace standing. Each component answers for a scope, and the trace compares that scope at every step. It
+stops at the first refusal, so later components are not called. The record is `gefi.model.specialist-trace.v1`. It always
+says `authorizes: nothing`, and with a mock in it the best outcome is `simulated`. See the
+[walkthrough](../connectors/cloudflare/notes/F/walkthrough.md).
+
 ## Rehearsal
 
 ```bash
@@ -77,6 +163,9 @@ It takes three invented tasks, a dependency upgrade, a documentation change and 
 forge, with one failed CI run and one revision. A `simulated-operator` stands in for the person who authorizes the plan and
 permits the draft. Nobody stands in for the reviewer or for the final decision, so each run stops there. Everything is marked
 `mock`, the candidate patches come from the case file, and no result says how well a model repairs code.
+
+`uv run gefi-model rehearse --team` runs four more tasks from [pilots/team](../pilots/team/README.md), each with three or
+four specialists.
 
 ## Commands
 
@@ -106,7 +195,7 @@ other sessions, and are available through the Python API. Use `task export`, `ta
 | Evaluator | Evaluation (#6) | Session 5's replay evaluator, not in `main` yet | Mock replay |
 | Operating limits | Isolation (#24) | `ops.Operations`, through `ports.RunGate` | Works |
 | Infrastructure | Connector (#80) | The connector's Python client | Simulated provider, mock |
-| Forge | Workspace (#12) | None that writes to GitHub | Local bare repository, mock |
+| Forge | Workspace (#12) | The GitHub forge, with an owner's grant for one test repository | Local bare repository, mock |
 
 Once a mock takes part, the task is marked `mock` for good, and its packet lists that as a qualification blocker.
 

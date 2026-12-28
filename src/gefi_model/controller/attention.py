@@ -10,6 +10,7 @@ from gefi_model.contracts import Plan, Task
 from gefi_model.controller.engine import Controller
 from gefi_model.controller.publication import branch_of
 from gefi_model.controller.states import ACTIVE, State
+from gefi_model.controller.team import assigned, standing
 from gefi_model.paths import any_overlap
 from gefi_model.ports import Pull
 
@@ -19,9 +20,11 @@ Kind = Literal[
     "effect_in_doubt",  # Something was sent to the forge and its result is unknown.
     "overlapping_tasks",
     "overlapping_pull",
+    "orphaned_branch",  # A branch of this workflow that belongs to no known task, or whose task ended without a draft.
     "orphaned_pull",  # Our pull request belongs to a task that has ended without acceptance.
     "attempts_used_up",
     "waits_for_person",
+    "escalated",  # A specialist raised a condition that only an operator can answer.
 ]
 # States in which the next step belongs to a person, so waiting is not abandonment.
 _PERSON = frozenset({State.PLANNED, State.AWAITING_HUMAN})
@@ -34,8 +37,13 @@ class Attention:
     detail: str
 
 
-def attention(controller: Controller, pulls: Sequence[Pull] = (), idle_seconds: int = 3600) -> tuple[Attention, ...]:
-    """`pulls` are the open pull requests of the tasks' repository, if a forge was asked."""
+def attention(
+    controller: Controller,
+    pulls: Sequence[Pull] = (),
+    idle_seconds: int = 3600,
+    branches: Sequence[tuple[str, str]] = (),
+) -> tuple[Attention, ...]:
+    """`pulls` and `branches` are what the tasks' forge shows now, if it was asked."""
     c = controller
     found: list[Attention] = []
     with c._journal.transaction() as tx:
@@ -45,6 +53,13 @@ def attention(controller: Controller, pulls: Sequence[Pull] = (), idle_seconds: 
             " (SELECT body FROM events e WHERE e.task_id = t.task_id ORDER BY sequence DESC LIMIT 1) AS last,"
             " EXISTS (SELECT 1 FROM leases l WHERE l.task_id = t.task_id) AS held FROM tasks t ORDER BY task_id"
         ).fetchall()
+        # A task may end between the branch and the draft, and another journal may have made the branch.
+        known = {branch_of(row["task_digest"]): row for row in rows}
+        shown = {pull.branch for pull in pulls}
+        for branch_name, _ in branches:
+            owner = known.get(branch_name)
+            if owner is None or (State(owner["state"]) not in ACTIVE and branch_name not in shown):
+                found.append(Attention("orphaned_branch", owner["task_id"] if owner else "unknown", branch_name))
         active: list[tuple[str, str, tuple[str, ...]]] = []
         for row in rows:
             name, state = row["task_id"], State(row["state"])
@@ -57,6 +72,9 @@ def attention(controller: Controller, pulls: Sequence[Pull] = (), idle_seconds: 
                 if state is not State.ACCEPTED:
                     found += [Attention("orphaned_pull", name, str(p.number)) for p in pulls if p.branch == branch]
                 continue
+            if state in (State.TESTED, State.REVIEWED) and (team := assigned(tx, name)):
+                asked = standing(tx, row, team).open_conditions
+                found += [Attention("escalated", name, ", ".join(asked))] if asked else []
             if state in _PERSON:
                 found.append(Attention("waits_for_person", name, str(state)))
             elif event == "lease_expired":

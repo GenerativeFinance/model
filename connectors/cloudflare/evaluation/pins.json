@@ -1,47 +1,12 @@
 {
-  "base": "3a1b4150090506d118f0789d69a2911cb4631b96",
-  "sessions": [
-    {
-      "session": "A",
-      "branch": "cf/w5-a-intelligent-runtime",
-      "sha": "43f1c90c46368702672e49a3108d563ccd0a9d1c",
-      "reviewed_sha": "43f1c90c46368702672e49a3108d563ccd0a9d1c",
-      "review": "Diff read by an agent of Session F, the last commits by Session F itself, except its longest test files. An AI session read this commit before it ran. Not an independent acceptance."
-    },
-    {
-      "session": "B",
-      "branch": "cf/w5-b-security-assurance",
-      "sha": "ee560764b801020146b694623d05c6daae39e627",
-      "reviewed_sha": "ee560764b801020146b694623d05c6daae39e627",
-      "review": "Diff read by an agent of Session F, the last commits by Session F itself. An AI session read this commit before it ran. Not an independent acceptance."
-    },
-    {
-      "session": "C",
-      "branch": "cf/w5-c-knowledge-graph",
-      "sha": "435a38548f0ab3db6bdad662d8279782abc7fe91",
-      "reviewed_sha": "435a38548f0ab3db6bdad662d8279782abc7fe91",
-      "review": "Session F read most of the code and searched the rest for input, output, processes and network. An AI session read this commit before it ran. Not an independent acceptance."
-    },
-    {
-      "session": "D",
-      "branch": "cf/w5-d-release-and-quant",
-      "sha": "c0b887ff4083fcb744ce0608c99cd30ea6dce56f",
-      "reviewed_sha": "c0b887ff4083fcb744ce0608c99cd30ea6dce56f",
-      "review": "Diff read by an agent of Session F. The branch also holds the older evaluation work of session 5. An AI session read this commit before it ran. Not an independent acceptance."
-    },
-    {
-      "session": "E",
-      "branch": "cf/w5-e-financial-intelligence",
-      "sha": "b54dbb4d91d9bbff464c32b345af8590f2a08ff3",
-      "reviewed_sha": "b54dbb4d91d9bbff464c32b345af8590f2a08ff3",
-      "review": "Diff read by an agent of Session F, the last commits by Session F itself. An AI session read this commit before it ran. Not an independent acceptance."
-    },
-    {
-      "session": "F",
-      "branch": "cf/w5-f-engineering-integration",
-      "sha": "65bf011c361badde7bba40733128ca12dee67609",
-      "reviewed_sha": "65bf011c361badde7bba40733128ca12dee67609",
-      "review": "Session F wrote it. No second reader. Later commits on the branch change documents only."
-    }
-  ]
+ "base": "4c9f476c974109ff6f2253f5543d0bc2fff55165",
+ "sessions": [
+  {
+   "session": "C",
+   "branch": "cf/w6-c-financial-knowledge-graph",
+   "sha": "9b23594a2764615fa9e2edf9e6154f7d1e823aee",
+   "reviewed_sha": "9b23594a2764615fa9e2edf9e6154f7d1e823aee",
+   "review": "AI agents of Session F read this branch before it ran: production code, and every call that starts a process, opens a connection or deletes. Fixtures and some test bodies were only sampled. Not an independent acceptance."
+  }
+ ]
 }

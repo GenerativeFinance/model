@@ -1,0 +1,114 @@
+{
+  "$defs": {
+    "Explanation": {
+      "additionalProperties": false,
+      "description": "One open point, in words for a screen. The code is stable and the text is not.",
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "resolved_by": {
+          "enum": [
+            "you",
+            "provider",
+            "evaluator",
+            "reviewer",
+            "owner",
+            "platform",
+            "nobody"
+          ],
+          "title": "Resolved By",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "text",
+        "resolved_by"
+      ],
+      "title": "Explanation",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:specialist-admission:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The answer to a run request. The best one is that a person may now decide about the run.",
+  "properties": {
+    "contract": {
+      "const": "gefi.model.specialist-admission.v1",
+      "default": "gefi.model.specialist-admission.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "executed": {
+      "const": false,
+      "default": false,
+      "title": "Executed",
+      "type": "boolean"
+    },
+    "explanations": {
+      "items": {
+        "$ref": "#/$defs/Explanation"
+      },
+      "title": "Explanations",
+      "type": "array"
+    },
+    "look_again": {
+      "description": "What is known has changed since the screen was drawn. Read the listing anew.",
+      "title": "Look Again",
+      "type": "boolean"
+    },
+    "record": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Seal of the kept record of this run, if there is one.",
+      "title": "Record"
+    },
+    "repeated": {
+      "title": "Repeated",
+      "type": "boolean"
+    },
+    "run_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "awaiting_person",
+        "refused"
+      ],
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "run_id",
+    "state",
+    "explanations",
+    "look_again",
+    "repeated",
+    "record",
+    "executed"
+  ],
+  "title": "Admission",
+  "type": "object"
+}

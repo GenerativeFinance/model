@@ -107,8 +107,11 @@ class PublicationDesk:
             permit, packet = self._live(tx, permit_digest)
             patch = tx.get(packet.proposal.candidate.patch_digest)
             earlier = self._done(tx, permit.task_id, "commit", besides=_key("commit", [permit.packet_digest]))
+            opened = self._done(tx, permit.task_id, "pull")
         task, repo = packet.task, permit.repo
         name, base = branch_of(task.digest()), task.base_sha
+        if permit.base_branch != self._forge.base_branch:
+            raise PolicyError("base_denied", "this forge makes drafts for another branch")
         if self._forge.head(repo, permit.base_branch) != base:
             raise PolicyError("base_changed", "the target branch has moved since the packet was made")
         self._no_overlap(repo, name, permit.base_branch, packet.proposal.changed_paths)
@@ -118,7 +121,9 @@ class PublicationDesk:
 
         def find_branch() -> str | None:
             head = self._forge.head(repo, name)
-            if head is None or head == parent or self._ours(repo, head, parent, text):
+            if head is None or head == parent:
+                return head
+            if self._ours(repo, head, parent, text) and self._forge.contains(repo, head, base, patch):
                 return head
             raise PolicyError("foreign_commit", "the branch holds a commit that this workflow did not make")
 
@@ -134,13 +139,26 @@ class PublicationDesk:
                 raise PolicyError("branch_missing", "the branch was deleted; a person has to decide")
             return head if head != parent else None
 
+        def still_permitted() -> None:
+            with self._c._journal.transaction() as tx:
+                self._live(tx, permit_digest)
+
         def make_commit() -> str:
-            return self._forge.commit(repo, name, parent, base, patch, text)
+            pull = self._own_pull(repo, name, task.digest())
+            if pull is None and opened is not None:
+                raise PolicyError("pull_closed", "the pull request is no longer open; a person has to look")
+            if pull is not None and not pull.draft:
+                raise PolicyError("pull_not_draft", "a person took the pull request over, so its branch stays")
+            if pull is not None and pull.base != permit.base_branch:
+                raise PolicyError("base_changed", "somebody pointed the pull request at another branch")
+            return self._forge.commit(repo, name, parent, base, patch, text, still_permitted)
 
         head = self._effect(permit_digest, "commit", [permit.packet_digest], find_commit, make_commit)
 
         def find_pull() -> str | None:
             pull = self._own_pull(repo, name, task.digest())
+            if pull is not None and not pull.draft and earlier is None:
+                raise PolicyError("pull_not_draft", "the new pull request is no draft; a person has to look")
             return None if pull is None else str(pull.number)
 
         def open_pull() -> str:
@@ -186,11 +204,13 @@ class PublicationDesk:
         checks = forge.checks(repo, commit)
         failed = tuple(self._explain(check) for check in checks if check.status == "failed")
         pending = tuple(_line(check.name) for check in checks if check.status == "pending")
-        # A writer's or the workflow's own opinion does not count, and neither does one about an older commit.
+        # Only people whom the owner named count: a stranger could otherwise use up the attempts. A writer's or the
+        # workflow's own opinion does not count, and neither does one about an older commit.
         own = {forge.identity.casefold(), packet.proposal.proposer.id.casefold()}
         verdicts: dict[str, str] = {}
         for review in forge.reviews(repo, pull.number):
-            if review.commit_sha == commit and review.author.casefold() not in own and review.verdict != "commented":
+            counts = review.named and review.commit_sha == commit and review.author.casefold() not in own
+            if counts and review.verdict != "commented":
                 verdicts[review.author] = review.verdict
         asked = tuple(sorted(_line(who) for who, verdict in verdicts.items() if verdict == "changes_requested"))
         with c._journal.transaction() as tx:

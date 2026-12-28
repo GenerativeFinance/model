@@ -50,12 +50,14 @@ def test_invalid_document_is_refused_with_its_stable_code(path: Path) -> None:
     assert refused.value.code == path.stem.rsplit(".", 1)[1]
 
 
-@pytest.mark.parametrize("path", INVALID, ids=lambda p: p.stem)
+# An unknown contract has no schema, so there is nothing that could be asked about those cases.
+WITH_SCHEMA = [path for path in INVALID if not path.stem.endswith(".unknown_schema")]
+
+
+@pytest.mark.parametrize("path", WITH_SCHEMA, ids=lambda p: p.stem)
 def test_schema_refuses_everything_it_can_express(path: Path) -> None:
     value = json.loads(path.read_text())
     code = path.stem.rsplit(".", 1)[1]
-    if code == "unknown_schema":
-        pytest.skip("no schema to select")
     schema = REGISTRY.json_schema(value["contract"])
     assert Draft202012Validator(schema).is_valid(value) == (code in BEYOND_SCHEMA)
 

@@ -7,14 +7,18 @@ nobody has to guess which one is open.
 
 Discovery returns eligible versions only. The start of a run asks again and does not trust what a screen showed. A
 receipt of an earlier run keeps the labels it was given. integration: mock, until a real registry is connected.
+
+The catalogue changes without telling anyone here. So every answer first asks it for its revision, and asks again when
+the answer is ready. If the revision moved, the work is done again. If it cannot be read, nothing is available.
 """
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import Literal
+from typing import Literal, Protocol
 
 from decisions import Area, Decision, Release, decide
 
@@ -26,9 +30,22 @@ from gefi_model.errors import GefiModelError, ReasonCode
 Key = tuple[str, str]
 """Model ID and version. No question is about a model without its version."""
 Lifecycle = Literal["active", "suspended", "superseded", "withdrawn"]
-CatalogueCheck = Callable[[str, str, str, str, str], list[str]]
-"""`(tenant, model_id, version, purpose, now) -> problems` of identity, engine and data rights: session E's catalogue.
-Rights belong to a tenant, so the rights of one say nothing about another."""
+
+
+class Catalogue(Protocol):
+    """Identity, engine and data rights. Session E's `gefi_model.knowledge.offer.Offer` has this shape."""
+
+    def problems(self, tenant: str, model_id: str, version: str, purpose: str, now: str) -> list[str]:
+        """Rights belong to a tenant, so the rights of one say nothing about another."""
+        ...
+
+    def revision(self) -> str:
+        """Another text after every change of what `problems` could say."""
+        ...
+
+    def changes(self) -> tuple[str, ...]:
+        """Later times at which an answer can change although nothing is written."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -46,6 +63,11 @@ class Version:
     def key(self) -> Key:
         return self.model_id, self.version
 
+    @property
+    def offer(self) -> str:
+        """What a release approval is about: these configurations under this name, for these purposes, by this owner."""
+        return digest([*self.key, self.owner.id, sorted(self.purposes), self.release.digest])
+
 
 @dataclass(frozen=True)
 class Licence:
@@ -62,7 +84,7 @@ class Licence:
 
 @dataclass(frozen=True)
 class Approval:
-    """What a person decided about one digest: the suite whose thresholds hold, or the release that may go out."""
+    """What a person decided about one digest: the suite whose thresholds hold, or a `Version.offer`."""
 
     kind: Literal["thresholds", "release"]
     subject: str
@@ -85,9 +107,22 @@ class PastRun:
     evidence: tuple[str, ...]
     started_at: str
     record: str = ""
+    revision: str = ""
+    """What was known when it was admitted. Empty in records from before this field, which keep their seal."""
 
     def seal(self) -> str:
-        return digest([list(v) if isinstance(v, tuple) else v for k, v in self.__dict__.items() if k != "record"])
+        parts = {k: v for k, v in self.__dict__.items() if k != "record" and (k != "revision" or v)}
+        return digest([list(v) if isinstance(v, tuple) else v for v in parts.values()])
+
+
+@dataclass(frozen=True)
+class Admission:
+    """The record of a run, and whether that run may begin now. A record alone permits nothing."""
+
+    run: PastRun
+    repeated: bool
+    may_begin: bool
+    problems: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -103,9 +138,6 @@ class Snapshot:
     """Digests of receipts, evidence, suites, configurations, reviews or releases that no longer count."""
     exposed: frozenset[str] = frozenset()
     """Suites that the authors of a subject could have seen."""
-    catalogue_revision: str = "none"
-    catalogue_dates: tuple[str, ...] | None = None
-    """When the catalogue's own answers can change. Unknown dates mean that no answer is kept."""
 
     def __post_init__(self) -> None:
         if len({v.key for v in self.versions}) != len(self.versions):
@@ -123,12 +155,7 @@ class Snapshot:
                 "receipts": sorted(r.digest() for r in self.receipts),
                 "reviews": sorted(r.digest() for r in self.reviews),
                 "approvals": sorted([a.kind, a.subject, a.by.id, a.valid_from, a.valid_until] for a in self.approvals),
-                "gone": [
-                    sorted(self.withdrawn),
-                    sorted(self.exposed),
-                    self.catalogue_revision,
-                    list(self.catalogue_dates or ()),
-                ],
+                "gone": [sorted(self.withdrawn), sorted(self.exposed)],
             }
         )
 
@@ -160,8 +187,7 @@ class Snapshot:
     @cached_property
     def instants(self) -> tuple[str, ...]:
         """The times at which an answer can change without a new snapshot."""
-        times: set[str] = set(self.catalogue_dates or ())
-        times |= {t for x in self.licences for t in (x.valid_from, x.valid_until)}
+        times = {t for x in self.licences for t in (x.valid_from, x.valid_until)}
         times |= {t for r in self.receipts for t in (r.valid_from, r.valid_until)}
         times |= {t for a in self.approvals for t in (a.valid_from, a.valid_until)}
         for review in self.reviews:
@@ -211,32 +237,81 @@ class Comparison:
 
 @dataclass
 class _Cached:
+    revision: str
     since: str
     until: str | None
     listed: tuple[Standing, ...]
 
 
 class Marketplace:
-    """Answers from the newest snapshot. A cached answer ends with the snapshot or with the next date in it."""
+    """Answers from the newest snapshot and catalogue. A kept list ends with either, or with the next date in them."""
 
-    def __init__(self, snapshot: Snapshot, catalogue: CatalogueCheck | None = None, history: Iterable[PastRun] = ()):
+    def __init__(self, snapshot: Snapshot, catalogue: Catalogue | None = None, history: Iterable[PastRun] = ()):
         self._snapshot = snapshot
         self._catalogue = catalogue
         self._history: dict[str, PastRun] = {}
         self._cache: dict[tuple[str, str], _Cached] = {}
+        self._one = threading.RLock()
         for run in history:
             self.keep(run)
 
     @property
     def revision(self) -> str:
-        return self._snapshot.revision
+        """Of all that the next answer would rest on. While the catalogue cannot be read it matches no other."""
+        return digest([self._snapshot.revision, self._seen()])
+
+    def _seen(self) -> str | None:
+        if self._catalogue is None:
+            return None
+        try:
+            return self._catalogue.revision()
+        except Exception:  # noqa: BLE001 - whatever is wrong there, nothing may be offered here
+            return None
+
+    @property
+    def readable(self) -> bool:
+        return self._seen() is not None
+
+    def recorded(self, run_id: str) -> bool:
+        return run_id in self._history
+
+    def about(
+        self, tenant: str, key: Key, purpose: str
+    ) -> tuple[Version, tuple[Licence, ...], QualificationReceipt | None]:
+        """The records behind a standing, for a tenant that has a licence. The receipt is the specialist's own."""
+        known = self._snapshot
+        licences = known.by_licensee.get((tenant, *key, purpose), ())
+        version = known.by_key.get(key)
+        if version is None or not licences:
+            raise GefiModelError(ReasonCode.NOT_FOUND, "no such version for this tenant")
+        own = version.release.subjects.get(Area.SPECIALIST)
+        receipts = {r.digest(): r for r in known.by_subject.get(own or "", ())}
+        return version, licences, next(iter(receipts.values())) if len(receipts) == 1 else None
+
+    def _settled[T](self, answer: Callable[[], T]) -> T | None:
+        """An answer during which the catalogue did not change, or None. A change in between means another try."""
+        for _ in range(3):
+            before = self._seen()
+            found = answer()
+            if before == self._seen():
+                return found
+        return None
 
     def publish(self, snapshot: Snapshot) -> None:
         """Replace everything that was known. All cached answers end here. Records of runs stay as they are."""
-        self._snapshot, self._cache = snapshot, {}
+        with self._one:
+            self._snapshot, self._cache = snapshot, {}
 
     def standing(self, tenant: str, key: Key, purpose: str, now: str) -> Standing:
         """All five decisions with every open point. A tenant without a licence learns nothing about the version."""
+        with self._one:
+            found = self._settled(lambda: self._standing(tenant, key, purpose, now))
+            if found is None:
+                no = "unknown"
+                return Standing(*key, purpose, self.revision, no, no, no, no, no, ("catalogue_keeps_changing",))
+            return found
+
+    def _standing(self, tenant: str, key: Key, purpose: str, now: str) -> Standing:
         version = self._snapshot.by_key.get(key)
         licences = self._snapshot.by_licensee.get((tenant, *key, purpose), ())
         if version is None or not licences:
@@ -273,7 +348,13 @@ class Marketplace:
         if self._catalogue is None:
             problems.append("catalogue_unavailable")
         else:
-            problems += [f"catalogue_{p}" for p in self._catalogue(licences[0].tenant, *version.key, purpose, now)]
+            try:
+                own = self._catalogue.problems(licences[0].tenant, *version.key, purpose, now)
+            except Exception:  # noqa: BLE001 - an answer that fails is no answer
+                own = ["unavailable"]
+            if self._seen() is None:
+                own = ["unavailable"]
+            problems += [f"catalogue_{p}" for p in own]
         return problems
 
     def _decide(self, version: Version, area: Area, now: str, problems: list[str]) -> Decision | None:
@@ -326,8 +407,8 @@ class Marketplace:
         )
 
     def _released(self, version: Version, now: str, problems: list[str]) -> str:
-        subject = version.release.digest
-        if subject in self._snapshot.withdrawn:
+        subject = version.offer
+        if self._snapshot.withdrawn & {subject, version.release.digest}:
             problems.append("release_withdrawn")
             return "withdrawn"
         if self._approved("release", subject, version, now):
@@ -337,34 +418,55 @@ class Marketplace:
 
     def discover(self, tenant: str, purpose: str, now: str) -> tuple[Standing, ...]:
         """The eligible versions. What is not eligible does not appear, and neither does its number."""
-        held = self._cache.get((tenant, purpose))
-        if held and held.since <= now and (held.until is None or now < held.until):
-            return held.listed
-        keys = sorted({(x.model_id, x.version) for x in self._snapshot.licences if x.tenant == tenant})
-        listed = tuple(s for key in keys if (s := self.standing(tenant, key, purpose, now)).eligible)
-        until = next((t for t in self._snapshot.instants if t > now), None)
-        if self._snapshot.catalogue_dates is not None:
-            self._cache[(tenant, purpose)] = _Cached(now, until, listed)
-        return listed
+        with self._one:
+            revision = self.revision
+            held = self._cache.get((tenant, purpose))
+            if held and held.revision == revision and held.since <= now and (held.until is None or now < held.until):
+                return held.listed
+            self._cache.pop((tenant, purpose), None)
+            found = self._settled(lambda: self._listed(tenant, purpose, now))
+            if found is None:
+                return ()
+            if found.revision == self.revision and self._seen() is not None:
+                self._cache[(tenant, purpose)] = found
+            return found.listed
 
-    def admit(self, tenant: str, key: Key, purpose: str, now: str, *, shown: str, run_id: str) -> PastRun:
+    def _listed(self, tenant: str, purpose: str, now: str) -> _Cached:
+        keys = sorted({(x.model_id, x.version) for x in self._snapshot.licences if x.tenant == tenant})
+        listed = tuple(s for key in keys if (s := self._standing(tenant, key, purpose, now)).eligible)
+        try:
+            dates = self._catalogue.changes() if self._catalogue else ()
+        except Exception:  # noqa: BLE001 - without its dates the list holds for this moment only
+            dates = (now,)
+        later = [t for t in (*self._snapshot.instants, *dates) if t > now]
+        return _Cached(self.revision, now, now if now in dates else min(later, default=None), listed)
+
+    def admit(self, tenant: str, key: Key, purpose: str, now: str, *, shown: str, run_id: str) -> Admission:
         """Decide again at the start of a run. `shown` is the revision that the screen had; an older one is refused.
 
-        The same run ID gives the same record, also after a withdrawal: that run had already begun.
+        The same run ID gives the same record, also after a withdrawal. Whether it may begin is asked again each time.
         """
-        if (before := self._history.get(run_id)) is not None:
-            if (before.tenant, before.model_id, before.version, before.purpose) != (tenant, *key, purpose):
-                raise GefiModelError(ReasonCode.CONFLICT, "this run ID belongs to another request")
-            return before
-        if shown != self.revision:
-            raise GefiModelError(ReasonCode.CONFLICT, "what is known has changed; look at the version again")
-        found = self.standing(tenant, key, purpose, now)
-        if not found.eligible:
-            raise GefiModelError(ReasonCode.CAPABILITY_DENIED, "this version may not start: " + found.problems[0])
-        version = self._snapshot.by_key[key]
-        rests = [r.digest() for s in version.release.subjects.values() for r in self._snapshot.by_subject.get(s, ())]
-        run = PastRun(run_id, tenant, *key, purpose, version.release.digest, (found.label,), tuple(sorted(rests)), now)
-        return self.keep(run)
+        with self._one:
+            if (before := self._history.get(run_id)) is not None:
+                if (before.tenant, before.model_id, before.version, before.purpose) != (tenant, *key, purpose):
+                    raise GefiModelError(ReasonCode.CONFLICT, "this run ID belongs to another request")
+                now_found = self.standing(tenant, key, purpose, now)
+                return Admission(before, True, now_found.eligible, now_found.problems)
+            if shown != self.revision:
+                raise GefiModelError(ReasonCode.CONFLICT, "what is known has changed; look at the version again")
+            found = self.standing(tenant, key, purpose, now)
+            if not found.eligible:
+                raise GefiModelError(ReasonCode.CAPABILITY_DENIED, "this version may not start: " + found.problems[0])
+            if not found.revision == shown == self.revision:
+                raise GefiModelError(ReasonCode.CONFLICT, "what is known has changed; look at the version again")
+            version = self._snapshot.by_key[key]
+            subjects = version.release.subjects.values()
+            rests = {r.digest() for s in subjects for r in self._snapshot.by_subject.get(s, ())}
+            run = PastRun(
+                run_id, tenant, *key, purpose, version.release.digest, (found.label,), tuple(sorted(rests)), now,
+                revision=shown,
+            )  # fmt: skip
+            return Admission(self.keep(run), False, True)
 
     def keep(self, run: PastRun) -> PastRun:
         sealed = PastRun(**{**run.__dict__, "record": run.record or run.seal()})
@@ -385,14 +487,25 @@ class Marketplace:
 
     def compare(self, tenant: str, first: Key, second: Key, purpose: str, now: str) -> Comparison:
         """Only two eligible versions that were judged by the same suite on as many cases can be set side by side."""
+        with self._one:
+            return self._settled(lambda: self._compared(tenant, first, second, purpose, now)) or Comparison(
+                False, ("catalogue_keeps_changing",)
+            )
+
+    def _compared(self, tenant: str, first: Key, second: Key, purpose: str, now: str) -> Comparison:
         missing = []
         receipts: list[QualificationReceipt] = []
         for name, key in (("first", first), ("second", second)):
-            if not self.standing(tenant, key, purpose, now).eligible:
+            if not self._standing(tenant, key, purpose, now).eligible:
                 missing.append(f"{name}_not_eligible")
                 continue
-            version = self._snapshot.by_key[key]
-            receipts += self._snapshot.by_subject[version.release.subjects[Area.SPECIALIST]]
+            subject = self._snapshot.by_key[key].release.subjects[Area.SPECIALIST]
+            # The decision accepts one receipt, however often the same one was handed in.
+            used = {r.digest(): r for r in self._snapshot.by_subject.get(subject, ())}
+            if len(used) != 1:
+                missing.append(f"{name}_evidence_conflicts")
+                continue
+            receipts += used.values()
         if missing:
             return Comparison(False, tuple(missing))
         a, b = receipts

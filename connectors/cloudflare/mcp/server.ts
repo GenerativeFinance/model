@@ -6,6 +6,7 @@
  */
 
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { plainInput } from './plain.ts';
 import { compile, type Issue, type Schema, type Validate } from './schema.ts';
 
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18'] as const;
@@ -71,7 +72,7 @@ export class McpServer {
   readonly #host: Host;
   readonly #send: (message: JsonRecord) => void;
   readonly #limits: Limits;
-  readonly #tools: ReadonlyMap<string, { definition: ToolDefinition; input: Validate; output: Validate }>;
+  readonly #tools: ReadonlyMap<string, { definition: ToolDefinition; plain: ReturnType<typeof plainInput>; input: Validate; output: Validate }>;
   readonly #active = new Map<string | number, Active>();
   readonly #cursorKey = randomBytes(32);
   #principal: string | null = null;
@@ -83,12 +84,12 @@ export class McpServer {
     this.#host = host;
     this.#send = send;
     this.#limits = limits;
-    const tools = new Map<string, { definition: ToolDefinition; input: Validate; output: Validate }>();
+    const tools = new Map<string, { definition: ToolDefinition; plain: ReturnType<typeof plainInput>; input: Validate; output: Validate }>();
     for (const definition of catalogue) {
       if (!TOOL_NAME.test(definition.name) || GENERIC.test(definition.name)) throw new Error(`tool_name_refused: ${definition.name}`);
       if (tools.has(definition.name)) throw new Error(`tool_duplicate: ${definition.name}`);
       if (definition.inputSchema['type'] !== 'object' || !isClosed(definition.inputSchema)) throw new Error(`tool_input_not_closed: ${definition.name}`);
-      tools.set(definition.name, { definition, input: compile(definition.inputSchema as Schema), output: compile(definition.outputSchema as Schema) });
+      tools.set(definition.name, { definition, plain: plainInput(definition.inputSchema), input: compile(definition.inputSchema as Schema), output: compile(definition.outputSchema as Schema) });
     }
     this.#tools = tools;
   }
@@ -189,8 +190,8 @@ export class McpServer {
     const next = offset + this.#limits.pageSize;
     return {
       tools: names.slice(offset, next).map((name) => {
-        const { title, description, inputSchema, outputSchema, mutating, destructive } = this.#tools.get(name)!.definition;
-        return { name, title, description, inputSchema, outputSchema, annotations: { readOnlyHint: !mutating, destructiveHint: destructive, idempotentHint: !mutating, openWorldHint: true } };
+        const { definition: { title, description, outputSchema, mutating, destructive }, plain } = this.#tools.get(name)!;
+        return { name, title, description: description + plain.note, inputSchema: plain.schema, outputSchema, annotations: { readOnlyHint: !mutating, destructiveHint: destructive, idempotentHint: !mutating, openWorldHint: true } };
       }),
       ...(next < names.length ? { nextCursor: seal(next) } : {}),
     };

@@ -26,6 +26,7 @@ from gefi_model.controller.documents import InfrastructureGrant, InfrastructureT
 from gefi_model.controller.engine import MAX_APPROVAL_SECONDS, Controller
 from gefi_model.controller.journal import Transaction
 from gefi_model.controller.states import State
+from gefi_model.controller.team import require_tools
 from gefi_model.errors import GefiModelError, PolicyError, ReasonCode
 from gefi_model.policy.checks import check_request, check_result
 from gefi_model.ports import Infrastructure
@@ -66,6 +67,7 @@ class InfrastructureDesk:
             self._live(tx, row)
             if plan_digest != row["plan_digest"]:
                 raise PolicyError(ReasonCode.IDENTITY_MISMATCH, "the plan changed since it was shown")
+            require_tools(tx, row, principal, [tool.name for tool in tools], c._specialists)
             step = _step(c._load(tx, Plan, plan_digest), step_id)
             for tool in tools:
                 if Capability(tool.capability) not in step.capabilities:

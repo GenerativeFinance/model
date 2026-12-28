@@ -8,6 +8,7 @@ an agent that works well with tools has shown nothing about finance.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -80,11 +81,11 @@ def decide(
 
 
 def _unfit(review: ReviewReceipt, receipt: QualificationReceipt, now: str) -> list[str]:
-    involved = {p.id.casefold() for p in (receipt.owner, receipt.evaluator)}
+    involved = {principal(p.id) for p in (receipt.owner, receipt.evaluator)}
     checks = {
         "reviewer_not_human": review.kind != "human" or review.reviewer.kind != "human",
-        "reviewer_not_independent": review.reviewer.id.casefold() in involved,
-        "review_names_another_proposer": review.proposer.id.casefold() != receipt.owner.id.casefold(),
+        "reviewer_not_independent": principal(review.reviewer.id) in involved,
+        "review_names_another_proposer": principal(review.proposer.id) != principal(receipt.owner.id),
         "review_inconclusive": review.verdict != "approved",
         "review_of_a_mock": review.integration is Integration.MOCK,
         "review_expired": not review.reviewed_at <= now < review.expires_at,
@@ -155,8 +156,66 @@ def _names(receipt: QualificationReceipt, area: Area) -> bool:
     return receipt.subject.kind in kinds or receipt.suite_id.startswith(suite)
 
 
-# Gates of issue 48 that a connector has to pass before anything uses it. `gates.ts` decides about each of them.
-CONNECTOR_GATES = ("read_only", "development", "security", "supervised_production")
+# The phases of issue 48 in order, and those that a connector has to complete before anything uses it. `phases.ts`
+# decides about them, and each one needs all the phases before it.
+PHASES = ("read_only", "development", "security", "supervised_production", "bounded_autonomy")
+CONNECTOR_GATES = PHASES[:4]
+
+
+def principal(name: object) -> str | None:
+    """One spelling for one person, the same as `principal` in `gates.ts`. None if the contracts allow no such name."""
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}", name):
+        return None
+    return name.casefold()
+
+
+def phase_problems(
+    report: object,
+    candidate: str,
+    needed: Sequence[str] = CONNECTOR_GATES,
+    *,
+    project: str,
+    criteria: str,
+    valid: tuple[str, str],
+) -> list[str]:
+    """Why a report of `phases.ts` does not show that the candidate completed the needed phases.
+
+    It repeats the check that no phase is complete after an open one, because the report arrives as a file.
+    `project` and `criteria` are the expected ones. What the report says about itself proves nothing. `valid`
+    begins when the report was made and ends no later than its evidence and reviews.
+    """
+    if not isinstance(report, Mapping):
+        return ["phases_absent"]
+    rows = report.get("phases")
+    if (
+        report.get("contract") != "cf.qualification.phases.v1"
+        or report.get("authorizes") is not False
+        or not isinstance(rows, list)
+        or not all(isinstance(r, Mapping) for r in rows)
+        or [r.get("gate") for r in rows] != list(PHASES)
+    ):
+        return ["phases_unreadable"]
+    whole = [r.get("complete") is True and r.get("review") == "accepted" and r.get("problems") == [] for r in rows]
+    done = whole.index(False) if False in whole else len(whole)
+    problems = []
+    if report.get("candidate") != candidate:
+        problems.append("phases_of_another_candidate")
+    if report.get("project") != project:
+        problems.append("phases_of_another_project")
+    if report.get("criteria") != criteria:
+        problems.append("phases_of_other_criteria")
+    ends = [r.get("until") for r in rows if r.get("gate") in needed and r.get("complete") is True]
+    if report.get("asked") != valid[0] or not all(isinstance(end, str) and valid[1] <= end for end in ends):
+        problems.append("phases_of_another_time")
+    if report.get("problems") != []:
+        problems.append("phases_have_problems")
+    if (
+        any(r.get("complete") is not False for r in rows[done:])
+        or report.get("reached") != (PHASES[done - 1] if done else None)
+        or (done and report.get("problems") != [])
+    ):
+        problems.append("phases_contradict_themselves")
+    return problems + [f"phase_{name}" for name in needed if name not in PHASES[:done]]
 
 
 def connector_receipt(
@@ -164,15 +223,19 @@ def connector_receipt(
     *,
     receipt_id: str,
     subject: str,
+    project: str,
+    criteria: str,
     owner: Principal,
     evaluator: Principal,
     valid: tuple[str, str],
     needed: Sequence[str] = CONNECTOR_GATES,
 ) -> QualificationReceipt:
-    """Puts the output of `evaluation/report.ts` into the repository's contract. It repeats what the gates say."""
-    found = report.get("gates")
-    gates = {str(k): str(v.get("state")) for k, v in found.items()} if isinstance(found, Mapping) else {}
-    blockers = {f"gate_{name}": gates.get(name, "absent") for name in needed if gates.get(name) != "qualified"}
+    """Puts the output of `evaluation/report.ts` into the repository's contract. It repeats what the phases say.
+
+    The verdicts of single gates in the report are for diagnosis. They do not count here.
+    """
+    found = phase_problems(report.get("phases"), subject, needed, project=project, criteria=criteria, valid=valid)
+    blockers = dict.fromkeys(found, "issue 48 asks for it")
     if not needed:
         blockers["gate_none"] = "no gate was asked for"
     cards = [c for c in report.get("cards", []) if isinstance(c, Mapping) and c.get("cases")]

@@ -1,0 +1,271 @@
+{
+ "admission_look_again": {
+  "contract": "gefi.model.specialist-admission.v1",
+  "executed": false,
+  "explanations": [
+   {
+    "code": "listing_changed",
+    "resolved_by": "you",
+    "text": "Something changed since the page was drawn. Look at the version again."
+   }
+  ],
+  "look_again": true,
+  "record": null,
+  "repeated": false,
+  "run_id": "run-1",
+  "state": "refused"
+ },
+ "admission_refused": {
+  "contract": "gefi.model.specialist-admission.v1",
+  "executed": false,
+  "explanations": [
+   {
+    "code": "integration_is_mock",
+    "resolved_by": "platform",
+    "text": "This marketplace runs on invented parts. Nothing in it is available."
+   }
+  ],
+  "look_again": false,
+  "record": null,
+  "repeated": false,
+  "run_id": "run-1",
+  "state": "refused"
+ },
+ "comparison_refused": {
+  "comparable": false,
+  "contract": "gefi.model.specialist-comparison.v1",
+  "explanations": [
+   {
+    "code": "integration_is_mock",
+    "resolved_by": "platform",
+    "text": "This marketplace runs on invented parts. Nothing in it is available."
+   },
+   {
+    "code": "second_not_eligible",
+    "resolved_by": "you",
+    "text": "One of the two versions is not available for this purpose."
+   }
+  ],
+  "first": [
+   "runway",
+   "1.0.0"
+  ],
+  "metrics": {},
+  "second": [
+   "runway",
+   "1.1.0"
+  ],
+  "suite_digest": null
+ },
+ "listing_unavailable": {
+  "actions": [
+   "read_reasons",
+   "appeal"
+  ],
+  "asked_at": "2026-01-02T00:00:00Z",
+  "availability": "unavailable",
+  "contract": "gefi.model.specialist-listing.v1",
+  "datasets": [
+   {
+    "contract": "gefi.cash-observations.v1",
+    "fields": [
+     {
+      "name": "balance",
+      "type": "number",
+      "unit": "EUR cents"
+     }
+    ],
+    "max_age_days": 31,
+    "need_id": "cash",
+    "point_in_time": true
+   }
+  ],
+  "decisions": {
+   "connector": "supported",
+   "engineering": "supported",
+   "financial_validity": "missing",
+   "independent_review": "missing",
+   "release": "authorized"
+  },
+  "evaluation": null,
+  "explanations": [
+   {
+    "code": "independent_review_open",
+    "resolved_by": "reviewer",
+    "text": "No independent person has accepted its evidence."
+   },
+   {
+    "code": "integration_is_mock",
+    "resolved_by": "platform",
+    "text": "This marketplace runs on invented parts. Nothing in it is available."
+   },
+   {
+    "code": "specialist_missing_no_receipt_for_this_subject",
+    "resolved_by": "evaluator",
+    "text": "Its financial results were never evaluated."
+   }
+  ],
+  "fits": [
+   {
+    "compatible": false,
+    "need_id": "cash",
+    "problems": [
+     {
+      "code": "dataset_not_dated",
+      "resolved_by": "you",
+      "text": "The input must be a dated view, and this dataset is not one."
+     }
+    ],
+    "snapshot_id": "snap-1"
+   }
+  ],
+  "integration": "mock",
+  "licence": {
+   "purpose": "cash_planning",
+   "restrictions": [
+    "Supervised use in one project"
+   ],
+   "valid_until": "2026-02-01T00:00:00Z"
+  },
+  "limitations": [
+   "Invented example. It has never been evaluated on real companies."
+  ],
+  "model_id": "runway",
+  "purpose": "cash_planning",
+  "release_digest": "48cb261e86b9c1bf17cdc3f3273e6909cd3c01de1f93a35df024a1292d41428d",
+  "revision": "2426804450a5a8a2509636d82750fba169248d98290d229c12d891d6249baafb",
+  "successor": null,
+  "tasks": [
+   "How many months of cash are left?"
+  ],
+  "title": "Cash runway",
+  "version": "1.0.0"
+ },
+ "listing_withdrawn": {
+  "actions": [
+   "read_reasons",
+   "appeal"
+  ],
+  "asked_at": "2026-01-02T00:00:00Z",
+  "availability": "withdrawn",
+  "contract": "gefi.model.specialist-listing.v1",
+  "datasets": [
+   {
+    "contract": "gefi.cash-observations.v1",
+    "fields": [
+     {
+      "name": "balance",
+      "type": "number",
+      "unit": "EUR cents"
+     }
+    ],
+    "max_age_days": 31,
+    "need_id": "cash",
+    "point_in_time": true
+   }
+  ],
+  "decisions": {
+   "connector": "supported",
+   "engineering": "supported",
+   "financial_validity": "missing",
+   "independent_review": "missing",
+   "release": "authorized"
+  },
+  "evaluation": null,
+  "explanations": [
+   {
+    "code": "independent_review_open",
+    "resolved_by": "reviewer",
+    "text": "No independent person has accepted its evidence."
+   },
+   {
+    "code": "integration_is_mock",
+    "resolved_by": "platform",
+    "text": "This marketplace runs on invented parts. Nothing in it is available."
+   },
+   {
+    "code": "specialist_missing_no_receipt_for_this_subject",
+    "resolved_by": "evaluator",
+    "text": "Its financial results were never evaluated."
+   },
+   {
+    "code": "version_withdrawn",
+    "resolved_by": "nobody",
+    "text": "The provider withdrew this version. It does not come back."
+   }
+  ],
+  "fits": [],
+  "integration": "mock",
+  "licence": {
+   "purpose": "cash_planning",
+   "restrictions": [
+    "Supervised use in one project"
+   ],
+   "valid_until": "2026-02-01T00:00:00Z"
+  },
+  "limitations": [
+   "Invented example. It has never been evaluated on real companies."
+  ],
+  "model_id": "runway",
+  "purpose": "cash_planning",
+  "release_digest": "48cb261e86b9c1bf17cdc3f3273e6909cd3c01de1f93a35df024a1292d41428d",
+  "revision": "64f0ed17ee9dc21ed76678c423dfff8ba456b09ceff29020962bf3e5e746ba2f",
+  "successor": "1.1.0",
+  "tasks": [
+   "How many months of cash are left?"
+  ],
+  "title": "Cash runway",
+  "version": "1.0.0"
+ },
+ "note": "Invented. integration: mock. Made by tests/F/shelf_test.py --write",
+ "run_request": {
+  "contract": "gefi.model.specialist-run-request.v1",
+  "datasets": {
+   "cash": {
+    "as_of": "2025-12-20T00:00:00Z",
+    "dated": true,
+    "fields": [
+     {
+      "name": "balance",
+      "type": "number",
+      "unit": "EUR cents"
+     }
+    ],
+    "quality_accepted": true,
+    "snapshot_digest": "20ccb3d1c6ef3be0acf3dc63016cbd4b0ffeb7c4ca329fdf7ae02a591c5de486",
+    "snapshot_id": "snap-1",
+    "use_permitted": true
+   }
+  },
+  "model_id": "runway",
+  "project_id": "project-1",
+  "purpose": "cash_planning",
+  "requested_by": {
+   "id": "analyst",
+   "kind": "human"
+  },
+  "run_id": "run-1",
+  "shown_revision": "4969e278c3dbcc8f2cc8cf03e7da98a04952e0cf4725acf52c3a6e4ca08165da",
+  "version": "1.0.0"
+ },
+ "shelf_empty": {
+  "asked_at": "2026-01-02T00:00:00Z",
+  "contract": "gefi.model.specialist-shelf.v1",
+  "integration": "mock",
+  "listings": [],
+  "project_id": "project-1",
+  "purpose": "cash_planning",
+  "revision": "4969e278c3dbcc8f2cc8cf03e7da98a04952e0cf4725acf52c3a6e4ca08165da",
+  "state": "empty"
+ },
+ "shelf_unavailable": {
+  "asked_at": "2026-01-02T00:00:00Z",
+  "contract": "gefi.model.specialist-shelf.v1",
+  "integration": "mock",
+  "listings": [],
+  "project_id": "project-1",
+  "purpose": "cash_planning",
+  "revision": "da2e572a3d0514088fd2b50cb8009f8a7c1b290486cac2831967d441a97720c4",
+  "state": "unavailable"
+ }
+}

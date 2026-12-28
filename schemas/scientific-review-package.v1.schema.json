@@ -1,0 +1,395 @@
+{
+  "$defs": {
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    },
+    "StageEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "abstained": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Abstained"
+        },
+        "blockers": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Blockers",
+          "type": "array"
+        },
+        "cases": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cases"
+        },
+        "failures": {
+          "default": [],
+          "description": "Opaque names of failed cases.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 200,
+          "title": "Failures",
+          "type": "array"
+        },
+        "families": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Families"
+        },
+        "good": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Good"
+        },
+        "interval_percent": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "95%, over families. As text, because a fraction has no canonical form.",
+          "title": "Interval Percent"
+        },
+        "replay": {
+          "enum": [
+            "reproduced",
+            "not_reproduced",
+            "not_run"
+          ],
+          "title": "Replay",
+          "type": "string"
+        },
+        "required": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "As good/of. Null if no owner decided.",
+          "title": "Required"
+        },
+        "runs": {
+          "items": {
+            "description": "SHA-256, lower-case hex.",
+            "pattern": "^[0-9a-f]{64}$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Runs",
+          "type": "array"
+        },
+        "stage": {
+          "enum": [
+            "s0_profile",
+            "s1_retrieval",
+            "s2_deterministic_tools",
+            "s3_blinded_competence",
+            "s4_composition",
+            "s5_change_control"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "scored",
+            "not_run",
+            "several_runs"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "unavailable": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unavailable"
+        }
+      },
+      "required": [
+        "stage",
+        "state",
+        "runs",
+        "good",
+        "cases",
+        "families",
+        "interval_percent",
+        "required",
+        "abstained",
+        "unavailable",
+        "failures",
+        "replay",
+        "blockers"
+      ],
+      "title": "StageEvidence",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:scientific-review-package:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "blockers": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+        "type": "string"
+      },
+      "title": "Blockers",
+      "type": "array"
+    },
+    "claim": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Claim",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.scientific-review-package.v1",
+      "default": "gefi.model.scientific-review-package.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "criteria": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Criteria"
+    },
+    "custody_head": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Custody Head"
+    },
+    "decision": {
+      "const": "open",
+      "default": "open",
+      "title": "Decision",
+      "type": "string"
+    },
+    "generation": {
+      "maximum": 10000,
+      "minimum": 1,
+      "title": "Generation",
+      "type": "integer"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "may_not_review": {
+      "items": {
+        "$ref": "#/$defs/Principal"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "May Not Review",
+      "type": "array"
+    },
+    "model": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Model",
+      "type": "string"
+    },
+    "not_checked": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Not Checked",
+      "type": "array"
+    },
+    "outcome": {
+      "enum": [
+        "qualified",
+        "not_qualified",
+        "inconclusive"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "receipt": {
+      "description": "The review receipt has to name exactly this digest.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Receipt",
+      "type": "string"
+    },
+    "rights": {
+      "description": "Open points about the use of each dataset.",
+      "patternProperties": {
+        "^[0-9a-f]{64}$(?!\\n)": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "propertyNames": {
+        "description": "SHA-256, lower-case hex."
+      },
+      "title": "Rights",
+      "type": "object"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/$defs/StageEvidence"
+      },
+      "maxItems": 6,
+      "minItems": 6,
+      "title": "Stages",
+      "type": "array"
+    },
+    "to_check": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "title": "To Check",
+      "type": "array"
+    },
+    "withdrawn_checked_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Withdrawn Checked At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "receipt",
+    "outcome",
+    "model",
+    "claim",
+    "criteria",
+    "custody_head",
+    "generation",
+    "stages",
+    "blockers",
+    "rights",
+    "withdrawn_checked_at",
+    "integration",
+    "may_not_review",
+    "to_check",
+    "not_checked",
+    "decision"
+  ],
+  "title": "ReviewPackage",
+  "type": "object"
+}
