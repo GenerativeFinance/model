@@ -10,9 +10,20 @@ from factories import HUMAN, SCOPE, T0, WRITER
 from harness import FIXTURE_AUTHOR, Crash, Harness, diff
 from pydantic import ValidationError
 
-from gefi_model.contracts import Capability, ExecutionReceipt, Integration, Principal, format_timestamp, parse_timestamp
+from gefi_model.adapters.mocks import ScriptedExecutor
+from gefi_model.contracts import (
+    CandidateBinding,
+    Capability,
+    ExecutionReceipt,
+    Integration,
+    Principal,
+    ToolRequest,
+    ToolResult,
+    format_timestamp,
+    parse_timestamp,
+)
 from gefi_model.controller import Proposal, State
-from gefi_model.controller.independence import IndependenceAnswer, objection, objections
+from gefi_model.controller.independence import IndependenceAnswer, Witness, ask, objection, objections
 from gefi_model.errors import GefiModelError
 
 RUNNER = Principal(kind="service", id="runner-1")
@@ -223,3 +234,58 @@ def test_another_patch_is_another_run() -> None:
     assert said[0] == "independence_of_another_run"
     assert objection(statement(receipt.request_digest, receipt.result_digest, receipt.candidate), receipt, now) is None
     assert objections([], ["a/round.ts"], now) == ()
+
+
+# A runner that is joined through a witness
+
+
+class Telling(ScriptedExecutor):
+    """A scripted runner that makes the statement in wire form, as session B's runner does."""
+
+    def __init__(self, harness: Harness, **changes: Any) -> None:
+        super().__init__(clock=harness.clock)
+        self.changes = changes
+        self.silent = False
+
+    def statement(self, request: ToolRequest, result: ToolResult, issued_by: Principal) -> dict[str, Any] | None:
+        candidate = CandidateBinding(
+            task_digest=request.task_digest, plan_digest=request.plan_digest, repo=factories.candidate().repo,
+            base_sha=request.base_sha, patch_digest=str(request.arguments["patch_digest"]),
+            test_manifest_digest=str(request.arguments["test_manifest_digest"]),
+        )  # fmt: skip
+        found = statement(request.digest(), result.digest(), candidate, issued_by=issued_by).to_wire()
+        return None if self.silent else found | self.changes
+
+
+def witnessed(harness: Harness, runner: Telling) -> tuple[Witness, ExecutionReceipt]:
+    witness = Witness(runner, RUNNER)
+    with_runner(harness, witness)
+    lease = harness.to_authorized()
+    harness.controller.propose(lease, diff(), FIXTURE_AUTHOR)
+    harness.controller.run_tests(lease, witness)
+    with harness.journal.transaction() as tx:
+        digest = tx.sql.execute("SELECT execution_digest FROM tasks").fetchone()[0]
+        return witness, harness.controller._load(tx, ExecutionReceipt, digest)
+
+
+def test_a_witness_answers_for_the_run_it_made_and_for_no_other(harness: Harness) -> None:
+    witness, run = witnessed(harness, Telling(harness))
+    found = witness.about(run.request_digest, run.result_digest)
+    assert (found is not None, objection(found, run, parse_timestamp(at(60)))) == (True, None)
+    assert witness.integration is Integration.MOCK
+    assert witness.about(run.request_digest, "0" * 64) is None
+    assert witness.about("0" * 64, run.result_digest) is None
+    assert Witness(Telling(harness), RUNNER).about(run.request_digest, run.result_digest) is None, "a new process"
+
+
+def test_a_runner_that_says_nothing_or_nonsense_leaves_a_reason(harness: Harness) -> None:
+    runner = Telling(harness)
+    witness, run = witnessed(harness, runner)
+    for changes in ({"verdict": "fine"}, {"extra": 1}, {"contract": "gefi.model.run-independence.v1"}):
+        runner.changes = changes
+        assert ask(witness, run) is None
+    runner.changes, runner.silent = {}, True
+    assert ask(witness, run) is None
+    harness.controller.review("task-1", harness.evaluator)
+    harness.controller.hand_off("task-1")
+    assert reasons(harness) == {"independence_unknown"}
