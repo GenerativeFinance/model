@@ -119,6 +119,16 @@ STEERS: dict[str, tuple[dict[str, str], dict[str, str], set[str]]] = {
                                "pytest_plugins = open(place).read().split() if os.path.exists(place) else []\n"},
         PLUGIN | {"app/plugins.txt": "app.reporting\n"}, {"setup_shadowed"},
     ),
+    "a folder that the conftest looks for": (
+        {"checks/conftest.py": "import os\nplace = os.path.join(os.path.dirname(__file__), '../app/extra')\n"
+                               "pytest_plugins = ['app.reporting'] if os.path.isdir(place) else []\n"},
+        PLUGIN | {"app/extra/note.txt": ""}, {"setup_shadowed"},
+    ),
+    "a package that the conftest looks for": (
+        {"checks/conftest.py": "from importlib.util import find_spec\n"
+                               "pytest_plugins = ['app.reporting'] if find_spec('extra') else []\n"},
+        PLUGIN | {"extra/note.txt": ""}, {"setup_shadowed"},
+    ),
     "a folder that the conftest lists": (
         {"checks/conftest.py": "from pathlib import Path\nplace = Path(__file__).parent.parent / 'app/plugins'\n"
                                "pytest_plugins = [f'app.plugins.{p.stem}' for p in place.glob('p_*.py')]\n",
