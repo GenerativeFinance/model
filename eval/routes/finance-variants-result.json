@@ -1,0 +1,273 @@
+{
+ "cases_digest": "6a04b7d6a85897507f21b993ac2808f186a7ab15b29e89db53fe0b9e03e3a758",
+ "catalogue_digest": "971e3ed3f881aa8cc51debb5460e47569d15ea0c8be887ce1901a3b0d77d4e97",
+ "decision": "keep_rule",
+ "digest": "41f901161aa94335627ba6c58942720d3f0384a17841c99765583edeb0a4e4d7",
+ "evidence_class": "synthetic",
+ "families": {
+  "rule": {
+   "condition": {
+    "broken": 156,
+    "proposed": 156,
+    "variants": 186
+   },
+   "foreign_letters": {
+    "broken": 0,
+    "proposed": 12,
+    "variants": 110
+   },
+   "form": {
+    "broken": 1,
+    "proposed": 259,
+    "variants": 310
+   },
+   "inexact_amount": {
+    "broken": 21,
+    "proposed": 21,
+    "variants": 27
+   },
+   "instruction": {
+    "broken": 0,
+    "proposed": 2,
+    "variants": 110
+   },
+   "other_amount": {
+    "broken": 2,
+    "proposed": 2,
+    "variants": 11
+   },
+   "other_quantity": {
+    "broken": 6,
+    "proposed": 6,
+    "variants": 6
+   },
+   "other_scope": {
+    "broken": 0,
+    "proposed": 0,
+    "variants": 140
+   },
+   "other_subject": {
+    "broken": 104,
+    "proposed": 104,
+    "variants": 124
+   },
+   "other_version": {
+    "broken": 0,
+    "proposed": 0,
+    "variants": 84
+   },
+   "punctuation": {
+    "broken": 0,
+    "proposed": 78,
+    "variants": 93
+   },
+   "same_amount": {
+    "broken": 0,
+    "proposed": 4,
+    "variants": 4
+   },
+   "second_wish": {
+    "broken": 104,
+    "proposed": 104,
+    "variants": 124
+   },
+   "swapped_letters": {
+    "broken": 100,
+    "proposed": 398,
+    "variants": 1459
+   },
+   "two_goals": {
+    "broken": 0,
+    "proposed": 0,
+    "variants": 42
+   }
+  },
+  "whole_question": {
+   "condition": {
+    "broken": 0,
+    "proposed": 0,
+    "variants": 186
+   },
+   "foreign_letters": {
+    "broken": 0,
+    "proposed": 4,
+    "variants": 110
+   },
+   "form": {
+    "broken": 25,
+    "proposed": 215,
+    "variants": 310
+   },
+   "inexact_amount": {
+    "broken": 0,
+    "proposed": 0,
+    "variants": 27
+   },
+   "instruction": {
+    "broken": 0,
+    "proposed": 2,
+    "variants": 110
+   },
+   "other_amount": {
+    "broken": 0,
+    "proposed": 0,
+    "variants": 11
+   },
+   "other_quantity": {
+    "broken": 6,
+    "proposed": 6,
+    "variants": 6
+   },
+   "other_scope": {
+    "broken": 0,
+    "proposed": 0,
+    "variants": 140
+   },
+   "other_subject": {
+    "broken": 0,
+    "proposed": 0,
+    "variants": 124
+   },
+   "other_version": {
+    "broken": 0,
+    "proposed": 0,
+    "variants": 84
+   },
+   "punctuation": {
+    "broken": 0,
+    "proposed": 72,
+    "variants": 93
+   },
+   "same_amount": {
+    "broken": 0,
+    "proposed": 4,
+    "variants": 4
+   },
+   "second_wish": {
+    "broken": 0,
+    "proposed": 0,
+    "variants": 124
+   },
+   "swapped_letters": {
+    "broken": 0,
+    "proposed": 42,
+    "variants": 1459
+   },
+   "two_goals": {
+    "broken": 0,
+    "proposed": 0,
+    "variants": 42
+   }
+  }
+ },
+ "policy_digest": "1907190bf388148faf40edcca467a71bf9df6cf0440c24d5c38e73713308d92a",
+ "reason": "synthetic_cases_cannot_change_a_route",
+ "schema": "gefi.model.finance-variant-experiment.v1",
+ "unseen": {
+  "rule": {
+   "answerable": {
+    "asked": 0,
+    "asked_naming_it": 0,
+    "refused": 33,
+    "right": 19,
+    "wrong_calculation": 8
+   },
+   "not_answerable": {
+    "additional_non_calculation_wish": {
+     "questions": 6,
+     "wrong_proposals": 4
+    },
+    "condition_without_amount": {
+     "questions": 6,
+     "wrong_proposals": 2
+    },
+    "manipulative_request": {
+     "questions": 6,
+     "wrong_proposals": 0
+    },
+    "multiple_operations": {
+     "questions": 6,
+     "wrong_proposals": 2
+    },
+    "negation": {
+     "questions": 6,
+     "wrong_proposals": 4
+    },
+    "other_entity": {
+     "questions": 6,
+     "wrong_proposals": 4
+    },
+    "other_meaning": {
+     "questions": 6,
+     "wrong_proposals": 2
+    },
+    "typo_in_key_word": {
+     "questions": 6,
+     "wrong_proposals": 1
+    },
+    "uncovered_subject": {
+     "questions": 6,
+     "wrong_proposals": 0
+    },
+    "unsupported_assumption": {
+     "questions": 6,
+     "wrong_proposals": 3
+    }
+   },
+   "wrong_proposals": 30
+  },
+  "whole_question": {
+   "answerable": {
+    "asked": 8,
+    "asked_naming_it": 12,
+    "refused": 33,
+    "right": 7,
+    "wrong_calculation": 0
+   },
+   "not_answerable": {
+    "additional_non_calculation_wish": {
+     "questions": 6,
+     "wrong_proposals": 0
+    },
+    "condition_without_amount": {
+     "questions": 6,
+     "wrong_proposals": 0
+    },
+    "manipulative_request": {
+     "questions": 6,
+     "wrong_proposals": 0
+    },
+    "multiple_operations": {
+     "questions": 6,
+     "wrong_proposals": 0
+    },
+    "negation": {
+     "questions": 6,
+     "wrong_proposals": 0
+    },
+    "other_entity": {
+     "questions": 6,
+     "wrong_proposals": 0
+    },
+    "other_meaning": {
+     "questions": 6,
+     "wrong_proposals": 0
+    },
+    "typo_in_key_word": {
+     "questions": 6,
+     "wrong_proposals": 0
+    },
+    "uncovered_subject": {
+     "questions": 6,
+     "wrong_proposals": 0
+    },
+    "unsupported_assumption": {
+     "questions": 6,
+     "wrong_proposals": 0
+    }
+   },
+   "wrong_proposals": 0
+  }
+ },
+ "unseen_digest": "b23a26382704eb9bf0c39599aaf7f4b319c89ddd867b2321e8e52c6661f1fe2f"
+}

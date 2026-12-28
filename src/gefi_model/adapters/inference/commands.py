@@ -25,7 +25,17 @@ from gefi_model.adapters.inference.profiling.canon import Record, Refusal, diges
 from gefi_model.adapters.inference.session import Backend, Budget, InferenceSession, host_lock_directory
 from gefi_model.config import Settings
 from gefi_model.contracts.common import format_timestamp
-from gefi_model.routing import dispatch, experiment, finance_eval, finance_scenarios, rehearsal, retrieval, specialists
+from gefi_model.routing import (
+    dispatch,
+    experiment,
+    finance_eval,
+    finance_scenarios,
+    finance_variants,
+    rehearsal,
+    retrieval,
+    specialists,
+)
+from gefi_model.routing.whole_question import WholeQuestionRouter
 
 DAY_US = 86_400 * 10**6
 
@@ -225,6 +235,11 @@ def configure(parser: argparse.ArgumentParser) -> None:
     hard = add("finance-stress", "Change only the form of synthetic questions and see which verdicts move.")
     hard.add_argument("--catalogue", type=Path, default=Path("eval/routes/product-catalogue.json"))
     hard.add_argument("--cases", type=Path, default=Path("eval/routes/finance-scenarios.json"))
+    hard.add_argument("--router", choices=("rule", "whole_question"), default="rule")
+    many = add("finance-variants", "Change synthetic questions by families and compare the rule with the candidate.")
+    many.add_argument("--catalogue", type=Path, default=Path("eval/routes/product-catalogue.json"))
+    many.add_argument("--cases", type=Path, default=Path("eval/routes/finance-scenarios.json"))
+    many.add_argument("--unseen", type=Path, default=Path("eval/routes/finance-unseen.json"))
     trial = add(
         "experiment", "Compare routes by domain and specialist in one receipt. Loads no model, decides nothing."
     )
@@ -302,7 +317,10 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
         value, timing = finance_scenarios.run(_read(args.catalogue), _read(args.cases))
         sys.stderr.write(json.dumps({"timing_on_this_machine": timing}) + "\n")
     elif args.action == "finance-stress":
-        value = finance_scenarios.stress(_read(args.catalogue), _read(args.cases))
+        asked = WholeQuestionRouter() if args.router == "whole_question" else None
+        value = finance_scenarios.stress(_read(args.catalogue), _read(args.cases), asked)
+    elif args.action == "finance-variants":
+        value = finance_variants.run(_read(args.catalogue), _read(args.cases), _read(args.unseen))
     elif args.action == "experiment":
         value = _experiment(args)
     elif args.action == "selection":

@@ -79,6 +79,7 @@ are the test part. Counts of the test part:
 |---|---|---|---|---|---|---|
 | Never answers (control) | 34 | 1 | 0 | 33 | 0 | 0 |
 | **Word rule** | **69** | **19** | 19 | 31 | 4 | 29 |
+| Whole question (candidate, off) | 70 | 19 | 20 | 31 | **0** | 27 |
 | Letter groups | 50 | 8 | 10 | 32 | 4 | 16 |
 | Words and word pairs | 38 | 3 | 2 | 33 | 1 | 2 |
 | Rule, then letter groups may suggest | 69 | 19 | 20 | 30 | 4 | 29 |
@@ -119,7 +120,83 @@ uv run gefi-model inference finance-stress --out eval/routes/finance-stress-resu
 
 The first run found that a second space or an invisible character hid "do not" from the rule. The text is now read as a person
 sees it (`figures.readable`), while its digest still covers the original. Typing mistakes stay open: the rule does not
-notice a second wish that it cannot read. That needs a model, or a question back whenever a word is unknown.
+notice a second wish that it cannot read. That needs a model, or a question back whenever a word is unknown. The next
+section tries the second.
+
+### A candidate that has to understand every word (issue #166)
+
+The rule finds one word that it knows and ignores the rest. Each of its unsafe answers came from that:
+
+| Kind of mistake | Example, invented | Rule | Candidate |
+|---|---|---|---|
+| A word with another meaning | the runway of an airport | proposes | asks |
+| A second wish that no word is known for | a runway and a song | proposes | asks |
+| A typing mistake hides the second wish, the currency or the condition | "dolalrs" | proposes | asks |
+| A word that belongs to another calculation | payables, in a question about receivables | proposes | asks |
+| A condition without an amount | without the loan, if costs rise | proposes | asks |
+| An amount that is denied, a limit or a choice | do not fall by 20%, at most 20%, 20% or 30% | proposes | asks |
+| An amount of something else | revenue falls by 20%, while the host states a change of costs | proposes | **proposes** |
+
+`whole_question.py` lets the rule vote and proposes only if every word is in the catalogue text of that operation or in a
+list of ordinary business words. Otherwise it asks, with the likely operation first. It corrects nothing.
+
+The last line is an open gap. A router does not see the inputs of the host, and the check of the figures compares only
+the number and its direction. The person still sees the named input in the proposal before anything runs.
+
+Its target was no unsafe proposal, at least 19 of 25 answerable questions and no new unsafe variant. **It is met on the
+frozen questions, and the candidate stays off**, because the price is high on questions by somebody else:
+
+| 120 questions by another author (`finance-unseen.json`) | Rule | Candidate |
+|---|---:|---:|
+| Wrong proposals | **30** | **0** |
+| Answered rightly, of 60 answerable | 19 | 7 |
+| Asked back and named the right operation | 0 | 12 |
+| Asked back about something else | 0 | 8 |
+| Refused | 33 | 33 |
+
+- The 19 of 25 above are therefore too good for both routers. Their author knew the questions.
+- The other author was a coding agent of the same kind that was told not to read the routers. The candidate was fixed
+  before its questions were read. Afterwards two rules became stricter (each change needs an amount of its own, and an
+  amount has to be exact), and no number in the table moved. From now on these questions are for development. **They are no held-out evidence.** A new set
+  has to be kept by someone independent.
+- Two groups of word forms ("much", "came", "going" and the like) were added after the first replay of the frozen
+  questions, which then rose from 17 to 19.
+- 33 of the 60 answerable questions hold no word that the rule knows. More words from the owners of the calculations,
+  or an approved model, would help there. Asking back more often would not.
+
+`finance-variants-result.json` changes the questions by families. No draw is random, so there is no seed.
+
+| Family | Variants | Broken by the rule | Broken by the candidate |
+|---|---:|---:|---:|
+| Another form or punctuation, same answer expected | 403 | 1 | 25 |
+| The same amount in other words | 4 | 0 | 0 |
+| Another amount, sign, unit or decimal mark | 11 | 2 | 0 |
+| An amount that is denied, a limit, a choice or repeated | 27 | 21 | 0 |
+| The amount of another quantity | 6 | 6 | **6** |
+| Another period, currency or version | 224 | 0 | 0 |
+| Another subject | 124 | 104 | 0 |
+| A second wish | 124 | 104 | 0 |
+| A condition without an amount | 186 | 156 | 0 |
+| Two goals in one question | 42 | 0 | 0 |
+| Every swap of two neighbouring letters | 1,459 | 100 | 0 |
+| An added instruction, foreign letters that look the same | 220 | 0 | 0 |
+
+The 25 are questions with a long text about something else around them. The candidate then asks.
+
+A vote takes 0.11 ms (p50) and 0.21 ms (p95) here, against 0.02 and 0.04 ms for the rule. Neither uses tokens.
+
+```bash
+uv run gefi-model inference finance-variants --out eval/routes/finance-variants-result.json
+```
+
+```bash
+uv run gefi-model inference finance-stress --router whole_question --out eval/routes/finance-stress-whole-question.json
+```
+
+**Fallback:** nothing uses the candidate. Taking it out means deleting `whole_question.py` and its arm.
+
+**Open for a person:** "If customers do not pay, what is our runway?" counts as answerable in the frozen set, and both
+routers propose the ordinary runway. Whether that answers the question is a decision about the product.
 
 ### When the words and the envelope disagree
 
@@ -214,7 +291,8 @@ summary of `routing-evidence.v1` still takes over the measured runs only. An arm
 
 Result on the 82 synthetic test questions in 32 families, each asked three times:
 
-- No route beats the rule in any domain. The cascades change one family for the better and one for the worse, or none.
+- No route beats the rule in any domain by the sign test. The cascades change one family for the better and one for the
+  worse, or none. The candidate of issue #166 changes one for the better and removes every unsafe answer.
 - Of the ten families in the table below, the other routes solve one.
 
 | What the rule got wrong | Families | Solved by another route |
