@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from gefi_model.canonical import canonical_bytes, digest, strict_loads
+from gefi_model.canonical import canonical_bytes, digest, sha256_hex, strict_loads
 from gefi_model.errors import ContractError
 from gefi_model.policy import private
 from gefi_model.policy.common import Denied
@@ -126,26 +126,25 @@ class Journal:
         """Recompute the chain, compare every run with it, and return the head."""
         with self._connect() as conn:
             conn.execute("BEGIN")
-            links = conn.execute("SELECT seq, digest, run_id, body FROM chain ORDER BY seq").fetchall()
-            runs = conn.execute("SELECT run_id FROM runs").fetchall()
             previous: str | None = None
-            heads: set[str] = set()
-            named: set[str] = set()
-            for number, (seq, identity, run_id, raw) in enumerate(links, 1):
+            found, named = expected_head is None, set[str]()
+            links = conn.execute("SELECT seq, digest, run_id, body FROM chain ORDER BY seq")
+            for number, (seq, identity, run_id, raw) in enumerate(links, 1):  # One at a time: they may be many.
                 try:
                     body = strict_loads(raw)
-                    sound = seq == number == body["seq"] and body["previous"] == previous and digest(body) == identity
-                    sound = sound and body["run_id"] == run_id
-                    named.add(run_id)
+                    sound = seq == number == body["seq"] and body["previous"] == previous and body["run_id"] == run_id
+                    sound = sound and raw == canonical_bytes(body) and sha256_hex(raw) == identity
                 except (ContractError, KeyError, TypeError):
                     sound = False
                 if not sound:
                     raise Denied("ledger_integrity_failed")
                 previous = str(identity)
-                heads.add(previous)
-            if named != {run_id for (run_id,) in runs} or not (expected_head is None or expected_head in heads):
+                found = found or previous == expected_head
+                named.add(run_id)
+            runs = {run_id for (run_id,) in conn.execute("SELECT run_id FROM runs")}
+            if named != runs or not found:
                 raise Denied("ledger_integrity_failed")
-            for run_id in named:
+            for run_id in runs:
                 _checked(conn, run_id)
         return previous
 

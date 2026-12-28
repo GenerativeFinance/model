@@ -87,6 +87,8 @@ EDITS = {
     "link moved": "UPDATE chain SET run_id = (SELECT run_id FROM chain WHERE seq = 3) WHERE seq = 1",
     "link renumbered": "UPDATE chain SET seq = 9 WHERE seq = 5",
     "link garbled": "UPDATE chain SET body = x'ff' WHERE seq = 1",
+    "link in another form": "UPDATE chain SET body = CAST(CAST(body AS TEXT) || ' ' AS BLOB) WHERE seq = 2",
+    "link as text": "UPDATE chain SET body = CAST(body AS TEXT) WHERE seq = 2",
 }
 
 
