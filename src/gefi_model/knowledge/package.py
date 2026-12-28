@@ -262,16 +262,18 @@ class Compiler:
             for slot in sorted(wanted.slots, key=lambda s: s.name)
         ]
         open_ = [code for state in states for code in state.blocked]
-        if {s.name for s in wanted.slots} != set(assembly.concepts):
-            open_.append("concepts_differ_from_slots")
-        withdrawn = [] if HIDDEN in open_ else self._withdrawn(assembly)
-        # What the assembly says about its knowledge can concern somebody else's. The slots and `_withdrawn` tell what
-        # this tenant may know of it.
+        # What the assembly says about its knowledge can concern somebody else's, so this tells only what the tenant may
+        # know. Each of the three cases blocks every permission.
+        listed = {s.name for s in wanted.slots}
+        if listed != set(assembly.concepts) or not by_slot.keys() <= listed:
+            whole = ["concepts_differ_from_slots"]
+        else:
+            whole = [] if HIDDEN in open_ else self._withdrawn(assembly)
         own = [p for p in assembly_problems(assembly, self.library, research) if not p.startswith(_ABOUT_KNOWLEDGE)]
         engine_open = [*own, *([] if dependencies.closure == "complete" else [f"dependencies_{dependencies.closure}"])]
         if not assembly.evaluations:
             engine_open.append("evaluations_not_stated")
-        problems = tuple(sorted(set(open_ + withdrawn + engine_open)))
+        problems = tuple(sorted(set(open_ + whole + engine_open)))
         claims = [c for state in states for c in state.claims]
         ends = [c.expires_at for c in claims]
         return KnowledgePackage(
@@ -288,8 +290,7 @@ class Compiler:
             assembly_sha256=assembly.digest(),
             slots=tuple(states),
             permissions=tuple(
-                PermissionState(permission=p, blocked=_objections(p, states, withdrawn, engine_open))
-                for p in PERMISSIONS
+                PermissionState(permission=p, blocked=_objections(p, states, whole, engine_open)) for p in PERMISSIONS
             ),
             problems=problems,
             complete=not problems,
@@ -305,7 +306,7 @@ class Compiler:
         """Whether the assembly itself was withdrawn or never registered.
 
         It is withdrawn together with any claim in it, so it is asked only when the tenant may see all of them. With a
-        hidden slot, every permission is blocked anyway.
+        hidden slot, or knowledge in no slot, every permission is blocked anyway.
         """
         found = self.data.research.node_problems(f"model:{assembly.digest()}", "rag")
         return [f"assembly_{code}" for code in found if code in ("derivative_unknown", "derivative_revoked")]
@@ -492,9 +493,9 @@ def _stated(engine: EngineCard, fact: EngineFact) -> object:
 
 
 def _objections(
-    permission: Permission, states: Iterable[SlotState], withdrawn: Iterable[str], engine: Iterable[str]
+    permission: Permission, states: Iterable[SlotState], whole: Iterable[str], engine: Iterable[str]
 ) -> tuple[Code, ...]:
-    found = set(withdrawn)
+    found = set(whole)
     for state in states:
         found |= set(state.blocked)
         if any(permission not in claim.permissions for claim in state.claims):

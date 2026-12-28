@@ -407,3 +407,14 @@ def test_a_withdrawal_behind_hidden_knowledge_is_not_told(bench: Bench) -> None:
     after = bench.package(made)
     assert after.substance() == before.substance()
     assert all(p.blocked for p in after.permissions)
+
+
+def test_knowledge_outside_the_slots_blocks_everything_and_its_withdrawal_is_not_told(bench: Bench) -> None:
+    bench.claim("theirs", "foreign")
+    bench.knowledge = [*bench.knowledge, ("extra", "theirs")]
+    made = bench.assembly(concepts=[*(s.name for s in bench.slots.slots), "extra"])
+    before = bench.package(made)
+    assert all("concepts_differ_from_slots" in p.blocked for p in before.permissions)
+    bench.desk.research.revoke("source:foreign", actor="rights-officer", reason="withdrawn")
+    after = bench.package(made)
+    assert after.substance() == before.substance()
