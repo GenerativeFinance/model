@@ -19,6 +19,7 @@ from typing import Any
 
 from gefi_model.canonical import canonical_bytes, digest, strict_loads
 from gefi_model.errors import ContractError
+from gefi_model.policy import private
 from gefi_model.policy.common import Denied
 
 _SCHEMA = """
@@ -52,7 +53,7 @@ class Journal:
         Otherwise such runs are refused, because a journal whose chain was removed looks the same.
         """
         self._adopt = adopt
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private.folder(folder)
         self._path = folder / "runs.sqlite3"
         # Held until close. Two supervisors would treat each other's live runs as orphans.
         self._lock = os.open(folder / "runs.lock", os.O_CREAT | os.O_RDWR | os.O_CLOEXEC, 0o600)
@@ -73,6 +74,7 @@ class Journal:
             self._lock = -1
 
     def _open(self) -> None:
+        private.database(self._path)
         with self._transaction() as conn:
             conn.execute(_SCHEMA)
             conn.execute(_EARLY)
@@ -92,7 +94,7 @@ class Journal:
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._path, isolation_level=None, timeout=10)
+        conn = private.connect(self._path)
         try:
             conn.execute("PRAGMA synchronous=FULL")
             yield conn

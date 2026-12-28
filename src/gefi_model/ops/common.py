@@ -13,6 +13,7 @@ from typing import Any
 from gefi_model.canonical import canonical_bytes, digest, strict_loads
 from gefi_model.contracts.common import format_timestamp
 from gefi_model.errors import ContractError, PolicyError
+from gefi_model.policy import private
 
 Clock = Callable[[], int]
 """Unix seconds."""
@@ -75,8 +76,7 @@ def outside_git(path: Path) -> Path:
 
 
 def private_file(path: Path) -> None:
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
+    private.database(path)
 
 
 def sync(path: Path) -> None:
@@ -117,7 +117,7 @@ class ChainStore:
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self.path, isolation_level=None, timeout=10)
+        conn = private.connect(self.path)
         try:
             conn.execute("PRAGMA foreign_keys=ON")
             conn.execute("PRAGMA synchronous=FULL")

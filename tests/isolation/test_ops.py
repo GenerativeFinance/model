@@ -1070,6 +1070,7 @@ def test_every_allowed_component_can_be_backed_up_and_all_knowledge_left_out(sit
     for name in COMPONENTS:
         if not (path := file_of(site.folder, name)).exists():
             damage(path, "CREATE TABLE t (x)")
+            path.chmod(0o600)
     manifest = site.back_up("b1", ops)
     shutil.rmtree(site.folder)
     request = replace(site.restore_request("b1", manifest, ops.noted_trust_head), omit=KNOWLEDGE)
