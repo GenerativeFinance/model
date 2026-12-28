@@ -327,7 +327,8 @@ Otherwise the packet gets a reason under "Not proven", for a person to judge:
 | `harness_changed_by_plan` | The authorized plan allows such a change, whatever the runner says |
 
 A good statement takes away one reason. It approves nothing. It is about the tests and not about the code under test: code
-that ends the test process in a clever way can still fool a runner.
+that ends the test process in a clever way can still fool a runner. A helper that a test imports from a
+folder that is not named after tests can also pass as code under test. So a person still reads the patch.
 
 To join a runner, wrap it once and give the same object to `run_tests`, to the evaluator that replays, and to the
 controller:
