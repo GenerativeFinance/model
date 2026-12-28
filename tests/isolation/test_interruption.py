@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 from isolation.bench import Bench
-from isolation.guests import leftovers, traces
+from isolation.guests import traces
 
 from gefi_model.policy.common import Denied
 from gefi_model.runner import namespaces
@@ -94,7 +94,9 @@ def killed(bench: Bench, ticket: str, manifest: bytes, install: Callable[[Callab
     else:
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:  # the parent half, the harness, the test and its child
-            members = [path / "cgroup.procs" for path in (namespaces.CGROUPS / "pids").glob("gefi-run-*")]
+            members = [
+                namespaces.CGROUPS / "pids" / f"gefi-run-{run_id}" / "cgroup.procs" for run_id in bench.run_ids()
+            ]
             if any(len(path.read_text().split()) >= 4 for path in members if path.exists()):
                 break
             time.sleep(0.01)
@@ -107,7 +109,7 @@ def killed(bench: Bench, ticket: str, manifest: bytes, install: Callable[[Callab
 
 
 def check(bench: Bench, run_id: str, ticket: str, manifest: bytes, *, spent: bool) -> None:
-    assert (traces(run_id), leftovers(), bench.left_behind()) == ([], [], [])
+    assert (traces(run_id), bench.traces(), bench.left_behind()) == ([], [], [])
     (receipt,) = bench.supervisor.journal.receipts()
     assert (receipt["run_id"], receipt["state"], receipt["reason"], receipt["tests"]) == (
         run_id, "refused", "run_interrupted", [],
@@ -156,7 +158,7 @@ def test_a_run_that_was_closed_before_the_kill_keeps_its_result(bench: Bench) ->
         killed(bench, ticket, manifest, after(Journal, "finish"))
     (receipt,) = bench.supervisor.journal.receipts()
     assert receipt["state"] == "exited"
-    assert (leftovers(), bench.left_behind()) == ([], [])
+    assert (bench.traces(), bench.left_behind()) == ([], [])
 
 
 def test_recovery_that_fails_starts_nothing_and_can_be_tried_again(
@@ -210,7 +212,7 @@ def test_a_full_disk_gives_no_result_and_leaves_nothing(bench: Bench, full: str)
             bench.supervisor._record = record  # type: ignore[method-assign, assignment]
             with pytest.raises(sqlite3.OperationalError):
                 bench.supervisor.run(bench.key(), ticket, manifest)
-        assert leftovers() == []
+        assert bench.traces() == []
         (place / "ballast").unlink()
         assert bench.left_behind() == []
         assert len(bench.restart().recovered) == int(full == "state")

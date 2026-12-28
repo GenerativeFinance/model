@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
+import sqlite3
 import subprocess
 from pathlib import Path
 from typing import Any
 
 from isolation import image
+from isolation.guests import traces
 from isolation.world import Json, World
 
 from gefi_model.canonical import canonical_bytes, digest, sha256_hex
@@ -146,6 +149,16 @@ class Bench:
 
     def left_behind(self) -> list[str]:
         return [path.name for path in self.scratch.iterdir()]
+
+    def run_ids(self) -> list[str]:
+        """Every run that this bench ever opened. Read from the file, so another process may hold the journal."""
+        with contextlib.closing(sqlite3.connect(self.folder / "state/runs.sqlite3", timeout=10)) as conn:
+            return [run_id for (run_id,) in conn.execute("SELECT run_id FROM runs")]
+
+    def traces(self) -> list[str]:
+        """What the runs of this bench still have on the host. A run of somebody else is not in it."""
+        names = self.run_ids()
+        return traces(*names) if names else []
 
     def repository_state(self) -> str:
         """Everything in the original checkout, `.git` included, by name, mode, time and content."""
