@@ -37,6 +37,7 @@ None is merged or accepted. Every pull request is a draft.
 | `cf/w9-f-journal-integrity`, on top of 178 | F | A journal that explains every row, one-moment checks, no revived permission after a restore (#190) |
 | `cf/w9-f-review-verification`, on top of that | F | Checks and reviews that count only if they are the required ones, current and read to the end (#191) |
 | `cf/w9-f-specialist-rehearsal`, on top of that | F | One supervised question to the GF-M38 specialist from an installed wheel, and what is missing before a real one (#176, #177) |
+| `cf/w9-f-test-independence`, on top of that | F | A review packet says whether its tests were independent of the patch, as far as a runner can tell (#162) |
 | [159](https://github.com/GenerativeFinance/model/pull/159) | A | A sealed record of what each answer may use, and questions that contradict themselves |
 | [156](https://github.com/GenerativeFinance/model/pull/156) | B | Ledgers that agree with their events, folder probe, evidence for #59 |
 | [160](https://github.com/GenerativeFinance/model/pull/160), contains 140 | C | Model revisions, model map, bounded context, causes of failures, archive without a revoked resource |

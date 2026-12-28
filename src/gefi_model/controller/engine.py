@@ -53,6 +53,7 @@ from gefi_model.controller.documents import (
     ReviewPacket,
     SpecialistRoster,
 )
+from gefi_model.controller.independence import IndependenceSource, TestIndependence, ask, objections
 from gefi_model.controller.journal import Journal, Transaction
 from gefi_model.controller.patch import check_patch
 from gefi_model.controller.roles import check_roles, select_writer
@@ -120,6 +121,7 @@ class Controller:
         gate: RunGate | None = None,
         fault: Callable[[str], None] = lambda point: None,
         specialists: SpecialistRoster | None = None,
+        independence: IndependenceSource | None = None,
     ) -> None:
         self._journal = journal
         self._settings = settings
@@ -127,7 +129,8 @@ class Controller:
         self._gate = gate
         self._fault = fault  # Tests raise from here to simulate a crash at a named point.
         self._specialists = specialists or roster()
-        self._registry = ContractRegistry((*CORE_CONTRACTS, *CONTROLLER_CONTRACTS))
+        self._independence = independence
+        self._registry = ContractRegistry((*CORE_CONTRACTS, *CONTROLLER_CONTRACTS, TestIndependence))
 
     # Reading -----------------------------------------------------------------------------------------------------
 
@@ -488,6 +491,11 @@ class Controller:
     def hand_off(self, task_id: str) -> TaskView:
         """Assemble the packet for a person and release the writer's lease."""
         with self._journal.transaction() as tx:
+            row = self._row(tx, task_id)
+            runs = [self._load(tx, ExecutionReceipt, d) for d in self._runs(tx, row)]
+        # Asked outside the transaction, so that a slow runner holds up nobody.
+        answers = [(ask(self._independence, run), run) for run in runs]
+        with self._journal.transaction() as tx:
             row = self._begin(tx, task_id)
             if self._repeated(tx, row, Event.HAND_OFF, SERVICE, [row["review_digest"]]):
                 return self._view(row)
@@ -500,6 +508,10 @@ class Controller:
             proposal = self._load(tx, Proposal, row["proposal_digest"])
             execution = self._load(tx, ExecutionReceipt, row["execution_digest"])
             replay = self._load(tx, ExecutionReceipt, review.replay_receipt_digest or "")
+            if runs != [execution, replay]:
+                raise PolicyError(ReasonCode.CONFLICT, "the candidate changed in the meantime")
+            if said := [tx.put(answer.canonical()) for answer, _ in answers if answer is not None]:
+                self._note(tx, row, "independence", SERVICE, said)
             packet = ReviewPacket(
                 task=self._load(tx, Task, row["task_digest"]),
                 plan=self._load(tx, Plan, row["plan_digest"]),
@@ -511,7 +523,10 @@ class Controller:
                 review=review,
                 failed_attempts=self._failures(tx, task_id),
                 integration=Integration.MOCK if row["mock"] else Integration.INTEGRATED,
-                qualification_blockers=self._blockers(row, proposal, (execution, replay)),
+                qualification_blockers=(
+                    *self._blockers(row, proposal, (execution, replay)),
+                    *objections(answers, proposal.changed_paths, tx.moment),
+                ),
                 created_at=self._stamp(tx.now),
                 expires_at=min(review.expires_at, self._stamp(row["expires_at"])),
             )
@@ -519,6 +534,13 @@ class Controller:
             return self._apply(
                 tx, row, Event.HAND_OFF, SERVICE, [row["review_digest"]], packet_digest=tx.put(packet.canonical())
             )
+
+    def _runs(self, tx: Transaction, row: sqlite3.Row) -> tuple[str, ...]:
+        """The writer's run and its replay, once there is a review."""
+        if row["execution_digest"] is None or row["review_digest"] is None:
+            return ()
+        replay = self._load(tx, ReviewReceipt, row["review_digest"]).replay_receipt_digest
+        return (row["execution_digest"], replay or "")
 
     def decide(
         self, task_id: str, operator: Principal, *, packet_digest: str, base_sha: str, accept: bool, reason: str

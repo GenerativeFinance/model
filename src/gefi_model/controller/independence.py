@@ -1,0 +1,115 @@
+"""Could the candidate steer the tests that judged it? (issue 162)
+
+The controller cannot see that. The runner that prepared the folder can, because it knows which configuration, setup
+files and imports came from the base commit. This file holds the form of its answer and what the controller makes of it.
+Only one clear answer about exactly this run counts. Anything else leaves a reason for a person, and no answer approves
+anything.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from datetime import datetime
+from typing import Annotated, ClassVar, Literal, Protocol, Self
+
+from pydantic import Field, model_validator
+
+from gefi_model.contracts import (
+    CandidateBinding,
+    Contract,
+    ExecutionReceipt,
+    FailureReason,
+    Integration,
+    Principal,
+    parse_timestamp,
+)
+from gefi_model.contracts.common import Digest, Identifier, Timestamp, inconsistent, require_order, require_unique
+from gefi_model.controller.patch import steers_tests
+
+
+class TestIndependence(Contract):
+    """What the runner knows about one run. It says nothing about whether the tests passed."""
+
+    __test__ = False  # not a pytest class
+    CONTRACT: ClassVar[str] = "gefi.model.test-independence.v1"
+    contract: Literal["gefi.model.test-independence.v1"] = "gefi.model.test-independence.v1"
+
+    request_digest: Digest
+    result_digest: Digest
+    candidate: CandidateBinding
+    verdict: Literal["independent", "not_independent", "unknown", "unsupported"] = Field(
+        description="`independent`: everything that chose, set up and judged the tests came from the base commit."
+        " `unknown`: something could not be resolved. `unsupported`: nobody can tell for this test runner."
+    )
+    reasons: Annotated[tuple[Identifier, ...], Field(max_length=32)] = Field(
+        default=(), description="Stable codes. Required exactly when the verdict is not `independent`."
+    )
+    harness: Identifier = Field(description="The test runner, such as `python-pytest`.")
+    inputs_digest: Digest | None = Field(
+        default=None,
+        description="Runner version, configuration, selected tests, setup files and what they import, as used.",
+    )
+    issued_by: Principal
+    integration: Integration
+    issued_at: Timestamp
+    expires_at: Timestamp
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        if (self.verdict == "independent") != (not self.reasons):
+            raise inconsistent("reasons are required exactly when the verdict is not independent")
+        if self.verdict == "independent" and self.inputs_digest is None:
+            raise inconsistent("an independent verdict names the inputs that it looked at")
+        require_unique(list(self.reasons), "reason")
+        require_order(self.issued_at, self.expires_at, "independence")
+        if self.issued_at == self.expires_at:
+            raise inconsistent("the statement would never be valid")
+        return self
+
+
+class IndependenceSource(Protocol):
+    """Session 4. Answers for one finished run, or None if it does not know it. It starts nothing."""
+
+    def about(self, request_digest: str, result_digest: str) -> TestIndependence | None: ...
+
+
+def ask(source: IndependenceSource | None, receipt: ExecutionReceipt) -> TestIndependence | None:
+    """A source that fails has given no answer."""
+    if source is None:
+        return None
+    try:
+        found = source.about(receipt.request_digest, receipt.result_digest)
+    except Exception:  # noqa: BLE001 - see docstring
+        return None
+    return found if isinstance(found, TestIndependence) else None
+
+
+def objection(found: TestIndependence | None, receipt: ExecutionReceipt, now: datetime) -> tuple[str, str] | None:
+    """Why this run cannot count as judged by independent tests. None if it can."""
+    if found is None:
+        return "independence_unknown", "Nobody could say whether the candidate steers the tests that judged it"
+    if (found.request_digest, found.result_digest, found.candidate) != (
+        receipt.request_digest, receipt.result_digest, receipt.candidate,
+    ):  # fmt: skip
+        return "independence_of_another_run", "The statement about independent tests is about another run"
+    if found.issued_by == receipt.actor:
+        return "independence_claimed_by_author", "Who made the run also called its tests independent"
+    if parse_timestamp(found.issued_at) > now or now >= parse_timestamp(found.expires_at):
+        return "independence_stale", "The statement about independent tests is not valid now"
+    if found.verdict != "independent":
+        code = {"not_independent": "tests_not_independent", "unsupported": "independence_unsupported"}
+        said = f"The runner {found.harness} calls the tests {found.verdict}: {', '.join(found.reasons)}"
+        return code.get(found.verdict, "independence_unknown"), said[:500]
+    if found.integration is not Integration.INTEGRATED:
+        return "independence_is_mock", "The statement about independent tests comes from a mock"
+    return None
+
+
+def objections(
+    answers: Iterable[tuple[TestIndependence | None, ExecutionReceipt]], changed: Iterable[str], now: datetime
+) -> tuple[FailureReason, ...]:
+    """One reason per code. A plan that names a file which steers tests always leaves the judgement to a person."""
+    found = dict(o for answer, receipt in answers if (o := objection(answer, receipt, now)) is not None)
+    if named := [path for path in changed if steers_tests(path)]:
+        found["harness_changed_by_plan"] = f"The plan allows a change of how tests run, in {len(named)} files"
+    return tuple(FailureReason(code=code, message=message) for code, message in found.items())

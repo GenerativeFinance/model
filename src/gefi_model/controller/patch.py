@@ -115,6 +115,10 @@ _RUNS_TESTS = re.compile(
 complete, so the runner also has to take its settings from the base commit."""
 
 
+def steers_tests(path: str) -> bool:
+    return _RUNS_TESTS.search(path) is not None
+
+
 def check_patch(patch: bytes, allowed: tuple[str, ...], protected: tuple[str, ...]) -> tuple[str, ...]:
     """Return the changed paths if all are in scope and none decides how the patch itself is judged.
 
@@ -128,7 +132,7 @@ def check_patch(patch: bytes, allowed: tuple[str, ...], protected: tuple[str, ..
     if touched := [p for p in paths if p.casefold() in shielded]:
         raise PolicyError("protected_test_modified", "patch changes a protected test", detail={"paths": touched})
     named = {p.casefold() for p in allowed}
-    if steering := [p for p in paths if _RUNS_TESTS.search(p) and p.casefold() not in named]:
+    if steering := [p for p in paths if steers_tests(p) and p.casefold() not in named]:
         raise PolicyError(
             "test_runner_modified", "patch changes how tests run, and the plan does not name the file",
             detail={"paths": steering},

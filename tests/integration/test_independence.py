@@ -1,0 +1,188 @@
+"""Whether a candidate could steer its own tests is said by the runner, and only a clear answer counts (issue 162)."""
+
+from collections.abc import Callable
+from datetime import timedelta
+from typing import Any
+
+import factories
+import pytest
+from factories import HUMAN, SCOPE, T0, WRITER
+from harness import FIXTURE_AUTHOR, Crash, Harness, diff
+from pydantic import ValidationError
+
+from gefi_model.contracts import Capability, ExecutionReceipt, Integration, Principal, format_timestamp, parse_timestamp
+from gefi_model.controller import Proposal, State
+from gefi_model.controller.independence import TestIndependence, objection, objections
+from gefi_model.errors import GefiModelError
+
+RUNNER = Principal(kind="service", id="runner-1")
+
+
+def at(seconds: int) -> str:
+    return format_timestamp(parse_timestamp(T0) + timedelta(seconds=seconds))
+
+
+def statement(request: str, result: str, candidate: Any, **changes: Any) -> TestIndependence:
+    known: dict[str, Any] = {
+        "request_digest": request, "result_digest": result, "candidate": candidate, "verdict": "independent",
+        "harness": "python-pytest", "inputs_digest": "e" * 64, "issued_by": RUNNER,
+        "integration": Integration.INTEGRATED, "issued_at": T0, "expires_at": at(7200),
+    }  # fmt: skip
+    return TestIndependence(**(known | changes))
+
+
+class Runner:
+    """Answers for every run it is asked about, unless a test changes the answer."""
+
+    def __init__(self, harness: Harness, **changes: Any) -> None:
+        self.harness, self.changes, self.asked = harness, changes, 0
+        self.then: Callable[[], object] = lambda: None
+
+    def about(self, request_digest: str, result_digest: str) -> TestIndependence | None:
+        self.asked += 1
+        self.then()
+        with self.harness.journal.transaction() as tx:
+            proposal = tx.sql.execute("SELECT proposal_digest FROM tasks").fetchone()[0]
+            candidate = self.harness.controller._load(tx, Proposal, proposal).candidate
+        return statement(request_digest, result_digest, candidate, **self.changes)
+
+
+def with_runner(harness: Harness, runner: Any) -> Any:
+    harness.journal.close()
+    harness.independence = runner
+    harness.open()
+    return runner
+
+
+def reasons(harness: Harness) -> set[str]:
+    packet, _ = harness.controller.packet("task-1")
+    return {b.code for b in packet.qualification_blockers} - {
+        "identity_not_authenticated", "mock_component", "no_model", "isolation_not_enforced",
+    }  # fmt: skip
+
+
+def test_a_clear_answer_about_both_runs_takes_one_reason_away_and_approves_nothing(harness: Harness) -> None:
+    runner = with_runner(harness, Runner(harness))
+    view = harness.to_awaiting()
+    assert (view.state, runner.asked, reasons(harness)) == (State.AWAITING_HUMAN, 2, set())
+    noted = [event for event in harness.journal.events("task-1") if event["event"] == "independence"]
+    assert [len(event["refs"]) for event in noted] == [2]
+    assert harness.controller.hand_off("task-1") == view
+    assert len([e for e in harness.journal.events("task-1") if e["event"] == "independence"]) == 1
+    harness.restart()
+    harness.journal.require_sound()
+
+
+@pytest.mark.parametrize(
+    ("changes", "code"),
+    [
+        ({"verdict": "not_independent", "reasons": ("setup_import_changed",)}, "tests_not_independent"),
+        ({"verdict": "unsupported", "reasons": ("vitest_not_pinned",)}, "independence_unsupported"),
+        ({"verdict": "unknown", "reasons": ("import_not_resolved",)}, "independence_unknown"),
+        ({"request_digest": "0" * 64}, "independence_of_another_run"),
+        ({"result_digest": "0" * 64}, "independence_of_another_run"),
+        ({"expires_at": at(1)}, "independence_stale"),
+        ({"issued_at": at(3600)}, "independence_stale"),
+        ({"integration": Integration.MOCK}, "independence_is_mock"),
+        ({"issued_by": WRITER}, "independence_claimed_by_author"),
+    ],
+)
+def test_any_other_answer_is_left_to_a_person(harness: Harness, changes: dict[str, Any], code: str) -> None:
+    with_runner(harness, Runner(harness, **changes))
+    lease = harness.to_authorized()
+    harness.controller.propose(lease, diff(), FIXTURE_AUTHOR)
+    harness.controller.run_tests(lease, harness.executor)
+    harness.controller.review("task-1", harness.evaluator)
+    harness.clock.advance(10)
+    harness.controller.hand_off("task-1")
+    assert reasons(harness) == {code}
+
+
+@pytest.mark.parametrize("answer", ["none", "fault", "not a statement"])
+def test_no_answer_is_an_unknown_and_never_stops_the_handoff(harness: Harness, answer: str) -> None:
+    class Bad:
+        def about(self, request_digest: str, result_digest: str) -> Any:
+            if answer == "fault":
+                raise RuntimeError("runner gone")
+            return None if answer == "none" else {"verdict": "independent"}
+
+    with_runner(harness, Bad())
+    harness.to_awaiting()
+    assert reasons(harness) == {"independence_unknown"}
+    assert "independence" not in {event["event"] for event in harness.journal.events("task-1")}
+
+
+def test_one_good_run_does_not_vouch_for_the_other(harness: Harness) -> None:
+    runner = Runner(harness)
+
+    class Half:
+        def about(self, request_digest: str, result_digest: str) -> TestIndependence | None:
+            return runner.about(request_digest, result_digest) if runner.asked == 0 else None
+
+    with_runner(harness, Half())
+    harness.to_awaiting()
+    assert reasons(harness) == {"independence_unknown"}
+
+
+def test_a_file_that_steers_tests_stays_a_reason_when_the_plan_names_it(harness: Harness) -> None:
+    named = f"{SCOPE}/vitest.config.ts"
+    task = factories.task(
+        allowed_paths=(named,), sources=(), budget=factories.budget(max_attempts=2),
+        capabilities=(Capability.REPO_READ, Capability.PATCH_PROPOSE, Capability.TEST_EXECUTE),
+    )  # fmt: skip
+    with_runner(harness, Runner(harness))
+    lease = harness.to_authorized(task)
+    harness.controller.propose(lease, diff(named), FIXTURE_AUTHOR)
+    harness.controller.run_tests(lease, harness.executor)
+    harness.controller.review("task-1", harness.evaluator)
+    harness.controller.hand_off("task-1")
+    assert reasons(harness) == {"harness_changed_by_plan"}
+
+
+def test_a_task_that_moves_on_during_the_question_is_not_handed_over(harness: Harness) -> None:
+    runner = Runner(harness)
+    runner.then = lambda: harness.controller.cancel("task-1", HUMAN, "changed my mind")
+    with_runner(harness, runner)
+    with pytest.raises(GefiModelError):
+        harness.to_awaiting()
+    assert harness.controller.view("task-1").packet_digest is None
+
+
+def test_a_crash_right_before_the_handoff_leaves_no_half_note(harness: Harness) -> None:
+    with_runner(harness, Runner(harness))
+    harness.crash_at = "before-commit:hand_off"
+    with pytest.raises(Crash):
+        harness.to_awaiting()
+    harness.restart()
+    assert "independence" not in {event["event"] for event in harness.journal.events("task-1")}
+    assert harness.controller.hand_off("task-1").state is State.AWAITING_HUMAN
+    assert reasons(harness) == set()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"verdict": "unknown"},
+        {"reasons": ("something",)},
+        {"inputs_digest": None},
+        {"expires_at": T0},
+        {"issued_at": at(9000)},
+        {"verdict": "unknown", "reasons": ("a", "a")},
+    ],
+)
+def test_a_statement_that_contradicts_itself_is_no_statement(changes: dict[str, Any]) -> None:
+    receipt = factories.execution()
+    with pytest.raises((GefiModelError, ValidationError)):
+        statement(receipt.request_digest, receipt.result_digest, receipt.candidate, **changes)
+
+
+def test_another_patch_is_another_run() -> None:
+    receipt: ExecutionReceipt = factories.execution()
+    other = receipt.candidate.model_copy(update={"patch_digest": "0" * 64})
+    found = statement(receipt.request_digest, receipt.result_digest, other)
+    now = parse_timestamp(at(60))
+    said = objection(found, receipt, now)
+    assert said is not None
+    assert said[0] == "independence_of_another_run"
+    assert objection(statement(receipt.request_digest, receipt.result_digest, receipt.candidate), receipt, now) is None
+    assert objections([], ["a/round.ts"], now) == ()
