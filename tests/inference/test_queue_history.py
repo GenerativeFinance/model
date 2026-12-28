@@ -242,6 +242,20 @@ def test_a_damaged_manifest_is_named(tmp_path: Path) -> None:
         site.open()
 
 
+def test_a_rebuild_that_fails_keeps_the_indexes_that_were_there(tmp_path: Path) -> None:
+    site = Site(tmp_path / "queue.db")
+    site.queue.submit(manifest("j1"))
+    site.queue.db.execute("DROP INDEX jobs_history")  # or the damage below could not be written
+    site.queue.db.execute("UPDATE jobs SET manifest = '{'")
+    before = names(site.queue)
+    assert before == set(INDEXES) - {"jobs_history"}
+    with pytest.raises(Refusal, match=r"^queue_manifest_damaged"):
+        site.queue.rebuild()
+    assert names(site.queue) == before
+    assert not site.queue.db.in_transaction
+    site.queue.close()
+
+
 @pytest.mark.parametrize("last", [0, -1, 1001, True, None, 5.0])
 def test_the_number_of_samples_has_limits(tmp_path: Path, last: Any) -> None:
     site = Site(tmp_path / "queue.db")

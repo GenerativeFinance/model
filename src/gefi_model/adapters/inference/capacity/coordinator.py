@@ -238,11 +238,16 @@ class Coordinator:
         return [] if found == ["ok"] else found
 
     def rebuild(self) -> None:
-        """Make the indexes again from the jobs, which are not changed."""
-        with self._transaction():
+        """Make the indexes again from the jobs, which are not changed. If that fails, the old ones stay."""
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
             for name in INDEXES:
                 self.db.execute(f"DROP INDEX IF EXISTS {name}")
             self._index()
+        except BaseException:  # also a refusal, which `_transaction` would commit without the indexes
+            self.db.execute("ROLLBACK")
+            raise
+        self.db.execute("COMMIT")
 
     def close(self) -> None:
         self.db.close()

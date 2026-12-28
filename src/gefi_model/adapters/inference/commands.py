@@ -13,7 +13,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from gefi_model.adapters.inference.capacity import compare, fleet, history, reliability
+from gefi_model.adapters.inference.capacity import compare, fleet, reliability
+from gefi_model.adapters.inference.capacity.history import compare as compare_history
 from gefi_model.adapters.inference.clearance import DATA_CLASSES
 from gefi_model.adapters.inference.contract import request
 from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
@@ -220,7 +221,7 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
     elif args.action == "fleet":
         value = fleet.compare()
     elif args.action == "queue-history":
-        value = history.compare()
+        value = compare_history()
     else:
         value = compare.compare()
         if any(item["unsafe"] for item in value["topologies"].values()):
