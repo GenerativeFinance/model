@@ -115,6 +115,18 @@ _RUNS_TESTS = re.compile(
 complete, so the runner also has to take its settings from the base commit."""
 
 
+_AMONG_TESTS = re.compile(
+    r"(^|/)(tests?|__tests__|specs?|e2e|fixtures?|testdata|__(snapshots|mocks|fixtures)__)/"
+    r"|(^|/)(test_[^/]*|[^/]*[._-](test|spec|tests|snap|fixture)(\.[^/]*)?)$",
+    re.IGNORECASE,
+)
+
+
+def among_tests(path: str) -> bool:
+    """A test, or something beside tests. A helper there can decide what counts as right."""
+    return _AMONG_TESTS.search(path) is not None
+
+
 def steers_tests(path: str) -> bool:
     return _RUNS_TESTS.search(path) is not None
 

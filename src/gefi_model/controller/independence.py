@@ -24,7 +24,7 @@ from gefi_model.contracts import (
     parse_timestamp,
 )
 from gefi_model.contracts.common import Digest, Identifier, Timestamp, inconsistent, require_order, require_unique
-from gefi_model.controller.patch import steers_tests
+from gefi_model.controller.patch import among_tests, steers_tests
 
 
 class IndependenceAnswer(Contract):
@@ -107,8 +107,12 @@ def objection(found: IndependenceAnswer | None, receipt: ExecutionReceipt, now: 
 def objections(
     answers: Iterable[tuple[IndependenceAnswer | None, ExecutionReceipt]], changed: Iterable[str], now: datetime
 ) -> tuple[FailureReason, ...]:
-    """One reason per code. A plan that names a file which steers tests always leaves the judgement to a person."""
+    """One reason per code. Some changes leave the judgement to a person whatever the runner says: a file that steers
+    tests, and anything among the tests, because a runner may take a helper there for code under test."""
+    changed = tuple(changed)
     found = dict(o for answer, receipt in answers if (o := objection(answer, receipt, now)) is not None)
     if named := [path for path in changed if steers_tests(path)]:
         found["harness_changed_by_plan"] = f"The plan allows a change of how tests run, in {len(named)} files"
+    if beside := [path for path in changed if among_tests(path)]:
+        found["tests_changed_by_candidate"] = f"The candidate changes {len(beside)} files among the tests"
     return tuple(FailureReason(code=code, message=message) for code, message in found.items())
