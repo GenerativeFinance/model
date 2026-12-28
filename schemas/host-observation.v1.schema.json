@@ -1,0 +1,245 @@
+{
+  "$defs": {
+    "HostLimits": {
+      "additionalProperties": false,
+      "properties": {
+        "cpu_seconds": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Cpu Seconds",
+          "type": "integer"
+        },
+        "memory_mb": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Memory Mb",
+          "type": "integer"
+        },
+        "processes": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Processes",
+          "type": "integer"
+        },
+        "wall_seconds": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Wall Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "memory_mb",
+        "cpu_seconds",
+        "wall_seconds",
+        "processes"
+      ],
+      "title": "HostLimits",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:host-observation:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What an observer read from the host itself. It travels in a signed envelope.",
+  "properties": {
+    "boot_id_after": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Boot Id After",
+      "type": "string"
+    },
+    "boot_id_before": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Boot Id Before",
+      "type": "string"
+    },
+    "cleanup": {
+      "enum": [
+        "complete",
+        "incomplete"
+      ],
+      "title": "Cleanup",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.host-observation.v1",
+      "default": "gefi.model.host-observation.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "cpu_ms": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Cpu Ms",
+      "type": "integer"
+    },
+    "disks_left": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Disks Left",
+      "type": "integer"
+    },
+    "end_state": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "End State",
+      "type": "string"
+    },
+    "ended_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Ended At",
+      "type": "string"
+    },
+    "folders_left": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Folders Left",
+      "type": "integer"
+    },
+    "host_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Host Id",
+      "type": "string"
+    },
+    "image_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Image Digest",
+      "type": "string"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "launcher_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Launcher Digest",
+      "type": "string"
+    },
+    "limits": {
+      "$ref": "#/$defs/HostLimits",
+      "description": "As the host enforced them, and not as somebody asked for them."
+    },
+    "machine": {
+      "enum": [
+        "gone",
+        "present"
+      ],
+      "title": "Machine",
+      "type": "string"
+    },
+    "machine_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Machine Digest",
+      "type": "string"
+    },
+    "network": {
+      "enum": [
+        "absent",
+        "present"
+      ],
+      "title": "Network",
+      "type": "string"
+    },
+    "network_devices": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Network Devices",
+      "type": "integer"
+    },
+    "nonce": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Nonce",
+      "type": "string"
+    },
+    "observed_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Observed At",
+      "type": "string"
+    },
+    "peak_memory_bytes": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Peak Memory Bytes",
+      "type": "integer"
+    },
+    "processes_left": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Processes Left",
+      "type": "integer"
+    },
+    "receipt_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Receipt Digest",
+      "type": "string"
+    },
+    "run_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "source_commit": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Source Commit",
+      "type": "string"
+    },
+    "started_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Started At",
+      "type": "string"
+    },
+    "writable_paths": {
+      "items": {
+        "pattern": "^/[A-Za-z0-9._/-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Writable Paths",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "nonce",
+    "receipt_digest",
+    "run_id",
+    "host_id",
+    "boot_id_before",
+    "boot_id_after",
+    "source_commit",
+    "machine_digest",
+    "launcher_digest",
+    "image_digest",
+    "limits",
+    "cpu_ms",
+    "peak_memory_bytes",
+    "writable_paths",
+    "network",
+    "network_devices",
+    "started_at",
+    "ended_at",
+    "observed_at",
+    "end_state",
+    "machine",
+    "processes_left",
+    "cleanup",
+    "disks_left",
+    "folders_left",
+    "integration"
+  ],
+  "title": "HostObservation",
+  "type": "object"
+}
