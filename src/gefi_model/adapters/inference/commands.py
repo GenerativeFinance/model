@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from gefi_model.adapters.inference.capacity import compare, fleet, reliability
+from gefi_model.adapters.inference.capacity.history import compare as compare_history
 from gefi_model.adapters.inference.clearance import DATA_CLASSES
 from gefi_model.adapters.inference.contract import request
 from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
@@ -171,6 +172,7 @@ def configure(parser: argparse.ArgumentParser) -> None:
     who.add_argument("--cases", type=Path, default=Path("eval/routes/dispatch-cases.json"))
     add("capacity", "Simulate the host topologies. Declared assumptions, no hardware claims.")
     add("reliability", "Simulate a broken worker and a busy project on one and on four Macs. Declared assumptions.")
+    add("queue-history", "Measure on this machine whether a long history slows the job queue. Loads no model.")
     add("fleet", "Simulate one to four Macs against a single worker. Declared assumptions, no hardware claims.")
 
 
@@ -218,6 +220,8 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
         value = reliability.compare()
     elif args.action == "fleet":
         value = fleet.compare()
+    elif args.action == "queue-history":
+        value = compare_history()
     else:
         value = compare.compare()
         if any(item["unsafe"] for item in value["topologies"].values()):
