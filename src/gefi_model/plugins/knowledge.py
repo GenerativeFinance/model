@@ -8,6 +8,7 @@ from gefi_model.adaptation.evidence import ComparisonSupplement
 from gefi_model.adaptation.improvement import ImprovementExperiment, ImprovementOutcome, RollbackManifest
 from gefi_model.adaptation.portfolio import PortfolioDecision
 from gefi_model.adaptation.proposals import ImprovementProposal
+from gefi_model.adaptation.records import RoutingImport
 from gefi_model.adapters.drive.cli import COMMANDS as DRIVE
 from gefi_model.experience.contracts import Lesson
 from gefi_model.knowledge.assembly import SpecialistAssembly
@@ -39,7 +40,7 @@ WAVE_6 = (
     OfferEvidence,
     ImprovementProposal,
 )
-WAVE_7 = (PairDecision, RightsState)
+WAVE_7 = (PairDecision, RightsState, RoutingImport)
 PLUGIN = Plugin(
     name="knowledge",
     owner="knowledge",

@@ -7,6 +7,7 @@ custodian's own code can open evaluation data. Every change is one transaction.
 from __future__ import annotations
 
 import sqlite3
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -30,6 +31,7 @@ SYSTEMS = {
     "drive_index": 0x47460006,
     "routes": 0x47460007,
     "datasets": 0x47460008,
+    "portfolio": 0x47460009,
 }
 
 
@@ -56,11 +58,28 @@ CREATE TRIGGER audit_no_replace BEFORE INSERT ON audit WHEN EXISTS (SELECT 1 FRO
 """
 
 
+def immutable(table: str, code: str, *unique: str) -> str:
+    """Triggers for a table that only grows. REPLACE deletes without firing a delete trigger, so it has its own.
+
+    `unique` names every column in which two rows may not agree.
+    """
+    stop = f"BEGIN SELECT RAISE(ABORT, '{code}'); END;"
+    same_key = " OR ".join(f"{key} = NEW.{key}" for key in unique)
+    exists = f"EXISTS (SELECT 1 FROM {table} WHERE {same_key})"  # noqa: S608 - fixed names
+    return f"""
+CREATE TRIGGER {table}_no_update BEFORE UPDATE ON {table} {stop}
+CREATE TRIGGER {table}_no_delete BEFORE DELETE ON {table} {stop}
+CREATE TRIGGER {table}_no_replace BEFORE INSERT ON {table} WHEN {exists} {stop}
+"""
+
+
 class Store:
     """Base for one system. Subclasses set `system` and `migrations`."""
 
     system: ClassVar[str]
     migrations: ClassVar[tuple[str, ...]]
+    recorded: ClassVar[tuple[str, ...]] = ()
+    """Tables that are filled by `_append` alone, so that `verify_audit` can compare every row with its event."""
 
     def __init__(self, path: Path | str, *, clock: Clock = utc_now) -> None:
         self.clock = clock
@@ -176,7 +195,29 @@ class Store:
             previous = row["digest"]
             seen.add(previous)
         require(includes is None or includes in seen, "audit_history_missing")
+        self._verify_rows()
         return count
+
+    def _append(
+        self, table: str, row: tuple[object, ...], *, actor: str, action: str, subject: str, detail: dict[str, Any]
+    ) -> None:
+        """Add one row for good, together with the event that holds its digest."""
+        require(table in self.recorded, "table_not_recorded")
+        self.db.execute(f"INSERT INTO {table} VALUES ({', '.join('?' * len(row))})", row)  # noqa: S608 - fixed names
+        self._audit(actor, action, subject, {**detail, "table": table, "row": digest(list(row))})
+
+    def _verify_rows(self) -> None:
+        """A row that was changed, removed or added behind the audit trail is noticed, also without the triggers."""
+        if not self.recorded:
+            return
+        told: dict[str, Counter[str]] = {table: Counter() for table in self.recorded}
+        for event in self.db.execute("SELECT detail FROM audit ORDER BY seq"):
+            detail = strict_loads(event["detail"])
+            if detail.get("table") in told:
+                told[detail["table"]][detail["row"]] += 1
+        for table, events in told.items():
+            rows = self.db.execute(f"SELECT * FROM {table}").fetchall()  # noqa: S608 - fixed names
+            require(Counter(digest(list(row)) for row in rows) == events, "rows_differ_from_audit")
 
 
 def _statements(script: str) -> Iterator[str]:
