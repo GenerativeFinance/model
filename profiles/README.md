@@ -46,6 +46,18 @@ uv run gefi-model inference selection --host profiles/mac-mini-m5-pro-24g.json -
   --host profiles/mac-mini-m5-pro-64g.json --out profiles/local-selection.json
 ```
 
+## Looking at a machine, a profile and a model
+
+`apple-silicon-benchmark.md` is the procedure for the person at the Mac. It uses three commands:
+
+| Command | Answers | Starts a model |
+|---|---|---|
+| `inference hardware` | What does each candidate still lack on this machine? | no |
+| `inference diagnose` | What would stop this profile from loading, all at once, and who can solve it? | no |
+| `inference capabilities` | Does the runtime keep its limits and promises: context, structured output, tools, stop, memory? | yes, if approved |
+
+None of them downloads, approves or qualifies. What was not looked at is `not_checked`, `not_run` or `unavailable`.
+
 ## Before an MLX evaluation
 
 `mlx-evaluation.json` fixes the models, file digests, contexts and protocol before anyone runs it. `readiness` lists what is

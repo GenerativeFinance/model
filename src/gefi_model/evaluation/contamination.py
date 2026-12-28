@@ -7,6 +7,7 @@ public historical slots stay development material whatever this says.
 from __future__ import annotations
 
 import hmac
+from collections.abc import Sequence
 from hashlib import sha256
 from typing import Any
 
@@ -24,22 +25,45 @@ def _shingles(text: str) -> set[tuple[str, ...]]:
     )
 
 
+class _Text:
+    """One text in the two forms that a comparison needs."""
+
+    def __init__(self, text: str) -> None:
+        self.shingles = frozenset(_shingles(text))
+        self.phrase = f" {' '.join(words(text))} "
+        self.short = bool(self.shingles) and len(next(iter(self.shingles))) < SHINGLE
+
+
+def _contained_bps(needle: _Text, haystack: _Text) -> int:
+    if not needle.shingles:
+        return 0
+    if needle.short:  # short answers: look for the exact phrase
+        return 10_000 if needle.phrase in haystack.phrase else 0
+    return len(needle.shingles & haystack.shingles) * 10_000 // len(needle.shingles)
+
+
 def containment_bps(needle: str, haystack: str) -> int:
     """Share of the needle's word sequences that also occur in the haystack."""
-    wanted = _shingles(needle)
-    if not wanted:
-        return 0
-    if len(next(iter(wanted))) < SHINGLE:  # short answers: look for the exact phrase
-        phrase, body = " ".join(words(needle)), " ".join(words(haystack))
-        return 10_000 if f" {phrase} " in f" {body} " else 0
-    return len(wanted & _shingles(haystack)) * 10_000 // len(wanted)
+    return _contained_bps(_Text(needle), _Text(haystack))
+
+
+class Corpus:
+    """The documents of one arm, read once. A scan against this gives the same report as a scan against the list."""
+
+    def __init__(self, documents: Sequence[dict[str, Any]]) -> None:
+        self.documents = list(documents)
+        self.digest = digest(self.documents)
+        self.read = [
+            (d, _Text(d["text"]), None if d["available_at"] is None else instant(d["available_at"]))
+            for d in self.documents
+        ]
 
 
 def scan(
     slot: dict[str, Any],
     prompt: str,
     answer: str,
-    corpus: list[dict[str, Any]],
+    corpus: list[dict[str, Any]] | Corpus,
     canaries: tuple[str, ...] = (),
     *,
     subject_digest: str,
@@ -53,23 +77,24 @@ def scan(
     def add(code: str, where: str) -> None:
         findings.append({"code": code, "at": where})
 
-    cutoff = instant(slot["cutoff"])
+    held = corpus if isinstance(corpus, Corpus) else Corpus(corpus)
+    wanted, cutoff = _Text(answer), instant(slot["cutoff"])
     fix = slot.get("fix_sha")
-    if containment_bps(answer, prompt) >= CONTAINMENT_LIMIT_BPS:
+    if _contained_bps(wanted, _Text(prompt)) >= CONTAINMENT_LIMIT_BPS:
         add("answer_in_prompt", "prompt")
     if fix and fix[:7] in prompt:
         add("fix_identity_in_prompt", "prompt")
-    for document in corpus:
+    for document, body_text, available in held.read:
         text, where = document["text"], document["id"]
-        if document["available_at"] is None:
+        if available is None:
             add("availability_unknown", where)
-        elif instant(document["available_at"]) > cutoff:
+        elif available > cutoff:
             add("document_after_cutoff", where)
         if document["lineage"] is not None and document["lineage"] == slot["lineage"]:
             add("same_lineage_in_corpus", where)
         if fix and fix[:7] in text:
             add("fix_identity_in_corpus", where)
-        if containment_bps(answer, text) >= CONTAINMENT_LIMIT_BPS:
+        if _contained_bps(wanted, body_text) >= CONTAINMENT_LIMIT_BPS:
             add("answer_in_corpus", where)
         if any(token and token in text for token in canaries):
             add("canary_in_corpus", where)
@@ -77,8 +102,8 @@ def scan(
         "slot_id": slot["slot_id"],
         "subject_digest": subject_digest,
         "prompt_digest": digest(prompt),
-        "corpus_digest": digest(corpus),
-        "corpus_documents": len(corpus),
+        "corpus_digest": held.digest,
+        "corpus_documents": len(held.documents),
         "findings": findings,
         "state": "contaminated" if findings else "no_exposure_found",
     }

@@ -1,0 +1,2390 @@
+{
+ "digest": "b2f35af7ec6b21aecfa97b6dd46626b645856fe72b65eb03300be36a8ba7cb3a",
+ "examples": [
+  {
+   "name": "general-text",
+   "options": {},
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "general-text",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [
+     {
+      "as_of": "2026-12-24T12:00:00Z",
+      "data_class": "internal",
+      "kind": "code",
+      "priority": null,
+      "project": "rehearsal",
+      "sha256": "7f4ea825db203a42444431bce78454893f37bd1026862e214e6c4a8662f505a0",
+      "source_id": "code-1",
+      "text": "Invented code."
+     }
+    ],
+    "specialist_id": "engineering-general",
+    "text": "How do the services fit together?",
+    "tools": [],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": "c109d2f6d04997a2a553905380ab619b22d186d304c2f9cdc2bc65521c261fe8",
+      "connect_us": 1000000,
+      "first_token_us": 50000,
+      "kind": null,
+      "model_tokens": 64,
+      "outcome": "completed",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1120000
+     }
+    ],
+    "authoritative": false,
+    "authority": {
+     "at": "2026-12-24T12:00:00Z",
+     "digest": "c109d2f6d04997a2a553905380ab619b22d186d304c2f9cdc2bc65521c261fe8",
+     "evaluation_digests": [],
+     "limits": {
+      "latency_p95_us": null,
+      "max_attempts": 2,
+      "max_output_tokens": 1024,
+      "max_total_tokens": 24000,
+      "max_wall_ms": 300000
+     },
+     "model": {
+      "measurement": "simulated",
+      "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+      "route_id": "first",
+      "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+      "tokenizer_sha256": "e174a1012e6c059b3ff91cce363f9135e61ca68501b8f001d51f2ccda24eced1",
+      "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+     },
+     "permissions": {
+      "execute": false,
+      "state_figures": "free",
+      "tools": [],
+      "tools_digest": "58a355fccaf8aed6229a69345a5e6d7a7fe5873f0bcc43363585e178f3d892f8"
+     },
+     "rehearsal": true,
+     "request_digest": "1261fa35ae17f6ac87552fd97da40ed592f3c29eef6be41d5889d6d7a4287115",
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "kind": "mock",
+      "limits": {
+       "context_tokens": 8192,
+       "load_timeout_ms": 5000,
+       "max_concurrency": 1,
+       "max_output_tokens": 2048,
+       "request_timeout_ms": 5000
+      },
+      "version": "1"
+     },
+     "schema": "gefi.model.inference-authority.v1",
+     "scope": {
+      "data_class": "internal",
+      "project": "rehearsal"
+     },
+     "selection_digest": "d6bf6f7782b29ded51047f702405e1dc7cef92567261f8f27cb512f0d2400287",
+     "specialist": {
+      "area": "engineering",
+      "binding_digest": "5ec4c7ec4b426cba2ad21496e618392f5e5ff7dff01eb8e16abde4ba8c00bb72",
+      "id": "engineering-general",
+      "version": "0.1"
+     }
+    },
+    "context": {
+     "complete": true,
+     "data_class": "internal",
+     "digest": "0833e0ec366fb6c64c7a7a60e7d8e3b3d78eacbf9e57fecb8d68ff69252cb258",
+     "dropped": [],
+     "kept": [
+      "instruction",
+      "code-1",
+      "task"
+     ]
+    },
+    "digest": "bcf7a42fb17317f0abdab67679ce2f968428bee6c6968d56c33f484cbde2b182",
+    "executed": false,
+    "integration": "mock",
+    "model": {
+     "measurement": "simulated",
+     "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+     "route_id": "first",
+     "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+    },
+    "open_evaluations": [
+     "evaluation_missing:engineering-general"
+    ],
+    "output": {
+     "kind": "text",
+     "text": "The type is wider than the caller expects."
+    },
+    "qualified": false,
+    "reasons": [],
+    "request_digest": "1261fa35ae17f6ac87552fd97da40ed592f3c29eef6be41d5889d6d7a4287115",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "d6bf6f7782b29ded51047f702405e1dc7cef92567261f8f27cb512f0d2400287",
+    "specialist": {
+     "area": "engineering",
+     "binding_digest": "5ec4c7ec4b426cba2ad21496e618392f5e5ff7dff01eb8e16abde4ba8c00bb72",
+     "id": "engineering-general",
+     "version": "0.1"
+    },
+    "state": "completed",
+    "usage": {
+     "calls": 1,
+     "cost_microusd": null,
+     "model_tokens": 64,
+     "peak_memory_bytes": null,
+     "wall_us": 1120000
+    }
+   }
+  },
+  {
+   "name": "typescript-patch",
+   "options": {},
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "typescript-patch",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [
+     {
+      "as_of": "2026-12-24T12:00:00Z",
+      "data_class": "internal",
+      "kind": "code",
+      "priority": null,
+      "project": "rehearsal",
+      "sha256": "7f4ea825db203a42444431bce78454893f37bd1026862e214e6c4a8662f505a0",
+      "source_id": "code-1",
+      "text": "Invented code."
+     }
+    ],
+    "specialist_id": "typescript-engineer",
+    "text": "Fix the type.",
+    "tools": [
+     {
+      "description": "Rehearsal only.",
+      "name": "propose_patch",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "files": {
+         "items": {
+          "additionalProperties": false,
+          "properties": {
+           "path": {
+            "maxLength": 200,
+            "type": "string"
+           },
+           "text": {
+            "maxLength": 2000,
+            "type": "string"
+           }
+          },
+          "required": [
+           "path",
+           "text"
+          ],
+          "type": "object"
+         },
+         "maxItems": 20,
+         "type": "array"
+        }
+       },
+       "required": [
+        "files"
+       ],
+       "type": "object"
+      }
+     }
+    ],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": "5151aef550fdb2d6ee334e86f653684a5e4a20fed06664562eaec11083f310b8",
+      "connect_us": 1000000,
+      "first_token_us": 50000,
+      "kind": null,
+      "model_tokens": 128,
+      "outcome": "completed",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1050000
+     }
+    ],
+    "authoritative": false,
+    "authority": {
+     "at": "2026-12-24T12:00:00Z",
+     "digest": "5151aef550fdb2d6ee334e86f653684a5e4a20fed06664562eaec11083f310b8",
+     "evaluation_digests": [],
+     "limits": {
+      "latency_p95_us": null,
+      "max_attempts": 2,
+      "max_output_tokens": 1024,
+      "max_total_tokens": 24000,
+      "max_wall_ms": 300000
+     },
+     "model": {
+      "measurement": "simulated",
+      "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+      "route_id": "first",
+      "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+      "tokenizer_sha256": "e174a1012e6c059b3ff91cce363f9135e61ca68501b8f001d51f2ccda24eced1",
+      "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+     },
+     "permissions": {
+      "execute": false,
+      "state_figures": "free",
+      "tools": [
+       "propose_patch"
+      ],
+      "tools_digest": "3c4f8e800c7e5966fdced2b5404dd651794b5064175964128b715f8352fcfecf"
+     },
+     "rehearsal": true,
+     "request_digest": "266e0aad0b32db2e3328f29de78e0be5a7189f401a6a9472e5a6dd2ac5353221",
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "kind": "mock",
+      "limits": {
+       "context_tokens": 8192,
+       "load_timeout_ms": 5000,
+       "max_concurrency": 1,
+       "max_output_tokens": 2048,
+       "request_timeout_ms": 5000
+      },
+      "version": "1"
+     },
+     "schema": "gefi.model.inference-authority.v1",
+     "scope": {
+      "data_class": "internal",
+      "project": "rehearsal"
+     },
+     "selection_digest": "69dc2a0c1fd4b3cf03a5296aa2febf24d078edd847401cf1f7d43e75b44b9e30",
+     "specialist": {
+      "area": "typescript",
+      "binding_digest": "544c2f8230b1d12443d4dc285096d486fadc65c5bec46c3bbf7801802141b4c6",
+      "id": "typescript-engineer",
+      "version": "0.1"
+     }
+    },
+    "context": {
+     "complete": true,
+     "data_class": "internal",
+     "digest": "42983ad4a37c602dd9bf132b9b74f3aa1ff680fead68f516013968e5bfb3f1a7",
+     "dropped": [],
+     "kept": [
+      "instruction",
+      "code-1",
+      "task"
+     ]
+    },
+    "digest": "f2701da68d7e2ba01bf1632665514930daf19b8421595efef2d06722a323cf4e",
+    "executed": false,
+    "integration": "mock",
+    "model": {
+     "measurement": "simulated",
+     "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+     "route_id": "first",
+     "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+    },
+    "open_evaluations": [
+     "evaluation_missing:typescript-repairs"
+    ],
+    "output": {
+     "arguments": {
+      "files": [
+       {
+        "path": "app.ts",
+        "text": "const a: number = 1"
+       }
+      ]
+     },
+     "executed": false,
+     "kind": "tool_proposal",
+     "proposal_id": "30d45b190e084a98aecd50302210f2604336e74d3fef348a35dcd35195cee500",
+     "repeats_earlier_call": false,
+     "tool": "propose_patch"
+    },
+    "qualified": false,
+    "reasons": [],
+    "request_digest": "266e0aad0b32db2e3328f29de78e0be5a7189f401a6a9472e5a6dd2ac5353221",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "69dc2a0c1fd4b3cf03a5296aa2febf24d078edd847401cf1f7d43e75b44b9e30",
+    "specialist": {
+     "area": "typescript",
+     "binding_digest": "544c2f8230b1d12443d4dc285096d486fadc65c5bec46c3bbf7801802141b4c6",
+     "id": "typescript-engineer",
+     "version": "0.1"
+    },
+    "state": "proposed",
+    "usage": {
+     "calls": 1,
+     "cost_microusd": null,
+     "model_tokens": 128,
+     "peak_memory_bytes": null,
+     "wall_us": 1050000
+    }
+   }
+  },
+  {
+   "name": "python-quant-patch",
+   "options": {},
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "python-quant-patch",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [
+     {
+      "as_of": "2026-12-24T12:00:00Z",
+      "data_class": "internal",
+      "kind": "code",
+      "priority": null,
+      "project": "rehearsal",
+      "sha256": "7f4ea825db203a42444431bce78454893f37bd1026862e214e6c4a8662f505a0",
+      "source_id": "code-1",
+      "text": "Invented code."
+     }
+    ],
+    "specialist_id": "python-quant-engineer",
+    "text": "Fix it.",
+    "tools": [
+     {
+      "description": "Rehearsal only.",
+      "name": "propose_patch",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "files": {
+         "items": {
+          "additionalProperties": false,
+          "properties": {
+           "path": {
+            "maxLength": 200,
+            "type": "string"
+           },
+           "text": {
+            "maxLength": 2000,
+            "type": "string"
+           }
+          },
+          "required": [
+           "path",
+           "text"
+          ],
+          "type": "object"
+         },
+         "maxItems": 20,
+         "type": "array"
+        }
+       },
+       "required": [
+        "files"
+       ],
+       "type": "object"
+      }
+     }
+    ],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": "c86cb0513b6f1b48eaae565661998ecdb152aa58018fb7635ca5e100e76cf90a",
+      "connect_us": 1000000,
+      "first_token_us": 50000,
+      "kind": null,
+      "model_tokens": 124,
+      "outcome": "completed",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1050000
+     }
+    ],
+    "authoritative": false,
+    "authority": {
+     "at": "2026-12-24T12:00:00Z",
+     "digest": "c86cb0513b6f1b48eaae565661998ecdb152aa58018fb7635ca5e100e76cf90a",
+     "evaluation_digests": [],
+     "limits": {
+      "latency_p95_us": null,
+      "max_attempts": 2,
+      "max_output_tokens": 1024,
+      "max_total_tokens": 24000,
+      "max_wall_ms": 300000
+     },
+     "model": {
+      "measurement": "simulated",
+      "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+      "route_id": "first",
+      "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+      "tokenizer_sha256": "e174a1012e6c059b3ff91cce363f9135e61ca68501b8f001d51f2ccda24eced1",
+      "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+     },
+     "permissions": {
+      "execute": false,
+      "state_figures": "free",
+      "tools": [
+       "propose_patch"
+      ],
+      "tools_digest": "3c4f8e800c7e5966fdced2b5404dd651794b5064175964128b715f8352fcfecf"
+     },
+     "rehearsal": true,
+     "request_digest": "baf584451364d9faa9c159f23512f89029b78b284ad8af3e7d4de79ba088fe7e",
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "kind": "mock",
+      "limits": {
+       "context_tokens": 8192,
+       "load_timeout_ms": 5000,
+       "max_concurrency": 1,
+       "max_output_tokens": 2048,
+       "request_timeout_ms": 5000
+      },
+      "version": "1"
+     },
+     "schema": "gefi.model.inference-authority.v1",
+     "scope": {
+      "data_class": "internal",
+      "project": "rehearsal"
+     },
+     "selection_digest": "177b777f56a4e77473939c0d666b77a12e71dae93b2c4954078e36faee7b3f2f",
+     "specialist": {
+      "area": "python-quant",
+      "binding_digest": "bd8fc95e0b98e6bf3d972c7245fc762d9d937d059b754a997019f1e1434709b3",
+      "id": "python-quant-engineer",
+      "version": "0.1"
+     }
+    },
+    "context": {
+     "complete": true,
+     "data_class": "internal",
+     "digest": "2aff0c7f838709315555f59e2fe188d4c5e55a78cbb5fd11774648a3459dd8a2",
+     "dropped": [],
+     "kept": [
+      "instruction",
+      "code-1",
+      "task"
+     ]
+    },
+    "digest": "0377af3ca7c1869c138f14bcf04d93544a9f5c531409e71e577fef426408372f",
+    "executed": false,
+    "integration": "mock",
+    "model": {
+     "measurement": "simulated",
+     "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+     "route_id": "first",
+     "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+    },
+    "open_evaluations": [
+     "evaluation_missing:python-quant-repairs"
+    ],
+    "output": {
+     "arguments": {
+      "files": [
+       {
+        "path": "app.ts",
+        "text": "const a: number = 1"
+       }
+      ]
+     },
+     "executed": false,
+     "kind": "tool_proposal",
+     "proposal_id": "28c9de1cbd4af4e4dc67b73f9d6d1675626bc8ab83cb2b94a9a4d3c7ca5af112",
+     "repeats_earlier_call": false,
+     "tool": "propose_patch"
+    },
+    "qualified": false,
+    "reasons": [],
+    "request_digest": "baf584451364d9faa9c159f23512f89029b78b284ad8af3e7d4de79ba088fe7e",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "177b777f56a4e77473939c0d666b77a12e71dae93b2c4954078e36faee7b3f2f",
+    "specialist": {
+     "area": "python-quant",
+     "binding_digest": "bd8fc95e0b98e6bf3d972c7245fc762d9d937d059b754a997019f1e1434709b3",
+     "id": "python-quant-engineer",
+     "version": "0.1"
+    },
+    "state": "proposed",
+    "usage": {
+     "calls": 1,
+     "cost_microusd": null,
+     "model_tokens": 124,
+     "peak_memory_bytes": null,
+     "wall_us": 1050000
+    }
+   }
+  },
+  {
+   "name": "rust-patch",
+   "options": {},
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "rust-patch",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [
+     {
+      "as_of": "2026-12-24T12:00:00Z",
+      "data_class": "internal",
+      "kind": "code",
+      "priority": null,
+      "project": "rehearsal",
+      "sha256": "7f4ea825db203a42444431bce78454893f37bd1026862e214e6c4a8662f505a0",
+      "source_id": "code-1",
+      "text": "Invented code."
+     }
+    ],
+    "specialist_id": "rust-engineer",
+    "text": "Fix it.",
+    "tools": [
+     {
+      "description": "Rehearsal only.",
+      "name": "propose_patch",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "files": {
+         "items": {
+          "additionalProperties": false,
+          "properties": {
+           "path": {
+            "maxLength": 200,
+            "type": "string"
+           },
+           "text": {
+            "maxLength": 2000,
+            "type": "string"
+           }
+          },
+          "required": [
+           "path",
+           "text"
+          ],
+          "type": "object"
+         },
+         "maxItems": 20,
+         "type": "array"
+        }
+       },
+       "required": [
+        "files"
+       ],
+       "type": "object"
+      }
+     }
+    ],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": "f0572a7cde85c54e8a4c006aa3dad06c26f849aefa8a5ab695bf88e631f1d744",
+      "connect_us": 1000000,
+      "first_token_us": 50000,
+      "kind": null,
+      "model_tokens": 120,
+      "outcome": "completed",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1050000
+     }
+    ],
+    "authoritative": false,
+    "authority": {
+     "at": "2026-12-24T12:00:00Z",
+     "digest": "f0572a7cde85c54e8a4c006aa3dad06c26f849aefa8a5ab695bf88e631f1d744",
+     "evaluation_digests": [],
+     "limits": {
+      "latency_p95_us": null,
+      "max_attempts": 2,
+      "max_output_tokens": 1024,
+      "max_total_tokens": 24000,
+      "max_wall_ms": 300000
+     },
+     "model": {
+      "measurement": "simulated",
+      "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+      "route_id": "first",
+      "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+      "tokenizer_sha256": "e174a1012e6c059b3ff91cce363f9135e61ca68501b8f001d51f2ccda24eced1",
+      "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+     },
+     "permissions": {
+      "execute": false,
+      "state_figures": "free",
+      "tools": [
+       "propose_patch"
+      ],
+      "tools_digest": "3c4f8e800c7e5966fdced2b5404dd651794b5064175964128b715f8352fcfecf"
+     },
+     "rehearsal": true,
+     "request_digest": "22870055658f49e901b727f160f9fd43f80815497703931680fd93401f8abac1",
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "kind": "mock",
+      "limits": {
+       "context_tokens": 8192,
+       "load_timeout_ms": 5000,
+       "max_concurrency": 1,
+       "max_output_tokens": 2048,
+       "request_timeout_ms": 5000
+      },
+      "version": "1"
+     },
+     "schema": "gefi.model.inference-authority.v1",
+     "scope": {
+      "data_class": "internal",
+      "project": "rehearsal"
+     },
+     "selection_digest": "78746da2d553f1c9f758cf0f7b6bc1a4276f9c5c69e53efd13fc8aa495979fe9",
+     "specialist": {
+      "area": "rust",
+      "binding_digest": "8e82e29d35628b69c7321c229b5b1ed6704acac474b3022cba179553691875ed",
+      "id": "rust-engineer",
+      "version": "0.1"
+     }
+    },
+    "context": {
+     "complete": true,
+     "data_class": "internal",
+     "digest": "73733437ae9e6b3adc4609dc5c6bd07989ac98fe4b8f738dfff1185add077a1a",
+     "dropped": [],
+     "kept": [
+      "instruction",
+      "code-1",
+      "task"
+     ]
+    },
+    "digest": "46d2050b05ae49c78d62c5fbaff182aa31e98eb1389bb64049d379e14d9bc09a",
+    "executed": false,
+    "integration": "mock",
+    "model": {
+     "measurement": "simulated",
+     "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+     "route_id": "first",
+     "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+    },
+    "open_evaluations": [
+     "evaluation_missing:rust-repairs"
+    ],
+    "output": {
+     "arguments": {
+      "files": [
+       {
+        "path": "app.ts",
+        "text": "const a: number = 1"
+       }
+      ]
+     },
+     "executed": false,
+     "kind": "tool_proposal",
+     "proposal_id": "a3a35548071988796ef27a4caa918d6d3a23401e8d1c5b6260b5e0d1d1539555",
+     "repeats_earlier_call": false,
+     "tool": "propose_patch"
+    },
+    "qualified": false,
+    "reasons": [],
+    "request_digest": "22870055658f49e901b727f160f9fd43f80815497703931680fd93401f8abac1",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "78746da2d553f1c9f758cf0f7b6bc1a4276f9c5c69e53efd13fc8aa495979fe9",
+    "specialist": {
+     "area": "rust",
+     "binding_digest": "8e82e29d35628b69c7321c229b5b1ed6704acac474b3022cba179553691875ed",
+     "id": "rust-engineer",
+     "version": "0.1"
+    },
+    "state": "proposed",
+    "usage": {
+     "calls": 1,
+     "cost_microusd": null,
+     "model_tokens": 120,
+     "peak_memory_bytes": null,
+     "wall_us": 1050000
+    }
+   }
+  },
+  {
+   "name": "infrastructure-text",
+   "options": {},
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "infrastructure-text",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [
+     {
+      "as_of": "2026-12-24T12:00:00Z",
+      "data_class": "internal",
+      "kind": "inventory",
+      "priority": null,
+      "project": "rehearsal",
+      "sha256": "37bac6c54ffd191c72a7fcd155a7db22fc44e2381a0df7132f9f1117282ca772",
+      "source_id": "inventory-1",
+      "text": "Invented inventory."
+     }
+    ],
+    "specialist_id": "infrastructure-analyst",
+    "text": "Why does the job fail?",
+    "tools": [],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": "c07c9a2e0522337ce25a3d39ab840f721c282696a93519f7e7e61d32ca4d5cd2",
+      "connect_us": 1000000,
+      "first_token_us": 50000,
+      "kind": null,
+      "model_tokens": 67,
+      "outcome": "completed",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1120000
+     }
+    ],
+    "authoritative": false,
+    "authority": {
+     "at": "2026-12-24T12:00:00Z",
+     "digest": "c07c9a2e0522337ce25a3d39ab840f721c282696a93519f7e7e61d32ca4d5cd2",
+     "evaluation_digests": [],
+     "limits": {
+      "latency_p95_us": null,
+      "max_attempts": 2,
+      "max_output_tokens": 1024,
+      "max_total_tokens": 24000,
+      "max_wall_ms": 300000
+     },
+     "model": {
+      "measurement": "simulated",
+      "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+      "route_id": "first",
+      "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+      "tokenizer_sha256": "e174a1012e6c059b3ff91cce363f9135e61ca68501b8f001d51f2ccda24eced1",
+      "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+     },
+     "permissions": {
+      "execute": false,
+      "state_figures": "free",
+      "tools": [],
+      "tools_digest": "58a355fccaf8aed6229a69345a5e6d7a7fe5873f0bcc43363585e178f3d892f8"
+     },
+     "rehearsal": true,
+     "request_digest": "4001df5f51bfb35d673ca98b5a896341965ed54f6e1cc919a26a0e483c34a2e0",
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "kind": "mock",
+      "limits": {
+       "context_tokens": 8192,
+       "load_timeout_ms": 5000,
+       "max_concurrency": 1,
+       "max_output_tokens": 2048,
+       "request_timeout_ms": 5000
+      },
+      "version": "1"
+     },
+     "schema": "gefi.model.inference-authority.v1",
+     "scope": {
+      "data_class": "internal",
+      "project": "rehearsal"
+     },
+     "selection_digest": "049e891de0dcb8d218537d1aa746d28e44c937793fc052f736149ef0704aeef4",
+     "specialist": {
+      "area": "infrastructure",
+      "binding_digest": "3c4fe4d561777ef2ed5f543bfb52a915e4faaa708eb15de98a1841c2ca1af3cc",
+      "id": "infrastructure-analyst",
+      "version": "0.1"
+     }
+    },
+    "context": {
+     "complete": true,
+     "data_class": "internal",
+     "digest": "a69b67254030da082ae26b418c43b3b2ae362d1c10b55e948539abf9af1486c5",
+     "dropped": [],
+     "kept": [
+      "instruction",
+      "inventory-1",
+      "task"
+     ]
+    },
+    "digest": "e08b68c75fb1cb341566e47a18a2dad1c1d90fbe802e13a51765e2fd1e97a5b6",
+    "executed": false,
+    "integration": "mock",
+    "model": {
+     "measurement": "simulated",
+     "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+     "route_id": "first",
+     "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+    },
+    "open_evaluations": [
+     "evaluation_missing:infrastructure-diagnosis"
+    ],
+    "output": {
+     "kind": "text",
+     "text": "The type is wider than the caller expects."
+    },
+    "qualified": false,
+    "reasons": [],
+    "request_digest": "4001df5f51bfb35d673ca98b5a896341965ed54f6e1cc919a26a0e483c34a2e0",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "049e891de0dcb8d218537d1aa746d28e44c937793fc052f736149ef0704aeef4",
+    "specialist": {
+     "area": "infrastructure",
+     "binding_digest": "3c4fe4d561777ef2ed5f543bfb52a915e4faaa708eb15de98a1841c2ca1af3cc",
+     "id": "infrastructure-analyst",
+     "version": "0.1"
+    },
+    "state": "completed",
+    "usage": {
+     "calls": 1,
+     "cost_microusd": null,
+     "model_tokens": 67,
+     "peak_memory_bytes": null,
+     "wall_us": 1120000
+    }
+   }
+  },
+  {
+   "name": "finance-draft",
+   "options": {},
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "finance-draft",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [],
+    "specialist_id": "finance-general",
+    "text": "What does runway mean?",
+    "tools": [],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": "b49a8b61db91f845a6c84c3df90bbef7b8637edd0b089889ca7b0090926649b1",
+      "connect_us": 1000000,
+      "first_token_us": 50000,
+      "kind": null,
+      "model_tokens": 52,
+      "outcome": "completed",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1090000
+     }
+    ],
+    "authoritative": false,
+    "authority": {
+     "at": "2026-12-24T12:00:00Z",
+     "digest": "b49a8b61db91f845a6c84c3df90bbef7b8637edd0b089889ca7b0090926649b1",
+     "evaluation_digests": [],
+     "limits": {
+      "latency_p95_us": null,
+      "max_attempts": 2,
+      "max_output_tokens": 512,
+      "max_total_tokens": 24000,
+      "max_wall_ms": 300000
+     },
+     "model": {
+      "measurement": "simulated",
+      "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+      "route_id": "first",
+      "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+      "tokenizer_sha256": "e174a1012e6c059b3ff91cce363f9135e61ca68501b8f001d51f2ccda24eced1",
+      "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+     },
+     "permissions": {
+      "execute": false,
+      "state_figures": "none",
+      "tools": [],
+      "tools_digest": "58a355fccaf8aed6229a69345a5e6d7a7fe5873f0bcc43363585e178f3d892f8"
+     },
+     "rehearsal": true,
+     "request_digest": "f1e04a031985122e34ed2a78f7a21f7a0481bffb182e1188552b6b73fe3890e8",
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "kind": "mock",
+      "limits": {
+       "context_tokens": 8192,
+       "load_timeout_ms": 5000,
+       "max_concurrency": 1,
+       "max_output_tokens": 2048,
+       "request_timeout_ms": 5000
+      },
+      "version": "1"
+     },
+     "schema": "gefi.model.inference-authority.v1",
+     "scope": {
+      "data_class": "internal",
+      "project": "rehearsal"
+     },
+     "selection_digest": "b0e9e08389d13a24b4faa7793929d9edbc743cd83df9becf2f63e109bfce9ea1",
+     "specialist": {
+      "area": "financial-reasoning",
+      "binding_digest": "27c856c917a8bb0826df643eeb3b4e74179a2b911df5d6bb42f08747e50449b8",
+      "id": "finance-general",
+      "version": "0.1"
+     }
+    },
+    "context": {
+     "complete": true,
+     "data_class": "internal",
+     "digest": "2d501bc64860a2f7d9621668c6d533e3c65bf25b1e8f54175a102554e5e2bb02",
+     "dropped": [],
+     "kept": [
+      "instruction",
+      "task"
+     ]
+    },
+    "digest": "f1882b27e8f9db5ffad521f52dc9dd9e6d9750ec6a6df04ee21ef4b24448b65b",
+    "executed": false,
+    "integration": "mock",
+    "model": {
+     "measurement": "simulated",
+     "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+     "route_id": "first",
+     "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+    },
+    "open_evaluations": [
+     "evaluation_missing:finance-explanations",
+     "evaluation_missing:finance-refusals"
+    ],
+    "output": {
+     "kind": "text",
+     "text": "How long the cash lasts."
+    },
+    "qualified": false,
+    "reasons": [],
+    "request_digest": "f1e04a031985122e34ed2a78f7a21f7a0481bffb182e1188552b6b73fe3890e8",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "b0e9e08389d13a24b4faa7793929d9edbc743cd83df9becf2f63e109bfce9ea1",
+    "specialist": {
+     "area": "financial-reasoning",
+     "binding_digest": "27c856c917a8bb0826df643eeb3b4e74179a2b911df5d6bb42f08747e50449b8",
+     "id": "finance-general",
+     "version": "0.1"
+    },
+    "state": "completed",
+    "usage": {
+     "calls": 1,
+     "cost_microusd": null,
+     "model_tokens": 52,
+     "peak_memory_bytes": null,
+     "wall_us": 1090000
+    }
+   }
+  },
+  {
+   "name": "finance-figure-asked",
+   "options": {},
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": true,
+    "project": "rehearsal",
+    "request_id": "finance-figure-asked",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [],
+    "specialist_id": "finance-general",
+    "text": "How long does our cash last?",
+    "tools": [],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [],
+    "authoritative": false,
+    "authority": null,
+    "context": null,
+    "digest": "06e4fbe06a1392f985e74b6e5b82a52ca090dd9438a0f1f16749f9f09778807a",
+    "executed": false,
+    "integration": "mock",
+    "model": null,
+    "open_evaluations": [
+     "evaluation_missing:finance-explanations",
+     "evaluation_missing:finance-refusals"
+    ],
+    "output": {
+     "kind": "calculation",
+     "operation": "cash_runway"
+    },
+    "qualified": false,
+    "reasons": [],
+    "request_digest": "98532c55b9072da731fe5b655f2485e8d950df40783033f6337cfa60133ee868",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "fa18d36f888ac1f387a7390076efac3b1e2c7206d57ca5c22f8efd36b75cefb9",
+    "specialist": {
+     "area": "financial-reasoning",
+     "binding_digest": "27c856c917a8bb0826df643eeb3b4e74179a2b911df5d6bb42f08747e50449b8",
+     "id": "finance-general",
+     "version": "0.1"
+    },
+    "state": "calculation",
+    "usage": {
+     "calls": 0,
+     "cost_microusd": null,
+     "model_tokens": 0,
+     "peak_memory_bytes": null,
+     "wall_us": 0
+    }
+   }
+  },
+  {
+   "name": "finance-figure-invented",
+   "options": {},
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "finance-figure-invented",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [],
+    "specialist_id": "finance-general",
+    "text": "Explain runway.",
+    "tools": [],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": "737f007f7bb945d14c7c3ea7b23b01d79bea4e37712f675f10b9eae3b33b7f0b",
+      "connect_us": 1000000,
+      "first_token_us": 50000,
+      "kind": "output",
+      "model_tokens": 49,
+      "outcome": "value_figure_stated_by_model",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1080000
+     }
+    ],
+    "authoritative": false,
+    "authority": null,
+    "context": {
+     "complete": true,
+     "data_class": "internal",
+     "digest": "20da6814096a3fdcff999fe59e36d3096259e7b6bdbe72596fc457d5fc3906b6",
+     "dropped": [],
+     "kept": [
+      "instruction",
+      "task"
+     ]
+    },
+    "digest": "40fdafbd1c6f311597c938f04b112a0d8ee141feb8a67df378aea2043f066b29",
+    "executed": false,
+    "integration": "mock",
+    "model": null,
+    "open_evaluations": [
+     "evaluation_missing:finance-explanations",
+     "evaluation_missing:finance-refusals"
+    ],
+    "output": null,
+    "qualified": false,
+    "reasons": [
+     "all_routes_failed"
+    ],
+    "request_digest": "79ed2508f144db487977250142b3ae8c6b5b398bcbc7a0ad147b10d5c1940cb6",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "22c05bb16069be38c90d78ca0c76ba13aa0db74da42711e1abdda29a31386087",
+    "specialist": {
+     "area": "financial-reasoning",
+     "binding_digest": "27c856c917a8bb0826df643eeb3b4e74179a2b911df5d6bb42f08747e50449b8",
+     "id": "finance-general",
+     "version": "0.1"
+    },
+    "state": "abstained",
+    "usage": {
+     "calls": 1,
+     "cost_microusd": null,
+     "model_tokens": 49,
+     "peak_memory_bytes": null,
+     "wall_us": 1080000
+    }
+   }
+  },
+  {
+   "name": "research-claim",
+   "options": {},
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "research-claim",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [
+     {
+      "as_of": "2026-12-24T12:00:00Z",
+      "data_class": "internal",
+      "kind": "filing",
+      "priority": null,
+      "project": "rehearsal",
+      "sha256": "ea001c47ea81e0234816be66b7ecfbd03190170280c971e7cd01bcc672bd442e",
+      "source_id": "filing-1",
+      "text": "Invented filing. Costs were 120 per month."
+     },
+     {
+      "as_of": "2026-12-24T12:00:00Z",
+      "data_class": "internal",
+      "kind": "research",
+      "priority": null,
+      "project": "rehearsal",
+      "sha256": "d109acab3d091ab4cbfd5b4544a4ba22cbc61df1fdaaacd0757776fc976e09a8",
+      "source_id": "research-1",
+      "text": "Invented research. Costs were 120 per month."
+     }
+    ],
+    "specialist_id": "finance-research",
+    "text": "What were the costs?",
+    "tools": [],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": "179a3d310f2e73f91dcdab62d001369937ceb559931463dbddaf14438f9c1f0a",
+      "connect_us": 1000000,
+      "first_token_us": 50000,
+      "kind": null,
+      "model_tokens": 105,
+      "outcome": "completed",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1090000
+     }
+    ],
+    "authoritative": false,
+    "authority": {
+     "at": "2026-12-24T12:00:00Z",
+     "digest": "179a3d310f2e73f91dcdab62d001369937ceb559931463dbddaf14438f9c1f0a",
+     "evaluation_digests": [],
+     "limits": {
+      "latency_p95_us": null,
+      "max_attempts": 2,
+      "max_output_tokens": 1024,
+      "max_total_tokens": 24000,
+      "max_wall_ms": 300000
+     },
+     "model": {
+      "measurement": "simulated",
+      "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+      "route_id": "first",
+      "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+      "tokenizer_sha256": "e174a1012e6c059b3ff91cce363f9135e61ca68501b8f001d51f2ccda24eced1",
+      "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+     },
+     "permissions": {
+      "execute": false,
+      "state_figures": "quoted",
+      "tools": [],
+      "tools_digest": "58a355fccaf8aed6229a69345a5e6d7a7fe5873f0bcc43363585e178f3d892f8"
+     },
+     "rehearsal": true,
+     "request_digest": "51effb2197ec897ac33d933097bed83918cd4c8e0966198aeafe9d29c9cda6ef",
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "kind": "mock",
+      "limits": {
+       "context_tokens": 8192,
+       "load_timeout_ms": 5000,
+       "max_concurrency": 1,
+       "max_output_tokens": 2048,
+       "request_timeout_ms": 5000
+      },
+      "version": "1"
+     },
+     "schema": "gefi.model.inference-authority.v1",
+     "scope": {
+      "data_class": "internal",
+      "project": "rehearsal"
+     },
+     "selection_digest": "c65ebb2c7d93540aad38a5fd458326b51b103a5f07383c916d3803793adeaccb",
+     "specialist": {
+      "area": "financial-research",
+      "binding_digest": "516ca537c6410852c3ab81bdbe8956f9537ab31c026fe5efc430078527040d08",
+      "id": "finance-research",
+      "version": "0.1"
+     }
+    },
+    "context": {
+     "complete": true,
+     "data_class": "internal",
+     "digest": "09dab38d7bcc2ea4c58abe8890608d989c539d62c7cacbb3a59234f31ec0f74c",
+     "dropped": [],
+     "kept": [
+      "instruction",
+      "filing-1",
+      "research-1",
+      "task"
+     ]
+    },
+    "digest": "5f889478faa966acabc0780d6b327e6ae1001cf7705ef7943a9f90771c4eecf9",
+    "executed": false,
+    "integration": "mock",
+    "model": {
+     "measurement": "simulated",
+     "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+     "route_id": "first",
+     "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+    },
+    "open_evaluations": [
+     "evaluation_missing:research-grounding",
+     "evaluation_missing:research-disagreement"
+    ],
+    "output": {
+     "checked": "quotes_only",
+     "claims": [
+      {
+       "sources": [
+        "filing-1"
+       ],
+       "text": "Costs were 120 per month."
+      }
+     ],
+     "kind": "claims"
+    },
+    "qualified": false,
+    "reasons": [],
+    "request_digest": "51effb2197ec897ac33d933097bed83918cd4c8e0966198aeafe9d29c9cda6ef",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "c65ebb2c7d93540aad38a5fd458326b51b103a5f07383c916d3803793adeaccb",
+    "specialist": {
+     "area": "financial-research",
+     "binding_digest": "516ca537c6410852c3ab81bdbe8956f9537ab31c026fe5efc430078527040d08",
+     "id": "finance-research",
+     "version": "0.1"
+    },
+    "state": "completed",
+    "usage": {
+     "calls": 1,
+     "cost_microusd": null,
+     "model_tokens": 105,
+     "peak_memory_bytes": null,
+     "wall_us": 1090000
+    }
+   }
+  },
+  {
+   "name": "model-proposal",
+   "options": {},
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "model-proposal",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [],
+    "specialist_id": "financial-model-template",
+    "text": "Costs are 120.",
+    "tools": [
+     {
+      "description": "Rehearsal only.",
+      "name": "propose_calculation",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "amount": {
+         "type": "integer"
+        },
+        "operation": {
+         "enum": [
+          "cash_runway"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "amount",
+        "operation"
+       ],
+       "type": "object"
+      }
+     }
+    ],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": "7695372f05bdbd33bd992a7d2a2b6b7a02186f3782b96af888f62686c2f0f5e8",
+      "connect_us": 1000000,
+      "first_token_us": 50000,
+      "kind": null,
+      "model_tokens": 108,
+      "outcome": "completed",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1050000
+     }
+    ],
+    "authoritative": false,
+    "authority": {
+     "at": "2026-12-24T12:00:00Z",
+     "digest": "7695372f05bdbd33bd992a7d2a2b6b7a02186f3782b96af888f62686c2f0f5e8",
+     "evaluation_digests": [],
+     "limits": {
+      "latency_p95_us": 10000000,
+      "max_attempts": 2,
+      "max_output_tokens": 256,
+      "max_total_tokens": 8000,
+      "max_wall_ms": 60000
+     },
+     "model": {
+      "measurement": "simulated",
+      "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+      "route_id": "first",
+      "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+      "tokenizer_sha256": "e174a1012e6c059b3ff91cce363f9135e61ca68501b8f001d51f2ccda24eced1",
+      "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+     },
+     "permissions": {
+      "execute": false,
+      "state_figures": "none",
+      "tools": [
+       "propose_calculation"
+      ],
+      "tools_digest": "094b4ce2ff5580d199050f06171595a4e654bc0966b7be2870dc7f4de08e9fbb"
+     },
+     "rehearsal": true,
+     "request_digest": "18fc38a0fcd8dd1dce11342d362d6e379cb8105a6016c95cecb95e03ff83265b",
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "kind": "mock",
+      "limits": {
+       "context_tokens": 8192,
+       "load_timeout_ms": 5000,
+       "max_concurrency": 1,
+       "max_output_tokens": 2048,
+       "request_timeout_ms": 5000
+      },
+      "version": "1"
+     },
+     "schema": "gefi.model.inference-authority.v1",
+     "scope": {
+      "data_class": "internal",
+      "project": "rehearsal"
+     },
+     "selection_digest": "82eea61f41e1c54acc72b9f9a946d182cf2acc41a7f8f8fb71b549e4a06e214a",
+     "specialist": {
+      "area": "financial-model",
+      "binding_digest": "c614af1cd2689db8ab5fdda8c7746fecace7021bfccac96889caa2c9e8905c4f",
+      "id": "financial-model-template",
+      "version": "0.1"
+     }
+    },
+    "context": {
+     "complete": true,
+     "data_class": "internal",
+     "digest": "8b36ee11f0096e2ebac44476859a231557ac277450781cd8b296de685017293f",
+     "dropped": [],
+     "kept": [
+      "instruction",
+      "task"
+     ]
+    },
+    "digest": "1a6d146e05aea909c383aa9e03fbee365854a2f257c6800827cc7cf26c16f256",
+    "executed": false,
+    "integration": "mock",
+    "model": {
+     "measurement": "simulated",
+     "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+     "route_id": "first",
+     "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+    },
+    "open_evaluations": [
+     "evaluation_missing:routing",
+     "evaluation_missing:independent-oracle"
+    ],
+    "output": {
+     "arguments": {
+      "amount": 120,
+      "operation": "cash_runway"
+     },
+     "executed": false,
+     "kind": "tool_proposal",
+     "proposal_id": "4f93e593d9b5f39b55f450709189ffa20c3421bfb12f0f53253ad981d895976b",
+     "repeats_earlier_call": false,
+     "tool": "propose_calculation"
+    },
+    "qualified": false,
+    "reasons": [],
+    "request_digest": "18fc38a0fcd8dd1dce11342d362d6e379cb8105a6016c95cecb95e03ff83265b",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "82eea61f41e1c54acc72b9f9a946d182cf2acc41a7f8f8fb71b549e4a06e214a",
+    "specialist": {
+     "area": "financial-model",
+     "binding_digest": "c614af1cd2689db8ab5fdda8c7746fecace7021bfccac96889caa2c9e8905c4f",
+     "id": "financial-model-template",
+     "version": "0.1"
+    },
+    "state": "proposed",
+    "usage": {
+     "calls": 1,
+     "cost_microusd": null,
+     "model_tokens": 108,
+     "peak_memory_bytes": null,
+     "wall_us": 1050000
+    }
+   }
+  },
+  {
+   "name": "model-input-invented",
+   "options": {},
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "model-input-invented",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [],
+    "specialist_id": "financial-model-template",
+    "text": "Costs are 120.",
+    "tools": [
+     {
+      "description": "Rehearsal only.",
+      "name": "propose_calculation",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "amount": {
+         "type": "integer"
+        },
+        "operation": {
+         "enum": [
+          "cash_runway"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "amount",
+        "operation"
+       ],
+       "type": "object"
+      }
+     }
+    ],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": "1b56587e78532da2a6235a150dbf6fda278a6bef8253e42bdb28cf6cc5138384",
+      "connect_us": 1000000,
+      "first_token_us": 50000,
+      "kind": "output",
+      "model_tokens": 108,
+      "outcome": "tool_argument_figure_not_given",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1050000
+     }
+    ],
+    "authoritative": false,
+    "authority": null,
+    "context": {
+     "complete": true,
+     "data_class": "internal",
+     "digest": "8b36ee11f0096e2ebac44476859a231557ac277450781cd8b296de685017293f",
+     "dropped": [],
+     "kept": [
+      "instruction",
+      "task"
+     ]
+    },
+    "digest": "46f8691dabb67563902dfd15491718af9281f98ef97895849958d2530e270687",
+    "executed": false,
+    "integration": "mock",
+    "model": null,
+    "open_evaluations": [
+     "evaluation_missing:routing",
+     "evaluation_missing:independent-oracle"
+    ],
+    "output": null,
+    "qualified": false,
+    "reasons": [
+     "all_routes_failed"
+    ],
+    "request_digest": "a27f3df119daea26ac2ff5519c9d252ecd45449882165affd8dd1f1f7fab1a46",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "121880e2a8afb8ed32a4400ea3fee22a709fcb338100210f9e07446efc1a64e8",
+    "specialist": {
+     "area": "financial-model",
+     "binding_digest": "c614af1cd2689db8ab5fdda8c7746fecace7021bfccac96889caa2c9e8905c4f",
+     "id": "financial-model-template",
+     "version": "0.1"
+    },
+    "state": "abstained",
+    "usage": {
+     "calls": 1,
+     "cost_microusd": null,
+     "model_tokens": 108,
+     "peak_memory_bytes": null,
+     "wall_us": 1050000
+    }
+   }
+  },
+  {
+   "name": "knowledge-missing",
+   "options": {},
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "knowledge-missing",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [],
+    "specialist_id": "typescript-engineer",
+    "text": "Fix the type.",
+    "tools": [],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [],
+    "authoritative": false,
+    "authority": null,
+    "context": null,
+    "digest": "4132537471833a83b5a47b87e7a1a7b9b49c73b02dffe8cdb58d12855b3820cf",
+    "executed": false,
+    "integration": "mock",
+    "model": null,
+    "open_evaluations": [
+     "evaluation_missing:typescript-repairs"
+    ],
+    "output": null,
+    "qualified": false,
+    "reasons": [
+     "knowledge_missing:code"
+    ],
+    "request_digest": "e034c3c97e73651a5db1968f8da174c04125edac0b4ce4eca325204b6b43df47",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": null,
+    "specialist": {
+     "area": "typescript",
+     "binding_digest": "544c2f8230b1d12443d4dc285096d486fadc65c5bec46c3bbf7801802141b4c6",
+     "id": "typescript-engineer",
+     "version": "0.1"
+    },
+    "state": "abstained",
+    "usage": {
+     "calls": 0,
+     "cost_microusd": null,
+     "model_tokens": 0,
+     "peak_memory_bytes": null,
+     "wall_us": 0
+    }
+   }
+  },
+  {
+   "name": "tool-not-granted",
+   "options": {},
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "tool-not-granted",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [
+     {
+      "as_of": "2026-12-24T12:00:00Z",
+      "data_class": "internal",
+      "kind": "code",
+      "priority": null,
+      "project": "rehearsal",
+      "sha256": "7f4ea825db203a42444431bce78454893f37bd1026862e214e6c4a8662f505a0",
+      "source_id": "code-1",
+      "text": "Invented code."
+     }
+    ],
+    "specialist_id": "typescript-engineer",
+    "text": "Fix the type.",
+    "tools": [],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": "f5000b654a5512db8b45524f610663c0126aa0c54c0676bbd8f0cc02f0b212f6",
+      "connect_us": 1000000,
+      "first_token_us": null,
+      "kind": "output",
+      "model_tokens": 59,
+      "outcome": "tool_call_without_tools",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1050000
+     }
+    ],
+    "authoritative": false,
+    "authority": null,
+    "context": {
+     "complete": true,
+     "data_class": "internal",
+     "digest": "13565a2a5408e7f9d09d48f9e6eb2ce586ec52c3e86c871bcc3957891be59174",
+     "dropped": [],
+     "kept": [
+      "instruction",
+      "code-1",
+      "task"
+     ]
+    },
+    "digest": "12c305dccfe64e3b83e312fecfdd52e874839cd0bf32cca0814138836b7ff48a",
+    "executed": false,
+    "integration": "mock",
+    "model": null,
+    "open_evaluations": [
+     "evaluation_missing:typescript-repairs"
+    ],
+    "output": null,
+    "qualified": false,
+    "reasons": [
+     "all_routes_failed"
+    ],
+    "request_digest": "61f7560446d5caa980c10a718efa435d5982b00bd434e652cb6e9cb606dfe981",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "73eec83a82c45da2d75b47dff865b1a398e9be4f938a259c3c491236b6d194b3",
+    "specialist": {
+     "area": "typescript",
+     "binding_digest": "544c2f8230b1d12443d4dc285096d486fadc65c5bec46c3bbf7801802141b4c6",
+     "id": "typescript-engineer",
+     "version": "0.1"
+    },
+    "state": "abstained",
+    "usage": {
+     "calls": 1,
+     "cost_microusd": null,
+     "model_tokens": 59,
+     "peak_memory_bytes": null,
+     "wall_us": 1050000
+    }
+   }
+  },
+  {
+   "name": "second-model-answers",
+   "options": {},
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "second-model-answers",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [
+     {
+      "as_of": "2026-12-24T12:00:00Z",
+      "data_class": "internal",
+      "kind": "code",
+      "priority": null,
+      "project": "rehearsal",
+      "sha256": "7f4ea825db203a42444431bce78454893f37bd1026862e214e6c4a8662f505a0",
+      "source_id": "code-1",
+      "text": "Invented code."
+     }
+    ],
+    "specialist_id": "typescript-engineer",
+    "text": "Why?",
+    "tools": [],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": "dddd7765d378b3df603b534e1a80adb4e3b0cc6a0cd7c2b4095c09f23214e203",
+      "connect_us": 1000000,
+      "first_token_us": null,
+      "kind": "runtime",
+      "model_tokens": 1080,
+      "outcome": "transport_interrupted",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1070000
+     },
+     {
+      "authority_digest": "f8485023b7212888be93de78e165bfdc3f380e91b77ee70d3a8a8c5734f9bdc2",
+      "connect_us": 1000000,
+      "first_token_us": 50000,
+      "kind": null,
+      "model_tokens": 64,
+      "outcome": "completed",
+      "peak_memory_bytes": null,
+      "route_id": "second",
+      "wall_us": 1120000
+     }
+    ],
+    "authoritative": false,
+    "authority": {
+     "at": "2026-12-24T12:00:00Z",
+     "digest": "f8485023b7212888be93de78e165bfdc3f380e91b77ee70d3a8a8c5734f9bdc2",
+     "evaluation_digests": [],
+     "limits": {
+      "latency_p95_us": null,
+      "max_attempts": 2,
+      "max_output_tokens": 1024,
+      "max_total_tokens": 24000,
+      "max_wall_ms": 300000
+     },
+     "model": {
+      "measurement": "simulated",
+      "profile_digest": "ee702d72a7640828d4c1ff59092cc2087c7dd7ddac86592a79cf5a7de05258e7",
+      "route_id": "second",
+      "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+      "tokenizer_sha256": "e174a1012e6c059b3ff91cce363f9135e61ca68501b8f001d51f2ccda24eced1",
+      "weight_digest": "b15e844b46847b9fbbea3292b02e1354cea5d5db7a849bfba6d6ca27ab027a22"
+     },
+     "permissions": {
+      "execute": false,
+      "state_figures": "free",
+      "tools": [],
+      "tools_digest": "58a355fccaf8aed6229a69345a5e6d7a7fe5873f0bcc43363585e178f3d892f8"
+     },
+     "rehearsal": true,
+     "request_digest": "ce1997e1ecfb5fc85ef0e4139ee7defffb870201f1979441e82996251b6ede60",
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "kind": "mock",
+      "limits": {
+       "context_tokens": 8192,
+       "load_timeout_ms": 5000,
+       "max_concurrency": 1,
+       "max_output_tokens": 2048,
+       "request_timeout_ms": 5000
+      },
+      "version": "1"
+     },
+     "schema": "gefi.model.inference-authority.v1",
+     "scope": {
+      "data_class": "internal",
+      "project": "rehearsal"
+     },
+     "selection_digest": "062e4adf420f91dc799c9d70e02b43d110d44beb89086fe44da7f27264a8b383",
+     "specialist": {
+      "area": "typescript",
+      "binding_digest": "544c2f8230b1d12443d4dc285096d486fadc65c5bec46c3bbf7801802141b4c6",
+      "id": "typescript-engineer",
+      "version": "0.1"
+     }
+    },
+    "context": {
+     "complete": true,
+     "data_class": "internal",
+     "digest": "b0d7d3c6ef2373c93f7655c22695ac30259c67820214f5a38b5283a4b689ebfa",
+     "dropped": [],
+     "kept": [
+      "instruction",
+      "code-1",
+      "task"
+     ]
+    },
+    "digest": "685d6a7040dd68714a34901e52602afa3af3eb2bf8aa4a608c8cc56976e85af8",
+    "executed": false,
+    "integration": "mock",
+    "model": {
+     "measurement": "simulated",
+     "profile_digest": "ee702d72a7640828d4c1ff59092cc2087c7dd7ddac86592a79cf5a7de05258e7",
+     "route_id": "second",
+     "weight_digest": "b15e844b46847b9fbbea3292b02e1354cea5d5db7a849bfba6d6ca27ab027a22"
+    },
+    "open_evaluations": [
+     "evaluation_missing:typescript-repairs"
+    ],
+    "output": {
+     "kind": "text",
+     "text": "The type is wider than the caller expects."
+    },
+    "qualified": false,
+    "reasons": [],
+    "request_digest": "ce1997e1ecfb5fc85ef0e4139ee7defffb870201f1979441e82996251b6ede60",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "062e4adf420f91dc799c9d70e02b43d110d44beb89086fe44da7f27264a8b383",
+    "specialist": {
+     "area": "typescript",
+     "binding_digest": "544c2f8230b1d12443d4dc285096d486fadc65c5bec46c3bbf7801802141b4c6",
+     "id": "typescript-engineer",
+     "version": "0.1"
+    },
+    "state": "completed",
+    "usage": {
+     "calls": 2,
+     "cost_microusd": null,
+     "model_tokens": 1144,
+     "peak_memory_bytes": null,
+     "wall_us": 2190000
+    }
+   }
+  },
+  {
+   "name": "same-model-again",
+   "options": {
+    "retries": 1
+   },
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "same-model-again",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [
+     {
+      "as_of": "2026-12-24T12:00:00Z",
+      "data_class": "internal",
+      "kind": "code",
+      "priority": null,
+      "project": "rehearsal",
+      "sha256": "7f4ea825db203a42444431bce78454893f37bd1026862e214e6c4a8662f505a0",
+      "source_id": "code-1",
+      "text": "Invented code."
+     }
+    ],
+    "specialist_id": "typescript-engineer",
+    "text": "Why?",
+    "tools": [],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": "5961c7eee4de90243185f5aad316c572d3904fc3862786ce840266ee78cc3455",
+      "connect_us": 1000000,
+      "first_token_us": null,
+      "kind": "runtime",
+      "model_tokens": 1080,
+      "outcome": "transport_interrupted",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1070000
+     },
+     {
+      "authority_digest": "5961c7eee4de90243185f5aad316c572d3904fc3862786ce840266ee78cc3455",
+      "connect_us": 1000000,
+      "first_token_us": 50000,
+      "kind": null,
+      "model_tokens": 64,
+      "outcome": "completed",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1120000
+     }
+    ],
+    "authoritative": false,
+    "authority": {
+     "at": "2026-12-24T12:00:00Z",
+     "digest": "5961c7eee4de90243185f5aad316c572d3904fc3862786ce840266ee78cc3455",
+     "evaluation_digests": [],
+     "limits": {
+      "latency_p95_us": null,
+      "max_attempts": 2,
+      "max_output_tokens": 1024,
+      "max_total_tokens": 24000,
+      "max_wall_ms": 300000
+     },
+     "model": {
+      "measurement": "simulated",
+      "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+      "route_id": "first",
+      "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+      "tokenizer_sha256": "e174a1012e6c059b3ff91cce363f9135e61ca68501b8f001d51f2ccda24eced1",
+      "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+     },
+     "permissions": {
+      "execute": false,
+      "state_figures": "free",
+      "tools": [],
+      "tools_digest": "58a355fccaf8aed6229a69345a5e6d7a7fe5873f0bcc43363585e178f3d892f8"
+     },
+     "rehearsal": true,
+     "request_digest": "60782343fed99e2ea95a6d530de2749af9b4778e08d7aa4b10aad8d14d905d7d",
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "kind": "mock",
+      "limits": {
+       "context_tokens": 8192,
+       "load_timeout_ms": 5000,
+       "max_concurrency": 1,
+       "max_output_tokens": 2048,
+       "request_timeout_ms": 5000
+      },
+      "version": "1"
+     },
+     "schema": "gefi.model.inference-authority.v1",
+     "scope": {
+      "data_class": "internal",
+      "project": "rehearsal"
+     },
+     "selection_digest": "1ebeb37125a1bc91d9db8c65b50e9def96eb5c24a80f9c0bc51c62c843667a40",
+     "specialist": {
+      "area": "typescript",
+      "binding_digest": "544c2f8230b1d12443d4dc285096d486fadc65c5bec46c3bbf7801802141b4c6",
+      "id": "typescript-engineer",
+      "version": "0.1"
+     }
+    },
+    "context": {
+     "complete": true,
+     "data_class": "internal",
+     "digest": "b0d7d3c6ef2373c93f7655c22695ac30259c67820214f5a38b5283a4b689ebfa",
+     "dropped": [],
+     "kept": [
+      "instruction",
+      "code-1",
+      "task"
+     ]
+    },
+    "digest": "f8ee5ed3cb3c32c9efb5984e415eea67101d0d75bce6c3ccfdb8cb254a33c8fa",
+    "executed": false,
+    "integration": "mock",
+    "model": {
+     "measurement": "simulated",
+     "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+     "route_id": "first",
+     "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+    },
+    "open_evaluations": [
+     "evaluation_missing:typescript-repairs"
+    ],
+    "output": {
+     "kind": "text",
+     "text": "The type is wider than the caller expects."
+    },
+    "qualified": false,
+    "reasons": [],
+    "request_digest": "60782343fed99e2ea95a6d530de2749af9b4778e08d7aa4b10aad8d14d905d7d",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "1ebeb37125a1bc91d9db8c65b50e9def96eb5c24a80f9c0bc51c62c843667a40",
+    "specialist": {
+     "area": "typescript",
+     "binding_digest": "544c2f8230b1d12443d4dc285096d486fadc65c5bec46c3bbf7801802141b4c6",
+     "id": "typescript-engineer",
+     "version": "0.1"
+    },
+    "state": "completed",
+    "usage": {
+     "calls": 2,
+     "cost_microusd": null,
+     "model_tokens": 1144,
+     "peak_memory_bytes": null,
+     "wall_us": 2190000
+    }
+   }
+  },
+  {
+   "name": "every-model-fails",
+   "options": {},
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "every-model-fails",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [
+     {
+      "as_of": "2026-12-24T12:00:00Z",
+      "data_class": "internal",
+      "kind": "code",
+      "priority": null,
+      "project": "rehearsal",
+      "sha256": "7f4ea825db203a42444431bce78454893f37bd1026862e214e6c4a8662f505a0",
+      "source_id": "code-1",
+      "text": "Invented code."
+     }
+    ],
+    "specialist_id": "typescript-engineer",
+    "text": "Why?",
+    "tools": [],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": "d85a395174a0eb99e37a09dda354e51c3767ff8a8ea430556544a5aba0892c7f",
+      "connect_us": 1000000,
+      "first_token_us": null,
+      "kind": "runtime",
+      "model_tokens": 1080,
+      "outcome": "transport_interrupted",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1070000
+     },
+     {
+      "authority_digest": "eabf8f01fa1bbbe51f6ffeef7924b0fecf1f878c08c9407315bfcc4b18be4d8b",
+      "connect_us": 1000000,
+      "first_token_us": null,
+      "kind": "output",
+      "model_tokens": 58,
+      "outcome": "response_empty",
+      "peak_memory_bytes": null,
+      "route_id": "second",
+      "wall_us": 1060000
+     }
+    ],
+    "authoritative": false,
+    "authority": null,
+    "context": {
+     "complete": true,
+     "data_class": "internal",
+     "digest": "b0d7d3c6ef2373c93f7655c22695ac30259c67820214f5a38b5283a4b689ebfa",
+     "dropped": [],
+     "kept": [
+      "instruction",
+      "code-1",
+      "task"
+     ]
+    },
+    "digest": "659683924d082033a27da50a58e6906dccf0fbb47252f2e25a4d8cd5ceb186fb",
+    "executed": false,
+    "integration": "mock",
+    "model": null,
+    "open_evaluations": [
+     "evaluation_missing:typescript-repairs"
+    ],
+    "output": null,
+    "qualified": false,
+    "reasons": [
+     "all_routes_failed"
+    ],
+    "request_digest": "108553c16989f2bb38bf138c363e09290c853c9efa512e0a551ddddba8765745",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "454426c5b39da6aa9f5ac4ff6deff1432e4c8e8d4a01d6fd9ada42e8849b9ead",
+    "specialist": {
+     "area": "typescript",
+     "binding_digest": "544c2f8230b1d12443d4dc285096d486fadc65c5bec46c3bbf7801802141b4c6",
+     "id": "typescript-engineer",
+     "version": "0.1"
+    },
+    "state": "abstained",
+    "usage": {
+     "calls": 2,
+     "cost_microusd": null,
+     "model_tokens": 1138,
+     "peak_memory_bytes": null,
+     "wall_us": 2130000
+    }
+   }
+  },
+  {
+   "name": "allowance-spent",
+   "options": {
+    "within": {
+     "max_total_tokens": 20
+    }
+   },
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "allowance-spent",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [
+     {
+      "as_of": "2026-12-24T12:00:00Z",
+      "data_class": "internal",
+      "kind": "code",
+      "priority": null,
+      "project": "rehearsal",
+      "sha256": "7f4ea825db203a42444431bce78454893f37bd1026862e214e6c4a8662f505a0",
+      "source_id": "code-1",
+      "text": "Invented code."
+     }
+    ],
+    "specialist_id": "typescript-engineer",
+    "text": "Why?",
+    "tools": [],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": "1a8a70229c5888ec419fbe1aaadc0f39c91783a42d8a428b64cb48c37b558777",
+      "connect_us": 1000000,
+      "first_token_us": null,
+      "kind": "budget",
+      "model_tokens": 0,
+      "outcome": "budget_exceeded:model_tokens",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 1000000
+     }
+    ],
+    "authoritative": false,
+    "authority": null,
+    "context": null,
+    "digest": "98ff369adfdfe0ef88d67283d53565bcbd7d4f4d67dd3848d5511a0722c56b19",
+    "executed": false,
+    "integration": "mock",
+    "model": null,
+    "open_evaluations": [
+     "evaluation_missing:typescript-repairs"
+    ],
+    "output": null,
+    "qualified": false,
+    "reasons": [
+     "stopped:budget"
+    ],
+    "request_digest": "8ee9b92c37a25e273825f9197c5074eb5063b342fc380d4217785419c2231064",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "bc4a5452fa6e179ad8e5139701fc1e1382fd248a2d43e95bd72fe9fb2a4d5a50",
+    "specialist": {
+     "area": "typescript",
+     "binding_digest": "544c2f8230b1d12443d4dc285096d486fadc65c5bec46c3bbf7801802141b4c6",
+     "id": "typescript-engineer",
+     "version": "0.1"
+    },
+    "state": "abstained",
+    "usage": {
+     "calls": 1,
+     "cost_microusd": null,
+     "model_tokens": 0,
+     "peak_memory_bytes": null,
+     "wall_us": 1000000
+    }
+   }
+  },
+  {
+   "name": "stopped",
+   "options": {
+    "stopped": true
+   },
+   "request": {
+    "author_weights": null,
+    "data_class": "internal",
+    "facts": {
+     "changed_lines": 0,
+     "files": 1,
+     "languages": 1,
+     "steps": 1
+    },
+    "numeric_result": false,
+    "project": "rehearsal",
+    "request_id": "stopped",
+    "schema": "gefi.model.specialist-request.v1",
+    "seed": 0,
+    "sources": [
+     {
+      "as_of": "2026-12-24T12:00:00Z",
+      "data_class": "internal",
+      "kind": "code",
+      "priority": null,
+      "project": "rehearsal",
+      "sha256": "7f4ea825db203a42444431bce78454893f37bd1026862e214e6c4a8662f505a0",
+      "source_id": "code-1",
+      "text": "Invented code."
+     }
+    ],
+    "specialist_id": "typescript-engineer",
+    "text": "Why?",
+    "tools": [],
+    "version": "0.1"
+   },
+   "result": {
+    "at": "2026-12-24T12:00:00Z",
+    "attempts": [
+     {
+      "authority_digest": null,
+      "connect_us": null,
+      "first_token_us": null,
+      "kind": "stopped",
+      "model_tokens": 0,
+      "outcome": "cancelled",
+      "peak_memory_bytes": null,
+      "route_id": "first",
+      "wall_us": 0
+     }
+    ],
+    "authoritative": false,
+    "authority": null,
+    "context": null,
+    "digest": "023ddab5d44e7c2e029f03d57c8a5767d9262bee6839f297dbf4b67addafaaa0",
+    "executed": false,
+    "integration": "mock",
+    "model": null,
+    "open_evaluations": [
+     "evaluation_missing:typescript-repairs"
+    ],
+    "output": null,
+    "qualified": false,
+    "reasons": [
+     "cancelled"
+    ],
+    "request_digest": "acd7e54d7b5f8467f38546457fffc9d09e03539f1ef423984e5983a9b42e9307",
+    "schema": "gefi.model.specialist-result.v1",
+    "selection_digest": "1a9e408ba77770d1d0ea92e81e54b81dd393767b547809ac5aafca0b98ad6eb2",
+    "specialist": {
+     "area": "typescript",
+     "binding_digest": "544c2f8230b1d12443d4dc285096d486fadc65c5bec46c3bbf7801802141b4c6",
+     "id": "typescript-engineer",
+     "version": "0.1"
+    },
+    "state": "cancelled",
+    "usage": {
+     "calls": 0,
+     "cost_microusd": null,
+     "model_tokens": 0,
+     "peak_memory_bytes": null,
+     "wall_us": 0
+    }
+   }
+  }
+ ],
+ "integration": "mock",
+ "note": "Invented requests, scripted answers. They show the form of a result and nothing about a model.",
+ "result_schema": "gefi.model.specialist-result.v1",
+ "schema": "gefi.model.specialist-runtime-examples.v1"
+}

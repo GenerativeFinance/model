@@ -28,6 +28,16 @@ def configure(parser: argparse.ArgumentParser) -> None:
     score.add_argument("receipt", type=Path)
     score.add_argument("outcomes", type=Path)
     score.add_argument("--abstentions", type=Path, help="the custodian's expectations for protected slots")
+    whole = parts.add_parser("provenance", help="work a receipt out again with everything it rests on")
+    whole.add_argument("bundle", type=Path, nargs="?", help="receipt, registration, outcomes, cases, corpus, reports")
+    whole.add_argument("--key", type=Path, help="the custody key of a protected set, outside every git checkout")
+    whole.add_argument("--custody", type=Path, help="what the custodian's book says, read by you and not by the bundle")
+    whole.add_argument("--canaries", type=Path, help="JSON list of the canaries, outside every git checkout")
+    whole.add_argument("--at", help="time to check for, when you repeat an earlier check; default is now")
+    whole.add_argument("--examples", action="store_true", help="synthetic records for other sessions")
+    parts.add_parser("arms", help="tools, retrieval and specialist on the same cases; declared synthetic outcomes")
+    said = parts.add_parser("explanation", help="judge explanations of engine receipts; without a file, the examples")
+    said.add_argument("bundle", type=Path, nargs="?", help="cases, receipts, evidence texts and explanations")
     pair = parts.add_parser("compare", help="verify and compare two receipts of the same split")
     for name in ("baseline", "candidate"):
         pair.add_argument(name, type=Path)
@@ -37,32 +47,45 @@ def configure(parser: argparse.ArgumentParser) -> None:
     cash = parts.add_parser("cash", help="GF-M38 and GF-M49 against hand values and the reference (needs the product)")
     cash.add_argument("mode", choices=("compare", "faults", "sweep", "product-tests", "arithmetic"))
     model = parts.add_parser("capability", help="every registered financial model through the shared evaluation")
-    model.add_argument("mode", choices=("list", "reference", "product"))
+    model.add_argument("mode", choices=("list", "reference", "product", "faults", "evidence"))
+    model.add_argument("--commit", default=GEFI_PIN, help="product commit that the evidence is bound to")
     model.add_argument("--only", help="one capability, as `list` shows it")
     model.add_argument("--sweep", type=int, default=0, help="generated inputs next to the committed cases")
     venture = parts.add_parser("venture", help="GF-M31, GF-M32 and GF-M38 for one company (needs the product)")
     venture.add_argument("mode", choices=("compare", "reference", "faults", "benchmark", "scenarios"))
     ahead = parts.add_parser("forecast", help="time-aware study and scenarios on synthetic data")
-    ahead.add_argument("mode", choices=("reference", "nowcast", "scenarios", "diagnose"))
+    ahead.add_argument(
+        "mode", choices=("reference", "nowcast", "scenarios", "diagnose", "stress", "calibration", "panel")
+    )
     release = parts.add_parser("specialist", help="rehearsal of a specialist release that stays disabled")
     release.add_argument("mode", choices=("stories", "interruptions", "second-operator", "measure", "readiness"))
     studies = parts.add_parser("studies", help="which claims each study supports, from the product's register")
-    studies.add_argument("mode", choices=("report", "runway"))
+    studies.add_argument("mode", choices=("report", "runway", "reconcile", "dossier"))
     studies.add_argument("--commit", default=GEFI_PIN, help="product commit, read without a checkout")
+    studies.add_argument("--at", help="time to judge the records at, for a replay; default is now")
+    custody = parts.add_parser("custody", help="seal and score blinded tasks; `practice` shows every step")
+    custody.add_argument("mode", choices=("practice", "seal", "exposure", "score"))
+    custody.add_argument("--tasks", type=Path, help="the custodian's task file, outside every git checkout")
+    custody.add_argument("--key", type=Path, help="the custody key, outside every git checkout")
+    custody.add_argument("--sealed", type=Path, help="the published set")
+    custody.add_argument("--bound", type=Path, help="the bound answers of one subject")
+    custody.add_argument("--used", action="append", default=[], help="a subject that this set was opened for before")
+    custody.add_argument("--custodian", help="who opens the set")
     quant = parts.add_parser("quant", help="quantitative checks on the control candidate")
     quant.add_argument("mode", choices=("control", "faults"))
     quant.add_argument("--tolerance-digest", help="digest declared before the run; default is the committed file's")
 
 
 _FACTS = {("plan", None), ("samples", None), ("capability", "list"), ("studies", "report")}
+_FACTS |= {("forecast", "calibration"), ("forecast", "panel")}
 
 
 def run(args: argparse.Namespace, settings: Settings) -> int:
     out = _dispatch(args, settings)
     sys.stdout.write(dump_pretty(out))
-    # Four reports print facts and judge nothing. Any other one without a verdict is not a pass.
+    # Six reports print facts and judge nothing. Any other one without a verdict is not a pass.
     facts_only = (args.part, getattr(args, "mode", None)) in _FACTS
-    return 0 if out.get("state", "passed" if facts_only else None) == "passed" else 1
+    return 0 if out.get("state", "passed" if facts_only else None) in ("passed", "verified_synthetic") else 1
 
 
 def _product(settings: Settings) -> Path:
@@ -84,7 +107,15 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
     if args.part == "verify":
         expected = load(args.abstentions) if args.abstentions else None
         problems = receipts.verify(load(args.receipt), load_plan(), load(args.outcomes), expected)
-        return {"problems": problems, "state": "failed" if problems else "passed"}
+        return {"problems": problems, "checked": "arithmetic_only", "state": "failed" if problems else "passed"}
+    if args.part == "provenance":
+        return _provenance(args)
+    if args.part == "arms":
+        from . import arms_examples
+
+        return arms_examples.run()
+    if args.part == "explanation":
+        return _explanation(args)
     if args.part == "compare":
         return _compare(args)
     if args.part == "cash":
@@ -107,13 +138,61 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
     if args.part == "specialist":
         return _specialist(args.mode, settings)
     if args.part == "studies":
-        return _studies(args.mode, args.commit, _product(settings))
+        return _studies(args, _product(settings))
+    if args.part == "custody":
+        return _custody(args)
     from .quant import checks, control
 
     declared = args.tolerance_digest or digest(checks.tolerances())
     if args.mode == "control":
         return checks.evaluate(control.answer, tolerance_digest=declared)
     return checks.kill_matrix(declared)
+
+
+def _provenance(args: argparse.Namespace) -> dict[str, Any]:
+    from . import custody, handoff, provenance
+
+    if args.examples:
+        return {**handoff.examples(), "state": "passed"}
+    if args.bundle is None:
+        raise EvalError("argument_missing", "bundle")
+    held = load(args.bundle)
+    if held["receipt"].get("split") == "protected":
+        custody.private_file(args.bundle)
+    known: dict[str, Any] = {}
+    if args.key:
+        known["case_key"] = custody.private_file(args.key).read_bytes()
+    if args.custody:
+        book = load(custody.private_file(args.custody))
+        known |= {"custody": book["book"], "opened_before": book["opened_before"]}
+    if args.canaries:
+        known["canaries"] = tuple(load(custody.private_file(args.canaries)))
+    # A bundle that brought its own clock or book would vouch for itself.
+    now = args.at or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    check = provenance.verify(held["receipt"], handoff.context(held, now=now, **known))
+    state = "passed" if check["state"] == "verified" else "failed"
+    clock = "given_by_the_caller" if args.at else "this_host"
+    return {"check": check, "clock": clock, "left_aside": handoff.claimed(held), "state": state}
+
+
+def _explanation(args: argparse.Namespace) -> dict[str, Any]:
+    from . import explanation, explanation_examples
+
+    if args.bundle is None:
+        return {**explanation_examples.examples(), "state": "passed"}
+    held = load(args.bundle)
+    world = explanation.World(
+        now=held["now"],
+        receipts={r["digest"]: r for r in held["receipts"]},
+        texts=held["texts"],
+        revoked=frozenset(held["revoked"]),
+    )
+    given = {e["case"]: e["explanation"] for e in held["explanations"]}
+    if len(given) != len(held["explanations"]):
+        raise EvalError("explanation_twice")
+    facts = {k: held[k] for k in ("subject", "owner", "evaluator", "integration", "exposed_to_fix")}
+    report = explanation.evaluate(held["cases"], given, world, **facts)["report"]
+    return {"report": report, "state": "passed" if report["all_held"] else "failed"}
 
 
 def _compare(args: argparse.Namespace) -> dict[str, Any]:
@@ -148,6 +227,10 @@ def _capability(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
         raise EvalError("capability_unknown", args.only)
     if not 0 <= args.sweep <= 1000:
         raise EvalError("sweep_out_of_range", "0 to 1000")
+    if args.mode == "faults":
+        return catalogue.faults(_product(settings))
+    if args.mode == "evidence":
+        return catalogue.evidence(_product(settings), args.commit, args.only, sweep=args.sweep)
     if args.mode == "reference":
         return catalogue.run(catalogue.ReferenceEngine(), args.only, sweep=args.sweep)
     engine = catalogue.PinnedProduct(_product(settings))
@@ -190,7 +273,15 @@ def _forecast(mode: str, settings: Settings) -> dict[str, Any]:
 
     if mode == "scenarios":
         return scenarios.run(_product(settings))
+    if mode == "stress":
+        from .forecast import stress
+
+        return stress.run(_product(settings))
     study = scenarios.book()["studies"][0]
+    if mode in ("calibration", "panel"):
+        from .forecast import calibration
+
+        return calibration.report() if mode == "calibration" else calibration.panel(study)
     source = study["data"]
     rows = generate(source["kind"], source["seed"], source["quarters"])
     if mode == "reference":
@@ -232,15 +323,22 @@ def _specialist(mode: str, settings: Settings) -> dict[str, Any]:
     return modes[mode]()
 
 
-def _studies(mode: str, commit: str, product: Path) -> dict[str, Any]:
+def _studies(args: argparse.Namespace, product: Path) -> dict[str, Any]:
+    from . import release
     from .specialist import runway, studies
     from .venture import engines, runner
     from .venture.compose import seal
 
+    mode, commit = args.mode, args.commit
     path = "platform/docs/financial/model-evidence-register.json"
     view = studies.read_register(engines.blob(product, commit, path), commit=commit)
     if mode == "report":
         return studies.report(view)
+    if mode in ("reconcile", "dossier"):
+        at = args.at or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return (
+            release.reconciled(product, view, at=at) if mode == "reconcile" else release.dossier(product, view, at=at)
+        )
     engines.pinned_at(product, commit)
     base = seal(runner.load_cases()["manifest"])
     engine = engines.ProductEngine(product)
@@ -250,6 +348,29 @@ def _studies(mode: str, commit: str, product: Path) -> dict[str, Any]:
     finally:
         engine.close()
     return {"pack": pack, "blockers": runway.blockers(pack)}
+
+
+def _custody(args: argparse.Namespace) -> dict[str, Any]:
+    from . import custody
+
+    plan = load_plan()
+    slots = [s["slot_id"] for s in plan["slots"] if s["split"] == "protected"]
+    public = [s for s in plan["slots"] if s["split"] == "development"]
+    if args.mode == "practice":
+        return custody.practice(slots, public)
+    asked = {"seal": ["key"], "exposure": [], "score": ["key", "sealed", "bound", "custodian"]}[args.mode]
+    if missing := [n for n in ("tasks", *asked) if not getattr(args, n)]:
+        raise EvalError("argument_missing", ", ".join(missing))
+    held = load(custody.private_file(args.tasks))
+    tasks = held["tasks"]
+    custody.check_tasks(tasks, "protected", slots)
+    if args.mode == "exposure":
+        found = custody.exposure(tasks, public)
+        return {"findings": found, "state": "failed" if found else "passed"}
+    key = custody.private_file(args.key).read_bytes()
+    if args.mode == "seal":
+        return custody.seal(tasks, key, set_id=held["set_id"], kind="protected", slots=slots)
+    return custody.score(load(args.sealed), tasks, key, load(args.bound), used=args.used, custodian=args.custodian)
 
 
 def _replay(product: Path, wanted: list[str] | None) -> dict[str, Any]:

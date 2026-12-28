@@ -1,0 +1,285 @@
+{
+  "$defs": {
+    "DataClass": {
+      "enum": [
+        "public",
+        "synthetic",
+        "internal",
+        "restricted"
+      ],
+      "title": "DataClass",
+      "type": "string"
+    },
+    "ModelIdentity": {
+      "additionalProperties": false,
+      "description": "Exact inference identity. Floating names such as `latest` are refused.",
+      "properties": {
+        "model_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "quantization": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quantization"
+        },
+        "revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Revision",
+          "type": "string"
+        },
+        "runtime": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Runtime",
+          "type": "string"
+        },
+        "template_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template Digest"
+        },
+        "weights_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Weights Digest"
+        }
+      },
+      "required": [
+        "model_id",
+        "revision",
+        "weights_digest",
+        "runtime",
+        "quantization",
+        "template_digest"
+      ],
+      "title": "ModelIdentity",
+      "type": "object"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    },
+    "ResourceBudget": {
+      "additionalProperties": false,
+      "description": "Upper bounds. The maxima here are absolute; policy normally sets lower ceilings.",
+      "properties": {
+        "cost_microusd": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Cost Microusd",
+          "type": "integer"
+        },
+        "cpu_seconds": {
+          "maximum": 345600,
+          "minimum": 1,
+          "title": "Cpu Seconds",
+          "type": "integer"
+        },
+        "disk_mb": {
+          "maximum": 262144,
+          "minimum": 0,
+          "title": "Disk Mb",
+          "type": "integer"
+        },
+        "max_attempts": {
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "max_processes": {
+          "maximum": 4096,
+          "minimum": 1,
+          "title": "Max Processes",
+          "type": "integer"
+        },
+        "memory_mb": {
+          "maximum": 131072,
+          "minimum": 1,
+          "title": "Memory Mb",
+          "type": "integer"
+        },
+        "model_tokens": {
+          "maximum": 50000000,
+          "minimum": 0,
+          "title": "Model Tokens",
+          "type": "integer"
+        },
+        "output_bytes": {
+          "maximum": 1073741824,
+          "minimum": 0,
+          "title": "Output Bytes",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        },
+        "wall_seconds": {
+          "maximum": 86400,
+          "minimum": 1,
+          "title": "Wall Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "wall_seconds",
+        "cpu_seconds",
+        "memory_mb",
+        "disk_mb",
+        "max_processes",
+        "output_bytes",
+        "tool_calls",
+        "model_tokens",
+        "max_attempts",
+        "cost_microusd"
+      ],
+      "title": "ResourceBudget",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:review-evaluation-plan:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Fixed before the run. Changing one field makes another plan.",
+  "properties": {
+    "approved_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Approved At",
+      "type": "string"
+    },
+    "approved_by": {
+      "$ref": "#/$defs/Principal"
+    },
+    "author": {
+      "$ref": "#/$defs/Principal",
+      "description": "Who made the pipeline and its prompts."
+    },
+    "budget": {
+      "$ref": "#/$defs/ResourceBudget",
+      "description": "For each case and each model."
+    },
+    "cases_exposed": {
+      "description": "True if the author of the pipeline or the model could have seen a case.",
+      "title": "Cases Exposed",
+      "type": "boolean"
+    },
+    "challenger": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModelIdentity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "contract": {
+      "const": "gefi.model.review-evaluation-plan.v1",
+      "default": "gefi.model.review-evaluation-plan.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "data_class": {
+      "$ref": "#/$defs/DataClass"
+    },
+    "evaluator": {
+      "$ref": "#/$defs/Principal",
+      "description": "Who runs and scores it."
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "plan_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "proposer": {
+      "$ref": "#/$defs/ModelIdentity"
+    },
+    "suite_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Suite Digest",
+      "type": "string"
+    },
+    "suite_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Suite Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "plan_id",
+    "suite_id",
+    "suite_digest",
+    "cases_exposed",
+    "proposer",
+    "challenger",
+    "data_class",
+    "budget",
+    "author",
+    "evaluator",
+    "approved_by",
+    "approved_at",
+    "expires_at"
+  ],
+  "title": "EvaluationPlan",
+  "type": "object"
+}

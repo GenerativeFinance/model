@@ -82,6 +82,18 @@
           "title": "Identity Assurance",
           "type": "string"
         },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The one model whose patches are allowed. Without it, no real model may propose."
+        },
         "plan_digest": {
           "description": "SHA-256, lower-case hex.",
           "pattern": "^[0-9a-f]{64}$(?!\\n)",
@@ -113,6 +125,7 @@
         "plan_digest",
         "test_manifest_digest",
         "base_sha",
+        "model",
         "authorized_by",
         "identity_assurance",
         "authorized_at",

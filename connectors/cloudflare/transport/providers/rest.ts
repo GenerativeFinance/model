@@ -63,6 +63,8 @@ function canonicalOrJson(body: Json): string {
   }
 }
 
+/** A cursor travels in a URL and inside our own cursor. */
+const MAX_CURSOR = 4096;
 const isRecord = (value: unknown): value is Record<string, Json> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -119,7 +121,7 @@ export function readRest({ operation, page }: BuildInput, { headers, body }: Rec
   if (mode === "page") return { value, items: list, next: undefined, total, revision, gaps: [] };
   const cursors = info["cursors"];
   const raw = mode === "token" ? info["next_page_token"] : isRecord(cursors) ? cursors["after"] : info["cursor"];
-  if (raw !== undefined && raw !== null && typeof raw !== "string") throw new ConnectorError("provider_schema_changed");
+  if (raw !== undefined && raw !== null && (typeof raw !== "string" || raw.length > MAX_CURSOR)) throw new ConnectorError("provider_schema_changed");
   return { value, items: list, next: raw || null, total, revision, gaps: [] };
 }
 

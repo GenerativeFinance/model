@@ -12,7 +12,7 @@
 import type { Assessment } from "./assess.ts";
 import type { Converted } from "./from-inventory.ts";
 import { type Coverage, type Items, type Section, SECTIONS, type Snapshot } from "./model.ts";
-import { RULESET, type Severity } from "./rules.ts";
+import { POINTS, RULESET, type Severity } from "./rules.ts";
 
 export interface Source {
   readonly state: "not_registered" | "not_read" | "withheld" | "own_files";
@@ -44,12 +44,12 @@ const ANSWER = null;
 /** Every value that may be null. The type makes sure that none is forgotten. */
 type Optional<T> = { readonly [K in keyof T as null extends T[K] ? K : never]: Entry | typeof ANSWER };
 export const VALUES: { readonly [S in Section]: Optional<Items[S]> } = {
-  dns: { proxied: entry("high", "dns-exposure dns-origin-leak waf-reach"), origin: entry("high", "dns-origin-leak") },
+  dns: { proxied: entry("high", "dns-exposure dns-origin-leak waf-reach access-reach"), origin: entry("high", "dns-origin-leak") },
   tls: {
     mode: entry("critical", "tls-policy"), min_version: entry("high", "tls-policy"), always_https: entry("medium", "tls-policy"),
     hsts: entry("low", "tls-policy", "not_read", "/zones/{zone_id}/settings/{setting_id}"),
     certificate_days: entry("critical", "tls-policy", "not_registered", "/zones/{zone_id}/ssl/certificate_packs"),
-    dns_only_enforced: entry("critical", "tls-policy waf-reach", "not_registered", "/accounts/{account_id}/dns_settings"),
+    dns_only_enforced: entry("critical", "tls-policy waf-reach access-reach", "not_registered", "/accounts/{account_id}/dns_settings"),
   },
   waf: { enabled: entry("high", "waf-coverage waf-log-only"), log_only: entry("high", "waf-coverage waf-log-only"), hosts: entry("high", "waf-coverage", "withheld", "/zones/{zone_id}/rulesets/{ruleset_id}") },
   access: { session_hours: entry("low", "access-policy") },
@@ -93,7 +93,7 @@ export function unavailable(snapshot: Snapshot, source: Converted["source"] | nu
     const count = (evidence: string, e: Entry, n: number): void => void (n > 0 && out.push({ section, evidence, why: "unknown_value", coverage, count: n, may_hide: e.may_hide, rules: e.rules, source: e.source }));
     const seen = items as readonly Readonly<Record<string, unknown>>[];
     for (const [name, e] of Object.entries(VALUES[section] as Readonly<Record<string, Entry | null>>)) if (e) count(name, e, seen.filter((i) => i[name] === null && asked(i, name)).length);
-    if (section === "dns") count("target", entry("critical", "dns-dangling"), seen.filter((i) => i["type"] === "CNAME" && i["target"] === "unknown").length);
+    if (section === "dns") count("target", entry("critical", "dns-dangling"), seen.filter((i) => POINTS.includes(String(i["type"])) && i["target"] === "unknown").length);
     for (const [name, [list, e]] of Object.entries(NESTED[section] ?? {})) count(`${list}.${name}`, e, seen.flatMap((i) => i[list] as readonly Readonly<Record<string, unknown>>[]).filter((i) => i[name] === null && !NO_TARGET.has(String(i["type"]))).length);
   }
   return out.sort((a, b) => ORDER.indexOf(a.may_hide) - ORDER.indexOf(b.may_hide) || (`${a.section} ${a.evidence} ${a.why}` < `${b.section} ${b.evidence} ${b.why}` ? -1 : 1));

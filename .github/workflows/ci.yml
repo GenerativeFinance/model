@@ -30,12 +30,19 @@ jobs:
         with:
           node-version: "22.24.0"
           package-manager-cache: false
+      - run: uv lock --check
       - run: uv sync
       - run: uv run ruff format --check
       - run: uv run ruff check
       - run: uv run mypy
       - run: uv run gefi-model schema check
-      - run: uv run pytest
+      - run: uv run pytest -o junit_family=xunit1 --junitxml="$RUNNER_TEMP/pytest.xml"
+      # A green run says nothing about a suite that is empty or about a test that was skipped. This step does.
+      - name: What the tests showed, and what nobody measured
+        if: ${{ !cancelled() }}
+        run: |
+          uv run python connectors/cloudflare/evaluation/evidence.py ci \
+            --pytest "$RUNNER_TEMP/pytest.xml" --summary "$GITHUB_STEP_SUMMARY"
       - name: Install the built wheel in a clean environment
         run: |
           uv build --wheel --out-dir "$RUNNER_TEMP/dist"
@@ -52,6 +59,7 @@ jobs:
       # Without these the tests that compare the connector with the Python contracts are skipped.
       GEFI_MODEL_TREES: ${{ github.workspace }}
       GEFI_MODEL_SRC: ${{ github.workspace }}/src
+      KNOWLEDGE_PYTHON: ${{ github.workspace }}/.venv/bin/python
     defaults:
       run:
         working-directory: connectors/cloudflare
@@ -70,7 +78,16 @@ jobs:
       - run: uv sync
         working-directory: .
       - run: npm ci --ignore-scripts
-      - run: npm run check
+      # `bash` with pipefail, so that a failure of the first command is the result of the step.
+      - run: npm run check 2>&1 | tee "$RUNNER_TEMP/node.txt"
+        shell: bash
       # Lint, types and tests of the connector's Python files, which the check job leaves out.
-      - run: ./connectors/cloudflare/evaluation/python.sh
+      - run: ./connectors/cloudflare/evaluation/python.sh 2>&1 | tee "$RUNNER_TEMP/python.txt"
+        shell: bash
         working-directory: .
+      - name: What the tests showed, and what nobody measured
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: |
+          uv run python connectors/cloudflare/evaluation/evidence.py ci \
+            --node "$RUNNER_TEMP/node.txt" --python "$RUNNER_TEMP/python.txt" --summary "$GITHUB_STEP_SUMMARY"

@@ -243,7 +243,7 @@ export class World {
 
   preflights(): readonly Preflight[] {
     return [
-      releasePreflight({ verified: this.manifest, journals: this.journals, knownGood: new Set(this.knownGood.keys()) }),
+      releasePreflight({ verified: this.manifest, built: { configs: this.built, target: null }, journals: this.journals, knownGood: new Set(this.knownGood.keys()) }),
       migrationPreflight(this.journals), storagePreflight, removalPreflight, edgePreflight,
     ];
   }

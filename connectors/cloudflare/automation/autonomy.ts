@@ -110,6 +110,11 @@ export class Autonomy {
 
   /** A halt without a time counts from the first moment at which somebody looks, so only a decision after that ends it. */
   #look(now: number): void {
+    // Another process that shares the memory may have halted since. Its halt counts here as well.
+    if (!this.#halt && this.#memory) {
+      try { this.#halt = this.#memory.halted(); } catch { this.#halt = { cause: "ledger", at: null }; this.#kept = false; }
+      if (this.#halt) { this.#mode = "halted"; this.#decision = null; }
+    }
     if (this.#halt?.at === null) { this.#halt = { ...this.#halt, at: now }; this.#keep(); } else if (this.#halt && !this.#kept) this.#keep();
   }
 
@@ -134,6 +139,7 @@ export class Autonomy {
       if (problem) throw new SignalError("denied", problem);
     }
     if (!(await this.#decisions.consume(decision))) throw new SignalError("denied", "decision_not_verified");
+    this.#look(now);
     // Something may have halted it while the decision was checked. That halt is newer, so it stands.
     if (this.#halt !== halted || this.#mode !== from) throw new SignalError("conflict", "mode_changed");
     if (halted) {

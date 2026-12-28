@@ -47,6 +47,7 @@ REASONS = {
     "state_missing": "There is no state here. Create it with `ops init`, or restore a backup.",
     "state_schema_changed": "The stored schema is not the one this code writes, for example after a broken migration.",
     "target_busy": "Another run is writing the same target.",
+    "target_denied": "The system does not let this run write there: missing rights, a full disk or a read-only one.",
     "target_not_empty": "Restore writes only to a place that does not exist yet.",
     "task_closed": "The task already has its final decision.",
     "task_not_ready": "The task has an open run, or no successful run to accept.",

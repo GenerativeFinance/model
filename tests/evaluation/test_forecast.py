@@ -133,8 +133,9 @@ def test_empty_outcome_early_publication_and_ties_are_named() -> None:
     assert altered(published_at=early) == {"target_already_public": 1}
     before = data.quarter(data.quarter_index(period) - 1)
     first = next(r for r in rows() if (r["series"], r["period"], r["vintage"]) == (data.TARGET, before, 1))
-    tie = {**first, "vintage": 9, "value": "1"}
-    assert run(sample=[*rows(), tie])["horizons"]["nowcast-m3"]["arms"]["model"]["missing"] == {"ambiguous_vintage": 1}
+    tie = {**first, "vintage": 2, "value": "1"}
+    others = [r for r in rows() if (r["series"], r["period"], r["vintage"]) != (data.TARGET, before, 2)]
+    assert run(sample=[*others, tie])["horizons"]["nowcast-m3"]["arms"]["model"]["missing"] == {"ambiguous_vintage": 1}
 
 
 def test_a_late_correction_is_used_only_after_its_publication() -> None:

@@ -80,6 +80,8 @@ interface Track {
   last: Window | null;
   stage: Stage;
   relapses: number;
+  /** The last cause that a draft named. A round that cannot see the cause does not make it new again. */
+  named: string | null;
 }
 
 export interface PatrolParts {
@@ -99,7 +101,11 @@ export interface PatrolParts {
 export interface PatrolMemory {
   /** Null when nothing was stored yet. Throws when it cannot be trusted. */
   load(): string | null;
-  save(body: string): void;
+  /**
+   * `before` is what this observer last read or wrote, and null for nothing. If another observer wrote since then, this
+   * throws a `conflict` and stores nothing. Without `before` it replaces whatever is there.
+   */
+  save(body: string, before?: string | null): void;
 }
 
 interface Stored {
@@ -126,6 +132,8 @@ export class Patrol {
   /** The memory could not be read. It is left as it is until a person ends the halt. */
   #lost = false;
   #new = false;
+  /** What this observer last read or wrote. Undefined after a memory that could not be read. */
+  #text: string | null | undefined;
 
   constructor(parts: PatrolParts) {
     if (parts.actor === parts.observer) throw new SignalError("invalid", "observer_is_actor");
@@ -142,13 +150,15 @@ export class Patrol {
   get last(): PatrolRound | null { return this.#last; }
 
   #recall(text: string | null): void {
-    if (text === null) return;
+    this.#text = undefined;
+    if (text === null) { this.#text = null; return; }
     const found = unpack(text) as Stored;
     if (found.contract !== "gefi.cloudflare.patrol-memory.v1") throw new SignalError("internal", "memory_damaged");
     this.#parts.register.restore(found.entries);
     for (const track of found.tracks) this.#tracks.set(track.fingerprint, track);
     for (const [key, at] of found.told) this.#told.set(key, at);
     this.#blind = found.blind; this.#at = found.at; this.#last = found.last;
+    this.#text = text;
   }
 
   #store(round: PatrolRound): void {
@@ -159,7 +169,9 @@ export class Patrol {
     const body: Stored = {
       contract: "gefi.cloudflare.patrol-memory.v1", at: this.#at, blind: this.#blind, told: [...this.#told], tracks: [...this.#tracks.values()], entries: this.#parts.register.entries(), last: round,
     };
-    memory.save(pack(body));
+    const text = pack(body);
+    memory.save(text, this.#text);
+    this.#text = text;
   }
 
   /** Keeps the memory small. A case that was stable for a week is let go, and so is every reminder that has run out. */
@@ -199,7 +211,14 @@ export class Patrol {
     if (this.#new) { tell("operations", "monitoring", "started_without_memory"); this.#new = false; }
     const finish = (services: PatrolRound["services"], cases: readonly PatrolCase[], indicators: Indicators | null = null): PatrolRound => {
       const round = conclude(services, cases, indicators);
-      try { this.#store(round); return round; } catch {
+      try { this.#store(round); return round; } catch (error) {
+        // Another observer was faster. It has told people, so this round is dropped and the next goes on from the shared memory.
+        if (error instanceof SignalError && error.code === "conflict" && this.#parts.memory) {
+          for (const entry of this.#parts.register.entries()) this.#parts.register.forget(entry.fingerprint);
+          this.#tracks.clear(); this.#told.clear();
+          this.#recall(this.#parts.memory.load());
+          throw new SignalError("conflict", "another_observer_was_faster");
+        }
         // Without a memory the next process would tell everything again, or miss a relapse.
         autonomy.halt("ledger", ask.at);
         return (this.#last = conclude(services, cases, indicators));
@@ -246,14 +265,14 @@ export class Patrol {
       const back = known !== undefined && (known.stage === "verifying" || known.stage === "stable");
       const track: Track = {
         fingerprint, file, before: baselineOf(snapshot), since: known?.since ?? ask.at, sickAt: ask.at, good: 0, last: null,
-        stage: back || known?.stage === "relapsed" ? "relapsed" : "watching", relapses: (known?.relapses ?? 0) + Number(back),
+        stage: back || known?.stage === "relapsed" ? "relapsed" : "watching", relapses: (known?.relapses ?? 0) + Number(back), named: file.diagnosis.leading?.cause ?? known?.named ?? null,
       };
       const followed = known !== undefined || this.#room();
       if (followed) this.#tracks.set(fingerprint, track);
       else { this.#parts.register.forget(fingerprint); tell("operations", "monitoring", "too_many_cases"); }
       if (back && track.relapses >= KEEPS_COMING_BACK) tell("operations", fingerprint, "keeps_coming_back");
       // A cause that was found later needs a new draft, because the first one said that it is unknown.
-      const learned = file.diagnosis.leading !== null && file.diagnosis.leading.cause !== known?.file.diagnosis.leading?.cause;
+      const learned = file.diagnosis.leading !== null && file.diagnosis.leading.cause !== known?.named;
       cases.push(this.#open(track, snapshot, ask, followed && (known === undefined || back || learned), tell));
     }
     for (const track of this.#tracks.values()) if (!present.has(track.fingerprint)) cases.push(this.#gone(track, snapshot, tell));

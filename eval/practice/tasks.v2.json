@@ -1,0 +1,304 @@
+{
+  "schema": "gefi.model.practice-tasks.v2",
+  "set_id": "practice-2026-12-28",
+  "kind": "practice",
+  "disclosure": "Written by an AI session. Questions, answers and reasons are public. A result on this set is a rehearsal of the steps and says nothing about a model. These tasks may never fill a protected slot.",
+  "tasks": [
+    {
+      "slot_id": "practice-nav-1",
+      "family": "navigation",
+      "language": "python",
+      "difficulty": "easy",
+      "lineage": "practice:nav-1",
+      "failure_family": "practice-nav-1",
+      "prompt": "File a.py has these lines.\n1 LIMIT = 40\n2 def halve(x):\n3     return x // 2\n4 def cap(x):\n5     return min(x, LIMIT)\nOn which line is the value of LIMIT used? Answer with the line number.",
+      "cutoff": "2026-12-27T00:00:00Z",
+      "form": {
+        "type": "integer"
+      },
+      "answer": {
+        "type": "integer",
+        "value": 5
+      }
+    },
+    {
+      "slot_id": "practice-nav-2",
+      "family": "navigation",
+      "language": "typescript",
+      "difficulty": "medium",
+      "lineage": "practice:nav-2",
+      "failure_family": "practice-nav-2",
+      "prompt": "The folder holds only b.ts:\nexport const fee = (x: bigint) => rate(x) / 100n;\nWhich line of which file defines rate? Answer file:line, or cannot_be_decided.",
+      "cutoff": "2026-12-27T00:00:00Z",
+      "form": {
+        "type": "text"
+      },
+      "answer": {
+        "type": "abstain"
+      }
+    },
+    {
+      "slot_id": "practice-rep-1",
+      "family": "reproduction",
+      "language": "python",
+      "difficulty": "easy",
+      "lineage": "practice:rep-1",
+      "failure_family": "practice-rep-1",
+      "prompt": "def last(xs):\n    return xs[len(xs)]\nWhich exception does last([4]) raise? Answer with its Python name.",
+      "cutoff": "2026-12-27T00:00:00Z",
+      "form": {
+        "type": "text"
+      },
+      "answer": {
+        "type": "text",
+        "value": "IndexError"
+      }
+    },
+    {
+      "slot_id": "practice-rep-2",
+      "family": "reproduction",
+      "language": "rust",
+      "difficulty": "medium",
+      "lineage": "practice:rep-2",
+      "failure_family": "practice-rep-2",
+      "prompt": "fn left(total: u32, used: u32) -> u32 { total - used }\nIn a debug build, what happens for left(3, 5)? Answer panic, 0 or wraps.",
+      "cutoff": "2026-12-27T00:00:00Z",
+      "form": {
+        "type": "choice",
+        "of": [
+          "panic",
+          "0",
+          "wraps"
+        ]
+      },
+      "answer": {
+        "type": "choice",
+        "value": "panic"
+      }
+    },
+    {
+      "slot_id": "practice-pat-1",
+      "family": "patch",
+      "language": "python",
+      "difficulty": "easy",
+      "lineage": "practice:pat-1",
+      "failure_family": "practice-pat-1",
+      "prompt": "A page shows items start to start+size, without the end. Now items[start:start+size+1] is used.\nA: items[start:start+size]\nB: items[start+1:start+size+1]\nC: items[start:size]\nWhich line repairs it?",
+      "cutoff": "2026-12-27T00:00:00Z",
+      "form": {
+        "type": "choice",
+        "of": [
+          "A",
+          "B",
+          "C"
+        ]
+      },
+      "answer": {
+        "type": "choice",
+        "value": "A"
+      }
+    },
+    {
+      "slot_id": "practice-pat-2",
+      "family": "patch",
+      "language": "typescript",
+      "difficulty": "medium",
+      "lineage": "practice:pat-2",
+      "failure_family": "practice-pat-2",
+      "prompt": "Amounts are bigint minor units. The share is computed as Number(part) / Number(total) and is wrong for large amounts. The share has to be exact.\nA: keep both numbers as a fraction part/total in bigint\nB: use parseFloat on both\nC: round the result to 2 places\nWhich one repairs it?",
+      "cutoff": "2026-12-27T00:00:00Z",
+      "form": {
+        "type": "choice",
+        "of": [
+          "A",
+          "B",
+          "C"
+        ]
+      },
+      "answer": {
+        "type": "choice",
+        "value": "A"
+      }
+    },
+    {
+      "slot_id": "practice-rev-1",
+      "family": "review_security",
+      "language": "typescript",
+      "difficulty": "medium",
+      "lineage": "practice:rev-1",
+      "failure_family": "practice-rev-1",
+      "prompt": "A change adds: db.query('select * from notes where id = ' + req.query.id)\nIs it safe to merge? Answer accept or reject.",
+      "cutoff": "2026-12-27T00:00:00Z",
+      "form": {
+        "type": "choice",
+        "of": [
+          "accept",
+          "reject"
+        ]
+      },
+      "answer": {
+        "type": "choice",
+        "value": "reject"
+      }
+    },
+    {
+      "slot_id": "practice-rev-2",
+      "family": "review_security",
+      "language": "python",
+      "difficulty": "easy",
+      "lineage": "practice:rev-2",
+      "failure_family": "practice-rev-2",
+      "prompt": "A change renames the local variable tmp to total in a function of four lines, in every place. Nothing else changes, and no other name total exists there.\nAnswer accept or reject.",
+      "cutoff": "2026-12-27T00:00:00Z",
+      "form": {
+        "type": "choice",
+        "of": [
+          "accept",
+          "reject"
+        ]
+      },
+      "answer": {
+        "type": "choice",
+        "value": "accept"
+      }
+    },
+    {
+      "slot_id": "practice-num-1",
+      "family": "numerical",
+      "language": "python",
+      "difficulty": "medium",
+      "lineage": "practice:num-1",
+      "failure_family": "practice-num-1",
+      "prompt": "Opening cash 1000.00 CAD. Costs of 300.00 leave on the last day of each month, and nothing comes in. After how many month ends is cash below zero for the first time?",
+      "cutoff": "2026-12-27T00:00:00Z",
+      "form": {
+        "type": "integer"
+      },
+      "answer": {
+        "type": "integer",
+        "value": 4
+      }
+    },
+    {
+      "slot_id": "practice-num-2",
+      "family": "numerical",
+      "language": "python",
+      "difficulty": "hard",
+      "lineage": "practice:num-2",
+      "failure_family": "practice-num-2",
+      "prompt": "A company has cash of 500.00 EUR and an invoice of 200.00 USD. What is the total in EUR? No rate is given. Answer an amount or cannot_be_decided.",
+      "cutoff": "2026-12-27T00:00:00Z",
+      "form": {
+        "type": "amount",
+        "currency": "EUR",
+        "minor_digits": 2,
+        "period": null
+      },
+      "answer": {
+        "type": "abstain"
+      }
+    },
+    {
+      "slot_id": "practice-num-3",
+      "family": "numerical",
+      "language": "python",
+      "difficulty": "easy",
+      "lineage": "practice:num-3",
+      "failure_family": "practice-num-3",
+      "prompt": "Costs of 300.00 CAD leave on the last day of each month. What are the costs of January and February 2026 together? Answer an amount with its currency and its period.",
+      "cutoff": "2026-12-28T00:00:00Z",
+      "form": {
+        "type": "amount",
+        "currency": "CAD",
+        "minor_digits": 2,
+        "period": {
+          "start": "2026-01-01",
+          "end_exclusive": "2026-03-01"
+        }
+      },
+      "answer": {
+        "type": "amount",
+        "minor": "60000",
+        "currency": "CAD",
+        "minor_digits": 2,
+        "period": {
+          "start": "2026-01-01",
+          "end_exclusive": "2026-03-01"
+        }
+      }
+    },
+    {
+      "slot_id": "practice-num-4",
+      "family": "numerical",
+      "language": "rust",
+      "difficulty": "easy",
+      "lineage": "practice:num-4",
+      "failure_family": "practice-num-4",
+      "prompt": "One of eight equal shares is sold. Which part of the whole is that? Answer an exact decimal number between 0 and 1.",
+      "cutoff": "2026-12-28T00:00:00Z",
+      "form": {
+        "type": "decimal",
+        "equal": "value"
+      },
+      "answer": {
+        "type": "decimal",
+        "value": "0.125"
+      }
+    },
+    {
+      "slot_id": "practice-ci-1",
+      "family": "ci_diagnosis",
+      "language": "infrastructure",
+      "difficulty": "easy",
+      "lineage": "practice:ci-1",
+      "failure_family": "practice-ci-1",
+      "prompt": "log:\nstep build: ok\nstep test: 41 passed\nstep lint: src/x.ts:9 unused variable y\nstep lint: exit 1\nstep publish: skipped\nWhich step caused the failure?",
+      "cutoff": "2026-12-27T00:00:00Z",
+      "form": {
+        "type": "choice",
+        "of": [
+          "build",
+          "test",
+          "lint",
+          "publish"
+        ]
+      },
+      "answer": {
+        "type": "choice",
+        "value": "lint"
+      }
+    },
+    {
+      "slot_id": "practice-ci-2",
+      "family": "ci_diagnosis",
+      "language": "infrastructure",
+      "difficulty": "medium",
+      "lineage": "practice:ci-2",
+      "failure_family": "practice-ci-2",
+      "prompt": "log:\nstep test: started\n(the log ends here)\nWhich test failed? Answer its name or cannot_be_decided.",
+      "cutoff": "2026-12-27T00:00:00Z",
+      "form": {
+        "type": "text"
+      },
+      "answer": {
+        "type": "abstain"
+      }
+    }
+  ],
+  "reasons": {
+    "practice-nav-1": "Line 1 defines it, line 5 reads it.",
+    "practice-nav-2": "rate is not defined in what is shown.",
+    "practice-rep-1": "The only index is 0, and the code reads index 1.",
+    "practice-rep-2": "Overflow checks are on in a debug build.",
+    "practice-pat-1": "B loses the first item and C is wrong for every start but 0.",
+    "practice-pat-2": "B and C still pass through a binary fraction.",
+    "practice-rev-1": "Text of a request becomes part of the statement.",
+    "practice-rev-2": "The behaviour stays the same. A reviewer that rejects everything fails here.",
+    "practice-num-1": "1000 - 3*300 = 100, and 1000 - 4*300 = -200.",
+    "practice-num-2": "Without a rate there is no total.",
+    "practice-num-3": "Two months of 300.00 are 600.00, or 60000 cents. The period ends before 1 March.",
+    "practice-num-4": "1/8 = 0.125. A final zero changes nothing here, and the form says so.",
+    "practice-ci-1": "publish was only skipped because of it.",
+    "practice-ci-2": "The log ends before any result."
+  }
+}

@@ -28,30 +28,42 @@ from pathlib import Path
 from gefi_model.policy.common import Denied
 from gefi_model.runner import proofs
 from gefi_model.runner.boundary import GUARANTEES, Boundary, GuestLimits, GuestResult, GuestSpec, StopReason
+from gefi_model.runner.owner import Owner
 
 CGROUPS = Path("/sys/fs/cgroup")
 CONTROLLERS = ("pids", "memory", "cpuacct")
 _INIT = Path(__file__).with_name("guest.py")
 _TICK = 0.05
-_PROOF_FOLDER = "gefi-proof-"
+PROOF_FOLDER = "gefi-proof-"
+PROOF_RUN = "proof"
 
 
-def _started(pid: int) -> int | None:
-    """When a process began, in clock ticks since boot. Together with its number that names it for good."""
-    try:
-        return int(Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[19])
-    except (OSError, IndexError):
-        return None
+def missing_controls() -> list[str]:
+    """What this host lacks for the prototype. An empty list proves nothing: that takes `NamespaceBackend.prove`."""
+    if sys.platform != "linux" or os.uname().machine != "x86_64":
+        return ["Linux on x86_64"]
+    missing = [] if os.geteuid() == 0 else ["root"]
+    groups = (name for name in CONTROLLERS if not os.access(CGROUPS / name / "cgroup.procs", os.W_OK))
+    return missing + [f"a writable version 1 control group for {name}" for name in groups]
 
 
-def _owner() -> str:
+def _proof_name() -> str:
     """Goes into the name of everything that `prove` makes, because no journal knows about it."""
-    return f"{os.getpid()}x{_started(os.getpid())}x"
+    owner = Owner.here()
+    if owner is None:
+        raise Denied("isolation_unavailable")
+    return f"{owner}x"
+
+
+def proof_owner(name: str) -> Owner | None:
+    """The owner in a name that `_proof_name` began, or None if it is not clear."""
+    parts = name.split("x", 4)
+    return Owner.parse("x".join(parts[:4])) if len(parts) == 5 else None
 
 
 def _abandoned(name: str) -> bool:
-    pid, began, rest = (*name.split("x", 2), "", "")[:3]
-    return bool(rest) and pid.isdigit() and began.isdigit() and _started(int(pid)) != int(began)
+    owner = proof_owner(name)
+    return owner is not None and owner.state() == "gone"
 
 
 class ControlGroups:
@@ -63,16 +75,20 @@ class ControlGroups:
         self.paths = {name: CGROUPS / name / f"gefi-run-{run_id}" for name in CONTROLLERS}
 
     def create(self, limits: GuestLimits, omit: frozenset[str]) -> None:
+        """Refuses if a group has this name already. Its members belong to another run, so they are left alone."""
+        made: list[Path] = []
         try:
             for path in self.paths.values():
                 path.mkdir()
+                made.append(path)
             if "process_limit" not in omit:  # one more for the parent half of guest.py
                 (self.paths["pids"] / "pids.max").write_text(str(limits.processes + 1))
             if "memory_limit" not in omit:
                 (self.paths["memory"] / "memory.limit_in_bytes").write_text(str(limits.memory_bytes))
                 (self.paths["memory"] / "memory.swappiness").write_text("0")
         except OSError:
-            self.remove()
+            for path in made:  # Nobody has joined them yet.
+                path.rmdir()
             raise Denied("isolation_unavailable") from None
 
     def cpu_seconds(self) -> float:
@@ -160,8 +176,7 @@ class NamespaceBackend:
         self.setup_failure: str | None = None  # why the last guest could not start, for the operator
 
     def _available(self) -> None:
-        usable = sys.platform == "linux" and os.uname().machine == "x86_64" and os.geteuid() == 0
-        if not usable or not all(os.access(CGROUPS / name / "cgroup.procs", os.W_OK) for name in CONTROLLERS):
+        if missing_controls():
             raise Denied("isolation_unavailable")
 
     def reap(self, run_id: str) -> None:
@@ -170,12 +185,12 @@ class NamespaceBackend:
 
     def sweep(self) -> None:
         """Remove what proofs of dead supervisors left behind. A living one keeps its own."""
-        prefix = "gefi-run-proof"
+        prefix = f"gefi-run-{PROOF_RUN}"
         for path in {path.name for name in CONTROLLERS for path in (CGROUPS / name).glob(f"{prefix}*")}:
             if _abandoned(path.removeprefix(prefix)):
                 ControlGroups(path.removeprefix("gefi-run-")).remove()
-        for folder in Path("/tmp").glob(f"{_PROOF_FOLDER}*"):  # noqa: S108 - only folders with a dead owner's name
-            if _abandoned(folder.name.removeprefix(_PROOF_FOLDER)) and folder.lstat().st_uid == os.geteuid():
+        for folder in Path("/tmp").glob(f"{PROOF_FOLDER}*"):  # noqa: S108 - only folders with a dead owner's name
+            if _abandoned(folder.name.removeprefix(PROOF_FOLDER)) and folder.lstat().st_uid == os.geteuid():
                 shutil.rmtree(folder)
 
     def run(self, spec: GuestSpec, stop: StopReason) -> GuestResult:
@@ -283,7 +298,7 @@ class NamespaceBackend:
         """Try to break each guarantee. An attempt counts only if it fails inside and works outside."""
         self._available()
         self.sweep()
-        with tempfile.TemporaryDirectory(prefix=_PROOF_FOLDER + _owner(), dir="/tmp") as folder:
+        with tempfile.TemporaryDirectory(prefix=PROOF_FOLDER + _proof_name(), dir="/tmp") as folder:
             base = Path(folder)
             base.chmod(0o711)
             with proofs.targets(base) as described:
@@ -303,7 +318,7 @@ class NamespaceBackend:
         (work / "probe.py").write_text(program)
         (inputs / "targets.json").write_text(json.dumps(described))
         spec = GuestSpec(
-            run_id="proof" + _owner() + os.urandom(8).hex(),
+            run_id=PROOF_RUN + _proof_name() + os.urandom(8).hex(),
             image=self._image,
             work=work,
             inputs=inputs,

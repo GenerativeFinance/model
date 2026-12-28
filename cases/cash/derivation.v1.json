@@ -1,0 +1,8028 @@
+{
+ "schema": "gefi.model.derived-cases.v1",
+ "origin": "synthetic",
+ "blinded": false,
+ "author": "a separate AI agent, from the published documents only",
+ "independent_review": "absent",
+ "cases": [
+  {
+   "case_id": "D-growth-ties-both-ways-negative-burn",
+   "operation": "GF-M38/runway",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 4,
+     "openingCashMinor": "10",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "1",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 500000,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 7,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.currentNetBurnMinor": "-1",
+    "projection.endExclusive": "2026-05-01",
+    "projection.periods.0.closingMinor": "11",
+    "projection.periods.1.closingMinor": "13",
+    "projection.periods.2.closingMinor": "16",
+    "projection.periods.3.closingMinor": "20",
+    "projection.staticRunway.numerator": null,
+    "projection.staticRunway.status": "unbounded",
+    "projection.thresholdCrossing.status": "not_reached",
+    "projection.zeroCashCrossing.status": "not_reached"
+   },
+   "why": "Receipts 1; 1*1.5=1.5->2 (up to even); 2*1.5=3; 3*1.5=4.5->4 (down to even). 10+1+2+3+4=20. Burn 0-1=-1, so unbounded."
+  },
+  {
+   "case_id": "D-leap-february-mid-month-hires-threshold-equality",
+   "operation": "GF-M38/runway",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2028-02-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "5000",
+     "thresholdMinor": "2899",
+     "monthlyReceiptsMinor": "400",
+     "monthlyPaymentsMinor": "1000",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [
+     {
+      "id": "a",
+      "startDate": "2028-02-15",
+      "endExclusive": null,
+      "monthlyCostMinor": "2900"
+     },
+     {
+      "id": "b",
+      "startDate": "2028-02-29",
+      "endExclusive": null,
+      "monthlyCostMinor": "29"
+     }
+    ],
+    "funding": [],
+    "fundingScenarioId": "base",
+    "sourceObservedOn": "2028-01-31",
+    "maxAgeDays": 7,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "dataFreshness.ageDays": 1,
+    "dataFreshness.status": "fresh",
+    "hiringCostByPeriodMinor.0": "1501",
+    "projection.currentNetBurnMinor": "600",
+    "projection.periods.0.closingMinor": "2899",
+    "projection.points.1.date": "2028-02-29",
+    "projection.staticRunway": {
+     "numerator": "25",
+     "denominator": "3"
+    },
+    "projection.thresholdCrossing.status": "not_reached"
+   },
+   "why": "Feb 2028 has 29 days: 2900*15/29=1500, 29*1/29=1. 5000+400-1000-1501=2899 = threshold, no breach. 5000/600=25/3."
+  },
+  {
+   "case_id": "D-proration-ties-both-ways-zero-burn",
+   "operation": "GF-M38/runway",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-04-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "6",
+     "thresholdMinor": "1",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [
+     {
+      "id": "a",
+      "startDate": "2026-04-16",
+      "endExclusive": null,
+      "monthlyCostMinor": "5"
+     },
+     {
+      "id": "b",
+      "startDate": "2026-04-16",
+      "endExclusive": null,
+      "monthlyCostMinor": "7"
+     }
+    ],
+    "funding": [],
+    "fundingScenarioId": "base",
+    "sourceObservedOn": "2026-04-01",
+    "maxAgeDays": 7,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "hiringCostByPeriodMinor.0": "6",
+    "projection.currentNetBurnMinor": "0",
+    "projection.periods.0.closingMinor": "0",
+    "projection.periods.0.outflowsMinor": "6",
+    "projection.staticRunway.status": "unbounded",
+    "projection.thresholdCrossing.date": "2026-04-30",
+    "projection.thresholdCrossing.pointIndex": 1,
+    "projection.zeroCashCrossing.pointIndex": 1
+   },
+   "why": "15 of 30 days: 2.5->2 and 3.5->4, rounded per hire, sum 6. 6-6=0: below 1 and at most zero. Base burn 0, so zero denominator is unbounded."
+  },
+  {
+   "case_id": "D-event-on-last-day",
+   "operation": "GF-M38/runway",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "100",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "20",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": [
+      {
+       "id": "e",
+       "currency": "USD",
+       "date": "2026-01-31",
+       "amountMinor": "-50"
+      }
+     ]
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 7,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "30",
+    "projection.points.1.closingMinor": "30",
+    "projection.points.1.date": "2026-01-31",
+    "projection.points.1.outflowsMinor": "70",
+    "projection.staticRunway": {
+     "numerator": "5",
+     "denominator": "1"
+    }
+   },
+   "why": "31 Jan is inside [1 Jan, 1 Feb). Outflow 20+50=70, close 30. Static uses base only: 100/20=5."
+  },
+  {
+   "case_id": "D-event-on-day-after",
+   "operation": "GF-M38/runway",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "100",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "20",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": [
+      {
+       "id": "e",
+       "currency": "USD",
+       "date": "2026-02-01",
+       "amountMinor": "-50"
+      }
+     ]
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 7,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "EVENT_OUTSIDE_HORIZON"
+   },
+   "why": "1 Feb is the exclusive end; events outside the horizon are rejected, not dropped.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-event-in-other-currency",
+   "operation": "GF-M38/runway",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "100",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": [
+      {
+       "id": "e",
+       "currency": "EUR",
+       "date": "2026-01-10",
+       "amountMinor": "5"
+      }
+     ]
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 7,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "FX_REQUIRED"
+   },
+   "why": "Event currencies must match, no FX implementation.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-near-limit-netting-fits",
+   "operation": "GF-M38/runway",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "9223372036854775807",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "1",
+     "monthlyPaymentsMinor": "1",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 7,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.periods.0.closingMinor": "9223372036854775807",
+    "projection.periods.0.inflowsMinor": "1",
+    "projection.periods.0.outflowsMinor": "1",
+    "projection.staticRunway.status": "unbounded"
+   },
+   "why": "Same-day flows net: 2^63-1 +1 -1 = 2^63-1."
+  },
+  {
+   "case_id": "D-near-limit-overflow",
+   "operation": "GF-M38/runway",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "9223372036854775807",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "1",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 7,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "AMOUNT_RANGE"
+   },
+   "why": "2^63-1+1 = 2^63 is one above the signed 64-bit maximum.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-leap-delay-pending-minor-digits-0",
+   "operation": "GF-M38/runway",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 0,
+     "startDate": "2028-01-01",
+     "horizonMonths": 2,
+     "openingCashMinor": "0",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "100",
+     "monthlyPaymentsMinor": "30",
+     "growthPpm": 0,
+     "collectionDelayDays": 29,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "base",
+    "sourceObservedOn": "2028-01-01",
+    "maxAgeDays": 7,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.currentNetBurnMinor": "-70",
+    "projection.minorDigits": 0,
+    "projection.pendingReceiptsMinor": "100",
+    "projection.points.1.closingMinor": "-30",
+    "projection.points.1.date": "2028-01-31",
+    "projection.points.2.closingMinor": "40",
+    "projection.points.2.date": "2028-02-29",
+    "projection.points.2.inflowsMinor": "100",
+    "projection.thresholdCrossing.date": "2028-01-31",
+    "projection.thresholdCrossing.pointIndex": 1,
+    "projection.zeroCashCrossing.date": "2028-01-01",
+    "projection.zeroCashCrossing.pointIndex": 0
+   },
+   "why": "31 Jan+29d=29 Feb (in), 29 Feb+29d=29 Mar (pending 100). 0-30=-30; -30+100-30=40. Opening 0 is <=0 but not <0."
+  },
+  {
+   "case_id": "D-event-on-start-day-minor-digits-6",
+   "operation": "GF-M38/runway",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 6,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "100",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": [
+      {
+       "id": "e",
+       "currency": "USD",
+       "date": "2026-01-01",
+       "amountMinor": "-100"
+      }
+     ]
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 7,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "projection.minorDigits": 6,
+    "projection.points.0.closingMinor": "100",
+    "projection.points.0.kind": "opening",
+    "projection.points.1.closingMinor": "0",
+    "projection.points.1.date": "2026-01-01",
+    "projection.points.1.kind": "posting",
+    "projection.zeroCashCrossing.date": "2026-01-01",
+    "projection.zeroCashCrossing.pointIndex": 1
+   },
+   "why": "Opening cash is observed before same-day postings, so index 0 has 100 and index 1 has 0."
+  },
+  {
+   "case_id": "D-omitted-threshold",
+   "operation": "GF-M38/runway",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "1",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 7,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INPUT_FIELDS"
+   },
+   "why": "Every input field is required.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-negative-opening-cash",
+   "operation": "GF-M38/runway",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "-1",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 7,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "NEGATIVE_DOMAIN"
+   },
+   "why": "Opening cash is nonnegative.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-leading-zero",
+   "operation": "GF-M38/runway",
+   "input": {
+    "cash": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "startDate": "2026-01-01",
+     "horizonMonths": 1,
+     "openingCashMinor": "01",
+     "thresholdMinor": "0",
+     "monthlyReceiptsMinor": "0",
+     "monthlyPaymentsMinor": "0",
+     "growthPpm": 0,
+     "collectionDelayDays": 0,
+     "events": []
+    },
+    "hires": [],
+    "funding": [],
+    "fundingScenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 7,
+    "stalePolicy": "block"
+   },
+   "expected": {
+    "error": "INVALID_AMOUNT"
+   },
+   "why": "No leading zeros in canonical integer strings.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-customer-and-cost-ties-negative-burn",
+   "operation": "GF-M31/plan",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-04-01",
+    "openingCashMinor": "100",
+    "thresholdMinor": "100",
+    "openingInvoices": [],
+    "openingCustomers": 5,
+    "monthlyPriceMinor": "3",
+    "churnPpm": 500000,
+    "grossMarginPpm": 500000,
+    "collectionDelayDays": 0,
+    "periods": [
+     {
+      "leads": 7,
+      "conversionPpm": 500000,
+      "operatingExpenseMinor": "10"
+     },
+     {
+      "leads": 5,
+      "conversionPpm": 500000,
+      "operatingExpenseMinor": "10"
+     }
+    ],
+    "hires": [],
+    "funding": [],
+    "scenarioId": "base",
+    "sourceObservedOn": "2026-04-01",
+    "maxAgeDays": 0,
+    "stalePolicy": "block",
+    "contractPolicy": "monthly_postpaid_no_deferred_revenue",
+    "financingPolicy": "equity_only_no_debt"
+   },
+   "expected": {
+    "additionalFundingToThresholdMinor": "0",
+    "periods.0.activeCustomers": 9,
+    "periods.0.closingCashMinor": "103",
+    "periods.0.costOfRevenueMinor": "14",
+    "periods.0.netIncomeMinor": "3",
+    "periods.0.newCustomers": 4,
+    "periods.0.operatingNetBurnMinor": "-3",
+    "periods.0.recognizedRevenueMinor": "27",
+    "periods.1.activeCustomers": 6,
+    "periods.1.closingCashMinor": "102",
+    "periods.1.closingEquityMinor": "102",
+    "periods.1.cohorts.0.customers": 2,
+    "periods.1.cohorts.1.customers": 2,
+    "periods.1.costOfRevenueMinor": "9",
+    "periods.1.netIncomeMinor": "-1",
+    "periods.1.newCustomers": 2,
+    "periods.1.recognizedRevenueMinor": "18",
+    "projection.staticRunway.status": "unbounded"
+   },
+   "why": "New 3.5->4 and 2.5->2; retained opening 5*0.5=2.5->2, cohort 0 4*0.5=2. Active 9 then 6. Cost 13.5->14. 100+27-14-10=103; 103+18-9-10=102. Burn 24-27=-3."
+  },
+  {
+   "case_id": "D-leap-delay-negative-cash",
+   "operation": "GF-M31/plan",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2028-01-01",
+    "openingCashMinor": "500",
+    "thresholdMinor": "0",
+    "openingInvoices": [],
+    "openingCustomers": 10,
+    "monthlyPriceMinor": "100",
+    "churnPpm": 0,
+    "grossMarginPpm": 0,
+    "collectionDelayDays": 29,
+    "periods": [
+     {
+      "leads": 0,
+      "conversionPpm": 0,
+      "operatingExpenseMinor": "0"
+     },
+     {
+      "leads": 0,
+      "conversionPpm": 0,
+      "operatingExpenseMinor": "0"
+     }
+    ],
+    "hires": [],
+    "funding": [],
+    "scenarioId": "base",
+    "sourceObservedOn": "2028-01-01",
+    "maxAgeDays": 0,
+    "stalePolicy": "block",
+    "contractPolicy": "monthly_postpaid_no_deferred_revenue",
+    "financingPolicy": "equity_only_no_debt"
+   },
+   "expected": {
+    "additionalFundingToThresholdMinor": "500",
+    "generatedInvoiceStates.amountByStatusMinor.deferred": "1000",
+    "generatedInvoiceStates.amountByStatusMinor.scheduled": "1000",
+    "periods.0.closingCashMinor": "-500",
+    "periods.0.closingReceivablesMinor": "1000",
+    "periods.0.receiptsMinor": "0",
+    "periods.1.closingCashMinor": "-500",
+    "periods.1.closingEquityMinor": "500",
+    "periods.1.closingReceivablesMinor": "1000",
+    "periods.1.netIncomeMinor": "0",
+    "periods.1.receiptsMinor": "1000",
+    "projection.currentNetBurnMinor": "1000",
+    "projection.staticRunway": {
+     "numerator": "1",
+     "denominator": "2"
+    },
+    "projection.thresholdCrossing.date": "2028-01-31",
+    "projection.thresholdCrossing.pointIndex": 1
+   },
+   "why": "Margin 0: cost = revenue 1000 each month. 31 Jan+29d=29 Feb in; 29 Feb+29d=29 Mar out. 500-1000=-500; -500+1000-1000=-500. AR 1000. Equity 500. 500/1000=1/2."
+  },
+  {
+   "case_id": "D-opening-invoices-all-states",
+   "operation": "GF-M31/plan",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-01-01",
+    "openingCashMinor": "0",
+    "thresholdMinor": "0",
+    "openingInvoices": [
+     {
+      "id": "a",
+      "dueDate": "2025-12-20",
+      "unpaidMinor": "100",
+      "currency": "USD"
+     },
+     {
+      "id": "b",
+      "dueDate": "2025-12-10",
+      "unpaidMinor": "200",
+      "currency": "USD"
+     },
+     {
+      "id": "c",
+      "dueDate": null,
+      "unpaidMinor": "50",
+      "currency": "USD"
+     },
+     {
+      "id": "d",
+      "dueDate": "2026-01-17",
+      "unpaidMinor": "70",
+      "currency": "USD"
+     },
+     {
+      "id": "e",
+      "dueDate": "2026-01-16",
+      "unpaidMinor": "30",
+      "currency": "USD"
+     }
+    ],
+    "openingCustomers": 0,
+    "monthlyPriceMinor": "0",
+    "churnPpm": 0,
+    "grossMarginPpm": 0,
+    "collectionDelayDays": 15,
+    "periods": [
+     {
+      "leads": 0,
+      "conversionPpm": 0,
+      "operatingExpenseMinor": "0"
+     }
+    ],
+    "hires": [],
+    "funding": [],
+    "scenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 0,
+    "stalePolicy": "block",
+    "contractPolicy": "monthly_postpaid_no_deferred_revenue",
+    "financingPolicy": "equity_only_no_debt"
+   },
+   "expected": {
+    "openingInvoiceStates.amountByStatusMinor.deferred": "70",
+    "openingInvoiceStates.amountByStatusMinor.missing_due_date": "50",
+    "openingInvoiceStates.amountByStatusMinor.overdue_unresolved": "200",
+    "openingInvoiceStates.amountByStatusMinor.scheduled": "130",
+    "openingInvoiceStates.openingReceivablesMinor": "450",
+    "periods.0.closingCashMinor": "130",
+    "periods.0.closingEquityMinor": "450",
+    "periods.0.closingReceivablesMinor": "320",
+    "periods.0.openingReceivablesMinor": "450",
+    "periods.0.operatingNetBurnMinor": "-130",
+    "periods.0.receiptsMinor": "130",
+    "projection.points.1.closingMinor": "100",
+    "projection.points.1.date": "2026-01-04",
+    "projection.zeroCashCrossing.pointIndex": 0
+   },
+   "why": "a->4 Jan, b->25 Dec (past), d->1 Feb (= exclusive end), e->31 Jan. 100+30=130 received; 450-130=320 stays receivable; equity 0+450."
+  },
+  {
+   "case_id": "D-mid-february-hires-equity-last-day-digits-6",
+   "operation": "GF-M31/plan",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 6,
+    "startDate": "2026-02-01",
+    "openingCashMinor": "10",
+    "thresholdMinor": "0",
+    "openingInvoices": [],
+    "openingCustomers": 0,
+    "monthlyPriceMinor": "0",
+    "churnPpm": 0,
+    "grossMarginPpm": 0,
+    "collectionDelayDays": 0,
+    "periods": [
+     {
+      "leads": 0,
+      "conversionPpm": 0,
+      "operatingExpenseMinor": "1"
+     }
+    ],
+    "hires": [
+     {
+      "id": "a",
+      "startDate": "2026-02-15",
+      "endExclusive": null,
+      "monthlyCostMinor": "5"
+     },
+     {
+      "id": "b",
+      "startDate": "2026-02-15",
+      "endExclusive": "2026-03-01",
+      "monthlyCostMinor": "7"
+     }
+    ],
+    "funding": [
+     {
+      "id": "r",
+      "date": "2026-02-28",
+      "amountMinor": "1000"
+     }
+    ],
+    "scenarioId": "base",
+    "sourceObservedOn": "2026-02-01",
+    "maxAgeDays": 0,
+    "stalePolicy": "block",
+    "contractPolicy": "monthly_postpaid_no_deferred_revenue",
+    "financingPolicy": "equity_only_no_debt"
+   },
+   "expected": {
+    "minorDigits": 6,
+    "periods.0.closingCashMinor": "1003",
+    "periods.0.closingEquityMinor": "1003",
+    "periods.0.equityFundingMinor": "1000",
+    "periods.0.hiringCostMinor": "6",
+    "periods.0.netIncomeMinor": "-7",
+    "periods.0.operatingNetBurnMinor": "7",
+    "projection.staticRunway": {
+     "numerator": "10",
+     "denominator": "7"
+    },
+    "projection.thresholdCrossing.status": "not_reached",
+    "projection.zeroCashCrossing.status": "not_reached"
+   },
+   "why": "14 of 28 days: 2.5->2 and 3.5->4 = 6. 10+1000-1-6=1003. Burn 1+6=7 without equity; 10/7."
+  },
+  {
+   "case_id": "D-equity-on-day-after",
+   "operation": "GF-M31/plan",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-02-01",
+    "openingCashMinor": "10",
+    "thresholdMinor": "0",
+    "openingInvoices": [],
+    "openingCustomers": 0,
+    "monthlyPriceMinor": "0",
+    "churnPpm": 0,
+    "grossMarginPpm": 0,
+    "collectionDelayDays": 0,
+    "periods": [
+     {
+      "leads": 0,
+      "conversionPpm": 0,
+      "operatingExpenseMinor": "1"
+     }
+    ],
+    "hires": [],
+    "funding": [
+     {
+      "id": "r",
+      "date": "2026-03-01",
+      "amountMinor": "1000"
+     }
+    ],
+    "scenarioId": "base",
+    "sourceObservedOn": "2026-02-01",
+    "maxAgeDays": 0,
+    "stalePolicy": "block",
+    "contractPolicy": "monthly_postpaid_no_deferred_revenue",
+    "financingPolicy": "equity_only_no_debt"
+   },
+   "expected": {
+    "error": "EVENT_OUTSIDE_HORIZON"
+   },
+   "why": "1 March is the exclusive end.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-revenue-overflow",
+   "operation": "GF-M31/plan",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-01-01",
+    "openingCashMinor": "0",
+    "thresholdMinor": "0",
+    "openingInvoices": [],
+    "openingCustomers": 2,
+    "monthlyPriceMinor": "9223372036854775807",
+    "churnPpm": 0,
+    "grossMarginPpm": 0,
+    "collectionDelayDays": 0,
+    "periods": [
+     {
+      "leads": 0,
+      "conversionPpm": 0,
+      "operatingExpenseMinor": "0"
+     }
+    ],
+    "hires": [],
+    "funding": [],
+    "scenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 0,
+    "stalePolicy": "block",
+    "contractPolicy": "monthly_postpaid_no_deferred_revenue",
+    "financingPolicy": "equity_only_no_debt"
+   },
+   "expected": {
+    "error": "AMOUNT_RANGE"
+   },
+   "why": "2*(2^63-1) is above the signed 64-bit maximum.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-near-limit-equity",
+   "operation": "GF-M31/plan",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 0,
+    "startDate": "2026-01-01",
+    "openingCashMinor": "9223372036854775806",
+    "thresholdMinor": "0",
+    "openingInvoices": [],
+    "openingCustomers": 0,
+    "monthlyPriceMinor": "0",
+    "churnPpm": 0,
+    "grossMarginPpm": 0,
+    "collectionDelayDays": 0,
+    "periods": [
+     {
+      "leads": 0,
+      "conversionPpm": 0,
+      "operatingExpenseMinor": "0"
+     }
+    ],
+    "hires": [],
+    "funding": [
+     {
+      "id": "r",
+      "date": "2026-01-31",
+      "amountMinor": "1"
+     }
+    ],
+    "scenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 0,
+    "stalePolicy": "block",
+    "contractPolicy": "monthly_postpaid_no_deferred_revenue",
+    "financingPolicy": "equity_only_no_debt"
+   },
+   "expected": {
+    "minorDigits": 0,
+    "periods.0.closingCashMinor": "9223372036854775807",
+    "periods.0.closingEquityMinor": "9223372036854775807",
+    "projection.currentNetBurnMinor": "0",
+    "projection.staticRunway.status": "unbounded"
+   },
+   "why": "2^63-2+1 = 2^63-1 fits; zero burn denominator is unbounded."
+  },
+  {
+   "case_id": "D-other-currency-invoice",
+   "operation": "GF-M31/plan",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-01-01",
+    "openingCashMinor": "0",
+    "thresholdMinor": "0",
+    "openingInvoices": [
+     {
+      "id": "a",
+      "dueDate": "2026-01-02",
+      "unpaidMinor": "1",
+      "currency": "EUR"
+     }
+    ],
+    "openingCustomers": 0,
+    "monthlyPriceMinor": "0",
+    "churnPpm": 0,
+    "grossMarginPpm": 0,
+    "collectionDelayDays": 0,
+    "periods": [
+     {
+      "leads": 0,
+      "conversionPpm": 0,
+      "operatingExpenseMinor": "0"
+     }
+    ],
+    "hires": [],
+    "funding": [],
+    "scenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 0,
+    "stalePolicy": "block",
+    "contractPolicy": "monthly_postpaid_no_deferred_revenue",
+    "financingPolicy": "equity_only_no_debt"
+   },
+   "expected": {
+    "error": "FX_REQUIRED"
+   },
+   "why": "One declared currency, no conversion.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-full-churn",
+   "operation": "GF-M31/plan",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-01-01",
+    "openingCashMinor": "0",
+    "thresholdMinor": "0",
+    "openingInvoices": [],
+    "openingCustomers": 3,
+    "monthlyPriceMinor": "10",
+    "churnPpm": 1000000,
+    "grossMarginPpm": 1000000,
+    "collectionDelayDays": 0,
+    "periods": [
+     {
+      "leads": 1,
+      "conversionPpm": 1000000,
+      "operatingExpenseMinor": "0"
+     },
+     {
+      "leads": 1,
+      "conversionPpm": 1000000,
+      "operatingExpenseMinor": "0"
+     }
+    ],
+    "hires": [],
+    "funding": [],
+    "scenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 0,
+    "stalePolicy": "block",
+    "contractPolicy": "monthly_postpaid_no_deferred_revenue",
+    "financingPolicy": "equity_only_no_debt"
+   },
+   "expected": {
+    "periods.0.activeCustomers": 4,
+    "periods.1.activeCustomers": 1,
+    "periods.1.closingCashMinor": "50",
+    "periods.1.costOfRevenueMinor": "0"
+   },
+   "why": "Month 1: 3+1 billed, no opening churn. Month 2: 0+0+1. Margin 100%: cost 0. 40+10=50."
+  },
+  {
+   "case_id": "D-omitted-leads",
+   "operation": "GF-M31/plan",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "startDate": "2026-01-01",
+    "openingCashMinor": "0",
+    "thresholdMinor": "0",
+    "openingInvoices": [],
+    "openingCustomers": 0,
+    "monthlyPriceMinor": "0",
+    "churnPpm": 0,
+    "grossMarginPpm": 0,
+    "collectionDelayDays": 0,
+    "periods": [
+     {
+      "conversionPpm": 0,
+      "operatingExpenseMinor": "0"
+     }
+    ],
+    "hires": [],
+    "funding": [],
+    "scenarioId": "base",
+    "sourceObservedOn": "2026-01-01",
+    "maxAgeDays": 0,
+    "stalePolicy": "block",
+    "contractPolicy": "monthly_postpaid_no_deferred_revenue",
+    "financingPolicy": "equity_only_no_debt"
+   },
+   "expected": {
+    "error": "INPUT_FIELDS"
+   },
+   "why": "Every input field is required.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-tie-down-to-even-digits-0",
+   "operation": "GF-M32/valuation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 0,
+    "valuationDate": "2026-01-01",
+    "exitDate": "2030-12-31",
+    "investmentMinor": "1",
+    "exitMetricMinor": "5",
+    "metricBasis": "revenue",
+    "exitMultiplePpm": 1000000,
+    "exitNetDebtMinor": "0",
+    "equityPolicy": "enterprise_less_net_debt_floor_zero",
+    "target": {
+     "kind": "moic",
+     "valuePpm": 2000000,
+     "dayCount": "not_applicable"
+    },
+    "dilutionRounds": []
+   },
+   "expected": {
+    "feasibility": "feasible",
+    "impliedPostMoneyExactMinor": {
+     "numerator": "5",
+     "denominator": "2"
+    },
+    "impliedPostMoneyMinor": "2",
+    "impliedPreMoneyExactMinor": {
+     "numerator": "3",
+     "denominator": "2"
+    },
+    "impliedPreMoneyMinor": "1",
+    "requiredCurrentOwnership": {
+     "numerator": "2",
+     "denominator": "5"
+    }
+   },
+   "why": "5/2=2.5->2 (even), pre 2-1=1, share 1/2.5=2/5."
+  },
+  {
+   "case_id": "D-tie-up-to-even-digits-6",
+   "operation": "GF-M32/valuation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 6,
+    "valuationDate": "2026-01-01",
+    "exitDate": "2030-12-31",
+    "investmentMinor": "1",
+    "exitMetricMinor": "7",
+    "metricBasis": "revenue",
+    "exitMultiplePpm": 1000000,
+    "exitNetDebtMinor": "0",
+    "equityPolicy": "enterprise_less_net_debt_floor_zero",
+    "target": {
+     "kind": "moic",
+     "valuePpm": 2000000,
+     "dayCount": "not_applicable"
+    },
+    "dilutionRounds": []
+   },
+   "expected": {
+    "impliedPostMoneyMinor": "4",
+    "impliedPreMoneyMinor": "3",
+    "requiredCurrentOwnership": {
+     "numerator": "2",
+     "denominator": "7"
+    }
+   },
+   "why": "7/2=3.5->4 (even), pre 4-1=3, share 1/3.5=2/7."
+  },
+  {
+   "case_id": "D-exit-value-below-net-debt",
+   "operation": "GF-M32/valuation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "exitDate": "2030-12-31",
+    "investmentMinor": "1",
+    "exitMetricMinor": "100",
+    "metricBasis": "revenue",
+    "exitMultiplePpm": 1000000,
+    "exitNetDebtMinor": "101",
+    "equityPolicy": "enterprise_less_net_debt_floor_zero",
+    "target": {
+     "kind": "moic",
+     "valuePpm": 1000000,
+     "dayCount": "not_applicable"
+    },
+    "dilutionRounds": []
+   },
+   "expected": {
+    "computationStatus": "undefined",
+    "exitEnterpriseValueExactMinor": {
+     "numerator": "100",
+     "denominator": "1"
+    },
+    "exitEquityValueExactMinor": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "impliedPostMoneyMinor": null,
+    "impliedPreMoneyMinor": null,
+    "reason": "no_exit_equity",
+    "requiredCurrentOwnership": null,
+    "retention": {
+     "numerator": "1",
+     "denominator": "1"
+    }
+   },
+   "why": "max(0,100-101)=0: zero exit equity."
+  },
+  {
+   "case_id": "D-net-cash-ownership-exactly-one",
+   "operation": "GF-M32/valuation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "exitDate": "2030-12-31",
+    "investmentMinor": "50",
+    "exitMetricMinor": "100",
+    "metricBasis": "revenue",
+    "exitMultiplePpm": 1000000,
+    "exitNetDebtMinor": "-50",
+    "equityPolicy": "enterprise_less_net_debt_floor_zero",
+    "target": {
+     "kind": "moic",
+     "valuePpm": 3000000,
+     "dayCount": "not_applicable"
+    },
+    "dilutionRounds": []
+   },
+   "expected": {
+    "exitEquityValueExactMinor": {
+     "numerator": "150",
+     "denominator": "1"
+    },
+    "feasibility": "feasible",
+    "impliedPostMoneyMinor": "50",
+    "impliedPreMoneyMinor": "0",
+    "requiredCurrentOwnership": {
+     "numerator": "1",
+     "denominator": "1"
+    }
+   },
+   "why": "100+50=150; /3=50; share 50/50=1 is not above one."
+  },
+  {
+   "case_id": "D-dilution-100-percent",
+   "operation": "GF-M32/valuation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "exitDate": "2030-12-31",
+    "investmentMinor": "1",
+    "exitMetricMinor": "100",
+    "metricBasis": "revenue",
+    "exitMultiplePpm": 1000000,
+    "exitNetDebtMinor": "0",
+    "equityPolicy": "enterprise_less_net_debt_floor_zero",
+    "target": {
+     "kind": "moic",
+     "valuePpm": 1000000,
+     "dayCount": "not_applicable"
+    },
+    "dilutionRounds": [
+     {
+      "date": "2027-01-01",
+      "dilutionPpm": 1000000
+     }
+    ]
+   },
+   "expected": {
+    "computationStatus": "undefined",
+    "exitEquityValueExactMinor": {
+     "numerator": "100",
+     "denominator": "1"
+    },
+    "reason": "full_future_dilution",
+    "retention": {
+     "numerator": "0",
+     "denominator": "1"
+    }
+   },
+   "why": "1-100%=0 retained."
+  },
+  {
+   "case_id": "D-annual-rate-one-365-day-year",
+   "operation": "GF-M32/valuation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "exitDate": "2027-01-01",
+    "investmentMinor": "10",
+    "exitMetricMinor": "110",
+    "metricBasis": "revenue",
+    "exitMultiplePpm": 1000000,
+    "exitNetDebtMinor": "0",
+    "equityPolicy": "enterprise_less_net_debt_floor_zero",
+    "target": {
+     "kind": "annual_rate",
+     "valuePpm": 100000,
+     "dayCount": "ACT/365F_whole_years"
+    },
+    "dilutionRounds": []
+   },
+   "expected": {
+    "impliedPostMoneyMinor": "100",
+    "impliedPreMoneyMinor": "90",
+    "requiredCurrentOwnership": {
+     "numerator": "1",
+     "denominator": "10"
+    },
+    "targetMoic": {
+     "numerator": "11",
+     "denominator": "10"
+    }
+   },
+   "why": "365 days = 1 year; 110/1.1=100; 10/100."
+  },
+  {
+   "case_id": "D-annual-rate-over-leap-year-refused",
+   "operation": "GF-M32/valuation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2028-01-01",
+    "exitDate": "2029-01-01",
+    "investmentMinor": "10",
+    "exitMetricMinor": "110",
+    "metricBasis": "revenue",
+    "exitMultiplePpm": 1000000,
+    "exitNetDebtMinor": "0",
+    "equityPolicy": "enterprise_less_net_debt_floor_zero",
+    "target": {
+     "kind": "annual_rate",
+     "valuePpm": 100000,
+     "dayCount": "ACT/365F_whole_years"
+    },
+    "dilutionRounds": []
+   },
+   "expected": {
+    "error": "FRACTIONAL_YEARS"
+   },
+   "why": "2028 has 366 days: not a whole number of 365-day years.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-infeasible-negative-pre-money",
+   "operation": "GF-M32/valuation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "exitDate": "2030-12-31",
+    "investmentMinor": "11",
+    "exitMetricMinor": "100",
+    "metricBasis": "revenue",
+    "exitMultiplePpm": 1000000,
+    "exitNetDebtMinor": "0",
+    "equityPolicy": "enterprise_less_net_debt_floor_zero",
+    "target": {
+     "kind": "moic",
+     "valuePpm": 10000000,
+     "dayCount": "not_applicable"
+    },
+    "dilutionRounds": []
+   },
+   "expected": {
+    "feasibility": "infeasible_ownership_above_one",
+    "impliedPostMoneyMinor": "10",
+    "impliedPreMoneyMinor": "-1",
+    "requiredCurrentOwnership": {
+     "numerator": "11",
+     "denominator": "10"
+    }
+   },
+   "why": "100/10=10; 10-11=-1; 11/10>1."
+  },
+  {
+   "case_id": "D-near-limit",
+   "operation": "GF-M32/valuation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "exitDate": "2030-12-31",
+    "investmentMinor": "1",
+    "exitMetricMinor": "9223372036854775807",
+    "metricBasis": "revenue",
+    "exitMultiplePpm": 1000000,
+    "exitNetDebtMinor": "0",
+    "equityPolicy": "enterprise_less_net_debt_floor_zero",
+    "target": {
+     "kind": "moic",
+     "valuePpm": 1000000,
+     "dayCount": "not_applicable"
+    },
+    "dilutionRounds": []
+   },
+   "expected": {
+    "impliedPostMoneyMinor": "9223372036854775807",
+    "impliedPreMoneyMinor": "9223372036854775806"
+   },
+   "why": "1x of 2^63-1 less 1."
+  },
+  {
+   "case_id": "D-above-limit",
+   "operation": "GF-M32/valuation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "exitDate": "2030-12-31",
+    "investmentMinor": "1",
+    "exitMetricMinor": "9223372036854775807",
+    "metricBasis": "revenue",
+    "exitMultiplePpm": 2000000,
+    "exitNetDebtMinor": "0",
+    "equityPolicy": "enterprise_less_net_debt_floor_zero",
+    "target": {
+     "kind": "moic",
+     "valuePpm": 1000000,
+     "dayCount": "not_applicable"
+    },
+    "dilutionRounds": []
+   },
+   "expected": {
+    "error": "AMOUNT_RANGE"
+   },
+   "why": "Post-money 2*(2^63-1) cannot be a signed 64-bit output.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-two-rounds",
+   "operation": "GF-M32/valuation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "exitDate": "2030-12-31",
+    "investmentMinor": "25",
+    "exitMetricMinor": "1000",
+    "metricBasis": "revenue",
+    "exitMultiplePpm": 1000000,
+    "exitNetDebtMinor": "0",
+    "equityPolicy": "enterprise_less_net_debt_floor_zero",
+    "target": {
+     "kind": "moic",
+     "valuePpm": 4000000,
+     "dayCount": "not_applicable"
+    },
+    "dilutionRounds": [
+     {
+      "date": "2027-01-01",
+      "dilutionPpm": 500000
+     },
+     {
+      "date": "2028-02-29",
+      "dilutionPpm": 200000
+     }
+    ]
+   },
+   "expected": {
+    "impliedPostMoneyMinor": "100",
+    "impliedPreMoneyMinor": "75",
+    "requiredCurrentOwnership": {
+     "numerator": "1",
+     "denominator": "4"
+    },
+    "requiredExitOwnership": {
+     "numerator": "1",
+     "denominator": "10"
+    },
+    "retention": {
+     "numerator": "2",
+     "denominator": "5"
+    }
+   },
+   "why": "0.5*0.8=2/5; 1000*0.4/4=100; 25/100=1/4; 1/4*2/5=1/10; 1/10*1000=100=4*25."
+  },
+  {
+   "case_id": "D-negative-rate",
+   "operation": "GF-M32/valuation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2025-01-01",
+    "exitDate": "2027-01-01",
+    "investmentMinor": "1",
+    "exitMetricMinor": "10",
+    "metricBasis": "revenue",
+    "exitMultiplePpm": 1000000,
+    "exitNetDebtMinor": "0",
+    "equityPolicy": "enterprise_less_net_debt_floor_zero",
+    "target": {
+     "kind": "annual_rate",
+     "valuePpm": -500000,
+     "dayCount": "ACT/365F_whole_years"
+    },
+    "dilutionRounds": []
+   },
+   "expected": {
+    "impliedPostMoneyMinor": "40",
+    "impliedPreMoneyMinor": "39",
+    "targetMoic": {
+     "numerator": "1",
+     "denominator": "4"
+    }
+   },
+   "why": "730 days=2 years; 0.5^2=1/4; 10*4=40."
+  },
+  {
+   "case_id": "D-research-note-90-days",
+   "operation": "GF-M49/period",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "480",
+     "inventoryMinor": "300",
+     "payablesMinor": "270"
+    },
+    "startDate": "2026-01-01",
+    "endExclusive": "2026-04-01",
+    "creditSalesMinor": "1800",
+    "collectionsMinor": "1740",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "1140",
+    "costOfSalesMinor": "1080",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "1140",
+    "supplierPaymentsMinor": "1110"
+   },
+   "expected": {
+    "cashGeneratedMinor": "630",
+    "changeWorkingCapitalMinor": "90",
+    "closing.inventoryMinor": "360",
+    "closing.payablesMinor": "300",
+    "closing.receivablesMinor": "540",
+    "closingWorkingCapitalMinor": "600",
+    "fundingGapLevelMinor": "600",
+    "incrementalFundingNeedMinor": "90",
+    "openingWorkingCapitalMinor": "510",
+    "operatingIncomeBeforeOtherExpensesMinor": "720",
+    "periodDays": 90,
+    "ratios.cashConversionCycle": {
+     "numerator": "61",
+     "denominator": "2"
+    },
+    "ratios.dio": {
+     "numerator": "55",
+     "denominator": "2"
+    },
+    "ratios.dpo": {
+     "numerator": "45",
+     "denominator": "2"
+    },
+    "ratios.dso": {
+     "numerator": "51",
+     "denominator": "2"
+    },
+    "workingCapitalCashEffectMinor": "-90"
+   },
+   "why": "510*90/1800=25.5; 330*90/1080=27.5; 285*90/1140=22.5; 30.5. 1740-1110=630=720-90."
+  },
+  {
+   "case_id": "D-leap-day-zero-denominators-negative-wc",
+   "operation": "GF-M49/period",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 0,
+    "opening": {
+     "receivablesMinor": "10",
+     "inventoryMinor": "10",
+     "payablesMinor": "30"
+    },
+    "startDate": "2028-02-29",
+    "endExclusive": "2028-03-01",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "cashGeneratedMinor": "0",
+    "closingWorkingCapitalMinor": "-10",
+    "fundingGapLevelMinor": "0",
+    "minorDigits": 0,
+    "periodDays": 1,
+    "ratios.cashConversionCycle.reason": "component_undefined",
+    "ratios.cashConversionCycle.status": "undefined",
+    "ratios.dio.status": "undefined",
+    "ratios.dpo.status": "undefined",
+    "ratios.dso.reason": "zero_denominator",
+    "ratios.dso.status": "undefined"
+   },
+   "why": "29 Feb to 1 Mar is 1 day. All flows 0. 10+10-30=-10, max(0,-10)=0."
+  },
+  {
+   "case_id": "D-missing-sales",
+   "operation": "GF-M49/period",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "1",
+     "inventoryMinor": "1",
+     "payablesMinor": "1"
+    },
+    "startDate": "2026-04-01",
+    "endExclusive": "2026-05-01",
+    "creditSalesMinor": null,
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "error": "MISSING_OBSERVATION"
+   },
+   "why": "A null flow is refused.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-credit-purchases-one-above-total",
+   "operation": "GF-M49/period",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "startDate": "2026-04-01",
+    "endExclusive": "2026-05-01",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "5",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "6",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "error": "CREDIT_PURCHASES_EXCEED_TOTAL"
+   },
+   "why": "6 > 5.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-overcollect-by-one",
+   "operation": "GF-M49/period",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "10",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "startDate": "2026-04-01",
+    "endExclusive": "2026-05-01",
+    "creditSalesMinor": "5",
+    "collectionsMinor": "16",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "error": "NEGATIVE_CLOSING_BALANCE"
+   },
+   "why": "10+5-16=-1.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-366-days",
+   "operation": "GF-M49/period",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 6,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "startDate": "2027-01-01",
+    "endExclusive": "2028-01-02",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "cashGeneratedMinor": "0",
+    "minorDigits": 6,
+    "periodDays": 366
+   },
+   "why": "365 days of 2027 + 1."
+  },
+  {
+   "case_id": "D-367-days",
+   "operation": "GF-M49/period",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "startDate": "2027-01-01",
+    "endExclusive": "2028-01-03",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "error": "PERIOD_LIMIT"
+   },
+   "why": "Periods of 1-366 calendar days.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-near-limit-exact-ratio",
+   "operation": "GF-M49/period",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "9223372036854775807",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "startDate": "2026-04-01",
+    "endExclusive": "2026-05-01",
+    "creditSalesMinor": "1",
+    "collectionsMinor": "1",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "cashGeneratedMinor": "1",
+    "closing.receivablesMinor": "9223372036854775807",
+    "ratios.dso": {
+     "numerator": "276701161105643274210",
+     "denominator": "1"
+    }
+   },
+   "why": "(2^63-1)*30/1; the ratio string is not limited to 64 bits."
+  },
+  {
+   "case_id": "D-above-limit",
+   "operation": "GF-M49/period",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "9223372036854775807",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "startDate": "2026-04-01",
+    "endExclusive": "2026-05-01",
+    "creditSalesMinor": "1",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "error": "AMOUNT_RANGE"
+   },
+   "why": "Closing receivable 2^63.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-cash-purchases-losses-writeoffs",
+   "operation": "GF-M49/period",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "200",
+     "payablesMinor": "0"
+    },
+    "startDate": "2026-04-01",
+    "endExclusive": "2026-05-01",
+    "creditSalesMinor": "100",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "10",
+    "inventoryPurchasesMinor": "80",
+    "costOfSalesMinor": "150",
+    "inventoryWritedownsMinor": "5",
+    "creditPurchasesMinor": "30",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "cashGeneratedMinor": "-50",
+    "changeWorkingCapitalMinor": "-15",
+    "closing.inventoryMinor": "125",
+    "closing.payablesMinor": "30",
+    "closing.receivablesMinor": "90",
+    "incrementalFundingNeedMinor": "0",
+    "operatingIncomeBeforeOtherExpensesMinor": "-65",
+    "ratios.cashConversionCycle": {
+     "numerator": "31",
+     "denominator": "1"
+    },
+    "ratios.dio": {
+     "numerator": "65",
+     "denominator": "2"
+    },
+    "ratios.dpo": {
+     "numerator": "15",
+     "denominator": "1"
+    },
+    "ratios.dso": {
+     "numerator": "27",
+     "denominator": "2"
+    },
+    "workingCapitalCashEffectMinor": "15"
+   },
+   "why": "AR 100-10=90; inv 200+80-150-5=125; AP 30. WC 200->185. Cash -(80-30)=-50; income 100-150-10-5=-65; -65+15=-50. 45*30/100, 162.5*30/150, 15*30/30."
+  },
+  {
+   "case_id": "D-no-such-date",
+   "operation": "GF-M49/period",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "startDate": "2026-02-29",
+    "endExclusive": "2026-03-01",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "error": "INVALID_DATE"
+   },
+   "why": "2026 is not a leap year.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-digits-7",
+   "operation": "GF-M49/period",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 7,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "startDate": "2026-04-01",
+    "endExclusive": "2026-05-01",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "error": "INVALID_INTEGER"
+   },
+   "why": "minorDigits is 0..6.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-lowercase-currency",
+   "operation": "GF-M49/period",
+   "input": {
+    "currency": "usd",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "startDate": "2026-04-01",
+    "endExclusive": "2026-05-01",
+    "creditSalesMinor": "0",
+    "collectionsMinor": "0",
+    "receivableWriteoffsMinor": "0",
+    "inventoryPurchasesMinor": "0",
+    "costOfSalesMinor": "0",
+    "inventoryWritedownsMinor": "0",
+    "creditPurchasesMinor": "0",
+    "supplierPaymentsMinor": "0"
+   },
+   "expected": {
+    "error": "INVALID_CURRENCY"
+   },
+   "why": "Three uppercase letters.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-leap-chain-to-zero",
+   "operation": "GF-M49/forecast",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "100",
+     "inventoryMinor": "50",
+     "payablesMinor": "40"
+    },
+    "periods": [
+     {
+      "startDate": "2028-01-01",
+      "endExclusive": "2028-02-01",
+      "creditSalesMinor": "60",
+      "collectionsMinor": "50",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "20",
+      "costOfSalesMinor": "30",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "20",
+      "supplierPaymentsMinor": "10"
+     },
+     {
+      "startDate": "2028-02-01",
+      "endExclusive": "2028-03-01",
+      "creditSalesMinor": "0",
+      "collectionsMinor": "110",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "40",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "50"
+     }
+    ]
+   },
+   "expected": {
+    "closing.inventoryMinor": "0",
+    "closing.payablesMinor": "0",
+    "closing.receivablesMinor": "0",
+    "periods.0.cashGeneratedMinor": "40",
+    "periods.0.closing.inventoryMinor": "40",
+    "periods.0.closing.payablesMinor": "50",
+    "periods.0.closing.receivablesMinor": "110",
+    "periods.0.operatingIncomeBeforeOtherExpensesMinor": "30",
+    "periods.0.ratios.cashConversionCycle": {
+     "numerator": "31",
+     "denominator": "1"
+    },
+    "periods.0.ratios.dio": {
+     "numerator": "93",
+     "denominator": "2"
+    },
+    "periods.0.ratios.dpo": {
+     "numerator": "279",
+     "denominator": "4"
+    },
+    "periods.0.ratios.dso": {
+     "numerator": "217",
+     "denominator": "4"
+    },
+    "periods.1.cashGeneratedMinor": "60",
+    "periods.1.closingWorkingCapitalMinor": "0",
+    "periods.1.openingWorkingCapitalMinor": "100",
+    "periods.1.operatingIncomeBeforeOtherExpensesMinor": "-40",
+    "periods.1.periodDays": 29,
+    "periods.1.ratios.cashConversionCycle.status": "undefined",
+    "periods.1.ratios.dio": {
+     "numerator": "29",
+     "denominator": "2"
+    },
+    "periods.1.ratios.dso.status": "undefined"
+   },
+   "why": "P1: 100+60-50=110, 50+20-30=40, 40+20-10=50; 105*31/60, 45*31/30, 45*31/20, sum 31. P2 (29 days): 110-110, 40-40, 50-50; cash 60=-40+100; dio 20*29/40."
+  },
+  {
+   "case_id": "D-one-day-gap",
+   "operation": "GF-M49/forecast",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "100",
+     "inventoryMinor": "50",
+     "payablesMinor": "40"
+    },
+    "periods": [
+     {
+      "startDate": "2028-01-01",
+      "endExclusive": "2028-02-01",
+      "creditSalesMinor": "60",
+      "collectionsMinor": "50",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "20",
+      "costOfSalesMinor": "30",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "20",
+      "supplierPaymentsMinor": "10"
+     },
+     {
+      "startDate": "2028-02-02",
+      "endExclusive": "2028-03-01",
+      "creditSalesMinor": "0",
+      "collectionsMinor": "0",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "0",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "0"
+     }
+    ]
+   },
+   "expected": {
+    "error": "NONCONTIGUOUS_PERIODS"
+   },
+   "why": "First end 1 Feb, next start 2 Feb.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-one-day-overlap",
+   "operation": "GF-M49/forecast",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "100",
+     "inventoryMinor": "50",
+     "payablesMinor": "40"
+    },
+    "periods": [
+     {
+      "startDate": "2028-01-01",
+      "endExclusive": "2028-02-01",
+      "creditSalesMinor": "60",
+      "collectionsMinor": "50",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "20",
+      "costOfSalesMinor": "30",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "20",
+      "supplierPaymentsMinor": "10"
+     },
+     {
+      "startDate": "2028-01-31",
+      "endExclusive": "2028-03-01",
+      "creditSalesMinor": "0",
+      "collectionsMinor": "0",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "0",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "0"
+     }
+    ]
+   },
+   "expected": {
+    "error": "NONCONTIGUOUS_PERIODS"
+   },
+   "why": "Next start 31 Jan is before first end 1 Feb.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-second-period-overcollects",
+   "operation": "GF-M49/forecast",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "100",
+     "inventoryMinor": "50",
+     "payablesMinor": "40"
+    },
+    "periods": [
+     {
+      "startDate": "2028-01-01",
+      "endExclusive": "2028-02-01",
+      "creditSalesMinor": "60",
+      "collectionsMinor": "50",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "20",
+      "costOfSalesMinor": "30",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "20",
+      "supplierPaymentsMinor": "10"
+     },
+     {
+      "startDate": "2028-02-01",
+      "endExclusive": "2028-03-01",
+      "creditSalesMinor": "0",
+      "collectionsMinor": "111",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "0",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "0"
+     }
+    ]
+   },
+   "expected": {
+    "error": "NEGATIVE_CLOSING_BALANCE"
+   },
+   "why": "Carried receivable 110-111=-1.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-missing-opening-balance",
+   "operation": "GF-M49/forecast",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "1",
+     "inventoryMinor": null,
+     "payablesMinor": "0"
+    },
+    "periods": [
+     {
+      "startDate": "2028-01-01",
+      "endExclusive": "2028-02-01",
+      "creditSalesMinor": "60",
+      "collectionsMinor": "50",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "20",
+      "costOfSalesMinor": "30",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "20",
+      "supplierPaymentsMinor": "10"
+     }
+    ]
+   },
+   "expected": {
+    "error": "MISSING_OBSERVATION"
+   },
+   "why": "A null balance is refused.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-missing-flow-second-period",
+   "operation": "GF-M49/forecast",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "100",
+     "inventoryMinor": "50",
+     "payablesMinor": "40"
+    },
+    "periods": [
+     {
+      "startDate": "2028-01-01",
+      "endExclusive": "2028-02-01",
+      "creditSalesMinor": "60",
+      "collectionsMinor": "50",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "20",
+      "costOfSalesMinor": "30",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "20",
+      "supplierPaymentsMinor": "10"
+     },
+     {
+      "startDate": "2028-02-01",
+      "endExclusive": "2028-03-01",
+      "creditSalesMinor": "0",
+      "collectionsMinor": null,
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "0",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "0"
+     }
+    ]
+   },
+   "expected": {
+    "error": "MISSING_OBSERVATION"
+   },
+   "why": "A null flow is refused.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-no-periods",
+   "operation": "GF-M49/forecast",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "100",
+     "inventoryMinor": "50",
+     "payablesMinor": "40"
+    },
+    "periods": []
+   },
+   "expected": {
+    "error": "PERIOD_LIMIT"
+   },
+   "why": "1-120 periods.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-near-limit-carried",
+   "operation": "GF-M49/forecast",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 6,
+    "opening": {
+     "receivablesMinor": "9223372036854775807",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "creditSalesMinor": "0",
+      "collectionsMinor": "1",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "0",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "0"
+     },
+     {
+      "startDate": "2026-02-01",
+      "endExclusive": "2026-03-01",
+      "creditSalesMinor": "1",
+      "collectionsMinor": "0",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "0",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "0"
+     }
+    ]
+   },
+   "expected": {
+    "closing.receivablesMinor": "9223372036854775807",
+    "periods.0.closing.receivablesMinor": "9223372036854775806",
+    "periods.1.cashGeneratedMinor": "0",
+    "periods.1.operatingIncomeBeforeOtherExpensesMinor": "1"
+   },
+   "why": "-1 then +1 returns to 2^63-1."
+  },
+  {
+   "case_id": "D-near-limit-overflow-second",
+   "operation": "GF-M49/forecast",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 0,
+    "opening": {
+     "receivablesMinor": "9223372036854775807",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "periods": [
+     {
+      "startDate": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "creditSalesMinor": "0",
+      "collectionsMinor": "0",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "0",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "0"
+     },
+     {
+      "startDate": "2026-02-01",
+      "endExclusive": "2026-03-01",
+      "creditSalesMinor": "1",
+      "collectionsMinor": "0",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "0",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "0"
+     }
+    ]
+   },
+   "expected": {
+    "error": "AMOUNT_RANGE"
+   },
+   "why": "2^63 in period 2.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-day-convention-ignores-month",
+   "operation": "GF-M49/forecast",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "opening": {
+     "receivablesMinor": "0",
+     "inventoryMinor": "0",
+     "payablesMinor": "0"
+    },
+    "periods": [
+     {
+      "startDate": "2026-02-27",
+      "endExclusive": "2026-03-01",
+      "creditSalesMinor": "0",
+      "collectionsMinor": "0",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "0",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "0"
+     },
+     {
+      "startDate": "2026-03-01",
+      "endExclusive": "2026-03-02",
+      "creditSalesMinor": "0",
+      "collectionsMinor": "0",
+      "receivableWriteoffsMinor": "0",
+      "inventoryPurchasesMinor": "0",
+      "costOfSalesMinor": "0",
+      "inventoryWritedownsMinor": "0",
+      "creditPurchasesMinor": "0",
+      "supplierPaymentsMinor": "0"
+     }
+    ]
+   },
+   "expected": {
+    "periods.0.periodDays": 2,
+    "periods.1.periodDays": 1
+   },
+   "why": "27 and 28 Feb 2026 are two days."
+  },
+  {
+   "case_id": "D-leap-day-one-day-horizon",
+   "operation": "GF-M49/collections",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "asOfDate": "2028-02-29",
+    "endExclusive": "2028-03-01",
+    "delayDays": 1,
+    "invoices": [
+     {
+      "id": "a",
+      "dueDate": "2028-02-28",
+      "unpaidMinor": "1",
+      "currency": "USD"
+     },
+     {
+      "id": "b",
+      "dueDate": "2028-02-27",
+      "unpaidMinor": "2",
+      "currency": "USD"
+     },
+     {
+      "id": "c",
+      "dueDate": "2028-02-29",
+      "unpaidMinor": "4",
+      "currency": "USD"
+     },
+     {
+      "id": "d",
+      "dueDate": null,
+      "unpaidMinor": "8",
+      "currency": "USD"
+     }
+    ]
+   },
+   "expected": {
+    "amountByStatusMinor.deferred": "4",
+    "amountByStatusMinor.missing_due_date": "8",
+    "amountByStatusMinor.overdue_unresolved": "2",
+    "amountByStatusMinor.scheduled": "1",
+    "openingReceivablesMinor": "15",
+    "rows.0.ageDaysPastDue": 1,
+    "rows.0.collectionDate": "2028-02-29",
+    "rows.0.status": "scheduled",
+    "rows.1.ageDaysPastDue": 2,
+    "rows.1.collectionDate": null,
+    "rows.1.status": "overdue_unresolved",
+    "rows.2.ageDaysPastDue": 0,
+    "rows.2.collectionDate": null,
+    "rows.2.status": "deferred",
+    "rows.3.ageDaysPastDue": null,
+    "rows.3.status": "missing_due_date"
+   },
+   "why": "28+1=29 Feb in [29 Feb,1 Mar); 27+1=28 Feb elapsed; 29+1=1 Mar is the exclusive end. Ages 1, 2, 0."
+  },
+  {
+   "case_id": "D-last-day-and-day-after",
+   "operation": "GF-M49/collections",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 0,
+    "asOfDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "delayDays": 0,
+    "invoices": [
+     {
+      "id": "a",
+      "dueDate": "2026-01-01",
+      "unpaidMinor": "1",
+      "currency": "USD"
+     },
+     {
+      "id": "b",
+      "dueDate": "2026-01-31",
+      "unpaidMinor": "2",
+      "currency": "USD"
+     },
+     {
+      "id": "c",
+      "dueDate": "2026-02-01",
+      "unpaidMinor": "4",
+      "currency": "USD"
+     }
+    ]
+   },
+   "expected": {
+    "amountByStatusMinor.deferred": "4",
+    "amountByStatusMinor.scheduled": "3",
+    "rows.0.status": "scheduled",
+    "rows.1.collectionDate": "2026-01-31",
+    "rows.1.status": "scheduled",
+    "rows.2.status": "deferred"
+   },
+   "why": "Start inclusive, end exclusive."
+  },
+  {
+   "case_id": "D-zero-unpaid",
+   "operation": "GF-M49/collections",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "asOfDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "delayDays": 0,
+    "invoices": [
+     {
+      "id": "a",
+      "dueDate": "2026-01-05",
+      "unpaidMinor": "0",
+      "currency": "USD"
+     }
+    ]
+   },
+   "expected": {
+    "amountByStatusMinor.settled": "0",
+    "openingReceivablesMinor": "0",
+    "rows.0.collectionDate": null,
+    "rows.0.status": "settled"
+   },
+   "why": "Nothing is unpaid."
+  },
+  {
+   "case_id": "D-other-currency",
+   "operation": "GF-M49/collections",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "asOfDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "delayDays": 0,
+    "invoices": [
+     {
+      "id": "a",
+      "dueDate": "2026-01-05",
+      "unpaidMinor": "1",
+      "currency": "EUR"
+     }
+    ]
+   },
+   "expected": {
+    "error": "FX_REQUIRED"
+   },
+   "why": "All invoice currencies match the input currency.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-sum-overflow",
+   "operation": "GF-M49/collections",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "asOfDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "delayDays": 0,
+    "invoices": [
+     {
+      "id": "a",
+      "dueDate": "2026-01-05",
+      "unpaidMinor": "9223372036854775807",
+      "currency": "USD"
+     },
+     {
+      "id": "b",
+      "dueDate": "2026-01-05",
+      "unpaidMinor": "1",
+      "currency": "USD"
+     }
+    ]
+   },
+   "expected": {
+    "error": "AMOUNT_RANGE"
+   },
+   "why": "Sum is 2^63.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-near-limit",
+   "operation": "GF-M49/collections",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 6,
+    "asOfDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "delayDays": 3660,
+    "invoices": [
+     {
+      "id": "a",
+      "dueDate": "2026-01-05",
+      "unpaidMinor": "9223372036854775807",
+      "currency": "USD"
+     }
+    ]
+   },
+   "expected": {
+    "amountByStatusMinor.deferred": "9223372036854775807",
+    "openingReceivablesMinor": "9223372036854775807",
+    "rows.0.status": "deferred"
+   },
+   "why": "3660 days later is far beyond the end."
+  },
+  {
+   "case_id": "D-empty-ledger",
+   "operation": "GF-M49/collections",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "asOfDate": "2026-01-01",
+    "endExclusive": "2026-01-02",
+    "delayDays": 0,
+    "invoices": []
+   },
+   "expected": {
+    "amountByStatusMinor.scheduled": "0",
+    "openingReceivablesMinor": "0",
+    "rows": []
+   },
+   "why": "Zero items allowed."
+  },
+  {
+   "case_id": "D-delay-3661",
+   "operation": "GF-M49/collections",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "asOfDate": "2026-01-01",
+    "endExclusive": "2026-01-02",
+    "delayDays": 3661,
+    "invoices": []
+   },
+   "expected": {
+    "error": "INVALID_INTEGER"
+   },
+   "why": "Delay is 0..3660.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-end-equals-start",
+   "operation": "GF-M49/collections",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "asOfDate": "2026-01-01",
+    "endExclusive": "2026-01-01",
+    "delayDays": 0,
+    "invoices": []
+   },
+   "expected": {
+    "error": "INVALID_DATE"
+   },
+   "why": "The end must follow the start.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-negative-unpaid",
+   "operation": "GF-M49/collections",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "asOfDate": "2026-01-01",
+    "endExclusive": "2026-02-01",
+    "delayDays": 0,
+    "invoices": [
+     {
+      "id": "a",
+      "dueDate": "2026-01-05",
+      "unpaidMinor": "-1",
+      "currency": "USD"
+     }
+    ]
+   },
+   "expected": {
+    "error": "NEGATIVE_DOMAIN"
+   },
+   "why": "Nonnegative amounts only.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-reference-10pct",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 100000,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "10000",
+    "purchaseResidualMinor": "2662",
+    "leaseUpfrontMinor": "500",
+    "leaseDepositMinor": "1331",
+    "leaseDepositRefundMinor": "1331",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "3300",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "110"
+     },
+     {
+      "date": "2028-01-01",
+      "leasePaymentMinor": "3630",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "121"
+     },
+     {
+      "date": "2028-12-31",
+      "leasePaymentMinor": "3993",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "1331"
+     }
+    ],
+    "residualScenariosMinor": [
+     "0",
+     "3993"
+    ]
+   },
+   "expected": {
+    "breakEvenTerminalResidualExactMinor": {
+     "numerator": "1822139",
+     "denominator": "1000"
+    },
+    "buyPresentCostExactMinor": {
+     "numerator": "9200",
+     "denominator": "1"
+    },
+    "buyPresentCostMinor": "9200",
+    "cashFlows.0.buyCostMinor": "10000",
+    "cashFlows.0.leaseCostMinor": "1831",
+    "cashFlows.1.buyCostMinor": "110",
+    "cashFlows.1.leaseCostMinor": "3300",
+    "cashFlows.2.buyCostMinor": "121",
+    "cashFlows.2.leaseCostMinor": "3630",
+    "cashFlows.3.buyCostMinor": "-1331",
+    "cashFlows.3.leaseCostMinor": "2662",
+    "leaseMinusBuyExactMinor": {
+     "numerator": "631",
+     "denominator": "1"
+    },
+    "leasePresentCostExactMinor": {
+     "numerator": "9831",
+     "denominator": "1"
+    },
+    "leasePresentCostMinor": "9831",
+    "lowerPresentCost": "buy",
+    "residualSensitivities.0.buyPresentCostExactMinor": {
+     "numerator": "11200",
+     "denominator": "1"
+    },
+    "residualSensitivities.0.leaseMinusBuyExactMinor": {
+     "numerator": "-1369",
+     "denominator": "1"
+    },
+    "residualSensitivities.0.residualMinor": "0",
+    "residualSensitivities.1.buyPresentCostExactMinor": {
+     "numerator": "8200",
+     "denominator": "1"
+    },
+    "residualSensitivities.1.leaseMinusBuyExactMinor": {
+     "numerator": "1631",
+     "denominator": "1"
+    },
+    "residualSensitivities.1.residualMinor": "3993"
+   },
+   "why": "Lease 1831+3000+3000+(3993-1331)/1.331=2000: 9831. Buy without residual 10000+100+100+1000=11200, less 2662/1.331=2000: 9200. Break-even (11200-9831)*1.331=1822.139. Residual 3993: 11200-3000=8200.",
+   "correction": {
+    "reason": "Addition slip: 10000+100+100+1000 was written as 10200. It is 11200. Found by the first run, then redone by hand.",
+    "originalExpected": {
+     "breakEvenTerminalResidualExactMinor": {
+      "numerator": "491139",
+      "denominator": "1000"
+     },
+     "residualSensitivities.0.buyPresentCostExactMinor": {
+      "numerator": "10200",
+      "denominator": "1"
+     },
+     "residualSensitivities.0.leaseMinusBuyExactMinor": {
+      "numerator": "-369",
+      "denominator": "1"
+     },
+     "residualSensitivities.1.buyPresentCostExactMinor": {
+      "numerator": "7200",
+      "denominator": "1"
+     },
+     "residualSensitivities.1.leaseMinusBuyExactMinor": {
+      "numerator": "2631",
+      "denominator": "1"
+     }
+    },
+    "originalWhy": "Lease 500+1331=1831; 3300/1.1=3000; 3630/1.21=3000; (3993-1331)/1.331=2000: 9831. Buy 10000+100+100+(1331-2662)/1.331=9200. Break-even (10200-9831)*1.331=491.139. 3993/1.331=3000."
+   }
+  },
+  {
+   "case_id": "D-hand-zero-rate",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 0,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "10000",
+    "purchaseResidualMinor": "2662",
+    "leaseUpfrontMinor": "500",
+    "leaseDepositMinor": "1331",
+    "leaseDepositRefundMinor": "1331",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "3300",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "110"
+     },
+     {
+      "date": "2028-01-01",
+      "leasePaymentMinor": "3630",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "121"
+     },
+     {
+      "date": "2028-12-31",
+      "leasePaymentMinor": "3993",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "1331"
+     }
+    ],
+    "residualScenariosMinor": [
+     "0",
+     "3993"
+    ]
+   },
+   "expected": {
+    "breakEvenTerminalResidualExactMinor": {
+     "numerator": "139",
+     "denominator": "1"
+    },
+    "buyPresentCostExactMinor": {
+     "numerator": "8900",
+     "denominator": "1"
+    },
+    "leaseMinusBuyExactMinor": {
+     "numerator": "2523",
+     "denominator": "1"
+    },
+    "leasePresentCostExactMinor": {
+     "numerator": "11423",
+     "denominator": "1"
+    },
+    "lowerPresentCost": "buy",
+    "residualSensitivities.0.buyPresentCostExactMinor": {
+     "numerator": "11562",
+     "denominator": "1"
+    },
+    "residualSensitivities.0.leaseMinusBuyExactMinor": {
+     "numerator": "-139",
+     "denominator": "1"
+    },
+    "residualSensitivities.0.residualMinor": "0",
+    "residualSensitivities.1.buyPresentCostExactMinor": {
+     "numerator": "7569",
+     "denominator": "1"
+    },
+    "residualSensitivities.1.leaseMinusBuyExactMinor": {
+     "numerator": "3854",
+     "denominator": "1"
+    },
+    "residualSensitivities.1.residualMinor": "3993"
+   },
+   "why": "Lease 1831+3300+3630+2662=11423. Buy 10000+110+121-1331=8900. Break-even 11562-11423=139. 11562-3993=7569."
+  },
+  {
+   "case_id": "D-hand-no-residual",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 100000,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "10000",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "500",
+    "leaseDepositMinor": "1331",
+    "leaseDepositRefundMinor": "1331",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "3300",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "110"
+     },
+     {
+      "date": "2028-01-01",
+      "leasePaymentMinor": "3630",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "121"
+     },
+     {
+      "date": "2028-12-31",
+      "leasePaymentMinor": "3993",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "1331"
+     }
+    ],
+    "residualScenariosMinor": [
+     "0",
+     "3993"
+    ]
+   },
+   "expected": {
+    "breakEvenTerminalResidualExactMinor": {
+     "numerator": "1822139",
+     "denominator": "1000"
+    },
+    "buyPresentCostExactMinor": {
+     "numerator": "11200",
+     "denominator": "1"
+    },
+    "leaseMinusBuyExactMinor": {
+     "numerator": "-1369",
+     "denominator": "1"
+    },
+    "leasePresentCostExactMinor": {
+     "numerator": "9831",
+     "denominator": "1"
+    },
+    "lowerPresentCost": "lease"
+   },
+   "why": "Lease 9831. Buy 10000+100+100+1000=11200. Break-even 1369*1.331=1822.139, unchanged by the supplied residual.",
+   "correction": {
+    "reason": "Addition slip: 10000+100+100+1000 was written as 10200. It is 11200. Found by the first run, then redone by hand.",
+    "originalExpected": {
+     "buyPresentCostExactMinor": {
+      "numerator": "10200",
+      "denominator": "1"
+     },
+     "leaseMinusBuyExactMinor": {
+      "numerator": "-369",
+      "denominator": "1"
+     },
+     "breakEvenTerminalResidualExactMinor": {
+      "numerator": "491139",
+      "denominator": "1000"
+     }
+    },
+    "originalWhy": "Lease as reference, 9831. Buy 10000+100+100+1000=10200. Break-even unchanged by the supplied residual."
+   }
+  },
+  {
+   "case_id": "D-hand-termination-fee-refund-replacement",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 100000,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "10000",
+    "purchaseResidualMinor": "2662",
+    "leaseUpfrontMinor": "500",
+    "leaseDepositMinor": "1331",
+    "leaseDepositRefundMinor": "1331",
+    "terminationPeriodIndex": 2,
+    "terminationFeeMinor": "121",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "3300",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "110"
+     },
+     {
+      "date": "2028-01-01",
+      "leasePaymentMinor": "3630",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "121"
+     },
+     {
+      "date": "2028-12-31",
+      "leasePaymentMinor": "0",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "2662",
+      "buyMaintenanceMinor": "1331"
+     }
+    ],
+    "residualScenariosMinor": [
+     "0",
+     "3993"
+    ]
+   },
+   "expected": {
+    "breakEvenTerminalResidualExactMinor": {
+     "numerator": "3153139",
+     "denominator": "1000"
+    },
+    "buyPresentCostExactMinor": {
+     "numerator": "9200",
+     "denominator": "1"
+    },
+    "cashFlows.0.buyCostMinor": "10000",
+    "cashFlows.0.leaseCostMinor": "1831",
+    "cashFlows.1.buyCostMinor": "110",
+    "cashFlows.1.leaseCostMinor": "3300",
+    "cashFlows.2.buyCostMinor": "121",
+    "cashFlows.2.leaseCostMinor": "2420",
+    "cashFlows.3.buyCostMinor": "-1331",
+    "cashFlows.3.leaseCostMinor": "2662",
+    "leaseMinusBuyExactMinor": {
+     "numerator": "-369",
+     "denominator": "1"
+    },
+    "leasePresentCostExactMinor": {
+     "numerator": "8831",
+     "denominator": "1"
+    },
+    "lowerPresentCost": "lease"
+   },
+   "why": "Date 2: 3630+121-1331=2420. Lease 1831+3000+2000+2000=8831. Buy 11200-2000=9200. Break-even (11200-8831)*1.331=2369*1.331=3153.139.",
+   "correction": {
+    "reason": "Addition slip: 10000+100+100+1000 was written as 10200. It is 11200. Found by the first run, then redone by hand.",
+    "originalExpected": {
+     "breakEvenTerminalResidualExactMinor": {
+      "numerator": "1822139",
+      "denominator": "1000"
+     }
+    },
+    "originalWhy": "Date 2: 3630+121-1331=2420. Lease 1831+3000+2420/1.21=2000+2662/1.331=2000: 8831. Break-even (10200-8831)*1.331=1369*1.331=1822.139."
+   }
+  },
+  {
+   "case_id": "D-hand-document-termination",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 0,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "200",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "30",
+    "leaseDepositRefundMinor": "30",
+    "terminationPeriodIndex": 1,
+    "terminationFeeMinor": "20",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "100",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     },
+     {
+      "date": "2028-01-01",
+      "leasePaymentMinor": "0",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "50",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "breakEvenTerminalResidualExactMinor": {
+     "numerator": "30",
+     "denominator": "1"
+    },
+    "buyPresentCostExactMinor": {
+     "numerator": "200",
+     "denominator": "1"
+    },
+    "cashFlows.0.buyCostMinor": "200",
+    "cashFlows.0.leaseCostMinor": "30",
+    "cashFlows.1.buyCostMinor": "0",
+    "cashFlows.1.leaseCostMinor": "90",
+    "cashFlows.2.buyCostMinor": "0",
+    "cashFlows.2.leaseCostMinor": "50",
+    "leaseMinusBuyExactMinor": {
+     "numerator": "-30",
+     "denominator": "1"
+    },
+    "leasePresentCostExactMinor": {
+     "numerator": "170",
+     "denominator": "1"
+    },
+    "lowerPresentCost": "lease"
+   },
+   "why": "Numbers of lease-buy-model.md: 30+(100+20-30)+50=170 against 200; residual 30 breaks even."
+  },
+  {
+   "case_id": "D-hand-document-worked",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 100000,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "100",
+    "purchaseResidualMinor": "22",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "110",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": [
+     "0",
+     "22"
+    ]
+   },
+   "expected": {
+    "breakEvenTerminalResidualExactMinor": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "buyPresentCostExactMinor": {
+     "numerator": "80",
+     "denominator": "1"
+    },
+    "leaseMinusBuyExactMinor": {
+     "numerator": "20",
+     "denominator": "1"
+    },
+    "leasePresentCostExactMinor": {
+     "numerator": "100",
+     "denominator": "1"
+    },
+    "lowerPresentCost": "buy",
+    "residualSensitivities.0.buyPresentCostExactMinor": {
+     "numerator": "100",
+     "denominator": "1"
+    },
+    "residualSensitivities.0.leaseMinusBuyExactMinor": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "residualSensitivities.0.residualMinor": "0",
+    "residualSensitivities.1.buyPresentCostExactMinor": {
+     "numerator": "80",
+     "denominator": "1"
+    },
+    "residualSensitivities.1.leaseMinusBuyExactMinor": {
+     "numerator": "20",
+     "denominator": "1"
+    },
+    "residualSensitivities.1.residualMinor": "22"
+   },
+   "why": "lease-buy-model.md: 110/1.1=100; 100-22/1.1=80; break-even 0."
+  },
+  {
+   "case_id": "D-hand-negative-rate-tie",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": -500000,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "10",
+    "purchaseResidualMinor": "1",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "4",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "breakEvenTerminalResidualExactMinor": {
+     "numerator": "1",
+     "denominator": "1"
+    },
+    "buyPresentCostExactMinor": {
+     "numerator": "8",
+     "denominator": "1"
+    },
+    "leaseMinusBuyExactMinor": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "leasePresentCostExactMinor": {
+     "numerator": "8",
+     "denominator": "1"
+    },
+    "lowerPresentCost": "equal"
+   },
+   "why": "Factor 1/2: 4*2=8; 10-1*2=8. Break-even (10-8)/2=1, the supplied residual."
+  },
+  {
+   "case_id": "D-hand-highest-rate",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 10000000,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "1",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "0",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "11"
+     },
+     {
+      "date": "2028-01-01",
+      "leasePaymentMinor": "121",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "breakEvenTerminalResidualExactMinor": {
+     "numerator": "121",
+     "denominator": "1"
+    },
+    "buyPresentCostExactMinor": {
+     "numerator": "2",
+     "denominator": "1"
+    },
+    "leaseMinusBuyExactMinor": {
+     "numerator": "-1",
+     "denominator": "1"
+    },
+    "leasePresentCostExactMinor": {
+     "numerator": "1",
+     "denominator": "1"
+    },
+    "lowerPresentCost": "lease"
+   },
+   "why": "Factor 11: 121/121=1; 1+11/11=2; break-even 1*121."
+  },
+  {
+   "case_id": "D-hand-lowest-rate",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": -999999,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "3000001",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "3",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "breakEvenTerminalResidualExactMinor": {
+     "numerator": "1",
+     "denominator": "1000000"
+    },
+    "buyPresentCostExactMinor": {
+     "numerator": "3000001",
+     "denominator": "1"
+    },
+    "leaseMinusBuyExactMinor": {
+     "numerator": "-1",
+     "denominator": "1"
+    },
+    "leasePresentCostExactMinor": {
+     "numerator": "3000000",
+     "denominator": "1"
+    },
+    "lowerPresentCost": "lease"
+   },
+   "why": "Factor 1/1000000: 3 becomes 3000000. Break-even 1*(1/1000000)."
+  },
+  {
+   "case_id": "D-hand-half-displays-equal-buy-lower",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 0,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 1000000,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "0",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "1",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "breakEvenTerminalResidualExactMinor": {
+     "numerator": "-1",
+     "denominator": "1"
+    },
+    "buyPresentCostExactMinor": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "buyPresentCostMinor": "0",
+    "leaseMinusBuyExactMinor": {
+     "numerator": "1",
+     "denominator": "2"
+    },
+    "leasePresentCostExactMinor": {
+     "numerator": "1",
+     "denominator": "2"
+    },
+    "leasePresentCostMinor": "0",
+    "lowerPresentCost": "buy",
+    "minorDigits": 0
+   },
+   "why": "1/2 shows 0 (half to even), buy 0; exact difference 1/2. Break-even (0-1/2)*2=-1."
+  },
+  {
+   "case_id": "D-hand-three-halves-displays-equal-lease-lower",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 1000000,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "2",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "3",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "breakEvenTerminalResidualExactMinor": {
+     "numerator": "1",
+     "denominator": "1"
+    },
+    "buyPresentCostExactMinor": {
+     "numerator": "2",
+     "denominator": "1"
+    },
+    "buyPresentCostMinor": "2",
+    "leaseMinusBuyExactMinor": {
+     "numerator": "-1",
+     "denominator": "2"
+    },
+    "leasePresentCostExactMinor": {
+     "numerator": "3",
+     "denominator": "2"
+    },
+    "leasePresentCostMinor": "2",
+    "lowerPresentCost": "lease"
+   },
+   "why": "3/2 shows 2; difference 3/2-2=-1/2. Break-even (1/2)*2=1."
+  },
+  {
+   "case_id": "D-hand-negative-half-digits6",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 6,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 1000000,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "0",
+    "purchaseResidualMinor": "5",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "0",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": [
+     "3"
+    ]
+   },
+   "expected": {
+    "breakEvenTerminalResidualExactMinor": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "buyPresentCostExactMinor": {
+     "numerator": "-5",
+     "denominator": "2"
+    },
+    "buyPresentCostMinor": "-2",
+    "leaseMinusBuyExactMinor": {
+     "numerator": "5",
+     "denominator": "2"
+    },
+    "leasePresentCostExactMinor": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "leasePresentCostMinor": "0",
+    "lowerPresentCost": "buy",
+    "minorDigits": 6,
+    "residualSensitivities.0.buyPresentCostExactMinor": {
+     "numerator": "-3",
+     "denominator": "2"
+    },
+    "residualSensitivities.0.leaseMinusBuyExactMinor": {
+     "numerator": "3",
+     "denominator": "2"
+    },
+    "residualSensitivities.0.residualMinor": "3"
+   },
+   "why": "0-5/2=-2.5, half to even gives -2. Residual 3: -3/2."
+  },
+  {
+   "case_id": "D-hand-leap-day-daily",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2028-02-28",
+    "periodDays": 1,
+    "discountRatePpmPerPeriod": 0,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "5",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2028-02-29",
+      "leasePaymentMinor": "2",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     },
+     {
+      "date": "2028-03-01",
+      "leasePaymentMinor": "2",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "breakEvenTerminalResidualExactMinor": {
+     "numerator": "1",
+     "denominator": "1"
+    },
+    "buyPresentCostExactMinor": {
+     "numerator": "5",
+     "denominator": "1"
+    },
+    "cashFlows.0.date": "2028-02-28",
+    "cashFlows.1.date": "2028-02-29",
+    "cashFlows.2.date": "2028-03-01",
+    "leaseMinusBuyExactMinor": {
+     "numerator": "-1",
+     "denominator": "1"
+    },
+    "leasePresentCostExactMinor": {
+     "numerator": "4",
+     "denominator": "1"
+    },
+    "lowerPresentCost": "lease"
+   },
+   "why": "2028 is a leap year, so one day after 28 February is 29 February. 2+2=4."
+  },
+  {
+   "case_id": "D-hand-leap-year-366",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2028-01-01",
+    "periodDays": 366,
+    "discountRatePpmPerPeriod": 0,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "5",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2029-01-01",
+      "leasePaymentMinor": "5",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "breakEvenTerminalResidualExactMinor": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "buyPresentCostExactMinor": {
+     "numerator": "5",
+     "denominator": "1"
+    },
+    "leaseMinusBuyExactMinor": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "leasePresentCostExactMinor": {
+     "numerator": "5",
+     "denominator": "1"
+    },
+    "lowerPresentCost": "equal"
+   },
+   "why": "2028 has 366 days."
+  },
+  {
+   "case_id": "D-hand-64-bit-limit",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 0,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "9223372036854775807",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "9223372036854775806",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "breakEvenTerminalResidualExactMinor": {
+     "numerator": "1",
+     "denominator": "1"
+    },
+    "buyPresentCostExactMinor": {
+     "numerator": "9223372036854775807",
+     "denominator": "1"
+    },
+    "buyPresentCostMinor": "9223372036854775807",
+    "leaseMinusBuyExactMinor": {
+     "numerator": "-1",
+     "denominator": "1"
+    },
+    "leasePresentCostExactMinor": {
+     "numerator": "9223372036854775806",
+     "denominator": "1"
+    },
+    "lowerPresentCost": "lease"
+   },
+   "why": "Both costs fit; difference is exactly -1, lost in floating point."
+  },
+  {
+   "case_id": "D-hand-payment-after-termination",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 0,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "200",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": 1,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "100",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     },
+     {
+      "date": "2028-01-01",
+      "leasePaymentMinor": "1",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "50",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "error": "LEASE_PAYMENTS_AFTER_TERMINATION"
+   },
+   "why": "Payment 1 at period 2, termination at 1.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-refund-above-deposit",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 100000,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "10000",
+    "purchaseResidualMinor": "2662",
+    "leaseUpfrontMinor": "500",
+    "leaseDepositMinor": "1331",
+    "leaseDepositRefundMinor": "1332",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "3300",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "110"
+     },
+     {
+      "date": "2028-01-01",
+      "leasePaymentMinor": "3630",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "121"
+     },
+     {
+      "date": "2028-12-31",
+      "leasePaymentMinor": "3993",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "1331"
+     }
+    ],
+    "residualScenariosMinor": [
+     "0",
+     "3993"
+    ]
+   },
+   "expected": {
+    "error": "LEASE_DEPOSIT_OR_TERMINATION_TERMS"
+   },
+   "why": "1332 > 1331.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-wrong-grid",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 100000,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "10000",
+    "purchaseResidualMinor": "2662",
+    "leaseUpfrontMinor": "500",
+    "leaseDepositMinor": "1331",
+    "leaseDepositRefundMinor": "1331",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "3300",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "110"
+     },
+     {
+      "date": "2028-01-01",
+      "leasePaymentMinor": "3630",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "121"
+     },
+     {
+      "date": "2029-01-01",
+      "leasePaymentMinor": "3993",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "1331"
+     }
+    ],
+    "residualScenariosMinor": [
+     "0",
+     "3993"
+    ]
+   },
+   "expected": {
+    "error": "REGULAR_DATE_GRID_REQUIRED"
+   },
+   "why": "2028-01-01 + 365 days = 2028-12-31, not 2029-01-01.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-replacement-without-termination",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 0,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "1",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "0",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "1",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "error": "REPLACEMENT_REQUIRES_TERMINATION"
+   },
+   "why": "Replacement 1 with null termination.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-posted-overflow",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 0,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "1",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "9223372036854775807",
+    "leaseDepositMinor": "1",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "0",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "error": "AMOUNT_RANGE"
+   },
+   "why": "Date-zero lease cost is 2^63.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-input-overflow",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 0,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "9223372036854775808",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "0",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "error": "AMOUNT_RANGE"
+   },
+   "why": "2^63 is one above the limit.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-negative-input",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 0,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "-1",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "0",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "error": "NEGATIVE_DOMAIN"
+   },
+   "why": "Input amounts are nonnegative.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-false-leap-day",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2027-02-29",
+    "periodDays": 1,
+    "discountRatePpmPerPeriod": 0,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "1",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-03-01",
+      "leasePaymentMinor": "0",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "error": "INVALID_DATE"
+   },
+   "why": "2027 is not a leap year.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-too-many-scenarios",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 0,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "1",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "0",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": [
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0",
+     "0"
+    ]
+   },
+   "expected": {
+    "error": "SENSITIVITY_LIMIT"
+   },
+   "why": "31 > 30.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-no-periods",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 0,
+    "economicPolicy": "unlevered_pre_tax_no_accounting_policy",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "1",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "error": "PERIOD_LIMIT"
+   },
+   "why": "At least one period.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-other-policy",
+   "operation": "GF-M47/lease-or-buy",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "periodDays": 365,
+    "discountRatePpmPerPeriod": 0,
+    "economicPolicy": "after_tax",
+    "servicePolicy": "equivalent_service_horizon_explicit_replacements",
+    "purchaseCostMinor": "1",
+    "purchaseResidualMinor": "0",
+    "leaseUpfrontMinor": "0",
+    "leaseDepositMinor": "0",
+    "leaseDepositRefundMinor": "0",
+    "terminationPeriodIndex": null,
+    "terminationFeeMinor": "0",
+    "periods": [
+     {
+      "date": "2027-01-01",
+      "leasePaymentMinor": "0",
+      "leaseMaintenanceMinor": "0",
+      "replacementServiceMinor": "0",
+      "buyMaintenanceMinor": "0"
+     }
+    ],
+    "residualScenariosMinor": []
+   },
+   "expected": {
+    "error": "UNSUPPORTED_LEASE_TAX_FINANCING_POLICY"
+   },
+   "why": "Policy not declared.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-reference",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "20",
+    "estateCostsMinor": "20",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [
+     {
+      "id": "plant",
+      "bookMinor": "100",
+      "recoveryPpm": 800000,
+      "saleCostsMinor": "10",
+      "realisationDate": "2026-06-01"
+     }
+    ],
+    "claims": [
+     {
+      "id": "senior",
+      "priority": 0,
+      "allowedClaimMinor": "50",
+      "contested": false
+     },
+     {
+      "id": "junior",
+      "priority": 1,
+      "allowedClaimMinor": "100",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "assets.0.grossRecoveryMinor": "80",
+    "assets.0.netRecoveryMinor": "70",
+    "cashPointsBeforeDistribution.0": {
+     "date": "2026-01-01",
+     "cashBeforeDistributionsMinor": "0"
+    },
+    "cashPointsBeforeDistribution.1": {
+     "date": "2026-06-01",
+     "cashBeforeDistributionsMinor": "70"
+    },
+    "claims.0.cashRecoveryRatio": {
+     "numerator": "1",
+     "denominator": "1"
+    },
+    "claims.0.paidMinor": "50",
+    "claims.0.reservedMinor": "0",
+    "claims.0.unpaidUnreservedMinor": "0",
+    "claims.1.cashRecoveryRatio": {
+     "numerator": "1",
+     "denominator": "5"
+    },
+    "claims.1.paidMinor": "20",
+    "claims.1.reservedMinor": "0",
+    "claims.1.unpaidUnreservedMinor": "80",
+    "computationStatus": "computed",
+    "conservationResidualMinor": "0",
+    "contestedReserveMinor": "0",
+    "maximumInterimFundingGapMinor": "0",
+    "netEstateCashMinor": "70",
+    "paidMinor": "70",
+    "retainedResidualMinor": "0",
+    "terminalFundingGapMinor": "0",
+    "unresolvedPriorityCount": 0
+   },
+   "why": "20-20+80-10=70. Senior 50, junior 20 of 100."
+  },
+  {
+   "case_id": "D-hand-contested-senior",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "20",
+    "estateCostsMinor": "20",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [
+     {
+      "id": "plant",
+      "bookMinor": "100",
+      "recoveryPpm": 800000,
+      "saleCostsMinor": "10",
+      "realisationDate": "2026-06-01"
+     }
+    ],
+    "claims": [
+     {
+      "id": "senior",
+      "priority": 0,
+      "allowedClaimMinor": "50",
+      "contested": true
+     },
+     {
+      "id": "junior",
+      "priority": 1,
+      "allowedClaimMinor": "100",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "claims.0.cashRecoveryRatio": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "claims.0.paidMinor": "0",
+    "claims.0.reservedMinor": "50",
+    "claims.0.unpaidUnreservedMinor": "0",
+    "claims.1.cashRecoveryRatio": {
+     "numerator": "1",
+     "denominator": "5"
+    },
+    "claims.1.paidMinor": "20",
+    "claims.1.reservedMinor": "0",
+    "claims.1.unpaidUnreservedMinor": "80",
+    "computationStatus": "computed",
+    "conservationResidualMinor": "0",
+    "contestedReserveMinor": "50",
+    "maximumInterimFundingGapMinor": "0",
+    "netEstateCashMinor": "70",
+    "paidMinor": "20",
+    "retainedResidualMinor": "0",
+    "terminalFundingGapMinor": "0",
+    "unresolvedPriorityCount": 0
+   },
+   "why": "Rank 0 takes 50, held back; 20 goes to rank 1."
+  },
+  {
+   "case_id": "D-hand-pro-rata-two",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "20",
+    "estateCostsMinor": "20",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [
+     {
+      "id": "plant",
+      "bookMinor": "100",
+      "recoveryPpm": 800000,
+      "saleCostsMinor": "10",
+      "realisationDate": "2026-06-01"
+     }
+    ],
+    "claims": [
+     {
+      "id": "senior",
+      "priority": 0,
+      "allowedClaimMinor": "50",
+      "contested": false
+     },
+     {
+      "id": "junior",
+      "priority": 0,
+      "allowedClaimMinor": "100",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "claims.0.cashRecoveryRatio": {
+     "numerator": "23",
+     "denominator": "50"
+    },
+    "claims.0.paidMinor": "23",
+    "claims.0.reservedMinor": "0",
+    "claims.0.unpaidUnreservedMinor": "27",
+    "claims.1.cashRecoveryRatio": {
+     "numerator": "47",
+     "denominator": "100"
+    },
+    "claims.1.paidMinor": "47",
+    "claims.1.reservedMinor": "0",
+    "claims.1.unpaidUnreservedMinor": "53",
+    "computationStatus": "computed",
+    "conservationResidualMinor": "0",
+    "contestedReserveMinor": "0",
+    "maximumInterimFundingGapMinor": "0",
+    "netEstateCashMinor": "70",
+    "paidMinor": "70",
+    "retainedResidualMinor": "0",
+    "terminalFundingGapMinor": "0",
+    "unresolvedPriorityCount": 0
+   },
+   "why": "70/3=23.33 and 140/3=46.67; floors 23+46, the unit left goes to .67."
+  },
+  {
+   "case_id": "D-hand-negative-net-estate",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "20",
+    "estateCostsMinor": "20",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [
+     {
+      "id": "plant",
+      "bookMinor": "100",
+      "recoveryPpm": 0,
+      "saleCostsMinor": "10",
+      "realisationDate": "2026-06-01"
+     }
+    ],
+    "claims": [
+     {
+      "id": "senior",
+      "priority": 0,
+      "allowedClaimMinor": "50",
+      "contested": false
+     },
+     {
+      "id": "junior",
+      "priority": 1,
+      "allowedClaimMinor": "100",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "claims.0.paidMinor": "0",
+    "claims.0.reservedMinor": "0",
+    "claims.0.unpaidUnreservedMinor": "50",
+    "claims.1.paidMinor": "0",
+    "claims.1.reservedMinor": "0",
+    "claims.1.unpaidUnreservedMinor": "100",
+    "computationStatus": "computed",
+    "conservationResidualMinor": "0",
+    "contestedReserveMinor": "0",
+    "maximumInterimFundingGapMinor": "10",
+    "netEstateCashMinor": "-10",
+    "paidMinor": "0",
+    "retainedResidualMinor": "0",
+    "terminalFundingGapMinor": "10",
+    "unresolvedPriorityCount": 0
+   },
+   "why": "0+0-10=-10. Nothing to share."
+  },
+  {
+   "case_id": "D-hand-interim-gap-half-even",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "0",
+    "estateCostsMinor": "30",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [
+     {
+      "id": "plant",
+      "bookMinor": "100",
+      "recoveryPpm": 500000,
+      "saleCostsMinor": "0",
+      "realisationDate": "2026-09-01"
+     },
+     {
+      "id": "stock",
+      "bookMinor": "33",
+      "recoveryPpm": 333333,
+      "saleCostsMinor": "1",
+      "realisationDate": "2026-09-01"
+     },
+     {
+      "id": "tie",
+      "bookMinor": "3",
+      "recoveryPpm": 500000,
+      "saleCostsMinor": "0",
+      "realisationDate": "2026-12-31"
+     }
+    ],
+    "claims": [
+     {
+      "id": "senior",
+      "priority": 0,
+      "allowedClaimMinor": "50",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "assets.0.grossRecoveryMinor": "50",
+    "assets.1.grossRecoveryMinor": "11",
+    "assets.1.netRecoveryMinor": "10",
+    "assets.2.grossRecoveryMinor": "2",
+    "cashPointsBeforeDistribution": [
+     {
+      "date": "2026-01-01",
+      "cashBeforeDistributionsMinor": "-30"
+     },
+     {
+      "date": "2026-09-01",
+      "cashBeforeDistributionsMinor": "30"
+     },
+     {
+      "date": "2026-12-31",
+      "cashBeforeDistributionsMinor": "32"
+     }
+    ],
+    "claims.0.cashRecoveryRatio": {
+     "numerator": "16",
+     "denominator": "25"
+    },
+    "claims.0.paidMinor": "32",
+    "claims.0.reservedMinor": "0",
+    "claims.0.unpaidUnreservedMinor": "18",
+    "computationStatus": "computed",
+    "conservationResidualMinor": "0",
+    "contestedReserveMinor": "0",
+    "maximumInterimFundingGapMinor": "30",
+    "netEstateCashMinor": "32",
+    "paidMinor": "32",
+    "retainedResidualMinor": "0",
+    "terminalFundingGapMinor": "0",
+    "unresolvedPriorityCount": 0
+   },
+   "why": "-30, then +50+(11-1)=30, then 1.5 rounds to 2: 32. 33*.333333=10.999989 gives 11. 32/50=16/25."
+  },
+  {
+   "case_id": "D-hand-surplus",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "20",
+    "estateCostsMinor": "20",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [
+     {
+      "id": "plant",
+      "bookMinor": "100",
+      "recoveryPpm": 800000,
+      "saleCostsMinor": "10",
+      "realisationDate": "2026-06-01"
+     }
+    ],
+    "claims": [
+     {
+      "id": "senior",
+      "priority": 0,
+      "allowedClaimMinor": "50",
+      "contested": false
+     },
+     {
+      "id": "junior",
+      "priority": 1,
+      "allowedClaimMinor": "10",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "claims.0.paidMinor": "50",
+    "claims.0.reservedMinor": "0",
+    "claims.0.unpaidUnreservedMinor": "0",
+    "claims.1.paidMinor": "10",
+    "claims.1.reservedMinor": "0",
+    "claims.1.unpaidUnreservedMinor": "0",
+    "computationStatus": "computed",
+    "conservationResidualMinor": "0",
+    "contestedReserveMinor": "0",
+    "maximumInterimFundingGapMinor": "0",
+    "netEstateCashMinor": "70",
+    "paidMinor": "60",
+    "retainedResidualMinor": "10",
+    "terminalFundingGapMinor": "0",
+    "unresolvedPriorityCount": 0
+   },
+   "why": "70-50-10=10 stays as residual."
+  },
+  {
+   "case_id": "D-hand-unresolved-blocks",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "20",
+    "estateCostsMinor": "20",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [
+     {
+      "id": "plant",
+      "bookMinor": "100",
+      "recoveryPpm": 800000,
+      "saleCostsMinor": "10",
+      "realisationDate": "2026-06-01"
+     }
+    ],
+    "claims": [
+     {
+      "id": "senior",
+      "priority": 0,
+      "allowedClaimMinor": "50",
+      "contested": false
+     },
+     {
+      "id": "junior",
+      "priority": null,
+      "allowedClaimMinor": "100",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "claims.0.paidMinor": "0",
+    "claims.0.reservedMinor": "0",
+    "claims.0.unpaidUnreservedMinor": "50",
+    "claims.1.paidMinor": "0",
+    "claims.1.reservedMinor": "0",
+    "claims.1.unpaidUnreservedMinor": "100",
+    "computationStatus": "blocked_unresolved_priorities",
+    "conservationResidualMinor": "0",
+    "contestedReserveMinor": "0",
+    "maximumInterimFundingGapMinor": "0",
+    "netEstateCashMinor": "70",
+    "paidMinor": "0",
+    "retainedResidualMinor": "70",
+    "terminalFundingGapMinor": "0",
+    "unresolvedPriorityCount": 1
+   },
+   "why": "Pays and reserves nothing, so 0+0+retained=70."
+  },
+  {
+   "case_id": "D-hand-rank-exactly-exhausted",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "70",
+    "estateCostsMinor": "0",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [],
+    "claims": [
+     {
+      "id": "a",
+      "priority": 0,
+      "allowedClaimMinor": "30",
+      "contested": false
+     },
+     {
+      "id": "b",
+      "priority": 0,
+      "allowedClaimMinor": "40",
+      "contested": false
+     },
+     {
+      "id": "c",
+      "priority": 1,
+      "allowedClaimMinor": "10",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "claims.0.paidMinor": "30",
+    "claims.0.reservedMinor": "0",
+    "claims.0.unpaidUnreservedMinor": "0",
+    "claims.1.paidMinor": "40",
+    "claims.1.reservedMinor": "0",
+    "claims.1.unpaidUnreservedMinor": "0",
+    "claims.2.cashRecoveryRatio": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "claims.2.paidMinor": "0",
+    "claims.2.reservedMinor": "0",
+    "claims.2.unpaidUnreservedMinor": "10",
+    "computationStatus": "computed",
+    "conservationResidualMinor": "0",
+    "contestedReserveMinor": "0",
+    "maximumInterimFundingGapMinor": "0",
+    "netEstateCashMinor": "70",
+    "paidMinor": "70",
+    "retainedResidualMinor": "0",
+    "terminalFundingGapMinor": "0",
+    "unresolvedPriorityCount": 0
+   },
+   "why": "30+40=70 uses all cash; rank 1 gets 0."
+  },
+  {
+   "case_id": "D-hand-three-remainders",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "10",
+    "estateCostsMinor": "0",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [],
+    "claims": [
+     {
+      "id": "a",
+      "priority": 0,
+      "allowedClaimMinor": "10",
+      "contested": false
+     },
+     {
+      "id": "b",
+      "priority": 0,
+      "allowedClaimMinor": "20",
+      "contested": false
+     },
+     {
+      "id": "c",
+      "priority": 0,
+      "allowedClaimMinor": "40",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "claims.0.paidMinor": "1",
+    "claims.0.reservedMinor": "0",
+    "claims.0.unpaidUnreservedMinor": "9",
+    "claims.1.paidMinor": "3",
+    "claims.1.reservedMinor": "0",
+    "claims.1.unpaidUnreservedMinor": "17",
+    "claims.2.paidMinor": "6",
+    "claims.2.reservedMinor": "0",
+    "claims.2.unpaidUnreservedMinor": "34",
+    "computationStatus": "computed",
+    "conservationResidualMinor": "0",
+    "contestedReserveMinor": "0",
+    "maximumInterimFundingGapMinor": "0",
+    "netEstateCashMinor": "10",
+    "paidMinor": "10",
+    "retainedResidualMinor": "0",
+    "terminalFundingGapMinor": "0",
+    "unresolvedPriorityCount": 0
+   },
+   "why": "10/7, 20/7, 40/7 = 1.43, 2.86, 5.71. Floors 8; two units to .86 and .71."
+  },
+  {
+   "case_id": "D-hand-tied-remainder",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "10",
+    "estateCostsMinor": "0",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [],
+    "claims": [
+     {
+      "id": "a",
+      "priority": 0,
+      "allowedClaimMinor": "1000",
+      "contested": false
+     },
+     {
+      "id": "b",
+      "priority": 0,
+      "allowedClaimMinor": "1000",
+      "contested": false
+     },
+     {
+      "id": "c",
+      "priority": 0,
+      "allowedClaimMinor": "1000",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "computationStatus": "computed",
+    "conservationResidualMinor": "0",
+    "contestedReserveMinor": "0",
+    "maximumInterimFundingGapMinor": "0",
+    "netEstateCashMinor": "10",
+    "paidMinor": "10",
+    "retainedResidualMinor": "0",
+    "terminalFundingGapMinor": "0",
+    "unresolvedPriorityCount": 0
+   },
+   "why": "3.33 each, one unit left. The documents do not name who gets it, so only totals are stated."
+  },
+  {
+   "case_id": "D-hand-mixed-contested-rank",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "7",
+    "estateCostsMinor": "0",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [],
+    "claims": [
+     {
+      "id": "a",
+      "priority": 3,
+      "allowedClaimMinor": "6",
+      "contested": false
+     },
+     {
+      "id": "b",
+      "priority": 3,
+      "allowedClaimMinor": "8",
+      "contested": true
+     }
+    ]
+   },
+   "expected": {
+    "claims.0.cashRecoveryRatio": {
+     "numerator": "1",
+     "denominator": "2"
+    },
+    "claims.0.paidMinor": "3",
+    "claims.0.reservedMinor": "0",
+    "claims.0.unpaidUnreservedMinor": "3",
+    "claims.1.cashRecoveryRatio": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "claims.1.paidMinor": "0",
+    "claims.1.reservedMinor": "4",
+    "claims.1.unpaidUnreservedMinor": "4",
+    "computationStatus": "computed",
+    "conservationResidualMinor": "0",
+    "contestedReserveMinor": "4",
+    "maximumInterimFundingGapMinor": "0",
+    "netEstateCashMinor": "7",
+    "paidMinor": "3",
+    "retainedResidualMinor": "0",
+    "terminalFundingGapMinor": "0",
+    "unresolvedPriorityCount": 0
+   },
+   "why": "7*6/14=3 paid and 7*8/14=4 reserved at the same rank."
+  },
+  {
+   "case_id": "D-hand-zero-proceeds",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "EUR",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "0",
+    "estateCostsMinor": "0",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [],
+    "claims": [
+     {
+      "id": "a",
+      "priority": 0,
+      "allowedClaimMinor": "5",
+      "contested": false
+     },
+     {
+      "id": "z",
+      "priority": 0,
+      "allowedClaimMinor": "0",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "claims.0.cashRecoveryRatio": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "claims.0.paidMinor": "0",
+    "claims.0.reservedMinor": "0",
+    "claims.0.unpaidUnreservedMinor": "5",
+    "claims.1.cashRecoveryRatio": null,
+    "claims.1.paidMinor": "0",
+    "claims.1.reservedMinor": "0",
+    "claims.1.unpaidUnreservedMinor": "0",
+    "computationStatus": "computed",
+    "conservationResidualMinor": "0",
+    "contestedReserveMinor": "0",
+    "currency": "EUR",
+    "maximumInterimFundingGapMinor": "0",
+    "netEstateCashMinor": "0",
+    "paidMinor": "0",
+    "retainedResidualMinor": "0",
+    "terminalFundingGapMinor": "0",
+    "unresolvedPriorityCount": 0
+   },
+   "why": "No cash. Ratio 0/5=0; null for a zero claim. Euro passes through."
+  },
+  {
+   "case_id": "D-hand-64-bit-limit",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "9223372036854775807",
+    "estateCostsMinor": "0",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [],
+    "claims": [
+     {
+      "id": "a",
+      "priority": 0,
+      "allowedClaimMinor": "9223372036854775807",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "claims.0.cashRecoveryRatio": {
+     "numerator": "1",
+     "denominator": "1"
+    },
+    "claims.0.paidMinor": "9223372036854775807",
+    "claims.0.reservedMinor": "0",
+    "claims.0.unpaidUnreservedMinor": "0",
+    "computationStatus": "computed",
+    "conservationResidualMinor": "0",
+    "contestedReserveMinor": "0",
+    "maximumInterimFundingGapMinor": "0",
+    "netEstateCashMinor": "9223372036854775807",
+    "paidMinor": "9223372036854775807",
+    "retainedResidualMinor": "0",
+    "terminalFundingGapMinor": "0",
+    "unresolvedPriorityCount": 0
+   },
+   "why": "The largest amount is paid in full."
+  },
+  {
+   "case_id": "D-hand-cash-overflow",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "9223372036854775807",
+    "estateCostsMinor": "0",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [
+     {
+      "id": "x",
+      "bookMinor": "1",
+      "recoveryPpm": 1000000,
+      "saleCostsMinor": "0",
+      "realisationDate": "2026-06-01"
+     }
+    ],
+    "claims": []
+   },
+   "expected": {
+    "error": "AMOUNT_RANGE"
+   },
+   "why": "2^63-1 + 1 is out of range.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-gross-overflow",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "0",
+    "estateCostsMinor": "0",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [
+     {
+      "id": "x",
+      "bookMinor": "9223372036854775807",
+      "recoveryPpm": 2000000,
+      "saleCostsMinor": "0",
+      "realisationDate": "2026-06-01"
+     }
+    ],
+    "claims": []
+   },
+   "expected": {
+    "error": "AMOUNT_RANGE"
+   },
+   "why": "Gross is 2^64-2.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-invalid-currency",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "usd",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "0",
+    "estateCostsMinor": "0",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [],
+    "claims": []
+   },
+   "expected": {
+    "error": "INVALID_CURRENCY"
+   },
+   "why": "Three uppercase letters needed.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-claim-in-other-currency",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "0",
+    "estateCostsMinor": "0",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [],
+    "claims": [
+     {
+      "id": "a",
+      "priority": 0,
+      "allowedClaimMinor": "5",
+      "contested": false,
+      "currency": "EUR"
+     }
+    ]
+   },
+   "expected": {
+    "error": "INPUT_FIELDS"
+   },
+   "why": "One currency per run; a currency on a claim is an extra field.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-negative-opening",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "-1",
+    "estateCostsMinor": "0",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [],
+    "claims": []
+   },
+   "expected": {
+    "error": "NEGATIVE_DOMAIN"
+   },
+   "why": "Opening cash is nonnegative.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-late-realisation",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "20",
+    "estateCostsMinor": "20",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [
+     {
+      "id": "plant",
+      "bookMinor": "100",
+      "recoveryPpm": 800000,
+      "saleCostsMinor": "10",
+      "realisationDate": "2027-01-01"
+     }
+    ],
+    "claims": [
+     {
+      "id": "senior",
+      "priority": 0,
+      "allowedClaimMinor": "50",
+      "contested": false
+     },
+     {
+      "id": "junior",
+      "priority": 1,
+      "allowedClaimMinor": "100",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "error": "ASSET_ID_DATE"
+   },
+   "why": "2027-01-01 is after 2026-12-31.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-other-policy",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "20",
+    "estateCostsMinor": "20",
+    "priorityPolicy": "pro_rata_all",
+    "assets": [
+     {
+      "id": "plant",
+      "bookMinor": "100",
+      "recoveryPpm": 800000,
+      "saleCostsMinor": "10",
+      "realisationDate": "2026-06-01"
+     }
+    ],
+    "claims": [
+     {
+      "id": "senior",
+      "priority": 0,
+      "allowedClaimMinor": "50",
+      "contested": false
+     },
+     {
+      "id": "junior",
+      "priority": 1,
+      "allowedClaimMinor": "100",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "error": "LIQUIDATION_POLICY"
+   },
+   "why": "Any other value is rejected.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-501-claims",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "0",
+    "estateCostsMinor": "0",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [],
+    "claims": [
+     {
+      "id": "c0",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c1",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c2",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c3",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c4",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c5",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c6",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c7",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c8",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c9",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c10",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c11",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c12",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c13",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c14",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c15",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c16",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c17",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c18",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c19",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c20",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c21",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c22",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c23",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c24",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c25",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c26",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c27",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c28",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c29",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c30",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c31",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c32",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c33",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c34",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c35",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c36",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c37",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c38",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c39",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c40",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c41",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c42",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c43",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c44",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c45",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c46",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c47",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c48",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c49",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c50",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c51",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c52",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c53",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c54",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c55",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c56",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c57",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c58",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c59",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c60",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c61",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c62",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c63",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c64",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c65",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c66",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c67",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c68",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c69",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c70",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c71",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c72",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c73",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c74",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c75",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c76",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c77",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c78",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c79",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c80",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c81",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c82",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c83",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c84",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c85",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c86",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c87",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c88",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c89",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c90",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c91",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c92",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c93",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c94",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c95",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c96",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c97",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c98",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c99",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c100",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c101",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c102",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c103",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c104",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c105",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c106",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c107",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c108",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c109",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c110",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c111",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c112",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c113",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c114",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c115",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c116",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c117",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c118",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c119",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c120",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c121",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c122",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c123",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c124",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c125",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c126",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c127",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c128",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c129",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c130",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c131",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c132",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c133",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c134",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c135",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c136",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c137",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c138",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c139",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c140",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c141",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c142",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c143",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c144",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c145",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c146",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c147",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c148",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c149",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c150",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c151",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c152",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c153",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c154",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c155",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c156",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c157",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c158",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c159",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c160",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c161",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c162",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c163",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c164",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c165",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c166",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c167",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c168",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c169",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c170",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c171",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c172",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c173",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c174",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c175",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c176",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c177",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c178",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c179",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c180",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c181",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c182",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c183",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c184",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c185",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c186",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c187",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c188",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c189",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c190",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c191",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c192",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c193",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c194",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c195",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c196",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c197",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c198",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c199",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c200",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c201",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c202",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c203",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c204",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c205",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c206",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c207",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c208",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c209",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c210",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c211",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c212",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c213",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c214",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c215",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c216",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c217",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c218",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c219",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c220",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c221",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c222",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c223",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c224",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c225",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c226",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c227",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c228",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c229",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c230",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c231",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c232",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c233",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c234",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c235",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c236",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c237",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c238",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c239",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c240",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c241",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c242",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c243",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c244",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c245",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c246",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c247",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c248",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c249",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c250",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c251",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c252",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c253",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c254",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c255",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c256",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c257",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c258",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c259",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c260",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c261",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c262",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c263",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c264",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c265",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c266",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c267",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c268",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c269",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c270",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c271",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c272",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c273",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c274",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c275",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c276",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c277",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c278",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c279",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c280",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c281",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c282",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c283",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c284",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c285",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c286",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c287",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c288",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c289",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c290",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c291",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c292",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c293",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c294",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c295",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c296",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c297",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c298",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c299",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c300",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c301",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c302",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c303",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c304",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c305",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c306",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c307",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c308",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c309",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c310",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c311",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c312",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c313",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c314",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c315",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c316",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c317",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c318",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c319",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c320",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c321",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c322",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c323",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c324",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c325",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c326",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c327",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c328",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c329",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c330",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c331",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c332",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c333",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c334",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c335",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c336",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c337",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c338",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c339",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c340",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c341",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c342",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c343",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c344",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c345",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c346",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c347",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c348",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c349",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c350",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c351",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c352",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c353",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c354",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c355",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c356",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c357",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c358",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c359",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c360",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c361",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c362",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c363",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c364",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c365",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c366",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c367",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c368",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c369",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c370",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c371",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c372",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c373",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c374",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c375",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c376",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c377",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c378",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c379",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c380",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c381",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c382",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c383",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c384",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c385",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c386",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c387",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c388",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c389",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c390",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c391",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c392",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c393",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c394",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c395",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c396",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c397",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c398",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c399",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c400",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c401",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c402",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c403",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c404",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c405",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c406",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c407",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c408",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c409",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c410",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c411",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c412",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c413",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c414",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c415",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c416",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c417",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c418",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c419",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c420",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c421",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c422",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c423",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c424",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c425",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c426",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c427",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c428",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c429",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c430",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c431",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c432",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c433",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c434",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c435",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c436",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c437",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c438",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c439",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c440",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c441",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c442",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c443",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c444",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c445",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c446",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c447",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c448",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c449",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c450",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c451",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c452",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c453",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c454",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c455",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c456",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c457",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c458",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c459",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c460",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c461",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c462",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c463",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c464",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c465",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c466",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c467",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c468",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c469",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c470",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c471",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c472",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c473",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c474",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c475",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c476",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c477",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c478",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c479",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c480",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c481",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c482",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c483",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c484",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c485",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c486",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c487",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c488",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c489",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c490",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c491",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c492",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c493",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c494",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c495",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c496",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c497",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c498",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c499",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "c500",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "error": "ESTATE_LIMIT"
+   },
+   "why": "501 > 500.",
+   "code_documented": true
+  },
+  {
+   "case_id": "D-hand-duplicate-claim",
+   "operation": "GF-M19/liquidation",
+   "input": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "valuationDate": "2026-01-01",
+    "distributionDate": "2026-12-31",
+    "openingCashMinor": "0",
+    "estateCostsMinor": "0",
+    "priorityPolicy": "supplied_rank_contested_reserved_at_rank",
+    "assets": [],
+    "claims": [
+     {
+      "id": "a",
+      "priority": 0,
+      "allowedClaimMinor": "1",
+      "contested": false
+     },
+     {
+      "id": "a",
+      "priority": 1,
+      "allowedClaimMinor": "1",
+      "contested": false
+     }
+    ]
+   },
+   "expected": {
+    "error": "CLAIM_ID_TERMS"
+   },
+   "why": "Claim id is used twice.",
+   "code_documented": true
+  }
+ ]
+}

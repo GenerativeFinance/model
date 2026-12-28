@@ -13,11 +13,21 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from fractions import Fraction
 from math import ceil, sqrt
+from types import MappingProxyType
 from typing import Literal
 
 from gefi_model.canonical import digest
 from gefi_model.contracts.common import EvidenceClass, FailureReason, Integration, Principal
 from gefi_model.contracts.receipts import Metric, QualificationReceipt, QualificationSubject
+from gefi_model.science import (
+    CustodyEntry,
+    ReviewPackage,
+    ScientificCriteria,
+    StageEvidence,
+    criteria_problems,
+    may_not_review,
+    read_book,
+)
 
 SUITE = "gefi.specialist.s0-s5.v1"
 REAL = (EvidenceClass.PRODUCTION_MEASURED, EvidenceClass.REPRODUCED, EvidenceClass.SYNTHETIC_BENCHMARK)
@@ -34,19 +44,18 @@ class Stage(StrEnum):
 
 @dataclass(frozen=True)
 class Criteria:
-    """The share of good cases that an owner asks for. Without a decision of a person, a share is only a proposal."""
+    """The share of good cases that is asked for. Without an owner's record, a share is only a proposal."""
 
-    minimum: Mapping[Stage, float]
-    decided_by: Principal | None = None
-    decision: str | None = None
+    minimum: Mapping[Stage, Fraction]
+    record: ScientificCriteria | None = None
 
-    @property
-    def approved(self) -> bool:
-        return self.decided_by is not None and self.decided_by.kind == "human" and bool(self.decision)
+    @classmethod
+    def of(cls, record: ScientificCriteria) -> Criteria:
+        return cls({Stage(s.stage): Fraction(s.good, s.of) for s in record.stages}, record)
 
 
 # Issue 42 names numbers for two stages only, and calls the one for S3 a proposal. The others stay open on purpose.
-PROPOSED = Criteria({Stage.TOOLS: 1.0, Stage.COMPETENCE: 0.9})
+PROPOSED = Criteria({Stage.TOOLS: Fraction(1), Stage.COMPETENCE: Fraction(9, 10)})
 
 
 @dataclass(frozen=True)
@@ -96,6 +105,12 @@ class Run:
     integration: Integration
     holdout: str | None = None
     exposed: bool = False
+    claim: str = "not_declared"
+    """The one task that the run is about. Runs about two tasks are two studies."""
+    controls: tuple[str, ...] = ()
+    """Controls that ran and gave what they should."""
+    unavailable: tuple[str, ...] = ()
+    """What the run needed and did not have, such as an engine or an imported pack."""
 
     @property
     def cases_digest(self) -> str:
@@ -113,7 +128,8 @@ class Run:
     def digest(self) -> str:
         b = self.binding
         about = [self.stage, self.generation, b.model, b.plan, b.data, b.environment, b.judge, self.evaluator.id]
-        marks = [self.evidence_class, self.integration, self.holdout, self.exposed]
+        marks: list[object] = [self.evidence_class, self.integration, self.holdout, self.exposed]
+        marks += [self.claim, sorted(self.controls), sorted(self.unavailable)]
         return digest([about, marks, self.cases_digest, self.result_digest])
 
 
@@ -172,7 +188,7 @@ def score(run: Run, criteria: Criteria = PROPOSED) -> Score:
     minimum = criteria.minimum.get(run.stage)
     if minimum is None:
         problems.add("criterion_not_set")
-    elif counted and good / len(counted) < minimum:
+    elif counted and Fraction(good, len(counted)) < minimum:
         problems.add("below_criterion")
     costs, times = [r.cost_microusd for r in run.results], [r.milliseconds for r in run.results]
     return Score(
@@ -209,32 +225,31 @@ def split_problems(development: Iterable[Case], held_out: Iterable[Case], frozen
     return sorted(name for name, shared in found.items() if shared)
 
 
-@dataclass(frozen=True)
-class HoldoutUse:
-    """One line of the custodian's own book. The set itself never comes here."""
-
-    holdout: str
-    custodian: Principal
-    generation: int
-    model: str
-    run: str
-
-
-def custody_problems(run: Run, book: Iterable[HoldoutUse], owner: Principal) -> list[str]:
+def custody_problems(run: Run, book: Sequence[CustodyEntry], owner: Principal) -> list[str]:
+    """What the custodian's book says against a run of S3. The set itself never comes here."""
     if run.stage is not Stage.COMPETENCE:
         return []
     if run.holdout is None:
         return ["holdout_not_named"]
-    uses = [u for u in book if u.holdout == run.holdout]
-    problems = set()
-    if not any(u.run == run.digest for u in uses):
-        problems.add("custodian_has_no_record")
-    # Seen once is used up, also for the same model: a second try would choose the better of two.
-    if any(u.run != run.digest for u in uses):
-        problems.add("holdout_reused")
-    if any(_same(u.custodian, who) for u in uses for who in (run.evaluator, owner)):
-        problems.add("custodian_not_independent")
-    return sorted(problems)
+    sets, _, broken = read_book(book)
+    if broken:
+        return ["custody_book_broken"]
+    use = sets.get(run.holdout)
+    if use is None:
+        return ["custodian_has_no_record"]
+    problems = {
+        "holdout_exposed": use.state == "exposed",
+        "holdout_retired": use.state == "retired",
+        "holdout_not_scored": use.state in ("registered", "released"),
+        # Seen once is used up, also for the same model: a second try would choose the better of two.
+        "holdout_reused": use.run is not None and use.run != run.digest,
+        "released_for_another_run": use.state != "registered"
+        and (use.model, use.plan, use.generation) != (run.binding.model, run.binding.plan, run.generation),
+        "released_to_somebody_else": use.released_to is not None and not _same(use.released_to, run.evaluator),
+        "holdout_has_other_cases": use.case_set != run.cases_digest,
+        "custodian_not_independent": any(_same(use.custodian, who) for who in (run.evaluator, owner)),
+    }
+    return sorted(name for name, bad in problems.items() if bad)
 
 
 def _same(a: Principal, b: Principal) -> bool:
@@ -292,19 +307,18 @@ def stability(judgements: Sequence[Run], criteria: Criteria = PROPOSED) -> Stabi
             seen[case].add(given.get(case, "none"))
     changed = tuple(sorted(case for case, answers in seen.items() if len(answers) > 1))
     scores = [score(run, criteria) for run in judgements]
-    rates = [s.good / s.cases for s in scores if s.cases]
+    rates = [Fraction(s.good, s.cases) for s in scores if s.cases]
     minimum = criteria.minimum.get(first.stage)
     margin = None
     if rates and minimum is not None:
-        # Exact: 0.9 of 20 cases is 18, although 0.9 * 20 in binary could end just above it.
-        margin = min(s.good for s in scores) - ceil(Fraction(str(minimum)) * scores[0].cases)
+        margin = min(s.good for s in scores) - ceil(minimum * scores[0].cases)
     if changed:
         problems.add("judge_not_repeatable")
     if margin is None:
         problems.add("sensitivity_unavailable")
     elif min(rates) < (minimum or 0) <= max(rates):
         problems.add("decision_depends_on_the_judgement")
-    shown = (round(min(rates), 4), round(max(rates), 4)) if rates else (None, None)
+    shown = (round(float(min(rates)), 4), round(float(max(rates)), 4)) if rates else (None, None)
     return Stability(len(judgements), changed, shown, margin, tuple(sorted(problems)))
 
 
@@ -369,13 +383,18 @@ def specialist_receipt(
     owner: Principal,
     evaluator: Principal,
     runs: Sequence[Run],
-    book: Sequence[HoldoutUse],
+    book: Sequence[CustodyEntry],
     replayed: Mapping[str, Sequence[str]],
     withdrawn: Iterable[str],
     valid: tuple[str, str],
+    rights: Mapping[str, Sequence[str]] = MappingProxyType({}),
+    claim: str = "",
     criteria: Criteria = PROPOSED,
 ) -> QualificationReceipt:
     """All six stages in one receipt. `replayed` has, for each run digest, what `replay` found. `withdrawn` has digests.
+
+    `rights` has, for each dataset digest, the open points about its use for evaluation. A dataset that nobody asked
+    about is not in it, and that blocks like a refusal. So a caller who leaves out `rights` or `claim` gets no approval.
 
     A withdrawal of a run, of its data or of a holdout ends every receipt that rests on it. A new generation has to run
     all stages again: an older run never counts for it.
@@ -388,8 +407,12 @@ def specialist_receipt(
         name = code if stage is None else f"{stage.value[:2]}_{code}"
         blockers.setdefault(name[:64], f"{stage.value if stage else 'all stages'}: {code.replace('_', ' ')}")
 
-    if not criteria.approved:
-        block(None, "criteria_not_approved_by_owner")
+    decided = criteria.record
+    for problem in criteria_problems(decided, model, claim, owner, evaluator, valid[0]):
+        block(None, problem)
+    asked = {Stage(s.stage): s for s in decided.stages} if decided else {}
+    if decided and valid[1] > decided.expires_at:
+        block(None, "receipt_outlives_its_criteria")
     for stage in Stage:
         mine = [r for r in runs if r.stage is stage]
         if not mine:
@@ -399,6 +422,7 @@ def specialist_receipt(
             block(stage, "several_runs")  # All of them are judged below. Nobody may pick the best one.
         for run in mine:
             found = score(run, criteria)
+            want = asked.get(stage)
             for problem in (
                 *found.problems,
                 *custody_problems(run, book, owner),
@@ -412,12 +436,29 @@ def specialist_receipt(
                 (run.exposed, "exposed"),
                 (run.integration is Integration.MOCK, "mock"),
                 (run.evidence_class not in REAL, "evidence_class_too_weak"),
-                (bool(gone & {run.digest, run.binding.data, run.binding.model, run.holdout}), "withdrawn"),
+                (
+                    bool(gone & {run.digest, run.binding.data, run.binding.model, run.binding.judge, run.holdout}),
+                    "withdrawn",
+                ),
+                (run.claim != claim, "other_claim"),
+                (bool(run.unavailable), "dependency_missing"),
+                (run.binding.data not in rights, "data_rights_not_asked"),
+                (bool(rights.get(run.binding.data)), "data_rights_missing"),
+                (want is not None and want.case_set != run.cases_digest, "other_case_set"),
+                (want is not None and found.cases < want.min_cases, "too_few_cases"),
+                (want is not None and found.families < want.min_families, "too_few_families"),
+                (want is not None and not set(want.controls) <= set(run.controls), "control_missing"),
             ):
                 if bad:
                     block(stage, code)
         if len(mine) == 1 and found.cases:
             metrics.append(Metric(name=f"specialist.{stage.value}", numerator=found.good, denominator=found.cases))
+    if decided and any(
+        not _same(use.custodian, decided.custodian)
+        for r in runs
+        if (use := read_book(book)[0].get(r.holdout or "")) is not None
+    ):
+        block(Stage.COMPETENCE, "custodian_is_not_the_named_one")
     mock = any(r.integration is Integration.MOCK for r in runs) or not runs
     weakest = min((r.evidence_class for r in runs), key=_strength, default=EvidenceClass.UNAVAILABLE)
     if mock and weakest in (EvidenceClass.PRODUCTION_MEASURED, EvidenceClass.REPRODUCED):
@@ -428,7 +469,15 @@ def specialist_receipt(
         owner=owner,
         evaluator=evaluator,
         suite_id=SUITE,
-        suite_digest=digest([SUITE, sorted([r.stage.value, r.digest] for r in runs), sorted(blockers)]),
+        suite_digest=digest(
+            [
+                SUITE,
+                claim,
+                decided.digest() if decided else None,
+                sorted([r.stage.value, r.digest] for r in runs),
+                sorted(blockers),
+            ]
+        ),
         outcome="not_qualified" if blockers else "qualified",
         metrics=tuple(metrics),
         blockers=tuple(FailureReason(code=code, message=text) for code, text in sorted(blockers.items()))[:64],
@@ -443,3 +492,119 @@ def specialist_receipt(
 def _strength(kind: EvidenceClass) -> int:
     strong = (*REAL[::-1],)
     return strong.index(kind) + 1 if kind in strong else 0
+
+
+def review_package(
+    receipt: QualificationReceipt,
+    *,
+    model: str,
+    claim: str,
+    generation: int,
+    runs: Sequence[Run],
+    book: Sequence[CustodyEntry],
+    replayed: Mapping[str, Sequence[str]],
+    rights: Mapping[str, Sequence[str]],
+    criteria: Criteria,
+    checked_at: str,
+    helpers: Iterable[Principal] = (),
+) -> ReviewPackage:
+    """Everything an independent person needs, in one document. It holds digests, counts and opaque names only."""
+    blocked = [b.code for b in receipt.blockers]
+    stages = []
+    for stage in Stage:
+        mine = [r for r in runs if r.stage is stage]
+        found = score(mine[0], criteria) if len(mine) == 1 else None
+        asked = criteria.minimum.get(stage) if criteria.record else None
+        replays = [replayed.get(r.digest) for r in mine]
+        stages.append(
+            StageEvidence(
+                stage=stage.value,
+                state="not_run" if not mine else "scored" if found else "several_runs",
+                runs=tuple(sorted(r.digest for r in mine)),
+                good=found.good if found else None,
+                cases=found.cases if found else None,
+                families=found.families if found else None,
+                interval_percent=(f"{100 * found.interval[0]:.2f}", f"{100 * found.interval[1]:.2f}")
+                if found and found.interval
+                else None,
+                required=f"{asked.numerator}/{asked.denominator}" if asked else None,
+                abstained=found.abstained if found else None,
+                unavailable=found.unavailable if found else None,
+                failures=found.failures[:200] if found else (),
+                replay="not_run"
+                if not replays or None in replays
+                else "not_reproduced"
+                if any(replays)
+                else "reproduced",
+                blockers=tuple(c for c in blocked if c.startswith(f"{stage.value[:2]}_")),
+            )
+        )
+    sets, head, _ = read_book(book)
+    people = [receipt.owner, receipt.evaluator, *(r.evaluator for r in runs), *helpers]
+    people += [use.custodian for use in sets.values()]
+    if criteria.record:
+        people += [criteria.record.decided_by, criteria.record.custodian]
+    data = sorted({r.binding.data for r in runs})
+    missing = [f"{s.stage}: not run" for s in stages if s.state == "not_run"]
+    missing += [f"{s.stage}: nobody replayed it" for s in stages if s.state != "not_run" and s.replay == "not_run"]
+    missing += [f"{s.stage}: no owner set a criterion" for s in stages if s.required is None]
+    return ReviewPackage(
+        receipt=receipt.digest(),
+        outcome=receipt.outcome,
+        model=model,
+        claim=claim,
+        criteria=criteria.record.digest() if criteria.record else None,
+        custody_head=head,
+        generation=generation,
+        stages=tuple(stages),
+        blockers=tuple(sorted(blocked)),
+        rights={d: tuple(rights[d]) if d in rights else ("data_rights_not_asked",) for d in data},
+        withdrawn_checked_at=checked_at,
+        integration=receipt.integration,
+        may_not_review=may_not_review(people),
+        to_check=(
+            "Ask the custodian for the head of the book, and compare it with this one.",
+            "Judge the raw outputs of each stage again, from bytes that you fetched yourself.",
+            "Check that the criteria were decided before the first run, and by a person with the right to do so.",
+            "Read the failed cases with the custodian. Their names say nothing here.",
+            "Check that every source of the data still permits this use today.",
+            "Write a review receipt for exactly this receipt digest. A rejection is as useful as an approval.",
+        ),
+        not_checked=tuple(missing),
+    )
+
+
+@dataclass(frozen=True)
+class Reevaluation:
+    generation: int
+    stages: tuple[Stage, ...]
+    reasons: tuple[str, ...]
+    retire: tuple[str, ...]
+    """Held-out sets that cannot be used again."""
+
+
+def after_withdrawal(runs: Sequence[Run], withdrawn: Iterable[str]) -> Reevaluation | None:
+    """What has to run again. It is always everything: a stage that still looks good was chosen beside the lost one."""
+    gone = set(withdrawn)
+    hit = sorted(
+        {
+            f"{r.stage.value[:2]}_{name}_withdrawn"
+            for r in runs
+            for name, value in (
+                ("run", r.digest),
+                ("data", r.binding.data),
+                ("model", r.binding.model),
+                ("judge", r.binding.judge),
+                ("holdout", r.holdout),
+            )
+            if value in gone
+        }
+    )
+    if not hit:
+        return None
+    return Reevaluation(
+        max(r.generation for r in runs) + 1,
+        tuple(Stage),
+        tuple(hit),
+        tuple(sorted({r.holdout for r in runs if r.holdout})),
+    )

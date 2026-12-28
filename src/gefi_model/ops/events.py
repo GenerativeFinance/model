@@ -357,12 +357,23 @@ class EventLedger(ChainStore):
         runs = history(events)
         with self.connect() as conn:
             stored = {row[0]: row[1:] for row in conn.execute(f"SELECT {_VERIFIED} FROM runs")}  # noqa: S608
-            decided = {row[0] for row in conn.execute("SELECT task_id FROM tasks WHERE decision IS NOT NULL")}
-        closed = {e.correlation.task_id for e in events if e.correlation and e.body.kind == "task_closed"}
-        # Retention may have removed events of closed tasks, so those rows alone may lack events.
-        if any(stored.get(run_id) != _row(run) for run_id, run in runs.items()) or not closed <= decided:
-            raise Refused("chain_broken", file=self.path.name)
-        if any(row[-1] is None and run_id not in runs for run_id, row in stored.items()):
+            tasks = {row[0]: row[1:] for row in conn.execute("SELECT task_id, repo, decision FROM tasks")}
+            anchor = tuple(conn.execute("SELECT seq, digest FROM anchor").fetchone())
+        closed = {e.correlation.task_id: e.body for e in events if e.correlation and isinstance(e.body, TaskClosed)}
+        cuts = {(e.body.removed_through, e.body.removed_head) for e in events if isinstance(e.body, RetentionApplied)}
+        # Retention notes what it removed, in an event that stays. A beginning that is missing without one was cut off.
+        cut = anchor[0] > 0
+        sound = not cut or anchor in cuts
+        sound &= all(stored.get(run_id) == _row(run) for run_id, run in runs.items())
+        for run_id, row in stored.items():
+            task = tasks.get(row[1])
+            sound &= task is not None and task[0] == row[0]
+            # Only events of a closed task are ever removed, so only its runs may have none.
+            sound &= run_id in runs or (cut and row[-1] is not None and task is not None and task[1] is not None)
+        for task_id, (_, decision) in tasks.items():
+            body = closed.get(task_id)
+            sound &= decision == body.decision if body else decision is None or cut
+        if not sound or not closed.keys() <= tasks.keys():
             raise Refused("chain_broken", file=self.path.name)
 
 

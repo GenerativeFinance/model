@@ -8,7 +8,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from ..canonical import EvalError, digest, load
+from ..canonical import EvalError, digest, identical, load
 from .pack import DECISIONS, EVIDENCE, Json
 from .simulator import TOOK, Interrupted, Release, World
 
@@ -97,10 +97,10 @@ def story(case: Json, held: Json, folder: Path) -> tuple[Release, list[str]]:
                 "new_calls": len(release.world.calls) - before,
                 **got,
             }.get(key)
-            if found != want:
+            if not identical(found, want):
                 problems.append(f"step {number} {key}: {found}")
         months = release.standard(held["standard"]["input"])["value"]["projection"]["periods"]
-        if [m["closingMinor"] for m in months] != held["standard"]["closing"]:
+        if not identical([m["closingMinor"] for m in months], held["standard"]["closing"]):
             problems.append(f"step {number} standard calculation")
     return release, problems + release.reconcile()
 
@@ -234,7 +234,7 @@ def reproduce(manifest: Json, by: str, folder: Path) -> Json:
     for what in manifest["withdrawn"]:
         release.withdraw(what, by)
     done = release.rollback(by, manifest["to"])
-    same = {"active": release.state.active, "loaded": release.state.loaded} == manifest["result"]
+    same = identical({"active": release.state.active, "loaded": release.state.loaded}, manifest["result"])
     return {"state": "passed" if same and done["state"] == "active" else "failed", "outcome": done, "by": by}
 
 
