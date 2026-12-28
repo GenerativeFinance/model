@@ -17,8 +17,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from gefi_model.canonical import canonical_bytes, digest, strict_loads
+from gefi_model.canonical import canonical_bytes, digest, sha256_hex, strict_loads
 from gefi_model.errors import ContractError
+from gefi_model.policy import private
 from gefi_model.policy.common import Denied
 
 _SCHEMA = """
@@ -52,7 +53,7 @@ class Journal:
         Otherwise such runs are refused, because a journal whose chain was removed looks the same.
         """
         self._adopt = adopt
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private.folder(folder)
         self._path = folder / "runs.sqlite3"
         # Held until close. Two supervisors would treat each other's live runs as orphans.
         self._lock = os.open(folder / "runs.lock", os.O_CREAT | os.O_RDWR | os.O_CLOEXEC, 0o600)
@@ -73,6 +74,7 @@ class Journal:
             self._lock = -1
 
     def _open(self) -> None:
+        private.database(self._path)
         with self._transaction() as conn:
             conn.execute(_SCHEMA)
             conn.execute(_EARLY)
@@ -92,7 +94,7 @@ class Journal:
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._path, isolation_level=None, timeout=10)
+        conn = private.connect(self._path)
         try:
             conn.execute("PRAGMA synchronous=FULL")
             yield conn
@@ -124,26 +126,26 @@ class Journal:
         """Recompute the chain, compare every run with it, and return the head."""
         with self._connect() as conn:
             conn.execute("BEGIN")
-            links = conn.execute("SELECT seq, digest, run_id, body FROM chain ORDER BY seq").fetchall()
-            runs = conn.execute("SELECT run_id FROM runs").fetchall()
             previous: str | None = None
-            heads: set[str] = set()
-            named: set[str] = set()
-            for number, (seq, identity, run_id, raw) in enumerate(links, 1):
+            found, named = expected_head is None, set[str]()
+            # One link at a time. The query gets no name, because a refusal would keep it, and with it the lock.
+            read = "SELECT seq, digest, run_id, body FROM chain ORDER BY seq"
+            for number, (seq, identity, run_id, raw) in enumerate(conn.execute(read), 1):
                 try:
                     body = strict_loads(raw)
-                    sound = seq == number == body["seq"] and body["previous"] == previous and digest(body) == identity
-                    sound = sound and body["run_id"] == run_id
-                    named.add(run_id)
+                    sound = seq == number == body["seq"] and body["previous"] == previous and body["run_id"] == run_id
+                    sound = sound and raw == canonical_bytes(body) and sha256_hex(raw) == identity
                 except (ContractError, KeyError, TypeError):
                     sound = False
                 if not sound:
                     raise Denied("ledger_integrity_failed")
                 previous = str(identity)
-                heads.add(previous)
-            if named != {run_id for (run_id,) in runs} or not (expected_head is None or expected_head in heads):
+                found = found or previous == expected_head
+                named.add(run_id)
+            runs = {run_id for (run_id,) in conn.execute("SELECT run_id FROM runs")}
+            if named != runs or not found:
                 raise Denied("ledger_integrity_failed")
-            for run_id in named:
+            for run_id in runs:
                 _checked(conn, run_id)
         return previous
 
@@ -171,6 +173,7 @@ class Journal:
 
     def receipt_of(self, request_digest: str) -> dict[str, Any] | None:
         with self._connect() as conn:
+            conn.execute("BEGIN")  # One moment for all reads, or a run that ends in between would look like an edit.
             row = conn.execute("SELECT run_id FROM runs WHERE request_digest = ?", (request_digest,)).fetchone()
             return None if row is None else _checked(conn, row[0])
 
@@ -203,6 +206,7 @@ class Journal:
 
     def receipts(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
+            conn.execute("BEGIN")
             rows = conn.execute("SELECT run_id FROM runs WHERE receipt IS NOT NULL ORDER BY rowid").fetchall()
             return [receipt for (run_id,) in rows if (receipt := _checked(conn, run_id)) is not None]
 

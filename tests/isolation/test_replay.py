@@ -40,6 +40,7 @@ def whole(tmp_path_factory: pytest.TempPathFactory) -> bytes:
 
 @pytest.fixture
 def path(tmp_path: Path, whole: bytes) -> Path:
+    (tmp_path / "ledger.sqlite3").touch(0o600)
     (tmp_path / "ledger.sqlite3").write_bytes(whole)
     return tmp_path / "ledger.sqlite3"
 
@@ -456,7 +457,9 @@ def test_a_busy_file_is_not_called_damaged(tmp_path: Path, monkeypatch: pytest.M
     world = World(tmp_path)
     world.start()
     connect = sqlite3.connect
-    monkeypatch.setattr("gefi_model.policy.ledger.sqlite3.connect", lambda path, **_: connect(path, timeout=0))
+    monkeypatch.setattr(
+        "gefi_model.policy.ledger.sqlite3.connect", lambda path, **how: connect(path, **(how | {"timeout": 0}))
+    )
     with closing(connect(world.ledger.path)) as other:
         other.execute("BEGIN EXCLUSIVE")
         for look in (world.ledger.verify_audit, world.open):

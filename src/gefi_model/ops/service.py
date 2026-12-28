@@ -111,8 +111,8 @@ class Operations:
     def _limits_problem(self) -> str | None:
         if self.limits is None:
             return "limits_missing"
-        now = stamp(int(self._clock()))
-        return None if self.limits.issued_at <= now < self.limits.expires_at else "limits_expired"
+        begun = self.limits.issued_at <= stamp(int(self._clock()))
+        return None if begun and stamp(self.ledger.observe()) < self.limits.expires_at else "limits_expired"
 
     def _stale_problem(self) -> str | None:
         if self.limits is None:
@@ -157,7 +157,13 @@ class Operations:
         except ValidationError:
             raise Refused("event_invalid") from None
         return self.events.start(
-            repo=repo, task_id=task_id, run_id=run_id, started=started, limits=self.limits, integration=integration
+            repo=repo,
+            task_id=task_id,
+            run_id=run_id,
+            started=started,
+            limits=self.limits,
+            integration=integration,
+            not_before=self.ledger.observe(),
         )
 
     def withdraw(self, item: Withdrawn, *, actor: str, reason: str) -> str:
