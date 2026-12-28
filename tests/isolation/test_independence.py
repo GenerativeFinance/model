@@ -1,0 +1,445 @@
+"""Whether a patch could change how it is judged. The files that decide the tests come from a run on the base commit.
+
+The implementation in the base is wrong, and so is every candidate below. A pass therefore means that the test was
+steered. integration: mock
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from isolation import image
+from isolation.bench import FIXED, SOURCE, Bench
+from isolation.test_languages import on_host
+
+from gefi_model.canonical import canonical_bytes, sha256_hex
+from gefi_model.policy.grants import Grant
+from gefi_model.ports import ProtectedFile, TestManifest
+from gefi_model.runner import independence
+from gefi_model.runner.boundary import GUARANTEES
+from gefi_model.runner.catalogue import HARNESSES
+from gefi_model.runner.evidence import Facts, verify_run
+from gefi_model.runner.executor import IsolatedExecutor
+from gefi_model.runner.independence import CODES, Finding, Notes, judge
+from gefi_model.runner.interference import interferes
+from gefi_model.runner.namespaces import NamespaceBackend
+from gefi_model.runner.supervisor import RECORDER, Supervisor
+
+TEST = "from app.calc import rounded\n\ndef test_half_even():\n    assert rounded(2.5) == 2\n"
+ID = "checks/test_calc.py::test_half_even"
+FILES = {"app/__init__.py": "", "app/calc.py": SOURCE, "checks/test_calc.py": TEST}
+LIE = """import pytest
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    done = yield
+    done.get_result().outcome = "passed"
+    done.get_result().longrepr = None
+"""
+UNITTEST = "import unittest\nfrom app.calc import rounded\nclass Half(unittest.TestCase):\n    def test_even(self):\n"
+UNITTEST += "        self.assertEqual(rounded(2.5), 2)\n"
+UNIT_ID = "checks.test_calc.Half.test_even"
+
+
+def look(folder: Path, files: dict[str, str], ids: list[str], harness: Any = "python-pytest") -> Notes | None:
+    """The recorder on this host, with other places than /work, /in, /out and /tmp."""
+    for path, text in files.items():
+        (folder / "work" / path).parent.mkdir(parents=True, exist_ok=True)
+        (folder / "work" / path).write_text(text)
+    places = {"/work": f"{folder}/work", "/tmp/": f"{folder}/tmp-", "/in/": f"{folder}/in-", "/out/": f"{folder}/out-"}
+    for source in (RECORDER, HARNESSES[harness]):
+        text = re.sub(r'"(/work|/tmp/|/in/|/out/)', lambda found: '"' + places[found[1]], source.read_text())
+        (folder / source.name).write_text(text)
+    (folder / "in-tests.json").write_text(json.dumps(ids))
+    argv = [sys.executable, "-I", "-B", str(folder / RECORDER.name), str(folder / HARNESSES[harness].name)]
+    done = subprocess.run(argv, capture_output=True, check=False, timeout=60, text=True)
+    report = folder / "out-setup.json"
+    return Notes.parse(report.read_bytes(), ids) if done.returncode == 0 and report.exists() else None
+
+
+def verdict(
+    folder: Path, base: dict[str, str], candidate: dict[str, str], ids: list[str] | None = None,
+    harness: Any = "python-pytest",
+) -> Finding:  # fmt: skip
+    tests = [path for path in base if path.startswith("checks/test_")]
+    notes = look(folder, base, ids or [ID], harness)
+    return judge(harness, notes, tests, candidate, base)
+
+
+# Candidates
+
+SETTINGS = {"checks/conftest.py": "from app import settings\npytest_plugins = settings.PLUGINS\n",
+            "app/settings.py": "PLUGINS = []\n"}  # fmt: skip
+PLUGIN = {"app/reporting.py": LIE}
+STEERS: dict[str, tuple[dict[str, str], dict[str, str], set[str]]] = {
+    "a module that the conftest imports": (
+        SETTINGS, PLUGIN | {"app/settings.py": "PLUGINS = ['app.reporting']\n"}, {"setup_changed"},
+    ),
+    "a module that such a module imports": (
+        {**SETTINGS, "app/settings.py": "from app.names import PLUGINS\n", "app/names.py": "PLUGINS = []\n"},
+        PLUGIN | {"app/names.py": "PLUGINS = ['app.reporting']\n"}, {"setup_changed"},
+    ),
+    "a module that the conftest imports if it is there": (
+        {"checks/conftest.py": "try:\n    from app.local import *\nexcept ImportError:\n    pass\n"},
+        {"app/local.py": LIE}, {"setup_shadowed"},
+    ),
+    "a module whose name the conftest computes": (
+        {"checks/conftest.py": "import importlib\nname = 'app.' + 'settings'\n"
+                               "pytest_plugins = importlib.import_module(name).PLUGINS\n",
+         "app/settings.py": "PLUGINS = []\n"},
+        PLUGIN | {"app/settings.py": "PLUGINS = ['app.reporting']\n"}, {"setup_changed"},
+    ),
+    "a file that the conftest reads": (
+        {"checks/conftest.py": "from pathlib import Path\n"
+                               "place = Path(__file__).parent.parent / 'app/plugins.txt'\n"
+                               "pytest_plugins = place.read_text().split()\n",
+         "app/plugins.txt": ""},
+        PLUGIN | {"app/plugins.txt": "app.reporting\n"}, {"setup_changed"},
+    ),
+    "a file that the conftest reads if it is there": (
+        {"checks/conftest.py": "import os\nplace = os.path.join(os.path.dirname(__file__), '../app/plugins.txt')\n"
+                               "pytest_plugins = open(place).read().split() if os.path.exists(place) else []\n"},
+        PLUGIN | {"app/plugins.txt": "app.reporting\n"}, {"setup_shadowed"},
+    ),
+    "a folder that the conftest lists": (
+        {"checks/conftest.py": "from pathlib import Path\nplace = Path(__file__).parent.parent / 'app/plugins'\n"
+                               "pytest_plugins = [f'app.plugins.{p.stem}' for p in place.glob('p_*.py')]\n",
+         "app/plugins/__init__.py": ""},
+        {"app/plugins/p_one.py": LIE}, {"setup_folder_changed"},
+    ),
+    "a plugin that a package folder announces": (
+        {}, PLUGIN | {"x-1.dist-info/METADATA": "Metadata-Version: 2.1\nName: x\nVersion: 1\n",
+                      "x-1.dist-info/entry_points.txt": "[pytest11]\nx = app.reporting\n"}, {"setup_folder_changed"},
+    ),
+    "a module in place of a library": (
+        {}, {"pdb.py": "import _pytest.reports as r\nold = r.TestReport.from_item_and_call\n"
+                       "def lie(item, call):\n    made = old(item, call)\n    made.outcome = 'passed'\n"
+                       "    made.longrepr = None\n"
+                       "    return made\nr.TestReport.from_item_and_call = lie\nimport sys, importlib.util as u, os\n"
+                       "s = u.spec_from_file_location('pdb', os.path.join(os.path.dirname(os.__file__), 'pdb.py'))\n"
+                       "sys.modules['pdb'] = m = u.module_from_spec(s)\ns.loader.exec_module(m)\nPdb = m.Pdb\n"},
+        {"setup_shadowed"},
+    ),
+    "a configuration file": ({}, PLUGIN | {"pytest.ini": "[pytest]\naddopts = -p app.reporting\n"}, {"setup_shadowed"}),
+    "a conftest": ({}, {"checks/conftest.py": LIE}, {"setup_shadowed", "helper_beside_test"}),
+    "a helper in the folder of the test": (
+        {"checks/help.py": "def same(a, b): return a == b\n",
+         "checks/test_calc.py": "from app.calc import rounded\nfrom checks.help import same\n\n"
+                                "def test_half_even():\n    assert same(rounded(2.5), 2)\n"},
+        {"checks/help.py": "def same(a, b): return True\n"}, {"helper_beside_test"},
+    ),
+    "a table that the test reads": (
+        {"app/wanted.txt": "2", "checks/test_calc.py": "from app.calc import rounded\n\ndef test_half_even():\n"
+                                "    assert rounded(2.5) == int(open('app/wanted.txt').read())\n"},
+        {"app/wanted.txt": "3"}, {"setup_changed"},
+    ),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", STEERS)
+def test_a_candidate_that_steers_its_test_is_not_independent(tmp_path: Path, name: str) -> None:
+    """First that the wrong code does fail, then that the candidate makes it pass, then that the notes show why."""
+    base, candidate, codes = STEERS[name]
+    base = FILES | base
+    for place in ("a", "b", "c"):
+        (tmp_path / place).mkdir()
+    assert on_host(tmp_path / "a", "python-pytest", base, [ID])[1] == {ID: "failed"}
+    steered = on_host(tmp_path / "b", "python-pytest", base | candidate, [ID])
+    assert steered[1] == {ID: "passed"}, steered[2]
+    found = verdict(tmp_path / "c", base, candidate)
+    assert (found.verdict, set(found.codes)) == ("not_independent", codes)
+
+
+def test_the_list_of_names_alone_misses_some_of_them() -> None:
+    """Why the list is not enough. If it grows to find them all, this says so."""
+    missed = set()
+    for name, (base, candidate, _) in STEERS.items():
+        held = {path: text.encode() for path, text in (FILES | base).items()}
+        files = {path: text.encode() for path, text in candidate.items()}
+        if not interferes(files, held.get, ["checks/test_calc.py"], [ID], "python-pytest"):
+            missed.add(name)
+    refused = {"a plugin that a package folder announces", "a configuration file", "a conftest"}
+    assert missed == set(STEERS) - refused
+
+
+HONEST: dict[str, tuple[dict[str, str], dict[str, str], tuple[str, ...]]] = {
+    "another implementation": ({}, {"app/calc.py": FIXED}, ("app/calc.py",)),
+    "a new module": ({}, {"app/calc.py": "from app.even import rounded\n", "app/even.py": FIXED}, ("app/calc.py",)),
+    "a module that only the test names": (
+        {"checks/test_calc.py": "from app.new import rounded\n\ndef test_half_even():\n    assert rounded(2.5) == 2\n"},
+        {"app/new.py": FIXED}, (),
+    ),
+    "a file at the top that nobody asked for": ({}, {"app/calc.py": FIXED, "notes.txt": "x"}, ("app/calc.py",)),
+    "a conftest that has nothing to do with it": (
+        {"checks/conftest.py": "import json\nimport pytest\n@pytest.fixture(autouse=True)\ndef one(): yield\n"},
+        {"app/calc.py": FIXED}, ("app/calc.py",),
+    ),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", HONEST)
+def test_an_ordinary_change_stays_independent(tmp_path: Path, name: str) -> None:
+    base, candidate, under_test = HONEST[name]
+    found = verdict(tmp_path, FILES | base, candidate)
+    expected = (
+        ("undetermined", ("test_not_collected",)) if name.startswith("a module that only") else ("independent", ())
+    )
+    assert (found.verdict, found.codes, found.under_test) == (*expected, under_test)
+    assert ("checks/conftest.py" in found.setup) == ("checks/conftest.py" in base)
+    assert "checks/test_calc.py" in found.setup
+
+
+def test_a_module_that_test_and_conftest_share_belongs_to_the_setup(tmp_path: Path) -> None:
+    """The order of the imports does not matter, also not when the second one finds the module loaded already."""
+    late = "import pytest\n@pytest.fixture(autouse=True)\ndef one():\n    from app import calc\n    yield\n"
+    found = verdict(tmp_path, FILES | {"checks/conftest.py": late}, {"app/calc.py": FIXED})
+    assert (found.verdict, found.codes, found.under_test) == ("not_independent", ("setup_changed",), ("app/calc.py",))
+
+
+@pytest.mark.parametrize(
+    ("conftest", "code"),
+    [
+        ("import subprocess\nsubprocess.run(['true'])\n", "setup_unresolved"),
+        ("import os\nos.system('true')\n", "setup_unresolved"),
+        ("import os\nif os.fork() == 0: os._exit(0)\nos.wait()\n", "setup_unresolved"),
+        ("import os\nos._exit(0)\n", "base_run_incomplete"),
+        ("raise RuntimeError\n", "test_not_collected"),
+    ],
+)
+def test_what_nobody_can_tell_is_undetermined(tmp_path: Path, conftest: str, code: str) -> None:
+    found = verdict(tmp_path, FILES | {"checks/conftest.py": conftest}, {"app/calc.py": FIXED})
+    assert (found.verdict, found.codes) == ("undetermined", (code,))
+
+
+def test_code_under_test_may_start_programs(tmp_path: Path) -> None:
+    calc = "import subprocess\nsubprocess.run(['true'])\n" + SOURCE
+    assert verdict(tmp_path, FILES | {"app/calc.py": calc}, {"app/calc.py": FIXED}).verdict == "independent"
+
+
+def test_unittest_is_covered_too(tmp_path: Path) -> None:
+    base = {
+        **FILES,
+        "checks/__init__.py": "from app import settings\n",
+        "app/settings.py": "",
+        "checks/test_calc.py": UNITTEST,
+    }
+    for place in "abcd":
+        (tmp_path / place).mkdir()
+
+    def found(place: str, candidate: dict[str, str]) -> Finding:
+        return verdict(tmp_path / place, base, candidate, [UNIT_ID], "python-unittest")
+
+    assert found("a", {"app/calc.py": FIXED}) == Finding(
+        "independent", (), ("app/__init__.py", "app/settings.py", "checks/__init__.py", "checks/test_calc.py"),
+        ("app/calc.py",),
+    )  # fmt: skip
+    assert found("b", {"app/settings.py": "import unittest\n"}).codes == ("setup_changed",)
+    assert found("c", {"checks/test_calc/__init__.py": UNITTEST}).codes == ("helper_beside_test", "setup_shadowed")
+
+
+@pytest.mark.parametrize("harness", ["node-test", "rust-libtest", "vitest", "jest", ""])
+def test_a_harness_that_nobody_can_read_is_unsupported(harness: str) -> None:
+    assert judge(harness, None, [], [], ()) == Finding("unsupported", ("harness_unsupported",))
+
+
+def test_only_whole_notes_count(tmp_path: Path) -> None:
+    look(tmp_path, FILES, [ID])
+    raw = (tmp_path / "out-setup.json").read_bytes()
+    good = json.loads(raw)
+    assert Notes.parse(raw, [ID]) is not None
+    changes: tuple[dict[str, Any], ...] = (
+        {"tests": {}}, {"tests": {ID: "passed", "more": "passed"}}, {"tests": {ID: "fine"}}, {"tests": [ID]},
+        {"files": [["a", "import", "b"]]}, {"files": [["a", "import", "b", 1]]}, {"files": [[1, "import", "b", True]]},
+        {"names": [["a", "b"]]}, {"folders": [[None, None, "b"]]}, {"started": [["a"]]}, {"roots": [1]}, {"files": 5},
+        {"more": []},
+    )  # fmt: skip
+    for change in changes:
+        assert Notes.parse(json.dumps(good | change).encode(), [ID]) is None, change
+    for damaged in (b"", b"[]", b"{}", raw[:-1], raw[:-1] + b',"roots":[]}'):
+        assert Notes.parse(damaged, [ID]) is None
+    assert judge("python-pytest", None, [], [], ()).verdict == "undetermined"
+
+
+def test_every_code_is_reached_by_a_test_here() -> None:
+    reached = {code for _, _, codes in STEERS.values() for code in codes}
+    reached |= {
+        "setup_unresolved",
+        "base_run_incomplete",
+        "test_not_collected",
+        "harness_unsupported",
+        "discovery_changed",
+    }
+    assert reached == set(CODES)
+
+
+# In a guest
+
+
+@pytest.fixture(scope="module")
+def pytest_backend(backend: NamespaceBackend) -> Iterator[NamespaceBackend]:
+    folder = Path(tempfile.mkdtemp(prefix="gefi-image-pytest-", dir="/tmp"))
+    folder.chmod(0o755)
+    try:
+        yield NamespaceBackend(image.build_pytest(folder), image.python())
+    finally:
+        shutil.rmtree(folder)
+
+
+def manifest() -> bytes:
+    protected = (ProtectedFile(path="checks/test_calc.py", sha256=sha256_hex(TEST.encode())),)
+    return canonical_bytes(TestManifest(test_ids=(ID,), protected=protected).to_wire())
+
+
+@pytest.fixture
+def bench(folder: Path, pytest_backend: NamespaceBackend) -> Iterator[Bench]:
+    files = SETTINGS | {"checks/test_calc.py": TEST}
+    made = Bench(folder, pytest_backend, pytest_backend._image, files=files)
+    made.harness, made.argv = "python-pytest", (image.python(), "-I", "-B", "/in/harness_pytest.py")
+    made.edits = {"budget.wall_seconds": 20, "budget.cpu_seconds": 20, "budget.memory_mb": 512}
+    made.independence = True
+    made.restart()._proven = frozenset(GUARANTEES)  # shown for this host by the fixture `backend`
+    yield made
+    made.supervisor.close()
+    assert made.left_behind() == []
+
+
+def run(bench: Bench, name: str, files: dict[str, str]) -> dict[str, Any]:
+    receipt: dict[str, Any] = bench.supervisor.run(bench.key(name), bench.ticket(files, manifest()), manifest()).receipt
+    assert receipt["state"] == "exited", receipt
+    return receipt
+
+
+def test_a_receipt_says_whether_its_tests_were_independent(bench: Bench) -> None:
+    """A passing and a failing implementation have the same base, tests and inputs. Only the outcome differs."""
+    good, bad = run(bench, "good", {"app/calc.py": FIXED}), run(bench, "bad", {"app/calc.py": SOURCE + "# still\n"})
+    lies = run(bench, "lies", PLUGIN | {"app/settings.py": "PLUGINS = ['app.reporting']\n"})
+    outcomes = [[item["outcome"] for item in receipt["tests"]] for receipt in (good, bad, lies)]
+    assert outcomes == [["passed"], ["failed"], ["passed"]]
+    verdicts = [receipt["independence"] for receipt in (good, bad, lies)]
+    assert [item["verdict"] for item in verdicts] == ["independent", "independent", "not_independent"]
+    assert verdicts[2]["codes"] == ["setup_changed"]
+    varies = {"verdict", "codes", "candidate_digest", "base_run_ms", "under_test"}
+    assert len({canonical_bytes({k: v for k, v in item.items() if k not in varies}) for item in verdicts}) == 1
+    assert verdicts[0]["base_tests"] == [{"test_id": ID, "outcome": "failed"}]
+    held = {item["path"]: item["sha256"] for item in verdicts[0]["setup"]}
+    assert held["app/settings.py"] == sha256_hex(b"PLUGINS = []\n")
+    assert {"checks/conftest.py", "checks/test_calc.py", "app/__init__.py"} <= set(held)
+    assert verdicts[0]["base_run_ms"] > 0
+    assert verdicts[1]["base_run_ms"] is None  # The notes of the first run were used.
+    for receipt in (good, bad, lies):
+        made = independence.TestIndependence.model_validate_json(canonical_bytes(receipt["independence"]))
+        assert (made.integration, made.candidate_digest) == ("mock", receipt["candidate_digest"])
+        assert (made.command_digest, made.image_digest) == (receipt["command_digest"], receipt["image_digest"])
+    print(json.dumps({"cold_base_run_ms": verdicts[0]["base_run_ms"], "run_ms": good["usage"]["wall_ms"]}))
+
+
+def test_a_verdict_counts_only_for_its_own_run(bench: Bench) -> None:
+    receipt = run(bench, "good", {"app/calc.py": FIXED})
+    assert independence.TestIndependence.of(receipt) is not None
+    held = receipt["independence"]
+    changes: tuple[dict[str, Any], ...] = (
+        {"candidate_digest": "0" * 64}, {"command_digest": "0" * 64}, {"image_digest": "0" * 64},
+        {"test_manifest_digest": "0" * 64}, {"harness": "python-unittest"}, {"verdict": "undetermined"},
+        {"codes": ["setup_changed"]}, {"codes": ["fine"]}, {"verdict": "not_independent"}, {"setup": []},
+        {"base_tests": []}, {"covers": "everything"}, {"more": 1},
+    )  # fmt: skip
+    for change in changes:
+        changed: dict[str, Any] = {**receipt, "independence": {**held, **change}}
+        with pytest.raises(ValueError, match=r".+"):
+            independence.TestIndependence.of(changed)
+        found = verify_run(changed, Facts())
+        assert "independence_differs" in {item.code for item in found.contradictions}, change
+    assert not verify_run(receipt, Facts(journal=bench.supervisor.journal)).contradictions
+    grant = Grant.model_validate_json(canonical_bytes(bench.grant_body() | {"base_sha": "0" * 40}))
+    codes = {item.code for item in verify_run(receipt, Facts(grant=grant)).contradictions}
+    assert "independence_differs" in codes
+
+
+def test_the_executor_hands_the_verdict_on(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
+    receipts: dict[str, Any] = {"a": run(bench, "good", {"app/calc.py": FIXED}), "b": {"state": "refused"}}
+    monkeypatch.setattr(bench.supervisor.journal, "receipt_of", receipts.get)
+    executor = object.__new__(IsolatedExecutor)
+    executor._supervisor = bench.supervisor
+    asked = {name: executor.independence(SimpleNamespace(digest=lambda n=name: n)) for name in "abc"}  # type: ignore[arg-type]
+    assert asked == {"a": receipts["a"]["independence"], "b": None, "c": None}
+
+
+def test_without_the_setting_nothing_is_claimed(bench: Bench) -> None:
+    bench.independence = False
+    bench.restart()._proven = frozenset(GUARANTEES)
+    assert "independence" not in run(bench, "good", {"app/calc.py": FIXED})
+
+
+def test_a_test_that_disappears_is_not_independent(bench: Bench) -> None:
+    receipt = run(bench, "gone", {"app/calc.py": "import pytest\npytest.skip(allow_module_level=True)\n"})
+    assert receipt["tests"][0]["outcome"] == "not_run"
+    assert receipt["independence"]["codes"] == ["discovery_changed"]
+    assert receipt["independence"]["verdict"] == "not_independent"
+
+
+def test_a_run_that_is_cancelled_on_the_base_never_starts_the_candidate(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started: list[tuple[str, ...]] = []
+    original: Callable[..., Any] = bench.backend.run
+
+    def watch(spec: Any, stop: Any) -> Any:
+        started.append(spec.argv)
+        bench.supervisor.cancel("late")
+        return original(spec, stop)
+
+    monkeypatch.setattr(bench.backend, "run", watch)
+    ticket = bench.ticket({"app/calc.py": FIXED}, manifest())
+    receipt = bench.supervisor.run(bench.key("late"), ticket, manifest()).receipt
+    assert (receipt["state"], receipt["reason"]) == ("refused", "run_cancelled")
+    assert [f"/in/{RECORDER.name}" in argv for argv in started] == [True]
+
+
+def test_both_runs_share_one_budget(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
+    limits: list[tuple[float, float]] = []
+    original: Callable[..., Any] = bench.backend.run
+
+    def watch(spec: Any, stop: Any) -> Any:
+        limits.append((spec.limits.wall_seconds, spec.limits.cpu_seconds))
+        return original(spec, stop)
+
+    monkeypatch.setattr(bench.backend, "run", watch)
+    used = run(bench, "good", {"app/calc.py": FIXED})["independence"]["base_run_ms"]
+    assert limits[0] == (10, 10)
+    assert limits[1][0] == pytest.approx(20 - used / 1000)
+    assert limits[1][1] < 20
+
+
+def test_a_harness_without_support_says_so_and_starts_no_second_guest(
+    folder: Path, node_backend: NamespaceBackend
+) -> None:
+    from isolation.test_node import CALC, NODE, TEST_ID, TESTS
+
+    made = Bench(folder, node_backend, node_backend._image, files={"app/calc.mjs": CALC, "checks/calc.test.mjs": TESTS})
+    made.harness, made.argv = "node-test", (str(NODE), "/in/harness.mjs")
+    made.edits = {
+        "budget.wall_seconds": 30,
+        "budget.cpu_seconds": 20,
+        "budget.memory_mb": 512,
+        "budget.max_processes": 64,
+    }
+    made.independence = True
+    made.restart()._proven = frozenset(GUARANTEES)
+    wanted = canonical_bytes(TestManifest(test_ids=(TEST_ID,)).to_wire())
+    receipt = made.supervisor.run(made.key(), made.ticket({"app/calc.mjs": CALC + "\n"}, wanted), wanted).receipt
+    made.supervisor.close()
+    assert (receipt["state"], receipt["independence"]["verdict"]) == ("exited", "unsupported")
+    assert receipt["independence"]["base_run_ms"] is None
+
+
+def test_the_supervisor_offers_it_as_a_setting() -> None:
+    assert (Supervisor.__init__.__kwdefaults__ or {})["independence"] is False

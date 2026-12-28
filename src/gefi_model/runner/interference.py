@@ -7,6 +7,7 @@ runner. This finds both. It does not make the tests honest: the code under test 
 from __future__ import annotations
 
 import configparser
+import re
 import tomllib
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
@@ -14,6 +15,8 @@ from typing import Any
 from gefi_model.runner.images import Harness
 
 _BINARY = (".so", ".pyc")
+_PACKAGE = re.compile(r"(^|/)[^/]*\.(dist-info|egg-info|egg)(/|$)|\.(pth|egg-link)$", re.IGNORECASE)
+"""What says that a package is installed. It can name a plugin, and pytest then loads that plugin by itself."""
 _PLAIN = {"conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml"}
 
 
@@ -30,6 +33,8 @@ def interferes(
         return True
     if harness != "python-pytest":
         return False
+    if any(_PACKAGE.search(path) for path in files):
+        return True
     tests = {*kept, *(test_id.partition("::")[0] for test_id in test_ids)}
     return any(
         _configures(path.rpartition("/")[2], raw, base(path))

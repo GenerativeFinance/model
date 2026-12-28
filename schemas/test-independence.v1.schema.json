@@ -1,0 +1,212 @@
+{
+  "$defs": {
+    "BaseOutcome": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "enum": [
+            "passed",
+            "failed",
+            "skipped",
+            "not_run"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "test_id": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Test Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "test_id",
+        "outcome"
+      ],
+      "title": "BaseOutcome",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "SetupFile": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "SetupFile",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:test-independence:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "For one candidate and one run. Anything but `independent` needs a person.",
+  "properties": {
+    "base_run_ms": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null if the notes of an earlier run on the same base were used.",
+      "title": "Base Run Ms"
+    },
+    "base_sha": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Base Sha",
+      "type": "string"
+    },
+    "base_tests": {
+      "items": {
+        "$ref": "#/$defs/BaseOutcome"
+      },
+      "title": "Base Tests",
+      "type": "array"
+    },
+    "candidate_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Candidate Digest",
+      "type": "string"
+    },
+    "codes": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "title": "Codes",
+      "type": "array"
+    },
+    "command_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Command Digest",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.test-independence.v1",
+      "default": "gefi.model.test-independence.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "covers": {
+      "const": "selection_and_setup",
+      "default": "selection_and_setup",
+      "description": "The code under test can still forge the outcome of the test that runs it.",
+      "title": "Covers",
+      "type": "string"
+    },
+    "harness": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Harness",
+      "type": "string"
+    },
+    "harness_sha256": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Harness Sha256",
+      "type": "string"
+    },
+    "image_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Image Digest",
+      "type": "string"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "recorder_sha256": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Recorder Sha256",
+      "type": "string"
+    },
+    "setup": {
+      "description": "Files of the base commit that select or set up the tests.",
+      "items": {
+        "$ref": "#/$defs/SetupFile"
+      },
+      "title": "Setup",
+      "type": "array"
+    },
+    "test_manifest_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Test Manifest Digest",
+      "type": "string"
+    },
+    "under_test": {
+      "description": "Changed files that a test imports.",
+      "items": {
+        "maxLength": 512,
+        "minLength": 1,
+        "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+        "type": "string"
+      },
+      "title": "Under Test",
+      "type": "array"
+    },
+    "verdict": {
+      "enum": [
+        "independent",
+        "not_independent",
+        "undetermined",
+        "unsupported"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "verdict",
+    "codes",
+    "covers",
+    "harness",
+    "harness_sha256",
+    "recorder_sha256",
+    "base_sha",
+    "candidate_digest",
+    "test_manifest_digest",
+    "command_digest",
+    "image_digest",
+    "setup",
+    "under_test",
+    "base_tests",
+    "base_run_ms",
+    "integration"
+  ],
+  "title": "TestIndependence",
+  "type": "object"
+}

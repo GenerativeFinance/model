@@ -30,6 +30,7 @@ from gefi_model.policy.grants import Grant
 from gefi_model.policy.ledger import seconds
 from gefi_model.ports import Blobs, TestReport
 from gefi_model.runner.boundary import Boundary
+from gefi_model.runner.independence import TestIndependence
 from gefi_model.runner.journal import RunKey
 from gefi_model.runner.supervisor import RunRecord, Supervisor
 from gefi_model.runner.trees import files_of_patch
@@ -63,6 +64,15 @@ class IsolatedExecutor:
 
     def cancel(self, request_id: str) -> None:
         self._supervisor.cancel(request_id)
+
+    def independence(self, request: ToolRequest) -> dict[str, Any] | None:
+        """`gefi.model.test-independence.v1` for a finished run of this request.
+
+        None if there is none: the run was refused or stopped, or the supervisor does not look. That is no independence.
+        """
+        receipt = self._supervisor.journal.receipt_of(request.digest())
+        found = None if receipt is None else TestIndependence.of(receipt)
+        return None if found is None else found.to_wire()
 
     def execute(self, request: ToolRequest, blobs: Blobs) -> ToolResult:
         started = self._clock()
