@@ -120,9 +120,11 @@ the whole alias. The largest lock is how long other programs had to wait for the
 | 10,000 | Nothing | 4.8 s | 0.05 s | 21 ms | 21 ms | 1 | 1 |
 | 10,000 | One file edited | 7.0 s | 0.17 s | 2.7 s | 62 ms | 160,574 | 1,613 |
 | 10,000 | One file revoked | 6.9 s | 0.09 s | 2.6 s | 49 ms | 160,169 | 1,206 |
-| 100,000 | Nothing | not measured yet | 0.45 s | not measured yet | 142 ms | not measured yet | 1 |
-| 100,000 | One file edited | not measured yet | 0.77 s | not measured yet | 357 ms | not measured yet | 1,616 |
-| 100,000 | One file revoked | not measured yet | 0.65 s | not measured yet | 289 ms | not measured yet | 1,206 |
+| 100,000 | Nothing | not finished | 0.45 s | not finished | 142 ms | not finished | 1 |
+| 100,000 | One file edited | not finished | 0.77 s | not finished | 357 ms | not finished | 1,616 |
+| 100,000 | One file revoked | not finished | 0.65 s | not finished | 289 ms | not finished | 1,206 |
+
+Not finished: the old version was stopped after 27 minutes, before it had printed its result for 100,000 pieces.
 
 A first import of 10,000 pieces took 6.1 s (before 6.8 s) and of 100,000 pieces 70 s, with one lock of 5.5 s at its end.
 Memory peaked at 54 MB for 10,000 pieces (before 62 MB) and at 88 MB for 100,000. The text of one file is in memory at
@@ -160,6 +162,42 @@ Drive cannot be reached, the last import keeps answering until it is older than 
 
 Callers that cache an answer must register it with `ResearchStore.register_derivative`, using the hit's `source_node` as
 parent. The cache is then invalid as soon as the source is.
+
+### How a search works
+
+A search reads matches from best to worst in pages of 200 to 4,000 and stops when it has enough. Rights come first: the
+limit counts only what may be used now. A source that was denied once is left out of the later pages. Two searches of the
+same state give the same order.
+
+- **One state.** All text comes from one import. An import that finishes meanwhile waits for the search. If a right, a claim
+  or a source changes while a search runs, the search starts again, and after three times it refuses with
+  `rights_changed_during_search`.
+- **Other places.** When the same text lies in several places, the hit names up to 100 more in `also_at`. If there are
+  still more, `more_places` is true. Show that to the reader. A place that may not be used is neither named nor counted.
+- **Memory.** Only one page of matches is held, and one entry for each source that was looked at. No text is cached.
+
+Measured on 2026-12-28 with generated files of 100 pieces each and ten results. Before means the search that visited every
+match. Times are the 95th percentile of ten repeated searches, or of two for those marked *.
+
+| Pieces | Search | Time, before | Time, now | SQL statements, before | SQL statements, now | Python memory, before | Python memory, now |
+|---|---|---|---|---|---|---|---|
+| 1,000 | Broad | 303 ms | 10 ms | 1,001 | 29 | 0.3 MB | 0.1 MB |
+| 1,000 | Broad, everything denied | 30 ms | 8 ms | 1,001 | 14 | 0.2 MB | 0.1 MB |
+| 10,000 | Broad | 3.5 s* | 31 ms | 10,001 | 33 | 2.5 MB | 0.1 MB |
+| 10,000 | Broad, everything denied | 371 ms | 81 ms | 10,001 | 105 | 2.5 MB | 0.4 MB |
+| 100,000 | Broad | 35.8 s* | 0.3 s | 100,001 | 33 | 26 MB | 0.1 MB |
+| 100,000 | Broad, everything denied | 4.2 s* | 1.4 s | 100,001 | 1,006 | 26 MB | 1.9 MB |
+| 100,000 | One word that one file has | 32 ms | 5 ms | 101 | 24 | 0.1 MB | 0.1 MB |
+
+The first search after opening took about as long as the repeated ones. The process grew by 2 MB at 100,000 pieces, before
+by 51 MB. Repeat it with:
+
+```bash
+uv run python tests/drive/benchmark_search.py 1000 10000
+```
+
+To go back to the search that visits every match, put the body of `tests/drive/search_reference.py` into
+`DriveIndex.find`. The stored data stays as it is. The tests compare both on random collections.
 
 ### Erase withdrawn text
 
