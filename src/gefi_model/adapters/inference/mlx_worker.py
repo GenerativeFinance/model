@@ -3,6 +3,9 @@
 Why not `mlx_lm.server`: at v0.32.2 it has no authentication, allows every CORS origin by default, loads any model or
 adapter path that a request names (downloading it if absent) and silently drops tool calls it cannot parse. This worker
 has no listener at all. It reads one JSON object per line on stdin and writes one per line on stdout.
+
+Every command has a number, `id`, higher than the one before. Each answer repeats it, and a cancel stops only the
+command that it names. A line that is no such command ends the worker, because what the parent wants is then unknown.
 """
 
 from __future__ import annotations
@@ -24,20 +27,22 @@ def main() -> None:
     out = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
     os.dup2(2, 1)
     inbox: queue.Queue[Any] = queue.Queue()
-    cancelled = threading.Event()
-
-    def send(**event: Any) -> None:
-        out.write(json.dumps(event) + "\n")
-        out.flush()
+    stopped = [0]  # the highest command that was cancelled
 
     def reader() -> None:
+        last = 0
         for line in sys.stdin:
-            command = json.loads(line)
-            if command["op"] == "cancel":
-                cancelled.set()
+            try:
+                command = json.loads(line)
+                number, cancel = command["id"], command["op"] == "cancel"
+                if type(number) is not int or not (1 <= number <= last if cancel else number > last):
+                    raise ValueError
+            except (KeyError, TypeError, ValueError):
+                os._exit(2)
+            if cancel:
+                stopped[0] = max(stopped[0], number)
             else:
-                # Cleared here, in arrival order: a cancel that follows its request can then never be lost.
-                cancelled.clear()
+                last = number
                 inbox.put(command)
         os._exit(0)  # the parent is gone
 
@@ -45,6 +50,14 @@ def main() -> None:
     model = tokenizer = None
     while True:
         command = inbox.get()
+
+        def send(number: int = command["id"], **event: Any) -> None:
+            out.write(json.dumps({"id": number, **event}) + "\n")
+            out.flush()
+
+        def cancelled(number: int = command["id"]) -> bool:
+            return stopped[0] >= number
+
         try:
             if command["op"] == "load":
                 version = importlib.metadata.version("mlx-lm")
@@ -68,6 +81,8 @@ def main() -> None:
                 send(ok=True, tokens=len(_prompt(tokenizer, command)))
             elif command["op"] == "generate":
                 _generate(model, tokenizer, command, cancelled, send)
+            else:
+                raise ValueError("worker_operation_unknown")
         except ValueError as error:
             text = str(error)
             send(ok=False, error=text if text.replace("_", "").isalpha() and len(text) < 64 else "worker_value_error")
@@ -115,7 +130,7 @@ def _generate(model: Any, tokenizer: Any, command: Any, cancelled: Any, send: An
     for last in stream_generate(
         model, tokenizer, prompt, max_tokens=command["max_tokens"], sampler=make_sampler(temp=0.0)
     ):
-        if cancelled.is_set():
+        if cancelled():
             finish = "cancelled"
             break
         state, segments = machine.split(state, last.text)
@@ -128,7 +143,8 @@ def _generate(model: Any, tokenizer: Any, command: Any, cancelled: Any, send: An
             else:
                 emit(name, text)
         finish = last.finish_reason
-        send(event="progress")
+        # Every pass is one generated token. One that is not shown, as in a tool call, is a fragment.
+        send(event="progress" if any(text and name != "tool" for name, text in segments) else "fragment")
     if finish == "length":
         state, text, name = machine.flush(state)
         emit(name, text)

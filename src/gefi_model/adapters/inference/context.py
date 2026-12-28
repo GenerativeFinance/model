@@ -132,13 +132,18 @@ def fit(
 
 
 def fit_session(
-    session: Any, request: Record, segments: Sequence[Record], *, max_total_tokens: int | None = None
+    session: Any,
+    request: Record,
+    segments: Sequence[Record],
+    *,
+    max_total_tokens: int | None = None,
+    request_id: str | None = None,
 ) -> tuple[Record, Record]:
     """`fit` with the tokenizer, template, tools and limits of a loaded session. `request` gives everything but the
     messages. Returns the request to send and the plan."""
 
     def count(messages: list[Record], data_class: str) -> int:
-        return int(session.count({**request, "messages": messages}, data_class=data_class))
+        return int(session.count({**request, "messages": messages}, data_class=data_class, request_id=request_id))
 
     messages, plan = fit(
         segments,

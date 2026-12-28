@@ -30,6 +30,36 @@ fallback and no download.
 
 Refusals are `GefiModelError`s with a stable code, for example `profile_not_approved` or `memory_pressure`.
 
+## What a runtime may send
+
+`protocol.py` checks every event of every runtime with one state machine, also of `MockBackend`.
+
+- A reply has exactly one end, and it is the last event. An unknown kind, a missing or additional field, a second end or
+  anything after it refuses the whole reply (`transport_event_malformed`, `transport_event_after_end`) and unloads the
+  model, because its state is unknown.
+- A reply has at most 8 events for each allowed output token and 64 more, and 1,024 bytes for each, up to 4 MiB. These
+  numbers follow from the request and not from what the runtime reports.
+- llama.cpp sends tool calls in parts. They have to come one call after the other, each with one name. At most 8 calls.
+- Text for which the runtime counts no token is refused. If it counts fewer prompt tokens than were counted before, the
+  higher number is charged. A reply without a usable count is charged as the worst case.
+- `stream` yields `{"provisional": text}` while the model writes and `{"response": ...}` once, at the end. Provisional
+  text has passed no check. Only a response can hold a tool proposal, and the specialist runtime uses nothing else.
+- `first_token_us` is the time of the first generated token, also one of the reasoning or of a tool call. A sign of life
+  is no token. If the runtime never said when it generated something, the time is null, and then so is every percentile
+  that needs it.
+- `cancel(request_id)` stops only the request of that name. Without a name it stops whatever runs, which is for the
+  person at the machine. A stop that comes before the answer was handed over wins.
+- The MLX worker numbers every command, repeats the number in each answer and stops only the command that a cancel names.
+  A line with another number unloads the model (`transport_reply_of_other_request`).
+
+A generation receipt has two fields for this. `request_id` is the name that the caller gave. `stream` holds what was
+counted here: `events`, `bytes`, `first_token_us`, `first_text_us` (the first text that a person could see) and `stop_us`
+(from the first stop to the end of the request). It is there for refused replies too, for which `usage` is null.
+
+The checks cost about 1 µs for an event. 100 simulated replies of 200 tokens each, three runs before and after on one
+Linux machine: median 1.1 to 1.2 ms before and 1.3 to 1.4 ms after, from cancel to end 0.4 ms in both, peak memory 36 MiB
+in both. This says nothing about a real model.
+
 ## Around the session
 
 | Module | What it does |

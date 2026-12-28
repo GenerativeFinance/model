@@ -289,6 +289,47 @@ def test_what_is_withdrawn_while_the_model_answers_counts(tmp_path: Path, what: 
     assert result["usage"]["model_tokens"] > 0, "the answer was paid for although nobody gets it"
 
 
+def test_a_stop_names_the_attempt_that_it_is_for(tmp_path: Path) -> None:
+    """Others may use the same session right after. A stop or a time limit of this run must never reach them."""
+    for how in ("person", "time"):
+        folder = tmp_path / how
+        folder.mkdir()
+        stop, world = runtime.Cancel(), World(folder, Silent(), clock_us=real_time)
+        session, begin = world.sessions["first"], world.sessions["first"].stream
+        named: list[str | None] = []
+        cancel = session.cancel
+
+        def stream(*args: Any, begin: Any = begin, named: Any = named, **options: Any) -> Any:
+            named.append(options["request_id"])
+            return begin(*args, **options)
+
+        def cancelled(request_id: Any = None, cancel: Any = cancel, named: Any = named) -> None:
+            named.append(request_id)
+            cancel(request_id)
+
+        session.stream, session.cancel = stream, cancelled
+        if how == "person":
+            threading.Timer(0.1, stop).start()
+        world.runtime.run(ask(), cancel=stop, within={"max_wall_ms": 300 if how == "time" else 5000})
+        assert len(named) > 1
+        assert len(set(named)) == 1
+        assert named[0] is not None
+
+
+def test_a_session_gives_one_answer(tmp_path: Path) -> None:
+    world = World(tmp_path, [{"text": "fine"}])
+    session = world.sessions["first"]
+    begin = session.stream
+
+    def stream(*args: Any, **options: Any) -> Any:
+        events = list(begin(*args, **options))
+        yield from [*events, events[-1]]
+
+    session.stream = stream
+    result = world.run(ask())
+    assert outcomes(result) == ["transport_event_after_end", "completed"], "the other model answers"
+
+
 def test_the_accounts_add_up_over_all_attempts(tmp_path: Path) -> None:
     result = World(tmp_path, [BROKEN], [{"text": "fine"}]).run(ask())
     first, second = result["attempts"]

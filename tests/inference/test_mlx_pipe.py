@@ -18,7 +18,7 @@ from gefi_model.adapters.inference.profiling.hardware import sha256_file
 
 FAKE = textwrap.dedent("""
     import json, sys, time
-    def send(**event): print(json.dumps(event), flush=True)
+    def send(**event): print(json.dumps({"id": c["id"], **event}), flush=True)
     for line in sys.stdin:
         c = json.loads(line)
         if c["op"] == "load":
@@ -33,7 +33,7 @@ FAKE = textwrap.dedent("""
             if fault == "partial": send(event="end", finish_reason="stop")
             if fault == "stuck": time.sleep(60)
             if fault == "wait":
-                assert json.loads(sys.stdin.readline())["op"] == "cancel"
+                assert json.loads(sys.stdin.readline()) == {"op": "cancel", "id": c["id"]}
                 send(event="text", text="stale")
                 send(event="end", finish_reason="cancelled", prompt_tokens=3, completion_tokens=1, peak_memory_bytes=9)
                 continue

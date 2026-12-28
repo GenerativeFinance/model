@@ -35,8 +35,16 @@ PROTOCOL = {
 SAMPLE = ("prompt_tokens", "completion_tokens", "first_token_us", "latency_us")
 
 
+def first_tokens(samples: Any) -> list[int]:
+    """The times to the first token, or none at all: with some missing, the rest would look better than the whole."""
+    found = [item["first_token_us"] for item in samples]
+    return [] if None in found else found
+
+
 def throughput_milli(sample: Record) -> int | None:
     """Decode throughput in thousandths of a token per second; the first token is prompt work and is left out."""
+    if sample["first_token_us"] is None:
+        return None
     decode = sample["latency_us"] - sample["first_token_us"]
     return (
         (sample["completion_tokens"] - 1) * 10**9 // decode if decode > 0 and sample["completion_tokens"] > 1 else None
@@ -50,11 +58,11 @@ def summarize(warm: Any, sustained: Any, protocol: Record) -> Record:
         first, last = percentile(rates[:window], 500), percentile(rates[-window:], 500)
         drift = (first - last) * 1000 // first if first and last is not None else None
     return {
-        "warm_first_token_us_p50": percentile([s["first_token_us"] for s in warm], 500),
+        "warm_first_token_us_p50": percentile(first_tokens(warm), 500),
         "warm_latency_us_p50": percentile([s["latency_us"] for s in warm], 500),
         "sustained_requests": len(sustained),
-        "sustained_first_token_us_p50": percentile([s["first_token_us"] for s in sustained], 500),
-        "sustained_first_token_us_p95": percentile([s["first_token_us"] for s in sustained], 950),
+        "sustained_first_token_us_p50": percentile(first_tokens(sustained), 500),
+        "sustained_first_token_us_p95": percentile(first_tokens(sustained), 950),
         "sustained_latency_us_p95": percentile([s["latency_us"] for s in sustained], 950),
         "sustained_throughput_milli_p50": percentile(rates, 500),
         "throughput_drift_milli": drift,
