@@ -259,3 +259,36 @@ def test_the_published_measurement() -> None:
     assert fast["answers_digest"] == slow["answers_digest"]
     text = json.dumps(record)
     assert not any(f'"{private}' in text for private in ("t0", "p0", "job-")), "no tenant, project or job in a metric"
+
+
+def test_of_jobs_that_ended_together_the_later_ones_count(tmp_path: Path) -> None:
+    found = []
+    for make in (Coordinator, Plain):
+        site = Site(tmp_path / f"{make.__name__}.db", make)
+        for number in range(12):
+            site.queue.submit(manifest(f"j{number}"))
+        site.queue.db.execute(
+            "UPDATE jobs SET state = 'done', finished_ms = 1000, started_ms = 1000 - position * position"
+        )
+        found.append([site.queue.outlook("inference", last=last)["service_ms_p50"] for last in (5, 6, 12)])
+        site.queue.close()
+    assert found == [[100, 100, 49], [100, 100, 49]]
+
+
+def test_a_project_that_was_served_long_ago_is_found_at_once(tmp_path: Path) -> None:
+    """It waits behind thousands of jobs of its own tenant."""
+    site = Site(tmp_path / "queue.db")
+    history.fill(site.queue, 3_000)
+    site.queue.db.execute("UPDATE jobs SET tenant = 't0', project = CASE position WHEN 1 THEN 'old' ELSE 'new' END")
+    steps = [0]
+
+    def step() -> int:
+        steps[0] += 1
+        return 0
+
+    site.queue.db.set_progress_handler(step, 1)
+    served, within = site.queue._served({("t0", "old")})
+    site.queue.db.set_progress_handler(None, 0)
+    assert (served, within) == ({"t0": 2_999_010}, {("t0", "old"): 10})
+    assert steps[0] < 100
+    site.queue.close()
