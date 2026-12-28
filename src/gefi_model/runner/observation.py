@@ -181,11 +181,22 @@ class NonceLog(ChainStore):
     def use(self, nonce: str, documents: str) -> bool:
         """False when the authorization was used for other documents. Two callers at once cannot both be first."""
         with self.write() as conn:
-            known: dict[str, str] = {entry["nonce"]: entry["documents"] for entry in self.entries()}
+            known: dict[str, str] = {entry["nonce"]: entry["documents"] for entry in self.entries() if "nonce" in entry}
             if nonce not in known:
                 seq, previous = self.last(conn)
                 self.add(conn, {"seq": seq + 1, "previous": previous, "nonce": nonce, "documents": documents})
             return known.get(nonce, documents) == documents
+
+    def later(self, now: int) -> int:
+        """The time to judge by. A clock that went back makes nothing valid again that this file saw expire."""
+        return max([now, *(int(entry["expired_by"]) for entry in self.entries() if "expired_by" in entry)])
+
+    def expired(self, end: int, now: int) -> None:
+        """Remember that somebody asked after this end. Asking again adds nothing."""
+        with self.write() as conn:
+            if self.later(0) < end:
+                seq, previous = self.last(conn)
+                self.add(conn, {"seq": seq + 1, "previous": previous, "expired_by": now})
 
 
 class _Broken(Exception):
@@ -338,6 +349,7 @@ def verify_host(
 ) -> HostVerification:
     """`withdrawn` holds the digests of the trust register, read with a head that was noted elsewhere."""
     checks: list[HostCheck] = []
+    now = nonces.later(now)
 
     def note(name: str, codes: Collection[str], status: Literal["passed", "failed", "not_run"] | None = None) -> None:
         checks.append(HostCheck(check=name, status=status or ("failed" if codes else "passed"), codes=tuple(codes)))
@@ -360,6 +372,8 @@ def verify_host(
             identities |= {identity, allowed.machine_digest, allowed.launcher_digest, allowed.image_digest}
             valid = seconds(allowed.not_before) <= now < seconds(allowed.expires_at)
             note("authorization", () if valid else ("authorization_expired",))
+            if now >= seconds(allowed.expires_at):
+                nonces.expired(seconds(allowed.expires_at), now)
         except _Broken as error:
             note("authorization", (str(error),))
     if documents.observation is None:
