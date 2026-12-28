@@ -114,6 +114,40 @@ def test_a_ticket_does_not_outlive_a_poll_that_let_the_run_go_on(world: World) -
     assert answer(lambda: world.ledger.redeem_ticket(ticket, command_digest=COMMANDS.get)) == "clock_moved_backwards"
 
 
+@pytest.mark.parametrize("call", ["poll", "decision"])
+def test_a_thread_that_reads_the_clock_and_then_waits_is_not_late(world: World, call: str) -> None:
+    """Between the reading of one thread and its comparison, another thread sees the next second."""
+    grant = world.register()
+    first, second = threading.Event(), threading.Event()
+
+    def clock() -> int:
+        if threading.current_thread() is not slow:
+            return NOW + 1
+        first.set()
+        second.wait(0.5)  # The other thread gets its turn here, if nothing keeps it out.
+        return NOW
+
+    found: list[str | None] = []
+
+    def work() -> None:
+        found.append(world.ledger.still_authorized(grant) if call == "poll" else read(world, grant))
+
+    def look() -> None:
+        world.ledger.still_authorized(grant)
+        second.set()
+
+    slow = threading.Thread(target=work)
+    world.ledger._clock = clock
+    slow.start()
+    first.wait(10)
+    fast = threading.Thread(target=look)
+    fast.start()
+    slow.join()
+    fast.join()
+    assert found == [{"poll": None, "decision": "allowed"}[call]]
+    assert floor(world) == 1
+
+
 def test_a_refusal_undoes_its_work_and_is_paid_once(world: World) -> None:
     grant = world.register()
     before, paid = world.state(), calls(world, grant)
