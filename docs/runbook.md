@@ -80,6 +80,20 @@ silence before a worker counts as lost, retention, state size and an expiry date
   `refusals_without_time`. It refused more than 1024 requests that no grant paid for, and their times are lost. Check the
   clock, then release the halt and issue new grants.
 
+- The authority ledger is replayed at every start, and no row is ever deleted. 100,000 rows take about 1.7 seconds and 12 MB,
+  and both grow in proportion. To measure it here, with synthetic ledgers in a folder that does not exist yet:
+
+```bash
+PYTHONPATH=tests uv run python -m isolation.audit_load make /tmp/audit-load 1000 10000 100000
+```
+
+```bash
+PYTHONPATH=tests uv run python -m isolation.audit_load measure /tmp/audit-load
+```
+
+- To replay a ledger against a head that was noted outside, use `gefi-model ops status --audit-head`. Without such a head
+  nobody can show that the newest rows are missing.
+
 ```bash
 uv run gefi-model ops scorecard --state ~/gefi-model/state --rates rates.json
 ```

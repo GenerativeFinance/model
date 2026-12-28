@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from gefi_model.contracts import parse_timestamp
 from gefi_model.errors import PolicyError
 
 REASONS: dict[str, str] = json.loads(Path(__file__).with_name("reasons.v1.json").read_text("utf-8"))["reasons"]
@@ -124,3 +125,7 @@ def covers_protected(scope: str, repo: str) -> bool:
 
 def has_secret(data: bytes) -> bool:
     return _SECRETS.search(data) is not None
+
+
+def seconds(timestamp: str) -> int:
+    return int(parse_timestamp(timestamp).timestamp())

@@ -25,9 +25,8 @@ from gefi_model.contracts import (
     format_timestamp,
 )
 from gefi_model.policy.broker import REQUEST, Broker, Caller
-from gefi_model.policy.common import REASONS, Denied
+from gefi_model.policy.common import REASONS, Denied, seconds
 from gefi_model.policy.grants import Grant
-from gefi_model.policy.ledger import seconds
 from gefi_model.ports import Blobs, TestReport
 from gefi_model.runner.boundary import Boundary
 from gefi_model.runner.journal import RunKey
