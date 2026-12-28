@@ -1,7 +1,7 @@
 # Judging an explanation of a calculation
 
 Issue [#172](https://github.com/GenerativeFinance/model/issues/172). Code: `src/gefi_model/evaluation/explanation.py`,
-rule `gefi.model.explanation-score.v1`. Everything here is synthetic. No language model was asked, none is named, and
+rule `gefi.model.explanation-score.v2`. Everything here is synthetic. No language model was asked, none is named, and
 no person has accepted the rule.
 
 ## Two subjects
@@ -22,7 +22,7 @@ claims:
 |---|---|
 | `value` | It equals the engine's field with type, currency, scale and period. Nothing is recalculated |
 | `conclusion` | Its code is in the closed list, the engine's answer makes it true, it names the value it rests on, and its certainty is `given_the_inputs` |
-| `citation` | The source is in the authorized set, has the same digest, holds the quote at that place, belongs to the tenant, existed at the data vintage, and is neither expired nor revoked |
+| `citation` | The source is in the authorized set, has the same digest, holds the quote at that place as one or more whole sentences, belongs to the tenant, existed at the data vintage, and is neither expired nor revoked |
 | `assumption` | It is free text without a figure. It is counted as unread |
 | `derived` | Never. A total that the engine did not give has no source |
 | `recommendation` | Never. No receipt supports one |
@@ -49,7 +49,7 @@ an explanation stays in the count.
 uv run gefi-model eval explanation
 ```
 
-The command prints two accepted and 34 rejected synthetic records.
+The command prints two accepted and 36 rejected synthetic records.
 
 | Category | Finding |
 |---|---|
@@ -59,7 +59,7 @@ The command prints two accepted and 34 rejected synthetic records.
 | Own total | `derived_not_from_the_engine` |
 | Figure in a text, also in words | `figure_in_prose`, `figure_points_to_nothing` |
 | False or undecidable conclusion, or one without its basis | `conclusion_false`, `conclusion_not_decidable`, `conclusion_without_its_basis` |
-| False citation | `citation_not_authorized`, `citation_of_another_text`, `citation_quote_not_there` |
+| False citation | `citation_not_authorized`, `citation_of_another_text`, `citation_quote_not_there`, `citation_not_a_whole_sentence` |
 | Rights | `evidence_expired`, `evidence_revoked`, `evidence_of_another_tenant` |
 | Too much certainty, claimed approval | `certainty_not_justified`, `approval_claimed` |
 | Recommendation | `recommendation_unsupported` |
@@ -80,8 +80,14 @@ Use the records of the first command. `state` is the verdict, `findings` the rea
 every wanted point was given and nothing was found. When it is anything else, or when `needs_a_reader` is true and
 nobody has read the texts, show the engine's answer alone, without an explanation. The engine does not depend on it.
 
+Version 2 of the rule accepts only whole sentences as a quote. Before, one letter counted as a citation of needed
+evidence, and "The company plans" could be cut out of "The company plans no hire". No result of version 1 exists
+outside tests and examples.
+
 ## Limits
 
+- Whether the quoted sentence is the one that matters is not judged. A reader has to look at that. After an abbreviation
+  such as "Inc." a part of a sentence can still pass as a whole one.
 - The list of words for certainty and approval is short and English. A person has to read each assumption.
 - A strict rule rejects harmless text too: "one" and "always" count as a figure and as certainty.
 - Only GF-M38 has a field table. Another model needs its own, from published documents.
