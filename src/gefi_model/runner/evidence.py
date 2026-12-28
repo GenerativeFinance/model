@@ -23,6 +23,7 @@ from gefi_model.ports import TestManifest
 from gefi_model.runner.artifacts import artifacts_match
 from gefi_model.runner.boundary import ENDED, GUARANTEES, SLACK_MS, Boundary
 from gefi_model.runner.images import ImageContract
+from gefi_model.runner.independence import RunIndependence
 from gefi_model.runner.journal import Journal
 
 RECEIPT = "gefi.model.run-receipt.v1"
@@ -191,6 +192,15 @@ def _result(check: _Check, facts: Facts) -> None:
             check.wrong["result_after_stop"] = "A run that was stopped reports a result."
     elif outcomes != {"not_run"} and receipt["exit_code"] != int(not outcomes <= {"passed", "skipped"}):
         check.wrong["outcome_differs"] = "The outcomes and the exit code disagree."
+    try:
+        about = RunIndependence.of(receipt)
+    except ValueError:
+        check.wrong["independence_differs"] = (
+            "The verdict on the tests does not belong to this run, or contradicts itself."
+        )
+    else:
+        if about is not None and facts.grant is not None and about.base_sha != facts.grant.base_sha:
+            check.wrong["independence_differs"] = "The verdict on the tests is about another base commit."
     if receipt.get("tests_reported_by", "guest") != "guest":
         check.wrong["witness_overstated"] = "Only the guest saw the tests."
     if receipt["boundary"] == Boundary.TEST_DOUBLE.name.lower():
