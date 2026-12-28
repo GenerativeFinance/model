@@ -302,14 +302,18 @@ def _same_file(a: dict[str, Any], b: dict[str, Any]) -> str | None:
 
 def _files(a: dict[str, Any], b: dict[str, Any]) -> list[tuple[str, dict[str, Any] | None, dict[str, Any] | None]]:
     """The kernel and each import side by side. An import that only moved has one row and not two."""
-    out: list[tuple[str, Any, Any]] = [("kernel", a["kernel"], b["kernel"])]
+    out: list[tuple[str, Any, Any]] = [("kernel", a["kernel"], b["kernel"])] if a["kernel"] or b["kernel"] else []
     old, new = ({f["path"]: f for f in side["imports"]} for side in (a, b))
-    gone = {f["sha256"]: f for p, f in old.items() if p not in new}
-    for path in sorted({*old, *new}):
-        if path in new and path not in old and (before := gone.get(new[path]["sha256"])):
+    gone = [f for p, f in sorted(old.items()) if p not in new]
+    moved = set()
+    for path in sorted(new.keys() - old.keys()):
+        # Each removed file is the origin of one new file at most, also when several have the same bytes.
+        before = next((f for f in gone if f["sha256"] == new[path]["sha256"] is not None), None)
+        if before:
             out.append(("import", before, new[path]))
+            gone.remove(before)
             del old[before["path"]]
-    moved = {row[2]["path"] for row in out[1:]}
+            moved.add(path)
     out += [("import", old.get(p), new.get(p)) for p in sorted({*old, *new} - moved) if p in old or p in new]
     return out
 

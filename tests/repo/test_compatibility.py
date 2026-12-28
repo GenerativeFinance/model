@@ -392,3 +392,33 @@ def test_the_example_for_other_lanes_is_the_committed_one(repo: Repo) -> None:
     made = json.dumps(body | {"sha256": digest(body)}, indent=1, sort_keys=True) + "\n"
     assert MOCK.read_text() == made
     assert [only(found, c)["result"] for c in CHAIN] == ["changed", "changed", "incomplete"]
+
+
+def test_a_declaration_that_is_missing_at_both_commits(repo: Repo) -> None:
+    """There is no kernel on either side, which ended in a KeyError (found by session F in review)."""
+    gone = f"{reg.DECLARATIONS}c-1.0.0.json"
+    old, new = ({p: t for p, t in files.items() if p != gone} for files in (world(), world(protocols={"a": "other"})))
+    found = pair(repo, old, new)
+    assert only(found, "GF-c")["result"] in ("incomplete", "unavailable")
+    assert only(found, "GF-c")["reasons"]
+    assert {d["replay"] for d in found["selected"].values()} == {"denied"}
+    assert only(found, "GF-b")["result"] == "identical"
+
+
+def test_one_removed_import_and_two_new_ones_with_its_bytes(repo: Repo) -> None:
+    """One of the two is the moved file and the other is new (found by session F in review)."""
+    both = "from .cash_a import flow\nfrom .cash_b import flow as other\n\n\ndef c(x):\n    return flow(x) + other(x)\n"
+    more = {"cash_a": CODE["cash"], "cash_b": CODE["cash"], "c": both}
+    parts = {"c": ("__init__", "cash_a", "cash_b")}
+    for old, new, rows in (
+        (world(), world(more, parts=parts), [("cash.py", "cash_a.py"), (None, "cash_b.py")]),
+        (world(more, parts=parts), world(), [("cash_a.py", "cash.py"), ("cash_b.py", None)]),
+    ):
+        found = pair(repo, old, new)
+        sides = [p["components"]["GF-c"] for p in found["positions"]]
+        names = [
+            tuple(None if side is None else Path(side["path"]).name for side in (x, y))
+            for _, x, y in module._files(*sides)[1:]
+        ]
+        assert [n for n in names if n != ("__init__.py", "__init__.py")] == rows
+        assert only(found, "GF-c")["content"] == "changed"
