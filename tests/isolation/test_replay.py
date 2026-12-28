@@ -433,3 +433,15 @@ def test_writers_beside_a_replay_never_look_like_an_edit(path: Path) -> None:
     assert len(set(heads)) > 3
     old, new = answers(path, heads[0])
     assert old == new != "refused"
+
+
+def test_a_file_that_no_longer_opens_is_a_refusal_like_any_other(tmp_path: Path) -> None:
+    """The health check knows only refusals. A raw error of SQLite would end it."""
+    world = World(tmp_path)
+    world.start()
+    raw = bytearray(world.ledger.path.read_bytes())
+    raw[:32] = b"\0" * 32
+    world.ledger.path.write_bytes(raw)
+    with pytest.raises(Denied) as caught:
+        world.ledger.verify_audit()
+    assert caught.value.code == "ledger_integrity_failed"

@@ -21,7 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from gefi_model.canonical import canonical_bytes, digest
-from gefi_model.policy.common import SHA256, Denied, exact_keys, matching, seconds
+from gefi_model.policy.common import SHA256, Denied, exact_keys, matching
+from gefi_model.policy.common import seconds as seconds
 from gefi_model.policy.grants import Approval, Grant, parse_as, parse_grant
 from gefi_model.policy.replay import approved, verify
 from gefi_model.policy.signing import Keyring
@@ -353,9 +354,12 @@ class Ledger:
 
         A chain alone cannot show a cut tail, so pass a head recorded elsewhere when you have one.
         """
-        with self.connect() as conn:
-            conn.execute("BEGIN")  # One moment for all reads, or a writer in between would look like an edit.
-            return verify(conn, expected_head)
+        try:
+            with self.connect() as conn:
+                conn.execute("BEGIN")  # One moment for all reads, or a writer in between would look like an edit.
+                return verify(conn, expected_head)
+        except sqlite3.DatabaseError:  # The file does not even open.
+            raise Denied("ledger_integrity_failed") from None
 
 
 def _raise_floor(conn: sqlite3.Connection, seen: int) -> int:
