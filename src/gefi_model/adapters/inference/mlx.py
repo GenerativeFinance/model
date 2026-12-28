@@ -6,6 +6,7 @@ import contextlib
 import hashlib
 import json
 import queue
+import re
 import subprocess
 import threading
 import time
@@ -22,6 +23,7 @@ from gefi_model.adapters.inference.transport import wire_loads
 WORKER = Path(__file__).with_name("mlx_worker.py")
 MAX_LINE = 1 << 20
 CANCEL_GRACE = 5  # seconds a cancelled worker has to acknowledge before it is killed
+WORKER_ERROR = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
 
 
 class _Reply(dict[str, Any]):
@@ -56,9 +58,16 @@ class MlxBackend:
         self.lines: queue.Queue[bytes] = queue.Queue()
         self.peak: int | None = None
         self._stop_by: float | None = None
+        self._last = 0  # the number of the command that runs or ran last
 
-    def _send(self, **command: Any) -> None:
+    def _send(self, op: str, **command: Any) -> None:
+        """A cancel names the command that was sent last. Everything else is a new command."""
         with self._write:
+            if op == "cancel":
+                self._stop_by = time.monotonic() + CANCEL_GRACE
+            else:  # together with its number, so that a cancel of the command before cannot count for this one
+                self._last, self._stop_by = self._last + 1, None
+            command = {"op": op, "id": self._last, **command}
             if self.child is None or self.child.stdin is None:
                 raise Refusal("transport_unavailable")
             try:
@@ -91,8 +100,12 @@ class MlxBackend:
         reply = wire_loads(line)
         if not isinstance(reply, dict):
             raise Refusal("transport_event_malformed")
+        if reply.get("id") != self._last:  # left over from an earlier command, or made up
+            raise Refusal("transport_reply_of_other_request")
         if reply.get("ok") is False:
-            raise Refusal(f"runtime_error:{reply.get('error')}")
+            error = reply.get("error")  # may quote a prompt if the worker is not ours any more
+            named = isinstance(error, str) and WORKER_ERROR.fullmatch(error)
+            raise Refusal(f"runtime_error:{error if named else 'unnamed'}")
         return _Reply(reply)
 
     def open(self, profile: Record, entry: Record, timeout: float) -> Record:
@@ -105,7 +118,7 @@ class MlxBackend:
         )
         self.lines = queue.Queue()
         threading.Thread(target=self._pump, args=(child.stdout, self.lines), daemon=True).start()
-        self._send(op="load", path=str(self.models_dir.resolve(strict=True)))
+        self._send("load", path=str(self.models_dir.resolve(strict=True)))
         reply = self._receive(time.monotonic() + timeout)
         self.peak = reply["peak_memory_bytes"]
         return {
@@ -124,13 +137,12 @@ class MlxBackend:
         return {"messages": messages, "tools": wire_tools(tools) or None}
 
     def count_prompt(self, req: Record, tools: Sequence[Any], timeout: float) -> int:
-        self._stop_by = None
-        self._send(op="count", **self._body(req, tools))
+        self._send("count", **self._body(req, tools))
         return need_int(self._receive(time.monotonic() + timeout)["tokens"], "prompt_tokens")
 
     def stream(self, req: Record, tools: Sequence[Any], timeout: float) -> Generator[Record]:
-        deadline, self._stop_by, ended, called = time.monotonic() + timeout, None, False, False
-        self._send(op="generate", max_tokens=req["max_output_tokens"], seed=req["seed"], **self._body(req, tools))
+        deadline, ended, called = time.monotonic() + timeout, False, False
+        self._send("generate", max_tokens=req["max_output_tokens"], seed=req["seed"], **self._body(req, tools))
         try:
             while True:
                 event = self._receive(deadline)
@@ -153,7 +165,7 @@ class MlxBackend:
                         raise Refusal("tool_arguments_malformed")
                     yield {"type": "call", "name": event["name"], "arguments": event["arguments"]}
                 else:
-                    yield {"type": kind, **({"text": event["text"]} if "text" in event else {})}
+                    yield {"type": kind, **{k: v for k, v in event.items() if k not in ("event", "id")}}
         finally:
             if not ended:
                 self._drain()
@@ -170,9 +182,8 @@ class MlxBackend:
     def cancel(self) -> None:
         if self._stop_by is not None:
             return  # already asked; the session may repeat a cancel
-        self._stop_by = time.monotonic() + CANCEL_GRACE
         with contextlib.suppress(Refusal):
-            self._send(op="cancel")
+            self._send("cancel")
 
     def memory(self) -> tuple[int | None, str | None]:
         return self.peak, "mlx_peak_memory"

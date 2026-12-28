@@ -50,6 +50,9 @@ const badOf = (spec: CaseSpec): string => spec.badVersion ?? "v2";
 const PROVIDER: Readonly<Record<string, string>> = { "worker-a": "w0a1", "worker-b": "w0b2", "worker-c": "w0c3", "queue-a": "q0a1", "zone-a": "z0a1" };
 const ACCOUNT = "acc0000demo";
 
+/** Whose memory it is in the tests. */
+export const OWNER = Object.freeze({ project: "demo-gefi", env: "dev" });
+
 export function scope(change: Partial<Scope> = {}): Scope {
   const target = (ref: string, kind: Target["kind"]): [string, Target] => [ref, { ref, kind, providerId: PROVIDER[ref] ?? "", parentId: ACCOUNT }];
   return {

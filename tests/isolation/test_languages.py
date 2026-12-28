@@ -18,7 +18,6 @@ from pathlib import Path
 import pytest
 from isolation import image
 from isolation.bench import Bench
-from isolation.guests import leftovers
 
 from gefi_model.canonical import canonical_bytes, sha256_hex
 from gefi_model.contracts import Integration
@@ -94,7 +93,7 @@ def on_host(
     work = folder / "work"
     for path, text in files.items():
         (work / path).parent.mkdir(parents=True, exist_ok=True)
-        (work / path).write_text(text)
+        (work / path).write_text(text, errors="surrogateescape")
     places = {"/work": f"{folder}/work", "/tmp/": f"{folder}/tmp-", "/in/": f"{folder}/in-", "/out/": f"{folder}/out-"}
     # In one pass, because the folder of the test is itself below /tmp.
     text = re.sub(r'"(/work|/tmp/|/in/|/out/)', lambda found: '"' + places[found[1]], HARNESSES[kind].read_text())
@@ -309,7 +308,7 @@ def bench(folder: Path, rust_backend: NamespaceBackend) -> Iterator[Bench]:
     made.restart()._proven = frozenset(GUARANTEES)  # shown for this host by the fixture `backend`
     yield made
     made.supervisor.close()
-    assert leftovers() == []
+    assert made.traces() == []
 
 
 def test_the_executor_runs_rust_like_any_other_language(bench: Bench) -> None:

@@ -30,6 +30,36 @@ fallback and no download.
 
 Refusals are `GefiModelError`s with a stable code, for example `profile_not_approved` or `memory_pressure`.
 
+## What a runtime may send
+
+`protocol.py` checks every event of every runtime with one state machine, also of `MockBackend`.
+
+- A reply has exactly one end, and it is the last event. An unknown kind, a missing or additional field, a second end or
+  anything after it refuses the whole reply (`transport_event_malformed`, `transport_event_after_end`) and unloads the
+  model, because its state is unknown.
+- A reply has at most 8 events for each allowed output token and 64 more, and 1,024 bytes for each, up to 4 MiB. These
+  numbers follow from the request and not from what the runtime reports.
+- llama.cpp sends tool calls in parts. They have to come one call after the other, each with one name. At most 8 calls.
+- Text for which the runtime counts no token is refused. If it counts fewer prompt tokens than were counted before, the
+  higher number is charged. A reply without a usable count is charged as the worst case.
+- `stream` yields `{"provisional": text}` while the model writes and `{"response": ...}` once, at the end. Provisional
+  text has passed no check. Only a response can hold a tool proposal, and the specialist runtime uses nothing else.
+- `first_token_us` is the time of the first generated token, also one of the reasoning or of a tool call. A sign of life
+  is no token. If the runtime never said when it generated something, the time is null, and then so is every percentile
+  that needs it.
+- `cancel(request_id)` stops only the request of that name. Without a name it stops whatever runs, which is for the
+  person at the machine. A stop that comes before the answer was handed over wins.
+- The MLX worker numbers every command, repeats the number in each answer and stops only the command that a cancel names.
+  A line with another number unloads the model (`transport_reply_of_other_request`).
+
+A generation receipt has two fields for this. `request_id` is the name that the caller gave. `stream` holds what was
+counted here: `events`, `bytes`, `first_token_us`, `first_text_us` (the first text that a person could see) and `stop_us`
+(from the first stop to the end of the request). It is there for refused replies too, for which `usage` is null.
+
+The checks cost about 1 µs for an event. 100 simulated replies of 200 tokens each, three runs before and after on one
+Linux machine: median 1.1 to 1.2 ms before and 1.3 to 1.4 ms after, from cancel to end 0.4 ms in both, peak memory 36 MiB
+in both. This says nothing about a real model.
+
 ## Around the session
 
 | Module | What it does |
@@ -82,6 +112,45 @@ uv run gefi-model inference specialists
 ```
 
 shows what each specialist still needs.
+
+### How a run is bound and how it ends
+
+- Before a model sees any text, `authority` (`gefi.model.inference-authority.v1`) is sealed. It names the request, the
+  binding, the project and data class, the tools, the exact model with its runtime and limits, the selection and the
+  evaluations. An answer that names another model is refused, and so is a selection that was made for another task.
+- Evaluations, the binding and the selection are read again before every attempt. What was withdrawn in between counts.
+  Evaluations and binding are read once more after the answer, so an approval that ended meanwhile withholds it.
+- `within={"max_wall_ms": ..., "max_total_tokens": ..., "max_attempts": ...}` narrows the limits for one request. It can
+  never widen them.
+- `retries` (0 to 2, default 0) asks the same route again, only after its runtime broke and only while it still
+  qualifies. A bad answer, a timeout and a refusal are never repeated. Every attempt counts against the limits.
+- A runtime that says nothing is stopped at the time limit or when a person cancels. Loading cannot be interrupted; it
+  ends at the load timeout of the profile, and nothing is sent after it.
+- `attempts` lists every attempt with its tokens, time, first token, peak memory and the digest of its authority. The
+  tokens add up to `usage.model_tokens`. `cost_microusd` stays null, because nobody measured it.
+- `runtime.verify(result, asked, binding)` checks a result without a session or a store. Call it before using one.
+- `SpecialistRuntime.readiness(project=..., connect=False)` says per specialist `ready`, `rehearsal` or `blocked`, with
+  reasons. `connect=True` also loads the first route. No text reaches a model.
+
+### Working with the runtime without a model
+
+`gefi_model.routing.rehearsal.RehearsalHost` is the same runtime with real guarded sessions and scripted answers. The
+machine, the model and its approval are invented, and it only runs as a rehearsal.
+
+```python
+host = RehearsalHost(state_dir, bindings, {"first": [{"text": "a reply"}], "second": [...]})
+result = host.runtime.run(asked)
+```
+
+`eval/routes/specialist-examples.json` holds one request and result for every way to end. It is
+`integration: mock`. Rebuild it with `uv run gefi-model inference rehearse --out eval/routes/specialist-examples.json`.
+Fields may be added to `gefi.model.specialist-result.v1`; none is renamed or removed under that name.
+
+## Before a model runs
+
+`qualify.py` answers three questions without approving anything: what each candidate lacks on a machine (`inference
+hardware`), what would stop a profile from loading (`inference diagnose`), and whether an approved model keeps its
+limits (`inference capabilities`). See `profiles/README.md` and `profiles/apple-silicon-benchmark.md`.
 
 ## Limits
 

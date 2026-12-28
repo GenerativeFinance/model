@@ -1,0 +1,137 @@
+{
+  "$defs": {
+    "Explanation": {
+      "additionalProperties": false,
+      "description": "One open point, in words for a screen. The code is stable and the text is not.",
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "resolved_by": {
+          "enum": [
+            "you",
+            "provider",
+            "evaluator",
+            "reviewer",
+            "owner",
+            "platform",
+            "nobody"
+          ],
+          "title": "Resolved By",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "text",
+        "resolved_by"
+      ],
+      "title": "Explanation",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:specialist-appeal-view:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Where an appeal stands. An upheld appeal opens nothing: the owner of each reason has to change it.",
+  "properties": {
+    "appeal_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Appeal Id",
+      "type": "string"
+    },
+    "changes_eligibility": {
+      "const": false,
+      "default": false,
+      "title": "Changes Eligibility",
+      "type": "boolean"
+    },
+    "contract": {
+      "const": "gefi.model.specialist-appeal-view.v1",
+      "default": "gefi.model.specialist-appeal-view.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "decided_at": {
+      "anyOf": [
+        {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Decided At"
+    },
+    "explanations": {
+      "description": "Why it was refused. Otherwise empty.",
+      "items": {
+        "$ref": "#/$defs/Explanation"
+      },
+      "title": "Explanations",
+      "type": "array"
+    },
+    "look_again": {
+      "title": "Look Again",
+      "type": "boolean"
+    },
+    "record": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Record"
+    },
+    "repeated": {
+      "title": "Repeated",
+      "type": "boolean"
+    },
+    "state": {
+      "enum": [
+        "received",
+        "refused",
+        "upheld",
+        "rejected"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "still_open": {
+      "description": "Reasons of the appeal that still hold now.",
+      "items": {
+        "$ref": "#/$defs/Explanation"
+      },
+      "title": "Still Open",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "appeal_id",
+    "state",
+    "explanations",
+    "still_open",
+    "look_again",
+    "repeated",
+    "record",
+    "decided_at",
+    "changes_eligibility"
+  ],
+  "title": "AppealView",
+  "type": "object"
+}

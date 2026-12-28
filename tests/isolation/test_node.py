@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from isolation import image
 from isolation.bench import Bench
-from isolation.guests import MIB, leftovers, start, traces
+from isolation.guests import MIB, start, traces
 
 from gefi_model.canonical import canonical_bytes, sha256_hex
 from gefi_model.ports import ProtectedFile, TestManifest
@@ -164,7 +164,7 @@ def bench(folder: Path, node_backend: NamespaceBackend) -> Iterator[Bench]:
     made.restart()._proven = frozenset(GUARANTEES)  # shown for this host by the fixture `backend`
     yield made
     made.supervisor.close()
-    assert leftovers() == []
+    assert made.traces() == []
 
 
 def test_the_supervised_run_tells_broken_from_fixed(bench: Bench) -> None:

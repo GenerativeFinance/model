@@ -91,7 +91,7 @@ the SHA-256 of the kept output. An outcome is `passed`, `failed`, `not_run` or `
 | 13 | Cut, pad, alter and exchange the output block | `unavailable` (launcher) | `artifact_integrity_failed` | A result comes out |
 | 14 | Replace the kernel, the disk and the image, one at a time | `unavailable` (launcher, then E below) | `machine_mismatch` or `image_not_approved` | It starts |
 | 15 | Repeat 5, 7, 10 and 11 as often as the record will say in `runs` | `unavailable` (launcher) | The same every time | One differs |
-| 16 | Compare each receipt with independent facts (`verify_run`) | `unavailable` (no command) | `verified`, `qualifies: false` | `contradicted` or `incomplete` |
+| 16 | Compare each receipt with the ledger (`verify_run`) and with what an observer saw on the host | F below, per run | `consistent`, `evidence_class: observed_host`, `qualifies: false` | `refused` or `pending` |
 
 A:
 
@@ -121,6 +121,15 @@ E, in Python, once a launcher exists. `gefi_model.runner.readiness.drill(launche
 created machine back, tries to start without a valid record, ends a guest by cancel, halt and time, and asks for another
 kernel and disk. Step 15 repeats it. It does not cover the other limits of step 10 (step 7 does), a guest that ignores a
 request to stop, or the exchange of an image. With a launcher whose `synthetic` is not false, no step can pass.
+
+F, for each run. The operator signs the authorization before the run, the observer signs the observation after it, and the
+[runbook](../docs/runbook.md#compare-a-machine-run-with-its-host) describes both. Nobody has
+supplied a record of a real host, so that evidence is `unavailable` and the step is `not_run`:
+
+```bash
+uv run gefi-model host-review receipt.json --authorization authorization.json --observation observation.json \
+  --keys public-keys.json --trust path/to/trust --trust-head <head from your note> --nonces path/to/nonces.sqlite3
+```
 
 `python -m gefi_model.runner.readiness` lists every step and what this host lacks. It starts nothing, and it reports
 `unavailable` or `not_run`, never `passed`.

@@ -18,6 +18,7 @@ import { approvalSubjectDigest, createConnector, createHostContext, OPERATIONS }
 import type { Clock, HostContext, ToolHandlers, ToolName } from '../../../index.ts';
 import { composePorts, reserveRelease, type Composed } from '../../../mcp/compose.ts';
 import { CONNECTOR_LIMITS, connectorCatalogue, ConnectorHost } from '../../../mcp/connector.ts';
+import { CaseStore } from '../../../mcp/cases.ts';
 import { EvidenceStore, postureEvidence } from '../../../mcp/evidence.ts';
 import { peerHandlers, simulatedScan } from '../../../mcp/handlers.ts';
 import { offeredTools } from '../../../mcp/offer.ts';
@@ -201,7 +202,8 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
     } },
     ended: (planDigest) => { over.add(planDigest); if (busy === 0) end(); },
     preflights: (good) => ({
-      release: releasePreflight({ verified: world.manifest, journals, knownGood: new Set(good.keys()) }),
+      // Session D's next version compares the plan with what was built (pull request 149). The one in `main` ignores it.
+      release: releasePreflight({ verified: world.manifest, ...{ built: { configs: world.built, target: null } }, journals, knownGood: new Set(good.keys()) }),
       migration: migrationPreflight(journals), storage: storagePreflight, removal: removalPreflight, edge: edgePreflight,
     }),
   };
@@ -210,9 +212,10 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
   const assignment = { project: 'demo-gefi', profile: 'demo-gefi', env: environment, side: 'a' as const };
   const scanned = await simulatedScan(assignment, { ...scenario, faults: [] });
   const failure = (reason: ConstructorParameters<typeof ConnectorError>[0]): Error => new ConnectorError(reason);
+  const cases = new CaseStore();
   const reviewed = new Map<string, { readonly modules: Readonly<Record<string, string>>; readonly commit: string | null }>();
   const reads: ToolHandlers = {
-    ...(await peerHandlers(assignment, scenario, checks)),
+    ...(await peerHandlers(assignment, scenario, checks, cases)),
     ...(workerSourceHandler({ load: () => scanned, failure, maxAgeMs: 3_600_000, reviewed: (_worker, revision) => reviewed.get(revision) ?? null }) as unknown as ToolHandlers),
   };
   const connector = createConnector({ clock, enabledOperations: enabled });
@@ -306,7 +309,7 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
 
   /** Session C's stored scan as the evidence of Session B's check, and what the owner expects. Digests, as the tool takes them. */
   const assessable = (expected: object = {}, scan: any = scanned.snapshot) => {
-    const made = postureEvidence({ scan, scope: scanned.scope, resources: context!.resources, project: 'demo-gefi', environment, profileDigest: digest(profile) });
+    const made = postureEvidence({ scan, scope: scanned.scope, profile, references });
     return { ...made, snapshotDigest: evidence.put('snapshot', made.snapshot), ruleSetDigest: evidence.put('policy', {
       contract: 'gefi.cloudflare.posture-policy.v2', version: 1, owner: 'demo-owner', max_age_hours: 24, dns_only: [], hosts: ['www.zone-a.example', 'api.zone-a.example'], tls_min: '1.2',
       waf_phases: ['custom'], waf_hosts: ['www.zone-a.example'], access_hosts: [], public_paths: [], session_hours: 24, certificate_days: 14, api_operations: [], bindings: [{ worker: refs['worker-a'], names: ['JOBS', 'SIGNING_KEY'] }],
@@ -315,7 +318,7 @@ export async function realStack({ scenario = SCENARIOS['healthy']!, faults, envi
   };
 
   return {
-    evidence, assessable, provider, ledger, vault, tokens, profile, refs, foreign, world, host, sent, log, server, mcpHost, inventory, reviewed, scanned, clock, seconds, serves, versionsOf, own, ask, call, wanted, releaseOf, setting, rollbackOf, request, extras, publish, approve, release,
+    references, evidence, cases, assessable, provider, ledger, vault, tokens, profile, refs, foreign, world, host, sent, log, server, mcpHost, inventory, reviewed, scanned, clock, seconds, serves, versionsOf, own, ask, call, wanted, releaseOf, setting, rollbackOf, request, extras, publish, approve, release,
     get authority() { return authority; }, get book() { return book; }, get ports() { return ports; }, get offered() { return offered; },
     invoke: connector.invoke,
     context: (): HostContext => context!,

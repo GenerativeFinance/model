@@ -26,7 +26,7 @@ _OPERAND = (
 )
 _COMPARISON = re.compile(rf"({_OPERAND})\s*(===?|!==?|<=|>=|(?<![=<])<(?![<=])|(?<![=>-])>(?![>=]))\s*({_OPERAND})")
 _CONDITION = re.compile(r"\b(?:if|while)\s*\(")
-_GUARD_CALL = re.compile(
+GUARD_CALL = re.compile(
     r"\b(?:require|assert|authori[sz]e|ensure|verify|check|guard|demand|permit|validate|enforce|must|allow|admit|claim"
     r"|lock|only)\w*\s*\(|\b\w+(?:Only|OrThrow|Allowed|Permitted)\s*\("
 )
@@ -116,7 +116,7 @@ def _atoms(file: SourceFile) -> list[_Atom]:
             words = code[offset : offset + len(part)]
             if part.strip() and not _COMPARISON.search(words):
                 add("check_changed", words, offset + len(part) - len(part.lstrip()))
-    for match in _GUARD_CALL.finditer(bare):
+    for match in GUARD_CALL.finditer(bare):
         if not re.search(
             r"\b(?:function|async)\s+$|^\s*(?:private\s+|public\s+)?$", bare[: match.start()].split("\n")[-1]
         ) or bare[closing(bare, match.end() - 1) :].lstrip()[:1] not in ("{", ":"):

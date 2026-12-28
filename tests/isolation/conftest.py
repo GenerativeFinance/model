@@ -1,6 +1,7 @@
 """The shared-kernel prototype and its image, built once for all tests that start a real guest."""
 
 import shutil
+import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -9,7 +10,27 @@ import pytest
 from isolation import image
 
 from gefi_model.policy.common import Denied
+from gefi_model.runner import residue
 from gefi_model.runner.namespaces import NamespaceBackend
+
+_BEFORE = pytest.StashKey[list[residue.Residue]]()
+
+
+def _on_this_host() -> list[residue.Residue]:
+    return residue.report() if sys.platform == "linux" else []
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.stash[_BEFORE] = _on_this_host()
+
+
+def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter, config: pytest.Config) -> None:
+    """What all runs on this host have, before and after. It fails nothing: each test checks its own runs."""
+    for moment, found in (("before", config.stash[_BEFORE]), ("after", _on_this_host())):
+        for item in found:
+            terminalreporter.write_line(
+                f"on this host {moment}: {item.kind} {item.name} {item.verdict} {item.processes}"
+            )
 
 
 @pytest.fixture(scope="session")

@@ -18,6 +18,7 @@ from gefi_model.contracts import (
     FailureReason,
     Integration,
     Isolation,
+    Principal,
     ResourceUsage,
     ToolchainEntry,
     ToolRequest,
@@ -29,6 +30,7 @@ from gefi_model.policy.common import REASONS, Denied, seconds
 from gefi_model.policy.grants import Grant
 from gefi_model.ports import Blobs, TestReport
 from gefi_model.runner.boundary import Boundary
+from gefi_model.runner.independence import RunIndependence
 from gefi_model.runner.journal import RunKey
 from gefi_model.runner.supervisor import RunRecord, Supervisor
 from gefi_model.runner.trees import files_of_patch
@@ -62,6 +64,52 @@ class IsolatedExecutor:
 
     def cancel(self, request_id: str) -> None:
         self._supervisor.cancel(request_id)
+
+    def independence(self, request: ToolRequest) -> dict[str, Any] | None:
+        """`gefi.model.run-independence.v1` for a finished run of this request.
+
+        None if there is none: the run was refused or stopped, or the supervisor does not look. That is no independence.
+        """
+        receipt = self._supervisor.journal.receipt_of(request.digest())
+        found = None if receipt is None else RunIndependence.of(receipt)
+        return None if found is None else found.to_wire()
+
+    def statement(self, request: ToolRequest, result: ToolResult, issued_by: Principal) -> dict[str, Any] | None:
+        """The same verdict for the controller, in the form `gefi.model.independence-answer.v1` of session 1.
+
+        It names the request, the result and the candidate. None if the journal has no verdict for the request, or if
+        it does not say what this result says. It is valid as long as the grant that the run used.
+        """
+        receipt = self._supervisor.journal.receipt_of(request.digest())
+        found = None if receipt is None else RunIndependence.of(receipt)
+        if receipt is None or found is None:
+            return None
+        known = self._from_record(request, seconds(result.started_at), RunRecord(receipt)).to_wire()
+        if known | {"finished_at": result.finished_at} != result.to_wire():
+            return None  # Somebody changed the result, or it belongs to another run.
+        if result.finished_at >= self._grant.expires_at:
+            return None
+        return {
+            "contract": "gefi.model.independence-answer.v1",
+            "request_digest": request.digest(),
+            "result_digest": result.digest(),
+            "candidate": {
+                "task_digest": request.task_digest,
+                "plan_digest": request.plan_digest,
+                "repo": self._grant.repo,
+                "base_sha": request.base_sha,
+                "patch_digest": request.arguments["patch_digest"],
+                "test_manifest_digest": request.arguments["test_manifest_digest"],
+            },
+            "verdict": found.verdict,
+            "reasons": list(found.codes),
+            "harness": found.harness,
+            "inputs_digest": found.inputs_digest(),
+            "issued_by": issued_by.to_wire(),
+            "integration": found.integration.value,
+            "issued_at": result.finished_at,
+            "expires_at": self._grant.expires_at,
+        }
 
     def execute(self, request: ToolRequest, blobs: Blobs) -> ToolResult:
         started = self._clock()

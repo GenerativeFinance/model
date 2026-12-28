@@ -6,14 +6,15 @@ own=connectors/cloudflare
 uv run ruff check --no-cache --config $own/evaluation/ruff.toml $own
 uv run ruff format --check --config $own/evaluation/ruff.toml $own
 uv run mypy --config-file $own/evaluation/mypy.ini $own/clients $own/evaluation
+# `-v` names the reason of every skipped test, which evaluation/evidence.py reads.
 # The files share nothing, so they run at the same time. Each one's output is shown whole, and any failure counts.
 # The inference adapter is part of this repository, so the tests with its session run as well.
 export GEFI_INFERENCE_TREE="$PWD" GEFI_MODEL_SRC="$PWD/src"
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 running=
-for name in clients agent decisions marketplace offer; do
-  uv run python -B "$own/tests/F/${name}_test.py" >"$logs/$name" 2>&1 &
+for name in clients agent decisions evidence marketplace offer shelf; do
+  uv run python -B "$own/tests/F/${name}_test.py" -v >"$logs/$name" 2>&1 &
   running="$running $name:$!"
 done
 failed=0

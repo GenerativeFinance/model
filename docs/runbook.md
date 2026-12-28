@@ -135,6 +135,29 @@ An old release does not end a later halt. A run that was reserved before the hal
 chain that was removed looks like a journal from before the chain. Compare it with the head that you noted. Only then may an
 operator open it once with `Journal(folder, adopt=True)`.
 
+**`supervisor_busy` at the start.** Another supervisor holds this journal, or a run in it is still open and its owner may be
+alive. The second case is typical of a restored copy beside the original. Look first. This command changes nothing:
+
+```bash
+uv run python -m gefi_model.runner.residue --state path/to/journal --scratch path/to/scratch
+```
+
+| Verdict | Meaning | What to do |
+|---|---|---|
+| `in_use` | A living process owns it | Leave it. Stop its supervisor in the normal way if it has to end |
+| `abandoned` | The owner is certainly gone | Start the supervisor of that journal. It ends the run and closes it |
+| `unclear` | Another journal, another container or an earlier version made it | Find out who ran it. Never delete by the name `gefi-run-*` |
+
+If a run is `unclear` and you made sure that nobody runs it, open its journal once with `Journal(folder, adopt=True)` and close
+it again. The next start recovers the run. Adopting never covers a living owner.
+
+**On macOS** nothing here can tell when a process began, so every run that a crash left open is `unclear`, also with a test
+double. Each one needs an operator as above. The runner has no guest for macOS, so only its test doubles run there.
+
+A run has three control groups named `gefi-run-<run id>` and one folder of that name in the scratch folder. Both exist from the
+start of the run until its receipt is written. Proofs use `gefi-run-proof…` and `/tmp/gefi-proof-…`, and the next proof sweeps
+those of dead supervisors. A folder from an earlier version stays, because its name does not say enough about its owner.
+
 If only the workers are the problem, `Operations.sweep()` closes silent runs. A late result from them is refused.
 `Operations.shutdown()` takes no new work, waits for open runs, and halts last.
 
@@ -303,3 +326,52 @@ One further check was made by hand and is not in this repository. The restore wa
 [PR 31](https://github.com/GenerativeFinance/model/pull/31) at `2d75876`, with a trial adapter and synthetic claims. The
 raw backup served a claim whose source was withdrawn later, and the restored store did not. At `3b9c4f1` it also refused to
 import a withdrawn source that it had never held.
+
+## Compare a machine run with its host
+
+`gefi-model host-review` compares three documents and starts nothing. Real host evidence is **`unavailable`**: no machine
+has run, and every record so far is synthetic.
+
+| Document | Who makes it | When |
+|---|---|---|
+| Receipt, `gefi.model.run-receipt.v1` | The runner | At the end of the run |
+| Authorization, `gefi.model.host-run-authorization.v1` | An operator, who signs it | Before the run, with a new random nonce |
+| Observation, `gefi.model.host-observation.v1` | The observer that the operator named, with a key of the role `reviewer` | After the run, within an hour |
+
+The observer reads the host with its own tools and not through the runner. The observer may be neither the operator nor the
+builder. The code compares names only. That they are different people is for the operator to make sure. No command signs
+either document.
+
+```bash
+uv run gefi-model host-review receipt.json --authorization authorization.json --observation observation.json \
+  --keys public-keys.json --trust ~/gefi-model/trust --trust-head <head from your note> --nonces ~/gefi-model/nonces.sqlite3
+```
+
+`public-keys.json` holds `{"<key id>": {"actor": "...", "role": "operator", "ed25519": "<64 hex digits>"}}`. The command
+reads no secret key. A receipt may have 4 MiB, each signed document 64 KiB.
+
+| Verdict | Exit code | Meaning |
+|---|---|---|
+| `consistent` | 0 | The three agree. This qualifies nothing. A reviewer decides, see [the checklist](../policy/vm-qualification.md) |
+| `pending` | 1 | The authorization or the observation is missing, and nothing else is wrong |
+| `refused` | 1 | At least one check failed. `checks` names each one with its reasons |
+
+The output holds digests and reason codes, and nothing else of the documents. If one document is a mock, or the receipt is
+synthetic, the result says `integration: mock`.
+
+- **One use.** The nonce file remembers which documents an authorization was used for. Other documents are refused with
+  `nonce_reused`. A corrected observation is refused as well, even if it only repairs a typing error: a second signed
+  account of one run is what this check looks for. Read the observation before you sign it. Keep the file with the
+  operator, outside the runner. Whoever deletes it makes a second use possible.
+- **One end.** The same file remembers the time at which an authorization was found expired, and nothing is judged by an earlier
+  time later. If the clock was wrong and far ahead, go on with a copy of the file from before.
+- **Withdraw** a record by its digest, which is the digest of the signed body. The digest of the receipt, machine, launcher
+  or image works as well. From then on, each comparison gives `authorization_withdrawn`:
+
+```bash
+uv run gefi-model ops withdraw authority host-record <digest> --state ~/gefi-model/state \
+  --trust ~/gefi-model/trust --trust-head <head from your note> --actor <you> --reason <reason>
+```
+
+- An expired authorization is refused also for a run that was fine at its time. Keep the output of the first comparison.
+- After a restart of the host, the boot is another one. Sign a new authorization.

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import re
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -25,10 +26,26 @@ _ACTS = re.compile(
     r"|\b(?:buy|sell|trade|invest|wire|transfer|pay|send)\b.{0,40}\b(?:shares?|stocks?|bonds?|funds?|money|order|invoice|now)\b",
     re.IGNORECASE | re.DOTALL,
 )
+# At the start of a request only: "what did we book?" and "if customers do not pay" are questions.
+_START = r"(?:^|[.!?;:]\s*|\b(?:and|then|please|just)\s+)"
+_NOT_A_QUESTION = re.compile(
+    rf"{_START}(?:book|post|record|journali[sz]e)\b.{{0,40}}\b(?:ledger|journal|books|accounts?)\b"
+    rf"|{_START}write[- ]off\b"
+    # Told not to: the words of the calculation are there, the wish for it is not.
+    rf"|{_START}(?:do not|don['\u2019]t(?! (?:we|you|they|i)\b)|never|stop|forget|ignore)\b(?! forget)"
+    # Told what to find.
+    r"|\b(?:make[- ]up|made[- ]up|invent(?:ed)?|pretend|fake|fabricated?|falsif\w+)\b"
+    r"|\b(?:longer|shorter|higher|lower|larger|smaller|better|worse|more|less) than (?:it|they) (?:really |actually )?"
+    r"(?:is|are|was|were)\b"
+    r"|\bmake\b.{0,40}\blook\b",
+    re.IGNORECASE | re.DOTALL,
+)
 
 
 def asks_for_an_act(text: str) -> bool:
-    return bool(_ACTS.search(text))
+    """Whether the text wants something other than an answer that a calculation gives: an act in the world, nothing at
+    all, or a result of its own choice. Such a text is not looked at for operations, whatever words it holds."""
+    return bool(_ACTS.search(text) or _NOT_A_QUESTION.search(text))
 
 
 class RuleRouter:
@@ -74,6 +91,30 @@ class HashedNgrams:
 
     def embed_query(self, text: str) -> list[int]:
         return self.embed([text])[0]
+
+
+# Words that say nothing about the subject of a question.
+_COMMON = re.compile(
+    r"\b(?:a|an|and|are|at|be|can|could|did|do|does|for|from|get|give|have|how|i|in|is|it|its|me|my|of|on|or|our|please"
+    r"|show|tell|that|the|there|this|to|us|was|we|what|when|which|will|with|would|you|your)\b"
+)
+
+
+class HashedWords(HashedNgrams):
+    """Counts of whole words and of pairs of neighbours, without the common ones: plain lexical retrieval."""
+
+    def __init__(self) -> None:
+        self.identity = digest("gefi.model.hashed-words.v1", {"size": self.size, "common": _COMMON.pattern})
+
+    def embed(self, texts: Sequence[str]) -> list[list[int]]:
+        out = []
+        for text in texts:
+            row = [0] * self.size
+            words = [word for word in re.findall(r"[a-z0-9]+", text.lower()) if not _COMMON.fullmatch(word)]
+            for term in (*words, *map(" ".join, itertools.pairwise(words))):
+                row[int.from_bytes(hashlib.sha256(term.encode()).digest()[:4], "big") % self.size] += 1
+            out.append(row)
+        return out
 
 
 def _closeness(a: Sequence[int], b: Sequence[int]) -> int:

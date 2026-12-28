@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
-from ..canonical import EvalError, digest
+from ..canonical import EvalError, digest, identical
 from .engines import MODELS, Engine
 
 SCHEMA = "gefi.model.venture-composition.v1"
@@ -459,7 +459,7 @@ def _compare(m: Json, outputs: Json, answers: Json, receipts: Json) -> Json:
         row.update(left_value=left, right_value=right)
         if left is None and right is None and ends[0].unit == "money":
             row["state"] = "undefined"  # an engine said that there is no value, and that is not zero
-        elif left == right:
+        elif identical(left, right):
             row.update(state="reconciled", difference=_difference(ends[0].unit, left, right))
         else:
             row["state"] = "unreconciled"

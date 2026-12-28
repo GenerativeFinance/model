@@ -96,12 +96,12 @@ export const DEPLOYMENTS: readonly Scenario[] = [
   }),
   deployment("provider-refuses", { end: "failed:provider_rejected", traffic: OLD, commands: 1 }, release([100], (world) => world.cloud.faults.set(1, "rejected"))),
   deployment("binding-target-missing", refused("binding_missing"), release([100], (world) => world.cloud.meddle("ref-queue", null))),
-  deployment("binding-in-other-region", refused("binding_other_region", "migration_files_missing"), (world) =>
+  deployment("binding-in-other-region", refused("artifact_differs", "binding_other_region", "migration_files_missing"), (world) =>
     world.approved(world.releaseOf([100], { bindings: [{ name: "DB", type: "d1_database", target: "db-us" }], databases: [world.database(3) as unknown as Json, { ref: "ref-db-us", position: 0, journalDigest: digest("none") }] })), {}),
   deployment("artifact-of-other-environment", refused("artifact_other_environment"), release([100]), { environment: "staging", manifestFor: "dev" }),
   deployment("schema-behind-code", refused("schema_behind"), release([100]), { applied: 2 }),
   deployment("half-a-release", refused("release_incomplete_or_reordered"), (world) => world.approved([world.deploy("worker-a", [100])])),
-  deployment("lifecycle-change", refused("lifecycle_deploy_not_registered", "release_incomplete_or_reordered"), (world) => {
+  deployment("lifecycle-change", refused("artifact_differs", "lifecycle_deploy_not_registered", "release_incomplete_or_reordered"), (world) => {
     const plan = refusal(() => world.plan(world.releaseOf([100], { lifecycleDigest: digest("new class") })));
     if (plan !== "lifecycle_not_alone") throw new Error("a lifecycle change was mixed with others");
     const alone = world.plan([world.deploy("worker-a", [100], { lifecycleDigest: digest("new class") })]);

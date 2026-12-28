@@ -19,6 +19,7 @@ from gefi_model.ops.drill import BUILD, Site
 from gefi_model.ops.service import Operations
 from gefi_model.pilots.rehearsal import load, make_product, rehearse
 from gefi_model.pilots.sandbox import Sandbox
+from gefi_model.pilots.teamwork import TeamCase, load_team, rehearse_team
 from gefi_model.plugins import Command, Plugin
 
 
@@ -54,19 +55,21 @@ class OperationsGate:
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("case", nargs="?", help="one case (default: all)")
-    parser.add_argument("--dir", type=Path, default=Path("pilots/rehearsal"))
+    parser.add_argument("--team", action="store_true", help="tasks that several specialists do together")
+    parser.add_argument("--dir", type=Path, help="folder with the cases (default: pilots/rehearsal or pilots/team)")
     parser.add_argument(
         "--no-isolation", action="store_true", help="run the invented product's own tests without namespaces"
     )
 
 
 def _run(args: argparse.Namespace, settings: Settings) -> int:
-    cases = load(args.dir)
+    directory = args.dir or Path("pilots/team" if args.team else "pilots/rehearsal")
+    cases = load_team(directory) if args.team else load(directory)
     sandbox = Sandbox(require_isolation=not args.no_isolation)
     reports = []
     with tempfile.TemporaryDirectory(prefix="gefi-rehearse-") as name:
         folder = Path(name)
-        base_sha = make_product(args.dir, folder / "product")
+        base_sha = make_product(directory, folder / "product")
         # Synthetic keys and limits of session 4's drill. They authorize nothing outside this folder.
         site = Site(folder / "operations")
         operations = site.operations(None)
@@ -76,8 +79,10 @@ def _run(args: argparse.Namespace, settings: Settings) -> int:
             if args.case in (None, case.case_id):
                 place = folder / case.case_id
                 place.mkdir()
-                reports.append(rehearse(case, cases.repo, folder / "product", base_sha, place, sandbox, gate))
-    ok = bool(reports) and all(report["stopped_at_the_human_decision"] for report in reports)
+                where = (cases.repo, folder / "product", base_sha, place, sandbox, gate)
+                reports.append(rehearse_team(case, *where) if isinstance(case, TeamCase) else rehearse(case, *where))
+    good = "ended_as_planned" if args.team else "stopped_at_the_human_decision"
+    ok = bool(reports) and all(report[good] for report in reports)
     emit({"ok": ok, "integration": "mock", "isolated": sandbox.isolated, "rehearsals": reports})
     return 0 if ok else 1
 

@@ -89,12 +89,14 @@ class Stage {
   readonly back: readonly Partial<ChangeRequest>[];
   readonly #journals: Readonly<Record<string, MigrationJournal>>;
   readonly #build: Build;
+  readonly #target: Target;
   readonly #authority = new DemoAuthority();
   readonly #policy: HostPolicy;
   readonly knownGood = new Map<string, Identity>();
 
   constructor(build: Build, place: BuildPlace, traffic: readonly number[]) {
     this.#build = build;
+    this.#target = place.target;
     const environment = place.expected.environment as Environment;
     const configs = build.built.map((item) => readWranglerConfig(new TextDecoder().decode(item.config), targetOf(place.target, item.component)));
     const refOf = (kind: string, name: string): string => `ref-${sha256(`${kind} ${name}`).slice(0, 12)}`;
@@ -160,7 +162,7 @@ class Stage {
   ports(store: Store): Ports {
     return {
       provider: this.cloud, journal: new Journal(store), authority: this.#authority, clock: () => START, policy: this.#policy, budget: { reserve: () => null },
-      preflights: [releasePreflight({ verified: this.#build.manifest, journals: this.#journals, knownGood: new Set(this.knownGood.keys()) }), migrationPreflight(this.#journals), storagePreflight, removalPreflight],
+      preflights: [releasePreflight({ verified: this.#build.manifest, built: { configs: this.#build.built, target: this.#target }, journals: this.#journals, knownGood: new Set(this.knownGood.keys()) }), migrationPreflight(this.#journals), storagePreflight, removalPreflight],
       release: this.release, knownGood: this.knownGood,
     };
   }

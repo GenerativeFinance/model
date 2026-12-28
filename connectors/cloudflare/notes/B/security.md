@@ -258,6 +258,15 @@ the rest, if the rest is valid. It never removes a whole line.
 the start. If they disagree by more than its limit, it has no answer any more until the process starts again. Then every
 request is refused with `clock_moved_backwards`. A halt, a withdrawal and the end of running work are still recorded.
 
+**Time never goes back in a ledger.** A refusal undoes its work and keeps its time, also above the cap for refusals and
+after a restart. So an approval that was refused as expired does not work again when the clock is set back. The last look
+before data leaves keeps its time when it refuses. If it lets the attempt go on, it writes nothing, and the next decision
+keeps the time.
+
+Before this, a refusal lost its time. When such a ledger is opened, the time is taken from its events. Refusals above the
+cap left none, and only their day is known, so an approval that expired on that day could still work once if the clock was
+set back too. Halt and release a ledger with such refusals: the epoch then ends every older approval.
+
 **Escalate** to the project owner for a new reviewer, a wider profile or a lasting exception. This code has no way to
 grant any of these itself.
 

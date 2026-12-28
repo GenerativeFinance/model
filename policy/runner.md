@@ -68,8 +68,38 @@ and waits 50 ms.
 
 **What a candidate may not bring.** A manifest can only protect files that exist. `runner/interference.py` also refuses
 a file that Python would load in place of a protected test (a package or extension module of the same name). For pytest
-it refuses a new or changed `conftest.py`, `pytest.ini` or pytest section that applies to the tests. In Rust a
+it refuses a new or changed `conftest.py`, `pytest.ini` or pytest section that applies to the tests, and any file that
+announces an installed package (`*.dist-info`, `*.egg-info`, `*.pth`), because such a package can name a plugin. In Rust a
 `Cargo.toml` says which file a test target is, so a manifest has to protect it.
+
+**Whether a candidate could steer its tests.** No list of names is complete: a `conftest.py` can import any module, read
+any file and list any folder. With `Supervisor(independence=True)` the tests first run once on the base commit, in a guest
+that holds no file of the candidate. `runner/recorder.py` notes what the harness, the configuration and the test files
+read, import, look for and list. `runner/independence.py` compares that with the candidate, and the receipt gets a
+`gefi.model.run-independence.v1`:
+
+| Verdict | Meaning |
+|---|---|
+| `independent` | The candidate meets nothing that selects or sets up the tests |
+| `not_independent` | It changes, adds or hides something that does. `codes` says what |
+| `undetermined` | The tests do not run on the base commit, their setup starts a program that nobody can look into, or tests and code share a folder |
+| `unsupported` | `node-test` and `rust-libtest`. Vitest has no harness here at all |
+
+`IsolatedExecutor.statement` gives the controller the same verdict in the form `gefi.model.independence-answer.v1`, bound to the
+request, the result and the candidate. A changed result gets no statement.
+
+Only `independent` may pass without a person. A receipt without a verdict counts as none. The two runs share one budget, and
+the first gets at most half. `usage` in the receipt is what both used. The notes are used again for the same base, scopes,
+command and tests, in memory only.
+
+What it does **not** cover: the code under test runs in the process of its test and can forge the outcome of that one test.
+What the setup does only under a condition that the base run did not meet, nobody saw. A C extension that opens files by
+itself is not noticed, except SQLite. `_dbm` and the certificate files of `ssl` are examples. A changed module that a test *imports*
+counts as code under test and is listed in `under_test`, with these exceptions. In a folder with a name such as `tests`, or
+beside a test, it belongs to the test, and so does what it reads. The verdict stays open if its name says helper or support,
+or if tests and code share their folder or the top. A helper with another name elsewhere, such as `lib/equal.py`, is taken for
+code. So write access to a helper is a decision of whoever signs the grant. A test that sets its own SQLite authorizer hides
+what it attaches afterwards.
 
 Each named test gets a process of its own. Ending early is not a pass. Neither is an error after
 the test, for example in an `after` hook or in a promise that nobody waited for. A test that is absent, or whose name
@@ -196,5 +226,7 @@ start. One that arrives after the end changes nothing. A run also ends when the 
 grant would otherwise last longer. A full disk gives no result: the guest ends, and the next supervisor closes the run.
 
 Starting a supervisor ends whatever an earlier one left running and closes those runs as `run_interrupted`. Their
-tickets stay spent. This was tested by killing the supervisor at eight points of a run, and during its proofs. To
+tickets stay spent. It does so only if the process that opened each run is certainly gone: the journal notes its number,
+its start, its process namespace and the boot. If one may still live, for example beside a restored copy of the journal,
+nothing is touched and the supervisor refuses with `supervisor_busy`. A run never takes over a group that exists already. This was tested by killing the supervisor at eight points of a run, and during its proofs. To
 withdraw the runner, engage the halt and remove entries from `commands.v1.json`: a changed entry voids its approvals.

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from typing import Any
 
 from gefi_model.canonical import sha256_hex, strict_loads
 from gefi_model.contracts import Capability, Plan, Task
@@ -38,6 +39,7 @@ def write_with_model(
 ) -> TaskView:
     """Ask once and propose the answer. An unusable answer proposes nothing, but its tokens stay counted."""
     c = controller
+    c._journal.require_sound()
     with c._journal.transaction() as tx:
         row = c._begin(tx, lease.task_id)
         c._check_lease(tx, lease)
@@ -49,12 +51,7 @@ def write_with_model(
         if bad := outside_scope(tuple(files), step.paths):
             raise PolicyError(ReasonCode.PATH_OUT_OF_SCOPE, "a file is outside the step", detail={"paths": bad})
         # Reserved in full before the call. Without a report of what was used, the reservation is what counts.
-        spent = tx.sql.execute(
-            "SELECT coalesce(sum(json_extract(body, '$.refs[2]')), 0) FROM events"
-            " WHERE task_id = ? AND json_extract(body, '$.event') = 'model_asked'"
-            " AND json_extract(body, '$.refs[0]') = ?",
-            (lease.task_id, row["plan_digest"]),
-        ).fetchone()[0]
+        spent = c._model_tokens(tx, row)
         prompt = _prompt(task, files, feedback)
         reserved = len(prompt) + max_output_tokens  # A token is at least one byte of the prompt.
         if spent + reserved > step.budget.model_tokens:
@@ -64,9 +61,7 @@ def write_with_model(
     reply = backend.generate(InferenceRequest(prompt, max_output_tokens, seed, step.budget))
     if reply.finish_reason != "stop":
         raise GefiModelError("model_answer_incomplete", "the model did not finish its answer")
-    patch = b"".join(make_patch(path, files[path], text) for path, text in sorted(_answer(reply.text, files).items()))
-    if not patch:
-        raise ContractError("model_answer_invalid", "the answer changes nothing")
+    patch = patch_from(strict_or_none(reply.text), files)
     return c.propose(lease, patch, Provenance(backend.integration, reply.model, identity, exposed_to_fix))
 
 
@@ -80,11 +75,15 @@ def _prompt(task: Task, files: Mapping[str, bytes], feedback: str) -> bytes:
     return f"{_ORDER}\n\n{json.dumps(data, ensure_ascii=False)}".encode()
 
 
-def _answer(text: str, files: Mapping[str, bytes]) -> dict[str, bytes]:
+def strict_or_none(text: str | bytes) -> Any:
     try:
-        value = strict_loads(text.encode())
+        return strict_loads(text)
     except ContractError:
-        value = None
+        return None
+
+
+def patch_from(value: Any, files: Mapping[str, bytes]) -> bytes:
+    """The patch of an answer `{"files": {path: whole new text}}`. It may change known files only."""
     found = value.get("files") if isinstance(value, dict) and set(value) == {"files"} else None
     if (
         not isinstance(found, dict)
@@ -92,4 +91,7 @@ def _answer(text: str, files: Mapping[str, bytes]) -> dict[str, bytes]:
         or not all(isinstance(body, str) and body.endswith("\n") for body in found.values())
     ):
         raise ContractError("model_answer_invalid", "the answer is not the asked JSON object of known files")
-    return {path: body.encode() for path, body in found.items()}
+    patch = b"".join(make_patch(path, files[path], body.encode()) for path, body in sorted(found.items()))
+    if not patch:
+        raise ContractError("model_answer_invalid", "the answer changes nothing")
+    return patch

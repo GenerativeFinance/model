@@ -82,6 +82,7 @@ class MockBackend:
         if "refuse" in reply:
             raise Refusal(reply["refuse"])
         for call in reply.get("calls", []):
+            yield {"type": "fragment"}
             yield {
                 "type": "call",
                 "name": call["name"],

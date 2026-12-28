@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from decimal import Decimal
 
 WORDS = re.compile(
@@ -42,11 +42,26 @@ _TIMES = {
     **dict.fromkeys(("billion", "bn", "b"), 10**9),
     **dict.fromkeys(("trillion", "tn"), 10**12),
 }
+_PERCENT = ("percent", "per cent", "percentage point", "percentage points", "%")
+_BPS = ("basis point", "basis points", "bps", "bp")
 _GROUPED = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
 
 
+def _seen(text: str) -> str:
+    """Without the characters that nobody sees, such as a zero-width space. They would split a word in two."""
+    return "".join(char for char in text if unicodedata.category(char) != "Cf")
+
+
 def _plain(text: str) -> str:
-    return unicodedata.normalize("NFKC", text).translate(_DASHES)
+    return unicodedata.normalize("NFKC", _seen(text)).translate(_DASHES)
+
+
+def readable(text: str) -> str:
+    """The text as a person reads it: one plain space between words, ordinary letters, nothing invisible. Text that was
+    copied from a page or a document often differs from what was typed, and a rule must not miss "do not" for it.
+    A fraction such as one half keeps its sign, because written out it would be another number."""
+    usual = (c if unicodedata.category(c) == "No" else unicodedata.normalize("NFKC", c) for c in _seen(text))
+    return " ".join("".join(usual).split())
 
 
 def _sign(hit: re.Match[str], plain: str) -> str:
@@ -54,6 +69,23 @@ def _sign(hit: re.Match[str], plain: str) -> str:
     joins = hit["sign"] and hit.start("sign") > 0 and plain[hit.start("sign") - 1].isalnum()
     minus = "-" in ("" if joins else hit["sign"] or "") or "-" in (hit["sign2"] or "")
     return "-" if minus or (hit["open"] and hit["close"]) else ""
+
+
+def each(text: str) -> Iterator[tuple[int, Decimal, str]]:
+    """Every figure that has one reading: where it starts, its value and `percent`, `bps` or nothing as its unit."""
+    plain = _plain(text)
+    for hit in _NUMBER.finditer(plain):
+        scale = " ".join((hit["scale"] or "").lower().split())
+        unit = "percent" if scale in _PERCENT else "bps" if scale in _BPS else ""
+        digits = hit["digits"].replace(",", "") if _GROUPED.fullmatch(hit["digits"]) else None
+        # A spelling with two readings, such as `12,5`, agrees with no amount, so it is given as one that none can be.
+        value = Decimal(_sign(hit, plain) + digits) * _TIMES.get(scale, 1) if digits else Decimal("-Infinity")
+        yield hit.start("digits"), value, unit
+
+
+def without(text: str) -> str:
+    """The text without its figures and their units."""
+    return _NUMBER.sub(" ", _plain(text))
 
 
 def amounts(text: str) -> set[Decimal]:

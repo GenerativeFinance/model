@@ -16,10 +16,6 @@ from gefi_model.runner.namespaces import CGROUPS, CONTROLLERS, NamespaceBackend
 MIB = 1024 * 1024
 
 
-def leftovers() -> list[str]:
-    return [path.name for path in (CGROUPS / "pids").glob("gefi-run-*") if not path.name.startswith("gefi-run-proof")]
-
-
 BASE = GuestLimits(
     wall_seconds=10, cpu_seconds=5, memory_bytes=128 * MIB, processes=16, storage_bytes=8 * MIB,
     output_bytes=65536, artifact_bytes=1000, artifact_files=3,
@@ -56,7 +52,9 @@ def guest(
 
 
 def traces(*names: str) -> list[str]:
-    """Control groups, mounts and processes of these guests, or of all that `start` ran."""
+    """Control groups, mounts and processes of these guests, or of all that `start` ran.
+
+    Only of these: another run on this host may be healthy. What everybody has here is in the report at the end."""
     mine = names or tuple(started)
     groups = [f"{kind}/{path.name}" for kind in CONTROLLERS for path in (CGROUPS / kind).glob("gefi-run-*")]
     mounts = Path("/proc/self/mountinfo").read_text().splitlines()

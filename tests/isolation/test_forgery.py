@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 from isolation import image
 from isolation.bench import FIXED, TEST_ID, TESTS, Bench
-from isolation.guests import leftovers
 
 from gefi_model.canonical import canonical_bytes, sha256_hex
 from gefi_model.ports import ProtectedFile, TestManifest
@@ -77,7 +76,7 @@ def bench(folder: Path, root: Path, backend: NamespaceBackend) -> Iterator[Bench
     made.edits = {"budget.wall_seconds": 20}
     yield made
     made.supervisor.close()
-    assert (leftovers(), made.left_behind()) == ([], [])
+    assert (made.traces(), made.left_behind()) == ([], [])
 
 
 def outcomes(bench: Bench, candidate: str) -> dict[str, str]:
@@ -142,7 +141,7 @@ def test_code_in_one_node_test_cannot_pass_another(folder: Path, node_backend: N
     made.supervisor.close()
     found = {item.test_id: item.outcome for item in record.tests}
     assert found[ids[1]] == "failed", record.log
-    assert leftovers() == []
+    assert made.traces() == []
 
 
 def test_the_python_harnesses_guard_the_report_alike() -> None:

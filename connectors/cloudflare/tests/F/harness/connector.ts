@@ -455,6 +455,10 @@ export class ReferenceConnector implements Host {
     if (sha256(canonical(await this.#current(known, signal))) !== plan.base) throw new Refusal('stale', 'base_changed');
     const blockers = this.#incompatible(plan);
     if (blockers.length) throw new Refusal('conflict', blockers[0]!);
+    // Another send of the same change may have begun while the provider was read.
+    const meanwhile = this.#writes.get(key);
+    if (meanwhile) return this.#started(tool, meanwhile.jobRef, plan);
+    if (approval.used) throw new Refusal('denied', 'approval_missing_or_not_valid');
     // Everything is recorded before the change leaves, so an interrupted change can be found again.
     approval.used = true;
     const jobRef = `jb_${sha256(key).slice(0, 20)}`;

@@ -1,0 +1,522 @@
+{
+  "$defs": {
+    "DatasetField": {
+      "additionalProperties": false,
+      "description": "As in the product's `Dataset.fields`.",
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "number",
+            "string",
+            "boolean",
+            "timestamp"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "unit": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "unit"
+      ],
+      "title": "DatasetField",
+      "type": "object"
+    },
+    "DatasetNeed": {
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Contract",
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/DatasetField"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "title": "Fields",
+          "type": "array"
+        },
+        "max_age_days": {
+          "anyOf": [
+            {
+              "maximum": 36500,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Age Days"
+        },
+        "need_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Need Id",
+          "type": "string"
+        },
+        "point_in_time": {
+          "description": "The input must be a dated view, so that no later value slips in.",
+          "title": "Point In Time",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "need_id",
+        "contract",
+        "fields",
+        "point_in_time",
+        "max_age_days"
+      ],
+      "title": "DatasetNeed",
+      "type": "object"
+    },
+    "Decisions": {
+      "additionalProperties": false,
+      "description": "Five answers that stay apart. Good tool use is no financial validity.",
+      "properties": {
+        "connector": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Connector",
+          "type": "string"
+        },
+        "engineering": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Engineering",
+          "type": "string"
+        },
+        "financial_validity": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Financial Validity",
+          "type": "string"
+        },
+        "independent_review": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Independent Review",
+          "type": "string"
+        },
+        "release": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Release",
+          "type": "string"
+        }
+      },
+      "required": [
+        "engineering",
+        "connector",
+        "financial_validity",
+        "independent_review",
+        "release"
+      ],
+      "title": "Decisions",
+      "type": "object"
+    },
+    "Evaluation": {
+      "additionalProperties": false,
+      "description": "What was measured. A screen shows both numbers of a metric, and never only a percentage.",
+      "properties": {
+        "limits": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Limits",
+          "type": "array"
+        },
+        "metrics": {
+          "items": {
+            "$ref": "#/$defs/MetricView"
+          },
+          "title": "Metrics",
+          "type": "array"
+        },
+        "outcome": {
+          "enum": [
+            "qualified",
+            "not_qualified",
+            "inconclusive"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "receipt_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Receipt Digest",
+          "type": "string"
+        },
+        "suite_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Suite Digest",
+          "type": "string"
+        },
+        "suite_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Suite Id",
+          "type": "string"
+        },
+        "valid_until": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Valid Until",
+          "type": "string"
+        }
+      },
+      "required": [
+        "suite_id",
+        "suite_digest",
+        "receipt_digest",
+        "outcome",
+        "metrics",
+        "limits",
+        "valid_until"
+      ],
+      "title": "Evaluation",
+      "type": "object"
+    },
+    "Explanation": {
+      "additionalProperties": false,
+      "description": "One open point, in words for a screen. The code is stable and the text is not.",
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "resolved_by": {
+          "enum": [
+            "you",
+            "provider",
+            "evaluator",
+            "reviewer",
+            "owner",
+            "platform",
+            "nobody"
+          ],
+          "title": "Resolved By",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "text",
+        "resolved_by"
+      ],
+      "title": "Explanation",
+      "type": "object"
+    },
+    "Fit": {
+      "additionalProperties": false,
+      "properties": {
+        "compatible": {
+          "title": "Compatible",
+          "type": "boolean"
+        },
+        "need_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Need Id",
+          "type": "string"
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/Explanation"
+          },
+          "title": "Problems",
+          "type": "array"
+        },
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Snapshot Id"
+        }
+      },
+      "required": [
+        "need_id",
+        "snapshot_id",
+        "compatible",
+        "problems"
+      ],
+      "title": "Fit",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "Licence": {
+      "additionalProperties": false,
+      "properties": {
+        "purpose": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "restrictions": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Restrictions",
+          "type": "array"
+        },
+        "valid_until": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null if no licence holds now.",
+          "title": "Valid Until"
+        }
+      },
+      "required": [
+        "purpose",
+        "valid_until",
+        "restrictions"
+      ],
+      "title": "Licence",
+      "type": "object"
+    },
+    "MetricView": {
+      "additionalProperties": false,
+      "properties": {
+        "denominator": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Denominator",
+          "type": "integer"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        },
+        "numerator": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Numerator",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "numerator",
+        "denominator"
+      ],
+      "title": "MetricView",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:specialist-listing:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One exact version for one purpose, in one project, at one time.",
+  "properties": {
+    "actions": {
+      "items": {
+        "enum": [
+          "read_evidence",
+          "request_supervised_run",
+          "read_reasons",
+          "appeal"
+        ],
+        "type": "string"
+      },
+      "title": "Actions",
+      "type": "array"
+    },
+    "asked_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Asked At",
+      "type": "string"
+    },
+    "availability": {
+      "enum": [
+        "available",
+        "unavailable",
+        "withdrawn"
+      ],
+      "title": "Availability",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.specialist-listing.v1",
+      "default": "gefi.model.specialist-listing.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "datasets": {
+      "items": {
+        "$ref": "#/$defs/DatasetNeed"
+      },
+      "title": "Datasets",
+      "type": "array"
+    },
+    "decisions": {
+      "$ref": "#/$defs/Decisions"
+    },
+    "evaluation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Evaluation"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "explanations": {
+      "items": {
+        "$ref": "#/$defs/Explanation"
+      },
+      "title": "Explanations",
+      "type": "array"
+    },
+    "fits": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Fit"
+      },
+      "title": "Fits",
+      "type": "array"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "licence": {
+      "$ref": "#/$defs/Licence"
+    },
+    "limitations": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Limitations",
+      "type": "array"
+    },
+    "model_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Model Id",
+      "type": "string"
+    },
+    "purpose": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Purpose",
+      "type": "string"
+    },
+    "release_digest": {
+      "description": "Of the exact configurations that run together.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Release Digest",
+      "type": "string"
+    },
+    "revision": {
+      "description": "Send it back with a run request.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Revision",
+      "type": "string"
+    },
+    "successor": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Successor"
+    },
+    "tasks": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Tasks",
+      "type": "array"
+    },
+    "title": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "version": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "model_id",
+    "version",
+    "release_digest",
+    "title",
+    "tasks",
+    "limitations",
+    "purpose",
+    "revision",
+    "asked_at",
+    "availability",
+    "decisions",
+    "explanations",
+    "datasets",
+    "fits",
+    "licence",
+    "evaluation",
+    "successor",
+    "actions",
+    "integration"
+  ],
+  "title": "Listing",
+  "type": "object"
+}
