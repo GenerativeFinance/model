@@ -7,6 +7,7 @@ import json
 from collections.abc import Generator, Sequence
 from typing import Any
 
+from gefi_model.adapters.inference.batches import Rows
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal
 
 
@@ -97,14 +98,16 @@ class MockBackend:
             "completion_tokens": count,
         }
 
-    def embed(self, texts: Sequence[str], timeout: float) -> list[list[int]]:
-        return [
+    def embed(self, texts: Sequence[str], timeout: float) -> Rows:
+        rows = [
             [int(hashlib.sha256(text.encode()).hexdigest()[i : i + 4], 16) for i in range(0, 32, 4)] for text in texts
         ]
+        return Rows(rows, sum(len(text.split()) + 1 for text in texts))
 
-    def rerank(self, query: str, documents: Sequence[str], timeout: float) -> list[int]:
+    def rerank(self, query: str, documents: Sequence[str], timeout: float) -> Rows:
         words = set(query.lower().split())
-        return [len(words & set(text.lower().split())) * 10**6 for text in documents]
+        scores = [len(words & set(text.lower().split())) * 10**6 for text in documents]
+        return Rows(scores, sum(len(query.split()) + len(text.split()) + 1 for text in documents))
 
     def cancel(self) -> None:
         self.cancelled = True

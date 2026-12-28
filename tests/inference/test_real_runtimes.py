@@ -74,11 +74,17 @@ class Conformance(unittest.TestCase):
         self.addCleanup(holder.cleanup)
         self.dir = holder.name
 
-    def open(self, script: Any, timeout_ms: Any = 20000, load: bool = True, context: int = 1024) -> Any:
+    def open(
+        self, script: Any, timeout_ms: Any = 20000, load: bool = True, context: int = 1024, task: str = "chat"
+    ) -> Any:
         root = Path(MODELS) / script / self.folder
         files = [{"path": p.name, "sha256": sha256_file(p), "bytes": p.stat().st_size} for p in sorted(root.iterdir())]
         model = s.entry(
-            self.fmt, files, template=(Path(MODELS) / "template.jinja").read_text(), architecture=ARCHITECTURE
+            self.fmt,
+            files,
+            template=(Path(MODELS) / "template.jinja").read_text(),
+            architecture=ARCHITECTURE,
+            task=task,
         )
         kind, version, artifact = self.runtime()
         machine = probe(
@@ -316,6 +322,21 @@ class RealLlamaCpp(Conformance):
     def test_structured_output_is_constrained_by_the_grammar(self) -> None:
         result = self.open("text").generate(s.ask("hi", response_schema=SCHEMA))["result"]
         assert result["kind"] == "structured"
+
+    def test_vectors_of_long_texts_and_of_many(self) -> None:
+        """Longer than the 512 tokens that the server reads in one piece by default, and more than one batch."""
+        session = self.open("vectors", context=4096, task="embedding")
+        long = "ab" * 1500
+        (first, other), alone = session.embed([long, "b" * 3000]), session.embed([long])[0]
+        assert first == alone
+        assert first != other
+        receipt = strict_loads((Path(self.dir) / "state/receipts.jsonl").read_bytes().splitlines()[0])
+        assert (receipt["batch"]["measured_tokens"], receipt["batch"]["estimated_tokens"]) == (6000, 6016)
+        texts = [chr(97 + i % 26) * (1 + i // 26) + "z" for i in range(150)]
+        whole = session.embed(texts)
+        assert whole == session.embed(texts[:70]) + session.embed(texts[70:])
+        assert whole[149] == session.embed(texts[149:])[0]
+        self.refuses("context_exceeded", session.embed, ["a" * 4097])
 
 
 @unittest.skipUnless(MODELS and MLX, "GEFI_TINY_MODELS and GEFI_MLX_PYTHON are not set")

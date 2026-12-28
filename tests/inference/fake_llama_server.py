@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import socketserver
 import time
+from array import array
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
@@ -14,6 +16,8 @@ from typing import Any
 parser = argparse.ArgumentParser()
 for name in ("model", "host", "api-key-file", "ctx-size", "parallel", "fit", "cache-ram", "cors-origins", "gpu-layers"):
     parser.add_argument(f"--{name}", required=True)
+for name in ("batch-size", "ubatch-size"):
+    parser.add_argument(f"--{name}")
 for name in ("offline", "no-context-shift", "no-ui", "no-slots", "jinja", "embedding", "reranking"):
     parser.add_argument(f"--{name}", action="store_true")
 args = parser.parse_args()
@@ -67,9 +71,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/tokenize":
             return self.reply(200, {"tokens": list(range(len(body["content"].split())))})
         if self.path == "/v1/embeddings":
-            return self.reply(
-                200, {"data": [{"index": i, "embedding": [len(t) / 10, -0.5]} for i, t in enumerate(body["input"])]}
-            )
+            assert body["encoding_format"] == "base64"
+            assert not args.embedding or args.batch_size == args.ubatch_size == args.ctx_size
+            rows = [base64.b64encode(array("f", [len(t) / 10, -0.5]).tobytes()).decode() for t in body["input"]]
+            return self.reply(200, {"data": [{"index": i, "embedding": row} for i, row in enumerate(rows)]})
         if self.path == "/v1/rerank":
             return self.reply(
                 200, {"results": [{"index": i, "relevance_score": -float(i)} for i in range(len(body["documents"]))]}

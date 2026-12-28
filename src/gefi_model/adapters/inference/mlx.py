@@ -14,6 +14,7 @@ from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
 from typing import Any
 
+from gefi_model.adapters.inference.batches import Rows
 from gefi_model.adapters.inference.contract import wire_message, wire_tools
 from gefi_model.adapters.inference.launch import RuntimeProcess
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal, need_int
@@ -193,8 +194,8 @@ class MlxBackend:
             self.process.stop()
             self.process = self.child = None
 
-    def embed(self, texts: Sequence[str], timeout: float) -> list[list[int]]:
+    def embed(self, texts: Sequence[str], timeout: float) -> Rows:
         raise Refusal("runtime_cannot_embed")
 
-    def rerank(self, query: str, documents: Sequence[str], timeout: float) -> list[int]:
+    def rerank(self, query: str, documents: Sequence[str], timeout: float) -> Rows:
         raise Refusal("runtime_cannot_rerank")

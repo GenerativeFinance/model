@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import math
 import sys
 import time
+from array import array
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Protocol
@@ -86,9 +88,11 @@ class VectorIndex:
     def __init__(self, corpus: Corpus, embedder: Embedder, batch: int = 16) -> None:
         self.corpus_digest, self.model = corpus.corpus_digest, need_str(embedder.identity, "embedder_identity", HEX64)
         self.ids = sorted(corpus.documents)
-        self.vectors: list[list[int]] = []
+        self.vectors: list[array[int]] = []  # 8 bytes for a number, a list of integers takes 36
         for start in range(0, len(self.ids), batch):
-            self.vectors += embedder.embed([corpus.documents[i][:MAX_CHARS] for i in self.ids[start : start + batch]])
+            rows = embedder.embed([corpus.documents[i][:MAX_CHARS] for i in self.ids[start : start + batch]])
+            self.vectors += [array("q", row) for row in rows]
+        self.norms = [math.sumprod(row, row) for row in self.vectors]
         if len({len(v) for v in self.vectors}) != 1 or len(self.vectors) != len(self.ids):
             raise Refusal("embedding_dimensions_inconsistent")
 
@@ -101,13 +105,12 @@ class VectorIndex:
         if len(vector) != len(self.vectors[0]):
             raise Refusal("embedding_dimensions_inconsistent")
 
-        def key(pair: tuple[str, list[int]]) -> tuple[int, str]:
-            name, other = pair
-            dot, norm = sum(a * b for a, b in zip(vector, other, strict=True)), sum(b * b for b in other)
+        keys = []
+        for name, other, norm in zip(self.ids, self.vectors, self.norms, strict=True):
+            dot = math.sumprod(vector, other)  # exact for integers
             # Compare signed squared cosines as integers; the query norm is the same for every document.
-            return (-(dot * abs(dot) * 10**6 // norm) if norm else 1, name)
-
-        return [name for name, _ in sorted(zip(self.ids, self.vectors, strict=True), key=key)]
+            keys.append((-(dot * abs(dot) * 10**6 // norm) if norm else 1, name))
+        return [name for _, name in sorted(keys)]
 
 
 class SessionModel:
@@ -132,6 +135,18 @@ class SessionModel:
 
     def rerank(self, query: str, documents: Sequence[str]) -> list[int]:
         return self.session.rerank(query, documents, data_class=self.data_class)
+
+    def order(self, question: str, texts: Sequence[bytes]) -> list[int]:
+        """Session 2's `Ranker`: every position once, best first. Equal scores keep the order that was given.
+
+        A text that is too long for the model is refused and not cut, and so is one that is no UTF-8."""
+        if not texts:
+            return []
+        try:
+            scores = self.rerank(question, [text.decode() for text in texts])
+        except UnicodeDecodeError:
+            raise Refusal("batch_malformed") from None
+        return sorted(range(len(texts)), key=lambda i: (-scores[i], i))
 
 
 def rerank(ranking: list[str], query: str, corpus: Corpus, model: Reranker) -> list[str]:

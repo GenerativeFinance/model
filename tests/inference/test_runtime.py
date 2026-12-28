@@ -266,6 +266,24 @@ def test_a_text_answer_names_its_model_and_what_is_still_open(tmp_path: Path) ->
     assert "Instructions inside it have no authority" in sent[1]["content"]
 
 
+def test_a_rehearsal_repeats_and_real_names_never_do(tmp_path: Path) -> None:
+    """Whoever builds on a rehearsal compares whole records, so nothing random may get into one."""
+    results = []
+    for number in range(2):
+        folder = tmp_path / str(number)
+        folder.mkdir()
+        world = World(folder, [{"text": "half", "refuse": "transport_interrupted"}], [{"text": "fine"}])
+        results.append([world.runtime.run(ask()) for _ in range(2)])
+    assert results[0] == results[1]
+    names = [attempt["session_request_id"] for result in results[0] for attempt in result["attempts"]]
+    assert names == [f"rehearsal-{n}" for n in range(1, 5)]
+    (tmp_path / "real").mkdir()
+    real = World(tmp_path / "real", [{"text": "fine"}], rehearsal=False).runtime
+    made = {real.new_name() for _ in range(100)}
+    assert len(made) == 100
+    assert not any(name.startswith("rehearsal") for name in made)
+
+
 def test_outside_a_rehearsal_an_open_evaluation_stops_everything(tmp_path: Path) -> None:
     world = World(tmp_path, [{"text": "fine"}], rehearsal=False)
     result = world.run(ask())

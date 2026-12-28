@@ -1,0 +1,1048 @@
+{
+ "digest": "02917d3757ccdb2e34ba82530670837fd05d726a7b9c0e50bcc6001a2d5c263d",
+ "examples": [
+  {
+   "name": "text",
+   "receipts": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": null,
+     "budget_spent": {
+      "calls": 1,
+      "time_us": 120000,
+      "tokens": 14
+     },
+     "data_class": "internal",
+     "digest": "658be1225e79df5e6f50167b870821d88431b90c64b6ab68cf22a705bc78fb0a",
+     "elapsed_us": 120000,
+     "entry_digest": "19daa3b5cd4450484a7d80026a6a6cb9dc2fe1ede9e5329a54e45fb384920d82",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "completed:text",
+     "previous": null,
+     "profile_digest": "2c9b2fa9e461e0310e1505566a4b7cb0690ec5b1769f6664ae7b96595bca5b54",
+     "request_digest": "b0a824725d10e63741bf4dfa6a7c34d44659c19d25c806639c164a0ae603dc52",
+     "request_id": "text-1",
+     "result_sha256": "fb437f7158551624e89ba82993f79af0925b88752a05d17c7627f0bad0a797f1",
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": {
+      "bytes": 42,
+      "events": 9,
+      "first_text_us": 50000,
+      "first_token_us": 50000,
+      "stop_us": null
+     },
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": {
+      "completion_tokens": 8,
+      "counted_prompt_tokens": 6,
+      "first_token_us": 50000,
+      "latency_us": 120000,
+      "peak_memory_bytes": 5368709120,
+      "peak_memory_source": "simulated",
+      "prompt_tokens": 6
+     },
+     "weight_digest": "ff915e8b0e475085b208fd5bf73db960abbf2d708132c4ee0cfc2c3b5018452e"
+    }
+   ],
+   "requests": [
+    "text-1"
+   ],
+   "shows": "Usage, stream and peak memory are all known."
+  },
+  {
+   "name": "tool-proposed",
+   "receipts": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": null,
+     "budget_spent": {
+      "calls": 1,
+      "time_us": 50000,
+      "tokens": 74
+     },
+     "data_class": "internal",
+     "digest": "79ca8f666195bf1078b7772b04308965857b355f99eeb5e712dcd95dc9a4cc58",
+     "elapsed_us": 50000,
+     "entry_digest": "19daa3b5cd4450484a7d80026a6a6cb9dc2fe1ede9e5329a54e45fb384920d82",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "completed:tool_proposal",
+     "previous": null,
+     "profile_digest": "2c9b2fa9e461e0310e1505566a4b7cb0690ec5b1769f6664ae7b96595bca5b54",
+     "request_digest": "fd0956cb8096942080183c7e3a1a36ecd18a4ead2077bd30dbb61a6989616440",
+     "request_id": "tool-proposed-1",
+     "result_sha256": "6e533032697cec0eed722aef4e39a047c9e5892abe78dd8fe97cfa6d72ea3be0",
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": {
+      "bytes": 75,
+      "events": 3,
+      "first_text_us": null,
+      "first_token_us": 50000,
+      "stop_us": null
+     },
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": {
+      "completion_tokens": 1,
+      "counted_prompt_tokens": 73,
+      "first_token_us": 50000,
+      "latency_us": 50000,
+      "peak_memory_bytes": 5368709120,
+      "peak_memory_source": "simulated",
+      "prompt_tokens": 73
+     },
+     "weight_digest": "ff915e8b0e475085b208fd5bf73db960abbf2d708132c4ee0cfc2c3b5018452e"
+    }
+   ],
+   "requests": [
+    "tool-proposed-1"
+   ],
+   "shows": "A proposal has no text, so `first_text_us` is null."
+  },
+  {
+   "name": "memory-unknown",
+   "receipts": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": null,
+     "budget_spent": {
+      "calls": 1,
+      "time_us": 120000,
+      "tokens": 14
+     },
+     "data_class": "internal",
+     "digest": "ecce1399d80639832eb29a1987ab45049ad9986224c8216848deafff75feffda",
+     "elapsed_us": 120000,
+     "entry_digest": "19daa3b5cd4450484a7d80026a6a6cb9dc2fe1ede9e5329a54e45fb384920d82",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "completed:text",
+     "previous": null,
+     "profile_digest": "2c9b2fa9e461e0310e1505566a4b7cb0690ec5b1769f6664ae7b96595bca5b54",
+     "request_digest": "b0a824725d10e63741bf4dfa6a7c34d44659c19d25c806639c164a0ae603dc52",
+     "request_id": "memory-unknown-1",
+     "result_sha256": "fb437f7158551624e89ba82993f79af0925b88752a05d17c7627f0bad0a797f1",
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": {
+      "bytes": 42,
+      "events": 9,
+      "first_text_us": 50000,
+      "first_token_us": 50000,
+      "stop_us": null
+     },
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": {
+      "completion_tokens": 8,
+      "counted_prompt_tokens": 6,
+      "first_token_us": 50000,
+      "latency_us": 120000,
+      "peak_memory_bytes": null,
+      "peak_memory_source": null,
+      "prompt_tokens": 6
+     },
+     "weight_digest": "ff915e8b0e475085b208fd5bf73db960abbf2d708132c4ee0cfc2c3b5018452e"
+    }
+   ],
+   "requests": [
+    "memory-unknown-1"
+   ],
+   "shows": "The runtime gave no peak. It is null and not zero."
+  },
+  {
+   "name": "broken-off",
+   "receipts": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": null,
+     "budget_spent": {
+      "calls": 1,
+      "time_us": 70000,
+      "tokens": 70
+     },
+     "data_class": "internal",
+     "digest": "3a673ec5bc3f437cb21f2af4f8d3781058e588274a39cafcec9f753e5cb1d341",
+     "elapsed_us": 70000,
+     "entry_digest": "19daa3b5cd4450484a7d80026a6a6cb9dc2fe1ede9e5329a54e45fb384920d82",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "refused:transport_interrupted",
+     "previous": null,
+     "profile_digest": "2c9b2fa9e461e0310e1505566a4b7cb0690ec5b1769f6664ae7b96595bca5b54",
+     "request_digest": "b0a824725d10e63741bf4dfa6a7c34d44659c19d25c806639c164a0ae603dc52",
+     "request_id": "broken-off-1",
+     "result_sha256": null,
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": {
+      "bytes": 14,
+      "events": 3,
+      "first_text_us": 50000,
+      "first_token_us": 50000,
+      "stop_us": null
+     },
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": null,
+     "weight_digest": "ff915e8b0e475085b208fd5bf73db960abbf2d708132c4ee0cfc2c3b5018452e"
+    }
+   ],
+   "requests": [
+    "broken-off-1"
+   ],
+   "shows": "No usage, but `stream` says what had arrived."
+  },
+  {
+   "name": "invalid-answer",
+   "receipts": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": null,
+     "budget_spent": {
+      "calls": 1,
+      "time_us": 50000,
+      "tokens": 74
+     },
+     "data_class": "internal",
+     "digest": "5c0848daea405343161705831adaa3f1bfc87fec4165f5965a55156e35bdbcc9",
+     "elapsed_us": 50000,
+     "entry_digest": "19daa3b5cd4450484a7d80026a6a6cb9dc2fe1ede9e5329a54e45fb384920d82",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "refused:value_missing_field:$.files",
+     "previous": null,
+     "profile_digest": "2c9b2fa9e461e0310e1505566a4b7cb0690ec5b1769f6664ae7b96595bca5b54",
+     "request_digest": "fd0956cb8096942080183c7e3a1a36ecd18a4ead2077bd30dbb61a6989616440",
+     "request_id": "invalid-answer-1",
+     "result_sha256": null,
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": {
+      "bytes": 15,
+      "events": 3,
+      "first_text_us": null,
+      "first_token_us": 50000,
+      "stop_us": null
+     },
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": {
+      "completion_tokens": 1,
+      "counted_prompt_tokens": 73,
+      "first_token_us": 50000,
+      "latency_us": 50000,
+      "peak_memory_bytes": 5368709120,
+      "peak_memory_source": "simulated",
+      "prompt_tokens": 73
+     },
+     "weight_digest": "ff915e8b0e475085b208fd5bf73db960abbf2d708132c4ee0cfc2c3b5018452e"
+    }
+   ],
+   "requests": [
+    "invalid-answer-1"
+   ],
+   "shows": "The model wrote, and the answer was refused. Its usage still counts."
+  },
+  {
+   "name": "stopped",
+   "receipts": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": null,
+     "budget_spent": {
+      "calls": 1,
+      "time_us": 50000,
+      "tokens": 69
+     },
+     "data_class": "internal",
+     "digest": "b432b4f8d857c83c69c6bcbc899e7aa4214dc2a2f86e6422c373848092340207",
+     "elapsed_us": 50000,
+     "entry_digest": "19daa3b5cd4450484a7d80026a6a6cb9dc2fe1ede9e5329a54e45fb384920d82",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "refused:cancelled",
+     "previous": null,
+     "profile_digest": "2c9b2fa9e461e0310e1505566a4b7cb0690ec5b1769f6664ae7b96595bca5b54",
+     "request_digest": "b9ba31185ef4921784d92b9e7d230aa55ec27563757552a479d6581fa209c685",
+     "request_id": "stopped-1",
+     "result_sha256": null,
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": {
+      "bytes": 3,
+      "events": 1,
+      "first_text_us": 50000,
+      "first_token_us": 50000,
+      "stop_us": 0
+     },
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": null,
+     "weight_digest": "ff915e8b0e475085b208fd5bf73db960abbf2d708132c4ee0cfc2c3b5018452e"
+    }
+   ],
+   "requests": [
+    "stopped-1"
+   ],
+   "shows": "`stop_us` is the time from the stop to the end of the request."
+  },
+  {
+   "name": "never-sent",
+   "receipts": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": null,
+     "budget_spent": {
+      "calls": 0,
+      "time_us": 0,
+      "tokens": 0
+     },
+     "data_class": "internal",
+     "digest": "7d47aea966061b9524d8a65d7bad0fb5eb32ebab4c3397ed111f59f10b776f19",
+     "elapsed_us": 0,
+     "entry_digest": "19daa3b5cd4450484a7d80026a6a6cb9dc2fe1ede9e5329a54e45fb384920d82",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "refused:output_limit_exceeded",
+     "previous": null,
+     "profile_digest": "2c9b2fa9e461e0310e1505566a4b7cb0690ec5b1769f6664ae7b96595bca5b54",
+     "request_digest": "725689f69d8d8547898ea331577051f30b449d81364c1719ccd2b7dc0e917903",
+     "request_id": "never-sent-1",
+     "result_sha256": null,
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": null,
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": null,
+     "weight_digest": "ff915e8b0e475085b208fd5bf73db960abbf2d708132c4ee0cfc2c3b5018452e"
+    }
+   ],
+   "requests": [
+    "never-sent-1"
+   ],
+   "shows": "Refused before the model was asked: no usage and no stream."
+  },
+  {
+   "name": "own-limit",
+   "receipts": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": null,
+     "budget_spent": {
+      "calls": 0,
+      "time_us": 0,
+      "tokens": 0
+     },
+     "data_class": "internal",
+     "digest": "45d98e9328b0b84249ab9150dfc55e5d6da1c0a2661b15f7beb504d343dc3c04",
+     "elapsed_us": 0,
+     "entry_digest": "19daa3b5cd4450484a7d80026a6a6cb9dc2fe1ede9e5329a54e45fb384920d82",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "refused:budget_exceeded:model_tokens",
+     "previous": null,
+     "profile_digest": "2c9b2fa9e461e0310e1505566a4b7cb0690ec5b1769f6664ae7b96595bca5b54",
+     "request_digest": "b0a824725d10e63741bf4dfa6a7c34d44659c19d25c806639c164a0ae603dc52",
+     "request_id": "own-limit-1",
+     "result_sha256": null,
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": null,
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": null,
+     "weight_digest": "ff915e8b0e475085b208fd5bf73db960abbf2d708132c4ee0cfc2c3b5018452e"
+    }
+   ],
+   "requests": [
+    "own-limit-1"
+   ],
+   "shows": "The request did not fit into the tokens that its caller had left."
+  },
+  {
+   "name": "budget-spent",
+   "receipts": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": null,
+     "budget_spent": {
+      "calls": 1,
+      "time_us": 120000,
+      "tokens": 14
+     },
+     "data_class": "internal",
+     "digest": "e9dc496b65113e2b050ae4374b3a7eae50332adc859d8424f0be5f4bb421d8e3",
+     "elapsed_us": 120000,
+     "entry_digest": "19daa3b5cd4450484a7d80026a6a6cb9dc2fe1ede9e5329a54e45fb384920d82",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "completed:text",
+     "previous": null,
+     "profile_digest": "2c9b2fa9e461e0310e1505566a4b7cb0690ec5b1769f6664ae7b96595bca5b54",
+     "request_digest": "b0a824725d10e63741bf4dfa6a7c34d44659c19d25c806639c164a0ae603dc52",
+     "request_id": "budget-spent-1",
+     "result_sha256": "fb437f7158551624e89ba82993f79af0925b88752a05d17c7627f0bad0a797f1",
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": {
+      "bytes": 42,
+      "events": 9,
+      "first_text_us": 50000,
+      "first_token_us": 50000,
+      "stop_us": null
+     },
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": {
+      "completion_tokens": 8,
+      "counted_prompt_tokens": 6,
+      "first_token_us": 50000,
+      "latency_us": 120000,
+      "peak_memory_bytes": 5368709120,
+      "peak_memory_source": "simulated",
+      "prompt_tokens": 6
+     },
+     "weight_digest": "ff915e8b0e475085b208fd5bf73db960abbf2d708132c4ee0cfc2c3b5018452e"
+    },
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": null,
+     "budget_spent": {
+      "calls": 1,
+      "time_us": 120000,
+      "tokens": 14
+     },
+     "data_class": "internal",
+     "digest": "caa01f05defe07819e845268278cf39f13214a86113d18403024d8ef65d76336",
+     "elapsed_us": 0,
+     "entry_digest": "19daa3b5cd4450484a7d80026a6a6cb9dc2fe1ede9e5329a54e45fb384920d82",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "refused:budget_exhausted:calls",
+     "previous": "e9dc496b65113e2b050ae4374b3a7eae50332adc859d8424f0be5f4bb421d8e3",
+     "profile_digest": "2c9b2fa9e461e0310e1505566a4b7cb0690ec5b1769f6664ae7b96595bca5b54",
+     "request_digest": "b0a824725d10e63741bf4dfa6a7c34d44659c19d25c806639c164a0ae603dc52",
+     "request_id": "budget-spent-2",
+     "result_sha256": null,
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": null,
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": null,
+     "weight_digest": "ff915e8b0e475085b208fd5bf73db960abbf2d708132c4ee0cfc2c3b5018452e"
+    }
+   ],
+   "requests": [
+    "budget-spent-1",
+    "budget-spent-2"
+   ],
+   "shows": "The second request finds the session budget used up."
+  },
+  {
+   "name": "vectors",
+   "receipts": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": {
+      "batches": 3,
+      "bytes": 6190,
+      "charged_tokens": 7390,
+      "dimensions": 8,
+      "done": 150,
+      "estimated_tokens": 7390,
+      "items": 150,
+      "largest_batch_bytes": 2652,
+      "measured_tokens": 1200,
+      "peak_memory_bytes": 5368709120,
+      "peak_memory_source": "simulated",
+      "slowest_batch_us": 20000
+     },
+     "budget_spent": {
+      "calls": 1,
+      "time_us": 60000,
+      "tokens": 7390
+     },
+     "data_class": "internal",
+     "digest": "50a6b54c3914d3995d7d750654867a3bedfa86c5f4bd28f440e0cd412ca7bf5e",
+     "elapsed_us": 60000,
+     "entry_digest": "c24a4c8e9263e85d1348e5a9be68067d39f36bbf246c48ea226598df632711ad",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "completed:embedding",
+     "previous": null,
+     "profile_digest": "d4c7019b46c79a68985ea400ddc175a3fc567c313e850c40cf924a24be9794ae",
+     "request_digest": null,
+     "request_id": "vectors-1",
+     "result_sha256": null,
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": null,
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": null,
+     "weight_digest": "ff915e8b0e475085b208fd5bf73db960abbf2d708132c4ee0cfc2c3b5018452e"
+    }
+   ],
+   "requests": [
+    "vectors-1"
+   ],
+   "shows": "150 texts in three batches."
+  },
+  {
+   "name": "scores",
+   "receipts": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": {
+      "batches": 2,
+      "bytes": 16090,
+      "charged_tokens": 18490,
+      "dimensions": null,
+      "done": 300,
+      "estimated_tokens": 18490,
+      "items": 300,
+      "largest_batch_bytes": 10654,
+      "measured_tokens": 3000,
+      "peak_memory_bytes": 5368709120,
+      "peak_memory_source": "simulated",
+      "slowest_batch_us": 20000
+     },
+     "budget_spent": {
+      "calls": 1,
+      "time_us": 40000,
+      "tokens": 18490
+     },
+     "data_class": "internal",
+     "digest": "a7a153264336981c93bd1b257806e3cab324fba7efb806c2cc2948b813887c50",
+     "elapsed_us": 40000,
+     "entry_digest": "e4279f5f63d24a60b30cab40f3ebf035e4853779b19c4d93b1583732268be4ac",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "completed:reranking",
+     "previous": null,
+     "profile_digest": "dc7723838b3df9e1df9e65534554c7cf30182d06b6031fa0e11cd4563d9f4a71",
+     "request_digest": null,
+     "request_id": "scores-1",
+     "result_sha256": null,
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": null,
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": null,
+     "weight_digest": "ff915e8b0e475085b208fd5bf73db960abbf2d708132c4ee0cfc2c3b5018452e"
+    }
+   ],
+   "requests": [
+    "scores-1"
+   ],
+   "shows": "300 texts in two batches."
+  },
+  {
+   "name": "vectors-uncounted",
+   "receipts": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": {
+      "batches": 1,
+      "bytes": 120,
+      "charged_tokens": 144,
+      "dimensions": 8,
+      "done": 3,
+      "estimated_tokens": 144,
+      "items": 3,
+      "largest_batch_bytes": 120,
+      "measured_tokens": null,
+      "peak_memory_bytes": 5368709120,
+      "peak_memory_source": "simulated",
+      "slowest_batch_us": 20000
+     },
+     "budget_spent": {
+      "calls": 1,
+      "time_us": 20000,
+      "tokens": 144
+     },
+     "data_class": "internal",
+     "digest": "1667b0603b097ed364f9a6a2eee062a9b81d3d6740b1aef0320ff6cb94d8696e",
+     "elapsed_us": 20000,
+     "entry_digest": "c24a4c8e9263e85d1348e5a9be68067d39f36bbf246c48ea226598df632711ad",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "completed:embedding",
+     "previous": null,
+     "profile_digest": "d4c7019b46c79a68985ea400ddc175a3fc567c313e850c40cf924a24be9794ae",
+     "request_digest": null,
+     "request_id": "vectors-uncounted-1",
+     "result_sha256": null,
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": null,
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": null,
+     "weight_digest": "ff915e8b0e475085b208fd5bf73db960abbf2d708132c4ee0cfc2c3b5018452e"
+    }
+   ],
+   "requests": [
+    "vectors-uncounted-1"
+   ],
+   "shows": "The runtime counted no tokens. The estimate is charged."
+  },
+  {
+   "name": "vectors-broken-off",
+   "receipts": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": {
+      "batches": 2,
+      "bytes": 6190,
+      "charged_tokens": 6290,
+      "dimensions": 8,
+      "done": 64,
+      "estimated_tokens": 7390,
+      "items": 150,
+      "largest_batch_bytes": 2652,
+      "measured_tokens": 512,
+      "peak_memory_bytes": null,
+      "peak_memory_source": null,
+      "slowest_batch_us": 20000
+     },
+     "budget_spent": {
+      "calls": 1,
+      "time_us": 40000,
+      "tokens": 6290
+     },
+     "data_class": "internal",
+     "digest": "8ce744d574792f55fd36652bed3ee8c60a1e57718d0b76e1114ffe1807c64675",
+     "elapsed_us": 40000,
+     "entry_digest": "c24a4c8e9263e85d1348e5a9be68067d39f36bbf246c48ea226598df632711ad",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "refused:transport_interrupted",
+     "previous": null,
+     "profile_digest": "d4c7019b46c79a68985ea400ddc175a3fc567c313e850c40cf924a24be9794ae",
+     "request_digest": null,
+     "request_id": "vectors-broken-off-1",
+     "result_sha256": null,
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": null,
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": null,
+     "weight_digest": "ff915e8b0e475085b208fd5bf73db960abbf2d708132c4ee0cfc2c3b5018452e"
+    }
+   ],
+   "requests": [
+    "vectors-broken-off-1"
+   ],
+   "shows": "The second batch failed. The caller got no rows at all."
+  },
+  {
+   "name": "vectors-too-many",
+   "receipts": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": {
+      "batches": 0,
+      "bytes": null,
+      "charged_tokens": 0,
+      "dimensions": null,
+      "done": 0,
+      "estimated_tokens": null,
+      "items": 4097,
+      "largest_batch_bytes": null,
+      "measured_tokens": 0,
+      "peak_memory_bytes": null,
+      "peak_memory_source": null,
+      "slowest_batch_us": null
+     },
+     "budget_spent": {
+      "calls": 0,
+      "time_us": 0,
+      "tokens": 0
+     },
+     "data_class": "internal",
+     "digest": "227ea8fa184708dc08c5443ba30e70628dd7ad8cf166933d2b550f47c52d4598",
+     "elapsed_us": 0,
+     "entry_digest": "c24a4c8e9263e85d1348e5a9be68067d39f36bbf246c48ea226598df632711ad",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "refused:batch_too_many_items",
+     "previous": null,
+     "profile_digest": "d4c7019b46c79a68985ea400ddc175a3fc567c313e850c40cf924a24be9794ae",
+     "request_digest": null,
+     "request_id": "vectors-too-many-1",
+     "result_sha256": null,
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": null,
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": null,
+     "weight_digest": "ff915e8b0e475085b208fd5bf73db960abbf2d708132c4ee0cfc2c3b5018452e"
+    }
+   ],
+   "requests": [
+    "vectors-too-many-1"
+   ],
+   "shows": "Refused before the first batch."
+  }
+ ],
+ "integration": "mock",
+ "joined": {
+  "receipts": {
+   "first": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": null,
+     "budget_spent": {
+      "calls": 1,
+      "time_us": 0,
+      "tokens": 0
+     },
+     "data_class": "internal",
+     "digest": "c601fd726a0e579baa041e0ea4fcd76651e42b43e5d6a3cf6fdc2f83f79941fd",
+     "elapsed_us": 0,
+     "entry_digest": "1cf74e94ea9080eec108e66ee7b01da97c49356e2981e64141435e20b8a72aa1",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "completed:count",
+     "previous": null,
+     "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+     "request_digest": null,
+     "request_id": "rehearsal-1",
+     "result_sha256": null,
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": null,
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": null,
+     "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+    },
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": null,
+     "budget_spent": {
+      "calls": 2,
+      "time_us": 70000,
+      "tokens": 1080
+     },
+     "data_class": "internal",
+     "digest": "959c46bbdf119b5e628213f187f4efc41d6c98bb045889ded2072ded922a5c53",
+     "elapsed_us": 70000,
+     "entry_digest": "1cf74e94ea9080eec108e66ee7b01da97c49356e2981e64141435e20b8a72aa1",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "refused:transport_interrupted",
+     "previous": "c601fd726a0e579baa041e0ea4fcd76651e42b43e5d6a3cf6fdc2f83f79941fd",
+     "profile_digest": "07c26f304bf5a3fe93cdc00ebc24859e0697fc0eee323eee51f7170e3ddba726",
+     "request_digest": "485cd582ef844cdda99d273ffd7b350ea881161a90dd680d8155436de608b7e3",
+     "request_id": "rehearsal-1",
+     "result_sha256": null,
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": {
+      "bytes": 14,
+      "events": 3,
+      "first_text_us": 50000,
+      "first_token_us": 50000,
+      "stop_us": null
+     },
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": null,
+     "weight_digest": "57a9cad9ef0db14dbc0fe664ccc41fddafa43a4310d40b428554f3824a2eb360"
+    }
+   ],
+   "second": [
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": null,
+     "budget_spent": {
+      "calls": 1,
+      "time_us": 0,
+      "tokens": 0
+     },
+     "data_class": "internal",
+     "digest": "dcde57542514341db622affc4fc42ea905b42551830882bf170d4f3fdee1c733",
+     "elapsed_us": 0,
+     "entry_digest": "52db3f13d95373ed2413355f4d80913a5c3a182e107df32de7be15b73207413a",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "completed:count",
+     "previous": null,
+     "profile_digest": "ee702d72a7640828d4c1ff59092cc2087c7dd7ddac86592a79cf5a7de05258e7",
+     "request_digest": null,
+     "request_id": "rehearsal-2",
+     "result_sha256": null,
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": null,
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": null,
+     "weight_digest": "b15e844b46847b9fbbea3292b02e1354cea5d5db7a849bfba6d6ca27ab027a22"
+    },
+    {
+     "at": "2026-12-24T12:00:00Z",
+     "batch": null,
+     "budget_spent": {
+      "calls": 2,
+      "time_us": 120000,
+      "tokens": 64
+     },
+     "data_class": "internal",
+     "digest": "c5e12e4b7bd51049d826a552c88797b9954d4c8e66a64dae0ffe24ea0ed2ecc8",
+     "elapsed_us": 120000,
+     "entry_digest": "52db3f13d95373ed2413355f4d80913a5c3a182e107df32de7be15b73207413a",
+     "identity": "simulated",
+     "measurement": "simulated",
+     "outcome": "completed:text",
+     "previous": "dcde57542514341db622affc4fc42ea905b42551830882bf170d4f3fdee1c733",
+     "profile_digest": "ee702d72a7640828d4c1ff59092cc2087c7dd7ddac86592a79cf5a7de05258e7",
+     "request_digest": "485cd582ef844cdda99d273ffd7b350ea881161a90dd680d8155436de608b7e3",
+     "request_id": "rehearsal-2",
+     "result_sha256": "fb437f7158551624e89ba82993f79af0925b88752a05d17c7627f0bad0a797f1",
+     "runtime": {
+      "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+      "backend": "none",
+      "kind": "mock",
+      "version": "1"
+     },
+     "schema": "gefi.model.generation-receipt.v1",
+     "stream": {
+      "bytes": 42,
+      "events": 9,
+      "first_text_us": 50000,
+      "first_token_us": 50000,
+      "stop_us": null
+     },
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "usage": {
+      "completion_tokens": 8,
+      "counted_prompt_tokens": 56,
+      "first_token_us": 50000,
+      "latency_us": 120000,
+      "peak_memory_bytes": null,
+      "peak_memory_source": null,
+      "prompt_tokens": 56
+     },
+     "weight_digest": "b15e844b46847b9fbbea3292b02e1354cea5d5db7a849bfba6d6ca27ab027a22"
+    }
+   ]
+  },
+  "result": {
+   "at": "2026-12-24T12:00:00Z",
+   "attempts": [
+    {
+     "authority_digest": "dddd7765d378b3df603b534e1a80adb4e3b0cc6a0cd7c2b4095c09f23214e203",
+     "connect_us": 1000000,
+     "first_token_us": null,
+     "kind": "runtime",
+     "model_tokens": 1080,
+     "outcome": "transport_interrupted",
+     "peak_memory_bytes": null,
+     "route_id": "first",
+     "session_request_id": "rehearsal-1",
+     "wall_us": 1070000
+    },
+    {
+     "authority_digest": "f8485023b7212888be93de78e165bfdc3f380e91b77ee70d3a8a8c5734f9bdc2",
+     "connect_us": 1000000,
+     "first_token_us": 50000,
+     "kind": null,
+     "model_tokens": 64,
+     "outcome": "completed",
+     "peak_memory_bytes": null,
+     "route_id": "second",
+     "session_request_id": "rehearsal-2",
+     "wall_us": 1120000
+    }
+   ],
+   "authoritative": false,
+   "authority": {
+    "at": "2026-12-24T12:00:00Z",
+    "digest": "f8485023b7212888be93de78e165bfdc3f380e91b77ee70d3a8a8c5734f9bdc2",
+    "evaluation_digests": [],
+    "limits": {
+     "latency_p95_us": null,
+     "max_attempts": 2,
+     "max_output_tokens": 1024,
+     "max_total_tokens": 24000,
+     "max_wall_ms": 300000
+    },
+    "model": {
+     "measurement": "simulated",
+     "profile_digest": "ee702d72a7640828d4c1ff59092cc2087c7dd7ddac86592a79cf5a7de05258e7",
+     "route_id": "second",
+     "template_sha256": "9117d71d457a182f8f61a83cfb295912c2e829659e4418fceb358da4add59637",
+     "tokenizer_sha256": "e174a1012e6c059b3ff91cce363f9135e61ca68501b8f001d51f2ccda24eced1",
+     "weight_digest": "b15e844b46847b9fbbea3292b02e1354cea5d5db7a849bfba6d6ca27ab027a22"
+    },
+    "permissions": {
+     "execute": false,
+     "state_figures": "free",
+     "tools": [],
+     "tools_digest": "58a355fccaf8aed6229a69345a5e6d7a7fe5873f0bcc43363585e178f3d892f8"
+    },
+    "rehearsal": true,
+    "request_digest": "ce1997e1ecfb5fc85ef0e4139ee7defffb870201f1979441e82996251b6ede60",
+    "runtime": {
+     "artifact_sha256": "2bcd3e14dca8fdb18ca3d4e958bb1c4df002598ae6e5d80fc9d9824a6b5dc450",
+     "kind": "mock",
+     "limits": {
+      "context_tokens": 8192,
+      "load_timeout_ms": 5000,
+      "max_concurrency": 1,
+      "max_output_tokens": 2048,
+      "request_timeout_ms": 5000
+     },
+     "version": "1"
+    },
+    "schema": "gefi.model.inference-authority.v1",
+    "scope": {
+     "data_class": "internal",
+     "project": "rehearsal"
+    },
+    "selection_digest": "062e4adf420f91dc799c9d70e02b43d110d44beb89086fe44da7f27264a8b383",
+    "specialist": {
+     "area": "typescript",
+     "binding_digest": "544c2f8230b1d12443d4dc285096d486fadc65c5bec46c3bbf7801802141b4c6",
+     "id": "typescript-engineer",
+     "version": "0.1"
+    }
+   },
+   "context": {
+    "complete": true,
+    "data_class": "internal",
+    "digest": "b0d7d3c6ef2373c93f7655c22695ac30259c67820214f5a38b5283a4b689ebfa",
+    "dropped": [],
+    "kept": [
+     "instruction",
+     "code-1",
+     "task"
+    ]
+   },
+   "digest": "a32d1689f3ef1278854151392f71b7f724bd67499b03d129c537fd5c5c1ea438",
+   "executed": false,
+   "integration": "mock",
+   "model": {
+    "measurement": "simulated",
+    "profile_digest": "ee702d72a7640828d4c1ff59092cc2087c7dd7ddac86592a79cf5a7de05258e7",
+    "route_id": "second",
+    "weight_digest": "b15e844b46847b9fbbea3292b02e1354cea5d5db7a849bfba6d6ca27ab027a22"
+   },
+   "open_evaluations": [
+    "evaluation_missing:typescript-repairs"
+   ],
+   "output": {
+    "kind": "text",
+    "text": "The type is wider than the caller expects."
+   },
+   "qualified": false,
+   "reasons": [],
+   "request_digest": "ce1997e1ecfb5fc85ef0e4139ee7defffb870201f1979441e82996251b6ede60",
+   "schema": "gefi.model.specialist-result.v1",
+   "selection_digest": "062e4adf420f91dc799c9d70e02b43d110d44beb89086fe44da7f27264a8b383",
+   "specialist": {
+    "area": "typescript",
+    "binding_digest": "544c2f8230b1d12443d4dc285096d486fadc65c5bec46c3bbf7801802141b4c6",
+    "id": "typescript-engineer",
+    "version": "0.1"
+   },
+   "state": "completed",
+   "usage": {
+    "calls": 2,
+    "cost_microusd": null,
+    "model_tokens": 1144,
+    "peak_memory_bytes": null,
+    "wall_us": 2190000
+   }
+  },
+  "shows": "One request that two models tried. The runtime made the result, each session its receipts."
+ },
+ "note": "Invented requests, scripted answers and declared numbers. They show the form of a receipt only.",
+ "receipt_schema": "gefi.model.generation-receipt.v1",
+ "schema": "gefi.model.receipt-examples.v1"
+}

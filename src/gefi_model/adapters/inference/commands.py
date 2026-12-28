@@ -32,6 +32,7 @@ from gefi_model.routing import (
     finance_eval,
     finance_scenarios,
     finance_variants,
+    receipt_examples,
     rehearsal,
     retrieval,
     specialists,
@@ -270,6 +271,7 @@ def configure(parser: argparse.ArgumentParser) -> None:
     who.add_argument("--cases", type=Path, default=Path("eval/routes/dispatch-cases.json"))
     play = add("rehearse", "Run every kind of request through the specialist runtime with scripted models.")
     play.add_argument("--bindings", type=Path, default=Path("profiles/specialists.json"))
+    play.add_argument("--receipts", action="store_true", help="give the receipts of the sessions, for their readers")
     add("capacity", "Simulate the host topologies. Declared assumptions, no hardware claims.")
     add("reliability", "Simulate a broken worker and a busy project on one and on four Macs. Declared assumptions.")
     add("queue-history", "Measure on this machine whether a long history slows the job queue. Loads no model.")
@@ -346,7 +348,8 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
         sys.stderr.write(json.dumps({"timing_on_this_machine": timing}) + "\n")
     elif args.action == "rehearse":
         with tempfile.TemporaryDirectory() as folder:
-            value = rehearsal.examples(Path(folder), specialists.validate_set(_read(args.bindings)))
+            made = receipt_examples if args.receipts else rehearsal
+            value = made.examples(Path(folder), specialists.validate_set(_read(args.bindings)))
     elif args.action == "reliability":
         value = reliability.compare()
     elif args.action == "fleet":

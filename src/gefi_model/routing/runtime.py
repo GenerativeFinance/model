@@ -18,6 +18,7 @@ on a simulated session only, so it can never answer a real question with an unqu
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 import threading
@@ -167,9 +168,14 @@ class SpecialistRuntime:
         rehearsal: bool = False,
         clock_us: Callable[[], int] = lambda: time.monotonic_ns() // 1000,
         retries: int = 0,
+        new_name: Callable[[], str] | None = None,
     ) -> None:
         """`retries` is how often one route may be asked again after its runtime broke. Every attempt counts against
-        the limits of the specialist, and `connect` has to lend a session that is loaded again."""
+        the limits of the specialist, and `connect` has to lend a session that is loaded again. `new_name` names each
+        attempt for its session. No name may come twice, or a stop could reach the request of someone else. So names are
+        random, except in a rehearsal, which counts them so that it gives the same record every time."""
+        count = itertools.count(1)
+        self.new_name = new_name or ((lambda: f"rehearsal-{next(count)}") if rehearsal else (lambda: uuid.uuid4().hex))
         self.retries = need_int(retries, "retries", 0, MAX_RETRIES)
         self.bindings, self.choose, self.connect, self.now = bindings, choose, connect, now
         self.receipts, self.rehearsal, self.clock_us = receipts, rehearsal, clock_us
@@ -260,6 +266,7 @@ class _Run:
         self.tokens = self.calls = 0
         self.peak: int | None = None
         self.authority: Record | None = None
+        self.request_id: str | None = None
         self.timing: Record = {}
         self.plan: Record | None = None
         self.selection: Record | None = None
@@ -397,7 +404,7 @@ class _Run:
     def _once(self, route_id: str) -> Record:
         """One attempt and its line in the accounts, whatever way it ends."""
         started, tokens, outcome = self.runtime.clock_us(), self.tokens, "completed"
-        self.authority, self.timing = None, {}
+        self.authority, self.timing, self.request_id = None, {}, None
         try:
             return self._connected(route_id)
         except Exception as error:
@@ -415,6 +422,8 @@ class _Run:
                     "outcome": outcome,
                     "kind": None if outcome == "completed" else classify(outcome).kind,
                     "authority_digest": self.authority and self.authority["digest"],
+                    # The name of this attempt in the receipts of the session. None: the session was never asked.
+                    "session_request_id": self.request_id,
                     "model_tokens": self.tokens - tokens,
                     "wall_us": self.runtime.clock_us() - started,
                     **{name: self.timing.get(name) for name in ("connect_us", "first_token_us", "peak_memory_bytes")},
@@ -435,7 +444,7 @@ class _Run:
             before = session.budget.spent["tokens"]
             try:
                 # New for every attempt, so that a stop of this one can never reach another user of the session.
-                name = uuid.uuid4().hex
+                self.request_id = name = self.runtime.new_name()
                 with self._watched(session, name):
                     answer = self._ask(session, left, name)
                 self._standing(session)  # an answer takes minutes, and what was withdrawn meanwhile counts

@@ -52,13 +52,56 @@ Refusals are `GefiModelError`s with a stable code, for example `profile_not_appr
 - The MLX worker numbers every command, repeats the number in each answer and stops only the command that a cancel names.
   A line with another number unloads the model (`transport_reply_of_other_request`).
 
-A generation receipt has two fields for this. `request_id` is the name that the caller gave. `stream` holds what was
+A receipt has two fields for this. `request_id` is the name that the caller gave. `stream` holds what was
 counted here: `events`, `bytes`, `first_token_us`, `first_text_us` (the first text that a person could see) and `stop_us`
 (from the first stop to the end of the request). It is there for refused replies too, for which `usage` is null.
 
 The checks cost about 1 µs for an event. 100 simulated replies of 200 tokens each, three runs before and after on one
 Linux machine: median 1.1 to 1.2 ms before and 1.3 to 1.4 ms after, from cancel to end 0.4 ms in both, peak memory 36 MiB
 in both. This says nothing about a real model.
+
+## Many texts at once
+
+`embed(texts)` and `rerank(query, documents)` take any number of texts up to a limit and give one row for each, in their
+order. `batches.py` cuts them into batches, which run one after the other. There is never more than one at a time.
+
+| Limit | Value |
+| --- | --- |
+| Texts of one operation | 4,096 |
+| UTF-8 bytes of one operation | 16 MiB. A query counts again for every document, because the model reads it again |
+| One text, with the query | the context of the approved profile |
+| Texts of one batch | 64 for vectors, 256 for scores |
+| UTF-8 bytes of one batch | 256 KiB |
+| Reply of the runtime | 4 MiB |
+| Numbers of one vector | 4,096, and always the same for a loaded model |
+| Time of one operation | the request timeout of the profile, for all batches together |
+| Tokens of one operation | reserved before the first batch: one for each byte and 8 more for each text |
+
+- Nothing is shortened. A text that does not fit refuses the operation before anything is sent.
+- Approval, revocations, clearance and a cancel are read again before every batch.
+- All rows or none. If one batch fails, the caller gets a refusal. The receipt says how many texts were done.
+- Every index has to come back once. Empty vectors, vectors of zeros, numbers that are not finite or above 10^6, and
+  another vector length or model name are refused.
+- `batch` in the receipt holds the counts, bytes, estimated and measured tokens, the slowest batch and the peak memory.
+  `measured_tokens` is null when the runtime did not count one of the batches. The higher of both numbers is charged.
+- Nothing is cached. A cache would have to be tied to the model, its tokenizer, the clearance and the source.
+- The llama.cpp server now reads texts for vectors and scores in one piece as long as the context. Its default refuses
+  more than 512 tokens. This needs more memory for its buffers, which the memory plan of a profile has to cover.
+- `routing.retrieval.SessionModel.order` fits the `Ranker` of session 2. It gives every position once.
+
+About 250 bytes a text, vectors of 1,024 numbers, a scripted server on one Linux machine, no model. The vectors and scores
+are the same before and after.
+
+| Texts | Vectors before, p50 / p95 ms | now | Largest reply before | now | Scores before, p50 ms | now |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 2.4 / 2.9 | 2.0 / 2.4 | 10 KiB | 5 KiB | 1.8 | 2.0 |
+| 16 | 10 / 13 | 6.3 / 7.3 | 161 KiB | 85 KiB | 1.8 | 1.8 |
+| 64 | 34 / 35 | 21 / 22 | 640 KiB | 343 KiB | 2.2 | 2.3 |
+| 256 | 136 / 190 | 83 / 98 | 2.5 MiB | 343 KiB | 2.6 | 2.7 |
+| 1,000 | refused, model unloaded | 322 / 329 | above 4 MiB | 343 KiB | 5.3 | 9.9 |
+
+Scores for 1,000 documents take longer, because they are four requests instead of one. With a real model that is a small
+part of the time. Python's own peak for 256 vectors fell from 18 to 11 MiB. Most of it is the result itself.
 
 ## Around the session
 
@@ -145,6 +188,18 @@ result = host.runtime.run(asked)
 `eval/routes/specialist-examples.json` holds one request and result for every way to end. It is
 `integration: mock`. Rebuild it with `uv run gefi-model inference rehearse --out eval/routes/specialist-examples.json`.
 Fields may be added to `gefi.model.specialist-result.v1`; none is renamed or removed under that name.
+
+### Receipts and results together
+
+`eval/routes/receipt-examples.json` holds receipts of the session for programs that read them: 14 cases with each field
+known and unknown, and one result with the receipts of its two attempts. They are `simulated` and hold no text. Rebuild
+it with `uv run gefi-model inference rehearse --receipts --out eval/routes/receipt-examples.json`.
+
+- Join them by name: `session_request_id` of an attempt is `request_id` in the receipts. It is random, or counted in a rehearsal, and says nothing
+  about the task. It is null when the attempt never got as far as asking a session.
+- One attempt has several receipts, because the session also counts the tokens of the request (`completed:count`).
+- `tokens` in `budget_spent` counts from the start of the session. For one attempt use `model_tokens` of the result.
+- A price is in neither. What a run cost stays unknown until someone states a price.
 
 ## Before a model runs
 

@@ -169,7 +169,7 @@ def write_mlx(path: Any, vocab: Any, pieces: Any, tensors: Any) -> None:
     )
 
 
-def write_gguf(path: Any, vocab: Any, tensors: Any) -> None:
+def write_gguf(path: Any, vocab: Any, tensors: Any, pooling: Any = None) -> None:
     writer = gguf.GGUFWriter(str(path), "qwen3")
     writer.add_name("gefi-tiny-scripted")
     for add, value in (
@@ -186,6 +186,8 @@ def write_gguf(path: Any, vocab: Any, tensors: Any) -> None:
         (writer.add_file_type, gguf.LlamaFileType.ALL_F32),
     ):
         add(value)
+    if pooling is not None:
+        writer.add_pooling_type(pooling)
     writer.add_tokenizer_model("gpt2")
     writer.add_tokenizer_pre("qwen2")
     writer.add_token_list(vocab)
@@ -233,6 +235,10 @@ def main(out: Any) -> None:
         write_mlx(out / name / "mlx", vocab, pieces, tensors)
         (out / name / "gguf").mkdir(parents=True)
         write_gguf(out / name / "gguf" / "model.gguf", vocab, tensors)
+    # The vector of a text is the mean over all its tokens. A server has to read such a text in one piece.
+    vocab = byte_alphabet() + SPECIAL + MARKERS
+    (out / "vectors" / "gguf").mkdir(parents=True)
+    write_gguf(out / "vectors" / "gguf" / "model.gguf", vocab, weights(vocab, MARKERS), gguf.PoolingType.MEAN)
     (out / "template.jinja").write_text(TEMPLATE)
 
 
