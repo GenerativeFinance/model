@@ -128,8 +128,9 @@ class Journal:
             conn.execute("BEGIN")
             previous: str | None = None
             found, named = expected_head is None, set[str]()
-            links = conn.execute("SELECT seq, digest, run_id, body FROM chain ORDER BY seq")
-            for number, (seq, identity, run_id, raw) in enumerate(links, 1):  # One at a time: they may be many.
+            # One link at a time. The query gets no name, because a refusal would keep it, and with it the lock.
+            read = "SELECT seq, digest, run_id, body FROM chain ORDER BY seq"
+            for number, (seq, identity, run_id, raw) in enumerate(conn.execute(read), 1):
                 try:
                     body = strict_loads(raw)
                     sound = seq == number == body["seq"] and body["previous"] == previous and body["run_id"] == run_id
