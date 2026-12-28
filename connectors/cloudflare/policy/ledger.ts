@@ -186,6 +186,7 @@ export class Ledger {
       this.#db.exec("COMMIT");
       if (formatOf(this.#db) !== "current") throw new Denied("integrity_failed");
       for (const chain of this.journal.chains()) this.journal.verify(chain);
+      this.#adoptTime();
     } catch (error) {
       this.#db.close();
       throw error instanceof Denied ? error : new Denied("integrity_failed");
@@ -194,6 +195,19 @@ export class Ledger {
 
   close(): void {
     this.#db.close();
+  }
+
+  /**
+   * An earlier version forgot the time of a refusal, but its event still shows it. A time before the newest event that
+   * was not refused is no such case. No version leaves that behind, so it stays as it is and `disagreements` names it.
+   * Refusals above the cap have no event. Of those only the day is known.
+   */
+  #adoptTime(): void {
+    const latest = (which: string): number => Number(this.#db.prepare(`SELECT max(json_extract(body, '$.at')) AS at FROM audit WHERE ${which}`).get()?.at ?? 0);
+    const [last, allowed] = [this.status().last_time, latest("json_extract(body, '$.outcome') != 'denied'")];
+    const silent = Number(this.#db.prepare("SELECT max(day) AS day FROM usage WHERE unbudgeted > ?").get(MAX_UNBUDGETED_EVENTS)?.day ?? 0);
+    const seen = Math.max(latest("true"), silent * DAY);
+    if (last >= allowed && last < seen) this.#db.prepare("UPDATE control SET last_time = ? WHERE last_time < ?").run(seen, seen);
   }
 
   /** Null when the clock itself says that it cannot be trusted. A halt and a withdrawal work without it. */
@@ -213,10 +227,12 @@ export class Ledger {
       const control = this.status();
       const clock = this.#read();
       const now = Math.max(clock ?? 0, control.last_time);
+      // Before the savepoint: a refusal undoes its work, and not that it was this late. An approval that was refused as
+      // expired would otherwise work again after the clock went back.
+      this.#db.prepare("UPDATE control SET last_time = ?").run(now);
       this.#db.exec("SAVEPOINT work");
       try {
         if ((clock === null || clock < control.last_time) && !options.whileHalted) throw new Denied("clock_moved_backwards");
-        this.#db.prepare("UPDATE control SET last_time = ?").run(now);
         if (control.halted && !options.whileHalted) throw new Denied("halted");
         const result = work(draft, now);
         this.#append(draft, now);
@@ -942,6 +958,13 @@ export class Ledger {
   /** For the provider adapter between steps, and for the last look before data leaves. Null means: go on.
    * Without a credential it answers for work that has not contacted the provider. */
   stillAuthorized(attempt: string, handle: string | null, generation = 0): Reason | null {
+    const reason = this.#look(attempt, handle, generation);
+    // A look leaves no event. When it refuses, its time is kept, or the same attempt could go on after the clock went back.
+    const now = reason === null ? null : this.#read();
+    if (now !== null) this.#db.prepare("UPDATE control SET last_time = ? WHERE last_time < ?").run(now, now);
+    return reason;
+  }
+  #look(attempt: string, handle: string | null, generation: number): Reason | null {
     try {
       const control = this.status();
       if (control.halted) return "halted";
@@ -1111,7 +1134,8 @@ const IDENTITY: Readonly<Record<Node, RegExp>> = {
 function checkIdentity(node: Node, identity: string): void {
   if (!Object.hasOwn(IDENTITY, node) || !IDENTITY[node].test(identity)) throw new Denied("identifier_malformed");
 }
-const day = (now: number): number => Math.floor(now / 86_400);
+const DAY = 86_400;
+const day = (now: number): number => Math.floor(now / DAY);
 const listed = (p: Profile, who: Principal): boolean => p.principals.some((x) => x.id === who.id && x.kind === who.kind);
 
 function inTime(p: Profile, now: number): void {
