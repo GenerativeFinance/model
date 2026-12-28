@@ -448,12 +448,12 @@ class InferenceSession:
                     "peak_memory_bytes": peak,
                     "peak_memory_source": peak_source,
                 }
-                self.budget.charge(usage["prompt_tokens"] + usage["completion_tokens"], usage["latency_us"])
-                if (
-                    usage["completion_tokens"] > req["max_output_tokens"]
-                    or usage["prompt_tokens"] + usage["completion_tokens"] > limits["context_tokens"]
-                ):
+                used = usage["prompt_tokens"] + usage["completion_tokens"]
+                self.budget.charge(used, usage["latency_us"])
+                if usage["completion_tokens"] > req["max_output_tokens"] or used > limits["context_tokens"]:
                     raise Refusal("runtime_exceeded_limits")
+                if max_total_tokens is not None and used > max_total_tokens:
+                    raise Refusal("budget_exceeded:model_tokens")
                 result = interpret(req, text="".join(text), calls=calls, finish_reason=end["finish_reason"])
                 response = {
                     "schema": RESPONSE_SCHEMA,

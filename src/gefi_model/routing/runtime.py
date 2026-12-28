@@ -514,7 +514,7 @@ class _Run:
             response_schema=CLAIMS if claims else None,
             seed=self.asked["seed"],
         )
-        body, self.plan = fit_session(session, empty, self.segments)
+        body, self.plan = fit_session(session, empty, self.segments, max_total_tokens=left)
         if missing := specialists.left_out(binding, self.asked, self.plan["kept"]):
             raise Refusal(f"context_lacks_knowledge:{missing[0]}")
         self._go_on()
