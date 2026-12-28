@@ -68,7 +68,7 @@ class Bench:
         self.image = Image(image_digest(root), "synthetic_fixture", None)
         self.argv: tuple[str, ...] = (image.python(), "-I", "-B", "/in/harness.py")
         self.harness: Harness = "python-unittest"
-        self.world = World(folder)
+        self.world = World(folder / "authority")  # Guests enter `folder`, so the ledger has one of its own.
         self.world.start()
         self.edits: Json = {}
         self.serial = 0
