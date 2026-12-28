@@ -28,6 +28,7 @@ from isolation.test_languages import on_host
 
 from gefi_model.canonical import canonical_bytes, sha256_hex
 from gefi_model.contracts import CandidateBinding, FailureReason, Principal, ToolRequest, ToolResult
+from gefi_model.controller.independence import Witness
 from gefi_model.policy.grants import Grant
 from gefi_model.ports import ProtectedFile, TestManifest
 from gefi_model.runner import independence, recorder
@@ -639,6 +640,25 @@ def executed(bench: Bench, files: dict[str, str]) -> tuple[IsolatedExecutor, Gra
     request = bench.request(grant, patch, manifest())
     bench.approve(grant.digest(), executor.execute(request, blobs).output["subject_digest"])
     return executor, grant, request, executor.execute(request, blobs)
+
+
+@pytest.mark.parametrize(
+    ("files", "verdict"),
+    [
+        ({"app/calc.py": FIXED}, "independent"),
+        (PLUGIN | {"app/settings.py": "PLUGINS = ['app.reporting']\n"}, "not_independent"),
+    ],
+)
+def test_a_witness_of_the_controller_reads_the_statement(bench: Bench, files: dict[str, str], verdict: str) -> None:
+    """Both halves of #162 in one run: this runner answers, and the strict form of the controller takes it."""
+    executor, grant, request, _ = executed(bench, files)
+    witness, patch = Witness(executor, RUNNER), bench.patch(files)
+    again = witness.execute(request, {sha256_hex(patch): patch, sha256_hex(manifest()): manifest()})
+    assert again.status == "succeeded"
+    found = witness.about(request.digest(), again.digest())
+    assert found is not None
+    assert (found.verdict, found.integration.value, found.candidate.repo) == (verdict, "mock", grant.repo)
+    assert witness.about(request.digest(), "0" * 64) is None
 
 
 @pytest.mark.parametrize(
