@@ -14,6 +14,14 @@ specialist on.
 GF-M38 is deterministic code of the product. A language model that explains its answers would be a second subject with
 its own receipts. None is named here.
 
+| | Calculation | Explanation |
+|---|---|---|
+| Subject | GF-M38 `runway-1.0.0` of the product | A model revision with a prompt revision. None exists |
+| Judged against | Hand values and two independent calculations | The receipt of the calculation and authorized sources |
+| Replay | The command above | `uv run gefi-model eval explanation`, synthetic examples |
+| Failures | 44 refused inputs, seeded faults | The list in [EXPLANATIONS.md](EXPLANATIONS.md) |
+| When it fails | The specialist stays off | The engine's answer is shown alone |
+
 ## What it holds
 
 | Part | Content |

@@ -15,8 +15,9 @@ from typing import Any
 import pytest
 from evaluation.support import PLAN
 
-from gefi_model.evaluation import GEFI_PIN, catalogue, navigation, qualification, release, stats
-from gefi_model.evaluation.canonical import EvalError, load
+from gefi_model.evaluation import GEFI_PIN, catalogue, explanation, navigation, qualification, release, stats
+from gefi_model.evaluation import explanation_examples as explanations
+from gefi_model.evaluation.canonical import EvalError, digest, load
 from gefi_model.evaluation.corporate import arithmetic, product_suite, runner, sweep
 from gefi_model.evaluation.forecast import harness, methods, scenarios
 from gefi_model.evaluation.forecast.data import generate
@@ -346,6 +347,22 @@ def test_the_committed_dossier_replays_from_the_product(product: Path) -> None:
     path = "platform/docs/financial/model-evidence-register.json"
     view = studies.read_register(engines.blob(product, GEFI_PIN, path), commit=GEFI_PIN)
     assert release.dossier(product, view, at="2026-12-27T00:00:00Z") == held
+
+
+def test_an_explanation_of_the_reference_also_holds_for_the_product(product: Path) -> None:
+    held = explanations.receipt()
+    engine = engines.ProductEngine(product)
+    try:
+        (answer,) = engine.batch([("GF-M38", explanations.example_input())])
+    finally:
+        engine.close()
+    body = {**{k: v for k, v in held.items() if k != "digest"}, "engine": engine.authority, "answer": answer["value"]}
+    own = {**body, "source_digest": engine.digest}
+    own["digest"] = digest(own)
+    item = explanations.question(own)
+    claims = explanations.explained(explanations.question(held), held)["claims"]
+    given = explanations.frame(item, state="answered", claims=claims)
+    assert explanation.judge(item, given, explanations.world(own))["state"] == "accepted"
 
 
 def test_three_futures_of_one_company(product: Path) -> None:

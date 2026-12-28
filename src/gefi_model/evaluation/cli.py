@@ -32,6 +32,8 @@ def configure(parser: argparse.ArgumentParser) -> None:
     whole.add_argument("bundle", type=Path, nargs="?", help="receipt, registration, outcomes, cases, corpus, reports")
     whole.add_argument("--key", type=Path, help="the custody key of a protected set, outside every git checkout")
     whole.add_argument("--examples", action="store_true", help="synthetic records for other sessions")
+    said = parts.add_parser("explanation", help="judge explanations of engine receipts; without a file, the examples")
+    said.add_argument("bundle", type=Path, nargs="?", help="cases, receipts, evidence texts and explanations")
     pair = parts.add_parser("compare", help="verify and compare two receipts of the same split")
     for name in ("baseline", "candidate"):
         pair.add_argument(name, type=Path)
@@ -101,6 +103,8 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
         return {"problems": problems, "checked": "arithmetic_only", "state": "failed" if problems else "passed"}
     if args.part == "provenance":
         return _provenance(args)
+    if args.part == "explanation":
+        return _explanation(args)
     if args.part == "compare":
         return _compare(args)
     if args.part == "cash":
@@ -147,6 +151,26 @@ def _provenance(args: argparse.Namespace) -> dict[str, Any]:
     key = custody.private_file(args.key).read_bytes() if args.key else None
     check = provenance.verify(held["receipt"], handoff.context(held, case_key=key))
     return {"check": check, "state": "passed" if check["state"] == "verified" else "failed"}
+
+
+def _explanation(args: argparse.Namespace) -> dict[str, Any]:
+    from . import explanation, explanation_examples
+
+    if args.bundle is None:
+        return {**explanation_examples.examples(), "state": "passed"}
+    held = load(args.bundle)
+    world = explanation.World(
+        now=held["now"],
+        receipts={r["digest"]: r for r in held["receipts"]},
+        texts=held["texts"],
+        revoked=frozenset(held["revoked"]),
+    )
+    given = {e["case"]: e["explanation"] for e in held["explanations"]}
+    if len(given) != len(held["explanations"]):
+        raise EvalError("explanation_twice")
+    facts = {k: held[k] for k in ("subject", "owner", "evaluator", "integration", "exposed_to_fix")}
+    report = explanation.evaluate(held["cases"], given, world, **facts)["report"]
+    return {"report": report, "state": "passed" if report["all_held"] else "failed"}
 
 
 def _compare(args: argparse.Namespace) -> dict[str, Any]:
