@@ -26,7 +26,7 @@ from gefi_model.contracts import AcceptanceCriterion, Capability, ContractRegist
 from gefi_model.controller import Controller, Journal, TaskView
 from gefi_model.controller.documents import CONTROLLER_CONTRACTS
 from gefi_model.controller.export import export_packet
-from gefi_model.controller.independence import TestIndependence
+from gefi_model.controller.independence import IndependenceAnswer
 from gefi_model.controller.team import TeamDesk
 from gefi_model.controller.trace import SpecialistTrace
 from gefi_model.errors import ContractError, GefiModelError, ReasonCode
@@ -215,7 +215,7 @@ def _run_intake(args: argparse.Namespace, settings: Settings) -> int:
 PLUGIN = Plugin(
     name="controller",
     owner="workspace",
-    contracts=(IntakeSnapshot, ForgeGrant, *CONTROLLER_CONTRACTS, SpecialistTrace, TestIndependence),
+    contracts=(IntakeSnapshot, ForgeGrant, *CONTROLLER_CONTRACTS, SpecialistTrace, IndependenceAnswer),
     commands=(
         Command("task", "run the engineering controller", _task_arguments, _run_task),
         Command("intake", "read a GitHub issue into a task (uses the network)", _intake_arguments, _run_intake),

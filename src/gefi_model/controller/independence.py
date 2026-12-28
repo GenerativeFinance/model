@@ -27,19 +27,18 @@ from gefi_model.contracts.common import Digest, Identifier, Timestamp, inconsist
 from gefi_model.controller.patch import steers_tests
 
 
-class TestIndependence(Contract):
+class IndependenceAnswer(Contract):
     """What the runner knows about one run. It says nothing about whether the tests passed."""
 
-    __test__ = False  # not a pytest class
-    CONTRACT: ClassVar[str] = "gefi.model.test-independence.v1"
-    contract: Literal["gefi.model.test-independence.v1"] = "gefi.model.test-independence.v1"
+    CONTRACT: ClassVar[str] = "gefi.model.independence-answer.v1"
+    contract: Literal["gefi.model.independence-answer.v1"] = "gefi.model.independence-answer.v1"
 
     request_digest: Digest
     result_digest: Digest
     candidate: CandidateBinding
-    verdict: Literal["independent", "not_independent", "unknown", "unsupported"] = Field(
+    verdict: Literal["independent", "not_independent", "undetermined", "unsupported"] = Field(
         description="`independent`: everything that chose, set up and judged the tests came from the base commit."
-        " `unknown`: something could not be resolved. `unsupported`: nobody can tell for this test runner."
+        " `undetermined`: something could not be resolved. `unsupported`: nobody can tell for this test runner."
     )
     reasons: Annotated[tuple[Identifier, ...], Field(max_length=32)] = Field(
         default=(), description="Stable codes. Required exactly when the verdict is not `independent`."
@@ -70,10 +69,10 @@ class TestIndependence(Contract):
 class IndependenceSource(Protocol):
     """Session 4. Answers for one finished run, or None if it does not know it. It starts nothing."""
 
-    def about(self, request_digest: str, result_digest: str) -> TestIndependence | None: ...
+    def about(self, request_digest: str, result_digest: str) -> IndependenceAnswer | None: ...
 
 
-def ask(source: IndependenceSource | None, receipt: ExecutionReceipt) -> TestIndependence | None:
+def ask(source: IndependenceSource | None, receipt: ExecutionReceipt) -> IndependenceAnswer | None:
     """A source that fails has given no answer."""
     if source is None:
         return None
@@ -81,10 +80,10 @@ def ask(source: IndependenceSource | None, receipt: ExecutionReceipt) -> TestInd
         found = source.about(receipt.request_digest, receipt.result_digest)
     except Exception:  # noqa: BLE001 - see docstring
         return None
-    return found if isinstance(found, TestIndependence) else None
+    return found if isinstance(found, IndependenceAnswer) else None
 
 
-def objection(found: TestIndependence | None, receipt: ExecutionReceipt, now: datetime) -> tuple[str, str] | None:
+def objection(found: IndependenceAnswer | None, receipt: ExecutionReceipt, now: datetime) -> tuple[str, str] | None:
     """Why this run cannot count as judged by independent tests. None if it can."""
     if found is None:
         return "independence_unknown", "Nobody could say whether the candidate steers the tests that judged it"
@@ -97,16 +96,16 @@ def objection(found: TestIndependence | None, receipt: ExecutionReceipt, now: da
     if parse_timestamp(found.issued_at) > now or now >= parse_timestamp(found.expires_at):
         return "independence_stale", "The statement about independent tests is not valid now"
     if found.verdict != "independent":
-        code = {"not_independent": "tests_not_independent", "unsupported": "independence_unsupported"}
+        code = "tests_not_independent" if found.verdict == "not_independent" else f"independence_{found.verdict}"
         said = f"The runner {found.harness} calls the tests {found.verdict}: {', '.join(found.reasons)}"
-        return code.get(found.verdict, "independence_unknown"), said[:500]
+        return code, said[:500]
     if found.integration is not Integration.INTEGRATED:
         return "independence_is_mock", "The statement about independent tests comes from a mock"
     return None
 
 
 def objections(
-    answers: Iterable[tuple[TestIndependence | None, ExecutionReceipt]], changed: Iterable[str], now: datetime
+    answers: Iterable[tuple[IndependenceAnswer | None, ExecutionReceipt]], changed: Iterable[str], now: datetime
 ) -> tuple[FailureReason, ...]:
     """One reason per code. A plan that names a file which steers tests always leaves the judgement to a person."""
     found = dict(o for answer, receipt in answers if (o := objection(answer, receipt, now)) is not None)

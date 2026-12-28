@@ -53,7 +53,7 @@ from gefi_model.controller.documents import (
     ReviewPacket,
     SpecialistRoster,
 )
-from gefi_model.controller.independence import IndependenceSource, TestIndependence, ask, objections
+from gefi_model.controller.independence import IndependenceAnswer, IndependenceSource, ask, objections
 from gefi_model.controller.journal import Journal, Transaction
 from gefi_model.controller.patch import check_patch
 from gefi_model.controller.roles import check_roles, select_writer
@@ -130,7 +130,7 @@ class Controller:
         self._fault = fault  # Tests raise from here to simulate a crash at a named point.
         self._specialists = specialists or roster()
         self._independence = independence
-        self._registry = ContractRegistry((*CORE_CONTRACTS, *CONTROLLER_CONTRACTS, TestIndependence))
+        self._registry = ContractRegistry((*CORE_CONTRACTS, *CONTROLLER_CONTRACTS, IndependenceAnswer))
 
     # Reading -----------------------------------------------------------------------------------------------------
 
