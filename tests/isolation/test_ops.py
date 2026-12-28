@@ -20,13 +20,13 @@ from typing import Any
 
 import pytest
 
-from gefi_model.canonical import canonical_bytes, digest
+from gefi_model.canonical import canonical_bytes, digest, sha256_hex
 from gefi_model.cli import main
 from gefi_model.contracts.common import Integration
 from gefi_model.errors import GefiModelError
 from gefi_model.ops import backup as backup_module
 from gefi_model.ops.backup import COMPONENTS, KNOWLEDGE, back_up, file_of, restore
-from gefi_model.ops.common import REASONS, stamp
+from gefi_model.ops.common import REASONS, ChainStore, stamp
 from gefi_model.ops.contracts import (
     AttemptStarted,
     BackupManifest,
@@ -303,6 +303,23 @@ def test_a_run_begins_at_authority_time(site: Site, ops: Operations) -> None:
     assert ops.events.events()[-1].at == stamp(ends - 1)
 
 
+def test_a_start_uses_the_time_that_the_authority_has_seen(site: Site, ops: Operations) -> None:
+    ops.limits = limits(site)
+    begin = site.now
+    site.now += 100
+    assert ops.health().mode == "ready"
+    site.now = begin + 1
+    start(ops, "run-1")
+    assert ops.events.events()[-1].at == stamp(begin + 100)
+
+
+def test_limits_that_have_not_begun_start_nothing(site: Site, ops: Operations) -> None:
+    ops.limits = limits(site)
+    site.now -= 1
+    assert ops.health().mode == "read_only"
+    assert refused("not_ready", lambda: start(ops, "run-1")).detail["checks"] == ["limits:limits_expired"]
+
+
 def test_nothing_shaped_like_a_secret_or_like_text_enters_the_ledger(ops: Operations) -> None:
     token = "ghp_" + "a" * 36
     refused("secret_in_record", lambda: start(ops, "run-1", task_id=token))
@@ -408,6 +425,36 @@ def test_entries_with_the_right_digests_must_still_make_sense(ops: Operations) -
     refused("chain_broken", ops.events.verify)
     ops.events.path.write_bytes(before)
     ops.events.verify()
+
+
+@pytest.mark.parametrize("wrong", ["digest", "previous", "number", "form"])
+def test_each_link_of_a_chain_is_checked_in_every_way(tmp_path: Path, wrong: str) -> None:
+    """Exactly one thing is wrong with the last entry, and everything else fits."""
+    (tmp_path / "own").mkdir(mode=0o700)
+    store = ChainStore(tmp_path / "own" / "chain.sqlite3", clock=lambda: 0)
+    with store.write() as conn:
+        first = store.add(conn, {"seq": 1, "previous": None})
+    entry = {"seq": 2, "previous": "0" * 64 if wrong == "previous" else first}
+    raw = json.dumps(entry).encode() if wrong == "form" else canonical_bytes(entry)
+    before = store.path.read_bytes()
+    for number, identity, sound in (
+        (3 if wrong == "number" else 2, "0" * 64 if wrong == "digest" else sha256_hex(raw), False),
+        (2, sha256_hex(raw), wrong in ("digest", "number")),
+    ):
+        with closing(sqlite3.connect(store.path, isolation_level=None)) as conn:
+            conn.execute("INSERT INTO chain VALUES (?, ?, ?)", (number, identity, raw))
+        if sound:
+            assert len(store.entries()) == 2
+        else:
+            refused("chain_broken", store.entries)
+        store.path.write_bytes(before)
+
+
+def test_the_row_of_an_open_run_has_to_follow_from_its_events(ops: Operations) -> None:
+    start(ops, "run-1")
+    ops.events.verify()
+    damage(ops.events.path, "UPDATE runs SET role = 'reviewer'")
+    refused("chain_broken", ops.events.verify)
 
 
 def test_a_check_beside_a_working_process_finds_no_damage(ops: Operations) -> None:
