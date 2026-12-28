@@ -1,0 +1,551 @@
+{
+  "schema": "gefi.model.release-dossier.v1",
+  "identity": {
+    "subject": "GF-M38",
+    "commit": "a81d26931d59006789e1157a0260df00c39da205",
+    "components": {
+      "runway": {
+        "model_id": "GF-M38",
+        "definition": "model-startup-runway-tracker",
+        "version": "runway-1.0.0@2c7c31dcc095de4531006b1fd42b17d88a3cedb2fadbcc458ee85df7b3d99915",
+        "protocol": "cb5bed4661843a3e166e74e7eaff12f29a9a488bcd932a0b73752f1da72882f1",
+        "dependencies": "incomplete"
+      },
+      "startup": {
+        "model_id": "GF-M31",
+        "definition": "model-startup-financial-model",
+        "version": "startup-1.0.0@639029ea95adcfdc901e502ac88d9d4c7833c2fe0b9b2a60abd6c49dfe728b1c",
+        "protocol": "8ea056179de86bfc23e6fa1e47404d34213e67ab8618230850d1ba7be349d4cb",
+        "dependencies": "complete"
+      },
+      "valuation": {
+        "model_id": "GF-M32",
+        "definition": "model-vc-method-valuation",
+        "version": "vc-valuation-1.0.0@37d872e340c3799283ce5616777d0f8f0b18487a762ed0d12df73de563ea5268",
+        "protocol": "de3ae0359922a65c796a4ce5cd3cd0fa763ef53cb0f2543d134dda35ff4e536d",
+        "dependencies": "complete"
+      }
+    },
+    "kernels": {
+      "__init__": "363980e4e5217ada9858ec7a9153a181a396396af86cd72c057c6f05f066353b",
+      "cap_table": "13e8cc0364e68d18dcf2e99e56135548fc60ae88b05e61c05a21dd647ed8f985",
+      "cash": "4940d61760994af7679f851e22c28380a1cf80fb8382ef07ca1102eb9eed9f3f",
+      "debt": "18276846e0c79251db3592852e7f48a186d57b2ea0c1b8979fa636510a4d353e",
+      "discounting": "0eab1f18be249193f5f89490cb1cccc44ab2e630fdc719fa14cab9d7381ba05f",
+      "ecl": "1beeeb12d1ea0ebafe87112d7abe4f74cfa13bda6759cb5a9c17769cf21d0820",
+      "grounding": "ba3a5972b90fe10feb162934d77bd9a6bc6ff71b27ff3d11890efa09c07c34a8",
+      "lease_buy": "694a37cf6744b59239b2a46269e8b858a2ac6f6edb7733622974572b59982209",
+      "liquidation": "146513091a4fb0e83bf400e3998976ff7853d4fc228daec6ea3698b9d5dedeb1",
+      "portfolio_math": "c4e6a30f885ef5b8a05f5504730c5af1666bee880b0ca8c6ad8dfd0555fc51fc",
+      "portfolio_optimiser": "129680e6fb75180270c2426a5394f5647df3b2ef79d624240dd97366b0bb01e3",
+      "reference_common": "92756ad81238b21b7dcd78ed8a7e3262a61d87755ed7ebc03779197f09e1047c",
+      "runway": "0cdc98aabe7602421f2b05be8fb78b4e2a7a7fdf791ce66376289086ebc3a075",
+      "scenario_comparison": "7c6df51247ee5af94ffc51298af919affba82da40d083a9cf2e8f80c76483d97",
+      "startup": "53ea9bfe9b8a040ceb1567f658b30b39df87e3083069fd4b7f2055ca1afb4a01",
+      "vc_valuation": "9da59aef0cb1cd99f89cbb0e894e8a52cf41cacff189fe75d05d7bcc87e06017",
+      "waterfall": "011dae66a4615a70a6830d497373fe30ed780183840a68fc7450dd1f2fe48221",
+      "working_capital": "bcdf8bc7ff7dbd879b689b74a6cd79aa3c484c186095298d5ff6fbf278e3ef28"
+    },
+    "language_model": null
+  },
+  "prerequisites": {
+    "model_version": {
+      "state": "unavailable",
+      "from": "the owner of the product",
+      "needs": "complete dependency declaration of the admitted version"
+    },
+    "evaluation": {
+      "state": "unavailable",
+      "from": "Session F and a custodian",
+      "needs": "receipt of S0 to S5 on blinded cases, with approved thresholds"
+    },
+    "data_rights": {
+      "state": "unavailable",
+      "from": "counsel",
+      "needs": "decision about the licence and the source of every real record"
+    },
+    "runtime": {
+      "state": "unavailable",
+      "from": "Session B",
+      "needs": "image that was built, and what it says about itself"
+    },
+    "artifacts": {
+      "state": "unavailable",
+      "from": "the owner of the release",
+      "needs": "stored and signed files, and who may sign"
+    },
+    "security": {
+      "state": "unavailable",
+      "from": "the owner of the product",
+      "needs": "all gates of the register passed"
+    },
+    "independent_review": {
+      "state": "unavailable",
+      "from": "a person who wrote none of it",
+      "needs": "review of the receipt and of the expected values"
+    },
+    "deployment_approval": {
+      "state": "unavailable",
+      "from": "two different people",
+      "needs": "one decision to approve and one to deploy, about this subject"
+    },
+    "monitoring": {
+      "state": "unavailable",
+      "from": "Session E and an operator",
+      "needs": "current signals and somebody on call"
+    },
+    "rollback": {
+      "state": "unavailable",
+      "from": "an operator",
+      "needs": "rehearsal with the real release, and a state to go back to"
+    }
+  },
+  "sources": {
+    "register": "https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/docs/financial/model-evidence-register.json",
+    "kernels": "https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/services/quant-engine/gefi_quant/",
+    "gates": "https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/security/release-gates.json",
+    "register_sha256": "ee355c95ebe16dc471d89d8eab0a2ede81943b59cd18160d378ff50c33725b31",
+    "gates_digest": "b7b1e59e68179d4e71e30248aaa00cb1d752ef712e969efd2131231fa57f0675"
+  },
+  "calculation": {
+    "evidence": "73e21d02960d0ec41a582cbbcb37d302a09cf053017c9946e452f1948bc89311",
+    "state": "verified_synthetic",
+    "capabilities": [
+      {
+        "capability": "GF-M31/plan@startup-1.0.0",
+        "capability_digest": "53c6b11b96acd925dee8379a19c9031faafe9dfe737d79efa43f9d697e8855b1",
+        "report_digest": "f99121d690898021027b7b4177e019ac2eb97c5e2bdd92be3f4d764b2a7db533",
+        "dataset": {
+          "id": "venture:startup",
+          "revision": "v1+100@20261227",
+          "digest": "4aae3d63c5e55e1377deaa62078c1556bb4f191a036bfe9ef94e6fc1522c2bbc",
+          "origin": "synthetic",
+          "author": "session-5 (AI) and second derivation (AI)",
+          "independent_review": "absent",
+          "contamination": []
+        },
+        "oracles": [
+          {
+            "id": "independent-reference:GF-M31/plan",
+            "digest": "7233f133681ff70aed173a9c46664d01d2a226b41205abf9ed9c3807e835d900",
+            "silent": []
+          },
+          {
+            "id": "second-derivation:GF-M31/plan",
+            "digest": "0c90242478b87e1c5a3611a0ee793f1094065f3b93e4d7b4801e979d632301c4",
+            "silent": [
+              "periods.*.bookingsMinor",
+              "projection.pendingReceiptsMinor",
+              "generatedInvoiceStates.rows.*.id"
+            ]
+          }
+        ],
+        "cases": 114,
+        "with_hand_value": 12,
+        "refused": []
+      },
+      {
+        "capability": "GF-M32/valuation@vc-valuation-1.0.0",
+        "capability_digest": "2310183d5e2158d74566f7ad503c789894e4e60fa969607fb8b8b105696137e3",
+        "report_digest": "938a5d7e61d513be35e9c497bcadb15ffe32d9a3b07e434c71d083e1580985bc",
+        "dataset": {
+          "id": "venture:valuation",
+          "revision": "v1+100@20261227",
+          "digest": "52d6030fb2137a89866b7138a11df35fdc18d2f6e43578bc0bde0ff7adfb9283",
+          "origin": "synthetic",
+          "author": "session-5 (AI) and second derivation (AI)",
+          "independent_review": "absent",
+          "contamination": []
+        },
+        "oracles": [
+          {
+            "id": "independent-reference:GF-M32/valuation",
+            "digest": "4ffd9c68f3b348403451f6a1d42f35e7b2b22ece3818aec968706cc1c0d64ca6",
+            "silent": []
+          },
+          {
+            "id": "second-derivation:GF-M32/valuation",
+            "digest": "80d1f9da6660f557de07b1c774395ffccf1315cfcb43bc295abd7935cd1edc70",
+            "silent": []
+          }
+        ],
+        "cases": 119,
+        "with_hand_value": 16,
+        "refused": []
+      },
+      {
+        "capability": "GF-M38/runway@runway-1.0.0",
+        "capability_digest": "20345b410c5436737ae51dd6750ba05ebd7a1136a28ad878bce9cfcac95190be",
+        "report_digest": "40dfa9179cd348e921bab121be13f65ff23f041e2a5563fd01e95cd2d42dfb87",
+        "dataset": {
+          "id": "corporate:runway",
+          "revision": "v1+100@20261227",
+          "digest": "7e269db2f06353456d4646145c2d7a582a4466418963939fe060f46ca6a68b27",
+          "origin": "synthetic",
+          "author": "session-5 (AI) and second derivation (AI)",
+          "independent_review": "absent",
+          "contamination": []
+        },
+        "oracles": [
+          {
+            "id": "independent-reference:GF-M38/runway",
+            "digest": "d859ade0f1acd479ffa540364210d7c66bfa355327862fdb80a99362411cd176",
+            "silent": []
+          },
+          {
+            "id": "second-derivation:GF-M38/runway",
+            "digest": "2ba594cd828cfe749eb1f5cb5ffb64e4262e479197c8e6de1fb0519908a99711",
+            "silent": []
+          }
+        ],
+        "cases": 191,
+        "with_hand_value": 85,
+        "refused": []
+      }
+    ],
+    "composed_result": "afc0e91e26357c4754532063e1d55a90e3b8aa91342c71008100233dce258464",
+    "pack": "b8fb53a99278db48e52d17788f3e26617c1b9f490842821c58411ccb00935307",
+    "counterexample": {
+      "change": "one minor unit more opening cash in GF-M38 alone",
+      "runway_output": "048a3874c96b87242668936598c266b2c6024af0914433e1a62127f57e675812",
+      "comparisons_that_change": {
+        "startup.opening_cash = runway.opening_cash": [
+          "reconciled",
+          "unreconciled"
+        ],
+        "startup.closing_cash = runway.closing_cash": [
+          "reconciled",
+          "unreconciled"
+        ]
+      }
+    }
+  },
+  "rejected": {
+    "cases": [
+      {
+        "case_id": "R15-stale-blocked",
+        "refused_with": "STALE_INPUT",
+        "state": "passed"
+      },
+      {
+        "case_id": "R17-future-observation",
+        "refused_with": "FUTURE_OBSERVATION",
+        "state": "passed"
+      },
+      {
+        "case_id": "R18a-amount-refused",
+        "refused_with": "INVALID_AMOUNT",
+        "state": "passed"
+      },
+      {
+        "case_id": "R18b-amount-refused",
+        "refused_with": "INVALID_AMOUNT",
+        "state": "passed"
+      },
+      {
+        "case_id": "R18c-amount-refused",
+        "refused_with": "INVALID_AMOUNT",
+        "state": "passed"
+      },
+      {
+        "case_id": "R18d-amount-refused",
+        "refused_with": "INVALID_AMOUNT",
+        "state": "passed"
+      },
+      {
+        "case_id": "R18e-amount-refused",
+        "refused_with": "INVALID_AMOUNT",
+        "state": "passed"
+      },
+      {
+        "case_id": "R18f-amount-refused",
+        "refused_with": "INVALID_AMOUNT",
+        "state": "passed"
+      },
+      {
+        "case_id": "R18g-amount-refused",
+        "refused_with": "INVALID_AMOUNT",
+        "state": "passed"
+      },
+      {
+        "case_id": "R18h-amount-refused",
+        "refused_with": "INVALID_AMOUNT",
+        "state": "passed"
+      },
+      {
+        "case_id": "R18i-amount-refused",
+        "refused_with": "INVALID_AMOUNT",
+        "state": "passed"
+      },
+      {
+        "case_id": "R19-event-currency",
+        "refused_with": "CURRENCY_MISMATCH",
+        "state": "passed"
+      },
+      {
+        "case_id": "R20-invalid-leap-date",
+        "refused_with": "INVALID_DATE",
+        "state": "passed"
+      },
+      {
+        "case_id": "R21-start-mid-month",
+        "refused_with": "PERIOD_START_REQUIRED",
+        "state": "passed"
+      },
+      {
+        "case_id": "R22-int64-overflow",
+        "refused_with": "AMOUNT_RANGE",
+        "state": "passed"
+      },
+      {
+        "case_id": "R24-zero-funding",
+        "refused_with": "FUNDING_AMOUNT",
+        "state": "passed"
+      },
+      {
+        "case_id": "R25-funding-after-horizon",
+        "refused_with": "EVENT_OUTSIDE_HORIZON",
+        "state": "passed"
+      },
+      {
+        "case_id": "R29-unknown-field",
+        "refused_with": "INPUT_FIELDS",
+        "state": "passed"
+      },
+      {
+        "case_id": "R30-negative-payments",
+        "refused_with": "NEGATIVE_DOMAIN",
+        "state": "passed"
+      },
+      {
+        "case_id": "L09-negative-delay",
+        "refused_with": "INVALID_INTEGER",
+        "state": "passed"
+      },
+      {
+        "case_id": "L10-no-horizon",
+        "refused_with": "INVALID_INTEGER",
+        "state": "passed"
+      },
+      {
+        "case_id": "L11-unknown-amount",
+        "refused_with": "INVALID_AMOUNT",
+        "state": "passed"
+      },
+      {
+        "case_id": "L12-payments-left-out",
+        "refused_with": "INPUT_FIELDS",
+        "state": "passed"
+      },
+      {
+        "case_id": "L13-overdrawn-at-the-start",
+        "refused_with": "NEGATIVE_DOMAIN",
+        "state": "passed"
+      },
+      {
+        "case_id": "B02-horizon-121",
+        "refused_with": "INVALID_INTEGER",
+        "state": "passed"
+      },
+      {
+        "case_id": "B04-growth-over",
+        "refused_with": "INVALID_INTEGER",
+        "state": "passed"
+      },
+      {
+        "case_id": "B05-shrink-over",
+        "refused_with": "INVALID_INTEGER",
+        "state": "passed"
+      },
+      {
+        "case_id": "B07-delay-over",
+        "refused_with": "INVALID_INTEGER",
+        "state": "passed"
+      },
+      {
+        "case_id": "B09-max-age-over",
+        "refused_with": "INVALID_INTEGER",
+        "state": "passed"
+      },
+      {
+        "case_id": "B13-year-10000",
+        "refused_with": "DATE_RANGE",
+        "state": "passed"
+      },
+      {
+        "case_id": "B16-hires-51",
+        "refused_with": "HIRING_LIMIT",
+        "state": "passed"
+      },
+      {
+        "case_id": "B18-funding-101",
+        "refused_with": "FUNDING_LIMIT",
+        "state": "passed"
+      },
+      {
+        "case_id": "B19-hire-empty-range",
+        "refused_with": "HIRING_DATES",
+        "state": "passed"
+      },
+      {
+        "case_id": "B20-hire-at-end",
+        "refused_with": "HIRING_DATES",
+        "state": "passed"
+      },
+      {
+        "case_id": "B21-hire-before",
+        "refused_with": "HIRING_DATES",
+        "state": "passed"
+      },
+      {
+        "case_id": "B23-hire-negative",
+        "refused_with": "NEGATIVE_DOMAIN",
+        "state": "passed"
+      },
+      {
+        "case_id": "B25-events-10001",
+        "refused_with": "EVENT_LIMIT",
+        "state": "passed"
+      },
+      {
+        "case_id": "B27-amount-too-large",
+        "refused_with": "AMOUNT_RANGE",
+        "state": "passed"
+      },
+      {
+        "case_id": "D-event-on-day-after",
+        "refused_with": "*",
+        "state": "passed"
+      },
+      {
+        "case_id": "D-event-in-other-currency",
+        "refused_with": "*",
+        "state": "passed"
+      },
+      {
+        "case_id": "D-near-limit-overflow",
+        "refused_with": "AMOUNT_RANGE",
+        "state": "passed"
+      },
+      {
+        "case_id": "D-omitted-threshold",
+        "refused_with": "INPUT_FIELDS",
+        "state": "passed"
+      },
+      {
+        "case_id": "D-negative-opening-cash",
+        "refused_with": "NEGATIVE_DOMAIN",
+        "state": "passed"
+      },
+      {
+        "case_id": "D-leading-zero",
+        "refused_with": "*",
+        "state": "passed"
+      }
+    ],
+    "faults": {
+      "state": "passed",
+      "digest": "1daf6a383003a34e3a4656eb6216175e5b52b5adb866dcc981829083fd297f12"
+    }
+  },
+  "reconciliation": "a67ddf7517f4aea4c9756dcbefdead363ffa74b7be477e0e5bcd9c51092e8fae",
+  "unresolved": {
+    "pack": [
+      "runway:dependencies_incomplete",
+      "scientific:missing",
+      "security:missing",
+      "rights:missing",
+      "independent_review:missing",
+      "approval:missing",
+      "deployment:missing",
+      "real_execution:not_implemented"
+    ],
+    "calculation": [
+      "independent_review_of_expected_values",
+      "blinded_cases",
+      "real_records"
+    ],
+    "models": {
+      "GF-M31": [
+        "receipt:missing"
+      ],
+      "GF-M32": [
+        "receipt:missing"
+      ],
+      "GF-M38": [
+        "register:dependencies_incomplete",
+        "receipt:missing"
+      ]
+    },
+    "gates": [
+      "P0-oidc-mfa-session-csrf:not_run",
+      "P0-tenant-isolation:not_run",
+      "P0-durable-postgresql:not_run",
+      "P0-encryption-secrets:not_run",
+      "P0-data-classification-retention:not_run",
+      "P0-provider-agreements:not_run",
+      "P0-threat-model-incident-response:not_run",
+      "P0-scanning-sbom:not_run",
+      "P0-audit-integrity-operator-access:not_run",
+      "P0-backup-restore-dr:not_run",
+      "P0-external-identity-isolation-test:not_run",
+      "P1-sandboxed-runtime:not_run",
+      "P1-resource-limits:not_run",
+      "P1-signed-artifacts:not_run",
+      "P1-secrets-isolation-egress:not_run",
+      "P1-malicious-model-corpus:not_run",
+      "P1-artifact-scanning-output-validation:not_run",
+      "S-1215-durable-postgresql:not_run",
+      "S-1219-deploy-authentication:not_run",
+      "S-1220-release-images:not_run"
+    ],
+    "undefined_output_fields": {
+      "GF-M31/plan": [
+        "periods.*.bookingsMinor",
+        "projection.pendingReceiptsMinor",
+        "generatedInvoiceStates.rows.*.id"
+      ]
+    }
+  },
+  "monitoring": {
+    "signals": [
+      "cost",
+      "incidents",
+      "qualification",
+      "specialist_jobs"
+    ],
+    "stop": {
+      "code_changed": "the digest of a kernel file is not the one in this dossier",
+      "register_changed": "the product's register of evidence is not the one in this dossier",
+      "answer_not_reproduced": "the composed example gives another result digest",
+      "one_cent_not_seen": "one minor unit more opening cash changes no answer",
+      "oracles_disagree": "the product and an independent calculation give different amounts",
+      "evidence_withdrawn": "a record that this dossier names was withdrawn",
+      "signal_not_current": "a signal is missing or older than 3600 seconds (proposed limit)"
+    },
+    "action": "disable_specialist",
+    "on_call": null
+  },
+  "rollback": {
+    "previous": null,
+    "steps": [
+      "Stop new questions to the specialist. Queued ones are answered with a refusal, not by another provider.",
+      "Record the withdrawal with the digest of what was withdrawn. Do not delete a record.",
+      "List every claim that rests on it. They no longer count, also for reports that were already sent.",
+      "Go back to the previous generation. For the first release there is none, so the specialist stays off.",
+      "Check that the standard calculations of the product still answer. They do not depend on the specialist.",
+      "A second person repeats the way back from the manifest alone and compares the result.",
+      "Coming back needs new evidence and two new decisions. The old ones are used up."
+    ],
+    "rehearsal": {
+      "digest": "51863c958b23e90f9a785e9b3abaca557fd8084d907b40029879bdedcb7014c0",
+      "state": "passed",
+      "simulated": true
+    }
+  },
+  "evidence_class": "synthetic_benchmark",
+  "state": "disabled",
+  "deployment": "denied",
+  "qualified": false,
+  "digest": "0540e2676853606990b46edab1bf0b24719fda1fbf2122ba73c5d833611324c6"
+}

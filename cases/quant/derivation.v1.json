@@ -1,0 +1,3624 @@
+{
+ "schema": "gefi.model.derived-cases.v1",
+ "origin": "synthetic",
+ "blinded": false,
+ "author": "a separate AI agent, from the published documents only",
+ "independent_review": "absent",
+ "cases": [
+  {
+   "case_id": "D-two-asset-correlated",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0.01"
+      ],
+      [
+       "0.01",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1100",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "expectedReturn": {
+     "numerator": "7",
+     "denominator": "55"
+    },
+    "objective": {
+     "numerator": "7",
+     "denominator": "220"
+    },
+    "oneWayTurnover": null,
+    "variance": {
+     "numerator": "7",
+     "denominator": "220"
+    },
+    "weights.0.exposureMinor": {
+     "numerator": "800",
+     "denominator": "1"
+    },
+    "weights.0.weight": {
+     "numerator": "8",
+     "denominator": "11"
+    },
+    "weights.1.exposureMinor": {
+     "numerator": "300",
+     "denominator": "1"
+    },
+    "weights.1.weight": {
+     "numerator": "3",
+     "denominator": "11"
+    }
+   },
+   "why": "w1=(.09-.01)/(.04+.09-.02)=8/11. variance=(.04*.09-.01^2)/.11=.0035/.11=7/220. return=(.8+.6)/11=7/55. 1100*8/11=800."
+  },
+  {
+   "case_id": "D-correlated-equal-volatility-tie",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0.04"
+      ],
+      [
+       "0.04",
+       "0.04"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "expectedReturn": {
+     "numerator": "1",
+     "denominator": "5"
+    },
+    "variance": {
+     "numerator": "1",
+     "denominator": "25"
+    },
+    "volatility": "0.2",
+    "weights.0.weight": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "weights.1.weight": {
+     "numerator": "1",
+     "denominator": "1"
+    }
+   },
+   "why": "Variance is .04*(w1+w2)^2=.04 for every w, so all are optimal. Lexicographically smallest is w1=0. return=.2."
+  },
+  {
+   "case_id": "D-correlated-tie-with-upper",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0.04"
+      ],
+      [
+       "0.04",
+       "0.04"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "0.7"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "expectedReturn": {
+     "numerator": "17",
+     "denominator": "100"
+    },
+    "variance": {
+     "numerator": "1",
+     "denominator": "25"
+    },
+    "weights.0.weight": {
+     "numerator": "3",
+     "denominator": "10"
+    },
+    "weights.1.weight": {
+     "numerator": "7",
+     "denominator": "10"
+    }
+   },
+   "why": "Same tie, but w2<=.7 forces w1>=.3; smallest w1=.3. return=.03+.14=.17."
+  },
+  {
+   "case_id": "D-correlated-different-volatility",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0.06"
+      ],
+      [
+       "0.06",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "objective": {
+     "numerator": "1",
+     "denominator": "25"
+    },
+    "variance": {
+     "numerator": "1",
+     "denominator": "25"
+    },
+    "weights.0.weight": {
+     "numerator": "1",
+     "denominator": "1"
+    },
+    "weights.1.weight": {
+     "numerator": "0",
+     "denominator": "1"
+    }
+   },
+   "why": "Correlation 1: volatility=.2w1+.3w2, least at w1=1: .2, variance .04."
+  },
+  {
+   "case_id": "D-perfect-hedge",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "-0.06"
+      ],
+      [
+       "-0.06",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "expectedReturn": {
+     "numerator": "7",
+     "denominator": "50"
+    },
+    "variance": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "volatility": 0,
+    "weights.0.weight": {
+     "numerator": "3",
+     "denominator": "5"
+    },
+    "weights.1.weight": {
+     "numerator": "2",
+     "denominator": "5"
+    }
+   },
+   "why": "Correlation -1: volatility=|.2w1-.3w2|=0 at w1=.6. return=.06+.08=.14."
+  },
+  {
+   "case_id": "D-upper-bound-binds",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "0.6",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "objective": {
+     "numerator": "18",
+     "denominator": "625"
+    },
+    "variance": {
+     "numerator": "18",
+     "denominator": "625"
+    },
+    "weights.0.exposureMinor": {
+     "numerator": "780",
+     "denominator": "1"
+    },
+    "weights.0.weight": {
+     "numerator": "3",
+     "denominator": "5"
+    },
+    "weights.1.weight": {
+     "numerator": "2",
+     "denominator": "5"
+    }
+   },
+   "why": "Free optimum 9/13>.6, convex, so w1=.6. variance=.04*.36+.09*.16=.0144+.0144=.0288=18/625. 1300*.6=780."
+  },
+  {
+   "case_id": "D-one-asset-group-looser-than-bound",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "0.6",
+      "1"
+     ],
+     "groups": [
+      {
+       "id": "g",
+       "assetIds": [
+        "a"
+       ],
+       "maxWeight": "0.65"
+      }
+     ],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "variance": {
+     "numerator": "18",
+     "denominator": "625"
+    },
+    "weights.0.weight": {
+     "numerator": "3",
+     "denominator": "5"
+    },
+    "weights.1.weight": {
+     "numerator": "2",
+     "denominator": "5"
+    }
+   },
+   "why": "Group cap .65 on a repeats the bound a<=.6 with a looser limit; the tighter .6 binds. Same as upper-bound-binds."
+  },
+  {
+   "case_id": "D-group-cap-binds",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b",
+      "c"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2",
+      "0.3"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b",
+      "c"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0",
+       "0"
+      ],
+      [
+       "0",
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0",
+       "0.04"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1",
+      "1"
+     ],
+     "groups": [
+      {
+       "id": "g",
+       "assetIds": [
+        "a",
+        "b"
+       ],
+       "maxWeight": "0.5"
+      }
+     ],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "expectedReturn": {
+     "numerator": "9",
+     "denominator": "40"
+    },
+    "variance": {
+     "numerator": "3",
+     "denominator": "200"
+    },
+    "weights.0.weight": {
+     "numerator": "1",
+     "denominator": "4"
+    },
+    "weights.1.weight": {
+     "numerator": "1",
+     "denominator": "4"
+    },
+    "weights.2.weight": {
+     "numerator": "1",
+     "denominator": "2"
+    }
+   },
+   "why": "Free optimum 1/3 each has a+b=2/3>.5; cap binds, split evenly. .04*(1/16+1/16+1/4)=.04*3/8=.015. return=.025+.05+.15=.225."
+  },
+  {
+   "case_id": "D-turnover-zero",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": [
+      "0.5",
+      "0.5"
+     ],
+     "maxTurnover": "0"
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "oneWayTurnover": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "variance": {
+     "numerator": "13",
+     "denominator": "400"
+    },
+    "weights.0.weight": {
+     "numerator": "1",
+     "denominator": "2"
+    },
+    "weights.1.weight": {
+     "numerator": "1",
+     "denominator": "2"
+    }
+   },
+   "why": "Cap 0 leaves only the held weights. variance=.13/4=.0325=13/400."
+  },
+  {
+   "case_id": "D-turnover-binds",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": [
+      "0.2",
+      "0.8"
+     ],
+     "maxTurnover": "0.1"
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "oneWayTurnover": {
+     "numerator": "1",
+     "denominator": "10"
+    },
+    "variance": {
+     "numerator": "477",
+     "denominator": "10000"
+    },
+    "weights.0.weight": {
+     "numerator": "3",
+     "denominator": "10"
+    },
+    "weights.1.weight": {
+     "numerator": "7",
+     "denominator": "10"
+    }
+   },
+   "why": "Two assets: turnover=|w1-.2|<=.1, target 9/13, so w1=.3. variance=.04*.09+.09*.49=.0036+.0441=.0477."
+  },
+  {
+   "case_id": "D-infeasible-upper",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "0.4",
+      "0.4"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "infeasible",
+    "constraintReport": null,
+    "objective": null,
+    "reason": "no_feasible_vertex_or_stationary_face",
+    "weights": null
+   },
+   "why": "Largest sum .8<1."
+  },
+  {
+   "case_id": "D-infeasible-lower",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0.6",
+      "0.5"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "infeasible",
+    "constraintReport": null,
+    "objective": null,
+    "reason": "no_feasible_vertex_or_stationary_face",
+    "weights": null
+   },
+   "why": "Smallest sum 1.1>1."
+  },
+  {
+   "case_id": "D-infeasible-turnover",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "0.5",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": [
+      "1",
+      "0"
+     ],
+     "maxTurnover": "0.4"
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "infeasible",
+    "constraintReport": null,
+    "objective": null,
+    "reason": "no_feasible_vertex_or_stationary_face",
+    "weights": null
+   },
+   "why": "w1<=.5 needs one-way turnover (.5+.5)/2=.5>.4."
+  },
+  {
+   "case_id": "D-feasible-at-one-point",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "0.4",
+      "0.6"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "variance": {
+     "numerator": "97",
+     "denominator": "2500"
+    },
+    "weights.0.weight": {
+     "numerator": "2",
+     "denominator": "5"
+    },
+    "weights.1.weight": {
+     "numerator": "3",
+     "denominator": "5"
+    }
+   },
+   "why": "Upper bounds sum to exactly 1. .04*.16+.09*.36=.0064+.0324=.0388=97/2500."
+  },
+  {
+   "case_id": "D-one-asset",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a"
+     ],
+     "assetCurrencies": [
+      "USD"
+     ],
+     "expectedReturns": [
+      "-0.1"
+     ],
+     "covarianceAssetIds": [
+      "a"
+     ],
+     "covariance": [
+      [
+       "0.04"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "777",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0"
+     ],
+     "upper": [
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "expectedReturn": {
+     "numerator": "-1",
+     "denominator": "10"
+    },
+    "variance": {
+     "numerator": "1",
+     "denominator": "25"
+    },
+    "weights.0.exposureMinor": {
+     "numerator": "777",
+     "denominator": "1"
+    },
+    "weights.0.weight": {
+     "numerator": "1",
+     "denominator": "1"
+    }
+   },
+   "why": "Budget alone gives w=1."
+  },
+  {
+   "case_id": "D-mean-variance-negative-return",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "-0.1",
+      "0.05"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "mean_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "expectedReturn": {
+     "numerator": "17",
+     "denominator": "520"
+    },
+    "objective": {
+     "numerator": "199",
+     "denominator": "5200"
+    },
+    "variance": {
+     "numerator": "369",
+     "denominator": "5200"
+    },
+    "weights.0.weight": {
+     "numerator": "3",
+     "denominator": "26"
+    },
+    "weights.1.weight": {
+     "numerator": "23",
+     "denominator": "26"
+    }
+   },
+   "why": "min .04w^2+.09(1-w)^2+.1w-.05(1-w): .26w=.18-.15=.03, w=3/26. return=(-.3+1.15)/26=17/520. variance=(.36+47.61)/676=369/5200. objective=(369-170)/5200."
+  },
+  {
+   "case_id": "D-mean-variance-all-negative-corner",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "-0.1",
+      "-0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "mean_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "expectedReturn": {
+     "numerator": "-1",
+     "denominator": "10"
+    },
+    "objective": {
+     "numerator": "7",
+     "denominator": "50"
+    },
+    "weights.0.weight": {
+     "numerator": "1",
+     "denominator": "1"
+    },
+    "weights.1.weight": {
+     "numerator": "0",
+     "denominator": "1"
+    }
+   },
+   "why": "Slope .26w-.18+.1-.2=.26w-.28<0 on [0,1], so w=1. objective=.04+.1=.14."
+  },
+  {
+   "case_id": "D-mean-variance-half-factor",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "mean_variance",
+    "riskAversion": "1",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "objective": {
+     "numerator": "-31",
+     "denominator": "200"
+    },
+    "weights.0.weight": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "weights.1.weight": {
+     "numerator": "1",
+     "denominator": "1"
+    }
+   },
+   "why": "With lambda=1 slope=.04w-.09(1-w)+.1=.13w+.01>0, so w=0. objective=.09/2-.2=-.155. Shows the factor 1/2."
+  },
+  {
+   "case_id": "D-ridge",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0.01"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "effectiveVariance": {
+     "numerator": "1",
+     "denominator": "30"
+    },
+    "objective": {
+     "numerator": "1",
+     "denominator": "30"
+    },
+    "variance": {
+     "numerator": "1",
+     "denominator": "36"
+    },
+    "weights.0.weight": {
+     "numerator": "2",
+     "denominator": "3"
+    },
+    "weights.1.weight": {
+     "numerator": "1",
+     "denominator": "3"
+    }
+   },
+   "why": "Effective diagonal .05,.10: w1=.10/.15=2/3. effective=.05*.10/.15=1/30. original=(.04*4+.09)/9=.25/9=1/36."
+  },
+  {
+   "case_id": "D-ridge-breaks-tie",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0.04"
+      ],
+      [
+       "0.04",
+       "0.04"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0.01"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "computationStatus": "optimal",
+    "effectiveVariance": {
+     "numerator": "9",
+     "denominator": "200"
+    },
+    "variance": {
+     "numerator": "1",
+     "denominator": "25"
+    },
+    "weights.0.weight": {
+     "numerator": "1",
+     "denominator": "2"
+    },
+    "weights.1.weight": {
+     "numerator": "1",
+     "denominator": "2"
+    }
+   },
+   "why": "Effective variance=.04+.01*(w1^2+w2^2), least at 1/2: .045. Original stays .04."
+  },
+  {
+   "case_id": "D-not-psd",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0.1"
+      ],
+      [
+       "0.1",
+       "0.04"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "error": "COVARIANCE_NOT_PSD"
+   },
+   "why": "Determinant .0016-.01<0. The refusal is documented; the code name is ours.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-not-symmetric",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0.01"
+      ],
+      [
+       "0.010000000001",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "error": "COVARIANCE_NOT_SYMMETRIC"
+   },
+   "why": ".01 differs from .010000000001; symmetryTolerance is 0. The refusal is documented; the code name is ours.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-future-covariance",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2026-01-02",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "error": "FUTURE_COVARIANCE"
+   },
+   "why": "Covariance known on 2 Jan, decision on 1 Jan. The refusal is documented; the code name is ours.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-currency-mismatch",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "EUR"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "error": "CURRENCY_MISMATCH"
+   },
+   "why": "Asset b is in EUR, market is USD. The refusal is documented; the code name is ours.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-asset-order",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "b",
+      "a"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "none"
+   },
+   "expected": {
+    "error": "ASSET_ORDER_MISMATCH"
+   },
+   "why": "Same assets, other order: matrix rows would be read for the wrong asset. The refusal is documented; the code name is ours.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-proof-required",
+   "operation": "GF-M02/portfolio",
+   "input": {
+    "market": {
+     "currency": "USD",
+     "minorDigits": 2,
+     "asOfDate": "2026-01-01",
+     "period": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "covarianceAsOfDate": "2025-12-31",
+     "covariancePeriod": {
+      "start": "2026-01-01",
+      "endExclusive": "2026-02-01",
+      "returnType": "simple"
+     },
+     "returnUnit": "decimal_return",
+     "covarianceUnit": "decimal_return_squared",
+     "assetIds": [
+      "a",
+      "b"
+     ],
+     "assetCurrencies": [
+      "USD",
+      "USD"
+     ],
+     "expectedReturns": [
+      "0.1",
+      "0.2"
+     ],
+     "covarianceAssetIds": [
+      "a",
+      "b"
+     ],
+     "covariance": [
+      [
+       "0.04",
+       "0"
+      ],
+      [
+       "0",
+       "0.09"
+      ]
+     ],
+     "expectedReturnsSourceId": "hand-mu",
+     "covarianceSourceId": "hand-cov",
+     "ridge": "0"
+    },
+    "capitalMinor": "1300",
+    "objective": "minimum_variance",
+    "riskAversion": "2",
+    "limits": {
+     "lower": [
+      "0",
+      "0"
+     ],
+     "upper": [
+      "1",
+      "1"
+     ],
+     "groups": [],
+     "currentWeights": null,
+     "maxTurnover": null
+    },
+    "requestedAssurance": "proof_required"
+   },
+   "expected": {
+    "code": "UNSUPPORTED_CAPABILITY",
+    "computationStatus": "blocked"
+   },
+   "why": "proof_required is blocked."
+  },
+  {
+   "case_id": "D-zero-baseline",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "0"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "450"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "attribution.reason": "no_decomposition_supplied",
+    "attribution.status": "unavailable",
+    "deltas.0.delta": {
+     "numerator": "450",
+     "denominator": "1"
+    },
+    "deltas.0.direction": "increase",
+    "deltas.0.kind": "delta_absolute",
+    "deltas.0.relativePercentReason": "zero_baseline",
+    "deltas.0.relativePercentStatus": "unavailable",
+    "deltas.0.signReversal": false,
+    "display.relativePercent.x": null
+   },
+   "why": "450-0=450; division by 0 is unavailable."
+  },
+  {
+   "case_id": "D-negative-baseline",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "-100"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "-50"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "deltas.0.delta": {
+     "numerator": "50",
+     "denominator": "1"
+    },
+    "deltas.0.direction": "increase",
+    "deltas.0.kind": "delta_absolute",
+    "deltas.0.relativePercentReason": "sign_change_or_negative_baseline",
+    "deltas.0.relativePercentStatus": "unavailable",
+    "deltas.0.signReversal": false
+   },
+   "why": "-50-(-100)=50, a rise; both negative, so no reversal; negative baseline has no relative change."
+  },
+  {
+   "case_id": "D-sign-reversal",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "1200.50"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "-300.25"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "deltas.0.delta": {
+     "numerator": "-6003",
+     "denominator": "4"
+    },
+    "deltas.0.direction": "decrease",
+    "deltas.0.kind": "delta_absolute",
+    "deltas.0.relativePercentReason": "sign_change_or_negative_baseline",
+    "deltas.0.relativePercentStatus": "unavailable",
+    "deltas.0.signReversal": true
+   },
+   "why": "-300.25-1200.50=-1500.75=-6003/4; + to -."
+  },
+  {
+   "case_id": "D-negative-to-positive",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "-2"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "3"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "deltas.0.delta": {
+     "numerator": "5",
+     "denominator": "1"
+    },
+    "deltas.0.direction": "increase",
+    "deltas.0.kind": "delta_absolute",
+    "deltas.0.relativePercentReason": "sign_change_or_negative_baseline",
+    "deltas.0.relativePercentStatus": "unavailable",
+    "deltas.0.signReversal": true
+   },
+   "why": "3+2=5; - to +."
+  },
+  {
+   "case_id": "D-positive-to-zero",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "80"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "0"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "deltas.0.delta": {
+     "numerator": "-80",
+     "denominator": "1"
+    },
+    "deltas.0.direction": "decrease",
+    "deltas.0.kind": "delta_absolute",
+    "deltas.0.relativePercentReason": null,
+    "deltas.0.relativePercentStatus": "computed",
+    "deltas.0.signReversal": false,
+    "display.relativePercent.x": "-100.000000"
+   },
+   "why": "-80/80=-100 percent. Zero has no sign, so no reversal."
+  },
+  {
+   "case_id": "D-half-even-both-ways",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "1200.50"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "1201.50"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 0
+   },
+   "expected": {
+    "deltas.0.delta": {
+     "numerator": "1",
+     "denominator": "1"
+    },
+    "deltas.0.direction": "increase",
+    "deltas.0.kind": "delta_absolute",
+    "deltas.0.relativePercentReason": null,
+    "deltas.0.relativePercentStatus": "computed",
+    "deltas.0.signReversal": false,
+    "display.baseline.x": "1200",
+    "display.delta.x": "1",
+    "display.relativePercent.x": "0",
+    "display.scenario.x": "1202"
+   },
+   "why": "1200.5 -> even 1200 (down), 1201.5 -> even 1202 (up). Delta from exact values 1, not 2. 100/1200.5=.083 -> 0."
+  },
+  {
+   "case_id": "D-half-even-negative",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "x",
+       "unit": "ratio",
+       "value": "-0.25"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "x",
+       "unit": "ratio",
+       "value": "-0.35"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 1
+   },
+   "expected": {
+    "deltas.0.delta": {
+     "numerator": "-1",
+     "denominator": "10"
+    },
+    "deltas.0.direction": "decrease",
+    "deltas.0.kind": "delta_absolute",
+    "deltas.0.relativePercentReason": "sign_change_or_negative_baseline",
+    "deltas.0.relativePercentStatus": "unavailable",
+    "deltas.0.signReversal": false,
+    "display.baseline.x": "-0.2",
+    "display.delta.x": "-0.1",
+    "display.scenario.x": "-0.4"
+   },
+   "why": "-.25 -> -.2 (2 even), -.35 -> -.4 (4 even)."
+  },
+  {
+   "case_id": "D-percentage-point",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "cet1",
+       "unit": "percent",
+       "value": "14.2"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "cet1",
+       "unit": "percent",
+       "value": "11.7"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "deltas.0.delta": {
+     "numerator": "-5",
+     "denominator": "2"
+    },
+    "deltas.0.direction": "decrease",
+    "deltas.0.kind": "delta_percentage_point",
+    "deltas.0.relativePercentReason": null,
+    "deltas.0.relativePercentStatus": "computed",
+    "deltas.0.signReversal": false,
+    "display.delta.cet1": "-2.500000",
+    "display.relativePercent.cet1": "-17.605634"
+   },
+   "why": "11.7-14.2=-2.5 points; -250/14.2=-17.6056338... percent."
+  },
+  {
+   "case_id": "D-attribution-adds-up",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "cet1",
+       "unit": "percent",
+       "value": "14.2"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "cet1",
+       "unit": "percent",
+       "value": "11.7"
+      }
+     ],
+     "contributors": [
+      {
+       "id": "a",
+       "contribution": "-1.8"
+      },
+      {
+       "id": "b",
+       "contribution": "-0.5"
+      },
+      {
+       "id": "c",
+       "contribution": "-0.2"
+      }
+     ],
+     "thresholds": []
+    },
+    "attributionMetric": "cet1",
+    "places": 6
+   },
+   "expected": {
+    "attribution.metric": "cet1",
+    "attribution.residual": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "attribution.status": "reconciled"
+   },
+   "why": "-2.5-(-1.8-.5-.2)=0."
+  },
+  {
+   "case_id": "D-attribution-does-not-add-up",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "cet1",
+       "unit": "percent",
+       "value": "14.2"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "cet1",
+       "unit": "percent",
+       "value": "12.5"
+      }
+     ],
+     "contributors": [
+      {
+       "id": "a",
+       "contribution": "-1.8"
+      },
+      {
+       "id": "b",
+       "contribution": "-0.5"
+      },
+      {
+       "id": "c",
+       "contribution": "-0.2"
+      }
+     ],
+     "thresholds": []
+    },
+    "attributionMetric": "cet1",
+    "places": 6
+   },
+   "expected": {
+    "attribution.residual": {
+     "numerator": "4",
+     "denominator": "5"
+    },
+    "attribution.status": "contradictory_totals"
+   },
+   "why": "-1.7-(-2.5)=+.8."
+  },
+  {
+   "case_id": "D-attribution-tiny-residual",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "x",
+       "unit": "ratio",
+       "value": "1"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "x",
+       "unit": "ratio",
+       "value": "2"
+      }
+     ],
+     "contributors": [
+      {
+       "id": "a",
+       "contribution": "0.999999999999"
+      }
+     ],
+     "thresholds": []
+    },
+    "attributionMetric": "x",
+    "places": 6
+   },
+   "expected": {
+    "attribution.residual": {
+     "numerator": "1",
+     "denominator": "1000000000000"
+    },
+    "attribution.status": "contradictory_totals"
+   },
+   "why": "1-.999999999999=1e-12, not exactly 0, though it displays as 0."
+  },
+  {
+   "case_id": "D-threshold-equality",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "x",
+       "unit": "percent",
+       "value": "14.2"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "x",
+       "unit": "percent",
+       "value": "12"
+      }
+     ],
+     "contributors": null,
+     "thresholds": [
+      {
+       "id": "floor",
+       "metric": "x",
+       "comparison": "min",
+       "limit": "12"
+      },
+      {
+       "id": "cap",
+       "metric": "x",
+       "comparison": "max",
+       "limit": "14.2"
+      },
+      {
+       "id": "above",
+       "metric": "x",
+       "comparison": "min",
+       "limit": "12.000000000001"
+      }
+     ]
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "thresholds.0.status": "within_both",
+    "thresholds.1.status": "within_both",
+    "thresholds.2.status": "breached_in_scenario"
+   },
+   "why": "12>=12 and 14.2<=14.2 hold at equality; 12<12.000000000001 fails."
+  },
+  {
+   "case_id": "D-threshold-restored-and-both",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "x",
+       "unit": "ratio",
+       "value": "3"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "x",
+       "unit": "ratio",
+       "value": "1"
+      }
+     ],
+     "contributors": null,
+     "thresholds": [
+      {
+       "id": "m",
+       "metric": "x",
+       "comparison": "max",
+       "limit": "2"
+      },
+      {
+       "id": "n",
+       "metric": "x",
+       "comparison": "max",
+       "limit": "0.5"
+      }
+     ]
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "thresholds.0.status": "restored_in_scenario",
+    "thresholds.1.status": "breached_in_both"
+   },
+   "why": "3>2 then 1<=2; 3>.5 and 1>.5."
+  },
+  {
+   "case_id": "D-unchanged",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "x",
+       "unit": "count",
+       "value": "7"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": null,
+     "results": [
+      {
+       "metric": "x",
+       "unit": "count",
+       "value": "7.0"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "comparisonManifest.scenario.results.x": [
+     "count",
+     "7.0"
+    ],
+    "deltas.0.delta": {
+     "numerator": "0",
+     "denominator": "1"
+    },
+    "deltas.0.direction": "unchanged",
+    "deltas.0.kind": "delta_absolute",
+    "deltas.0.relativePercentReason": null,
+    "deltas.0.relativePercentStatus": "computed",
+    "deltas.0.signReversal": false
+   },
+   "why": "7.0=7; the spelling stays in the manifest."
+  },
+  {
+   "case_id": "D-incomplete-run",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "1"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "failed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "2"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "code": "INCOMPLETE_RUN",
+    "computationStatus": "blocked",
+    "incompleteRunIds": [
+     "run-scen"
+    ]
+   },
+   "why": "A failed run is not completed."
+  },
+  {
+   "case_id": "D-same-run",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "1"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "2"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "error": "SAME_RUN"
+   },
+   "why": "Both run IDs are run-base.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-mixed-unit",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "1"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "ratio",
+       "value": "2"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "error": "UNIT_MISMATCH"
+   },
+   "why": "currency_amount against ratio.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-mixed-currency",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "1"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "USD",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "2"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "error": "CROSS_RUN_MIXING"
+   },
+   "why": "EUR against USD.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-mixed-horizon",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "1"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 24,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "2"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "error": "CROSS_RUN_MIXING"
+   },
+   "why": "12 against 24 months.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-metric-set",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "none",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "1"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "y",
+       "unit": "currency_amount",
+       "value": "2"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "error": "METRIC_SET_MISMATCH"
+   },
+   "why": "x against y.",
+   "code_documented": false
+  },
+  {
+   "case_id": "D-proof-required",
+   "operation": "GF-M79/comparison",
+   "input": {
+    "requestedAssurance": "proof_required",
+    "comparisonId": "hand",
+    "baseline": {
+     "runId": "run-base",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-base",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "1"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "scenario": {
+     "runId": "run-scen",
+     "status": "completed",
+     "numericalSemanticsId": "sem-1",
+     "scenarioManifestId": "man-scen",
+     "period": {
+      "start": "2026-01-01",
+      "end": "2026-12-31"
+     },
+     "horizonMonths": 12,
+     "currency": "EUR",
+     "results": [
+      {
+       "metric": "x",
+       "unit": "currency_amount",
+       "value": "2"
+      }
+     ],
+     "contributors": null,
+     "thresholds": []
+    },
+    "attributionMetric": null,
+    "places": 6
+   },
+   "expected": {
+    "code": "UNSUPPORTED_CAPABILITY",
+    "computationStatus": "blocked"
+   },
+   "why": "Blocks before run validation."
+  }
+ ]
+}

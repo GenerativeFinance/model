@@ -37,7 +37,8 @@ def configure(parser: argparse.ArgumentParser) -> None:
     cash = parts.add_parser("cash", help="GF-M38 and GF-M49 against hand values and the reference (needs the product)")
     cash.add_argument("mode", choices=("compare", "faults", "sweep", "product-tests", "arithmetic"))
     model = parts.add_parser("capability", help="every registered financial model through the shared evaluation")
-    model.add_argument("mode", choices=("list", "reference", "product"))
+    model.add_argument("mode", choices=("list", "reference", "product", "faults", "evidence"))
+    model.add_argument("--commit", default=GEFI_PIN, help="product commit that the evidence is bound to")
     model.add_argument("--only", help="one capability, as `list` shows it")
     model.add_argument("--sweep", type=int, default=0, help="generated inputs next to the committed cases")
     venture = parts.add_parser("venture", help="GF-M31, GF-M32 and GF-M38 for one company (needs the product)")
@@ -47,8 +48,17 @@ def configure(parser: argparse.ArgumentParser) -> None:
     release = parts.add_parser("specialist", help="rehearsal of a specialist release that stays disabled")
     release.add_argument("mode", choices=("stories", "interruptions", "second-operator", "measure", "readiness"))
     studies = parts.add_parser("studies", help="which claims each study supports, from the product's register")
-    studies.add_argument("mode", choices=("report", "runway"))
+    studies.add_argument("mode", choices=("report", "runway", "reconcile", "dossier"))
     studies.add_argument("--commit", default=GEFI_PIN, help="product commit, read without a checkout")
+    studies.add_argument("--at", help="time to judge the records at, for a replay; default is now")
+    custody = parts.add_parser("custody", help="seal and score blinded tasks; `practice` shows every step")
+    custody.add_argument("mode", choices=("practice", "seal", "exposure", "score"))
+    custody.add_argument("--tasks", type=Path, help="the custodian's task file, outside every git checkout")
+    custody.add_argument("--key", type=Path, help="the custody key, outside every git checkout")
+    custody.add_argument("--sealed", type=Path, help="the published set")
+    custody.add_argument("--bound", type=Path, help="the bound answers of one subject")
+    custody.add_argument("--used", action="append", default=[], help="a subject that this set was opened for before")
+    custody.add_argument("--custodian", help="who opens the set")
     quant = parts.add_parser("quant", help="quantitative checks on the control candidate")
     quant.add_argument("mode", choices=("control", "faults"))
     quant.add_argument("--tolerance-digest", help="digest declared before the run; default is the committed file's")
@@ -62,7 +72,7 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
     sys.stdout.write(dump_pretty(out))
     # Four reports print facts and judge nothing. Any other one without a verdict is not a pass.
     facts_only = (args.part, getattr(args, "mode", None)) in _FACTS
-    return 0 if out.get("state", "passed" if facts_only else None) == "passed" else 1
+    return 0 if out.get("state", "passed" if facts_only else None) in ("passed", "verified_synthetic") else 1
 
 
 def _product(settings: Settings) -> Path:
@@ -107,7 +117,9 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
     if args.part == "specialist":
         return _specialist(args.mode, settings)
     if args.part == "studies":
-        return _studies(args.mode, args.commit, _product(settings))
+        return _studies(args, _product(settings))
+    if args.part == "custody":
+        return _custody(args)
     from .quant import checks, control
 
     declared = args.tolerance_digest or digest(checks.tolerances())
@@ -148,6 +160,10 @@ def _capability(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
         raise EvalError("capability_unknown", args.only)
     if not 0 <= args.sweep <= 1000:
         raise EvalError("sweep_out_of_range", "0 to 1000")
+    if args.mode == "faults":
+        return catalogue.faults(_product(settings))
+    if args.mode == "evidence":
+        return catalogue.evidence(_product(settings), args.commit, args.only, sweep=args.sweep)
     if args.mode == "reference":
         return catalogue.run(catalogue.ReferenceEngine(), args.only, sweep=args.sweep)
     engine = catalogue.PinnedProduct(_product(settings))
@@ -232,15 +248,22 @@ def _specialist(mode: str, settings: Settings) -> dict[str, Any]:
     return modes[mode]()
 
 
-def _studies(mode: str, commit: str, product: Path) -> dict[str, Any]:
+def _studies(args: argparse.Namespace, product: Path) -> dict[str, Any]:
+    from . import release
     from .specialist import runway, studies
     from .venture import engines, runner
     from .venture.compose import seal
 
+    mode, commit = args.mode, args.commit
     path = "platform/docs/financial/model-evidence-register.json"
     view = studies.read_register(engines.blob(product, commit, path), commit=commit)
     if mode == "report":
         return studies.report(view)
+    if mode in ("reconcile", "dossier"):
+        at = args.at or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return (
+            release.reconciled(product, view, at=at) if mode == "reconcile" else release.dossier(product, view, at=at)
+        )
     engines.pinned_at(product, commit)
     base = seal(runner.load_cases()["manifest"])
     engine = engines.ProductEngine(product)
@@ -250,6 +273,29 @@ def _studies(mode: str, commit: str, product: Path) -> dict[str, Any]:
     finally:
         engine.close()
     return {"pack": pack, "blockers": runway.blockers(pack)}
+
+
+def _custody(args: argparse.Namespace) -> dict[str, Any]:
+    from . import custody
+
+    plan = load_plan()
+    slots = [s["slot_id"] for s in plan["slots"] if s["split"] == "protected"]
+    public = [s for s in plan["slots"] if s["split"] == "development"]
+    if args.mode == "practice":
+        return custody.practice(slots, public)
+    asked = {"seal": ["key"], "exposure": [], "score": ["key", "sealed", "bound", "custodian"]}[args.mode]
+    if missing := [n for n in ("tasks", *asked) if not getattr(args, n)]:
+        raise EvalError("argument_missing", ", ".join(missing))
+    held = load(custody.private_file(args.tasks))
+    tasks = held["tasks"]
+    custody.check_tasks(tasks, "protected", slots)
+    if args.mode == "exposure":
+        found = custody.exposure(tasks, public)
+        return {"findings": found, "state": "failed" if found else "passed"}
+    key = custody.private_file(args.key).read_bytes()
+    if args.mode == "seal":
+        return custody.seal(tasks, key, set_id=held["set_id"], kind="protected", slots=slots)
+    return custody.score(load(args.sealed), tasks, key, load(args.bound), used=args.used, custodian=args.custodian)
 
 
 def _replay(product: Path, wanted: list[str] | None) -> dict[str, Any]:
