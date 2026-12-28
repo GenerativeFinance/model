@@ -16,7 +16,8 @@ from typing import Any, ClassVar, Self
 
 from gefi_model.canonical import canonical_bytes, digest, sha256_hex, strict_loads
 from gefi_model.contracts.common import format_timestamp
-from gefi_model.knowledge.policy import require
+from gefi_model.knowledge.policy import Refused, require
+from gefi_model.knowledge.private import open_database
 
 Clock = Callable[[], str]
 GENESIS = "0" * 64
@@ -32,6 +33,7 @@ SYSTEMS = {
     "routes": 0x47460007,
     "datasets": 0x47460008,
     "portfolio": 0x47460009,
+    "trials": 0x4746000A,
 }
 
 
@@ -83,20 +85,22 @@ class Store:
 
     def __init__(self, path: Path | str, *, clock: Clock = utc_now) -> None:
         self.clock = clock
-        self.path = None if str(path) == ":memory:" else private_location(path)
-        if self.path:
-            self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.db = sqlite3.connect(self.path or ":memory:", isolation_level=None)
+        self.path: Path | None = None
+        if str(path) == ":memory:":
+            self.db = sqlite3.connect(":memory:", isolation_level=None)
+        else:
+            self.path, self.db = open_database(path)
         self.db.row_factory = sqlite3.Row
         try:
             self.db.execute("PRAGMA foreign_keys = ON")
             self.db.execute("PRAGMA secure_delete = ON")
             self._migrate()
-        except BaseException:
+        except BaseException as error:
             self.db.close()
+            code = getattr(error, "sqlite_errorcode", sqlite3.SQLITE_ERROR) & 0xFF
+            if isinstance(error, sqlite3.DatabaseError) and code != sqlite3.SQLITE_ERROR:
+                raise Refused("store_busy" if code == sqlite3.SQLITE_BUSY else "store_unreadable") from None
             raise
-        if self.path:
-            self.path.chmod(0o600)
 
     def close(self) -> None:
         self.db.close()
@@ -116,12 +120,15 @@ class Store:
 
     def _migrate(self) -> None:
         """Apply missing migrations in one transaction. A changed or unknown migration stops the open."""
-        expected, found = SYSTEMS[self.system], self._pragma("application_id")
-        fresh = found == 0 and not self.db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
-        require(fresh or found == expected, "store_belongs_to_other_system")
+        expected = SYSTEMS[self.system]
+        self.db.execute("BEGIN")  # Two questions about one moment, and nothing is written to a file of another system.
+        try:
+            self._fresh(expected)
+        finally:
+            self.db.execute("ROLLBACK")
         scripts = (AUDIT, *self.migrations)
         with self.transaction():
-            if fresh:
+            if self._fresh(expected):  # Asked again under the lock: another process may have made the store meanwhile.
                 self.db.execute(f"PRAGMA application_id = {expected}")
                 self.db.execute(
                     "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, sha256 TEXT NOT NULL) STRICT"
@@ -136,6 +143,12 @@ class Store:
                 for statement in _statements(script):
                     self.db.execute(statement)
                 self.db.execute("INSERT INTO schema_migrations VALUES (?, ?)", (version, checksum))
+
+    def _fresh(self, expected: int) -> bool:
+        found = self._pragma("application_id")
+        fresh = found == 0 and self.row("SELECT 1 FROM sqlite_master LIMIT 1") is None
+        require(fresh or found == expected, "store_belongs_to_other_system")
+        return bool(fresh)
 
     def row(self, sql: str, *args: object) -> Any:
         """The first row, or None."""
@@ -180,6 +193,10 @@ class Store:
         """Record this outside the store. Without it, removal of the newest events cannot be detected."""
         row = self.db.execute("SELECT digest FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
         return str(row[0]) if row else GENESIS
+
+    def has_event(self, head: str) -> bool:
+        """Whether an earlier `audit_head` is part of this trail. It does not check the trail itself."""
+        return head == GENESIS or self.row("SELECT 1 FROM audit WHERE digest = ?", head) is not None
 
     def verify_audit(self, *, includes: str | None = None) -> int:
         """Recompute the chain. `includes` is an earlier `audit_head`, which must still be part of it."""

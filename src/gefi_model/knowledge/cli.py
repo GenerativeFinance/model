@@ -22,9 +22,12 @@ from gefi_model.knowledge.catalogue import Export, compile_catalogue, read_expor
 from gefi_model.knowledge.drill import drill
 from gefi_model.knowledge.intake import RegisterFile, check_package, public
 from gefi_model.knowledge.library import Read, read_product, receipt, render
+from gefi_model.knowledge.package import SlotList, coverage
 from gefi_model.knowledge.policy import Refused, require
+from gefi_model.knowledge.private import private_directory, write_private
 from gefi_model.knowledge.storage import private_location, utc_now
 from gefi_model.knowledge.tabular import read_csv
+from gefi_model.knowledge.versions import drift, join, read_crosswalk, summary
 from gefi_model.plugins import Command
 
 _COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -89,8 +92,7 @@ def _run(args: argparse.Namespace, settings: Settings) -> int:
     catalogue = compile_catalogue(exports)
     previous = _document(args.previous, "previous_receipt_malformed") if args.previous else None
     made = receipt(library, catalogue, previous)
-    home = private_location(settings.state_dir / "library")
-    home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    home = private_directory(settings.state_dir / "library")
     entries = {
         m: {"kind": e.row.kind, "parent": e.row.parent_id, "version": e.row.version, "problems": catalogue.problems(m)}
         for m, e in catalogue.entries.items()
@@ -100,19 +102,79 @@ def _run(args: argparse.Namespace, settings: Settings) -> int:
         ("catalogue.json", {"entries": entries, "duplicates": list(catalogue.duplicates)}),
         ("receipt.json", made),
     ):
-        path = home / name
-        path.write_text(json.dumps(value, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
-        path.chmod(0o600)
-    cards = home / "cards"
-    cards.mkdir(exist_ok=True, mode=0o700)
+        text = json.dumps(value, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+        write_private(home / name, text.encode())
+    cards = private_directory(home / "cards")
     for old in cards.glob("*.md"):  # A card of a definition that is gone would look current.
         old.unlink()
     for model_id, card in library.cards.items():
         page = cards / f"{digest(model_id)[:12]}-{_FILE.sub('-', model_id)}.md"
-        page.write_text(render(card), encoding="utf-8")
-        page.chmod(0o600)
+        write_private(page, render(card).encode())
     sys.stdout.write(json.dumps({k: v for k, v in made.items() if k != "ids"}, indent=2, sort_keys=True) + "\n")
     return 0 if not library.refused else 1
+
+
+def _coverage_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--map", type=Path, required=True, help="output of `gefi-model map models` for one commit")
+    parser.add_argument("--repo", type=Path, help="local GeFi clone, read only (default: GEFI_MODEL_PRODUCT_REPO)")
+    parser.add_argument("--slots", type=Path, action="append", default=[], help="a list of knowledge slots")
+
+
+def _coverage(args: argparse.Namespace, settings: Settings) -> int:
+    """Rows go to the private state directory, counts to stdout. No package is made, so none is counted."""
+    document = _document(args.map, "product_map_malformed")
+    require(isinstance(document, dict), "product_map_malformed")
+    repo = args.repo or settings.product_repo
+    if repo is None:
+        raise Refused("product_clone_missing")
+    library = read_product(document, git_reader(repo, str(document.get("commit"))))
+    wanted = []
+    for path in args.slots:
+        try:
+            wanted.append(SlotList.model_validate(_document(path, "slots_malformed"), strict=False))
+        except ValidationError:
+            raise Refused("slots_malformed") from None
+    made = coverage(library, wanted, ())
+    home = private_directory(settings.state_dir / "library")
+    write_private(home / "coverage.json", (json.dumps(made, indent=1, sort_keys=True) + "\n").encode())
+    sys.stdout.write(json.dumps({k: v for k, v in made.items() if k != "rows"}, indent=2, sort_keys=True) + "\n")
+    return 0
+
+
+def _versions_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--map", type=Path, required=True, help="output of `gefi-model map models` for one commit")
+    parser.add_argument("--crosswalk", type=Path, required=True, help="output of `gefi-model register --crosswalk`")
+    parser.add_argument("--previous", type=Path, help="the crosswalk of an earlier commit")
+    parser.add_argument("--repo", type=Path, help="local GeFi clone, read only (default: GEFI_MODEL_PRODUCT_REPO)")
+    parser.add_argument("--registers", type=Path, help="JSON list of register exports beside it")
+
+
+def _bytes(path: Path, code: str) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError:
+        raise Refused(code) from None
+
+
+def _versions(args: argparse.Namespace, settings: Settings) -> int:
+    """Rows go to the private state directory, because registers may name unpublished models. Counts go to stdout."""
+    document = _document(args.map, "product_map_malformed")
+    require(isinstance(document, dict), "product_map_malformed")
+    repo = args.repo or settings.product_repo
+    if repo is None:
+        raise Refused("product_clone_missing")
+    crosswalk = read_crosswalk(_bytes(args.crosswalk, "crosswalk_unreadable"))
+    previous = read_crosswalk(_bytes(args.previous, "crosswalk_unreadable")) if args.previous else None
+    require(crosswalk.commit == document.get("commit"), "commits_differ")
+    library = read_product(document, git_reader(repo, crosswalk.commit))
+    catalogue = compile_catalogue([library.export, *(read_registers(args.registers) if args.registers else [])])
+    joined = join(catalogue, crosswalk)
+    changed = drift(previous, crosswalk) if previous else None
+    home = private_directory(settings.state_dir / "library")
+    kept = {"commit": crosswalk.commit, "entries": joined, "drift": changed}
+    write_private(home / "versions.json", (json.dumps(kept, indent=1, sort_keys=True) + "\n").encode())
+    sys.stdout.write(json.dumps(summary(crosswalk, joined, previous), indent=2, sort_keys=True) + "\n")
+    return 0
 
 
 def _drill_options(parser: argparse.ArgumentParser) -> None:
@@ -147,12 +209,10 @@ def _intake(args: argparse.Namespace, settings: Settings) -> int:
         expected = [str(name) for name in package["expected"]]
     except (KeyError, TypeError, ValidationError):
         raise Refused("package_malformed") from None
-    home = private_location(settings.state_dir / "library")
-    home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    home = private_directory(settings.state_dir / "library")
     secret, last = home / "intake.key", home / "intake.json"
     if not secret.exists():
-        secret.touch(mode=0o600)
-        secret.write_bytes(secrets.token_bytes(32))
+        write_private(secret, secrets.token_bytes(32))
     previous = _document(last, "previous_report_malformed") if last.exists() else None
     # Only the names are looked at. A name that begins with a dot is the file manager's own.
     unlisted = sum(entry.name not in named and not entry.name.startswith(".") for entry in folder.iterdir())
@@ -167,14 +227,17 @@ def _intake(args: argparse.Namespace, settings: Settings) -> int:
     )
     # A package with problems must not become the measure for the next one.
     target = last if report["ready_for_review"] else home / "intake-refused.json"
-    target.write_text(json.dumps(report, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    target.chmod(0o600)
+    write_private(target, (json.dumps(report, indent=1, sort_keys=True) + "\n").encode())
     sys.stdout.write(json.dumps(public(report), indent=2, sort_keys=True) + "\n")
     return 0 if report["ready_for_review"] else 1
 
 
 COMMANDS = (
     Command("specialist-library", "compile specialist cards and reconcile the registers", _configure, _run),
+    Command("specialist-coverage", "say for every definition what a knowledge package lacks",
+            _coverage_options, _coverage),
+    Command("specialist-versions", "join each definition with what the product records about its versions",
+            _versions_options, _versions),
     Command("data-quality-drill", "plant known defects in invented tables and count what the checks find",
             _drill_options, _drill),
     Command("register-intake", "check exported registers against their statement and the last package",

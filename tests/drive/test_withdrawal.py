@@ -53,6 +53,13 @@ def test_purge_does_not_wait_for_an_import(tmp_path: Path, how: str) -> None:
     assert all(readable(path) for path in files)
 
 
+def test_a_missing_or_damaged_file_is_not_readable(tmp_path: Path) -> None:
+    assert not readable(tmp_path / "missing.db")
+    assert not (tmp_path / "missing.db").exists()
+    (tmp_path / "damaged.db").write_bytes(b"not a database " * 100)
+    assert not readable(tmp_path / "damaged.db")
+
+
 def test_a_stale_file_keeps_its_text(tmp_path: Path) -> None:
     world, _ = prepared(tmp_path)
     world.clock.now = "2026-01-20T00:00:00Z"

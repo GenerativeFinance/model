@@ -571,3 +571,22 @@ def test_a_note_needs_one_cause_and_a_probe_needs_a_full_run(lab: Lab) -> None:
     empty: dict[str, Any] = {"counts": dict.fromkeys(("collected", "passed", "failed", "skipped"), 0)}
     run = replay(PROBE, state="incomplete", **empty)
     refuses("replay_incomplete", lab.library.probe_cause, "l1", run, verifier="checker", patch_digest=H("p"))
+
+
+def test_only_lessons_about_this_code_are_checked_in_full(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> None:
+    lab.admitted()
+    elsewhere = {"path": "app/other.py", "symbol": "Other", "defective_sha256": BAD, "repaired_sha256": GOOD}
+    lab.admitted(repair(failing="b" * 40), "l2", affected=(elsewhere,))
+    asked: list[str] = []
+    real = lab.library.problems
+
+    def problems(name: str, use: str = "rag") -> list[str]:
+        asked.append(name)
+        return real(name, use)
+
+    monkeypatch.setattr(lab.library, "problems", problems)
+    assert lab.found() == ["l1"]
+    assert asked == ["l1"]
+    lab.library.withdraw("l1", actor="writer", reason="wrong")
+    lab.library.withdraw("l2", actor="writer", reason="wrong")
+    assert lab.library.retrieve(code()).withheld == {"lesson_withdrawn": 1, "symbol_absent": 1}

@@ -8,6 +8,7 @@ from __future__ import annotations
 import sqlite3
 from collections import Counter, defaultdict
 from collections.abc import Mapping
+from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -230,10 +231,8 @@ def residue(paths: list[Path], needles: list[bytes]) -> list[str]:
 
 def readable(path: Path) -> bool:
     """Whether a store opens and passes SQLite's own check, for use after a purge."""
-    db = sqlite3.connect(path)
     try:
-        return bool(db.execute("PRAGMA integrity_check").fetchone()[0] == "ok")
+        with closing(sqlite3.connect(f"{path.absolute().as_uri()}?mode=rw", uri=True)) as db:
+            return bool(db.execute("PRAGMA integrity_check").fetchone()[0] == "ok")
     except sqlite3.DatabaseError:
         return False
-    finally:
-        db.close()

@@ -71,6 +71,28 @@ Rejected experiments stay visible: `tried_before` finds the same change for the 
 They never become training data. `data.admit(refused_texts=...)` also refuses a copy of a rejected repair under another
 name.
 
+### Trials that are bounded and survive a restart
+
+`TrialBook` (`adaptation/trials.py`) runs one trial at a time. `not_ready` lists every reason why one may not start,
+before anything is spent:
+
+- The plan came first, names exactly these two states, has an evaluator who is not the author, and approved thresholds.
+- There are enough families that a perfect result could count, and none of the tasks was used in an earlier trial.
+- All runs of all arms, with every allowed retry, stay under a ceiling for runs, tokens and cost.
+- A reviewer other than the author approved exactly this ceiling for exactly this experiment (`CeilingApproval`). An
+  experiment starts once, so one approval starts one trial.
+- The way back fits the present state, the lessons are usable, and the same change was not rejected before.
+
+The state before is stored before the trial starts. After a crash, `running` finds the unfinished trial, and `end`
+without a result undoes it. `lost` lists kept changes whose lesson was withdrawn later, and `undo_newest` takes them back
+one by one, newest first. A change that was undone counts as rejected. The book says which state should be in use. It
+installs nothing.
+
+The ceiling is stored with the trial. A result whose arms used more tokens than it allows ends in `ceiling_exceeded` and
+a rollback, whatever it gained. Runs and cost are held by the plan's budget for each run, because a result with a run over
+that budget is never useful. Rows of the book are never changed or replaced, and a book that differs from its audit trail
+does not open.
+
 `improvement-proposal.v1` (`adaptation/proposals.py`) ties a proposed change to the lessons and the error behind it, and
 names the regression tests that must pass. It carries out nothing.
 

@@ -19,6 +19,39 @@ Each system has its own SQLite file, stamped with its type. A file opened as the
 
 The evaluation session keeps the tasks and answers. This repository defines only the reference and the guard.
 
+## Private files
+
+Issue [#188](https://github.com/GenerativeFinance/model/issues/188). Code: `knowledge/private.py`, used by every store.
+
+A database is made empty with mode 0600 before SQLite opens it, so no byte of it was ever readable by another account.
+Its journal, WAL and shared-memory files get the same mode. SQLite's temporary files stay in memory, because their usual
+directory may lie on a disk that is not encrypted.
+
+| Checked before every open | Refused with |
+|---|---|
+| The directory belongs to you and has no rights for others | `state_directory_foreign`, `state_directory_not_private` |
+| Nobody else can rename an entry on the way to it. A sticky directory such as `/tmp` is fine | `state_parent_writable_by_others` |
+| No links, except those that root made on the way | `state_path_is_link`, `state_file_is_link` |
+| The file and its sidecars are plain files with one name, yours, mode 0600 or less | `state_file_unexpected`, `state_file_foreign`, `state_file_not_private` |
+| No journal or WAL without its database | `state_sidecar_without_database` |
+| The file is still the same after SQLite opened it | `state_path_changed` |
+| It is outside any Git worktree | `state_inside_git_worktree` |
+| It is a database, and not locked for longer than five seconds | `store_unreadable`, `store_busy` |
+
+- **A refusal changes nothing.** There is no automatic `chmod`: who could read a file until now is for you to judge.
+- State from an earlier version usually passes. If `state_directory_not_private` appears, look at what lies there, then
+  run `chmod 700` on that directory yourself.
+- **To restore a copy**, put it into a new, empty private directory and give it mode 0600. Beside an old journal, SQLite
+  would play that journal into the restored file.
+- **Not covered:** root, other programs of the same user, access control lists, and network file systems that report
+  another owner or mode. File modes are not encryption. See [Encryption](drive-import.md#encryption).
+
+Other sessions own their stores and apply the same rules there. Two points are easy to miss:
+
+- Do not open an existing database just to look at it. Closing any handle on it drops all SQLite locks that the process
+  holds on that file.
+- Ask whether the file is new again under the write lock, or two programs that start together will both create it.
+
 ## Kinds of claim stay apart
 
 | Kind | Proof required | Served as |
@@ -122,6 +155,30 @@ workspace, so that field is null and must not be read as shared.
 - Each version needs `version-terms.v1` from a rights officer who is not its author: licence, tenants, purposes and end.
   Without them the answer is `version_terms_missing`. `offer.evidence` collects the facts for a marketplace review. It
   cannot say approved or published. `users_of` names what depends on a dataset that was withdrawn.
+
+### What the product records about each version
+
+`gefi-model register --crosswalk` of session C exports the names and states of every version at one product commit. This
+command joins them to the catalogue:
+
+```bash
+uv run gefi-model specialist-versions --map /tmp/map.json --crosswalk /tmp/crosswalk.json --repo ../gefi
+```
+
+- Names are joined only when they are equal. A proposal or extension with the name of a product model is reported as
+  `proposal_uses_product_name` and does not become one.
+- A version is `recorded` only when its declaration was verified, its experiment passed, all its files are there and its
+  name stands for nothing else. Otherwise it is `unavailable`, with every reason. A route does not replace a record.
+- **`recorded` is not an approval.** No file of the product records one, and an export that claims one is refused.
+- `--previous` takes the export of an earlier commit and says what was added, is gone or changed.
+- Counts go to stdout. The rows go to `<state dir>/library/versions.json`, because registers can name unpublished models.
+
+On 2026-12-28, at product commit `1d9fd970`, it found 92 models and 151 versions. 17 versions are `recorded` and 134
+`unavailable`: 121 have no passed experiment, 26 lack files and 2 share a name. **Of the 10 versions that the product
+routes, 8 are `unavailable`.** Since `a81d2693`, 38 versions were added and none is gone.
+
+The export is still a draft of session C ([pull request 160](https://github.com/GenerativeFinance/model/pull/160)). Another
+format is refused.
 
 ### Specialist library
 
