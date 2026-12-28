@@ -477,7 +477,7 @@ CAPABILITIES = (
 
 # Models that fail at the pinned commit. They run when asked for by name, and give no evidence.
 HELD_BACK = {
-    "GF-M81/expected-loss@ecl-1.0.0": "the kernel stops on valid portfolios such as four loans of 30 years, see ADAPTERS.md",
+    "GF-M81/expected-loss@ecl-1.0.0": "stops on valid portfolios such as four loans of 30 years, see ADAPTERS.md",
 }
 ACCEPTED = tuple(c for c in CAPABILITIES if c.key not in HELD_BACK)
 

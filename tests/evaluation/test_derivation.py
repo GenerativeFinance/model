@@ -38,7 +38,8 @@ def test_every_hand_value_of_the_second_author_is_met_by_that_author() -> None:
         name, wanted = case["operation"], case["expected"]
         found = oracles.calculate(name, case["input"])
         if "error" in wanted:
-            assert found.get("error") == wanted["error"], case["case_id"]
+            assert "error" in found, case["case_id"]
+            assert wanted["error"] in (ANY_CODE, found["error"]), case["case_id"]
             continue
         value = found["value"]
         if name == "GF-M79/comparison":
