@@ -198,7 +198,9 @@ test("a resource that somebody else made under our name is not taken for ours", 
   const kv = world.cloud.observe("ref-kv")!;
   world.cloud.faults.set(1, "lost_before");
   world.cloud.after.set(1, () => world.cloud.meddle("ref-new-kv", { ...kv, ref: "ref-new-kv", state: { name: "fresh" }, dependents: [] }));
-  assert.equal(world.run(plan, world.approve(plan)).reason, "made_by_somebody_else");
+  const report = world.run(plan, world.approve(plan));
+  // Ours may still arrive once theirs is gone, so the environment is not given to anybody.
+  assert.deepEqual([report.reason, report.unresolved, world.journal.holder("demo-gefi dev acct-a")], ["made_by_somebody_else", ["ref-new-kv apply"], plan.planDigest]);
 });
 
 test("receipts and reports hold no approval text, signature or provider answer", () => {

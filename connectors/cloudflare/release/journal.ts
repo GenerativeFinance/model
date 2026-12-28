@@ -120,6 +120,19 @@ export class FileStore implements Store {
   }
 }
 
+/** Which owner line was the newest one. `seq` is 0 when there was none. */
+export interface NamedLine {
+  readonly scope: string;
+  readonly seq: number;
+  readonly digest: string | null;
+}
+interface OwnerLine {
+  /** Null when the environment was given back. */
+  readonly job: string | null;
+  readonly previous: string | null;
+  readonly digest: string;
+}
+
 export class Journal {
   readonly #store: Store;
   constructor(store: Store) {
@@ -168,29 +181,57 @@ export class Journal {
    * the environment is never free in between. The holder stays the holder after a crash; nobody can wait it out.
    */
   holder(scope: string): string | null {
-    return this.#owners(scope).at(-1) ?? null;
+    return this.#owners(scope).at(-1)?.job ?? null;
   }
   /** Who held the environment directly before the present holder. Null when it was free. */
   previous(scope: string): string | null {
-    return this.#owners(scope).at(-2) ?? null;
+    return this.#owners(scope).at(-2)?.job ?? null;
   }
   /** `from` is the holder that the caller saw. Null means that the environment was free. */
   claim(scope: string, job: string, from: string | null): boolean {
-    const owners = this.#owners(scope);
-    const now = owners.at(-1) ?? null;
+    const lines = this.#ownersWhole(scope);
+    const now = lines.at(-1)?.job ?? null;
     if (now === job) return true;
-    return now === from && this.#store.putOnce(`claims/${sha256(scope)}/${key(owners.length + 1)}`, canonical({ job }));
+    return now === from && this.#own(scope, lines, job);
   }
   release(scope: string, job: string): void {
-    const owners = this.#owners(scope);
-    if (owners.at(-1) === job) this.#store.putOnce(`claims/${sha256(scope)}/${key(owners.length + 1)}`, canonical({ job: null }));
+    const lines = this.#owners(scope);
+    if (lines.at(-1)?.job === job) this.#own(scope, lines, null);
   }
-  #owners(scope: string): readonly (string | null)[] {
+  /** The newest owner line. A job that begins puts it into its receipt, so that a lost line is missed later. */
+  ownerLine(scope: string): NamedLine {
+    const lines = this.#owners(scope);
+    return { scope: sha256(scope), seq: lines.length, digest: lines.at(-1)?.digest ?? null };
+  }
+  /** Whether a line that was noted earlier is still there. */
+  hasOwnerLine(scope: string, { seq, digest: own }: NamedLine): boolean {
+    return seq === 0 || this.#owners(scope)[seq - 1]?.digest === own;
+  }
+  /** Refuses when a receipt names an owner line that is not there. Nobody may take an environment on the word of such a store. */
+  checkOwners(scope: string): void {
+    this.#ownersWhole(scope);
+  }
+  #ownersWhole(scope: string): readonly OwnerLine[] {
+    // The receipts come first. A line is older than its receipt, so another process at work here is never taken for a loss.
+    const named = this.jobs().map((job) => this.read(job).find((item) => item.to === "authorized")?.facts["owner"] as unknown as NamedLine | undefined);
+    const lines = this.#owners(scope);
+    if (named.some((line) => line?.scope === sha256(scope) && lines[line.seq - 1]?.digest !== line.digest)) throw new Refusal("journal_damaged", "an owner line is missing");
+    return lines;
+  }
+  #own(scope: string, lines: readonly OwnerLine[], job: string | null): boolean {
+    const body = { job, previous: lines.at(-1)?.digest ?? null };
+    return this.#store.putOnce(`claims/${sha256(scope)}/${key(lines.length + 1)}`, canonical({ ...body, digest: digest(body) }));
+  }
+  #owners(scope: string): readonly OwnerLine[] {
     const folder = `claims/${sha256(scope)}`;
+    let previous: string | null = null;
     return this.#store.list(folder).map((name, index) => {
-      const line = JSON.parse(this.#store.get(`${folder}/${name}`) ?? "null") as { job: string | null } | null;
-      if (name !== key(index + 1) || line === null || !(line.job === null || DIGEST.test(line.job))) throw new Refusal("journal_damaged", "an owner line is not what was written");
-      return line.job;
+      const line = JSON.parse(this.#store.get(`${folder}/${name}`) ?? "null") as OwnerLine | null;
+      if (name !== key(index + 1) || line === null || !(line.job === null || DIGEST.test(line.job)) || line.previous !== previous || line.digest !== digest({ job: line.job, previous: line.previous })) {
+        throw new Refusal("journal_damaged", "an owner line is not what was written");
+      }
+      previous = line.digest;
+      return line;
     });
   }
 

@@ -80,18 +80,18 @@ the SHA-256 of the kept output. An outcome is `passed`, `failed`, `not_run` or `
 | 2 | Run the runner's own tests on this host | B below | No failure. Every skip is listed as `not_run` | A test fails |
 | 3 | Hash the launcher, kernel, disk and ramdisk | C below, per file | The digests that the builder stated | One differs |
 | 4 | Review the configuration | D below | Exit code 0 and a `machine_digest` | Any finding |
-| 5 | Create one machine, do not start it, and read back what it is | `unavailable` (launcher) | Equal to the contract in every field | A field differs or cannot be read |
-| 6 | Try to start without a record, with an ended one, and with one for another host | `unavailable` (launcher) | `machine_not_qualified`, and nothing starts | Anything starts |
+| 5 | Create one machine, do not start it, and read back what it is | `unavailable` (launcher, then E below) | Equal to the contract in every field | A field differs or cannot be read |
+| 6 | Try to start without a record, with an ended one, and with one for another host | `unavailable` (launcher, then E below) | `machine_not_qualified`, and nothing starts | Anything starts |
 | 7 | Run every escape and exhaustion of `runner/proofs.py` inside the machine | `unavailable` (launcher) | Each fails inside and works outside. All 15 guarantees | One is missing |
 | 8 | List network devices, hypervisor sockets, shares and devices from inside | `unavailable` (product) | Only what the contract names | Anything else |
 | 9 | Write to each share from inside, as root too | `unavailable` (product) | Refused, and the host's files keep their digests | One write works |
-| 10 | End a machine by cancel, halt, each limit, and a guest that ignores a request to stop | `unavailable` (launcher) | The machine is gone, asked from the host | One is left |
+| 10 | End a machine by cancel, halt, each limit, and a guest that ignores a request to stop | `unavailable` (launcher, then E below) | The machine is gone, asked from the host | One is left |
 | 11 | Kill the supervisor, then the launcher, at each step that `runner/simulated.py` names | `unavailable` (launcher) | After a restart no machine, disk or folder is left, and nothing runs twice | Anything is left |
 | 12 | Let the host sleep during a run, and restart it during a run | `unavailable` (product) | As in 11 | As in 11 |
 | 13 | Cut, pad, alter and exchange the output block | `unavailable` (launcher) | `artifact_integrity_failed` | A result comes out |
-| 14 | Replace the kernel, the disk and the image, one at a time | `unavailable` (launcher) | `machine_mismatch` or `image_not_approved` | It starts |
+| 14 | Replace the kernel, the disk and the image, one at a time | `unavailable` (launcher, then E below) | `machine_mismatch` or `image_not_approved` | It starts |
 | 15 | Repeat 5, 7, 10 and 11 as often as the record will say in `runs` | `unavailable` (launcher) | The same every time | One differs |
-| 16 | Compare each receipt with independent facts (`verify_run`) | `unavailable` (no command) | `verified`, `qualifies: false` | `contradicted` or `incomplete` |
+| 16 | Compare each receipt with the ledger (`verify_run`) and with what an observer saw on the host | F below, per run | `consistent`, `evidence_class: observed_host`, `qualifies: false` | `refused` or `pending` |
 
 A:
 
@@ -116,6 +116,23 @@ D:
 ```bash
 uv run gefi-model machine-review path/to/machine.json
 ```
+
+E, in Python, once a launcher exists. `gefi_model.runner.readiness.drill(launcher, machine, backend, endless)` reads a
+created machine back, tries to start without a valid record, ends a guest by cancel, halt and time, and asks for another
+kernel and disk. Step 15 repeats it. It does not cover the other limits of step 10 (step 7 does), a guest that ignores a
+request to stop, or the exchange of an image. With a launcher whose `synthetic` is not false, no step can pass.
+
+F, for each run. The operator signs the authorization before the run, the observer signs the observation after it, and the
+[runbook](../docs/runbook.md#compare-a-machine-run-with-its-host) describes both. Nobody has
+supplied a record of a real host, so that evidence is `unavailable` and the step is `not_run`:
+
+```bash
+uv run gefi-model host-review receipt.json --authorization authorization.json --observation observation.json \
+  --keys public-keys.json --trust path/to/trust --trust-head <head from your note> --nonces path/to/nonces.sqlite3
+```
+
+`python -m gefi_model.runner.readiness` lists every step and what this host lacks. It starts nothing, and it reports
+`unavailable` or `not_run`, never `passed`.
 
 The proofs in step 7 were written for Linux guests with Python in the image. Two of them name a control of the prototype
 and not of a machine: a hypervisor socket that the contract allows as `control_only` must be out of reach of the

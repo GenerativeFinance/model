@@ -9,6 +9,9 @@ other into the runs, so a gap never makes the sample look larger. Quarters at th
 the draws are moved to the mean of the sample. A run that is shorter than a block could never be drawn: then there is
 no interval, and so no finding.
 
+Drawing blocks is too sure of itself when a series is short. Between two equally good methods it finds a winner far more
+often than the 1 in 40 it promises (`calibration` measures this). So `separate` asks a second question of the same runs.
+
 `contiguous_circular.v1`: The rule of before, for repeating old results. It draws by position and closes the series to
 a circle. Without a gap it gives exactly the old numbers. With a gap it gives none.
 """
@@ -17,8 +20,10 @@ from __future__ import annotations
 
 import hashlib
 import itertools
+import math
 import random
 from collections.abc import Sequence
+from decimal import ROUND_HALF_EVEN, Context, Decimal
 from fractions import Fraction
 from math import ceil, lcm
 from typing import Any
@@ -66,6 +71,66 @@ def runs(quarters: Sequence[int]) -> list[tuple[int, int]]:
         else:
             out.append((at, 1))
     return out
+
+
+def root(value: Fraction) -> Fraction:
+    wide = Context(prec=80, rounding=ROUND_HALF_EVEN)
+    top, bottom = Decimal(value.numerator), Decimal(value.denominator)
+    return Fraction(wide.sqrt(wide.divide(top, bottom)).quantize(Decimal("1e-12"), context=wide))
+
+
+def student_t(tail: Fraction, freedom: int) -> Fraction:
+    """The value that a t variable exceeds with probability `tail`, to six places and rounded up.
+
+    The distribution has a finite sum for a whole number of degrees of freedom (Abramowitz and Stegun 26.7.3, 26.7.4).
+    """
+    if freedom < 1 or not 0 < tail < Fraction(1, 2):
+        raise ValueError("tail or freedom")
+
+    def beyond(t: float) -> float:
+        angle = math.atan(t / math.sqrt(freedom))
+        square = math.cos(angle) ** 2
+        odd = freedom % 2
+        term, total = 1.0, 1.0
+        for k in range(1, (freedom - 1) // 2 if odd else freedom // 2):
+            term *= square * ((2 * k) / (2 * k + 1) if odd else (2 * k - 1) / (2 * k))
+            total += term
+        if odd:
+            total = 0.0 if freedom == 1 else math.sin(angle) * math.cos(angle) * total
+            inside = 2 / math.pi * (angle + total)
+        else:
+            inside = math.sin(angle) * total
+        return (1 - inside) / 2
+
+    low, high = 0, 10**10
+    while high - low > 1:
+        middle = (low + high) // 2
+        low, high = (middle, high) if beyond(middle / 10**6) > float(tail) else (low, middle)
+    return Fraction(high, 10**6)
+
+
+def separate(pairs: Sequence[Pair], spec: Json, *, looks: int) -> Json:
+    """The mean of the loss differences from groups of quarters next to each other, and a t interval for it.
+
+    Each run is cut into as many groups as whole blocks fit, so a group is at least a block long and never crosses a
+    gap. The means of the groups are nearly independent even where neighbours are not, and a t test on a few of them
+    keeps its level for groups of unequal variance (Ibragimov and Müller 2010, t-statistic based correlation and
+    heterogeneity robust inference). It is only ever a further hurdle for a claim, never the reason for one.
+    """
+    pairs = sorted(pairs)
+    means = []
+    for first, size in runs([q for q, _ in pairs]):
+        count = size // spec["block_quarters"]
+        for g in range(count):
+            part = [v for _, v in pairs[first + g * size // count : first + (g + 1) * size // count]]
+            means.append(sum(part, Fraction(0)) / len(part))
+    if len(means) < FEWEST_BLOCKS:
+        return {"groups": len(means), "critical": None, "interval": None}
+    centre = sum(means, Fraction(0)) / len(means)
+    variance = sum(((m - centre) ** 2 for m in means), Fraction(0)) / (len(means) - 1)
+    critical = student_t(Fraction(1, 40) / looks, len(means) - 1)
+    margin = critical * root(variance / len(means))
+    return {"groups": len(means), "critical": str(critical), "interval": [str(centre - margin), str(centre + margin)]}
 
 
 def interval(pairs: Sequence[Pair], spec: Json, *, looks: int) -> tuple[tuple[Fraction, Fraction] | None, Json]:

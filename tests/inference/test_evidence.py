@@ -103,6 +103,38 @@ def test_families_and_not_runs_carry_the_uncertainty() -> None:
     assert whole["families_all_passed_milli_95"] == evidence.interval(1, 1)
 
 
+def test_the_peak_is_known_only_when_every_run_measured_it() -> None:
+    def runs(missing: str) -> list[Record]:
+        made = [
+            evidence.run(c["task_digest"], 0, "passed", usage={"peak_memory_mb": 3 + n}) for n, c in enumerate(CASES)
+        ]
+        name = CASES[-1]["task_digest"]  # the highest one, so that a peak without it would be too low
+        last = {
+            "not_measured": evidence.run(name, 0, "passed", usage={"wall_ms": 5}),
+            "not_run": evidence.run(name, 0, "unavailable", error="host_busy"),
+        }
+        return [*made[:-1], last.get(missing, made[-1])]
+
+    whole = record(runs=runs("nothing"))["summary"]
+    assert whole["all"]["peak_memory_mb"] == 2 + len(CASES)
+    for missing in ("not_measured", "not_run"):
+        made = record(runs=runs(missing))
+        assert made["summary"]["all"]["peak_memory_mb"] is None
+        own = made["summary"][CASES[-1]["domain"]]
+        assert own["peak_memory_mb"] is None
+        assert any(part["peak_memory_mb"] for part in made["summary"].values()), "a complete domain keeps its peak"
+        # A record of an earlier version gives the peak of the measured runs. It can still be read.
+        old = evidence.summarize(made["dataset"]["cases"], made["runs"], measured_peak_only=True)
+        assert old["all"]["peak_memory_mb"] == 1 + len(CASES)
+        body = {key: value for key, value in made.items() if key != "digest"}
+        earlier = evidence.validate(seal({**body, "summary": old}))
+        assert earlier["summary"] == old
+        assert "evidence_peak_of_measured_runs_only" in evidence.problems(earlier, NOW)
+        assert "evidence_peak_of_measured_runs_only" not in evidence.problems(made, NOW)
+        wrong = {**body, "summary": {**old, "all": {**old["all"], "peak_memory_mb": 1}}}
+        refuses("evidence_summary_differs", evidence.validate, seal(wrong))
+
+
 def test_what_was_not_measured_stays_null() -> None:
     whole = record(usage={"wall_ms": 5})["summary"]["all"]
     assert (whole["cost_microusd"], whole["model_tokens"], whole["peak_memory_mb"]) == (None, None, None)

@@ -26,6 +26,7 @@ from gefi_model.policy.common import (
     is_protected,
     matching,
     path_key,
+    steers_tests,
 )
 from gefi_model.policy.grants import Grant, run_subject
 from gefi_model.policy.ledger import MAX_TICKET_SECONDS, CommandDigest, Ledger, Transaction, seconds
@@ -125,6 +126,7 @@ class Broker:
         if has_secret(data):
             raise Denied("secret_material_detected")
         _spend(tx, "read_bytes", len(data))
+        tx.amount = len(data)
         return {
             "path": path,
             "base_sha": grant.base_sha,
@@ -143,7 +145,7 @@ class Broker:
 
     def _store(self, tx: Transaction, grant: Grant, path: object, content: bytes) -> dict[str, Any]:
         path = tx.resource = path_key(path)
-        if is_protected(path, grant.repo):
+        if is_protected(path, grant.repo) or (steers_tests(path) and path not in grant.write_paths):
             raise Denied("path_protected")
         if not in_scope(path, grant.write_paths):
             raise Denied("path_out_of_scope")
@@ -171,6 +173,7 @@ class Broker:
             (tx.grant_digest, path, content, None if before is None else hashlib.sha256(before).hexdigest()),
         )
         _spend(tx, "proposal_bytes", len(content))
+        tx.amount = (tx.amount or 0) + len(content)
         return {"path": path, "sha256": hashlib.sha256(content).hexdigest(), "bytes": len(content), "state": "inert"}
 
     def _authorize_run(self, tx: Transaction, grant: Grant, body: dict[str, Any]) -> dict[str, Any]:

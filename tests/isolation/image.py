@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import shutil
@@ -33,6 +34,25 @@ def build(root: Path) -> Path:
         for found in re.findall(r"(/\S+) \(0x", listed):
             if not (root / found.lstrip("/")).exists():
                 _copy(Path(found), root)
+    return _finish(root)
+
+
+PYTEST = ("_pytest", "pytest", "py", "pluggy", "iniconfig", "packaging", "pygments")
+
+
+def build_pytest(root: Path) -> Path:
+    """The Python image with the pytest of this environment. Every part of it is plain Python."""
+    build(root)
+    library = Path(sysconfig.get_path("stdlib", vars={"installed_base": sys.base_prefix}))
+    for name in PYTEST:
+        found = importlib.util.find_spec(name)
+        assert found is not None
+        assert found.origin is not None
+        source, target = Path(found.origin), root / library.relative_to("/")  # beside the standard library
+        if found.submodule_search_locations is None:
+            shutil.copyfile(source, target / source.name)
+        else:
+            shutil.copytree(source.parent, target / name, ignore=shutil.ignore_patterns("__pycache__"))
     return _finish(root)
 
 

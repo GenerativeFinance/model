@@ -77,11 +77,15 @@ def fit(
     count: Callable[[list[Record], str], int],
     context_tokens: int,
     output_tokens: int,
+    max_total_tokens: int | None = None,
 ) -> tuple[list[Record], Record]:
     """Return the messages to send and the sealed plan. `count` gives the exact prompt size of a message list and gets
     its data class, since counting already shows the text to the runtime."""
     _check(segments)
-    room = need_int(context_tokens, "context_tokens", 1) - need_int(output_tokens, "output_tokens", 1)
+    host_room = need_int(context_tokens, "context_tokens", 1) - need_int(output_tokens, "output_tokens", 1)
+    # A retry may have far fewer tokens left than the model's physical window.
+    if max_total_tokens is not None:
+        context_tokens = min(context_tokens, need_int(max_total_tokens, "max_total_tokens", 1))
     order = sorted(
         (i for i, item in enumerate(segments) if item["priority"] is not None),
         key=lambda i: (-segments[i]["priority"], i),
@@ -97,8 +101,11 @@ def fit(
         return need_int(count(messages, data_class), "prompt_token_count", 1) if messages else 0
 
     sizes = {0: size(0)}
-    if (sizes[0] or 0) > room:
+    if (sizes[0] or 0) > host_room:
         raise Refusal("context_required_exceeds")
+    room = context_tokens - output_tokens
+    if (sizes[0] or 0) > room:
+        raise Refusal("budget_exceeded:model_tokens")
     low, high = 0, len(order)
     while low < high:  # more segments never make a prompt shorter, so the largest prefix that fits can be bisected
         middle = (low + high + 1) // 2
@@ -124,17 +131,25 @@ def fit(
     return messages, plan
 
 
-def fit_session(session: Any, request: Record, segments: Sequence[Record]) -> tuple[Record, Record]:
+def fit_session(
+    session: Any,
+    request: Record,
+    segments: Sequence[Record],
+    *,
+    max_total_tokens: int | None = None,
+    request_id: str | None = None,
+) -> tuple[Record, Record]:
     """`fit` with the tokenizer, template, tools and limits of a loaded session. `request` gives everything but the
     messages. Returns the request to send and the plan."""
 
     def count(messages: list[Record], data_class: str) -> int:
-        return int(session.count({**request, "messages": messages}, data_class=data_class))
+        return int(session.count({**request, "messages": messages}, data_class=data_class, request_id=request_id))
 
     messages, plan = fit(
         segments,
         count=count,
         context_tokens=session.profile["limits"]["context_tokens"],
         output_tokens=request["max_output_tokens"],
+        max_total_tokens=max_total_tokens,
     )
     return {**request, "messages": messages}, plan

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import random
 from fractions import Fraction
 from math import comb
 from typing import Any
@@ -196,3 +197,14 @@ def test_bootstrap_resamples_families_not_tasks() -> None:
     assert grouped == stats.cluster_bootstrap_bps(
         [[1] * 3, [1] * 3, [0] * 3, [0] * 3, [1] * 3, [0] * 3, [0] * 3, [0] * 3], 5
     )
+
+
+def test_the_fast_tail_decides_like_the_exact_sum() -> None:
+    draw = random.Random(20261228)  # noqa: S311 - reproducible cases, not secrets
+    for _ in range(400):
+        n = draw.randint(1, 40)
+        k, p = draw.randint(1, n), Fraction(draw.randint(0, 10_000), 10_000)
+        exact = stats._upper_tail(k, n, p)
+        for limit in (Fraction(1, 40), Fraction(1, 200), exact, exact - Fraction(1, 10**40)):
+            assert stats._tail_at_most(k, n, p, limit) == (exact <= limit)
+    assert stats.clopper_pearson_bps(9_000, 10_000) == (8939, 9059)  # the exact sum alone needs minutes for this

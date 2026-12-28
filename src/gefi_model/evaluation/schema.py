@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .canonical import EvalError
+from .canonical import EvalError, identical
 
 _KEYWORDS = {
     "$schema",
@@ -50,10 +50,6 @@ def _is(value: object, name: str) -> bool:
     return isinstance(value, _TYPES[name]) and not (name == "integer" and isinstance(value, bool))
 
 
-def _same(left: object, right: object) -> bool:
-    return type(left) is type(right) and left == right
-
-
 def _matches(pattern: str, value: str) -> bool:
     # Python's "$" also matches before a final newline. JSON Schema's does not.
     return re.search(re.sub(r"\$$", lambda _: r"\Z", pattern), value) is not None
@@ -74,9 +70,9 @@ def errors(value: Any, schema: dict[str, Any], root: dict[str, Any] | None = Non
         names = [schema["type"]] if isinstance(schema["type"], str) else schema["type"]
         if not any(_is(value, name) for name in names):
             return [f"{at}: expected {'|'.join(names)}"]
-    if "const" in schema and not _same(value, schema["const"]):
+    if "const" in schema and not identical(value, schema["const"]):
         out.append(f"{at}: not the required constant")
-    if "enum" in schema and not any(_same(value, item) for item in schema["enum"]):
+    if "enum" in schema and not any(identical(value, item) for item in schema["enum"]):
         out.append(f"{at}: not an allowed value")
     if isinstance(value, str):
         if len(value) < schema.get("minLength", 0) or len(value) > schema.get("maxLength", 1 << 30):
@@ -92,7 +88,7 @@ def errors(value: Any, schema: dict[str, Any], root: dict[str, Any] | None = Non
     if isinstance(value, list):
         if len(value) < schema.get("minItems", 0) or len(value) > schema.get("maxItems", 1 << 30):
             out.append(f"{at}: item count out of range")
-        if schema.get("uniqueItems") and any(_same(a, b) for i, a in enumerate(value) for b in value[:i]):
+        if schema.get("uniqueItems") and any(identical(a, b) for i, a in enumerate(value) for b in value[:i]):
             out.append(f"{at}: items are not unique")
         if "items" in schema:
             for index, item in enumerate(value):

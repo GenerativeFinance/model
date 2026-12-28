@@ -25,7 +25,12 @@ export interface UsageRow extends Window {
   readonly quantity: number;
   /** Null for usage that several projects share. */
   readonly ref: string | null;
+  /** The range that a sampled quantity can stand for. Without it the quantity was counted. */
+  readonly sampled?: { readonly low: number; readonly high: number };
 }
+
+/** One kind of use of one resource. */
+export interface Stream { readonly service: string; readonly unit: string; readonly ref: string }
 
 export interface Item extends Window {
   readonly service: string;
@@ -51,6 +56,8 @@ export interface CostReport {
   readonly total: Money | null;
   /** Sum of the priced items, as a lower bound. */
   readonly known: Money | null;
+  /** What the total can be when some usage was only sampled. Null when all of it was counted, or without a total. */
+  readonly range: { readonly low: Money; readonly high: Money } | null;
   /** Says only that shared usage exists. Its size would disclose other projects. */
   readonly sharedUnattributed: boolean;
   readonly duplicates: number;
@@ -86,20 +93,52 @@ export function plain(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value, (_, item: unknown) => (typeof item === "bigint" ? item.toString() : item))) as unknown;
 }
 
-export function estimate(scope: Scope, usage: readonly UsageRow[], card: RateCard, code: string, window: Window, rules: readonly AllocationRule[] = []): CostReport {
+/**
+ * Whether the rows of each stream cover the whole window. An hour that nobody reported is unknown and not free. Rows of one
+ * resource that overlap would be paid twice, for example a late correction beside the first report, so they are refused.
+ */
+function covered(rows: readonly UsageRow[], window: Window, expected: readonly Stream[]): boolean {
+  const streams = new Map<string, Window[]>(expected.map((e) => [JSON.stringify([e.service, e.unit, e.ref]), []]));
+  for (const { service, unit, ref, from, to } of rows) {
+    const key = JSON.stringify([service, unit, ref]);
+    streams.set(key, [...(streams.get(key) ?? []), { from, to }]);
+  }
+  let whole = true;
+  for (const [key, parts] of streams) {
+    let end = window.from;
+    for (const part of parts.sort((a, b) => a.from - b.from || a.to - b.to)) {
+      if (part.from >= part.to) throw new SignalError("invalid", "usage_period_malformed");
+      if (part.from < end && !key.endsWith(",null]")) throw new SignalError("conflict", "usage_overlaps");
+      if (part.from > end) whole = false;
+      end = Math.max(end, part.to);
+    }
+    if (end < window.to) whole = false;
+  }
+  return whole;
+}
+
+/** `expected` names what must have been reported. A stream that is missing altogether cannot be seen from the rows. */
+export function estimate(scope: Scope, usage: readonly UsageRow[], card: RateCard, code: string, window: Window, rules: readonly AllocationRule[] = [], expected: readonly Stream[] = []): CostReport {
   if (scope.revoked) throw new SignalError("denied", "profile_revoked");
   const { rows, duplicates } = unique(usage);
-  const items: Item[] = [];
-  let shared = false;
+  const items: Item[] = [], used: UsageRow[] = [], low: Money[] = [], high: Money[] = [];
+  let shared = false, sampled = false;
+  const edges = (row: UsageRow, share: (amount: Money) => Money): void => {
+    const least = price({ ...row, quantity: row.sampled?.low ?? row.quantity }, card).amount, most = price({ ...row, quantity: row.sampled?.high ?? row.quantity }, card).amount;
+    if (least && most) { low.push(share(least)); high.push(share(most)); }
+    sampled ||= row.sampled !== undefined;
+  };
   for (const row of rows) {
     count(row.quantity);
+    if (row.sampled && !(count(row.sampled.low) <= row.quantity && row.quantity <= count(row.sampled.high))) throw new SignalError("invalid", "sample_range_malformed");
     if (row.from < window.from || row.to > window.to) throw new SignalError("invalid", "usage_outside_window");
     if (row.ref !== null && !scope.targets.has(row.ref)) continue;
     const priced = price(row, card);
     if (priced.amount && priced.amount.currency !== code) throw new SignalError("invalid", "currency_mismatch");
     const base = { from: row.from, to: row.to, service: row.service, unit: row.unit, basis: "estimated", unpriced: priced.unpriced } as const;
     if (row.ref !== null) {
-      items.push({ ...base, quantity: row.quantity, amount: priced.amount, attribution: "direct", source: `rates:${card.version}`, confidence: priced.amount ? "medium" : "none" });
+      used.push(row); edges(row, (amount) => amount);
+      items.push({ ...base, quantity: row.quantity, amount: priced.amount, attribution: "direct", source: `rates:${card.version}`, confidence: !priced.amount ? "none" : row.sampled ? "low" : "medium" });
       continue;
     }
     const rule = rules.find((r) => r.service === row.service);
@@ -107,10 +146,13 @@ export function estimate(scope: Scope, usage: readonly UsageRow[], card: RateCar
     const at = names.indexOf(scope.project);
     if (!rule || at < 0) { shared = true; continue; }
     const weights = names.map((name) => rule.weights.get(name) ?? 0);
+    used.push(row); edges(row, (amount) => split(amount, weights)[at] ?? zero(code));
     const share = Math.round((row.quantity * (weights[at] ?? 0)) / weights.reduce((a, b) => a + b, 0));
     items.push({ ...base, quantity: share, amount: priced.amount && (split(priced.amount, weights)[at] ?? null), attribution: "allocated", source: `rates:${card.version};rule:${rule.id}`, confidence: priced.amount ? "low" : "none" });
   }
-  return finish(scope, window, code, "estimated", items, shared, duplicates, rows.length === 0 ? "no_usage_reported" : null);
+  const whole = covered(used, window, expected.filter((e) => scope.targets.has(e.ref)));
+  const report = finish(scope, window, code, "estimated", items, shared, duplicates, rows.length === 0 ? "no_usage_reported" : whole ? null : "usage_incomplete");
+  return sampled && report.total ? { ...report, range: { low: sum(low, code), high: sum(high, code) } } : report;
 }
 
 function finish(scope: Scope, window: Window, code: string, mode: CostReport["mode"], items: readonly Item[], shared: boolean, duplicates: number, reason: string | null): CostReport {
@@ -121,7 +163,7 @@ function finish(scope: Scope, window: Window, code: string, mode: CostReport["mo
     state: reason !== null && items.length === 0 ? "unavailable" : complete ? "complete" : "partial",
     reason: reason ?? (complete ? null : "unpriced_usage"),
     total: complete ? sum(amounts, code) : null,
-    known: amounts.length ? sum(amounts, code) : null,
+    known: amounts.length ? sum(amounts, code) : null, range: null,
   };
 }
 
@@ -189,6 +231,7 @@ export function view(report: CostReport): Record<string, unknown> {
     ...report,
     total: report.total && text(report.total),
     known: report.known && text(report.known),
+    range: report.range && { low: text(report.range.low), high: text(report.range.high) },
     items: report.items.map((item) => ({ ...item, amount: item.amount && text(item.amount) })),
   };
 }

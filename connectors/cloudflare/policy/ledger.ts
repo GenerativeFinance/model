@@ -171,6 +171,7 @@ export class Ledger {
   readonly #db: DatabaseSync;
   readonly keyring: Keyring;
   readonly #clock: () => number;
+  #seen = 0; // The latest time of this process, for when the file could not take it.
 
   constructor(path: string, keyring: Keyring, clock: () => number) {
     this.path = path;
@@ -186,6 +187,7 @@ export class Ledger {
       this.#db.exec("COMMIT");
       if (formatOf(this.#db) !== "current") throw new Denied("integrity_failed");
       for (const chain of this.journal.chains()) this.journal.verify(chain);
+      this.#adoptTime();
     } catch (error) {
       this.#db.close();
       throw error instanceof Denied ? error : new Denied("integrity_failed");
@@ -196,10 +198,25 @@ export class Ledger {
     this.#db.close();
   }
 
+  /**
+   * An earlier version forgot the time of a refusal, but its event still shows it. A time before the newest event that
+   * was not refused is no such case. No version leaves that behind, so it stays as it is and `disagreements` names it.
+   * Refusals above the cap have no event. Of those only the day is known.
+   */
+  #adoptTime(): void {
+    const latest = (which: string): number => Number(this.#db.prepare(`SELECT max(json_extract(body, '$.at')) AS at FROM audit WHERE ${which}`).get()?.at ?? 0);
+    const [last, allowed] = [this.status().last_time, latest("json_extract(body, '$.outcome') != 'denied'")];
+    const silent = Number(this.#db.prepare("SELECT max(day) AS day FROM usage WHERE unbudgeted > ?").get(MAX_UNBUDGETED_EVENTS)?.day ?? 0);
+    const seen = Math.max(latest("true"), silent * DAY);
+    if (last >= allowed && last < seen) this.#db.prepare("UPDATE control SET last_time = ? WHERE last_time < ?").run(seen, seen);
+  }
+
   /** Null when the clock itself says that it cannot be trusted. A halt and a withdrawal work without it. */
   #read(): number | null {
     try {
-      return this.#clock();
+      const now = this.#clock();
+      this.#seen = Math.max(this.#seen, now);
+      return now;
     } catch {
       return null;
     }
@@ -211,12 +228,15 @@ export class Ledger {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
       const control = this.status();
+      const floor = Math.max(control.last_time, this.#seen);
       const clock = this.#read();
-      const now = Math.max(clock ?? 0, control.last_time);
+      const now = Math.max(clock ?? 0, floor);
+      // Before the savepoint: a refusal undoes its work, and not that it was this late. An approval that was refused as
+      // expired would otherwise work again after the clock went back.
+      this.#db.prepare("UPDATE control SET last_time = ?").run(now);
       this.#db.exec("SAVEPOINT work");
       try {
-        if ((clock === null || clock < control.last_time) && !options.whileHalted) throw new Denied("clock_moved_backwards");
-        this.#db.prepare("UPDATE control SET last_time = ?").run(now);
+        if ((clock === null || clock < floor) && !options.whileHalted) throw new Denied("clock_moved_backwards");
         if (control.halted && !options.whileHalted) throw new Denied("halted");
         const result = work(draft, now);
         this.#append(draft, now);
@@ -305,6 +325,7 @@ export class Ledger {
       if (a.policy_epoch !== this.status().epoch) throw new Denied("epoch_stale");
       if (this.withdrawn("approval", id)) throw new Denied("approval_revoked");
       if (now < seconds(a.issued_at) || now >= seconds(a.expires_at)) throw new Denied("approval_expired");
+      draft.request_digest = id;
       if (this.#db.prepare("SELECT 1 FROM approvals WHERE (project = ? AND approval_id = ?) OR nonce = ? OR digest = ?").get(a.project, a.approval_id, a.nonce, id))
         throw new Denied("approval_conflict");
       this.#db.prepare("INSERT INTO approvals VALUES (?, ?, ?, ?, ?, ?, NULL)").run(a.project, a.approval_id, a.nonce, id, canonical(a), actor);
@@ -319,6 +340,7 @@ export class Ledger {
       draft.actor = actor;
       const { node, identity } = WITHDRAWAL(body);
       this.#block(node, identity);
+      draft.request_digest = digest([node, identity]);
     }, { whileHalted: true });
   }
 
@@ -444,6 +466,7 @@ export class Ledger {
       const row = this.#db.prepare("SELECT request_digest, state, until, response FROM claims WHERE key = ?").get(DIGEST(key));
       if (!row) {
         this.#db.prepare("INSERT INTO claims VALUES (?, ?, 'running', ?, NULL)").run(key, requestDigest, now + seconds);
+        draft.response_digest = key;
         return { state: "new" };
       }
       if (row.request_digest !== requestDigest) return { state: "conflict" };
@@ -460,6 +483,7 @@ export class Ledger {
         : this.#db.prepare("DELETE FROM claims WHERE key = ? AND state = 'running'").run(key).changes;
       if (Number(changed) !== 1) throw new Denied("attempt_unknown");
       draft.outcome = to === null ? "cancelled" : to.state === "done" ? "succeeded" : "unknown";
+      Object.assign(draft, { request_digest: key, response_digest: to?.state === "done" ? digest(to.response) : null });
     }, { whileHalted: true });
   }
 
@@ -520,6 +544,7 @@ export class Ledger {
         before_digest: null, desired_digest: null, approval_id: null, approval_digest: null, approval_expires: null, reviewer: null, stepwise: false,
       }; // prettier-ignore
       let cost = 0;
+      let opened = false;
       const attempt = randomUUID();
       if (isChangeRequest(request)) {
         const earlier = this.#db.prepare("SELECT attempt, request_digest, state, reason, bound FROM attempts WHERE project = ? AND environment = ? AND principal = ? AND idempotency_key = ?").get(project, environment, caller.principal.id, request.idempotency_key);
@@ -531,6 +556,7 @@ export class Ledger {
         }
         draft.plan_digest = request.plan_digest;
         const known = plan !== null && hasSteps(plan) ? this.#member(request.plan_digest) : null;
+        opened = plan !== null && hasSteps(plan) && !known;
         bound = this.#approve(bound, caller, request, target, profile, plan, now, draft, known !== null);
         const busy = this.#db.prepare("SELECT 1 FROM attempts WHERE resource_key = ? AND change = 1 AND state IN ('reserved','dispatched','unknown')").get(target.key);
         if (busy) throw new Denied("resource_busy");
@@ -550,7 +576,7 @@ export class Ledger {
       this.#db
         .prepare("INSERT INTO attempts VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reserved', NULL, ?, ?, ?)")
         .run(attempt, project, environment, caller.principal.id, isChange(rule) ? 1 : 0, target.key, isChangeRequest(request) ? request.idempotency_key : null, requestDigest, cost, now + Math.ceil(request.deadline_ms / 1000), canonical(bound as unknown as Json));
-      Object.assign(draft, { attempt, cost_microusd: cost });
+      Object.assign(draft, { attempt, cost_microusd: cost, response_digest: digest([this.#madeFor(attempt), opened ? this.#madeOf(this.#releaseOf(bound.plan_digest!).release) : null]) });
       return { attempt, profile, rule, target, bound, earlier: null };
     });
   }
@@ -752,7 +778,7 @@ export class Ledger {
       });
       this.#open(profile, checked, now);
       const { digest: release } = parts[0]!.plan.release;
-      Object.assign(draft, { request_digest: release, approval_id: null, reviewer: null, cost_microusd: checked.reduce((sum, c) => sum + c.plan.max_cost_microusd, 0) });
+      Object.assign(draft, { request_digest: release, response_digest: digest([null, this.#madeOf(digest([project, environment, release]))]), approval_id: null, reviewer: null, cost_microusd: checked.reduce((sum, c) => sum + c.plan.max_cost_microusd, 0) });
       return release;
     });
   }
@@ -936,12 +962,23 @@ export class Ledger {
   /** For the provider adapter between steps, and for the last look before data leaves. Null means: go on.
    * Without a credential it answers for work that has not contacted the provider. */
   stillAuthorized(attempt: string, handle: string | null, generation = 0): Reason | null {
+    const reason = this.#look(attempt, handle, generation);
+    // A look leaves no event. When it refuses, its time is kept, or the same attempt could go on after the clock went back.
+    const now = reason === null ? null : this.#read();
+    try {
+      if (now !== null) this.#db.prepare("UPDATE control SET last_time = ? WHERE last_time < ?").run(now, now);
+    } catch {
+      // Another process holds the file. The refusal stands, and the next decision of this process stores the time.
+    }
+    return reason;
+  }
+  #look(attempt: string, handle: string | null, generation: number): Reason | null {
     try {
       const control = this.status();
       if (control.halted) return "halted";
       const { state, bound } = this.#attempt(attempt);
       if (state !== (handle === null ? "reserved" : "dispatched")) return "attempt_unknown";
-      this.#recheck(bound, Math.max(this.#clock(), control.last_time));
+      this.#recheck(bound, Math.max(this.#clock(), control.last_time, this.#seen));
       if (bound.stepwise && !["open", "done"].includes(this.#releaseOf(bound.plan_digest!).state)) return "release_stopped";
       return handle !== null && generation < this.lowestUsable(handle) ? "credential_revoked" : null;
     } catch (error) {
@@ -1046,6 +1083,18 @@ export class Ledger {
     return this.#attempt(attempt).state;
   }
 
+  /** Digest of what an attempt was opened with. None of it changes later, and its admission names the digest. */
+  #madeFor(attempt: string): string {
+    return digest(this.#db.prepare("SELECT project, environment, principal, change, resource_key, idempotency_key, request_digest, reserved, lease_until, bound FROM attempts WHERE attempt = ?").get(attempt) as unknown as Json);
+  }
+  /** The same for a release: its cost, its plans and what each step may do. */
+  #madeOf(release: string): string {
+    const about = this.#db.prepare("SELECT project, environment, digest, cost, opened_at, repairs FROM releases WHERE release = ?").get(release);
+    const plans = this.#db.prepare("SELECT plan_digest, position, resource_key, depends_on, bound FROM sequences WHERE release = ? ORDER BY plan_digest").all(release);
+    const steps = this.#db.prepare("SELECT t.plan_digest, t.step, t.grant_body FROM steps t JOIN sequences s ON s.plan_digest = t.plan_digest WHERE s.release = ? ORDER BY t.plan_digest, t.step").all(release);
+    return digest([about, plans, steps] as unknown as Json);
+  }
+
   /** Attempts per state, to compare with the audit chain. */
   attempts(): { attempt: string; project: string; state: string }[] {
     return this.#db.prepare("SELECT attempt, project, state FROM attempts ORDER BY rowid").all().map((r) => ({ attempt: String(r.attempt), project: String(r.project), state: String(r.state) }));
@@ -1055,14 +1104,14 @@ export class Ledger {
   rows(): Record<"approvals" | "plans" | "steps" | "releases" | "claims" | "attempts" | "profiles" | "usage", Row[]> {
     const read = (query: string): Row[] => this.#db.prepare(query).all() as unknown as Row[];
     return {
-      approvals: read("SELECT project, approval_id, digest, body, used_by FROM approvals"),
-      plans: read("SELECT r.project, s.plan_digest, json_extract(s.bound, '$.approval_id') AS approval_id FROM sequences s JOIN releases r ON r.release = s.release"),
-      steps: read("SELECT s.release, t.plan_digest, t.step, t.state, t.attempt FROM steps t JOIN sequences s ON s.plan_digest = t.plan_digest"),
-      releases: read("SELECT release, project, environment, digest, state, repairs FROM releases"),
-      claims: read("SELECT state, count(*) AS n FROM claims GROUP BY state"),
-      attempts: read("SELECT project, environment, attempt, state FROM attempts"),
+      approvals: read("SELECT project, approval_id, digest, body, reviewer, used_by FROM approvals"),
+      plans: read("SELECT r.project, s.release, s.plan_digest, json_extract(s.bound, '$.approval_id') AS approval_id FROM sequences s JOIN releases r ON r.release = s.release"),
+      steps: read("SELECT s.release, t.plan_digest, t.step, t.state, t.attempt, json_extract(t.grant_body, '$.max_cost_microusd') AS cost FROM steps t JOIN sequences s ON s.plan_digest = t.plan_digest"),
+      releases: read("SELECT release, project, environment, digest, state, repairs, cost, opened_at FROM releases").map((r) => ({ ...r, made: this.#madeOf(String(r.release)) })),
+      claims: read("SELECT key, request_digest, state, response FROM claims"),
+      attempts: read("SELECT project, environment, attempt, state FROM attempts").map((r) => ({ ...r, made: this.#madeFor(String(r.attempt)) })),
       profiles: read("SELECT project, environment, digest, body, epoch FROM profiles"),
-      usage: read("SELECT project, environment, day, calls FROM usage"),
+      usage: read("SELECT project, environment, day, calls, cost FROM usage"),
     };
   }
 
@@ -1093,7 +1142,8 @@ const IDENTITY: Readonly<Record<Node, RegExp>> = {
 function checkIdentity(node: Node, identity: string): void {
   if (!Object.hasOwn(IDENTITY, node) || !IDENTITY[node].test(identity)) throw new Denied("identifier_malformed");
 }
-const day = (now: number): number => Math.floor(now / 86_400);
+const DAY = 86_400;
+const day = (now: number): number => Math.floor(now / DAY);
 const listed = (p: Profile, who: Principal): boolean => p.principals.some((x) => x.id === who.id && x.kind === who.kind);
 
 function inTime(p: Profile, now: number): void {

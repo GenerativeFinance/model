@@ -207,7 +207,7 @@ export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0
       if (busy === 0) end();
     },
     preflights: (good) => ({
-      release: releasePreflight({ verified: world.manifest, journals: world.journals, knownGood: new Set(good.keys()) }),
+      release: releasePreflight({ verified: world.manifest, built: { configs: world.built, target: null }, journals: world.journals, knownGood: new Set(good.keys()) }),
       migration: migrationPreflight(world.journals), storage: storagePreflight, removal: removalPreflight, edge: edgePreflight,
     }),
   };

@@ -11,7 +11,7 @@ import { BudgetGuard } from "../../cost/budget.ts";
 import { money } from "../../cost/money.ts";
 import { CaseRegister } from "../../incident/case.ts";
 import type { Scope } from "../../metrics/scope.ts";
-import { NOW, World, scope, type CaseSpec } from "./world.ts";
+import { NOW, OWNER, World, scope, type CaseSpec } from "./world.ts";
 import contracts from "./fixtures/model-contracts.json" with { type: "json" };
 
 const code = (reason: string) => (e: unknown): boolean => e instanceof SignalError && e.reason === reason;
@@ -361,7 +361,7 @@ test("the limits hold for a new engine as well", async () => {
 });
 
 test("a run without an end stops the next one also days later, from the store on disk", async () => {
-  const store = new MonitorStore(":memory:"), s = await setup("enabled", { receipts: store });
+  const store = new MonitorStore(":memory:", OWNER), s = await setup("enabled", { receipts: store });
   const dying: ReceiptPort = { past: (...of) => store.past(...of), write: (r) => (r.result === "started" ? store.write(r) : Promise.reject(new Error("killed"))) };
   await new Engine({ ...s.parts, receipts: dying }).handle(ask()).catch(() => undefined);
   // One long decision, made before the start, and nobody has looked at the crash.

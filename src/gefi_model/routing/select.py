@@ -88,6 +88,7 @@ def select(
             "considered": considered,
             "latency_limit_us": latency_p95_us,
             "history_digest": digest("gefi.model.route-outcomes.v1", list(history)),
+            "task_digest": decision["task_digest"],
             "decision_digest": decision["digest"],
             "demand_digest": demand["digest"],
             "capability_digests": sorted(
@@ -116,7 +117,7 @@ def run(choose: Callable[[Inputs], Record], refresh: Callable[[], Inputs], attem
         planned = planned if planned is not None else list(selection["routes"])
         used = {item["route_id"] for item in tried}
         # Only routes of the first plan, and only while they still qualify.
-        left = [name for name in planned if name not in used and name in _eligible(selection)]
+        left = [name for name in planned if name not in used and name in eligible(selection)]
         if not left:
             why = ["all_routes_failed"] if tried else ["no_routes"]
             break
@@ -143,5 +144,6 @@ def run(choose: Callable[[Inputs], Record], refresh: Callable[[], Inputs], attem
     }
 
 
-def _eligible(selection: Record) -> set[Any]:
+def eligible(selection: Record) -> set[Any]:
+    """The routes of a selection that qualified, chosen or not."""
     return {item["route_id"] for item in selection["considered"] if item["eligible"]}

@@ -22,7 +22,18 @@ def _fraction(value: Fraction) -> dict[str, str]:
     return {"numerator": str(value.numerator), "denominator": str(value.denominator)}
 
 
+_STARTUP = {
+    *("currency", "minorDigits", "startDate", "openingCashMinor", "thresholdMinor", "openingInvoices"),
+    *("openingCustomers", "monthlyPriceMinor", "churnPpm", "grossMarginPpm", "collectionDelayDays", "periods"),
+    *("hires", "funding", "scenarioId", "sourceObservedOn", "maxAgeDays", "stalePolicy", "contractPolicy"),
+    "financingPolicy",
+}
+
+
 def startup(config: dict[str, Any]) -> dict[str, Any]:
+    cash._closed(config, _STARTUP, "INPUT_FIELDS")
+    for period in config["periods"]:
+        cash._closed(period, {"leads", "conversionPpm", "operatingExpenseMinor"}, "INPUT_FIELDS")
     if (config["contractPolicy"], config["financingPolicy"]) != (
         "monthly_postpaid_no_deferred_revenue",
         "equity_only_no_debt",

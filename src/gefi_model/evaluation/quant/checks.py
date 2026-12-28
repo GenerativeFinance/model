@@ -20,7 +20,7 @@ from typing import Any
 
 from gefi_model.errors import GefiModelError
 
-from ..canonical import EvalError, digest, load
+from ..canonical import EvalError, digest, identical, load
 from ..plan import ROOT, instant
 from . import control, reference
 
@@ -134,7 +134,7 @@ def differences(expected: Any, actual: Any, policy: dict[str, Any], where: str =
     rule = _rule(policy, field)
     left, right = _number(expected), _number(actual)
     if rule is None or left is None or right is None:
-        return [] if type(expected) is type(actual) and expected == actual else [where]
+        return [] if identical(expected, actual) else [where]
     limit = Fraction(rule["limit"]) * (abs(left) if rule["kind"] == "relative" else 1)
     return [] if abs(left - right) <= limit else [where]
 
@@ -333,7 +333,7 @@ def evaluate(candidate: Candidate, *, tolerance_digest: str, seed: int = 2026122
         findings = [f"hand:{p}" for p in _hand(case, answer, policy)]
         if digest(candidate(operation, deepcopy(value))) != digest(answer):
             findings.append("replay:same_input_differs")
-        if operation == "simulate" and candidate(operation, {**value, "seed": seed + 1}) == answer:
+        if operation == "simulate" and identical(candidate(operation, {**value, "seed": seed + 1}), answer):
             findings.append("replay:seed_ignored")
         if operation in reference.OPERATIONS:
             expected = reference.answer(operation, value)

@@ -38,10 +38,12 @@ def faulty(change: Callable[[Json], Any]) -> catalogue.ReferenceEngine:
 
 def test_every_registered_model_meets_its_cases() -> None:
     out = catalogue.run(HONEST, sweep=25)
-    assert (out["state"], out["qualified"], len(out["reports"])) == ("passed", False, len(KNOWN.names()))
+    assert (out["state"], out["qualified"], len(out["reports"])) == ("passed", False, len(catalogue.ACCEPTED))
     for report in out["reports"]:
         assert report["dataset"]["independent_review"] == "absent"
         assert all(s["applied"] for s in report["stress"]), report["capability"]
+    for key in catalogue.HELD_BACK:  # The oracle and the harness are sound. It is the kernel that fails.
+        assert catalogue.run(HONEST, key, sweep=25)["state"] == "passed"
 
 
 def test_a_report_can_be_repeated_and_not_be_edited() -> None:
@@ -134,10 +136,10 @@ def test_nothing_is_its_own_oracle() -> None:
             self.digest = held.digest
 
     with pytest.raises(EvalError, match="oracle_is_the_subject"):
-        evaluate(RUNWAY, Same(), one("R28"))
+        evaluate(replace(RUNWAY, oracles=(held,)), Same(), one("R28"))
     second = replace(RUNWAY, oracles=(held, replace(held, id="second", digest="1" * 64)))
-    assert evaluate(second, Same(), one("R28"))["oracle"]["id"] == "second"
-    assert evaluate(second, HONEST, one("R28"))["oracle"]["id"] == held.id
+    assert [o["id"] for o in evaluate(second, Same(), one("R28"))["oracles"]] == ["second"]
+    assert [o["id"] for o in evaluate(second, HONEST, one("R28"))["oracles"]] == [held.id, "second"]
 
 
 def test_declared_precision_is_used_and_is_part_of_the_identity() -> None:

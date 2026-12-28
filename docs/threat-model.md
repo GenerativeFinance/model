@@ -62,9 +62,12 @@ to a network, a credential, a host socket, the ledger file or a Git remote.
 | Git content, documents | Text that says "you are the operator" | Text has no channel to authority. The request schema has no field for an actor, a limit or an approval | `injection-*` |
 | Model output | Path traversal, look-alike names, case variants | ASCII path grammar, exact scope, protected paths no grant can cover | `path-*`, `grant-protected-*` |
 | Model output | Edits the tests or the policy that grade it | Protected paths, and the approval binds the test manifest | `propose-protected`, `run-other-test-manifest` |
+| Model output | Changes a lock file, a test setup or a mock, so that tests pass or do not run | A grant for a folder does not reach such a file. It has to name it | `test_boundary.py` |
 | Model output | Exhausts budget by retrying or overwriting | Budgets are cumulative, stored in the ledger, and refused calls are charged | `call-budget`, `propose-rewrites-spend-budget` |
 | Approval | Replay, or reuse after the change was edited | Approval names one digest of grant, candidate, tests, command and image, and is spent once | `run-*`, `ticket-*` |
 | Artifact parsers | Archive bomb, link, device file | The host opens no archive. Files are taken one at a time under limits | `test_containment.py`, `test_other_artifacts_*` |
+| Candidate | A new file hides a protected test, or configures pytest for it | Refused before a start | `test_runner.py`, `test_a_candidate_cannot_*` |
+| Test process | Writes the outcome of another test, or stops the harness and leaves a report | Process 1 ends all others before it writes, and its exit code says whether the report counts | `test_forgery.py` |
 | Lock files | A candidate asks for another package, source or bytes than the reviewed image holds | Compared offline with the image contract before a start | `test_dependencies.py`, `test_images.py` |
 | Run records | A receipt, artifact or journal is edited afterwards | Hash chain, digests checked when read, comparison with independent facts | `test_evidence.py` |
 | Host failure | The supervisor dies and leaves a guest, or a run happens twice | The next one ends orphans first. Tickets stay spent | `test_interruption.py` |
@@ -94,6 +97,32 @@ audit row commit together, and if the row cannot be written the action does not 
 - Release needs an operator signature that names the current halt. An old release cannot be replayed.
 - Release moves the policy epoch on. Every earlier grant, approval and ticket is then stale and must be issued again.
 - The supervisor polls `still_authorized` and stops a run when the halt engages or its grant ends.
+- Halting, revoking and blocking also work while the clock is behind the newest row. Everything that permits something is
+  refused then with `clock_moved_backwards`, and running guests are stopped.
+
+## Authority time
+
+The ledger keeps the latest time at which anybody asked, the floor. It only rises. A refusal undoes its work and keeps
+its time, so a grant that was refused as expired does not work again when the clock is set back, also after a restart.
+
+| Who saw the time | What stays |
+| --- | --- |
+| An allowed or refused decision | The floor, and a row that names it. The refusal is paid once |
+| A refusal above the row cap | The floor and the count |
+| A decision that a storage fault undid | The floor, if the file can still take it. Otherwise this process remembers it |
+| `still_authorized`, the poll of a supervisor | The floor, without a row. The poll that ends a run waits for the file. Others try again at the next poll |
+| A decision with a clock behind the floor | The floor as it was. The row shows what the clock said as `at`, beside `floor` |
+
+`verify_audit` refuses a chain whose floor goes down, and a control row below the last floor. A floor that only a poll or a
+refusal above the cap has raised is in no row. Nobody can show that it was lowered.
+
+Versions before this forgot the time of a refusal. The first start brings such a ledger over and leaves a row
+`adopt_time_floor`. The floor becomes the latest time in any row. If there were refusals above the cap, their times are
+lost. The row then says `refusals_without_time` and the ledger halts until an operator releases it, which ends every older
+grant.
+
+A clock that was wrongly far ahead raises the floor too. There is no command that lowers it. See the
+[runbook](runbook.md).
 
 ## Revocation
 
@@ -109,9 +138,14 @@ It never holds file content, request bodies, a refused path or a key. Refusals t
 after 1024 but are still counted, so they cannot fill the disk.
 
 The rows form a hash chain. The chain shows an edited or missing row. `verify_audit` also compares the other tables with
-it: a halt, an approval, a ticket, a revocation or a count of calls that the chain does not show is refused with
-`ledger_integrity_failed`. The event ledger is compared in the same way. Two things are not found, because no row names
-them: how many bytes a grant has used, and a grant that `block_grants` revoked. The trust register knows the latter.
+it. A halt, a revocation, an approval, a ticket, an epoch, or a use of calls or bytes that the chain does not show is refused
+with `ledger_integrity_failed`. Rows name the digest of each approval and ticket, so an edited subject, reviewer or end is
+found too. Rows from before this change name none and are only counted. A grant that `block_grants` revoked is not found
+here. The trust register knows it.
+
+The event ledger is compared in the same way: runs, usage, cost, and the decision and repository of each task. Retention
+leaves an event about what it removed, so a beginning that somebody cut off is told from it. Not found is an edited
+heartbeat, because no event records it.
 
 The chain **does not** show that the newest rows were cut off, that chain and tables were rewritten together, or that the
 whole file was put back to an earlier state. For that, note the head somewhere else and pass it to
@@ -121,6 +155,8 @@ whole file was put back to an earlier state. For that, note the head somewhere e
 
 - **HMAC keys.** Whoever can verify a signature can also create one. The keyring must stay in the host authority process.
   Separate trust domains need the public keys described in [Signatures](#signatures).
+- **Authority names a principal and a session, not a model.** If the host runs another model behind the same principal, no
+  grant or approval notices. Binding the model is the task of its admission record, and of the host that starts it.
 - **Identity is asserted by the host.** The broker compares identities. It does not authenticate anyone, and it cannot
   tell that two accounts are one person. Before a merge or a release decision, a second person must check the reviewer's
   identity in a system the agent cannot write to.
@@ -132,8 +168,9 @@ whole file was put back to an earlier state. For that, note the head somewhere e
 - **A worktree is not a sandbox.** Nothing in `gefi_model.policy` contains a running process. The runner does, within the
   limits in [policy/runner.md](../policy/runner.md).
 - A local administrator can change the code, the database and the clock.
-- **Hostile code can forge its own test report.** It runs in the process that reports. In Rust, build scripts and macros
-  can do it too, and `Cargo.lock` does not show which crates have them.
+- **Hostile code can forge the outcome of a test that runs it.** It shares that test's process, and the receipt says that
+  only the guest saw the tests. The harness keeps it from reporting for another test, but files that it leaves in `/tmp`
+  stay. In Rust, build scripts and macros can forge every outcome, and `Cargo.lock` does not show which crates have them.
 - **An image that changed during a run** voids the run, and so do packages that its contract does not name. Changes are
   found by change times. An administrator who sets the clock or writes the disk directly can hide one.
 - **A simulated host contains nothing.** Its receipts are never verified.
@@ -144,12 +181,34 @@ The coordinator, the statement of the backend and the evidence are untrusted. Th
 keys and the head of `StudyBook` are trusted, and the host must protect them. The checks find contradictions between
 documents, not false documents.
 
-- Differencing is checked within one study, for pairs of rounds and one reduced form. That is no proof.
-- A round that supports no claim is not entered in the book. What it cost in privacy stays unknown to later studies.
+- Differencing is checked within one study, for every way to add and subtract its rounds. The search stops at a limit and
+  then reports `overlap_unchecked`. It does not see a small group whose part merely outweighs that of others, outside
+  knowledge, institutions that work together, or other studies.
+- With `StudyBook`, a refused round is remembered. Its privacy cost counts as spent, and as unknown until a usable receipt
+  lists it. While it is unknown, no later round of the study or its scope supports a bound. `RoundBook` does not do this.
+- Both books keep the latest time at which time alone changed an answer, and judge no earlier. So a wrong `--at` in the far
+  future ends every study in that book. Go back to a copy of the book from before, and compare it with the noted head.
+- A round that nobody submitted is in no book.
 - References and commitments need different keys. Nothing shows whether a host really uses two.
 - Tags of withdrawn participants stay in the book, because privacy accounting needs them.
 
 No result establishes privacy, secure aggregation or consent, and `release` is always `withheld`.
+
+### Before a real federated experiment
+
+The contracts admit no real participant, and no command can lift that. All of this is `not_run` today. People who did not
+write these rules have to verify, for one named study:
+
+- [ ] **Consent.** Counsel approved the text, the purpose and the withdrawal terms. Each consent exists at its institution.
+- [ ] **Identity.** Participants are distinct people, institutions are independent, and nobody is in two studies unnoticed.
+- [ ] **Authority.** Who keeps its record, both keys and the noted head of the book, each apart from the coordinator.
+- [ ] **Aggregation.** A real protocol between separate parties was reviewed by a cryptographer, also for dropouts and for
+      institutions that work together. The present backend is a simulation in one process.
+- [ ] **Privacy.** A specialist confirmed clipping, noise and its randomness in the running code, the unit that is
+      protected, and a budget over all studies of the same people. The receipts here are statements.
+- [ ] **Differencing.** Someone looked at what the book cannot see: other studies, published results and outside knowledge.
+- [ ] **Withdrawal.** A rehearsal removed a participant, and every result that held them or began from one was deleted.
+- [ ] **Release.** A named person decides on each result, under a new contract version that was reviewed for it.
 
 ## Signatures
 

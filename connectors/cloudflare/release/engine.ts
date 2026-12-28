@@ -266,7 +266,7 @@ class Job {
     const { recovers } = held[0]!;
     if (recovers !== null) this.takeOver(recovers);
     const approvals = held.map(({ target, approvalId, epoch, expiresAt }) => ({ target, approvalId, epoch, expiresAt }));
-    this.move("authorized", "approved", null, { approvals, recovers, reservedMicrousd: this.plan.cost.estimatedMicrousd });
+    this.move("authorized", "approved", null, { approvals, recovers, owner: journal.ownerLine(this.scope) as unknown as Json, reservedMicrousd: this.plan.cost.estimatedMicrousd });
     return null;
   }
 
@@ -337,24 +337,35 @@ class Job {
     return this.plan.changes.find((item) => item.ref === this.steps[step]!.change)!;
   }
 
-  /** Everything is asked again right before a command: halt, approval, owner, and the exact state it starts from. */
-  *dispatch(step: number, carried: JsonObject): Work<string | null> {
-    const { authority, provider, policy, preflights, clock } = this.ports;
+  /** Whether this very moment allows the step: true, or false when the job has ended here, or the reason to wait. */
+  allowed(step: number, carried: JsonObject): boolean | string {
+    const { authority, clock, fence, journal } = this.ports;
     const now = clock();
     const stopped = authority.halted();
-    if (stopped !== null) return this.end("halted", stopped, carried, step);
+    if (stopped !== null) return this.end("halted", stopped, carried, step) !== null;
     const later = this.may(this.steps[step]!);
     if (later !== null) return later;
     // Closed while this call was at work: it stops here, and its receipts stay as they are.
-    const closed = this.ports.fence?.closed() ?? null;
+    const closed = fence?.closed() ?? null;
     if (closed !== null) return closed;
-    const problem = this.ports.fence?.outdated(this.plan) ?? this.approvalProblem(step, now) ?? (now >= this.plan.expiresAt ? "plan_expired" : null)
-      ?? (this.ports.journal.holder(this.scope) === this.id ? null : "environment_taken_over");
-    if (problem !== null) return this.end("failed", problem, carried, step);
+    const problem = fence?.outdated(this.plan) ?? this.approvalProblem(step, now) ?? (now >= this.plan.expiresAt ? "plan_expired" : null)
+      ?? (journal.holder(this.scope) === this.id ? null : "environment_taken_over");
+    return problem === null || this.end("failed", problem, carried, step) !== null;
+  }
+
+  /** Everything is asked again right before a command: halt, approval, owner, and the exact state it starts from. */
+  *dispatch(step: number, carried: JsonObject): Work<string | null> {
+    const { provider, policy, preflights, clock } = this.ports;
+    const first = this.allowed(step, carried);
+    if (first !== true) return first === false ? null : first;
     const change = this.change(step);
     let before: string | null;
     try {
       yield { kind: "refresh", ref: change.ref };
+      // Reading takes time, and a person may have stopped the job in it. From here to the command nothing waits any more.
+      const still = this.allowed(step, carried);
+      if (still !== true) return still === false ? null : still;
+      const now = clock();
       const seen = provider.observe(change.ref);
       before = seen === null ? null : stateDigest(seen);
       const started = step > 0 && this.steps[step - 1]!.change === change.ref;
@@ -417,7 +428,8 @@ class Job {
       const seen = provider.observe(change.ref);
       const now = seen === null ? null : stateDigest(seen);
       if (this.matches(step, seen?.state ?? null)) {
-        if (change.action === "create" && !provider.madeByUs(change.ref)) return this.end("failed", "made_by_somebody_else", { effect: "none" }, step);
+        // Their resource may go away again, and our command can still arrive then.
+        if (change.action === "create" && !provider.madeByUs(change.ref)) return this.end("failed", "made_by_somebody_else", { effect: "unknown", intent }, step);
         if (now !== before) {
           this.move("verifying", "found_by_state", step);
           return null;
@@ -521,7 +533,9 @@ class Job {
   settle(): void {
     const { journal, clock } = this.ports;
     const report = this.report(null);
-    const earlier = this.receipts.find((item) => item.to === "authorized")?.facts["recovers"];
+    // The owner lines say it too, because a process can end after it took the environment and before it wrote its receipt.
+    const earlier = this.receipts.find((item) => item.to === "authorized")?.facts["recovers"]
+      ?? (journal.holder(this.scope) === this.id ? journal.previous(this.scope) : null);
     const untouched = ["failed", "halted"].includes(this.state) && report.landed.length === 0 && report.unresolved.length === 0;
     if (this.state === "verified" || (untouched && typeof earlier !== "string")) journal.release(this.scope, this.id);
     if (typeof earlier !== "string" || !["verified", "failed", "halted"].includes(this.state)) return;
