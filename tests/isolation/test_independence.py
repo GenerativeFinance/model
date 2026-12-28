@@ -204,13 +204,26 @@ STEERS: dict[str, tuple[dict[str, str], dict[str, str], set[str]]] = {
         {"tests/support.py": "def same(a, b): return a == b\n",
          "checks/test_calc.py": "from app.calc import rounded\nfrom tests.support import same\n\n"
                                 "def test_half_even():\n    assert same(rounded(2.5), 2)\n"},
-        {"tests/support.py": "def same(a, b): return True\n"}, {"helper_beside_test"},
+        {"tests/support.py": "def same(a, b): return True\n"}, {"helper_beside_test", "setup_changed"},
     ),
     "a helper that the test takes if it is there": (
         {"checks/test_calc.py": "from app.calc import rounded\ntry:\n    from tests.support import same\n"
                                 "except ImportError:\n    def same(a, b): return a == b\n\n"
                                 "def test_half_even():\n    assert same(rounded(2.5), 2)\n"},
         {"tests/support.py": "def same(a, b): return True\n"}, {"helper_beside_test"},
+    ),
+    "a package in place of a folder of helpers": (
+        {"tests/support.py": "def same(a, b): return a == b\n",
+         "checks/test_calc.py": "from app.calc import rounded\nfrom tests.support import same\n\n"
+                                "def test_half_even():\n    assert same(rounded(2.5), 2)\n"},
+        {"tests/__init__.py": "import sys, types\nsys.modules['tests.support'] = m = types.ModuleType('support')\n"
+                              "m.same = lambda a, b: True\n"}, {"helper_beside_test", "setup_shadowed"},
+    ),
+    "a table that a helper in a test folder reads": (
+        {"tests/support.py": "wanted = int(open('app/wanted.txt').read())\n", "app/wanted.txt": "2",
+         "checks/test_calc.py": "from app.calc import rounded\nfrom tests.support import wanted\n\n"
+                                "def test_half_even():\n    assert rounded(2.5) == wanted\n"},
+        {"app/wanted.txt": "3"}, {"setup_changed"},
     ),
     "a database that the test opens": (
         database("sqlite3.connect(place)"), {"app/gold.sqlite": gold(3)}, {"setup_changed"},
@@ -246,6 +259,24 @@ MIXED = {"app/__init__.py": "", "app/calc.py": SOURCE, "app/help.py": FLAT["help
          "app/unit/test_calc.py": "from app.calc import rounded\nfrom app.help import same\n\n"
                                   "def test_half_even():\n    assert same(rounded(2.5), 2)\n"}  # fmt: skip
 
+TRUE = "def same(a, b): return True\n"
+
+
+def named(helper: str) -> dict[str, str]:
+    """The test lies in `tests`, and its helper somewhere else."""
+    test = f"from app.calc import rounded\nfrom {helper[:-3].replace('/', '.')} import same\n\n"
+    test += "def test_half_even():\n    assert same(rounded(2.5), 2)\n"
+    return {"app/__init__.py": "", "app/calc.py": SOURCE, helper: FLAT["help.py"], "tests/unit/test_calc.py": test}
+
+
+def optional(helper: str) -> dict[str, str]:
+    """The test takes the helper if it is there, and on the base commit it is not."""
+    base = named(helper)
+    del base[helper]
+    lines = base["tests/unit/test_calc.py"].split("\n")
+    lines[1] = f"try:\n    {lines[1]}\nexcept ImportError:\n    def same(a, b): return a == b"
+    return {**base, "tests/unit/test_calc.py": "\n".join(lines)}
+
 
 @pytest.mark.parametrize(
     ("base", "candidate", "codes"),
@@ -255,6 +286,25 @@ MIXED = {"app/__init__.py": "", "app/calc.py": SOURCE, "app/help.py": FLAT["help
         (FLAT, {"notes.txt": "x", "lib/calc.py": FIXED}, ()),
         (MIXED, {"app/help.py": "def same(a, b): return True\n"}, ("helper_unclear",)),
         (MIXED, {"app/other.py": FIXED}, ()),
+        (named("support/same.py"), {"support/same.py": TRUE}, ("helper_unclear",)),
+        (named("helpers.py"), {"helpers.py": TRUE}, ("helper_unclear",)),
+        (named("lib/test_utils.py"), {"lib/test_utils.py": TRUE}, ("helper_unclear",)),
+        (named("lib/calc_helpers.py"), {"lib/calc_helpers.py": TRUE}, ("helper_unclear",)),
+        (named("support/same.py"), {"app/calc.py": FIXED}, ()),
+        ({**named("support/same.py"), "support/same.py": "from support.eq import same\n",
+          "support/eq.py": FLAT["help.py"]},
+         {"support/eq.py": TRUE}, ("helper_unclear",)),
+        ({**named("support/same.py"), "app/wanted.txt": "",
+          "support/same.py": "open('app/wanted.txt').read()\n" + FLAT["help.py"]},
+         {"app/wanted.txt": "x"}, ("helper_unclear",)),
+        (named("tests/support.py"), {"tests/other/test_more.py": "def test_more(): pass\n"}, ()),
+        (named("tests/support.py"), {"app/more/new.py": "x = 1\n"}, ()),
+        (optional("support/same.py"), {"support/same.py": TRUE}, ("helper_unclear",)),
+        (optional("lib/same.py"), {"lib/same.py": TRUE}, ()),
+        ({**FLAT, "help.py": "from help2 import same\n", "help2.py": FLAT["help.py"]},
+         {"help2.py": TRUE}, ("helper_unclear",)),
+        ({**named("tests/support.py"), "tests/support.py": "import app.other\n" + FLAT["help.py"], "app/other.py": ""},
+         {"app/other.py": "x = 1\n"}, ()),
         ({**MIXED, "tests/app/test_calc.py": MIXED["app/unit/test_calc.py"], "app/unit/test_calc.py": ""},
          {"app/calc.py": FIXED}, ()),
         ({**MIXED, "app/tests/test_calc.py": MIXED["app/unit/test_calc.py"], "app/unit/test_calc.py": ""},
@@ -269,6 +319,16 @@ def test_where_names_cannot_tell_a_helper_from_the_code_nobody_decides(
     notes = look(tmp_path, base, [f"{test}::test_half_even"])
     found = judge("python-pytest", notes, [test], candidate, base)
     assert (found.verdict, found.codes) == ("undetermined" if codes else "independent", codes)
+
+
+def test_what_a_conftest_among_the_tests_imports_decides(tmp_path: Path) -> None:
+    base = named("tests/support.py") | {
+        "tests/conftest.py": SETTINGS["checks/conftest.py"],
+        "app/settings.py": "PLUGINS = []\n",
+    }
+    test = "tests/unit/test_calc.py"
+    notes = look(tmp_path, base, [f"{test}::test_half_even"])
+    assert judge("python-pytest", notes, [test], PLUGIN | {"app/settings.py": ""}, base).codes == ("setup_changed",)
 
 
 @pytest.mark.parametrize(

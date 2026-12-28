@@ -196,7 +196,10 @@ class Recorder:
                 self.names.add((who, whole, "missing"))
                 continue
             place = _below(getattr(module, "__file__", None) or "/")
-            self.names.add((who, whole, "outside" if place is None else "tree"))
+            # A folder without `__init__.py` is a package too. It has no file, but a place.
+            folders = [] if getattr(module, "__file__", None) else list(getattr(module, "__path__", []))
+            here = place is not None or any(_below(folder) is not None for folder in folders)
+            self.names.add((who, whole, "tree" if here else "outside"))
             if place is not None:
                 self.files.add((who, "import", place, True))
 
