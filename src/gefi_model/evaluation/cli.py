@@ -54,7 +54,9 @@ def configure(parser: argparse.ArgumentParser) -> None:
     venture = parts.add_parser("venture", help="GF-M31, GF-M32 and GF-M38 for one company (needs the product)")
     venture.add_argument("mode", choices=("compare", "reference", "faults", "benchmark", "scenarios"))
     ahead = parts.add_parser("forecast", help="time-aware study and scenarios on synthetic data")
-    ahead.add_argument("mode", choices=("reference", "nowcast", "scenarios", "diagnose"))
+    ahead.add_argument(
+        "mode", choices=("reference", "nowcast", "scenarios", "diagnose", "stress", "calibration", "panel")
+    )
     release = parts.add_parser("specialist", help="rehearsal of a specialist release that stays disabled")
     release.add_argument("mode", choices=("stories", "interruptions", "second-operator", "measure", "readiness"))
     studies = parts.add_parser("studies", help="which claims each study supports, from the product's register")
@@ -75,12 +77,13 @@ def configure(parser: argparse.ArgumentParser) -> None:
 
 
 _FACTS = {("plan", None), ("samples", None), ("capability", "list"), ("studies", "report")}
+_FACTS |= {("forecast", "calibration"), ("forecast", "panel")}
 
 
 def run(args: argparse.Namespace, settings: Settings) -> int:
     out = _dispatch(args, settings)
     sys.stdout.write(dump_pretty(out))
-    # Four reports print facts and judge nothing. Any other one without a verdict is not a pass.
+    # Six reports print facts and judge nothing. Any other one without a verdict is not a pass.
     facts_only = (args.part, getattr(args, "mode", None)) in _FACTS
     return 0 if out.get("state", "passed" if facts_only else None) in ("passed", "verified_synthetic") else 1
 
@@ -270,7 +273,15 @@ def _forecast(mode: str, settings: Settings) -> dict[str, Any]:
 
     if mode == "scenarios":
         return scenarios.run(_product(settings))
+    if mode == "stress":
+        from .forecast import stress
+
+        return stress.run(_product(settings))
     study = scenarios.book()["studies"][0]
+    if mode in ("calibration", "panel"):
+        from .forecast import calibration
+
+        return calibration.report() if mode == "calibration" else calibration.panel(study)
     source = study["data"]
     rows = generate(source["kind"], source["seed"], source["quarters"])
     if mode == "reference":

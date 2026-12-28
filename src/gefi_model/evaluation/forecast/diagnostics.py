@@ -9,16 +9,15 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Sequence
-from decimal import Decimal
 from fractions import Fraction
 from statistics import NormalDist
 
 from ..canonical import EvalError, digest, frac
-from ..stats import clopper_pearson_bps
+from ..stats import clopper_pearson_bps, mcnemar_exact
 from .data import INDICATOR, TARGET, Row, quarter_index
-from .harness import Json, spread, trace
-from .harness import run as study_run
-from .methods import _WIDE, Forecaster, text
+from .harness import Json, measure, spread, trace
+from .methods import Forecaster, text
+from .resampling import root
 
 Series = list[tuple[int, Fraction]]
 """Quarter and value. A quarter without a value is simply not there, and is never moved up."""
@@ -35,11 +34,6 @@ def autocovariance(series: Series, lag: int) -> Fraction | None:
     mean = sum(held.values(), Fraction(0)) / len(held)
     pairs = [(v - mean) * (held[t - lag] - mean) for t, v in held.items() if t - lag in held]
     return sum(pairs, Fraction(0)) / len(held)
-
-
-def _root(value: Fraction) -> Fraction:
-    top, bottom = Decimal(value.numerator), Decimal(value.denominator)
-    return Fraction(_WIDE.sqrt(_WIDE.divide(top, bottom)).quantize(Decimal("1e-12"), context=_WIDE))
 
 
 def dependence(series: Series, *, block: int, looks: int = 1) -> Json:
@@ -61,9 +55,9 @@ def dependence(series: Series, *, block: int, looks: int = 1) -> Json:
     factor = max(Fraction(1), factor)
     mean = sum((v for _, v in series), Fraction(0)) / count
     critical = Fraction(str(round(NormalDist().inv_cdf(1 - 0.025 / looks), 6)))
-    margin = critical * _root(variance * factor / (count - 1))
+    margin = critical * root(variance * factor / (count - 1))
     # Beyond the block, a correlation that is outside the band of an independent series was not resampled.
-    band = Fraction(2) * _root(Fraction(1, count))
+    band = Fraction(2) * root(Fraction(1, count))
     longer = [k for k in range(block, lags + block + 1) if abs(shares[k]) > band]
     return {
         "state": "computed",
@@ -104,6 +98,9 @@ def distance(left: Sequence[Fraction], right: Sequence[Fraction]) -> Json | None
 def coverage(cells: Sequence[Json], level: Fraction) -> Json:
     """Whether the intervals hold what they promise. Too few cases give no answer instead of a good one."""
     held = [c for c in cells if c["covered"] is not None]
+    without = sum(c["error"] is not None for c in cells) - len(held)
+    below = sum(c["actual"] < c["lower"] for c in held)
+    above = sum(c["actual"] > c["upper"] for c in held)
     inside = sum(c["covered"] for c in held)
     bounds = clopper_pearson_bps(inside, len(held))
     scores = [
@@ -123,6 +120,11 @@ def coverage(cells: Sequence[Json], level: Fraction) -> Json:
         "nominal": frac(level),
         "covered": inside,
         "with_interval": len(held),
+        # An interval for the easy cases only looks good. The other cases are counted here.
+        "without_interval": without,
+        "missed": {"below": below, "above": above},
+        # Exact sign test: a right share of misses may still hide that they all lie on one side.
+        "one_sided": mcnemar_exact(below, above) < Fraction(1, 20),
         "exact_95_bps": list(bounds) if bounds else None,
         # Width plus a fine for each miss: a very wide interval cannot win by always being right.
         "mean_interval_score": frac(sum(scores, Fraction(0)) / len(scores)) if scores else None,
@@ -198,8 +200,8 @@ def diagnose(
     study: Json, rows: list[Row], method: Forecaster, *, method_digest: str, regimes: Sequence[Json] = ()
 ) -> Json:
     check_marks(study, regimes)
-    first = study_run(study, rows, method, method_digest=method_digest)
-    cells = trace(study, rows, method)
+    # The answers of the study itself. Asking again after the search for leaks would ask a method that saw the future.
+    first, cells = measure(study, rows, method, method_digest=method_digest)
     level, primary = Fraction(study["interval_level"]), study["primary_baseline"]
     block, looks = study["resampling"]["block_quarters"], len(study["horizons"])
     horizons = {}
@@ -229,7 +231,7 @@ def diagnose(
             "conclusion": "inconclusive" if doubts and verdict.startswith("better") else verdict,
         }
     body = {
-        "schema": "gefi.model.forecast-diagnosis.v1",
+        "schema": "gefi.model.forecast-diagnosis.v2",
         "study_digest": digest(study),
         "regimes_digest": digest(list(regimes)),
         "result_digest": first["result_digest"],
@@ -256,6 +258,10 @@ def _doubts(
             out.append("gain_not_shown_with_dependence")
     if covered["state"] == "too_narrow":
         out.append("intervals_too_narrow")
+    if covered["with_interval"] and covered["without_interval"]:
+        out.append("intervals_for_some_forecasts_only")
+    if covered["one_sided"]:
+        out.append("intervals_missed_on_one_side")
     for part in parts:
         if part["mean_loss_difference"] is None:
             out.append(f"regime_without_forecasts:{part['name']}")
