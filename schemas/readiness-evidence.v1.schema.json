@@ -1,0 +1,171 @@
+{
+  "$defs": {
+    "EvidenceClass": {
+      "description": "How strong a result is. Never collapse these; see the programme epic.",
+      "enum": [
+        "production_measured",
+        "reproduced",
+        "synthetic_benchmark",
+        "demo",
+        "research_only",
+        "specification_only",
+        "unavailable",
+        "failed",
+        "inconclusive"
+      ],
+      "title": "EvidenceClass",
+      "type": "string"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    }
+  },
+  "$id": "urn:gefi:model:readiness-evidence:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A pointer to a decision or measurement of another component. It repeats what that says and proves nothing.",
+  "properties": {
+    "contract": {
+      "const": "gefi.model.readiness-evidence.v1",
+      "default": "gefi.model.readiness-evidence.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "evidence_class": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EvidenceClass"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null for the decision of a person."
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "host": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Host"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "issued_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Issued At",
+      "type": "string"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Model"
+    },
+    "producer": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Producer",
+      "type": "string"
+    },
+    "protocol": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Protocol"
+    },
+    "receipt": {
+      "description": "The producer's own receipt, for the check.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Receipt",
+      "type": "string"
+    },
+    "requirement": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Requirement",
+      "type": "string"
+    },
+    "revision": {
+      "anyOf": [
+        {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Revision"
+    },
+    "tenant": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tenant"
+    },
+    "verdict": {
+      "enum": [
+        "yes",
+        "no"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "requirement",
+    "producer",
+    "model",
+    "host",
+    "tenant",
+    "protocol",
+    "revision",
+    "verdict",
+    "evidence_class",
+    "integration",
+    "receipt",
+    "issued_at",
+    "expires_at"
+  ],
+  "title": "ReadinessEvidence",
+  "type": "object"
+}

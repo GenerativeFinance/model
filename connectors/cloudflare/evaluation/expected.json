@@ -53,6 +53,9 @@
   "tests/integration/test_outcome_lineage.py": [
    "optional_part_missing"
   ],
+  "tests/integration/test_specialist_rehearsal.py": [
+   "optional_part_missing"
+  ],
   "tests/integration/test_peers.py": [
    "optional_part_missing"
   ],

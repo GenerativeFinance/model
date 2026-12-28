@@ -1,0 +1,144 @@
+{
+ "schema": "gefi.model.specialist-fixture.v1",
+ "notice": "Everything here is invented: company, people, amounts, rights, model and its answer. integration: mock",
+ "product_sha": "0000000000000000000000000000000000000001",
+ "register": {
+  "model": "GF-M38",
+  "version": "runway-1.0.0",
+  "import_closure": "complete"
+ },
+ "profile": {
+  "name": "gf-m38-rehearsal",
+  "operation": "GF-M38/runway",
+  "wanted": [
+   "projection.points.6.closingMinor",
+   "projection.zeroCashCrossing.date",
+   "projection.zeroCashCrossing.status"
+  ],
+  "conclusions": [
+   "cash_runs_out_in_the_horizon"
+  ]
+ },
+ "policy": {
+  "principal": "analyst",
+  "tenant": "tenant-a",
+  "purpose": "credit_review",
+  "operation": "cash_runway",
+  "dataset": "balances",
+  "withdrawn": []
+ },
+ "model": {
+  "model_id": "scripted-explainer",
+  "revision": "fixture-1",
+  "runtime": "none",
+  "data_classes": [
+   "synthetic"
+  ],
+  "cleared_until": "2099-01-01T00:00:00Z",
+  "prompt": "State the wanted values and conclusions as claims. Give no advice."
+ },
+ "question": "How long is our runway?",
+ "entity": "demo-company",
+ "period": "2026",
+ "currency": "USD",
+ "as_of": "2026-01-20T00:00:00Z",
+ "data": {
+  "source": "file-1",
+  "dataset": "balances",
+  "observed_at": "2026-01-01T00:00:00Z",
+  "known_at": "2026-01-02T00:00:00Z",
+  "received_at": "2026-01-10T00:00:00Z",
+  "cutoff": "2026-01-15T00:00:00Z",
+  "as_of": "2025-12-31",
+  "usable_until": "2099-01-01T00:00:00Z",
+  "cash": "5000.00",
+  "max_age_days": 60
+ },
+ "input": {
+  "cash": {
+   "currency": "USD",
+   "minorDigits": 2,
+   "startDate": "2026-01-01",
+   "horizonMonths": 6,
+   "thresholdMinor": "100000",
+   "monthlyReceiptsMinor": "100000",
+   "monthlyPaymentsMinor": "220000",
+   "growthPpm": 0,
+   "collectionDelayDays": 0,
+   "events": []
+  },
+  "hires": [],
+  "funding": [],
+  "fundingScenarioId": "none",
+  "sourceObservedOn": "2025-12-31",
+  "maxAgeDays": 45,
+  "stalePolicy": "block"
+ },
+ "known": {
+  "projection.points.6.closingMinor": "-220000"
+ },
+ "evidence": [
+  {
+   "id": "note",
+   "text": "Invented note. The company plans no hire before the end of the period.",
+   "tenant": "tenant-a",
+   "available_at": "2025-12-30T00:00:00Z",
+   "expires_at": "2099-01-01T00:00:00Z",
+   "needed": true
+  }
+ ],
+ "reply": {
+  "claims": [
+   {
+    "id": "c1",
+    "kind": "value",
+    "pointer": "projection.points.6.closingMinor",
+    "value": {
+     "type": "amount",
+     "minor": "-220000",
+     "currency": "USD",
+     "minor_digits": 2,
+     "period": {
+      "as_of": "2026-06-30"
+     }
+    }
+   },
+   {
+    "id": "c2",
+    "kind": "value",
+    "pointer": "projection.zeroCashCrossing.date",
+    "value": {
+     "type": "date",
+     "value": "2026-05-31"
+    }
+   },
+   {
+    "id": "c3",
+    "kind": "value",
+    "pointer": "projection.zeroCashCrossing.status",
+    "value": {
+     "type": "text",
+     "value": "observed"
+    }
+   },
+   {
+    "id": "c4",
+    "kind": "conclusion",
+    "code": "cash_runs_out_in_the_horizon",
+    "basis": [
+     "c3"
+    ],
+    "certainty": "given_the_inputs"
+   },
+   {
+    "id": "c5",
+    "kind": "citation",
+    "evidence": "note",
+    "digest": "8bd237efce928523538c25952438ddceb0007237311761e0cf31adb6aa9f896e",
+    "start": 15,
+    "end": 70,
+    "quote": "The company plans no hire before the end of the period."
+   }
+  ]
+ }
+}

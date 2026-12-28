@@ -36,6 +36,7 @@ from gefi_model.contracts import (
 from gefi_model.contracts.common import Identifier, LongText, Model, RepoName, RepoPath, ShortText
 from gefi_model.controller import Controller, Journal, Provenance
 from gefi_model.controller.attention import attention
+from gefi_model.controller.documents import CheckPolicy, RequiredCheck
 from gefi_model.controller.publication import PublicationDesk, Published
 from gefi_model.controller.states import State
 from gefi_model.errors import ContractError, GefiModelError, ReasonCode
@@ -47,6 +48,8 @@ from gefi_model.ports import CheckRun, ProtectedFile, RunGate, TestManifest
 
 WRITER = Principal(kind="agent", id="rehearsal-writer")
 OPERATOR = Principal(kind="human", id="simulated-operator")
+CI = "app:1"
+"""The invented program that reports the checks."""
 WORKDIR, SECONDS = "platform", 60
 
 
@@ -143,7 +146,12 @@ def rehearse(
     try:
         controller = Controller(journal, Settings(allowed_repos=(repo,)), operators=frozenset({OPERATOR.id}), gate=gate)
         forge = LocalForge.from_commit(repo, product, base_sha, folder / "forge.git")
-        desk = PublicationDesk(controller, forge)
+        ours = [RequiredCheck(name=suite.name, source=CI) for suite in (*case.checks, *case.ci_only)]
+        required = CheckPolicy(
+            repo=repo, base_branch="main", revision=1, required=tuple(ours), set_by=OPERATOR,
+            set_at=format_timestamp(clock()),
+        )  # fmt: skip
+        desk = PublicationDesk(controller, forge, policy=required)
         log: list[str] = []
         controller.submit(task)
         controller.scope(task.task_id)
@@ -205,7 +213,9 @@ def _run_ci(forge: LocalForge, repo: str, commit: str, case: Case, sandbox: Sand
     for suite in (*case.checks, *case.ci_only):
         outcomes, _, _ = RehearsalBench(forge.repository, commit, (suite,), sandbox).trial()
         lines = [f"{'ok' if o.outcome == 'passed' else 'not ok'} {n}" for n, o in enumerate(outcomes, start=1)]
-        checks.append(CheckRun(suite.name, "failed" if failing(outcomes) else "passed", "\n".join(lines).encode()))
+        checks.append(
+            CheckRun(suite.name, "failed" if failing(outcomes) else "passed", "\n".join(lines).encode(), source=CI)
+        )
     forge.simulate_checks(commit, *checks)
 
 

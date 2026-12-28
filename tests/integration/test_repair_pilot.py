@@ -137,6 +137,7 @@ def test_a_repair_reaches_a_person_and_stops_there(world: World) -> None:
     assert packet.integration == "mock"
     assert {b.code for b in packet.qualification_blockers} == {
         "identity_not_authenticated", "mock_component", "no_model", "exposed_to_fix", "isolation_not_enforced",
+        "independence_unknown",
     }  # fmt: skip
     assert compare_upstream(world.bench, patch) == {"upstream#1": "passed", "upstream#2": "passed"}
     # The clone is as it was: nothing was committed, staged or left behind.
