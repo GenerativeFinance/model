@@ -1,0 +1,372 @@
+"""Knowledge packages (issue #174): what fills a slot, who may have it, and when it ends. All records are invented."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from knowledge.package_cases import FILE, PURPOSE, SLOTS, SOUND, TEMPLATE, Bench, grant, render
+from knowledge.test_datasets import A, B, Desk, cell
+from knowledge.test_library import commit
+from knowledge_support import FAR, H, refuses, right
+
+from gefi_model.config import Settings
+from gefi_model.contracts.common import Integration
+from gefi_model.knowledge.cli import COMMANDS
+from gefi_model.knowledge.datasets import Access, DatasetStore
+from gefi_model.knowledge.package import (
+    PERMISSIONS,
+    Dependencies,
+    Held,
+    KnowledgePackage,
+    SlotList,
+    binding,
+    coverage,
+    public,
+)
+
+SOON = "2026-02-01T00:00:00Z"
+
+
+@pytest.fixture
+def bench() -> Bench:
+    return Bench()
+
+
+def blocked(package: KnowledgePackage, permission: str) -> tuple[str, ...]:
+    return next(p.blocked for p in package.permissions if p.permission == permission)
+
+
+def slot(package: KnowledgePackage, name: str) -> Any:
+    return next(s for s in package.slots if s.slot == name)
+
+
+# What a package says
+
+
+def test_a_whole_package_is_complete_and_still_disabled(bench: Bench) -> None:
+    made = bench.package()
+    assert (made.problems, made.complete, made.enabled, made.qualified) == ((), True, False, False)
+    assert {p.permission: p.blocked for p in made.permissions} == {
+        **dict.fromkeys(PERMISSIONS, ()), "adaptation": ("training_not_authorized",),
+    }  # fmt: skip
+    [used] = slot(made, "units").claims
+    assert (used.claim_id, used.evidence[0].source_id, used.evidence[0].revision) == ("about-units", "guide", "r1")
+    assert (made.expires_at, made.integration) == (FAR, Integration.MOCK)
+    for changed in ({"enabled": True}, {"qualified": True}, {"complete": False}):
+        with pytest.raises(ValueError, match=r"."):
+            KnowledgePackage.model_validate({**made.model_dump(), **changed})
+
+
+def test_the_same_parts_give_the_same_package_in_any_order(bench: Bench) -> None:
+    made = bench.package()
+    random.Random(4).shuffle(bench.knowledge)  # noqa: S311 - an order, not a secret
+    bench.slots = bench.slots.model_copy(update={"slots": bench.slots.slots[::-1]})
+    again = bench.package()
+    assert again.slots == made.slots
+    assert again.assembly_sha256 == made.assembly_sha256
+    assert Bench().package().digest() == made.digest()
+
+
+def test_every_gap_has_its_reason(bench: Bench) -> None:
+    bench.knowledge = [k for k in bench.knowledge if k[0] not in ("counterexamples", "timing")]
+    bench.claim("guess", "guide", kind="research_proposal", proof=None)
+    bench.knowledge.append(("timing", "guess"))
+    made = bench.package(bench.assembly(evaluations=()), dependencies=Dependencies(closure="incomplete",
+                         evidence_sha256=H("comparison")))  # fmt: skip
+    assert made.problems == (
+        "dependencies_incomplete", "evaluations_not_stated", "no_claim_available", "rests_on_a_proposal",
+    )  # fmt: skip
+    assert slot(made, "counterexamples").blocked == ("no_claim_available",)
+    assert slot(made, "timing").blocked == ("rests_on_a_proposal",)
+    assert "dependencies_incomplete" in blocked(made, "calculation")
+    assert "dependencies_incomplete" not in blocked(made, "retrieval")
+    assert "dependencies_unavailable" in bench.compiler.package(bench.assembly(), bench.slots, A, PURPOSE).problems
+
+
+def test_an_engine_that_does_not_state_its_units_leaves_the_slot_open(bench: Bench) -> None:
+    body = {"permittedUse": ["Synthetic."], "limitations": ["Invented."], "dataRequirement": "none"}
+    bench.product.put("platform/services/quant-engine/declarations/runway-0.json", body)
+    bench.compiler = bench.reader()
+    made = bench.package()
+    assert slot(made, "units").blocked == ("engine_units_not_stated",)
+    assert slot(made, "missing_inputs").blocked == ("engine_missingvalues_not_stated",)
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [
+        (lambda m: m[1].update(routed_versions=[]), "dependency_engine_not_routed"),
+        (lambda m: m[1]["versions"][0]["module"].update(check="differs"), "dependency_engine_has_problems"),
+        (lambda m: m.pop(), "dependency_model_unknown"),
+    ],
+)
+def test_a_model_that_it_leans_on_has_to_be_sound(bench: Bench, change: Callable[[Any], Any], code: str) -> None:
+    change(bench.product.models)
+    if code == "dependency_model_unknown":
+        bench.product.domain.pop()
+    bench.compiler = bench.reader()
+    assert slot(bench.package(), "model_dependencies").blocked == (code,)
+
+
+def test_slots_belong_to_their_model_and_engine(bench: Bench) -> None:
+    made = bench.assembly()
+    other = bench.slots.model_copy(update={"model_id": "GF-T2"})
+    refuses("slots_of_another_model", bench.compiler.package, made, other, A, PURPOSE)
+    other = bench.slots.model_copy(update={"engine_version": "runway-2.0.0"})
+    refuses("slots_of_another_engine", bench.compiler.package, made, other, A, PURPOSE)
+    refuses("purpose_not_permitted", bench.compiler.package, made, bench.slots, A, "marketing")
+    fewer = bench.assembly(concepts=[s.name for s in bench.slots.slots] + ["extra"])
+    assert "concepts_differ_from_slots" in bench.package(fewer).problems
+
+
+# Who may have it
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"tenants": ("tenant-b",)},
+        {"purposes": ("marketing",)},
+        {"permissions": ("display",)},
+        {"revision": "r0"},
+        {"not_before": SOON},
+        {"expires_at": "2026-01-09T00:00:00Z"},
+        {"withdrawn_at": "2026-01-09T00:00:00Z"},
+        {"decided_by": "somebody"},
+    ],
+)
+def test_a_grant_that_does_not_fit_is_no_grant(bench: Bench, over: dict[str, Any]) -> None:
+    bench.grants = [grant(**over)]
+    made = bench.package()
+    assert slot(made, "units").blocked == ("no_claim_available",)
+    assert slot(made, "units").claims == ()
+    assert slot(made, "cash_basis").blocked == ()  # The tenant's own table needs no grant.
+
+
+def test_the_absence_of_an_owner_is_no_permission(bench: Bench) -> None:
+    """The general library lets every tenant use a source that nobody loaded. A package needs a positive statement."""
+    bench.grants = []
+    assert blocked(bench.package(), "retrieval") == ("no_claim_available",)
+
+
+def test_another_tenants_knowledge_looks_like_no_knowledge(bench: Bench) -> None:
+    empty = bench.package()
+    bench.claim("theirs", "foreign")
+    bench.claim("built-on-theirs", "guide", derived_from=("theirs",))
+    kept = [k for k in bench.knowledge if k[0] not in ("units", "timing")]
+    bench.knowledge = [*kept, ("units", "theirs"), ("timing", "built-on-theirs")]
+    # A grant cannot hand over what one tenant loaded.
+    bench.grants.append(grant("foreign"))
+    assembly = bench.assembly()
+    made = bench.package(assembly)
+    text = made.model_dump_json()
+    assert "theirs" not in text
+    assert "foreign" not in text
+    assert slot(made, "units").blocked == slot(made, "timing").blocked == ("no_claim_available",)
+    bench.desk.research.revoke("source:foreign", actor="rights-officer", reason="withdrawn")
+    later = bench.package(assembly)
+    assert (later.slots, later.problems) == (made.slots, made.problems)  # Not even their withdrawal shows.
+    assert empty.complete
+
+
+def test_the_owner_of_a_table_needs_its_purpose_and_clearance(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
+    made = bench.assembly()
+    theirs = Access("importer", "tenant-b", frozenset({PURPOSE}))
+    assert slot(bench.package(made, theirs), "cash_basis").blocked == ("no_claim_available",)
+    assert slot(bench.package(made, B), "units").blocked == ("no_claim_available",)
+    with monkeypatch.context() as patch:
+        patch.setattr(bench.desk.data, "needed_for_delivery", lambda _: {"board"})
+        assert slot(bench.package(made), "cash_basis").blocked == ("no_claim_available",)
+        board = Access("importer", "tenant-a", frozenset({PURPOSE}), frozenset({"board"}))
+        assert slot(bench.package(made, board), "cash_basis").blocked == ()
+    bench.desk.data.narrow(Access("rights-officer", "tenant-a", frozenset()), "balances", frozenset())
+    assert slot(bench.package(made), "cash_basis").blocked == ("no_claim_available",)
+
+
+@pytest.mark.parametrize(
+    ("kind", "lost"),
+    [("redistribution", "display"), ("commercial", "calculation"), ("training", "adaptation")],
+)
+def test_one_permission_never_stands_in_for_another(bench: Bench, kind: str, lost: str) -> None:
+    bench.desk.research.decide_right(right(kind, "guide", decision="denied", decided_at=bench.desk.clock.now))
+    made = bench.package()
+    assert {p for p in PERMISSIONS if f"{p}_not_granted" in blocked(made, p)} == {lost}
+
+
+def test_evaluation_needs_a_grant_that_names_it(bench: Bench) -> None:
+    bench.grants = [grant(permissions=("retrieval", "display", "calculation"))]
+    made = bench.package()
+    assert blocked(made, "evaluation") == ("evaluation_not_granted",)
+    assert blocked(made, "retrieval") == ()
+
+
+# When it ends
+
+
+def test_a_withdrawn_claim_ends_retrieval_explanation_and_reuse_in_the_same_process(bench: Bench) -> None:
+    held = bench.held()
+    assert [held.problems(p) for p in PERMISSIONS[:3]] == [[], [], []]
+    bench.desk.research.revoke("claim:about-units", actor="reviewer", reason="withdrawn")
+    assert [held.problems(p) for p in PERMISSIONS] == [["package_changed"]] * 5
+
+
+def withdraw_grant(bench: Bench) -> None:
+    bench.grants = [grant(withdrawn_at=bench.desk.clock.now)]
+
+
+def deny(bench: Bench) -> None:
+    now = bench.desk.clock.now
+    bench.desk.research.decide_right(right("rag", "guide", decision="denied", decided_at=now))
+
+
+def renew(bench: Bench) -> None:
+    bench.desk.clock.now = "2026-01-11T00:00:00Z"
+    bench.desk.research.decide_right(
+        right("commercial", "guide", decided_at=bench.desk.clock.now, basis_digest=H("new"))
+    )
+
+
+def new_revision(bench: Bench) -> None:
+    bench.product.put("engine/shared.py", "# another\n")
+    bench.compiler.library = bench.product.library()
+
+
+def dispute(bench: Bench) -> None:
+    bench.desk.research.contradict("about-units", "about-timing", actor="reviewer", evidence_digest=H("doubt"))
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (withdraw_grant, "package_changed"),
+        (deny, "package_changed"),
+        (renew, "package_changed"),
+        (new_revision, "package_changed"),
+        (dispute, "package_changed"),
+        (lambda b: setattr(b.desk.clock, "now", FAR), "package_expired"),
+        (lambda b: setattr(b.desk.clock, "now", "2026-01-01T00:00:00Z"), "clock_went_back"),
+    ],
+)
+def test_a_kept_package_ends_for_good(bench: Bench, change: Callable[[Bench], None], reason: str) -> None:
+    held = bench.held()
+    assert held.problems("retrieval") == []
+    grants, library, now = bench.grants, bench.compiler.library, bench.desk.clock.now
+    change(bench)
+    assert held.problems("retrieval") == [reason]
+    bench.grants, bench.compiler.library, bench.desk.clock.now = grants, library, now
+    assert held.problems("retrieval") == [reason]
+
+
+def test_a_short_grant_ends_a_package_at_that_moment(bench: Bench) -> None:
+    bench.grants = [grant(expires_at=SOON)]
+    held = bench.held()
+    assert held.package.expires_at == SOON
+    bench.desk.clock.now = "2026-01-31T23:59:59Z"
+    assert held.problems("retrieval") == []
+    bench.desk.clock.now = SOON
+    assert held.problems("retrieval") == ["package_expired"]
+
+
+def test_a_write_about_something_else_changes_nothing(bench: Bench) -> None:
+    held = bench.held()
+    bench.claim("unrelated", "guide")
+    bench.desk.research.confirm_fresh("guide", "r1", actor="importer", fresh_until="2027-06-01T00:00:00Z")
+    bench.desk.deliver("more", cell("r2", period="2026-01-05", known="2026-01-06T00:00:00Z"))
+    assert held.problems("retrieval") == []
+
+
+def test_an_older_copy_of_a_store_does_not_revive_a_package(bench: Bench) -> None:
+    held = bench.held()
+    assert held.problems("retrieval") == []
+    young = Desk()  # The same invented records, without what happened since.
+    bench.compiler.data = young.data
+    assert held.problems("retrieval") == ["store_older_than_package"]
+
+
+def test_the_data_store_can_be_the_older_one(bench: Bench) -> None:
+    held = bench.held()
+    bench.compiler.data = DatasetStore(":memory:", bench.desk.research)
+    assert held.problems("retrieval") == ["store_older_than_package"]
+
+
+def test_a_package_serves_only_its_own_request(bench: Bench) -> None:
+    made = bench.assembly()
+    held = Held(bench.compiler, bench.package(made), made, bench.slots, B)
+    assert held.problems("retrieval") == ["package_of_another_request"]
+
+
+def test_a_store_that_never_settles_gives_no_package(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
+    made = bench.assembly()
+    count = iter(range(99))
+    monkeypatch.setattr(bench.compiler, "heads", lambda: (H(next(count)), H("data")))
+    refuses("changed_meanwhile", bench.package, made)
+
+
+# What others get
+
+
+def test_the_summary_names_no_tenant_claim_or_source(bench: Bench) -> None:
+    text = str(public(bench.package()))
+    assert not [word for word in ("tenant-a", "about-", "guide", "ledger", PURPOSE) if word in text]
+
+
+def test_an_open_package_gives_a_withdrawn_binding(bench: Bench) -> None:
+    made = bench.package()
+    assert binding(made, TEMPLATE, name="runway-mock", version="0.1")["status"] == "rehearsal"
+    assert binding(made, {**TEMPLATE, "status": "withdrawn"}, name="m", version="0.1")["status"] == "withdrawn"
+    bench.grants = []
+    assert binding(bench.package(), TEMPLATE, name="runway-mock", version="0.1")["status"] == "withdrawn"
+
+
+def test_the_coverage_names_every_definition_and_invents_none(bench: Bench) -> None:
+    library = bench.compiler.library
+    table = coverage(library, [bench.slots], [bench.package()])
+    assert set(table["rows"]) == set(library.cards)
+    assert table["rows"]["model-runway"] == ["no_admitted_evidence"]
+    assert table["rows"]["model-startup"] == ["no_admitted_evidence", "slots_not_listed"]
+    assert (table["ready_for_review"], table["qualified"], table["packages"]) == (0, 0, 1)
+    assert "no_package" in coverage(library, [bench.slots], [])["rows"]["model-runway"]
+    refuses("slots_of_unknown_model", coverage, library, [bench.slots.model_copy(update={"model_id": "GF-T9"})], [])
+
+
+def test_the_slots_of_the_pilot_are_whole() -> None:
+    slots = SlotList.model_validate_json(SLOTS.read_bytes(), strict=False)
+    assert (slots.model_id, slots.engine_version, len(slots.slots)) == ("GF-M38", "runway-1.0.0", 13)
+
+
+def test_the_file_for_other_sessions_is_current() -> None:
+    assert Path(FILE).read_text(encoding="utf-8") == render()
+
+
+def test_an_ancestor_that_may_not_be_used_counts(bench: Bench) -> None:
+    bench.claim("base", "ledger")
+    bench.claim("built", "guide", derived_from=("base",))
+    bench.knowledge = [*[k for k in bench.knowledge if k[0] != "units"], ("units", "built")]
+    made = bench.assembly()
+    assert slot(bench.package(made), "units").claims[0].derived_from == ("base",)
+    bench.desk.research.revoke("claim:base", actor="reviewer", reason="withdrawn")
+    assert slot(bench.package(made, dependencies=SOUND), "units").blocked == ("claim_revoked",)
+
+
+def test_the_command_writes_the_rows_privately_and_prints_counts(tmp_path: Path, capsys: Any, bench: Bench) -> None:
+    repo, state = tmp_path / "repo", tmp_path / "state"
+    document = {**bench.product.map(), "commit": commit(bench.product, repo)}
+    (tmp_path / "map.json").write_text(json.dumps(document))
+    (tmp_path / "slots.json").write_bytes(bench.slots.canonical())
+    options = argparse.Namespace(map=tmp_path / "map.json", repo=repo, slots=[tmp_path / "slots.json"])
+    [command] = [c for c in COMMANDS if c.name == "specialist-coverage"]
+    assert command.run(options, Settings(state_dir=state)) == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert (shown["definitions"], shown["packages"], shown["ready_for_review"]) == (3, 0, 0)
+    assert "rows" not in shown
+    kept = state / "library/coverage.json"
+    assert kept.stat().st_mode & 0o777 == 0o600
+    assert "no_package" in json.loads(kept.read_bytes())["rows"]["model-runway"]
+    (tmp_path / "slots.json").write_text("{}")
+    refuses("slots_malformed", command.run, options, Settings(state_dir=state))

@@ -1,0 +1,107 @@
+{
+  "$id": "urn:gefi:model:project-grant:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A rights officer lets some tenants use one project source. Rights to the source are asked as well.",
+  "properties": {
+    "contract": {
+      "const": "gefi.model.project-grant.v1",
+      "default": "gefi.model.project-grant.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "decided_by": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Decided By",
+      "type": "string"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "not_before": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+      "title": "Not Before",
+      "type": "string"
+    },
+    "permissions": {
+      "items": {
+        "enum": [
+          "retrieval",
+          "display",
+          "evaluation",
+          "calculation",
+          "adaptation"
+        ],
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Permissions",
+      "type": "array"
+    },
+    "purposes": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Purposes",
+      "type": "array"
+    },
+    "requested_by": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Requested By",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Revision",
+      "type": "string"
+    },
+    "source_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Source Id",
+      "type": "string"
+    },
+    "tenants": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "title": "Tenants",
+      "type": "array"
+    },
+    "withdrawn_at": {
+      "anyOf": [
+        {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Withdrawn At"
+    }
+  },
+  "required": [
+    "contract",
+    "source_id",
+    "revision",
+    "tenants",
+    "purposes",
+    "permissions",
+    "not_before",
+    "expires_at",
+    "withdrawn_at",
+    "requested_by",
+    "decided_by"
+  ],
+  "title": "ProjectGrant",
+  "type": "object"
+}

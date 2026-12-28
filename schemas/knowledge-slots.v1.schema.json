@@ -1,0 +1,102 @@
+{
+  "$defs": {
+    "Slot": {
+      "additionalProperties": false,
+      "description": "One thing that a specialist must know, as a person listed it.",
+      "properties": {
+        "asks": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Asks",
+          "type": "string"
+        },
+        "engine": {
+          "default": [],
+          "description": "What the engine's declaration has to state too.",
+          "items": {
+            "enum": [
+              "scope",
+              "limitations",
+              "inputs",
+              "outputs",
+              "units",
+              "horizon",
+              "rounding",
+              "missingValues"
+            ],
+            "type": "string"
+          },
+          "title": "Engine",
+          "type": "array"
+        },
+        "models": {
+          "default": [],
+          "description": "Definitions whose engines have to be sound.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Models",
+          "type": "array"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "asks",
+        "engine",
+        "models"
+      ],
+      "title": "Slot",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:knowledge-slots:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "author": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Author",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.knowledge-slots.v1",
+      "default": "gefi.model.knowledge-slots.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "engine_version": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Engine Version",
+      "type": "string"
+    },
+    "model_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Model Id",
+      "type": "string"
+    },
+    "slots": {
+      "items": {
+        "$ref": "#/$defs/Slot"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Slots",
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "model_id",
+    "engine_version",
+    "slots",
+    "author"
+  ],
+  "title": "SlotList",
+  "type": "object"
+}
