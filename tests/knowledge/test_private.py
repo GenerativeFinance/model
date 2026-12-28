@@ -16,6 +16,7 @@ from typing import Any, ClassVar
 import pytest
 from knowledge_support import refuses
 
+from gefi_model.knowledge import private
 from gefi_model.knowledge.memory import RepositoryStore
 from gefi_model.knowledge.policy import Refused
 from gefi_model.knowledge.private import open_database, private_directory, write_private
@@ -241,6 +242,13 @@ def test_git_worktrees_are_refused_before_anything_is_made(home: Path) -> None:
     (home / "tree" / ".git").write_text("gitdir: elsewhere")
     refuses("state_inside_git_worktree", RepositoryStore, home / "tree" / "s.db")
     assert [p.name for p in (home / "repo").iterdir()] == [".git"]
+
+
+def test_a_worktree_at_the_root_of_the_disk_is_noticed(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    real = private._look
+    monkeypatch.setattr(private, "_look", lambda path: real(home if path == Path("/.git") else path))
+    refuses("state_inside_git_worktree", private_directory, home / "made")
+    assert not (home / "made").exists()
 
 
 def test_many_openers_at_once_make_one_store(home: Path) -> None:

@@ -82,6 +82,18 @@ held.problems("display")  # ["package_changed"], and so for every permission fro
 It ends for good. A right that is granted again, a corrected engine or an older copy of a store needs a new package. A
 new process has to compile again, because it cannot know what an earlier one saw.
 
+What is known about the engine's files comes from session C's `gefi-model compatibility` (issue #170, still a draft
+format). `knowledge/comparison.py` reads its output:
+
+```python
+known = dependencies(read_comparison(raw), library, "GF-M38", "runway-1.0.0", assembly.integration)
+```
+
+`complete` needs C's verdict and, for every file, the digest that the declaration states. Another commit, version or model
+gives `unavailable`, and so does an invented comparison for a real package. The evidence digest covers the whole entry, so
+a changed import changes it. At product commit `1d9fd970`, GF-M31 and GF-M32 are `complete` and **GF-M38 is `incomplete`**:
+its declaration does not state `gefi_quant/__init__.py`.
+
 [`package-cases.v1.json`](../experiments/adaptation/package-cases.v1.json) has an invented complete package and a refused
 one, each with the binding for session A's format. An incomplete package gives a binding with the status `withdrawn`.
 

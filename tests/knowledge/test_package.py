@@ -370,3 +370,51 @@ def test_the_command_writes_the_rows_privately_and_prints_counts(tmp_path: Path,
     assert "no_package" in json.loads(kept.read_bytes())["rows"]["model-runway"]
     (tmp_path / "slots.json").write_text("{}")
     refuses("slots_malformed", command.run, options, Settings(state_dir=state))
+
+
+# What session F found by reading
+
+
+def test_a_withdrawn_assembly_ends_every_permission(bench: Bench) -> None:
+    made, held = bench.assembly(), bench.held()
+    assert held.problems("retrieval") == []
+    bench.desk.research.revoke(f"model:{made.digest()}", actor="reviewer", reason="withdrawn")
+    after = bench.package(made)
+    assert not after.complete
+    assert all("assembly_derivative_revoked" in p.blocked for p in after.permissions)
+    assert all(held.problems(permission) == ["package_changed"] for permission in PERMISSIONS)
+
+
+def test_an_assembly_that_nobody_registered_serves_nothing(bench: Bench) -> None:
+    made = bench.package(bench.assembly().model_copy(update={"owner": "somebody-else"}))
+    assert blocked(made, "retrieval") == ("assembly_derivative_unknown",)
+
+
+def test_a_claim_that_differs_from_the_assembly_is_not_used(bench: Bench) -> None:
+    made = bench.assembly()
+    other = [k.model_copy(update={"claim_sha256": H("other")}) if k.concept == "units" else k for k in made.knowledge]
+    package = bench.package(made.model_copy(update={"knowledge": tuple(other)}))
+    assert (slot(package, "units").blocked, slot(package, "units").claims) == (("claim_changed",), ())
+    assert "claim_changed" in blocked(package, "retrieval")
+
+
+def test_a_withdrawal_behind_hidden_knowledge_is_not_told(bench: Bench) -> None:
+    bench.claim("theirs", "foreign")
+    bench.knowledge = [*[k for k in bench.knowledge if k[0] != "units"], ("units", "theirs")]
+    made = bench.assembly()
+    before = bench.package(made)
+    bench.desk.research.revoke("claim:theirs", actor="reviewer", reason="withdrawn")
+    after = bench.package(made)
+    assert after.substance() == before.substance()
+    assert all(p.blocked for p in after.permissions)
+
+
+def test_knowledge_outside_the_slots_blocks_everything_and_its_withdrawal_is_not_told(bench: Bench) -> None:
+    bench.claim("theirs", "foreign")
+    bench.knowledge = [*bench.knowledge, ("extra", "theirs")]
+    made = bench.assembly(concepts=[*(s.name for s in bench.slots.slots), "extra"])
+    before = bench.package(made)
+    assert all("concepts_differ_from_slots" in p.blocked for p in before.permissions)
+    bench.desk.research.revoke("source:foreign", actor="rights-officer", reason="withdrawn")
+    after = bench.package(made)
+    assert after.substance() == before.substance()

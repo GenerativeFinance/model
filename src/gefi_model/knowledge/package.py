@@ -254,22 +254,26 @@ class Compiler:
         if card is None or engine is None:
             raise Refused("engine_version_unknown")
         grants = [g for g in self.grants() if g.decided_by in research.policy.rights_officers]
-        by_slot: dict[str, list[str]] = {}
+        by_slot: dict[str, dict[str, str]] = {}
         for item in assembly.knowledge:
-            by_slot.setdefault(item.concept, []).append(item.claim_id)
+            by_slot.setdefault(item.concept, {})[item.claim_id] = item.claim_sha256
         states = [
-            self._slot(slot, sorted(by_slot.get(slot.name, ())), engine, grants, access, purpose)
+            self._slot(slot, by_slot.get(slot.name, {}), engine, grants, access, purpose)
             for slot in sorted(wanted.slots, key=lambda s: s.name)
         ]
         open_ = [code for state in states for code in state.blocked]
-        if {s.name for s in wanted.slots} != set(assembly.concepts):
-            open_.append("concepts_differ_from_slots")
-        # What the assembly says about its knowledge can concern somebody else's, so that part is told by the slots.
+        # What the assembly says about its knowledge can concern somebody else's, so this tells only what the tenant may
+        # know. Each of the three cases blocks every permission.
+        listed = {s.name for s in wanted.slots}
+        if listed != set(assembly.concepts) or not by_slot.keys() <= listed:
+            whole = ["concepts_differ_from_slots"]
+        else:
+            whole = [] if HIDDEN in open_ else self._withdrawn(assembly)
         own = [p for p in assembly_problems(assembly, self.library, research) if not p.startswith(_ABOUT_KNOWLEDGE)]
         engine_open = [*own, *([] if dependencies.closure == "complete" else [f"dependencies_{dependencies.closure}"])]
         if not assembly.evaluations:
             engine_open.append("evaluations_not_stated")
-        problems = tuple(sorted(set(open_ + engine_open)))
+        problems = tuple(sorted(set(open_ + whole + engine_open)))
         claims = [c for state in states for c in state.claims]
         ends = [c.expires_at for c in claims]
         return KnowledgePackage(
@@ -286,7 +290,7 @@ class Compiler:
             assembly_sha256=assembly.digest(),
             slots=tuple(states),
             permissions=tuple(
-                PermissionState(permission=p, blocked=_objections(p, states, engine_open)) for p in PERMISSIONS
+                PermissionState(permission=p, blocked=_objections(p, states, whole, engine_open)) for p in PERMISSIONS
             ),
             problems=problems,
             complete=not problems,
@@ -298,10 +302,19 @@ class Compiler:
             integration=assembly.integration,
         )
 
+    def _withdrawn(self, assembly: SpecialistAssembly) -> list[str]:
+        """Whether the assembly itself was withdrawn or never registered.
+
+        It is withdrawn together with any claim in it, so it is asked only when the tenant may see all of them. With a
+        hidden slot, or knowledge in no slot, every permission is blocked anyway.
+        """
+        found = self.data.research.node_problems(f"model:{assembly.digest()}", "rag")
+        return [f"assembly_{code}" for code in found if code in ("derivative_unknown", "derivative_revoked")]
+
     def _slot(
         self,
         slot: Slot,
-        claim_ids: Iterable[str],
+        claim_ids: Mapping[str, str],
         engine: EngineCard,
         grants: Sequence[ProjectGrant],
         access: Access,
@@ -309,9 +322,11 @@ class Compiler:
     ) -> SlotState:
         blocked: list[str] = []
         claims = []
-        for claim_id in claim_ids:
+        for claim_id, sha256 in sorted(claim_ids.items()):
             found = self._claim(claim_id, grants, access, purpose)
-            if isinstance(found, UsedClaim):
+            if isinstance(found, UsedClaim) and found.claim_sha256 != sha256:
+                blocked.append("claim_changed")
+            elif isinstance(found, UsedClaim):
                 claims.append(found)
             else:
                 blocked.append(found)
@@ -477,8 +492,10 @@ def _stated(engine: EngineCard, fact: EngineFact) -> object:
             return [[n.about, n.text] for n in engine.definitions if n.about.split(".")[0] == fact]
 
 
-def _objections(permission: Permission, states: Iterable[SlotState], engine: Iterable[str]) -> tuple[Code, ...]:
-    found = set()
+def _objections(
+    permission: Permission, states: Iterable[SlotState], whole: Iterable[str], engine: Iterable[str]
+) -> tuple[Code, ...]:
+    found = set(whole)
     for state in states:
         found |= set(state.blocked)
         if any(permission not in claim.permissions for claim in state.claims):
