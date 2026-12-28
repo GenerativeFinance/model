@@ -189,11 +189,16 @@ class Index:
         if not words or limit < 1:
             return []
         match = " OR ".join(f'"{w}"' for w in words)
+        deepest = self.db.execute(
+            "SELECT bm25(terms, 6.0, 4.0, 1.0) AS rank FROM terms WHERE terms MATCH ? ORDER BY rank LIMIT 1 OFFSET ?",
+            (match, max(400, limit * 20) - 1),
+        ).fetchone()
+        # All places with the last rank that counts, so that row numbers never decide which of them is seen.
         rows = self.db.execute(
             "SELECT u.start,u.\"end\",u.name,u.kind,f.path,f.blob,f.class,f.test,m.rank FROM "
-            "(SELECT rowid, bm25(terms, 6.0, 4.0, 1.0) AS rank FROM terms WHERE terms MATCH ? ORDER BY rank LIMIT ?) m "
-            "JOIN units u ON u.id=m.rowid JOIN files f ON f.id=u.file",
-            (match, max(400, limit * 20)),
+            "(SELECT rowid, bm25(terms, 6.0, 4.0, 1.0) AS rank FROM terms WHERE terms MATCH ?) m "
+            "JOIN units u ON u.id=m.rowid JOIN files f ON f.id=u.file WHERE m.rank <= ?",
+            (match, deepest[0] if deepest else 0.0),
         ).fetchall()  # fmt: skip
         asks_test = bool({"test", "tests", "tested", "spec", "cover", "coverage"} & set(words))
         found = []

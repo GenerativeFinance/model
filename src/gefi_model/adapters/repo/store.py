@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from gefi_model.adapters.repo import members
-from gefi_model.adapters.repo.build import PYTHON_ROOTS, VERSION, Builder
+from gefi_model.adapters.repo.build import PYTHON_ROOTS, VERSION, Builder, rules
 from gefi_model.adapters.repo.files import is_sealed, pretty, seal, sync_folder, write_atomic
 from gefi_model.adapters.repo.git import SHA, Git
 from gefi_model.adapters.repo.upstream.bridge import Bridge
@@ -337,7 +337,11 @@ class Store:
     def build(
         self, git: Git, bridge: Bridge, commit: str, *, incremental: bool = True, use_members: bool = True
     ) -> dict[str, Any]:
-        """Build and publish `commit`. Upstream records are reused by blob id; the graph is always rebuilt."""
+        """Build and publish `commit`.
+
+        What did not change since the published generation is taken from it, after its bytes were checked. The graph of
+        the commit is always made anew. If exactly this commit was built with the same rules, nothing is done.
+        """
         commit = git.commit(commit)
         with self._writer():
             began = time.monotonic()
@@ -345,9 +349,12 @@ class Store:
             self._sweep()
             self._at("swept")
             source, before = None, None
+            made_by = {"rules": rules(members.load()[1] if use_members else "off"), "upstream": bridge.identity}
             if incremental and state.current:
                 source = self._source(state)
                 before = self.generations / source / "upstream.json" if source else None
+                if source and (known := self.receipt(source))["commit"] == commit and known["made_by"] == made_by:
+                    return self._unchanged(state, known, source, time.monotonic() - began)
             tree = git.ls_tree(commit)
             roots = [r for r in PYTHON_ROOTS if any(p.startswith(r + "/") for p in tree)]
             answer = bridge.call(
@@ -360,7 +367,9 @@ class Store:
             self._at("indexed")
             work = Path(tempfile.mkdtemp(prefix=".work-", dir=self.generations))
             try:
-                logical = Builder(git, commit, answer, work / "index.sqlite", use_members).build()
+                base = self.generations / source / "index.sqlite" if source else None
+                builder = Builder(git, commit, answer, work / "index.sqlite", use_members, base)
+                logical = builder.build()
                 (work / "upstream.json").write_text(json.dumps(answer["index"]))
                 self._check(work / "index.sqlite")
                 self._at("written")
@@ -373,6 +382,7 @@ class Store:
                         "upstream": answer["upstream"],
                         "class_members": members.load()[1] if use_members else "off",
                         "built_from": source,
+                        "made_by": made_by,
                         "files": {f: _synced_sha256(work / f) for f in FILES},
                     }
                 )
@@ -390,9 +400,20 @@ class Store:
             self._at("pruned")
             seconds = {"locked": time.monotonic() - began, "publishing": published - publishing}
         return {
-            **receipt, "generation": name, "records": reused, "in_use": in_use,
+            **receipt, "generation": name, "records": reused, "work": builder.work, "in_use": in_use,
             "catalogue": "ok" if sound else "damaged_and_replaced",
             "seconds": {k: round(v, 4) for k, v in seconds.items()},
+        }  # fmt: skip
+
+    def _unchanged(self, state: Catalogue, receipt: dict[str, Any], name: str, seconds: float) -> dict[str, Any]:
+        """The answer of a build that had nothing to do. A catalogue of the older format is still replaced."""
+        if not (self.root / CATALOGUE).is_file():
+            self._publish(state.with_current(name, receipt["digest"], self.keep))
+        total = len(json.loads((self.generations / name / "upstream.json").read_bytes())["files"])
+        return {
+            **receipt, "generation": name, "records": {"total": total, "unchanged": total},
+            "work": {"reuse": "same_commit"}, "in_use": self._prune(), "catalogue": "ok",
+            "seconds": {"locked": round(seconds, 4), "publishing": 0.0},
         }  # fmt: skip
 
     def _state(self) -> tuple[Catalogue, bool]:
@@ -417,9 +438,12 @@ class Store:
         target = self.generations / name
         if os.path.lexists(target):
             try:
-                return self.receipt(name)
+                found = self.receipt(name)
             except IndexStoreError:
-                self._discard(name)  # Also while somebody reads it: an open file outlives its name.
+                found = {}
+            if found.get("made_by") == receipt["made_by"]:
+                return found
+            self._discard(name)  # Also while somebody reads it: an open file outlives its name.
         os.rename(work, target)
         sync_folder(self.generations)
         return receipt

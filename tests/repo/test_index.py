@@ -285,7 +285,7 @@ def test_a_second_writer_is_refused(world: World) -> None:
 def test_old_generations_are_pruned(world: World) -> None:
     world.store.keep = 2
     for n in range(3):
-        world.build(world.repo.commit(str(n), {"platform/n.ts": f"export const n = {n};\n"}))
+        world.build(world.repo.commit(str(n), {"platform/n.ts": f"export const n = {n};\n"})).close()
     assert len(list(world.store.generations.iterdir())) == 2
 
 

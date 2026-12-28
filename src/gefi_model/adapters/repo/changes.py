@@ -14,7 +14,8 @@ from gefi_model.contracts.evidence import GitLocator
 
 def _symbols(index: Index) -> dict[tuple[str, str, str], str]:
     rows = index.db.execute(
-        "SELECT f.path,s.qualname,s.kind,coalesce(s.digest,'') FROM symbols s JOIN files f ON f.id=s.file ORDER BY s.id"
+        "SELECT f.path,s.qualname,s.kind,coalesce(s.digest,'') FROM symbols s JOIN files f ON f.id=s.file "
+        "ORDER BY f.path,s.id"
     )
     return {(p, q, k): d for p, q, k, d in rows}
 
