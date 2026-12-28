@@ -45,6 +45,7 @@
     "path_out_of_scope": "The path is well formed but outside the granted scope.",
     "path_protected": "Grants can never write this path.",
     "principal_mismatch": "The authenticated principal or session is not the one in the grant.",
+    "private_state_unsafe": "Others can read, replace or have replaced the local state. It was left as it is.",
     "proposal_budget_exhausted": "The proposal would exceed the granted bytes or files.",
     "read_budget_exhausted": "The read would exceed the granted bytes.",
     "repository_denied": "The repository is outside this programme.",

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 import tempfile
 import time
+from contextlib import suppress
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -14,6 +16,7 @@ from pydantic import ValidationError
 
 from gefi_model.canonical import canonical_bytes, strict_loads
 from gefi_model.config import Settings
+from gefi_model.errors import GefiModelError
 from gefi_model.ops.authority_drill import run_authority_drill
 from gefi_model.ops.backup import AUTHORITY, EVENTS, RestoreRequest, back_up, file_of, restore
 from gefi_model.ops.common import Refused, outside_git
@@ -146,9 +149,11 @@ def _init(args: argparse.Namespace, state: Path) -> int:
 def _status(args: argparse.Namespace, state: Path) -> int:
     operations = _operations(args, state)
     report = operations.health()
-    _emit(
-        {"health": report.to_wire(), "note_elsewhere": _notes(operations), "open_runs": operations.events.open_runs()}
-    )
+    # A damaged ledger is what the report is about, so it must not prevent the report. It has nothing worth noting.
+    found: dict[str, Any] = {"note_elsewhere": None, "open_runs": None}
+    with suppress(GefiModelError, sqlite3.Error):
+        found = {"note_elsewhere": _notes(operations), "open_runs": operations.events.open_runs()}
+    _emit({"health": report.to_wire()} | found)
     return 0 if report.mode == "ready" else 1
 
 

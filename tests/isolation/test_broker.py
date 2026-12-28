@@ -25,7 +25,7 @@ from gefi_model.policy.source import GitSource
 
 CASES = load()
 # Refusals of the runner and of the signature check. test_runner.py, test_containment.py, test_images.py,
-# test_evidence.py, test_machine.py and test_signing.py cover them.
+# test_evidence.py, test_machine.py, test_private.py and test_signing.py cover them.
 RUNNER_REASONS = {
     "artifact_integrity_failed",
     "artifact_kind_forbidden",
@@ -42,6 +42,7 @@ RUNNER_REASONS = {
     "machine_not_qualified",
     "patch_malformed",
     "patch_unsupported",
+    "private_state_unsafe",
     "run_cancelled",
     "run_interrupted",
     "signature_tool_unavailable",

@@ -25,9 +25,8 @@ from pydantic import Field, model_validator
 
 from gefi_model.contracts import Contract
 from gefi_model.contracts.common import Digest, Identifier, Model, Positive, ShortText, Timestamp
-from gefi_model.policy.common import Denied, path_key
+from gefi_model.policy.common import Denied, path_key, seconds
 from gefi_model.policy.grants import parse_as
-from gefi_model.policy.ledger import seconds
 from gefi_model.policy.signing import Keyring
 from gefi_model.runner import proofs
 from gefi_model.runner.boundary import (

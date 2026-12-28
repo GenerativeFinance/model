@@ -25,9 +25,8 @@ from gefi_model.contracts import (
     format_timestamp,
 )
 from gefi_model.policy.broker import REQUEST, Broker, Caller
-from gefi_model.policy.common import REASONS, Denied
+from gefi_model.policy.common import REASONS, Denied, seconds
 from gefi_model.policy.grants import Grant
-from gefi_model.policy.ledger import seconds
 from gefi_model.ports import Blobs, TestReport
 from gefi_model.runner.boundary import Boundary
 from gefi_model.runner.journal import RunKey
@@ -113,7 +112,7 @@ class IsolatedExecutor:
             raise Denied("revision_mismatch")
         if grant.budget.exceeded_by(request.budget):
             raise Denied("count_out_of_range")
-        if not seconds(request.issued_at) <= self._clock() < seconds(request.expires_at):
+        if self._clock() < seconds(request.issued_at) or self._supervisor.now() >= seconds(request.expires_at):
             raise Denied("grant_expired")
         found = []
         for name in ("patch_digest", "test_manifest_digest"):
