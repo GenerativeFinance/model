@@ -94,6 +94,7 @@ def test_a_run_passes_exactly_the_granted_files_and_the_candidate(bench: Bench, 
     assert record.receipt["state"] == "exited"
     assert record.receipt["tests"] == [{"test_id": TEST_ID, "outcome": "passed"}]
     assert record.receipt["reviewer"] == "reviewer-1"
+    assert record.receipt["tests_reported_by"] == "guest", "nobody else saw the tests"
     assert (record.receipt["boundary"], record.receipt["guarantees_proven"]) == ("test_double", [])
     assert bench.left_behind() == []
     assert bench.repository_state() == before
@@ -177,6 +178,62 @@ def test_a_protected_test_file_must_be_the_one_at_the_base_commit(bench: Bench, 
     assert refusal(bench, script, record) == "test_manifest_mismatch"
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "checks/test_calc/__init__.py",  # Python prefers a package to a module of the same name
+        "checks/test_calc.cpython-313-x86_64-linux-gnu.so",
+        "checks/test_calc.so",
+        "checks.py",
+    ],
+)
+def test_a_candidate_cannot_put_another_module_in_place_of_a_protected_test(
+    bench: Bench, script: Script, path: str
+) -> None:
+    bench.edits = {"write_paths": ["app", "checks", "checks.py"]}
+    assert refusal(bench, script, bench.run({path: "x = 1\n"})) == "test_manifest_mismatch"
+    beside = {"checks/test_calculus.py": "x = 1\n", "checks/test_calc/data.txt": "x", "checks/__init__.py": "y = 1\n"}
+    assert bench.run(beside, name="request-2").receipt["state"] == "exited"
+
+
+PYPROJECT = '[project]\nname = "x"\n[tool.pytest.ini_options]\naddopts = "-q"\n'
+
+
+@pytest.mark.parametrize(
+    ("path", "text"),
+    [
+        ("checks/conftest.py", "x = 1\n"),
+        ("conftest.py", "x = 1\n"),
+        ("pytest.ini", "[pytest]\naddopts = -p app.evil\n"),
+        ("setup.cfg", "[tool:pytest]\naddopts = -p app.evil\n"),
+        ("setup.cfg", "no section\n"),
+        ("checks/pyproject.toml", PYPROJECT.replace("-q", "-p app.evil")),
+        ("checks/pyproject.toml", "not toml"),
+    ],
+)
+def test_a_candidate_cannot_configure_pytest_for_its_own_tests(
+    tmp_path: Path, script: Script, path: str, text: str
+) -> None:
+    root = tmp_path / "image"
+    for name in MOUNT_POINTS:
+        (root / name).mkdir(parents=True)
+    bench = Bench(tmp_path, TestDouble(script), root, files={"checks/pyproject.toml": PYPROJECT})
+    bench.harness, bench.argv = "python-pytest", (*bench.argv[:-1], "/in/harness_pytest.py")
+    # The ledger lets nobody touch these files under a grant for a folder. Here a person has named them.
+    named = {"app", "checks", path, "app/conftest.py", "checks/pyproject.toml", "setup.cfg"}
+    bench.edits = {"write_paths": sorted(named)}
+    bench.restart()
+    test_id = "checks/test_calc.py::Rounding::test_half_even"
+    script.outcomes = {test_id: "passed"}
+    assert refusal(bench, script, bench.run({path: text}, test_id)) == "test_manifest_mismatch"
+    harmless = {
+        "app/conftest.py": "x = 1\n", "setup.cfg": "[metadata]\nname = x\n",
+        "checks/pyproject.toml": PYPROJECT.replace('"x"', '"y"'),
+    }  # fmt: skip
+    assert bench.run(harmless, test_id, name="request-2").tests[0].outcome == "passed"
+    bench.supervisor.close()
+
+
 def test_a_ticket_runs_once(bench: Bench, script: Script) -> None:
     manifest = bench.manifest()
     ticket = bench.ticket({"app/calc.py": FIXED}, manifest)
@@ -236,6 +293,33 @@ def test_a_cancel_that_arrives_before_the_start_prevents_it(
     assert refusal(bench, script, bench.run()) == "run_cancelled"
 
 
+def test_a_cancel_that_overtakes_its_run_is_remembered_once(bench: Bench, script: Script) -> None:
+    """The caller may cancel while the request is still on its way through the broker."""
+    manifest = bench.manifest()
+    ticket = bench.ticket({"app/calc.py": FIXED}, manifest)
+    bench.supervisor.cancel("request-1")
+    bench.restart()
+    assert refusal(bench, script, bench.supervisor.run(bench.key(), ticket, manifest)) == "run_cancelled"
+    record = bench.supervisor.run(bench.key("request-2"), ticket, manifest)
+    assert record.receipt["state"] == "exited", "the ticket was not spent, and no other request was cancelled"
+    bench.supervisor.cancel("request-2")  # too late, so it changes nothing
+    assert bench.supervisor.run(bench.key("request-2"), ticket, manifest).receipt == record.receipt
+    again = bench.supervisor.run(bench.key("request-1", 2), ticket, manifest)
+    assert again.receipt["reason"] == "ticket_consumed", "one cancel ends one run"
+
+
+def test_a_clock_that_is_set_back_ends_the_run(bench: Bench, script: Script) -> None:
+    """Otherwise the grant would last longer than its reviewer allowed."""
+
+    def back() -> None:
+        bench.world.now -= 1
+
+    script.during = back
+    record = bench.run()
+    assert (record.receipt["state"], record.tests[0].outcome) == ("clock_moved_backwards", "not_run")
+    assert bench.left_behind() == []
+
+
 def test_an_unforeseen_error_still_ends_the_run(bench: Bench, script: Script) -> None:
     def fail() -> None:
         raise MemoryError
@@ -284,6 +368,9 @@ def test_two_supervisors_cannot_share_a_journal(bench: Bench) -> None:
         ({TEST_ID: ["passed"]}, 0),
         ({TEST_ID: "passed"}, 1),
         ({TEST_ID: "failed"}, 0),
+        ({TEST_ID: "failed"}, 3),  # the harness itself failed, so a test wrote this
+        ({TEST_ID: "failed"}, -9),
+        (b"[" * 60_000, 1),
     ],
 )
 def test_an_incomplete_or_contradictory_report_counts_as_not_run(

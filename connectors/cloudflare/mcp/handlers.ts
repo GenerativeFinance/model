@@ -7,6 +7,7 @@
  */
 
 import type { Reason, ToolHandlers } from '../index.ts';
+import type { CaseStore } from './cases.ts';
 import { SimulatedProvider, type Scenario } from '../simulator/provider.ts';
 import { ACCOUNT, ZONE } from '../simulator/world.ts';
 
@@ -56,11 +57,13 @@ export async function simulatedScan({ project, profile, env, side }: Assignment,
   return { ...result, scope, provider, asked };
 }
 
-export async function peerHandlers(assignment: Assignment, scenario: Scenario, checks: ReadonlyMap<string, object> = new Map()): Promise<ToolHandlers> {
+export async function peerHandlers(assignment: Assignment, scenario: Scenario, checks: ReadonlyMap<string, object> = new Map(), cases: CaseStore | null = null): Promise<ToolHandlers> {
   const { ConnectorError } = await import('../contracts/v1/errors.ts');
   const failure = (reason: Reason): Error => new ConnectorError(reason);
   const [inventory, monitoring] = await Promise.all(['inventory/handlers.ts', 'metrics/connector.ts'].map(optional));
-  const handlers: Record<string, unknown> = monitoring ? { ...monitoring.createHandlers({ fail: failure, checks }) } : {};
+  const handlers: Record<string, unknown> = monitoring ? { ...monitoring.createHandlers({ fail: failure, checks, ...(cases ? { draft: cases.find } : {}) }) } : {};
+  // Without drafts it could only refuse, so it is not offered at all.
+  if (!cases) delete handlers['cf_incident'];
   if (inventory) {
     const scan = await simulatedScan(assignment, { ...scenario, faults: [] });
     const { cf_search } = inventory.inventoryHandlers({

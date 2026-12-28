@@ -150,6 +150,17 @@ def _finding(
     )
 
 
+def claim_finding(
+    sources: SourceSet, file: SourceFile, defect: DefectClass, first: int, last: int, subject: str, effect: str,
+    *, executed: bool,
+) -> Finding:  # fmt: skip
+    """A model's claim as a finding. A test that failed on this code raises it from low to medium, and no higher."""
+    found = _finding(defect, (_cite(sources, file, first, last),), subject, "model", "low", effect)
+    return (
+        found.model_copy(update={"behaviour_basis": "fixture_executed", "confidence": "medium"}) if executed else found
+    )
+
+
 def _from_hit(sources: SourceSet, hit: Hit) -> Finding:
     spans = ((hit.file, hit.offset, hit.end), *hit.related)
     cited = {(f.path, f.line(s), f.line(max(s, e - 1))): f for f, s, e in spans}
@@ -268,4 +279,4 @@ def _place(finding: Finding) -> tuple[str, int | None]:
     return locator.path, locator.line_start
 
 
-__all__ = ["Context", "SourceSet", "blob_sha", "product_context", "profile_digest", "review"]
+__all__ = ["Context", "SourceSet", "blob_sha", "claim_finding", "product_context", "profile_digest", "review"]

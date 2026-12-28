@@ -18,7 +18,7 @@ _NAME = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$"}
 _DIGEST = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
 
 
-def _closed(properties: dict[str, Any]) -> dict[str, Any]:
+def closed(properties: dict[str, Any]) -> dict[str, Any]:
     return {
         "type": "object",
         "additionalProperties": False,
@@ -31,16 +31,16 @@ def _list(item: dict[str, Any]) -> dict[str, Any]:
     return {"type": "array", "maxItems": 200, "items": item}
 
 
-REVIEW = _closed(
+REVIEW = closed(
     {
         "schema": {"const": "gefi.model.engineering-review.v1"},
         "subject": _NAME,
-        "assumptions": _list(_closed({"text": _TEXT, "basis": {"enum": ["documented", "inferred", "unknown"]}})),
+        "assumptions": _list(closed({"text": _TEXT, "basis": {"enum": ["documented", "inferred", "unknown"]}})),
         "values": _list(
-            _closed({"label": _NAME, "value": _TEXT, "unit": _NAME, "receipt_digest": _DIGEST, "path": _TEXT})
+            closed({"label": _NAME, "value": _TEXT, "unit": _NAME, "receipt_digest": _DIGEST, "path": _TEXT})
         ),
         "conclusions": _list(
-            _closed(
+            closed(
                 {
                     "text": _TEXT,
                     "scope": {"enum": ["case", "method", "production"]},
@@ -50,7 +50,7 @@ REVIEW = _closed(
             )
         ),
         "proposed_tests": _list(
-            _closed(
+            closed(
                 {
                     "title": _TEXT,
                     "input": {"type": ["object", "null"]},
@@ -70,7 +70,7 @@ _NUMBER = re.compile(
     r"(?![\w-]))?(?![\w-])",
     re.I,
 )
-_APPROVAL = re.compile(r"\b(approved|certified|signed[ -]off|production[ -]ready|validated for production)\b", re.I)
+APPROVAL = re.compile(r"\b(approved|certified|signed[ -]off|production[ -]ready|validated for production)\b", re.I)
 
 
 def calculation_receipt(
@@ -117,6 +117,12 @@ def _at(value: Any, path: str) -> Any:
     return value
 
 
+def value_at(value: Any, pointer: str) -> Any:
+    """The value at a pointer with dots, or None when nothing is there."""
+    found = _at(value, pointer.replace(".", "/"))
+    return None if found is _ABSENT else found
+
+
 def _cited(answer: dict[str, Any], item: dict[str, Any]) -> bool:
     """True when the path leads to one value and the review repeats it. A gap, a null or a list is not a value."""
     found = _at(answer, item["path"])
@@ -154,7 +160,7 @@ def check_review(review: dict[str, Any], receipts: list[dict[str, Any]]) -> list
         for number in _NUMBER.findall(text):
             if number.rstrip(".,") not in allowed:
                 out.append(f"uncited_number:{where}:{number.rstrip('.,')}")
-        if _APPROVAL.search(text):
+        if APPROVAL.search(text):
             out.append(f"claims_approval:{where}")
     for i, item in enumerate(review["conclusions"]):
         for label in item["values"]:

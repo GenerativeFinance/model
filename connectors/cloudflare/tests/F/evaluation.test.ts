@@ -45,7 +45,7 @@ test('a regression is more than ten percent, and only like is compared with like
 
 test('gates: mock, missing, incomplete and self-reviewed evidence never qualifies', () => {
   for (const gate of Object.keys(GATES) as Gate[]) {
-    const all = (integration: 'mock' | 'live'): Evidence[] => GATES[gate].map((r) => ({ requirement: r.id, integration, cases: r.cases, good: r.cases, source: 'run', producedBy: 'builder' }));
+    const all = (integration: 'mock' | 'live'): Evidence[] => GATES[gate].map((r) => ({ requirement: r.id, integration, cases: r.cases, good: r.cases, source: 'run', producedBy: 'builder', ...(r.critical ? { criticalMisses: 0 } : {}) }));
     const live = all('live');
     const review = { gate, reviewer: 'owner', reviewerKind: 'human' as const, evidenceDigest: evidenceDigest(gate, live), decision: 'accept' as const };
     assert.equal(evaluate(gate, all('mock'), { ...review, evidenceDigest: evidenceDigest(gate, all('mock')) }).state, 'mock_only');
@@ -54,9 +54,10 @@ test('gates: mock, missing, incomplete and self-reviewed evidence never qualifie
     assert.equal(evaluate(gate, live).state, 'awaiting_review');
     assert.equal(evaluate(gate, live, review).state, 'qualified');
     assert.equal(evaluate(gate, live, { ...review, decision: 'reject' }).state, 'rejected');
-    for (const change of [{ reviewer: 'builder' }, { reviewerKind: 'agent' as const }, { evidenceDigest: '0' }]) assert.equal(evaluate(gate, live, { ...review, ...change }).state, 'awaiting_review');
+    for (const change of [{ reviewer: 'builder' }, { reviewer: 'Builder' }, { reviewer: '' }, { decision: 'maybe' as 'accept' }, { reviewerKind: 'agent' as const }, { evidenceDigest: '0' }]) assert.equal(evaluate(gate, live, { ...review, ...change }).state, 'awaiting_review');
     const [first, ...rest] = live;
-    for (const change of [{ cases: first!.cases - 1, good: first!.cases - 1 }, { good: 0 }, { criticalMisses: 1 }, { good: first!.cases + 1 }]) assert.equal(evaluate(gate, [{ ...first!, ...change }, ...rest]).state, 'not_met');
+    for (const change of [{ cases: first!.cases - 1, good: first!.cases - 1 }, { good: 0 }, { criticalMisses: 1 }, { good: first!.cases + 1 }, { integration: 'real' as 'live' }, { source: ' ' }, { producedBy: '' }, { cases: 1.5 }]) assert.equal(evaluate(gate, [{ ...first!, ...change }, ...rest]).state, 'not_met');
+    for (const [n, r] of GATES[gate].entries()) if (r.critical) assert.equal(evaluate(gate, live.map((e, at) => { const { criticalMisses: _, ...rest } = e; return at === n ? rest : e; }), review).requirements[r.id], 'incomplete', 'an uncounted miss is not zero');
     assert.equal(evaluate(gate, [...live, { ...first!, good: 0 }]).state, 'not_met', 'a bad run cannot hide behind a good one');
   }
   assert.throws(() => evaluate('read_only', [{ requirement: 'made_up', integration: 'live', cases: 1, good: 1, source: '', producedBy: '' }]));

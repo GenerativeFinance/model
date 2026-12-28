@@ -1,0 +1,197 @@
+{
+  "$defs": {
+    "DatasetField": {
+      "additionalProperties": false,
+      "description": "As in the product's `Dataset.fields`.",
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "number",
+            "string",
+            "boolean",
+            "timestamp"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "unit": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "unit"
+      ],
+      "title": "DatasetField",
+      "type": "object"
+    },
+    "DatasetOffer": {
+      "additionalProperties": false,
+      "description": "One snapshot of the project, as the product knows it. It holds no record.",
+      "properties": {
+        "as_of": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "As Of",
+          "type": "string"
+        },
+        "dated": {
+          "title": "Dated",
+          "type": "boolean"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/DatasetField"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "title": "Fields",
+          "type": "array"
+        },
+        "quality_accepted": {
+          "title": "Quality Accepted",
+          "type": "boolean"
+        },
+        "snapshot_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Snapshot Digest",
+          "type": "string"
+        },
+        "snapshot_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Snapshot Id",
+          "type": "string"
+        },
+        "use_permitted": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The product's own decision about its data policy. Null: not asked.",
+          "title": "Use Permitted"
+        }
+      },
+      "required": [
+        "snapshot_id",
+        "snapshot_digest",
+        "as_of",
+        "fields",
+        "dated",
+        "quality_accepted",
+        "use_permitted"
+      ],
+      "title": "DatasetOffer",
+      "type": "object"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:specialist-run-request:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A person in a project asks for one supervised run. The product adds the tenant from its own session.",
+  "properties": {
+    "contract": {
+      "const": "gefi.model.specialist-run-request.v1",
+      "default": "gefi.model.specialist-run-request.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "datasets": {
+      "description": "One snapshot for each need. The product fills this in from its own records, not from the browser.",
+      "maxProperties": 32,
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)": {
+          "$ref": "#/$defs/DatasetOffer"
+        }
+      },
+      "title": "Datasets",
+      "type": "object"
+    },
+    "model_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Model Id",
+      "type": "string"
+    },
+    "project_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "purpose": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Purpose",
+      "type": "string"
+    },
+    "requested_by": {
+      "$ref": "#/$defs/Principal"
+    },
+    "run_id": {
+      "description": "Made once by the client. A retry sends the same one.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "shown_revision": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Shown Revision",
+      "type": "string"
+    },
+    "version": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "run_id",
+    "project_id",
+    "model_id",
+    "version",
+    "purpose",
+    "shown_revision",
+    "datasets",
+    "requested_by"
+  ],
+  "title": "RunRequest",
+  "type": "object"
+}

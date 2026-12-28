@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from isolation import image
 from isolation.bench import Bench
-from isolation.guests import MIB, leftovers, start, traces
+from isolation.guests import MIB, start, traces
 
 from gefi_model.canonical import canonical_bytes, sha256_hex
 from gefi_model.ports import ProtectedFile, TestManifest
@@ -128,6 +128,12 @@ def test_a_file_that_does_not_load_has_not_passed(tmp_path: Path) -> None:
         assert on_host(tmp_path, {"a.mjs": text}, ["a.mjs::ok"])[1] == {"a.mjs::ok": "failed"}
 
 
+def test_a_harness_that_fails_says_that_no_report_counts() -> None:
+    """There is no /in on the host. The host believes a report only after 0 and 1."""
+    done = subprocess.run([str(NODE), str(HARNESSES["node-test"])], capture_output=True, check=False, timeout=60)
+    assert done.returncode == 3
+
+
 # In a guest
 
 CALC = "export const rounded = (value) => Math.round(value);\n"
@@ -158,7 +164,7 @@ def bench(folder: Path, node_backend: NamespaceBackend) -> Iterator[Bench]:
     made.restart()._proven = frozenset(GUARANTEES)  # shown for this host by the fixture `backend`
     yield made
     made.supervisor.close()
-    assert leftovers() == []
+    assert made.traces() == []
 
 
 def test_the_supervised_run_tells_broken_from_fixed(bench: Bench) -> None:

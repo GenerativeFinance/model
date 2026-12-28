@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { ledgerFormat, migrate } from "../../audit/migrate.ts";
 import { boundedClock } from "../../policy/clock.ts";
+import { disagreements } from "../../audit/review.ts";
 import { Ledger } from "../../policy/ledger.ts";
 import { sha256 } from "../../policy/canonical.ts";
 import { sign, World } from "./world.ts";
@@ -57,6 +58,105 @@ test("without a clock nothing is allowed, and a halt and a withdrawal still work
   broken.engageHalt();
   assert.deepEqual([w.ledger.status().halted, w.ledger.status().last_time], [true, before]);
   assert.deepEqual(broken.recover(), { cancelled: 0, unknown: 0, failed: 0 });
+});
+
+/** Closes the ledger and opens the same file again, as a restart does. */
+function restart(w: World): void {
+  w.ledger.close();
+  w.adopt(new Ledger(w.ledger.path, w.keyring, () => w.now));
+}
+/** Puts the ledger into a state that no call of the present version can make, and starts again. */
+function damaged(w: World, sql: string): void {
+  w.ledger.close();
+  const db = new DatabaseSync(w.ledger.path);
+  db.exec(sql);
+  db.close();
+  w.adopt(new Ledger(w.ledger.path, w.keyring, () => w.now));
+}
+const reasonOf = (r: object): unknown => ("reason" in r ? r.reason : null);
+
+test("an approval that was refused as expired never works again, whatever the clock says later", async (t) => {
+  const w = world(t);
+  const [plan, start] = [w.plan(), w.now];
+  const approval = w.approve(plan);
+  w.now = start + 901;
+  assert.equal(reasonOf(await w.send(w.change(plan, approval))), "approval_expired");
+  assert.equal(w.ledger.status().last_time, start + 901);
+  for (const again of [() => {}, () => restart(w)]) {
+    again();
+    w.now = start + 10;
+    assert.equal(reasonOf(await w.send(w.change(plan, approval))), "clock_moved_backwards");
+    assert.equal(w.ledger.status().last_time, start + 901, "the wrong time was not taken over");
+  }
+  assert.equal(w.events().filter((e) => e.event === "dispatched").length, 0);
+  w.withdraw("principal", "demo-gefi-agent"); // Stopping still works.
+  w.ledger.engageHalt();
+  assert.equal(w.ledger.status().last_time, start + 901);
+  assert.deepEqual(disagreements(w.ledger), []);
+});
+
+test("a refusal above the cap leaves no event and still keeps its time", (t) => {
+  const w = world(t);
+  w.now += 100;
+  damaged(w, `INSERT INTO usage VALUES ('_host', 'dev', ${Math.floor(w.now / 86_400)}, 0, 0, 10000) ON CONFLICT DO UPDATE SET unbudgeted = 10000`);
+  const before = w.events("_host").length;
+  assert.throws(() => w.ledger.releaseHalt(sign("operator", { contract: "gefi.cloudflare.halt-release.v1", halt_seq: 99 })), { code: "halt_release_invalid" });
+  assert.equal(w.events("_host").length, before);
+  assert.equal(w.ledger.status().last_time, w.now);
+});
+
+test("the last look before data leaves keeps its time when it refuses, and an attempt does not go on after the clock went back", (t) => {
+  const w = world(t);
+  const [plan, start] = [w.plan(), w.now];
+  const approval = w.approve(plan);
+  const caller = { principal: { kind: "agent", id: "demo-gefi-agent" }, task: "task-one", session: "session-one" } as const;
+  const reserved = w.ledger.admit(caller, w.change(plan, approval) as never, (p, ref) => w.references.resolve(p, ref), plan);
+  assert.equal(w.ledger.stillAuthorized(reserved.attempt, null), null);
+  assert.equal(w.ledger.status().last_time, start, "a look that lets it go on writes nothing");
+  w.now = start + 901;
+  assert.equal(w.ledger.stillAuthorized(reserved.attempt, null), "approval_expired");
+  restart(w);
+  w.now = start + 10;
+  assert.equal(w.ledger.status().last_time, start + 901);
+  assert.equal(w.ledger.stillAuthorized(reserved.attempt, null), "approval_expired");
+});
+
+test("a last look that refuses while another process holds the file still gives its reason, and its time is not lost", (t) => {
+  const w = world(t);
+  const [plan, start] = [w.plan(), w.now];
+  const caller = { principal: { kind: "agent", id: "demo-gefi-agent" }, task: "task-one", session: "session-one" } as const;
+  const reserved = w.ledger.admit(caller, w.change(plan, w.approve(plan)) as never, (p, ref) => w.references.resolve(p, ref), plan);
+  const other = new DatabaseSync(w.ledger.path);
+  other.exec("BEGIN IMMEDIATE");
+  w.now = start + 901;
+  assert.equal(w.ledger.stillAuthorized(reserved.attempt, null), "approval_expired");
+  other.exec("ROLLBACK");
+  other.close();
+  assert.equal(w.ledger.status().last_time, start, "the file could not take it");
+  w.now = start + 10;
+  assert.equal(w.ledger.stillAuthorized(reserved.attempt, null), "approval_expired");
+  w.ledger.engageHalt();
+  assert.equal(w.ledger.status().last_time, start + 901);
+});
+
+test("a ledger whose version forgot the time of refusals takes it from their events", async (t) => {
+  const w = world(t);
+  const [plan, start] = [w.plan(), w.now];
+  const approval = w.approve(plan);
+  w.now = start + 901;
+  await w.send(w.change(plan, approval));
+  w.now = start + 10;
+  damaged(w, `UPDATE control SET last_time = ${start}`);
+  assert.equal(w.ledger.status().last_time, start + 901);
+  assert.equal(reasonOf(await w.send(w.change(plan, approval))), "clock_moved_backwards");
+  // Of refusals above the cap only the day is known.
+  const next = Math.floor(start / 86_400) + 1;
+  damaged(w, `INSERT INTO usage VALUES ('_host', 'dev', ${next}, 0, 0, 10001)`);
+  assert.equal(w.ledger.status().last_time, next * 86_400);
+  // Earlier than something that was allowed is damage. It is named and not repaired.
+  assert.throws(() => damaged(w, `UPDATE control SET last_time = ${start - 1}`), { code: "integrity_failed" }, "no gate opens on it");
+  assert.equal(w.ledger.status().last_time, start - 1);
+  assert.ok(disagreements(w.ledger).includes("time: earlier than recorded"));
 });
 
 /** The same file as the version before would have written it: without the column `beside`. */

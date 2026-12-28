@@ -9,6 +9,7 @@ from .plan import schema
 from .schema import require
 from .stats import clopper_pearson_bps
 
+RULE = "gefi.model.task-score.v1"
 USAGE = ("wall_ms", "cpu_ms", "model_tokens", "tool_calls", "cost_microusd")
 _BUDGET = {
     "wall_ms": "max_wall_ms",
@@ -117,6 +118,8 @@ def score(
     `abstentions` lets a custodian supply the expectation for protected slots, which the public plan does not state.
     """
     rows = index(plan, outcomes, arm, evaluator, subject_owner)
+    if any(type(value) is not bool for value in (abstentions or {}).values()):
+        raise EvalError("abstention_expectation_type")  # "no" and 1 would both count as yes
     population = [slot for slot in plan["slots"] if slot["split"] == split]
     stray = set(rows) - {slot["slot_id"] for slot in population}
     if stray:

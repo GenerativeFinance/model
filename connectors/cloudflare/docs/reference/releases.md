@@ -29,7 +29,7 @@ reviewed, and stop when it differs. Nothing here is published to a registry.
 3. Run `npm run check`, then the integration check:
 
    ```bash
-   python3 -I evaluation/integrate.py --pins evaluation/pins.json --tooling FOLDER_WITH_NODE_MODULES --python ../../.venv/bin/python
+   python3 -I evaluation/integrate.py --revision FULL_COMMIT --tooling FOLDER_WITH_NODE_MODULES --python ../../.venv/bin/python
    ```
 
 4. Compare the scorecards of both commits with `node evaluation/report.ts --subject=core --baseline=evaluation/baseline.json`.

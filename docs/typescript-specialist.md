@@ -44,8 +44,53 @@ uv run gefi-model ts-cases --receipt
 `gefi.model.typescript-review.v1`, which holds `gefi.model.finding.v1` documents: person, organization, resource,
 expected rule, observed effect, layer, citation and regression plan. `not_checked` is never empty.
 
-An optional model pass goes through the `InferenceBackend` port. A model's claim is dropped unless its quoted text is
-in the lines it cites. A model cannot remove a rule's finding. This was tested only with a mock.
+`review` can also ask a model about single files. The pipeline below replaces that for changes.
+
+## Review with models
+
+`ts-change` finds what a change takes away. It cannot see that new code lacks a check, or that a check elsewhere makes up
+for one. A model may. `profiles/typescript/assisted.py` is the pipeline for that. **No real model has been through it.**
+
+```
+change -> context -> proposals -> citation check -> replay on both versions -> challenge -> report
+```
+
+| Step | What it does | What it does not trust |
+|---|---|---|
+| Context | Old and new code of each changed function or handler, removed checks, rule leads, guards that sibling handlers call, callers, callees and tests from the repository index (#9) | What did not fit is listed as omitted |
+| Proposal | One model names a class, exact lines, a quote, an effect and a Node test | Its prose. The wrong shape, an unknown class or a wrong quote is dropped and listed |
+| Replay | The test runs in the pilot's sandbox on both versions, and once more if they differ. A second result that is not the same counts as `not_run` | The test. It may import only the reviewed code and `node:assert`. The sandbox is not a qualified executor |
+| Challenge | A second model tries to refute the claim. It does not see the proposer's reasons | The same weights under another name do not count as independent. Neither do real models whose weights have no digest |
+| Report | `gefi.model.assisted-review.v1`. Refuted claims and the deterministic notes stay in it | Nothing in it approves a change |
+
+A claim is `reproduced` if its test passes on the old code and fails on the new with an assertion. That shows that the
+versions differ, not that the test asks for the right thing. So a model's finding never gets more than medium confidence.
+
+```bash
+uv run gefi-model ts-context BASE_SHA HEAD_SHA --clone /path/to/gefi --index INDEXED_SHA
+```
+
+This prints what a model would be shown, and the size and digest of each prompt. It sends nothing.
+
+`recheck(report, base, head, relations=…, replay=…)` checks a stored report without a model. It compares the versions, the
+context, the notes and the cited files, and runs every test again. It lists what came out differently. An empty list says that the
+report can be repeated, not that a claim is right.
+
+### To measure a real model
+
+`assisted_evaluate.py` runs each case twice: the change that brings the defect in, and the change that takes it out.
+
+1. A person approves the weights and what they may read: a runtime profile, a clearance and an `InferenceSession` (#10).
+2. Someone who has not worked on the pipeline writes new cases. All cases here are exposed.
+3. That person fills in a `gefi.model.review-evaluation-plan.v1`: cases by digest, both models, budget, author, evaluator,
+   approver and end. Do this before the run. Other cases or other weights are refused.
+4. `evaluate_assisted(plan, cases, Reviewers(LocalInference(...), LocalInference(...)), ...)` returns a
+   `gefi.model.review-evaluation.v1`. It always lists why it qualifies nothing by itself.
+5. The S-gates and an independent person decide (#6, #42).
+
+Scripted agents tested the pipeline. One that knows the answers names the 79 seeded defects of all four sets. The replay
+reproduced 78 of them, and none on the corrected twins. In the 79th the case's own test is not in the form that a proposed
+test may have. This says that context, citations, replay and scoring work. It says nothing about a model.
 
 ## Cases
 
@@ -152,7 +197,7 @@ in `authorization.ts`, and each handler gets a store that holds one organization
 | Item | State |
 |---|---|
 | Qualification | `inconclusive`. No independent evaluator (#6) |
-| Model review | Not run. No approved model (#10) |
+| Model review | Pipeline and evaluation are ready. Not run: no approved model (#10) and no unseen cases |
 | Type check and Vitest on product code | Not run. No qualified executor (#13) |
 | Persisted behaviour: constraints, row-level security, concurrency | Not checked. No database was used |
 | Human security review | Not done, and required |

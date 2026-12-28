@@ -3,11 +3,22 @@ import type { Inventory, PlannedChange, Version } from "../plans/plan.ts";
 import type { Preflight } from "../plans/validate.ts";
 import { appliedNames, historyKnown, schemaFit } from "../changes/state/migrations.ts";
 import type { MigrationJournal } from "../changes/state/migrations.ts";
-import type { Manifest } from "./manifest.ts";
+import { same, sha256 } from "../plans/core.ts";
+import type { Json } from "../plans/core.ts";
+import { readWranglerConfig } from "../plans/imports.ts";
+import { targetOf } from "./compose.ts";
+import type { Target } from "./compose.ts";
+import type { Built, Manifest } from "./manifest.ts";
 
 export interface ReleaseContext {
   /** The manifest whose bytes `verifyManifest` accepted, or null when nothing was verified. */
   readonly verified: Manifest | null;
+  /**
+   * The configurations that the manifest covers, and the `--env` that they were built for. With them the bindings of the
+   * plan are compared with the built ones. A host that uses `ReleaseBook` has that comparison already, on the bytes it
+   * uploads. Any other host has to pass this.
+   */
+  readonly built?: { readonly configs: readonly Pick<Built, "component" | "config">[]; readonly target: Target };
   readonly journals: Readonly<Record<string, MigrationJournal>>;
   /** Versions that a job of ours read back in full. Any other version is not a known good one. */
   readonly knownGood: ReadonlySet<string>;
@@ -44,6 +55,13 @@ export function releasePreflight(context: ReleaseContext): Preflight {
       if (planned.join("\n") !== context.verified.components.map((item) => item.worker).join("\n")) found.push("release_incomplete_or_reordered");
       const part = context.verified.components.find((item) => item.worker === wanted.worker);
       if (part?.bundle_sha256 !== wanted.bundleDigest || part.config_sha256 !== wanted.configDigest) found.push("artifact_differs");
+      else if (context.built !== undefined) {
+        // What the reviewer reads in the plan has to be what the built configuration says.
+        const bytes = context.built.configs.find((item) => item.component === part.component)?.config;
+        const built = bytes === undefined || sha256(bytes) !== part.config_sha256 ? null : readWranglerConfig(new TextDecoder().decode(bytes), targetOf(context.built.target, part.component));
+        if (built === null) found.push("artifact_not_verified");
+        else if (!same(built.bindings as unknown as Json, wanted.bindings as unknown as Json) || built.lifecycleDigest !== wanted.lifecycleDigest) found.push("artifact_differs");
+      }
     }
     if (wanted.worker !== state.worker) found.push("artifact_other_worker");
     if (wanted.traffic.at(-1) !== 100 || wanted.traffic.some((share, index) => index > 0 && share <= wanted.traffic[index - 1]!)) found.push("traffic_invalid");

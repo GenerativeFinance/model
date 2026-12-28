@@ -6,6 +6,7 @@ import argparse
 import sys
 import tempfile
 import time
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from gefi_model.ops.common import Refused, outside_git
 from gefi_model.ops.contracts import CostRates, Withdrawn
 from gefi_model.ops.drill import run_drill
 from gefi_model.ops.events import EventLedger
+from gefi_model.ops.readiness import PLATFORMS, probe
 from gefi_model.ops.score import scorecard
 from gefi_model.ops.service import Operations, state_files
 from gefi_model.ops.trust import TrustRegister
@@ -68,6 +70,10 @@ def configure(parser: argparse.ArgumentParser) -> None:
     again.add_argument("--manifest", required=True, help="manifest digest from your own note")
     again.add_argument("--by", required=True)
     again.add_argument("--omit", action="append", default=[], help="leave out a knowledge store; may be repeated")
+    ready = actions.add_parser(
+        "probe", help="Try whether a folder can hold backups and state. Exit code 1 unless it can."
+    )
+    ready.add_argument("folder", type=Path, help="an existing folder, the later parent of the target")
     actions.add_parser("drill", help="Run the recovery drill on synthetic state in a temporary folder.")
     actions.add_parser("authority-drill", help="Run the halt and authority drill on synthetic state.")
 
@@ -105,11 +111,22 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
             report = _DRILLS[args.action](Path(folder))
         _emit(report)
         return 0 if report["ok"] else 1
+    if args.action == "probe":
+        return _probe(args.folder)
     if args.action == "restore":
         return _restore(args)
     state = args.state or settings.state_dir
     result: int = _ACTIONS[args.action](args, outside_git(state))
     return result
+
+
+def _probe(folder: Path) -> int:
+    found = probe(folder)
+    ready = all(item.state == "available" for item in found)
+    others = [name for name in PLATFORMS if name != sys.platform]
+    primitives = [asdict(item) for item in found]
+    _emit({"ready": ready, "platform": sys.platform, "not_tried_here": others, "primitives": primitives})
+    return 0 if ready else 1
 
 
 def _init(args: argparse.Namespace, state: Path) -> int:

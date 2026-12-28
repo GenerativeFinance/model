@@ -86,7 +86,7 @@ function release(edit: { more?: JsonObject; plan?: (plan: any) => void; world?: 
   const plan = copy(world.plan(world.releaseOf([10, 100], more)));
   edit.plan?.(plan);
   edit.world?.(world);
-  const context = { verified: world.manifest, journals: world.journals, knownGood: new Set<string>(), ...edit.context };
+  const context = { verified: world.manifest, built: { configs: world.built, target: null }, journals: world.journals, knownGood: new Set<string>(), ...edit.context };
   return [...new Set(releasePreflight(context)(plan.changes[0], plan, world.cloud, world.now, world.policy))];
 }
 const DB = { name: "DB", type: "d1_database", target: "db-a" };
@@ -113,12 +113,12 @@ test("a binding points to our own resource in the same environment", () => {
   const db = (change: object) => release({ world: (world) => world.cloud.meddle("ref-queue", change) });
   assert.deepEqual(db({ project: "demo-other" }), ["binding_foreign"]);
   assert.deepEqual(db({ environment: "prod" }), ["binding_other_environment"]);
-  assert.deepEqual(release({ more: { bindings: [DB, { name: "ROOM", type: "durable_object", target: "Room" }] } }), []);
+  assert.deepEqual(release({ more: { bindings: [DB, { name: "ROOM", type: "durable_object", target: "Room" }] }, context: { built: undefined } }), []);
   // worker-b uses worker-a, and both are in the plan. The order must be stated.
   const world = new World();
   const plan = copy(world.plan(world.releaseOf([10, 100])));
   plan.changes[1].dependsOn = [];
-  const context = { verified: world.manifest, journals: world.journals, knownGood: new Set<string>() };
+  const context = { verified: world.manifest, built: { configs: world.built, target: null }, journals: world.journals, knownGood: new Set<string>() };
   assert.deepEqual(releasePreflight(context)(plan.changes[1], plan, world.cloud, world.now, world.policy), ["dependency_not_listed"]);
 });
 
@@ -126,8 +126,8 @@ test("the database a Worker is bound to is declared, known and in the expected s
   const need = (more: object): JsonObject => ({ databases: [{ ref: "ref-db", position: 3, journalDigest: readJournal(SQL).prefixes[3]!, ...more }] as unknown as Json });
   assert.deepEqual(release({ more: { databases: [] } }), ["database_undeclared"]);
   assert.deepEqual(release({ more: need({ journalDigest: digest("other") }) }), ["migration_digest_mismatch"]);
-  assert.deepEqual(release({ more: { bindings: [], ...need({ ref: "ref-kv" }) } }), ["binding_missing"]);
-  assert.deepEqual(release({ more: { bindings: [], ...need({ ref: "ref-gone" }) } }), ["binding_missing"]);
+  assert.deepEqual(release({ more: { bindings: [], ...need({ ref: "ref-kv" }) }, context: { built: undefined } }), ["binding_missing"]);
+  assert.deepEqual(release({ more: { bindings: [], ...need({ ref: "ref-gone" }) }, context: { built: undefined } }), ["binding_missing"]);
   assert.deepEqual(release({ context: { journals: {} } }), ["migration_files_missing"]);
   assert.deepEqual(release({ world: (world) => world.cloud.meddle("ref-db", { state: { name: "db-a", region: "eu", readReplication: "disabled", applied: ["0001_init.sql", "0002_other.sql", "0003_author.sql"] } }) }), ["migration_history_diverged"]);
 });

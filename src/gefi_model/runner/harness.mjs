@@ -7,7 +7,7 @@
 // The file has two parts. Started directly it starts one Node process per test, and in that process Node loads this
 // file again as the reporter.
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // Not 0: a file that ends the process early, for example with process.exit(0), must not count as a pass.
@@ -61,9 +61,30 @@ function one(id) {
   return done.status ?? FAILED;
 }
 
+/**
+ * End what a test left running. Only process 1 of a guest does this: nothing inside can kill it. Node cannot wait for
+ * processes that are not its own, so it waits a moment for them to finish the call in which the signal met them.
+ */
+function alone() {
+  if (process.pid !== 1) return;
+  try { process.kill(-1, "SIGKILL"); } catch { return; } // there was nobody
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const ids = JSON.parse(readFileSync("/in/tests.json", "utf8"));
-  const outcomes = Object.fromEntries(ids.map((id) => [id, NAMES.get(one(id)) ?? "failed"]));
-  writeFileSync("/out/tests.json", JSON.stringify(outcomes));
-  process.exitCode = Object.values(outcomes).every((item) => item === "passed" || item === "skipped") ? 0 : 1;
+  const REPORT = "/out/tests.json";
+  try {
+    const outcomes = Object.create(null);
+    for (const id of JSON.parse(readFileSync("/in/tests.json", "utf8"))) {
+      outcomes[id] = NAMES.get(one(id)) ?? "failed";
+      alone();
+    }
+    if (process.pid === 1) chmodSync("/out", 0o700); // a test may have closed it
+    rmSync(REPORT, { force: true });
+    writeFileSync(REPORT, JSON.stringify(outcomes), { flag: "wx" });
+    process.exitCode = Object.values(outcomes).every((item) => item === "passed" || item === "skipped") ? 0 : 1;
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 3; // A report in /out may now come from a test. The host reads none after this code.
+  }
 }

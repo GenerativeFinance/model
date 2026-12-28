@@ -17,6 +17,7 @@ __all__ = [
     "digest",
     "dump_pretty",
     "frac",
+    "identical",
     "load",
     "same_name",
     "sha256_hex",
@@ -52,3 +53,12 @@ def same_name(a: str, b: str) -> bool:
     """Two spellings of one name are one person: letter case, width and outer spaces do not make a second."""
     left, right = (unicodedata.normalize("NFKC", name).casefold().strip() for name in (a, b))
     return left == right
+
+
+def identical(left: object, right: object) -> bool:
+    """Equal in value and in JSON type, at every depth. In Python `True == 1` and `[True] == [1]`, here they differ."""
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(identical(v, right[k]) for k, v in left.items())
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(map(identical, left, right))
+    return type(left) is type(right) and left == right

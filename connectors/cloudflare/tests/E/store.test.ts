@@ -13,7 +13,7 @@ import { MOST_BYTES, MonitorStore, pack, unpack } from "../../automation/store.t
 import { Patrol, type PatrolMemory, type PatrolParts, type PatrolRequest } from "../../automation/patrol.ts";
 import type { Receipt } from "../../automation/engine.ts";
 import { look } from "./evaluate.ts";
-import { M, NOW, World, declaredOf, type CaseSpec } from "./world.ts";
+import { M, NOW, OWNER, World, declaredOf, type CaseSpec } from "./world.ts";
 
 const PORT = { consume: () => Promise.resolve(true), stands: () => Promise.resolve(true) };
 const reason = (text: string) => (e: unknown): boolean => e instanceof SignalError && e.reason === text;
@@ -22,21 +22,21 @@ const inFolder = async (work: (path: string) => Promise<void>): Promise<void> =>
   try { await work(join(folder, "monitor.db")); } finally { rmSync(folder, { recursive: true }); }
 };
 const edit = (path: string, sql: string): void => { const db = new DatabaseSync(path); db.exec(sql); db.close(); };
-function receipt(id: string, at: number, result: Receipt["result"], target = "worker-a"): Receipt {
-  const body: Omit<Receipt, "digest"> = { id, request: digest(id), at, runbook: "retry_inventory_read", target, mode: "enabled", decision: "d", result, reason: "r", fence: 1, calls: 0, escalate: false };
+function receipt(id: string, at: number, result: Receipt["result"], target = "worker-a", fence: number | null = 1): Receipt {
+  const body: Omit<Receipt, "digest"> = { id, request: digest(id), at, runbook: "retry_inventory_read", target, mode: "enabled", decision: "d", result, reason: "r", fence, calls: 0, escalate: false };
   return { ...body, digest: digest(body) };
 }
 
 test("receipts outlive the process, and a run that was killed stays without an end however old it is", () => inFolder(async (path) => {
-  const first = new MonitorStore(path);
+  const first = new MonitorStore(path, OWNER);
   await first.write(receipt("a", NOW, "started"));
   await first.write(receipt("a", NOW + 1, "succeeded"));
   await first.write(receipt("a", NOW + 1, "succeeded"));
   first.close();
   assert.equal(statSync(path).mode & 0o777, 0o600);
-  const killed = spawnSync(process.execPath, [new URL("./store_peer.ts", import.meta.url).pathname, path, JSON.stringify(receipt("b", NOW + 2, "started"))]);
+  const killed = spawnSync(process.execPath, [new URL("./store_peer.ts", import.meta.url).pathname, path, JSON.stringify(receipt("b", NOW + 2, "started", "worker-a", 2))]);
   assert.equal(killed.signal, "SIGKILL");
-  const next = new MonitorStore(path);
+  const next = new MonitorStore(path, OWNER);
   assert.deepEqual(next.verify(), { receipts: 3, dropped: 0 });
   const past = async (id: string, since: number, target = "worker-a"): Promise<string[]> => (await next.past(id, "retry_inventory_read", target, since)).map((r) => `${r.id}:${r.result}`);
   assert.deepEqual(await past("x", NOW), ["a:started", "a:succeeded", "b:started"]);
@@ -51,24 +51,24 @@ test("a receipt that was changed, removed or moved is found, and none is read af
     "UPDATE receipts SET body = replace(body, 'failed', 'succeeded') WHERE seq = 2", "UPDATE receipts SET at = 5 WHERE seq = 2", "DELETE FROM receipts WHERE seq = 2", "DELETE FROM receipts WHERE seq = 3",
     "UPDATE receipts SET seq = 9 WHERE seq = 1", "UPDATE anchor SET kept = 2", "DELETE FROM anchor",
   ]) await inFolder(async (path) => {
-    const store = new MonitorStore(path);
+    const store = new MonitorStore(path, OWNER);
     for (const [i, id] of ["a", "b", "c"].entries()) await store.write(receipt(id, NOW + i, "failed"));
     store.close();
     edit(path, sql);
-    const next = new MonitorStore(path);
+    const next = new MonitorStore(path, OWNER);
     assert.throws(() => next.verify(), reason("memory_damaged"), sql);
     await assert.rejects(next.past("a", "retry_inventory_read", "worker-a", 0), reason("memory_damaged"), sql);
     next.close();
   });
-  await inFolder((path) => { writeFileSync(path, "not a database, only text".repeat(50)); assert.throws(() => new MonitorStore(path)); return Promise.resolve(); });
-  await inFolder((path) => { new MonitorStore(path).close(); truncateSync(path, 5_000); assert.throws(() => new MonitorStore(path).verify()); return Promise.resolve(); });
+  await inFolder((path) => { writeFileSync(path, "not a database, only text".repeat(50)); assert.throws(() => new MonitorStore(path, OWNER)); return Promise.resolve(); });
+  await inFolder((path) => { new MonitorStore(path, OWNER).close(); truncateSync(path, 5_000); assert.throws(() => new MonitorStore(path, OWNER).verify()); return Promise.resolve(); });
 });
 
 test("old receipts go, but never a young one or a start without an end that nobody has judged", async () => {
-  const store = new MonitorStore(":memory:");
+  const store = new MonitorStore(":memory:", OWNER);
   await store.write(receipt("a", NOW, "started"));
   await store.write(receipt("a", NOW + 1, "failed"));
-  await store.write(receipt("b", NOW + 2, "started"));
+  await store.write(receipt("b", NOW + 2, "started", "worker-a", 2));
   await store.write(receipt("c", NOW + 3, "refused"));
   await store.write(receipt("d", NOW + 5 * DAY, "refused"));
   assert.throws(() => store.prune(NOW, null, DAY), reason("retention_too_short"));
@@ -83,7 +83,7 @@ test("old receipts go, but never a young one or a start without an end that nobo
 });
 
 test("a lease has one holder across processes, and a fence never goes back", () => inFolder(async (path) => {
-  const one = new MonitorStore(path), two = new MonitorStore(path);
+  const one = new MonitorStore(path, OWNER), two = new MonitorStore(path, OWNER);
   const lease = (await acquire(one, "k", "w1", NOW, MINUTE))!;
   assert.equal(await acquire(two, "k", "w2", NOW + 1, MINUTE), null);
   const next = (await acquire(two, "k", "w2", NOW + MINUTE, MINUTE))!;
@@ -94,8 +94,8 @@ test("a lease has one holder across processes, and a fence never goes back", () 
 
 test("a halt outlives the process, keeps its first cause, and ends only with a newer decision", () => inFolder(async (path) => {
   const port = { consume: () => Promise.resolve(true), stands: () => Promise.resolve(true) };
-  let store = new MonitorStore(path);
-  const next = (): Autonomy => { store.close(); store = new MonitorStore(path); return new Autonomy("r", "s", port, store); };
+  let store = new MonitorStore(path, OWNER);
+  const next = (): Autonomy => { store.close(); store = new MonitorStore(path, OWNER); return new Autonomy("r", "s", port, store); };
   const first = new Autonomy("r", "s", port, store);
   first.halt("cost", NOW); first.halt("operator", NOW + 1);
   const second = next(), decision = { reference: "d", operator: "operator-a", to: "observe" as const, runbooks: "r", scope: "s", issuedAt: NOW, expiresAt: NOW + DAY };
@@ -113,14 +113,14 @@ test("a halt outlives the process, keeps its first cause, and ends only with a n
 
 test("a halt, a lease or the patrol that was removed or changed by hand is found", async () => {
   for (const sql of ["DELETE FROM halts", "UPDATE halts SET at = 0", "INSERT INTO halts (cause, at) VALUES (NULL, NULL)", "DELETE FROM leases", "UPDATE leases SET fence = 9", "DELETE FROM patrol", "UPDATE patrol SET body = 'x'", "DELETE FROM anchor"]) await inFolder(async (path) => {
-    const store = new MonitorStore(path);
+    const store = new MonitorStore(path, OWNER);
     store.remember({ cause: "false_action", at: NOW });
     await acquire(store, "k", "w", NOW, MINUTE);
     store.save("body");
     store.verify();
     store.close();
     edit(path, sql);
-    const next = new MonitorStore(path);
+    const next = new MonitorStore(path, OWNER);
     assert.throws(() => next.verify(), reason("memory_damaged"), sql);
     if (sql.includes("halts") || sql.includes("anchor")) assert.deepEqual([new Autonomy("r", "s", PORT, next).haltedBy], ["ledger"], sql);
     if (sql.includes("leases")) await assert.rejects(acquire(next, "k", "w2", NOW + HOUR, MINUTE), reason("memory_damaged"), sql);
@@ -129,15 +129,15 @@ test("a halt, a lease or the patrol that was removed or changed by hand is found
 });
 
 test("after damage only a decision made since then ends the halt, also after more restarts", () => inFolder(async (path) => {
-  let store = new MonitorStore(path);
+  let store = new MonitorStore(path, OWNER);
   await start(store).round(0);
   store.close();
   edit(path, "UPDATE patrol SET body = 'x'");
   const decide = (issuedAt: number) => ({ reference: "d", operator: "operator-a", to: "observe" as const, runbooks: "r", scope: "s", issuedAt, expiresAt: issuedAt + DAY });
   const open = (): Autonomy => { const autonomy = new Autonomy("r", "s", PORT, store); start(store, { autonomy }); return autonomy; };
-  store = new MonitorStore(path);
+  store = new MonitorStore(path, OWNER);
   await assert.rejects(open().change(decide(NOW - 20 * HOUR), NOW), reason("decision_older_than_halt"));
-  store.close(); store = new MonitorStore(path);
+  store.close(); store = new MonitorStore(path, OWNER);
   const again = open();
   await assert.rejects(again.change(decide(NOW), NOW + HOUR), reason("decision_older_than_halt"));
   await again.change(decide(NOW + MINUTE), NOW + HOUR);
@@ -175,7 +175,7 @@ function start(memory: PatrolMemory, change: Partial<PatrolParts> = {}) {
 }
 
 test("the last round is stored before anyone hears of it, and a person can close a case after a restart", async () => {
-  const store = new MonitorStore(":memory:"), first = start(store), round = await first.round(0);
+  const store = new MonitorStore(":memory:", OWNER), first = start(store), round = await first.round(0);
   const second = start(store);
   assert.deepEqual(second.patrol.last, round);
   const name = round.cases[0]?.case ?? "";
@@ -190,7 +190,7 @@ test("a memory that cannot be written halts the patrol, and so does one of an un
   assert.deepEqual([round.state, round.cause, round.cases.length, full.autonomy.mode], ["halted", "ledger", 1, "halted"]);
   const saved: string[] = [], odd = start({ load: () => pack({ contract: "other" }), save: (body) => { saved.push(body); } });
   assert.deepEqual([odd.autonomy.haltedBy, (await odd.round(0)).state, saved.length], ["ledger", "halted", 0]);
-  const store = new MonitorStore(":memory:");
+  const store = new MonitorStore(":memory:", OWNER);
   assert.throws(() => store.save("x".repeat(MOST_BYTES + 1)), reason("memory_full"));
 });
 

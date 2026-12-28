@@ -38,7 +38,7 @@ name_to_handle_at, open_by_handle_at, setns, process_vm_readv, process_vm_writev
 userfaultfd, io_uring (3), open_tree, move_mount, fsopen, fsconfig, fsmount, fspick, pidfd_getfd, mount_setattr,
 memfd_secret."""
 # fmt: on
-SYS_CLONE, SYS_CLONE3, SYS_SOCKET = 56, 435, 41
+SYS_CLONE, SYS_CLONE3, SYS_SOCKET, SYS_SETRLIMIT, SYS_PRLIMIT64 = 56, 435, 41, 160, 302
 NEWEST_CALL = 456  # futex_requeue, Linux 6.7. A list of refusals says nothing about calls that came after it.
 
 libc = ctypes.CDLL(None, use_errno=True)
@@ -81,6 +81,11 @@ def system_call_filter() -> bytes:
     program += [op(at_least, NEWEST_CALL + 1, 0, 1), op(done, absent)]
     program += [op(equal, SYS_CLONE3, 0, 1), op(done, absent)]  # libc then falls back to clone, whose flags are visible
     program += [op(equal, SYS_CLONE, 0, 3), op(load, 16), op(any_bit, NAMESPACE_FLAGS, 0, 1), op(done, refuse)]
+    # The limit on core dumps stays as it is: `setrlimit` of it, and `prlimit64` of it unless that only asks.
+    program += [op(load, 0), op(equal, SYS_SETRLIMIT, 0, 3), op(load, 16), op(equal, resource.RLIMIT_CORE, 0, 1)]
+    program += [op(done, refuse), op(load, 0), op(equal, SYS_PRLIMIT64, 0, 7), op(load, 24)]
+    program += [op(equal, resource.RLIMIT_CORE, 0, 5), op(load, 32), op(equal, 0, 0, 2), op(load, 36)]
+    program += [op(equal, 0, 1), op(done, refuse)]
     program += [op(load, 0), op(equal, SYS_SOCKET, 0, len(AF_ALLOWED) + 2), op(load, 16)]
     program += [op(equal, family, len(AF_ALLOWED) - index) for index, family in enumerate(AF_ALLOWED)]
     program += [op(done, refuse), op(done, allow)]
@@ -147,7 +152,8 @@ def drop_everything(config: dict[str, Any], omit: set[str]) -> None:
     if "storage_limit" not in omit:
         resource.setrlimit(resource.RLIMIT_FSIZE, (largest, largest))
     resource.setrlimit(resource.RLIMIT_NOFILE, (256, 256))
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    # Not 0: Linux hands a dump to a program of the host, as root, whatever the limit is, unless the limit is 1.
+    resource.setrlimit(resource.RLIMIT_CORE, (1, 1))
     if "no_new_privileges" in omit:
         return
     for capability in range(64):

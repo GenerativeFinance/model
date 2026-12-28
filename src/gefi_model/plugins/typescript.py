@@ -1,12 +1,18 @@
-"""`gefi-model ts-review`, `gefi-model ts-change` and `gefi-model ts-cases`."""
+"""`gefi-model ts-review`, `ts-change`, `ts-context` and `ts-cases`. The repository index gives the relations."""
 
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
+from gefi_model.adapters.repo.git import Git
+from gefi_model.adapters.repo.query import Index, QueryError
+from gefi_model.adapters.repo.store import Store
+from gefi_model.canonical import sha256_hex
 from gefi_model.cli import emit
 from gefi_model.config import Settings
 from gefi_model.contracts import format_timestamp
@@ -14,7 +20,10 @@ from gefi_model.errors import ConfigError, GefiModelError, ReasonCode
 from gefi_model.paths import covers, normalize_path
 from gefi_model.plugins import Command, Plugin
 from gefi_model.profiles.typescript import Finding, ReviewReport, SourceSet, review
+from gefi_model.profiles.typescript.assisted import AssistedReview, batches, proposal_prompt
+from gefi_model.profiles.typescript.assisted_evaluate import EvaluationPlan, ReviewEvaluation
 from gefi_model.profiles.typescript.change import review_change
+from gefi_model.profiles.typescript.context import Related, understand
 from gefi_model.profiles.typescript.evaluate import evaluate, evaluate_changes, load_cases, qualification
 from gefi_model.profiles.typescript.ownership import AREAS, PRODUCT_PIN, PRODUCT_REPO
 
@@ -103,6 +112,84 @@ def _change(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+class IndexRelations:
+    """Callers, routes, tests and callees from the repository index (#9). The index may be of the older commit."""
+
+    def __init__(self, index: Index, users: int = 12) -> None:
+        self._index, self._users = index, users
+
+    def _text(self, path: str, first: int, last: int) -> str | None:
+        try:
+            return self._index.lines(path, first, min(last, first + 79)).decode("utf-8", "replace")
+        except QueryError:  # withheld, or gone
+            return None
+
+    def around(self, path: str, name: str, code: str) -> list[Related]:
+        found: list[Related] = []
+        target = f"{path}#{name}" if re.fullmatch(r"\w+", name) else f"route:{name}"
+        try:
+            users = self._index.impact(target, depth=2, limit=self._users).affected
+        except QueryError:
+            users = []  # New code, or top-level lines. The index cannot know who uses it.
+        for user in users:
+            span = self._index.enclosing(user["path"], user["line"])
+            first, last = (span.start, span.end) if span else (user["line"], user["line"] + 10)
+            if (text := self._text(user["path"], first, last)) is not None:
+                kind: Literal["tested_by", "called_by"] = "tested_by" if user["test"] else "called_by"
+                label = user["symbol"] or f"line {user['line']}"
+                found.append(Related(kind, user["path"], label, first, text, user["certainty"], self._index.commit))
+        called = dict.fromkeys(re.findall(r"\b(\w{3,})\s*\(", code))
+        for callee in called:
+            spans = [s for s in self._index.symbols(callee, 3) if (s.path, s.name) != (path, name)]
+            if len(spans) == 1 and (text := self._text(spans[0].path, spans[0].start, spans[0].end)) is not None:
+                found.append(
+                    Related("calls", spans[0].path, callee, spans[0].start, text, "possible", self._index.commit)
+                )
+        return found
+
+
+def _context_arguments(parser: argparse.ArgumentParser) -> None:
+    _change_arguments(parser)
+    parser.add_argument("--index", help="commit of the repository index to read relations from (see `index build`)")
+    parser.add_argument("--show", action="store_true", help="print the units, not only their sizes")
+
+
+def _context(args: argparse.Namespace, settings: Settings) -> int:
+    clone = args.clone or settings.product_repo
+    if clone is None:
+        raise ConfigError(ReasonCode.INVALID_CONFIG, "set product_repo or pass --clone")
+    before, after = read_change(clone, args.base, args.head)
+    relations = None
+    if args.index:
+        relations = IndexRelations(Index(Git(clone), Store(settings.state_dir / "index").open(args.index)[0]))
+    context = understand(before, after, relations)
+    groups, omitted = batches(context)
+    emit(
+        {
+            "base": args.base,
+            "head": args.head,
+            "relations_from": args.index,
+            "units": [
+                u.to_json()
+                if args.show
+                else {
+                    "path": u.path,
+                    "name": u.name,
+                    "line": u.line_start,
+                    "new": not u.before,
+                    "notes": len(u.notes),
+                    "related": len(u.related),
+                }
+                for u in context.units
+            ],
+            "prompts": [{"bytes": len(p), "sha256": sha256_hex(p)} for p in map(proposal_prompt, groups)],
+            "omitted": [*context.omitted, *omitted, *context.removed_files],
+            "meaning": "What an approved model would be shown. Nothing was sent, and no model took part.",
+        }
+    )
+    return 0
+
+
 def _case_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--dir", type=Path, default=Path("cases/ts"))
     parser.add_argument("--changes", action="store_true", help="score the change reader instead of the rules")
@@ -134,10 +221,13 @@ def _cases(args: argparse.Namespace, settings: Settings) -> int:
 PLUGIN = Plugin(
     name="typescript",
     owner="workspace",
-    contracts=(Finding, ReviewReport),
+    contracts=(Finding, ReviewReport, AssistedReview, EvaluationPlan, ReviewEvaluation),
     commands=(
         Command("ts-review", "review TypeScript at a commit with deterministic rules", _review_arguments, _review),
         Command("ts-change", "list the checks that a TypeScript change removes or weakens", _change_arguments, _change),
+        Command(
+            "ts-context", "show what a model-assisted review would read; sends nothing", _context_arguments, _context
+        ),
         Command("ts-cases", "score the review rules on seeded and clean cases", _case_arguments, _cases),
     ),
 )

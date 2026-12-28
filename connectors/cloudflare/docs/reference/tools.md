@@ -1023,7 +1023,7 @@ Matches the schema. **Not run to a result:** it needs a stored draft of Session 
 {"requestId":"00000000-0000-4000-8000-000000000001","profile":"demo-dev","env":"dev","version":1,"deadlineMs":5000,"mode":"submit","findingRefs":["finding-1"],"timelineDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","approvalRef":"approval-written-by-a-model"}
 ```
 
-Answer: `denied/approval_required`. This operation needs a new human approval. Provider requests: 0.
+Answer: `unavailable/dependency_missing`. A component this operation needs is not configured. Provider requests: 0.
 
 ## Error reasons
 

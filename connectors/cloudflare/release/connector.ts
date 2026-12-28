@@ -27,6 +27,7 @@ import { VERSION_EVIDENCE } from "./evidence.ts";
 import type { VersionEvidence } from "./evidence.ts";
 import type { Provider, Step } from "./provider.ts";
 import { uploadBody } from "./upload.ts";
+import type { Kept } from "./upload.ts";
 
 export { servingDigest, versionRef };
 
@@ -167,7 +168,7 @@ export class ReleaseBook {
       const { active } = before!.state as unknown as { active: readonly Serving[] };
       const current = this.#host.inventory.versions(change.ref).find((item) => item.version === active[0]!.version);
       if (current === undefined || !same(current.bindings as unknown as Json, desired.bindings)) throw new Refusal("binding_change_unsupported", "this path takes the bindings over from the version in use");
-      const body = uploadBody(files, this.#host.site.target, desired.bindings);
+      const body = uploadBody(files, this.#host.site.target, desired.bindings, before!.state as unknown as Kept);
       const shares = desired.traffic.map((percent): readonly Serving[] =>
         (percent === 100 ? [{ version: UPLOADED, percent }] : [{ version: UPLOADED, percent }, { version: active[0]!.version, percent: 100 - percent }]));
       const states = [active, active, ...shares].map((item) => servingDigest(desired.worker, item));

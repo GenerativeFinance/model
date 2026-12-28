@@ -7,88 +7,21 @@ from pathlib import Path
 
 import factories
 import pytest
-from harness import FIXTURE_AUTHOR, MANIFEST, Clock, Crash, Harness, diff, make_task
+from harness import Crash, Harness, diff, make_task
+from publication_support import SECOND, SOURCE, Workflow, refused
 
-from gefi_model.adapters.mocks import TemplatePlanner
 from gefi_model.adapters.mocks.forge import LocalForge
-from gefi_model.contracts import FailureReason, Integration, Principal, Task
+from gefi_model.contracts import FailureReason, Integration, Principal
 from gefi_model.controller.attention import attention
 from gefi_model.controller.publication import PublicationDesk, Published, branch_of
 from gefi_model.controller.states import State
 from gefi_model.errors import GefiModelError, PolicyError
-from gefi_model.ports import CheckRun, PullReview
-
-SOURCE = f"{factories.SCOPE}/round.ts"
-SECOND = "halfEven(x, 2)"
+from gefi_model.ports import CheckRun, Forge, PullReview
 
 
-def product(folder: Path) -> tuple[Path, str]:
-    clone = folder / "clone"
-    (clone / SOURCE).parent.mkdir(parents=True)
-    (clone / SOURCE).write_text("export const r = Math.round(x);\n")
-    (clone / "README.md").write_text("one\n")
-    who = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
-    for command in (("init", "-q"), ("add", "-A"), ("commit", "-qm", "base")):
-        subprocess.run(["git", "-C", clone, *who, *command], check=True, capture_output=True)
-    head = subprocess.run(["git", "-C", clone, "rev-parse", "HEAD"], check=True, capture_output=True, text=True)
-    return clone, head.stdout.strip()
-
-
-class Workflow:
-    def __init__(self, folder: Path) -> None:
-        self.h = Harness(folder / "journal.sqlite3", Clock())
-        clone, self.base = product(folder)
-        self.task: Task = make_task(attempts=3).model_copy(update={"base_sha": self.base})
-        self.forge = LocalForge.from_commit(self.task.repo, clone, self.base, folder / "forge.git")
-
-    @property
-    def desk(self) -> PublicationDesk:
-        return PublicationDesk(self.h.controller, self.forge)
-
-    def ready(self, new: str = "halfEven(x)", task: Task | None = None) -> str:
-        """Drive the task to a packet that waits for a person. Returns the packet's digest."""
-        c, task = self.h.controller, task or self.task
-        try:
-            c.view(task.task_id)
-        except GefiModelError:
-            c.submit(task)
-            c.scope(task.task_id)
-            c.plan(task.task_id, TemplatePlanner(MANIFEST.test_ids, self.h.clock), MANIFEST)
-            self.h.authorize(task.task_id)
-        lease = c.acquire(task.task_id, factories.WRITER)
-        return self.write(lease, new)
-
-    def write(self, lease, new: str) -> str:  # type: ignore[no-untyped-def]
-        c = self.h.controller
-        c.propose(lease, diff(new=new), FIXTURE_AUTHOR)
-        c.run_tests(lease, self.h.executor)
-        c.review(lease.task_id, self.h.evaluator)
-        view = c.hand_off(lease.task_id)
-        assert view.packet_digest is not None
-        return view.packet_digest
-
-    def permit(self, packet: str, task_id: str = "task-1", seconds: int = 3600) -> str:
-        return self.desk.permit(task_id, factories.HUMAN, packet_digest=packet, seconds=seconds)
-
-    def publish(self, packet: str) -> Published:
-        return self.desk.publish(self.permit(packet))
-
-    def file(self, commit: str) -> str:
-        shown = subprocess.run(
-            ["git", "-C", self.forge.repository, "show", f"{commit}:{SOURCE}"], check=True, capture_output=True
-        )
-        return shown.stdout.decode()
-
-
-@pytest.fixture
-def flow(tmp_path: Path) -> Workflow:
-    return Workflow(tmp_path)
-
-
-def refused(code: str, action, *arguments, **named) -> None:  # type: ignore[no-untyped-def]
-    with pytest.raises(GefiModelError) as error:
-        action(*arguments, **named)
-    assert error.value.code == code
+@pytest.fixture(params=["local", "github"])
+def flow(tmp_path: Path, request: pytest.FixtureRequest) -> Workflow:
+    return Workflow(tmp_path, request.param)
 
 
 def test_a_permitted_packet_becomes_one_draft_and_the_task_still_waits(flow: Workflow) -> None:
@@ -183,7 +116,7 @@ def test_feedback_leads_to_a_revision_of_the_same_pull_request(flow: Workflow) -
 @pytest.mark.parametrize("moment", ["before", "after"])
 def test_a_notice_is_never_sent_twice(flow: Workflow, moment: str) -> None:
     first = flow.publish(flow.ready())
-    flow.forge.simulate_review(first.number, PullReview("reader", "changes_requested", first.head_sha))
+    flow.forge.simulate_review(first.number, PullReview("reader", "changes_requested", first.head_sha, named=True))
     digest, _ = flow.desk.intake("task-1")
     lease = flow.h.controller.acquire("task-1", factories.WRITER)
     flow.desk.revise(digest, lease)
@@ -208,10 +141,13 @@ def test_only_independent_opinions_on_the_current_commit_count(flow: Workflow) -
     assert flow.desk.intake("task-1")[1].outcome == "waiting"  # No check has run, which is not a pass.
     flow.forge.simulate_checks(done.head_sha, CheckRun("unit", "passed"))
     for author, commit in ((factories.WRITER.id, done.head_sha), (flow.forge.identity, done.head_sha), ("x", "0" * 40)):
-        flow.forge.simulate_review(done.number, PullReview(author, "approved", commit))
+        flow.forge.simulate_review(done.number, PullReview(author, "approved", commit, named=True))
+    # Anybody can review in a public repository.
+    flow.forge.simulate_review(done.number, PullReview("stranger", "changes_requested", done.head_sha))
+    flow.forge.simulate_review(done.number, PullReview("another-app[bot]", "approved", done.head_sha))
     _, feedback = flow.desk.intake("task-1")
     assert (feedback.outcome, feedback.independent_approvals) == ("person_decides", 0)
-    flow.forge.simulate_review(done.number, PullReview("reader", "approved", done.head_sha))
+    flow.forge.simulate_review(done.number, PullReview("reader", "approved", done.head_sha, named=True))
     _, feedback = flow.desk.intake("task-1")
     assert (feedback.outcome, feedback.independent_approvals) == ("person_decides", 1)
     assert flow.h.controller.view("task-1").state is State.AWAITING_HUMAN  # An approval there decides nothing here.
@@ -263,6 +199,78 @@ def test_a_closed_pull_request_is_not_opened_again(flow: Workflow) -> None:
     assert flow.forge.pulls(flow.task.repo) == ()
 
 
+def test_a_commit_with_our_name_and_other_content_is_not_adopted(flow: Workflow) -> None:
+    """After a lost answer the commit is looked up. Its author and message are text that others can write too."""
+    permit = flow.permit(flow.ready())
+
+    def fault(point: str) -> None:
+        if point == "commit:after":
+            raise TimeoutError
+
+    flow.forge.fault = fault
+    refused("forge_error", flow.desk.publish, permit)
+    flow.forge.fault = lambda point: None
+    branch = branch_of(flow.task.digest())
+    head = flow.forge.head(flow.task.repo, branch)
+    assert head is not None
+    message = flow.forge.commit_info(flow.task.repo, head).message
+    subprocess.run(
+        ["git", "-C", flow.forge.repository, "update-ref", f"refs/heads/{branch}", flow.base, head], check=True
+    )
+    flow.forge.simulate_push(branch, diff(new="Math.floor(x)"), flow.forge.identity, message.strip())
+    refused("foreign_commit", flow.desk.publish, permit)
+    assert flow.forge.pulls(flow.task.repo) == ()
+
+
+def revised(flow: Workflow) -> tuple[Published, str]:
+    first = flow.publish(flow.ready())
+    flow.forge.simulate_checks(first.head_sha, CheckRun("unit", "failed"))
+    lease = flow.h.controller.acquire("task-1", factories.WRITER)
+    flow.desk.revise(flow.desk.intake("task-1")[0], lease)
+    return first, flow.permit(flow.write(lease, SECOND))
+
+
+@pytest.mark.parametrize("what", ["ready", "retargeted", "closed"])
+def test_a_pull_request_that_a_person_took_over_gets_no_new_commit(flow: Workflow, what: str) -> None:
+    first, permit = revised(flow)
+    if what == "ready":
+        flow.forge.simulate_ready(first.number)
+    elif what == "retargeted":
+        flow.forge.create_branch(flow.task.repo, "release", flow.base)
+        flow.forge.simulate_retarget(first.number, "release")
+    else:
+        flow.forge.simulate_close(first.number)
+    code = {"ready": "pull_not_draft", "retargeted": "base_changed", "closed": "pull_closed"}[what]
+    refused(code, flow.desk.publish, permit)
+    assert flow.forge.head(flow.task.repo, first.branch) == first.head_sha
+
+
+def test_a_permit_withdrawn_during_the_commit_moves_no_branch(flow: Workflow) -> None:
+    permit = flow.permit(flow.ready())
+
+    def fault(point: str) -> None:
+        if point == "commit:built":
+            flow.desk.withdraw(permit, factories.HUMAN)
+
+    def fail(method: str, path: str) -> None:
+        if (method, path.rsplit("/", 1)[-1]) == ("POST", "blobs"):
+            fault("commit:built")
+
+    if flow.port is flow.forge:
+        flow.forge.fault = fault
+    else:
+        flow.github.fail = fail
+    refused("permit_withdrawn", flow.desk.publish, permit)
+    assert flow.forge.head(flow.task.repo, branch_of(flow.task.digest())) == flow.base
+
+
+def test_a_permit_for_another_base_writes_nothing(flow: Workflow) -> None:
+    packet = flow.ready()
+    permit = flow.desk.permit("task-1", factories.HUMAN, packet_digest=packet, base_branch="release")
+    refused("base_denied", flow.desk.publish, permit)
+    assert flow.forge.calls == []
+
+
 def test_an_analyst_that_fails_hides_no_failure(flow: Workflow) -> None:
     done = flow.publish(flow.ready())
     flow.forge.simulate_checks(done.head_sha, CheckRun("unit @team <b>\n# x", "failed"))
@@ -300,11 +308,10 @@ def test_the_local_forge_refuses_anything_that_is_not_local(flow: Workflow, tmp_
 
 
 def test_the_port_offers_no_way_to_decide() -> None:
-    from gefi_model.ports import Forge
 
     names = {name for name in vars(Forge) if not name.startswith("_")}
     assert names == {
-        "identity", "head", "commit_info", "pulls", "comments", "checks", "reviews",
-        "create_branch", "commit", "open_draft", "comment",
+        "identity", "base_branch", "head", "branches", "commit_info", "contains", "pulls", "comments", "checks",
+        "reviews", "create_branch", "commit", "open_draft", "comment",
     }  # fmt: skip
     assert issubclass(PolicyError, GefiModelError)

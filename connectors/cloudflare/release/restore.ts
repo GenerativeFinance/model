@@ -17,7 +17,7 @@ import type { MigrationJournal } from "../changes/state/migrations.ts";
 import type { Authority } from "./approval.ts";
 import type { Joined, VersionEvidence } from "./evidence.ts";
 import { Journal } from "./journal.ts";
-import type { Receipt, State, Store } from "./journal.ts";
+import type { NamedLine, Receipt, State, Store } from "./journal.ts";
 
 export const HOST_RECORD = "gefi.cloudflare.host-record.d1";
 export const RESOLUTION = "gefi.cloudflare.restore-resolution.d1";
@@ -63,6 +63,8 @@ export interface HostRecord extends Place {
   readonly journal: string;
   readonly jobs: readonly JobHead[];
   readonly holder: string | null;
+  /** The owner line that said so. */
+  readonly owner: NamedLine;
   readonly resources: readonly Sight[];
   /** Versions of which nobody could say what they hold, already at that time. */
   readonly unexplained: readonly string[];
@@ -90,7 +92,7 @@ const DENIED = [
 ] as const;
 /** These need a person who looked at the provider. */
 const HELD = [
-  "checkpoint_missing", "backup_stale", "unknown_send", "grant_changed", "state_unexplained", "origin_missing", "version_missing", "migration_behind", "migration_incompatible",
+  "checkpoint_missing", "owner_changed", "backup_stale", "unknown_send", "grant_changed", "state_unexplained", "origin_missing", "version_missing", "migration_behind", "migration_incompatible",
 ] as const;
 export type Code = (typeof DENIED)[number] | (typeof HELD)[number];
 export interface Finding {
@@ -192,7 +194,11 @@ export function reconcile(now: Situation, noted: HostRecord | null, generation: 
   let head: string | null = null;
   try {
     jobs = headsOf(journal);
-    head = journalDigest(jobs, journal.holder(scopeKey(now)));
+    journal.checkOwners(scopeKey(now));
+    const holder = journal.holder(scopeKey(now));
+    head = journalDigest(jobs, holder);
+    // The owner may have changed since the last record, but then the line of that record is still there.
+    if (noted !== null && noted.holder !== holder && !journal.hasOwnerLine(scopeKey(now), noted.owner)) add("owner_changed", noted.holder ?? holder);
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
     add("journal_damaged");
@@ -201,6 +207,7 @@ export function reconcile(now: Situation, noted: HostRecord | null, generation: 
   for (const old of head === null ? [] : (noted?.jobs ?? [])) {
     const receipts = journal.read(old.job);
     if (receipts.length < old.seq) {
+      if (!old.sure) add("unknown_send", old.job); // The old store does not know it. The witness does.
       const last = receipts.at(-1);
       // What is left has to be a part of what there was. That is known only for the very receipts, so a shorter chain is old, not wrong.
       add("backup_stale", last === undefined ? old.job : last.job);
@@ -341,7 +348,7 @@ export class RestoreGate implements Fence {
     const holder = now.journal.holder(scopeKey(now));
     const body = {
       contract: HOST_RECORD, integration: "simulated", at, ...this.#place, generation: this.generation(), epoch: now.authority.epoch(), approvals: now.approvals,
-      journal: journalDigest(jobs, holder), jobs, holder, resources: now.sights, unexplained: unexplained(now), previous: last?.digest ?? null,
+      journal: journalDigest(jobs, holder), jobs, holder, owner: now.journal.ownerLine(scopeKey(now)), resources: now.sights, unexplained: unexplained(now), previous: last?.digest ?? null,
     } as const;
     const record = sealed({ ...body, digest: digest(body) }) as HostRecord;
     if (!this.#witness.putOnce(`notes/${this.#folder}/${key(this.#witness.list(`notes/${this.#folder}`).length + 1)}`, canonical(record))) throw new Refusal("journal_conflict", "another process wrote this record first");

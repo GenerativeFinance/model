@@ -21,17 +21,13 @@ from gefi_model.policy.common import Denied
 from gefi_model.policy.grants import Grant
 from gefi_model.ports import TestManifest
 from gefi_model.runner.artifacts import artifacts_match
-from gefi_model.runner.boundary import GUARANTEES, Boundary
+from gefi_model.runner.boundary import ENDED, GUARANTEES, SLACK_MS, Boundary
 from gefi_model.runner.images import ImageContract
+from gefi_model.runner.independence import RunIndependence
 from gefi_model.runner.journal import Journal
 
 RECEIPT = "gefi.model.run-receipt.v1"
 REPORT = "tests.json"
-ENDED = {
-    "wall_exceeded", "cpu_exceeded", "memory_exceeded", "output_exceeded", "artifact_kind_forbidden",
-    "artifact_limit_exceeded", "run_cancelled", "emergency_halt", "grant_revoked", "grant_expired", "grant_stale_epoch",
-}  # fmt: skip
-_SLACK_MS = 2000  # a limit is polled, so a run may pass it a little before it is stopped
 
 
 class RunFinding(Model):
@@ -147,10 +143,12 @@ def _authority(check: _Check, facts: Facts) -> None:
         if not parse_timestamp(grant.not_before) <= began < parse_timestamp(grant.expires_at):
             check.wrong["outside_grant"] = "The run did not begin while the grant was valid."
         usage, budget = receipt["usage"], grant.budget
+        if None in (usage["wall_ms"], usage["cpu_ms"], usage["peak_memory_bytes"]):
+            check.missing["usage_missing"] = "Nobody measured all of the time and memory that the run used."
         peak = usage["peak_memory_bytes"] or 0
         if receipt["state"] == "exited" and (
-            (usage["wall_ms"] or 0) > budget.wall_seconds * 1000 + _SLACK_MS
-            or (usage["cpu_ms"] or 0) > budget.cpu_seconds * 1000 + _SLACK_MS
+            (usage["wall_ms"] or 0) > budget.wall_seconds * 1000 + SLACK_MS
+            or (usage["cpu_ms"] or 0) > budget.cpu_seconds * 1000 + SLACK_MS
             or peak > budget.memory_mb * 1024 * 1024
             or receipt["log"]["bytes"] > budget.output_bytes
             or len(receipt["artifacts"]) > grant.limits.artifact_files
@@ -192,8 +190,19 @@ def _result(check: _Check, facts: Facts) -> None:
     if receipt["state"] != "exited":
         if receipt["state"] not in ENDED or outcomes != {"not_run"} or receipt["artifacts"]:
             check.wrong["result_after_stop"] = "A run that was stopped reports a result."
-    elif (receipt["exit_code"] == 0) != (outcomes <= {"passed", "skipped"}) and outcomes != {"not_run"}:
+    elif outcomes != {"not_run"} and receipt["exit_code"] != int(not outcomes <= {"passed", "skipped"}):
         check.wrong["outcome_differs"] = "The outcomes and the exit code disagree."
+    try:
+        about = RunIndependence.of(receipt)
+    except ValueError:
+        check.wrong["independence_differs"] = (
+            "The verdict on the tests does not belong to this run, or contradicts itself."
+        )
+    else:
+        if about is not None and facts.grant is not None and about.base_sha != facts.grant.base_sha:
+            check.wrong["independence_differs"] = "The verdict on the tests is about another base commit."
+    if receipt.get("tests_reported_by", "guest") != "guest":
+        check.wrong["witness_overstated"] = "Only the guest saw the tests."
     if receipt["boundary"] == Boundary.TEST_DOUBLE.name.lower():
         check.missing["containment_missing"] = "Nothing ran in a guest. A test double invented the answer."
         if receipt["guarantees_proven"]:

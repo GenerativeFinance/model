@@ -24,6 +24,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 from cf_mcp import Binding, McpClient
+from scripted_api import ScriptedApi, text
 
 ROOT = Path(__file__).resolve().parent.parent
 CORE = "--core" in sys.argv[1:]
@@ -82,12 +83,27 @@ def claude_code(binary: str, server: list[str]) -> Json:
         version = run("--version").stdout.split()[0]
         added = run("mcp", "add", "--scope", "local", "cloudflare-sim", "--", *server)
         shown = run("mcp", "get", "cloudflare-sim").stdout
+        # The program calls tools only when a model asks. Here a fixed list on this machine asks, and there is no model.
+        prefix = "mcp__cloudflare-sim__"
+        steps = [(prefix + s["tool"], s["arguments"] | HOST) for s in TRANSCRIPT["steps"]]
+        with ScriptedApi(steps) as api:
+            env |= {
+                "ANTHROPIC_BASE_URL": api.url,
+                "ANTHROPIC_API_KEY": "scripted-no-account",
+                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+                "DISABLE_AUTOUPDATER": "1",
+                "ENABLE_TOOL_SEARCH": "false",
+            }
+            asked = run("-p", "Run the transcript.", "--allowedTools", *sorted({name for name, _ in steps}))
+        results = [outcome(json.loads(text(result))) for result in api.results]
     return {
         "kind": "real_client",
         "version": version,
         "connect": "passed" if added.returncode == 0 and "Connected" in shown else "failed",
-        "transcript": "not_run",
-        "reason": "Claude Code calls tools only through a model, and no model was used.",
+        "tools": len(api.tools),
+        "transcript": judged(results) if asked.returncode == 0 and not api.refusals else "failed",
+        "results": results,
+        "note": "A fixed list on this machine stood in for the model API. No model chose these calls.",
     }
 
 
@@ -179,13 +195,20 @@ const { Client } = load('@modelcontextprotocol/sdk/client/index.js');
 const { StdioClientTransport } = load('@modelcontextprotocol/sdk/client/stdio.js');
 const [command, ...args] = JSON.parse(server);
 const client = new Client({ name: 'sdk-check', version: '1' });
-await client.connect(new StdioClientTransport({ command, args, env: {} }));
+let transport = new StdioClientTransport({ command, args, env: {} });
+if (command.startsWith('http://127.0.0.1:')) {
+  const { StreamableHTTPClientTransport } = load('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const requestInit = { headers: { authorization: args[0] } };
+  transport = new StreamableHTTPClientTransport(new URL(command), { requestInit });
+}
+await client.connect(transport);
 const { tools } = await client.listTools();
 const envelopes = [];
 for (const { tool, arguments: own } of JSON.parse(steps)) {
   const answer = await client.callTool({ name: tool, arguments: { ...own, ...JSON.parse(host) } });
   envelopes.push(answer.structuredContent);
 }
+if (transport.terminateSession) await transport.terminateSession();
 await client.close();
 const version = JSON.parse(readFileSync(dir + '/node_modules/@modelcontextprotocol/sdk/package.json')).version;
 console.log(JSON.stringify({ version, tools: tools.length, envelopes }));
@@ -216,6 +239,23 @@ def sdk(directory: str, node: str, server: list[str]) -> Json:
     }
 
 
+def sdk_http(directory: str, node: str) -> Json:
+    """The same client over HTTP on 127.0.0.1. The server is the stand-in of the tests and ends with this function."""
+    command = [node, "--no-warnings", str(ROOT / "tests/F/harness/serve-http.ts")]
+    with subprocess.Popen(command, env={}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:
+        try:
+            address = json.loads(server.stdout.readline() if server.stdout else "")
+            found = sdk(directory, node, [address["url"], f"Bearer {address['token']}"])
+        finally:
+            if server.stdin:
+                server.stdin.close()
+            try:
+                server.wait(10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+    return found | {"note": "Streamable HTTP for local tests. Nothing outside the tests opens this port."}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--node", required=True)
@@ -230,6 +270,9 @@ def main() -> int:
         "claude_code": claude_code(options.claude, server) if options.claude else absent,
         "codex_cli": codex(options.codex, server) if options.codex else absent,
         "official_typescript_sdk": sdk(options.sdk, options.node, server) if options.sdk else absent,
+        "official_typescript_sdk_http": sdk_http(options.sdk, options.node)
+        if options.sdk and not CORE
+        else absent | {"reason": "Only the stand-in server is offered over HTTP." if CORE else absent["reason"]},
         "mlx_host": {
             "kind": "simulation",
             "transcript": "not_run",
@@ -245,10 +288,10 @@ def main() -> int:
         "identical_results": len(same) == 1,
         "clients": clients,
     }
-    text = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    printed = json.dumps(report, indent=2, sort_keys=True) + "\n"
     if options.out:
-        Path(options.out).write_text(text)
-    print(text, end="")
+        Path(options.out).write_text(printed)
+    print(printed, end="")
     bad = any("failed" in (c.get("transcript"), c.get("connect")) for c in clients.values())
     return 1 if bad or not report["identical_results"] else 0
 

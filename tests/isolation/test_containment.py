@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from isolation import image
 from isolation.bench import FIXED, SKIPPED_ID, TEST_ID, Bench
-from isolation.guests import MIB, guest, leftovers
+from isolation.guests import MIB, guest, traces
 
 from gefi_model.policy.common import Denied
 from gefi_model.runner.boundary import GUARANTEES
@@ -30,7 +30,7 @@ def bench(folder: Path, root: Path, backend: NamespaceBackend) -> Iterator[Bench
     made.edits = {"budget.wall_seconds": 20}
     yield made
     made.supervisor.close()
-    assert leftovers() == []
+    assert made.traces() == []
 
 
 # Guarantees
@@ -67,7 +67,7 @@ def test_a_guest_that_cannot_be_set_up_does_not_run(backend: NamespaceBackend, f
     empty.mkdir()
     with pytest.raises(Denied, match="isolation_unavailable"):
         guest(NamespaceBackend(empty, image.python()), folder, "")
-    assert leftovers() == []
+    assert traces() == []
 
 
 # A synthetic build and test
@@ -125,7 +125,7 @@ def test_wall_time_ends_the_run_and_its_descendants(backend: NamespaceBackend, f
     result = guest(backend, folder, program, wall_seconds=0.5)
     assert (result.state, result.exit_code, result.artifacts) == ("wall_exceeded", None, {})
     assert time.monotonic() - started < 5
-    assert leftovers() == []
+    assert traces() == []
 
 
 def test_a_descendant_does_not_outlive_the_command(backend: NamespaceBackend, folder: Path) -> None:
@@ -144,7 +144,7 @@ def test_cancel_stops_a_running_guest(bench: Bench) -> None:
     thread = threading.Thread(target=lambda: results.append(bench.supervisor.run(bench.key(), ticket, manifest)))
     thread.start()
     deadline = time.monotonic() + 10
-    while not leftovers() and time.monotonic() < deadline:
+    while not bench.traces() and time.monotonic() < deadline:
         time.sleep(0.01)
     time.sleep(0.2)
     bench.supervisor.cancel("request-1")
@@ -177,10 +177,10 @@ def test_an_orphan_of_a_killed_supervisor_is_ended_and_closed(bench: Bench) -> N
         time.sleep(0.01)
     other.send_signal(signal.SIGKILL)
     other.wait()
-    assert leftovers() == [f"gefi-run-{run_id}"], "the crash left something to recover"
+    assert f"pids/gefi-run-{run_id}" in traces(run_id), "the crash left something to recover"
     restarted = bench.restart()
     assert restarted.recovered == [run_id]
-    assert (leftovers(), bench.left_behind()) == ([], [])
+    assert (bench.traces(), bench.left_behind()) == ([], [])
     assert restarted.journal.receipts()[-1]["reason"] == "run_interrupted"
 
 

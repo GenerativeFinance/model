@@ -1,0 +1,168 @@
+{
+  "$defs": {
+    "Explanation": {
+      "additionalProperties": false,
+      "description": "One open point, in words for a screen. The code is stable and the text is not.",
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "resolved_by": {
+          "enum": [
+            "you",
+            "provider",
+            "evaluator",
+            "reviewer",
+            "owner",
+            "platform",
+            "nobody"
+          ],
+          "title": "Resolved By",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "text",
+        "resolved_by"
+      ],
+      "title": "Explanation",
+      "type": "object"
+    },
+    "MetricView": {
+      "additionalProperties": false,
+      "properties": {
+        "denominator": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Denominator",
+          "type": "integer"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        },
+        "numerator": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Numerator",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "numerator",
+        "denominator"
+      ],
+      "title": "MetricView",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:specialist-comparison:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "comparable": {
+      "title": "Comparable",
+      "type": "boolean"
+    },
+    "contract": {
+      "const": "gefi.model.specialist-comparison.v1",
+      "default": "gefi.model.specialist-comparison.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "explanations": {
+      "items": {
+        "$ref": "#/$defs/Explanation"
+      },
+      "title": "Explanations",
+      "type": "array"
+    },
+    "first": {
+      "description": "Model ID and version.",
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        }
+      ],
+      "title": "First",
+      "type": "array"
+    },
+    "metrics": {
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/MetricView"
+            },
+            {
+              "$ref": "#/$defs/MetricView"
+            }
+          ],
+          "type": "array"
+        }
+      },
+      "title": "Metrics",
+      "type": "object"
+    },
+    "second": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "type": "string"
+        }
+      ],
+      "title": "Second",
+      "type": "array"
+    },
+    "suite_digest": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Suite Digest"
+    }
+  },
+  "required": [
+    "contract",
+    "first",
+    "second",
+    "comparable",
+    "explanations",
+    "suite_digest",
+    "metrics"
+  ],
+  "title": "Comparison",
+  "type": "object"
+}

@@ -207,6 +207,10 @@ def reason(bench: Bench, files: dict[str, str], name: str = "request-1") -> str 
 
 
 def test_a_run_needs_an_image_that_holds_what_the_candidate_locks(bench: Bench) -> None:
+    bench.edits = {
+        **bench.edits,
+        "write_paths": sorted(["app", LOCK, "app/uv.lock"]),
+    }  # A grant has to name such a file.
     record = bench.run()
     assert record.receipt["state"] == "exited"
     assert bench.image.contract is not None
@@ -229,6 +233,7 @@ def test_a_lock_that_the_commit_does_not_have_refuses(bench: Bench, root: Path) 
 
 
 def test_without_a_contract_no_candidate_may_touch_a_lock(bench: Bench) -> None:
+    bench.edits = {**bench.edits, "write_paths": ["app", LOCK]}  # A grant has to name such a file.
     bench.image = Image(bench.image.digest, "synthetic_fixture", None)
     bench.restart()
     assert reason(bench, {LOCK: json.dumps(NPM, indent=1)}) == "dependency_mismatch"

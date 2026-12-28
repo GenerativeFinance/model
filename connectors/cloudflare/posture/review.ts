@@ -41,7 +41,7 @@ export interface Problem {
 const ORDER = ["critical", "high", "medium", "low"];
 /** Several rules can see the same mistake. Two findings share a cause only when one change ends both. */
 function causeOf(f: Finding): string {
-  if (f.resource !== null && ["dns-exposure", "dns-origin-leak", "waf-reach"].includes(f.rule)) return `unproxied:${f.resource}:${f.rule === "waf-reach" ? f.subject : f.subject.split("#")[0]!}`;
+  if (f.resource !== null && ["dns-exposure", "dns-origin-leak", "waf-reach", "access-reach"].includes(f.rule)) return `unproxied:${f.resource}:${f.rule.endsWith("-reach") ? f.subject : f.subject.split("#")[0]!}`;
   if (f.rule === "waf-coverage") return `waf:${f.subject.split("#")[0]!}`;
   return `${f.rule}:${f.resource ?? "-"}:${f.subject}`;
 }

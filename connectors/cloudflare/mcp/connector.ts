@@ -55,34 +55,28 @@ const reasonOf = (code: FailureCode, detail: string): Reason =>
 
 export class ConnectorHost implements Host {
   readonly #parts: ConnectorHostParts;
-  /** Kept after a revocation, so that the refusal still names who was refused. */
-  #last: HostContext | null = null;
 
   constructor(parts: ConnectorHostParts) { this.#parts = parts; }
 
-  #context(): HostContext | null {
-    const context = this.#parts.context();
-    if (context) this.#last = context;
-    return context;
-  }
-
   grant(): Grant | null {
-    const context = this.#context();
+    const context = this.#parts.context();
     if (!context || this.#parts.clock.now() >= context.lease.expiresAtMs) return null;
     return { principal: `${context.project}/${context.principal.alias}`, policyRevision: context.policyRevision, tools: this.#parts.offered() };
   }
 
   async invoke(call: CallContext, tool: string, input: JsonRecord): Promise<unknown> {
-    const context = this.#context();
+    const context = this.#parts.context();
     if (!context) throw new Error('no context');
     const { plans, ...ports } = this.#parts.ports;
     const asked = plans && isToolName(tool) ? { plans: { get: (at: HostContext, planDigest: string) => plans.get(at, planDigest, tool) } } : {};
     return this.#parts.invoke(context, { tool, input }, { ...ports, ...asked }, call.signal);
   }
 
-  async refuse(_: CallContext, tool: string, input: unknown, code: FailureCode, detail: string): Promise<FailureResult> {
+  async refuse(call: CallContext, tool: string, input: unknown, code: FailureCode, detail: string): Promise<FailureResult> {
     const { clock, ports } = this.#parts;
-    const context = this.#last;
+    // The call keeps who made it. The caller of now may be somebody else, or nobody after a revocation.
+    const cut = call.principal.indexOf('/');
+    const [project, actor] = [call.principal.slice(0, cut), call.principal.slice(cut + 1)];
     const field = (name: string): unknown => (typeof input === 'object' && input !== null ? (input as JsonRecord)[name] : undefined);
     const requestId = RequestId.safeParse(field('requestId')).data ?? null;
     const name = isToolName(tool) ? tool : null;
@@ -90,8 +84,8 @@ export class ConnectorHost implements Host {
     let error = new ConnectorError(reasonOf(code, detail), code === 'rate_limited' ? { retryAfterMs: 1000 } : {});
     const record: AuditRecord = {
       // Session A closes a refused call with an outcome record too. A `decision` record would be read as an admission.
-      phase: 'outcome', at: timestamp(clock.now()), requestId, tool: name, actor: context?.principal.alias ?? null, project: context?.project ?? null, env: null,
-      decision: 'deny', outcome: error.code, reason: error.reason, operations: [], targets: [], policyRevision: context?.policyRevision ?? null,
+      phase: 'outcome', at: timestamp(clock.now()), requestId, tool: name, actor, project, env: null,
+      decision: 'deny', outcome: error.code, reason: error.reason, operations: [], targets: [], policyRevision: call.policyRevision,
       authorizationRef: null, approvalRef: null, planDigest: null, requestDigest: null, responseDigest: null, costUnits: 0, integration,
     };
     let auditId: string | null = null;
@@ -106,7 +100,7 @@ export class ConnectorHost implements Host {
     } finally { stop(); }
     return {
       contract: CONTRACT, tool: name, requestId, observedAt: timestamp(clock.now()), integration,
-      source: { registry: REGISTRY_DIGEST, apiVersion: API_VERSION, revision: null }, policyRevision: context?.policyRevision ?? null, auditId, costUnits: 0, status: 'error',
+      source: { registry: REGISTRY_DIGEST, apiVersion: API_VERSION, revision: null }, policyRevision: call.policyRevision, auditId, costUnits: 0, status: 'error',
       error: { code: error.code, reason: error.reason, message: REASONS[error.reason][1], retryable: error.retryable, retryAfterMs: error.retryAfterMs ?? null },
     };
   }
