@@ -182,6 +182,13 @@ def test_the_command_keeps_to_the_time_of_the_book(tmp_path: Path, capsys: pytes
     again += ["--book", str(desk.path), "--at", "2026-12-26T12:00:00Z"]
     assert main(["study-review", *again]) == 0
     capsys.readouterr()
+    before = desk.path.read_bytes()
+    late = [*again[:-1], "2028-01-01T00:00:00Z"]
+    for words_given in (late, late, again):  # Whoever only asks if a decision still holds notes the time as well.
+        assert main(["study-review", *words_given]) == 1
+        assert json.loads(capsys.readouterr().err)["error"]["code"] == "decision_expired"
+        assert len(desk.times()) == 1
+    desk.path.write_bytes(before)
     assert ask("2028-01-01T00:00:00Z")["strongest_claim"] is None
     assert ask("2026-12-26T12:00:00Z")["evaluated_at"] == "2028-01-01T00:00:00Z"
     assert main(["study-review", *again]) == 1

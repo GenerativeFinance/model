@@ -88,7 +88,12 @@ def _with_terms(
         now = book.now()
     if args.reproduce is not None:
         decision, history = _load(AssuranceDecision, args.reproduce), None if book is None else book.history()
-        reproduce(decision, authority, evidence, terms, record, exchange, key=key, now=now, history=history)
+        try:
+            reproduce(decision, authority, evidence, terms, record, exchange, key=key, now=now, history=history)
+        except StudyRefused as error:
+            if book is not None and error.code == "decision_expired" and (end := decision.valid_until) is not None:
+                book.decided(lambda at: at >= int(parse_timestamp(end).timestamp()), now)
+            raise
     elif book is None:
         decision = assess(authority, evidence, terms, record, exchange, key=key, now=now)
     else:
