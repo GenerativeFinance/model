@@ -38,7 +38,7 @@ class Plan(NamedTuple):
 def plan(task: str, texts: Sequence[str], context_tokens: int, query: str | None = None) -> Plan:
     """A token covers at least one byte, so bytes bound tokens without asking the runtime. The query of a reranking is
     read again with every document, and so it counts for every one."""
-    if isinstance(texts, str) or not texts:
+    if not isinstance(texts, list | tuple) or not texts:
         raise Refusal("batch_malformed")
     if len(texts) > MAX_ITEMS:
         raise Refusal("batch_too_many_items")
