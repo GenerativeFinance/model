@@ -338,7 +338,7 @@ def _race(path: str, number: int, gate: Any, answers: Any) -> None:
 
 
 def test_of_requests_at_the_same_moment_one_uses_the_authorization(tmp_path: Path) -> None:
-    context = multiprocessing.get_context("spawn")
+    context = multiprocessing.get_context("fork")  # `spawn` looks for this module by a name that CI does not know
     gate, answers = context.Barrier(4), context.Queue()
     path = str(tmp_path / "nonces.sqlite3")
     NonceLog(Path(path), clock=lambda: NOW)

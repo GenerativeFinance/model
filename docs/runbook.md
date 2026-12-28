@@ -302,7 +302,9 @@ The output holds digests and reason codes, and nothing else of the documents. If
 synthetic, the result says `integration: mock`.
 
 - **One use.** The nonce file remembers which documents an authorization was used for. Other documents are refused with
-  `nonce_reused`. Keep the file with the operator, outside the runner. Whoever deletes it makes a second use possible.
+  `nonce_reused`. A corrected observation is refused as well, even if it only repairs a typing error: a second signed
+  account of one run is what this check looks for. Read the observation before you sign it. Keep the file with the
+  operator, outside the runner. Whoever deletes it makes a second use possible.
 - **Withdraw** a record by its digest, which is the digest of the signed body. The digest of the receipt, machine, launcher
   or image works as well. From then on, each comparison gives `authorization_withdrawn`:
 
