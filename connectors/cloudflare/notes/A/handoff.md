@@ -2,6 +2,51 @@
 
 Only mocks were used. No live call, credential, deployment or qualification.
 
+## Wave 7, state on 2026-12-27
+
+Branch `cf/w7-a-qualification`.
+
+| Package | Issues | State |
+| --- | --- | --- |
+| Specialist runtime | #10, #22, #39, #117 | Every run is bound to its request, model, tools and evaluations before a model sees text. Narrower limits for one request, at most two repeats after a broken runtime. 18 rehearsed scenarios in `eval/routes/specialist-examples.json` |
+| Financial questions | #22, #39 | A question that disagrees with its scope or its amounts gets a question back. 110 synthetic cases on six evaluated calculations of the product. Text is read as a person sees it |
+| Local models | #7, #10, #25 | `inference hardware`, `diagnose` and `capabilities`, and `profiles/apple-silicon-benchmark.md`. Nothing is qualified: no Mac, no approved model, no weights |
+| Cloudflare transport | #59, #60, #61, #118 | Wrong totals, shared rate limits, 206 answers, damaged canary ledger, killed processes, expiry in the middle of a run. The transport stays off |
+| Experiments | #117, #47 | `gefi.model.routing-experiment.v1`: routes by domain and specialist, with separate digests for results and measurements |
+
+What stands between each path and real use:
+
+| Path | Runs today | Missing |
+| --- | --- | --- |
+| Eight specialists in `profiles/specialists.json` | Rehearsal with scripted sessions | Independent evaluations of each binding, a qualified model profile |
+| `llama_cpp`, `mlx` | Tiny scripted models on Linux | An approved profile: model rights, weights, an observed Mac |
+| `dispatch`, `finance` | Rules, letter groups, words, cascades | Cases by another author; embeddings and chat models are `unavailable` |
+| Capacity and fleet | Simulation with declared assumptions | A measurement, then a decision about more than one host |
+| `RemoteReads` | Mock network only | The points in `architecture/canary-checklist.md` |
+
+Behaviour that changed for callers:
+
+- A list whose total is lower than its number of items is read to the end and gives `source_changed`. It used to end early as complete.
+- When Cloudflare says how many requests are left, all calls of one credential share that number. `Retry-After` counts for an hour at most.
+- A canary ledger of the earlier file format is refused with `dependency_failed`. None was used live.
+- The finance route and plan have a field `conflicts`. With a conflict nothing is proposed.
+
+Human decisions, new:
+
+1. Approve, change or decline `architecture/canary-checklist.md`. Which approval of the host confirms a canary is still open.
+2. Name an Apple Silicon Mac and the person who operates it, and decide on the rights of one model.
+3. Name an author other than session A for blinded financial questions, first for the five specialists where the rule refuses too often.
+
+For the other sessions:
+
+- **F**: the runtime contract and its fixtures are described in `src/gefi_model/adapters/inference/README.md`.
+- **E**: `eval/routes/routing-experiment-example.json` has three arms in the record format that you already import. The summary of
+  `routing-evidence.v1` still ignores runs without a memory peak, so that old records stay readable. The experiment gives null there.
+- **B**: `tests/isolation/test_publish.py`, the case with twenty-five rounds, leaves a lock file under load. On `main` 4c9f476 it failed in
+  8 of 48 runs with a busy machine, and in 0 of 12 with an idle one.
+
+Continue here: typing mistakes still cause wrong proposals (`eval/routes/README.md`), and the canary needs the host's own check of the approval.
+
 ## Wave 6, state on 2026-12-27
 
 Branch `cf/w6-a-specialist-runtime`, draft pull request 128.

@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import pwd
+import re
 import threading
 import time
 from collections.abc import Callable, Generator, Iterator, Sequence
@@ -35,14 +36,17 @@ from gefi_model.adapters.inference.profiling.canon import (
     check_seal,
     digest,
     need_int,
+    need_str,
     seal,
     strict_loads,
 )
 from gefi_model.adapters.inference.profiling.models import file_marks, verify_files
+from gefi_model.adapters.inference.protocol import Reply
 from gefi_model.adapters.inference.transport import private_path
 
 RECEIPT_SCHEMA = "gefi.model.generation-receipt.v1"
 WATCH_SECONDS = 1.0
+REQUEST_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
 # After one of these the runtime's state is unknown, so it is stopped. Reloading is an explicit step.
 UNLOAD_AFTER = (
     "memory_",
@@ -169,7 +173,7 @@ class ReceiptLog:
 
 
 class Backend(Protocol):
-    """One runtime. `stream` yields `text`, `reasoning`, `progress`, `call` and one final `end` event.
+    """One runtime. `stream` yields the events of `protocol`, and `protocol.Reply` checks every one of them.
 
     `hold` lists descriptors that a launched runtime must inherit. `cancel` may be called more than once.
     """
@@ -219,6 +223,8 @@ class InferenceSession:
         self._active = threading.Lock()
         self._gate = threading.Lock()  # orders interrupts against the end of a request
         self._interrupt: str | None = None
+        self._stopped_us: int | None = None  # when the interrupt came, to see how long the runtime needs to obey
+        self._request: str | None = None  # the name of the request that runs, if its caller gave one
         self._swap: int | None = None
 
     def describe(self) -> Record:
@@ -328,20 +334,33 @@ class InferenceSession:
         finally:
             self.lock.release()
 
-    def cancel(self) -> None:
-        """Stop the running request. Safe from any thread; does nothing when idle."""
-        self._stop("cancelled")
+    def cancel(self, request_id: str | None = None) -> None:
+        """Stop the running request. Safe from any thread; does nothing when idle.
+
+        With `request_id` it stops only the request of that name, so a cancel that comes late cannot reach the request
+        of someone else. Without one it stops whatever runs."""
+        with self._gate:
+            if self._active.locked() and request_id in (None, self._request):
+                self._stop("cancelled")
 
     def _stop(self, reason: str) -> None:
-        with self._gate:
-            if self._active.locked():
-                self._interrupt = self._interrupt or reason
-                self.backend.cancel()
+        """The caller holds the gate."""
+        if self._interrupt is None:
+            self._interrupt, self._stopped_us = reason, self.clock_us()
+        self.backend.cancel()
+
+    def _acquire(self, request_id: str | None) -> None:
+        if request_id is not None:
+            need_str(request_id, "request_id", REQUEST_ID)
+        with self._gate:  # together, so that no cancel sees the new request under the old name
+            if not self._active.acquire(blocking=False):
+                raise Refusal("session_busy")
+            self._request = request_id
 
     def _release(self) -> None:
         """End the request. An interrupt that comes later finds the session idle instead of hitting the next request."""
         with self._gate:
-            self._interrupt = None
+            self._interrupt = self._stopped_us = self._request = None
             self._active.release()
 
     def _go_on(self) -> None:
@@ -364,29 +383,41 @@ class InferenceSession:
                 with self._gate:
                     if finished.is_set():
                         return
-                    self._interrupt = self._interrupt or reason
-                    self.backend.cancel()
+                    self._stop(reason)
 
-    def generate(self, raw: Record, *, max_total_tokens: int | None = None, data_class: str | None = None) -> Record:
+    def generate(
+        self,
+        raw: Record,
+        *,
+        max_total_tokens: int | None = None,
+        data_class: str | None = None,
+        request_id: str | None = None,
+    ) -> Record:
         """Run one request to its validated response. `data_class` is that of the most sensitive text in it."""
-        for event in self.stream(raw, max_total_tokens=max_total_tokens, data_class=data_class):
+        for event in self.stream(raw, max_total_tokens=max_total_tokens, data_class=data_class, request_id=request_id):
             if "response" in event:
                 response: Record = event["response"]
         return response
 
     def stream(
-        self, raw: Record, *, max_total_tokens: int | None = None, data_class: str | None = None
+        self,
+        raw: Record,
+        *,
+        max_total_tokens: int | None = None,
+        data_class: str | None = None,
+        request_id: str | None = None,
     ) -> Generator[Record]:
         """Yield `{"provisional": text}` while the model writes, then `{"response": ...}` once it is validated.
 
         Provisional text has passed no check: show it, never act on it. Closing the iterator cancels the request.
+        `request_id` is for `cancel` and for the receipt. Whoever makes it keeps it unique.
         """
-        if not self._active.acquire(blocking=False):
-            raise Refusal("session_busy")
+        self._acquire(request_id)
         outcome, started = "refused:closed_by_caller", self.clock_us()
         usage: Record | None = None
         req: Record | None = None
         response: Record | None = None
+        reply: Reply | None = None
         sent: int | None = None
         reserved = 0
         finished, unload = threading.Event(), False
@@ -415,46 +446,40 @@ class InferenceSession:
                 reserved = prompt + req["max_output_tokens"]
                 self.budget.reserve(reserved, limits["request_timeout_ms"] * 1000)
                 self._go_on()
-                text: list[str] = []
-                calls: list[Record] = []
-                end: Record | None = None
-                first: int | None = None
+                reply = Reply(req["max_output_tokens"])
                 sent = self.clock_us()
                 source = self.backend.stream(req, tools, timeout)
                 try:
                     for event in source:
                         self._go_on()
-                        first = first if first is not None else self.clock_us()
-                        if event["type"] == "text":
-                            text.append(event["text"])
-                            yield {"provisional": event["text"]}
-                        elif event["type"] == "call":
-                            calls.append(event)
-                        elif event["type"] == "end":
-                            end = event
+                        text = reply.take(event, self.clock_us())
+                        if text is not None:
+                            yield {"provisional": text}
                 finally:
                     with suppress(Refusal):
                         source.close()
                 finished.set()
-                if end is None or first is None:
-                    raise Refusal("transport_interrupted")
+                end = reply.end()
                 peak, peak_source = self._peak()
                 usage = {
-                    "prompt_tokens": need_int(end["prompt_tokens"], "usage_prompt_tokens", 1),
-                    "completion_tokens": need_int(end["completion_tokens"], "usage_completion_tokens"),
+                    "prompt_tokens": end["prompt_tokens"],
+                    "completion_tokens": end["completion_tokens"],
                     "counted_prompt_tokens": prompt,
-                    "first_token_us": first - sent,
+                    # None: the runtime never said when it generated something.
+                    "first_token_us": None if reply.first_token_us is None else reply.first_token_us - sent,
                     "latency_us": self.clock_us() - sent,
                     "peak_memory_bytes": peak,
                     "peak_memory_source": peak_source,
                 }
-                used = usage["prompt_tokens"] + usage["completion_tokens"]
+                # A runtime that reports fewer prompt tokens than it was given does not make the request cheaper.
+                used = max(prompt, usage["prompt_tokens"]) + usage["completion_tokens"]
                 self.budget.charge(used, usage["latency_us"])
                 if usage["completion_tokens"] > req["max_output_tokens"] or used > limits["context_tokens"]:
                     raise Refusal("runtime_exceeded_limits")
                 if max_total_tokens is not None and used > max_total_tokens:
                     raise Refusal("budget_exceeded:model_tokens")
-                result = interpret(req, text="".join(text), calls=calls, finish_reason=end["finish_reason"])
+                self._go_on()  # a stop that came with the last event still counts
+                result = interpret(req, text=reply.text, calls=reply.calls, finish_reason=end["finish_reason"])
                 response = {
                     "schema": RESPONSE_SCHEMA,
                     "result": result,
@@ -487,6 +512,8 @@ class InferenceSession:
                     self.clock_us() - started,
                     response["result"] if response else None,
                     data_class,
+                    request_id=request_id,
+                    stream=None if reply is None or sent is None else self._seen(reply, sent),
                 )
             finally:
                 try:
@@ -496,10 +523,20 @@ class InferenceSession:
                     self._release()
         yield {"response": response}
 
-    def count(self, raw: Record, *, data_class: str | None = None) -> int:
+    def _seen(self, reply: Reply, sent: int) -> Record:
+        """What arrived, counted here. It holds for a reply that was refused too, for which there is no usage."""
+        return {
+            "events": reply.events,
+            "bytes": reply.bytes,
+            "first_token_us": None if reply.first_token_us is None else reply.first_token_us - sent,
+            "first_text_us": None if reply.first_text_us is None else reply.first_text_us - sent,
+            "stop_us": None if self._stopped_us is None else max(0, self.clock_us() - self._stopped_us),
+        }
+
+    def count(self, raw: Record, *, data_class: str | None = None, request_id: str | None = None) -> int:
         """Exact prompt size of a request, with the runtime's own template and tokenizer. It generates nothing."""
         req = validate_request(raw)
-        size: int = self._short("chat", "count", data_class, 0, lambda t: self._count(req, t))
+        size: int = self._short("chat", "count", data_class, 0, lambda t: self._count(req, t), request_id)
         return size
 
     def _count(self, req: Record, timeout: float) -> int:
@@ -529,11 +566,16 @@ class InferenceSession:
         return Refusal("context_exceeded") if widest(sizes) > self.profile["limits"]["context_tokens"] else sum(sizes)
 
     def _short(
-        self, task: str, label: str, data_class: str | None, size: int | Refusal, call: Callable[[float], Any]
+        self,
+        task: str,
+        label: str,
+        data_class: str | None,
+        size: int | Refusal,
+        call: Callable[[float], Any],
+        request_id: str | None = None,
     ) -> Any:
         """One call that returns no generated text, under the same checks, watchdog, budget and receipt."""
-        if not self._active.acquire(blocking=False):
-            raise Refusal("session_busy")
+        self._acquire(request_id)
         outcome, unload = "refused:internal", False
         started, finished = self.clock_us(), threading.Event()
         try:
@@ -566,7 +608,9 @@ class InferenceSession:
         finally:
             finished.set()
             try:
-                self._record(None, False, outcome, None, self.clock_us() - started, None, data_class)
+                self._record(
+                    None, False, outcome, None, self.clock_us() - started, None, data_class, request_id=request_id
+                )
             finally:
                 try:
                     if unload:
@@ -583,6 +627,9 @@ class InferenceSession:
         elapsed: int,
         result: Any,
         data_class: str | None = None,
+        *,
+        request_id: str | None = None,
+        stream: Record | None = None,
     ) -> None:
         self.log.append(
             {
@@ -601,7 +648,9 @@ class InferenceSession:
                 "result_sha256": hashlib.sha256(json.dumps(result, sort_keys=True).encode()).hexdigest()
                 if result
                 else None,
+                "request_id": request_id,
                 "usage": usage,
+                "stream": stream,
                 "elapsed_us": elapsed,
                 "budget_spent": dict(self.budget.spent),
             }

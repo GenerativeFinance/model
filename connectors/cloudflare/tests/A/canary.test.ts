@@ -214,8 +214,24 @@ test("an end is recorded once", (t) => {
 });
 
 const WORKER = fileURLToPath(new URL("./canary-worker.ts", import.meta.url));
-const start = (...given: string[]) => new Promise<{ sent: number; reason: string } | null>((resolve) => {
-  execFile(process.execPath, [WORKER, ...given], (_, out) => resolve(out ? JSON.parse(out) : null));
+const start = (...given: string[]) => new Promise<{ sent: number; reason: string } | null>((resolve, reject) => {
+  execFile(process.execPath, [WORKER, ...given], (error, out) => {
+    // The crash drill alone expects SIGKILL. Do not print argv, paths or the ledger key.
+    if (error) {
+      if (given[4] === "crash" && error.signal === "SIGKILL" && !out) return resolve(null);
+      return reject(new Error(`canary worker failed: ${error.signal ?? error.code ?? "unknown exit"}`));
+    }
+    if (!out.trim()) return reject(new Error("canary worker exited without a result"));
+    try {
+      const result = JSON.parse(out);
+      if (!Number.isSafeInteger(result?.sent) || result.sent < 0 || typeof result.reason !== "string") {
+        throw new Error();
+      }
+      resolve(result);
+    } catch {
+      reject(new Error("canary worker returned an invalid result"));
+    }
+  });
 });
 
 test("processes that run at the same time share 500 requests exactly", async (t) => {
@@ -224,6 +240,7 @@ test("processes that run at the same time share 500 requests exactly", async (t)
   ledger.open(config(500), "mock", yes);
   const key = JSON.stringify(keyOf(config(500)));
   const found = await Promise.all([start(path, key, "500", "400"), start(path, key, "500", "400")]);
+  for (const result of found) assert.ok(result && ["", "budget_exhausted"].includes(result.reason), `worker stopped: ${result?.reason}`);
   assert.equal(found.reduce((sum, each) => sum + each!.sent, 0), 500);
   assert.ok(found.some((each) => each!.reason === "budget_exhausted"));
   const { requests } = ledger.usage(keyOf(config(500)));

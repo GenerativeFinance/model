@@ -82,12 +82,12 @@ def plan(
     parts: list[Record] = []
     if not names:
         # One vote for all subjects: a second one could differ, and then the plan would compare unlike things.
-        first = finance.route(asked[0], router=router, **options)
+        first = finance.route(asked[0], router=router, also=asked[1:], **options)
         if first["operation"] is None:
             parts = [first]
         else:
             chosen = _Chosen(router.name, first["operation"])
-            parts = [first, *(finance.route(item, router=chosen, **options) for item in asked[1:])]
+            parts = [first, *(finance.route(q, router=chosen, also=asked, **options) for q in asked[1:])]
     else:
         # What this person may not use looks like what does not exist, so nothing is learned from the answer.
         nothing: Record = {"inputs": {}, "datasets": {}}
@@ -97,7 +97,8 @@ def plan(
         }
         for item in asked:
             for name in names:
-                parts.append(finance.route(_share(item, name, accepts), router=_Chosen("person", name), **options))
+                mine = _share(item, name, accepts)
+                parts.append(finance.route(mine, router=_Chosen("person", name), also=asked, **options))
     used = [known[part["operation"]] for part in parts if part["operation"] is not None]
     reasons = sorted({reason for part in parts for reason in part["reasons"]} | set(_unlike(asked, used)))
     spent = {name: sum(entry["limits"][name] for entry in used) for name in LIMITS}
@@ -126,6 +127,7 @@ def plan(
             ],
             "reasons": reasons,
             "missing": sorted({name for part in parts for name in part["missing"]}) if state == "clarify" else [],
+            "conflicts": sorted({n for part in parts for n in part["conflicts"]}) if state == "clarify" else [],
             "candidates": sorted({n for part in parts for n in part["candidates"]}) if state == "clarify" else [],
             "limits": spent if state == "proposed" else None,
             "combined_figure": None,
@@ -173,7 +175,7 @@ def _length(period: str | None) -> str | None:
     return None if period is None else "year" if len(period) == 4 else "quarter" if "Q" in period else "month"
 
 
-def fill(draft: str, planned: Record, outputs: Mapping[str, Record]) -> str:
+def fill(draft: str, planned: Record, outputs: Mapping[str, Record], *, currency: str | None = None) -> str:
     """`finance.fill` for a plan. Slots are named by part, as in `{{p1_months}}`, and every part has to appear: a side
     that was left out would mislead."""
     if planned["state"] != "proposed":
@@ -194,7 +196,7 @@ def fill(draft: str, planned: Record, outputs: Mapping[str, Record]) -> str:
             values[f"{name}_{key}"] = item
     if _COMPARES.search(re.sub(r"\{\{.*?\}\}", " ", draft)):
         raise Refusal("draft_compares_figures")
-    text = finance.fill(draft, {"digest": finance.output_digest(values), "values": values})
+    text = finance.fill(draft, {"digest": finance.output_digest(values), "values": values}, currency=currency)
     if any(f"{{{{{name}_" not in draft for name in parts):
         raise Refusal("draft_leaves_out_a_part")
     return text
