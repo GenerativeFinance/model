@@ -11,7 +11,7 @@ import posixpath
 import re
 import sqlite3
 from collections import deque
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -63,6 +63,7 @@ class Span:
     place: str
     score: float = 0.0
     why: tuple[str, ...] = ()
+    unit: int = field(default=0, compare=False, repr=False)  # its row in the search, where it came from there
 
     @property
     def key(self) -> tuple[str, int, int]:
@@ -100,6 +101,16 @@ class Index:
         self._rows: dict[str, tuple[Any, ...]] = {}
         self._routes: list[dict[str, Any]] | None = None
 
+    def close(self) -> None:
+        """Give the generation back. Without this it stays on the disk until Python collects the connection."""
+        self.db.close()
+
+    def __enter__(self) -> Index:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
     @property
     def integration(self) -> Integration:
         return Integration.INTEGRATED
@@ -116,6 +127,24 @@ class Index:
                 raise QueryError("path_not_in_index", path)
             self._rows[path] = row
         return self._rows[path]
+
+    def prefetch(self, paths: Iterable[str]) -> None:
+        """Remember the rows of many files with one statement. `file` reads one at a time."""
+        wanted = sorted(set(paths) - set(self._rows))
+        for row in self.db.execute(
+            "SELECT path,id,blob,class,status,lines,owner,decision,authority,test,rule FROM files "
+            "WHERE path IN (SELECT value FROM json_each(?))",
+            (json.dumps(wanted),),
+        ):
+            self._rows[row[0]] = row[1:]
+
+    def preload(self, paths: Iterable[str]) -> None:
+        """Read the text of many files with one call to Git. A withheld file is left out, and `data` refuses it."""
+        wanted = [p for p in dict.fromkeys(paths) if p not in self._text]
+        self.prefetch(wanted)
+        blobs = {p: self.file(p)[1] for p in wanted if not str(self.file(p)[3]).startswith("withheld:")}
+        found = self.git.blobs(blobs.values()) if blobs else {}
+        self._text.update({path: found[blob] for path, blob in blobs.items()})
 
     def data(self, path: str) -> bytes:
         row = self.file(path)
@@ -179,19 +208,24 @@ class Index:
         if not words or limit < 1:
             return []
         match = " OR ".join(f'"{w}"' for w in words)
+        deepest = self.db.execute(
+            "SELECT bm25(terms, 6.0, 4.0, 1.0) AS rank FROM terms WHERE terms MATCH ? ORDER BY rank LIMIT 1 OFFSET ?",
+            (match, max(400, limit * 20) - 1),
+        ).fetchone()
+        # All places with the last rank that counts, so that row numbers never decide which of them is seen.
         rows = self.db.execute(
-            "SELECT u.start,u.\"end\",u.name,u.kind,f.path,f.blob,f.class,f.test,m.rank FROM "
-            "(SELECT rowid, bm25(terms, 6.0, 4.0, 1.0) AS rank FROM terms WHERE terms MATCH ? ORDER BY rank LIMIT ?) m "
-            "JOIN units u ON u.id=m.rowid JOIN files f ON f.id=u.file",
-            (match, max(400, limit * 20)),
+            "SELECT u.id,u.start,u.\"end\",u.name,u.kind,f.path,f.blob,f.class,f.test,m.rank FROM "
+            "(SELECT rowid, bm25(terms, 6.0, 4.0, 1.0) AS rank FROM terms WHERE terms MATCH ?) m "
+            "JOIN units u ON u.id=m.rowid JOIN files f ON f.id=u.file WHERE m.rank <= ?",
+            (match, deepest[0] if deepest else 0.0),
         ).fetchall()  # fmt: skip
         asks_test = bool({"test", "tests", "tested", "spec", "cover", "coverage"} & set(words))
         found = []
-        for start, end, name, kind, path, blob, place, test, rank in rows:
+        for unit, start, end, name, kind, path, blob, place, test, rank in rows:
             if tests is not None and bool(test) != tests:
                 continue
             score = -rank * PRIOR[place] * (1.0 if asks_test or tests or not test else 0.7)
-            found.append(Span(path, blob, start, end, name, kind, place, score, ("text",)))
+            found.append(Span(path, blob, start, end, name, kind, place, score, ("text",), unit))
         found.sort(key=lambda s: (-s.score, s.path, s.start))
         return found[:limit]
 

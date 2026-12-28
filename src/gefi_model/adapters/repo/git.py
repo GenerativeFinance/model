@@ -34,6 +34,7 @@ class Git:
         self._commits: set[str] = set()
         self._reachable: dict[str, frozenset[str]] = {}
         self._trees: dict[str, dict[str, Entry]] = {}
+        self.read_blobs, self.read_bytes = 0, 0
         self._env = {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             "GIT_CONFIG_NOSYSTEM": "1",
@@ -112,6 +113,21 @@ class Git:
             if blob_id(data) != oid:
                 raise GitError("blob_digest_mismatch", oid)
             out[oid], at = data, end + size + 2
+        self.read_blobs += len(out)
+        self.read_bytes += sum(map(len, out.values()))
+        return out
+
+    def sizes(self, oids: Iterable[str]) -> dict[str, int]:
+        """{object id: bytes}, without the contents. `ls-tree -l` would open every object of the commit for this."""
+        wanted = sorted(set(oids))
+        if not wanted:
+            return {}
+        out = {}
+        for line in self.run("cat-file", "--batch-check", data="".join(o + "\n" for o in wanted).encode()).splitlines():
+            parts = line.decode().split(" ")
+            if len(parts) != 3 or parts[1] != "blob":
+                raise GitError("blob_unavailable", parts[0])
+            out[parts[0]] = int(parts[2])
         return out
 
     def show(self, sha: str, path: str) -> bytes:

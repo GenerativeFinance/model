@@ -32,7 +32,7 @@ only a tripwire. The real protection is that nothing here acts on source text.
 | Session | Interface | Rule |
 |---|---|---|
 | 3 | `gefi_model.ports.KnowledgeStore` passed to `ask(knowledge=...)` | Listed after repository evidence, by title only. A mock store makes the whole answer `mock`. |
-| 6 | `retrieval.search.Ranker` | May reorder the places found. Cannot add or drop one. |
+| 1 | `retrieval.rerank.Ranker` | Orders texts that it is given. See [Reranking](#reranking). `SessionModel.order` (#181) has this form. |
 | 1 | `planner.planner.IndexPlanner` implements `ports.Planner` | Abstains on a stale commit, on `.github` or `platform/ci` paths, and when nothing matches inside `allowed_paths`. |
 
 ## Measured
@@ -61,6 +61,46 @@ All 9 questions that should be refused were refused, and no others. All 124 cita
 
 Without the graph step the first set scores 12 of 16. The last row is a real shortfall: those tasks describe behaviour in
 words that do not appear in the code, and word matching cannot bridge that. It is the case for embeddings (#22).
+
+## Reranking
+
+Off by default. `Retriever(index, Reranking(ranker))` turns it on, and `Retriever(index)` is the switch back: the order is then
+the one recorded in `tests/repo/data/ranking-control.json`.
+
+A ranker chooses among `depth` times as many candidates as are returned (4 by default, at most 64 places, 2 KiB each, 96 KiB
+together). It gets no other power:
+
+- Places that the question names keep their rank. So do places that `may_see` denies and texts that address the reader. None
+  of these is sent.
+- At most two places of one file are returned, and support is measured again on what is returned. A ranker that prefers weak
+  places gets an abstention.
+- A wrong list, an error or no answer within `seconds` leaves the order as it was. The reason is in `Found.ranking` and in the
+  `unknowns` of the answer. After a timeout it is not asked again, because a call in Python cannot be ended.
+
+`retrieval-eval LABELS.json --compare` runs all methods at five results. All three sets are public and were scored before, so
+they are development cases. `NearWords` is a ranker without a model that counts words of the question that stand together.
+2026-12-28, indexes at the commit of each set, recall / mean reciprocal rank / citation precision:
+
+| Method | 33 questions | 16 symbol tasks | 12 symbol tasks |
+|---|---|---|---|
+| Words | 91.6 / 70.8 / 34.1% | 65.6 / 69.2 / 20.0% | 33.3 / 29.1 / 13.3% |
+| Words, symbol names | 91.6 / 68.7 / 33.3% | 68.7 / 73.9 / 21.3% | 33.3 / 27.7 / 13.3% |
+| **Words, symbol names, graph (default)** | 91.6 / 68.7 / 33.3% | **81.2 / 73.9 / 26.6%** | 33.3 / 27.7 / 13.3% |
+| `NearWords` among 5 | 91.6 / 67.1 / 33.3% | 81.2 / 70.8 / 26.6% | 33.3 / 23.6 / 13.3% |
+| `NearWords` among 10 | 87.5 / 64.9 / 34.1% | 68.7 / 65.8 / 21.3% | 33.3 / 22.2 / 13.3% |
+| `NearWords` among 20 | 83.3 / 59.7 / 32.5% | 59.3 / 59.3 / 18.6% | 33.3 / 22.2 / 11.4% |
+| First 20 places, unranked | 91.6 / 68.7 / 12.2% | 87.5 / 80.2 / 6.5% | 50.0 / 36.5 / 3.7% |
+
+- **The default stays.** The ranker without a model loses more with every candidate it gets. The last row shows about how much a
+  better one could win: nothing on the first set, 6 and 17 points on the others.
+- All 9 questions that should be refused were refused by every method. Wrongly refused: 0, 1 and 6 (5 with 20 candidates).
+- Precision counts only places that the labels name, so a useful neighbour counts as wrong.
+- Context, median: about 1,590, 1,370 and 0 tokens by default (four bytes each, an estimate; 0 because half of the
+  last set was refused), 6,455, 7,382 and 6,247 for the first 20 places.
+- SQL statements for one question of the first set: 224 at the median and 277 at most before, now 17 and 23, whatever the number
+  of places. Time did not change (cold 59 ms before and now, 95th percentile 156 and 171 ms), because the text search takes it.
+- Cold is a new reader with the system's file cache kept. Three sets ran at once on four shared cores.
+- `not_run`: any ranking model. None is qualified.
 
 ## Not done
 

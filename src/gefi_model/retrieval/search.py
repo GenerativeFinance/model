@@ -1,18 +1,18 @@
 """Rank places in the index for a question: full text, symbol names, named paths and one step along the graph.
 
-All signals are deterministic. Session 6 may later add an embedding ranker through `Ranker`; it can reorder what this
-module found and never adds a place that is not in the index.
+All signals are deterministic. A ranker is optional (`retrieval.rerank`). It chooses among places that this module found
+and never adds one.
 """
 
 from __future__ import annotations
 
 import math
 import re
-from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from typing import Literal, Protocol
+from typing import Any, Literal
 
 from gefi_model.adapters.repo.query import PRIOR, STOP, Index, Span, terms
+from gefi_model.retrieval.rerank import Ranker, Reranking, diverse
 
 CODE_KINDS = frozenset((
     "class", "const", "constant", "enum", "function", "impl", "interface", "method", "module", "static", "struct",
@@ -32,12 +32,6 @@ _SUFFIX = re.compile(r"(ations?|ated?|ings?|ies|ied|ers?|ions?|es|ed|s|e)$")
 Intent = Literal["decision", "code", "test", "workflow", "general"]
 
 
-class Ranker(Protocol):
-    """Session 6 (#22). Returns the given positions, best first. Any other output is refused."""
-
-    def order(self, question: str, texts: Sequence[bytes]) -> Sequence[int]: ...
-
-
 @dataclass
 class Found:
     """`status` is `ok` or the reason why the question cannot be answered from this index."""
@@ -45,6 +39,7 @@ class Found:
     status: str
     spans: list[Span] = field(default_factory=list)
     detail: str = ""
+    ranking: dict[str, Any] | None = None  # what the ranker did, if there is one
 
 
 def stem(word: str) -> str:
@@ -81,8 +76,9 @@ def _fits(span: Span, intent: Intent, is_test: bool) -> float:
 
 
 class Retriever:
-    def __init__(self, index: Index, ranker: Ranker | None = None) -> None:
-        self.index, self.ranker = index, ranker
+    def __init__(self, index: Index, ranker: Ranker | Reranking | None = None) -> None:
+        self.index = index
+        self.ranking = ranker if ranker is None or isinstance(ranker, Reranking) else Reranking(ranker)
         self.units = index.db.execute("SELECT count(*) FROM units").fetchone()[0]
 
     def _frequency(self, word: str) -> int:
@@ -157,6 +153,7 @@ class Retriever:
         if not pool and not named:
             return Found("no_evidence", detail="no indexed text has these terms")
         cover = self._coverage(pool, weight)
+        self.index.prefetch(s.path for s in pool)
         top = pool[0].score if pool else 1.0
         stems = {stem(w) for w in words}
         scored: dict[tuple[str, int, int], Span] = {}
@@ -172,38 +169,28 @@ class Retriever:
         if graph:
             self._neighbours(scored, stems)
         ranked = sorted(scored.values(), key=lambda s: (-s.score, s.path, s.start))
-        picked: list[Span] = []
-        for span in ranked:
-            if len(picked) == limit:
-                break
-            if sum(p.path == span.path for p in picked) < 2:
-                picked.append(span)
+        ranking = None
+        if self.ranking is not None:
+            ranked, ranking = self.ranking.apply(self.index, question, ranked, limit)
+        picked = diverse(ranked, limit)
+        # Support is judged on what is returned, so a ranker that prefers weak places gets an abstention.
         best = max((cover.get(s.key, 0.0) for s in picked), default=0.0)
         if not named and best < 0.6:
-            return Found("no_evidence", detail=f"the best place covers {round(100 * best)}% of the question")
-        if self.ranker is not None:
-            order = list(self.ranker.order(question, [self.index.lines(s.path, s.start, s.end) for s in picked]))
-            if sorted(order) != list(range(len(picked))):
-                return Found("ranker_invalid", detail="the ranker must return every position once")
-            picked = [picked[i] for i in order]
-        return Found("ok", picked)
+            return Found("no_evidence", [], f"the best place covers {round(100 * best)}% of the question", ranking)
+        return Found("ok", picked, ranking=ranking)
 
     def _coverage(self, pool: list[Span], weight: dict[str, float]) -> dict[tuple[str, int, int], float]:
         """For each place, the share of the question's terms it holds, rare terms counting more."""
-        ids = {}
-        for span in pool:
-            row = self.index.db.execute(
-                'SELECT u.id FROM units u JOIN files f ON f.id=u.file WHERE f.path=? AND u.start=? AND u."end"=?',
-                span.key,
-            ).fetchone()
-            ids[row[0]] = span.key
-        total, held = sum(weight.values()) or 1.0, dict.fromkeys(ids, 0.0)
-        marks = ",".join(str(int(i)) for i in ids)
+        total, held = sum(weight.values()) or 1.0, {span.unit: 0.0 for span in pool}
+        marks = ",".join(str(int(unit)) for unit in held)
         for word, value in weight.items():
             query = f"SELECT rowid FROM terms WHERE terms MATCH ? AND rowid IN ({marks})"  # noqa: S608 - integers
             for (unit,) in self.index.db.execute(query, (f'"{word}"',)):
                 held[unit] += value
-        return {ids[i]: value / total for i, value in held.items()}
+        out: dict[tuple[str, int, int], float] = {}
+        for span in pool:  # Two names on the same lines are two units with one text.
+            out[span.key] = max(out.get(span.key, 0.0), held[span.unit] / total)
+        return out
 
     def _neighbours(self, scored: dict[tuple[str, int, int], Span], stems: set[str]) -> None:
         """Definitions that the three best places call, when their names share a term with the question."""

@@ -13,6 +13,7 @@ from gefi_model.adapters.repo.query import Index
 from gefi_model.adapters.repo.questions import Desk
 from gefi_model.errors import GefiModelError
 from gefi_model.retrieval.answer import ask, check
+from gefi_model.retrieval.rerank import Ranker, Reranking
 from gefi_model.retrieval.research import Library, Scope
 from gefi_model.retrieval.search import Found, Retriever
 
@@ -166,10 +167,87 @@ def symbols(index: Index, document: dict[str, Any], limit: int = 5) -> dict[str,
     return {"limit": limit, "searched_units": retriever.units, "arms": arms}
 
 
-def run(index: Index, file: Path) -> dict[str, Any]:
+DEPTHS = (1, 2, 4)
+
+
+def compare(index: Index, document: dict[str, Any], ranker: Ranker, limit: int = 5) -> dict[str, Any]:
+    """The same questions with words alone, with symbols, with the graph (the default), and reranked at three depths.
+
+    `cold` is a new reader for each question; the file cache of the system is not emptied. `warm` asks again at once.
+    Tokens are an estimate of four bytes each. SQL statements are ours, without those that the text search runs inside.
+    `first 4k places` returns four times as many. No ranker that sees 4k candidates can find much more than that.
+    """
+    if document["commit"] != index.commit:
+        raise GefiModelError("index_stale", f"questions are for {document['commit']}")
+    arms: dict[str, tuple[dict[str, bool], int]] = {name: (options, 0) for name, options in ARMS.items()}
+    arms["first 4k places"] = (ARMS["text+symbols+graph"], 0)
+    arms |= {f"reranked at {n}k": (ARMS["text+symbols+graph"], n) for n in DEPTHS}
+    out: dict[str, Any] = {}
+    for arm, (options, depth) in arms.items():
+        rows, cold, warm, statements = [], [], [], []
+        ranking = dict.fromkeys(("used", "fallback", "nothing_to_rank"), 0)
+        size = 4 * limit if arm.startswith("first") else limit
+        for item in document["tasks"] if "tasks" in document else document["questions"]:
+            question = item.get("query") or item["question"]
+            fresh = Index(index.git, index.db, index.repo)
+            seen: list[str] = []
+            index.db.set_trace_callback(seen.append)
+            try:
+                began = time.perf_counter_ns()
+                retriever = Retriever(fresh, Reranking(ranker, depth) if depth else None)
+                found = retriever.find(question, size, **options)
+                cold.append((time.perf_counter_ns() - began) // 1000)
+                statements.append(sum(not s.startswith("--") for s in seen))
+                began = time.perf_counter_ns()
+                retriever.find(question, size, **options)
+                warm.append((time.perf_counter_ns() - began) // 1000)
+            finally:
+                index.db.set_trace_callback(None)
+            if found.ranking:
+                ranking[found.ranking["status"]] += 1
+            if "relevant" in item:
+                wanted, any_of = set(item["relevant"]), False
+                got = [_uid(fresh, s.path, s.start, s.end, s.name) for s in found.spans]
+            else:
+                wanted, any_of = set(item["expect"].get("cite_any", ())), True
+                got = [s.path for s in found.spans]
+            hits = len(wanted & set(got))
+            first = next((n for n, g in enumerate(got, 1) if g in wanted), None)
+            rows.append(
+                {
+                    "id": item["id"], "answerable": bool(wanted), "refused": found.status != "ok",
+                    "recall": hits * 1000 // len(wanted) if wanted and not any_of else 1000 * bool(hits),
+                    "reciprocal": 1000 // first if first else 0,
+                    "cited": len(got), "right": sum(g in wanted for g in got),
+                    "bytes": sum(len(fresh.lines(s.path, s.start, s.end)) for s in found.spans),
+                }
+            )  # fmt: skip
+        real, none = [r for r in rows if r["answerable"]], [r for r in rows if not r["answerable"]]
+        out[arm] = {
+            "recall_per_mille": sum(r["recall"] for r in real) // len(real) if real else None,
+            "mean_reciprocal_rank_per_mille": sum(r["reciprocal"] for r in real) // len(real) if real else None,
+            "citation_precision_per_mille": per_mille(sum(r["right"] for r in real), sum(r["cited"] for r in real)),
+            "missed": [r["id"] for r in real if not r["right"]],
+            "wrongly_refused": sum(r["refused"] for r in real),
+            "to_refuse": len(none), "answered_without_support": sum(not r["refused"] for r in none),
+            "context_tokens_estimated_p50": percentile([r["bytes"] for r in real], 50) // 4,
+            "sql_statements": {"p50": percentile(statements, 50), "most": max(statements, default=0)},
+            "latency_us": {
+                "cold": {"p50": percentile(cold, 50), "p95": percentile(cold, 95)},
+                "warm": {"p50": percentile(warm, 50), "p95": percentile(warm, 95)}, "samples": len(rows),
+            },
+            **({"ranker": ranking} if depth else {}),
+        }  # fmt: skip
+    return {"limit": limit, "ranker": type(ranker).__name__, "arms": out}
+
+
+def run(index: Index, file: Path, ranker: Ranker | None = None) -> dict[str, Any]:
+    """With `ranker`, the methods are compared. Without it, the default is scored."""
     raw = file.read_bytes()
     document = json.loads(raw)
-    if document.get("schema") == "gefi.model.engineering-questions.draft":
+    if ranker is not None:
+        result = compare(index, document, ranker)
+    elif document.get("schema") == "gefi.model.engineering-questions.draft":
         result = engineering(index, document)
     else:
         result = questions(index, document) if "questions" in document else symbols(index, document)
