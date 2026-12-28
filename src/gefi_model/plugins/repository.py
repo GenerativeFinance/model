@@ -14,7 +14,7 @@ from gefi_model.adapters.ci.contracts import CiExplanation, CiReceipt
 from gefi_model.adapters.ci.evidence import EvidenceStore
 from gefi_model.adapters.ci.explain import explain
 from gefi_model.adapters.ci.logs import extract
-from gefi_model.adapters.repo import register
+from gefi_model.adapters.repo import compatibility, register
 from gefi_model.adapters.repo.build import CONTENT
 from gefi_model.adapters.repo.changes import compare
 from gefi_model.adapters.repo.consistency import consistency
@@ -408,6 +408,39 @@ def _register(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _compatibility_options(parser: argparse.ArgumentParser) -> None:
+    _repo_option(parser)
+    parser.add_argument(
+        "--at", action="append", required=True, metavar="ROLE=COMMIT", help="full commit id, oldest first"
+    )
+    parser.add_argument("--component", action="append", help="experiment id; default GF-M31, GF-M32 and GF-M38")
+    parser.add_argument("--previous", type=Path, help="an earlier output, whose unchanged positions are used again")
+    parser.add_argument("--lock", type=Path, default=LOCK)
+    parser.add_argument("--propose-lock", metavar="ROLE", help="print what the lock would name there; writes nothing")
+    parser.add_argument("--text", action="store_true", help="a short list for a person")
+
+
+def _compatibility(args: argparse.Namespace, settings: Settings) -> int:
+    """The lock comes first unless `--at lock=...` says otherwise. Exits 1 when the last commit may not be replayed."""
+    git = product(args, settings)
+    commits = [(role, commit) for role, _, commit in (at.partition("=") for at in args.at)]
+    lock = reconcile.load(args.lock)
+    if "lock" not in dict(commits):
+        commits.insert(0, ("lock", lock["base"]["commit"]))
+    if args.propose_lock:
+        if args.propose_lock not in dict(commits):
+            raise GefiModelError("role_unknown", args.propose_lock)
+        emit(compatibility.lock_diff(git, lock, dict(commits)[args.propose_lock]))
+        return 0
+    previous = strict_loads(read_document(args.previous)) if args.previous else None
+    found = compatibility.compatibility(git, commits, tuple(args.component or compatibility.CHAIN), previous)
+    if args.text:
+        print(compatibility.render(found), end="")
+    else:
+        emit(found)
+    return 0 if found["selected"][commits[-1][0]]["replay"] == "may_be_tried" else 1
+
+
 MAPS = ("packages", "cloudflare", "models", "drift", "implementations", "services", "consistency")
 
 
@@ -559,6 +592,12 @@ PLUGIN = Plugin(
         Command("context", "what one specialist needs for a task, within a size limit", _context_options, _context),
         Command("ci-log", "failed tests that a saved log names, as untrusted evidence (#15)", _log_options, _log),
         Command("register", "the product's model register at one or two commits (#121)", _register_options, _register),
+        Command(
+            "compatibility",
+            "whether evidence about GF-M31, GF-M32 and GF-M38 fits other product commits (#170)",
+            _compatibility_options,
+            _compatibility,
+        ),
         Command("locate", "find code by name or words (#9)", _locate_options, _locate),
         Command("impact", "what depends on a file, symbol, table or route (#9)", _impact_options, _impact),
         Command("diff-index", "moves, renames and stale references between two commits (#9)", _diff_options, _diff),

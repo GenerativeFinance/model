@@ -1,0 +1,790 @@
+{
+ "components": {
+  "GF-a": [
+   {
+    "affected": [
+     "a-1.0.0",
+     "b-1.0.0"
+    ],
+    "changed": [
+     {
+      "field": "declaration",
+      "kind": "declaration",
+      "new": "ba73f9967bea78a703f304ec12f8f47f5b8459ca397946243ea455307f50233a",
+      "old": "2b915116a8461b656b671eccddf53dc1ca0ed8c4499a88f4ebcb259a60e80d84",
+      "path": "platform/services/quant-engine/declarations/a-1.0.0.json"
+     },
+     {
+      "field": "import",
+      "kind": "calculation",
+      "new": "ea7bb062d04bb76f9f595822842b2504360346597050e0acd6cfc788a278e5f3",
+      "old": "2ad19362c5b33e9067afe5ee643e4e8ede5efda8045601506fe2e5647d9e13b7",
+      "path": "platform/services/quant-engine/gefi_quant/money.py"
+     },
+     {
+      "field": "register_row",
+      "kind": "record",
+      "new": "078bbcf056c6c4ab88657bf28c9b2b8a7455f4c041a8bd9e70f43e0af1547ce7",
+      "old": "97784af094eca2245dac18f09eec660eb01c76558ac03e29935caedd9e603591",
+      "path": "platform/docs/financial/model-evidence-register.json"
+     }
+    ],
+    "content": "changed",
+    "from": "e0cabb4e71bd8e35c37537e7308a669f9fceac80",
+    "only_documentation": false,
+    "reasons": [
+     "calculation_changed",
+     "declaration_changed",
+     "record_changed",
+     "same_tag_other_content"
+    ],
+    "repeat": [
+     "declaration_digest",
+     "declared_terms",
+     "exact_reproduction",
+     "import_closure",
+     "register_join",
+     "registered_studies",
+     "route_pins"
+    ],
+    "result": "changed",
+    "to": "477f53f4971115baf2c6f1f1432c810da5ad1da4"
+   }
+  ],
+  "GF-b": [
+   {
+    "affected": [
+     "a-1.0.0",
+     "b-1.0.0"
+    ],
+    "changed": [
+     {
+      "field": "declared_versions",
+      "kind": "record",
+      "new": [
+       "b-1.0.0",
+       "b-1.1.0"
+      ],
+      "old": [
+       "b-1.0.0"
+      ],
+      "path": null
+     },
+     {
+      "field": "declaration",
+      "kind": "declaration",
+      "new": "9207660c6353ad280887577e436bcde9abdb296e2702d41c20bb24b70101dffa",
+      "old": "fe25cf2f848f2f5e26770b13ac325c76a924f1d51d559c930c08dffba8d1e623",
+      "path": "platform/services/quant-engine/declarations/b-1.0.0.json"
+     },
+     {
+      "field": "import",
+      "kind": "calculation",
+      "new": "ea7bb062d04bb76f9f595822842b2504360346597050e0acd6cfc788a278e5f3",
+      "old": "2ad19362c5b33e9067afe5ee643e4e8ede5efda8045601506fe2e5647d9e13b7",
+      "path": "platform/services/quant-engine/gefi_quant/money.py"
+     }
+    ],
+    "content": "changed",
+    "from": "e0cabb4e71bd8e35c37537e7308a669f9fceac80",
+    "only_documentation": false,
+    "reasons": [
+     "calculation_changed",
+     "declaration_changed",
+     "record_changed",
+     "same_tag_other_content"
+    ],
+    "repeat": [
+     "declaration_digest",
+     "declared_terms",
+     "exact_reproduction",
+     "import_closure",
+     "register_join",
+     "registered_studies",
+     "route_pins"
+    ],
+    "result": "changed",
+    "to": "477f53f4971115baf2c6f1f1432c810da5ad1da4"
+   }
+  ],
+  "GF-c": [
+   {
+    "affected": [
+     "c-1.0.0"
+    ],
+    "changed": [
+     {
+      "field": "declaration",
+      "kind": "declaration",
+      "new": "7fc66baa8f79f5b38e32a6f2432a545e53a3d895c3ba130bc5c715f9e0046d78",
+      "old": "d3febaec6801901bf5f0eeddba5201bfa4e717a7aca13bfaad1c2ec54b1167e1",
+      "path": "platform/services/quant-engine/declarations/c-1.0.0.json"
+     },
+     {
+      "field": "not_pinned",
+      "kind": "declaration",
+      "new": [],
+      "old": [
+       "platform/services/quant-engine/gefi_quant/__init__.py"
+      ],
+      "path": null
+     },
+     {
+      "field": "register_row",
+      "kind": "record",
+      "new": "396631cf7d998f30aad421883539e77da903f3d0b62572112372f9d82599c262",
+      "old": "c359350df232519bd608025375aae30f84ae64b1ca6cf4b27d5c42eb247644cb",
+      "path": "platform/docs/financial/model-evidence-register.json"
+     }
+    ],
+    "content": "changed",
+    "from": "e0cabb4e71bd8e35c37537e7308a669f9fceac80",
+    "only_documentation": false,
+    "reasons": [
+     "declaration_changed",
+     "record_changed",
+     "same_tag_other_content",
+     "import_closure_incomplete"
+    ],
+    "repeat": [
+     "declaration_digest",
+     "declared_terms",
+     "import_closure",
+     "register_join",
+     "route_pins"
+    ],
+    "result": "incomplete",
+    "to": "477f53f4971115baf2c6f1f1432c810da5ad1da4"
+   }
+  ]
+ },
+ "contract": "gefi.model.component-compatibility.draft",
+ "integration": "mock",
+ "positions": [
+  {
+   "commit": "e0cabb4e71bd8e35c37537e7308a669f9fceac80",
+   "components": {
+    "GF-a": {
+     "aliases": {
+      "slug": "a"
+     },
+     "api_version": "a-1_0_0",
+     "citations": [
+      {
+       "blob": "a93739a066fbb14996209fecbb64823cd6bcbe14",
+       "line_end": 1,
+       "line_start": 1,
+       "path": "platform/docs/financial/model-evidence-register.json",
+       "what": "register"
+      },
+      {
+       "blob": "984d50827f934ccb7e0ee302e28b4d337bf5a29c",
+       "line_end": 18,
+       "line_start": 3,
+       "path": "platform/services/quant-engine/declarations/a-1.0.0.json",
+       "what": "declaration"
+      },
+      {
+       "blob": "344210a030c9a945cf122c4acae44e0b788db46f",
+       "line_end": 2,
+       "line_start": 2,
+       "path": "platform/apps/api/src/valuation-producer.ts",
+       "what": "route"
+      }
+     ],
+     "declaration": {
+      "path": "platform/services/quant-engine/declarations/a-1.0.0.json",
+      "sha256": "2b915116a8461b656b671eccddf53dc1ca0ed8c4499a88f4ebcb259a60e80d84",
+      "state": "verified",
+      "terms_sha256": "909283346274b1ce7bd235a817adfac293f8e90adcc00cac7282f30832a089d8"
+     },
+     "declared_versions": {
+      "a-1.0.0": {
+       "relation": "admitted_version",
+       "routed": true,
+       "sha256": "2b915116a8461b656b671eccddf53dc1ca0ed8c4499a88f4ebcb259a60e80d84"
+      }
+     },
+     "definition_id": "model-a",
+     "entry": "gefi_quant.a.a",
+     "experiment": "passed",
+     "experiment_id": "GF-a",
+     "imports": [
+      {
+       "path": "platform/services/quant-engine/gefi_quant/__init__.py",
+       "pinned": "6c8e9363fc82a4507dda3bca3d9ee8a4e4f1fd371e4c6aae69eacf18d3eb0106",
+       "runs_sha256": "3543b4693a36a1098850b8bc928887694ed59a6deb7d3dfd0339de01f55a77b6",
+       "sha256": "6c8e9363fc82a4507dda3bca3d9ee8a4e4f1fd371e4c6aae69eacf18d3eb0106"
+      },
+      {
+       "path": "platform/services/quant-engine/gefi_quant/money.py",
+       "pinned": "2ad19362c5b33e9067afe5ee643e4e8ede5efda8045601506fe2e5647d9e13b7",
+       "runs_sha256": "27f047d750ae1bf13fb9a34bc89e60a15416b102e5d05dce6c6952d1f110c62f",
+       "sha256": "2ad19362c5b33e9067afe5ee643e4e8ede5efda8045601506fe2e5647d9e13b7"
+      }
+     ],
+     "kernel": {
+      "path": "platform/services/quant-engine/gefi_quant/a.py",
+      "runs_sha256": "ee5994eb702bf949e30f6f4525a31e6ad0078937627cfd2620499ff4adbe102a",
+      "sha256": "b5949f07e2fd3a2abef4b6de31b2d9bd360a2812955a95678c598c3b153166f1",
+      "state": "verified",
+      "stated": "b5949f07e2fd3a2abef4b6de31b2d9bd360a2812955a95678c598c3b153166f1"
+     },
+     "not_pinned": [],
+     "protocol": {
+      "path": "platform/evaluation/gfm_protocols/a.json",
+      "sha256": "c99ea889175b23df330b2a22916a5c41452764dfcae31582a87931600b89e149",
+      "state": "verified",
+      "stated": "c99ea889175b23df330b2a22916a5c41452764dfcae31582a87931600b89e149"
+     },
+     "qualified": "no_record",
+     "reasons": [],
+     "record_sha256": "97784af094eca2245dac18f09eec660eb01c76558ac03e29935caedd9e603591",
+     "route_states": {
+      "a-1_0_0": "matches"
+     },
+     "routed": [
+      "a-1_0_0"
+     ],
+     "schemas": {},
+     "state": "complete",
+     "studies": [],
+     "version": "a-1.0.0",
+     "version_chosen_by": "routed"
+    },
+    "GF-b": {
+     "aliases": {
+      "slug": "b"
+     },
+     "api_version": "b-1_0_0",
+     "citations": [
+      {
+       "blob": "a93739a066fbb14996209fecbb64823cd6bcbe14",
+       "line_end": 1,
+       "line_start": 1,
+       "path": "platform/docs/financial/model-evidence-register.json",
+       "what": "register"
+      },
+      {
+       "blob": "a61b1c1a22714470964d49b0b4ce6e4d28dea104",
+       "line_end": 18,
+       "line_start": 3,
+       "path": "platform/services/quant-engine/declarations/b-1.0.0.json",
+       "what": "declaration"
+      },
+      {
+       "blob": "344210a030c9a945cf122c4acae44e0b788db46f",
+       "line_end": 7,
+       "line_start": 7,
+       "path": "platform/apps/api/src/valuation-producer.ts",
+       "what": "route"
+      }
+     ],
+     "declaration": {
+      "path": "platform/services/quant-engine/declarations/b-1.0.0.json",
+      "sha256": "fe25cf2f848f2f5e26770b13ac325c76a924f1d51d559c930c08dffba8d1e623",
+      "state": "verified",
+      "terms_sha256": "c69ec9b146fd80765e4214770311864c593192a35d6030e2f60bed9cc062c7b1"
+     },
+     "declared_versions": {
+      "b-1.0.0": {
+       "relation": "admitted_version",
+       "routed": true,
+       "sha256": "fe25cf2f848f2f5e26770b13ac325c76a924f1d51d559c930c08dffba8d1e623"
+      }
+     },
+     "definition_id": "model-b",
+     "entry": "gefi_quant.b.b",
+     "experiment": "passed",
+     "experiment_id": "GF-b",
+     "imports": [
+      {
+       "path": "platform/services/quant-engine/gefi_quant/__init__.py",
+       "pinned": "6c8e9363fc82a4507dda3bca3d9ee8a4e4f1fd371e4c6aae69eacf18d3eb0106",
+       "runs_sha256": "3543b4693a36a1098850b8bc928887694ed59a6deb7d3dfd0339de01f55a77b6",
+       "sha256": "6c8e9363fc82a4507dda3bca3d9ee8a4e4f1fd371e4c6aae69eacf18d3eb0106"
+      },
+      {
+       "path": "platform/services/quant-engine/gefi_quant/money.py",
+       "pinned": "2ad19362c5b33e9067afe5ee643e4e8ede5efda8045601506fe2e5647d9e13b7",
+       "runs_sha256": "27f047d750ae1bf13fb9a34bc89e60a15416b102e5d05dce6c6952d1f110c62f",
+       "sha256": "2ad19362c5b33e9067afe5ee643e4e8ede5efda8045601506fe2e5647d9e13b7"
+      }
+     ],
+     "kernel": {
+      "path": "platform/services/quant-engine/gefi_quant/b.py",
+      "runs_sha256": "aab0d12272d94721ce413a3a4d1dfbd21f38717959e5bf1a53acee890c209fc7",
+      "sha256": "f68a7d1b529fb5e2a5133b9eee15dc60f258986f8c990169967aeabbf617fdb8",
+      "state": "verified",
+      "stated": "f68a7d1b529fb5e2a5133b9eee15dc60f258986f8c990169967aeabbf617fdb8"
+     },
+     "not_pinned": [],
+     "protocol": {
+      "path": "platform/evaluation/gfm_protocols/b.json",
+      "sha256": "44ccc00c1d47ccffc2e9eb09af0fe1b47bb1f2bcbd16daadf052fda89c792eec",
+      "state": "verified",
+      "stated": "44ccc00c1d47ccffc2e9eb09af0fe1b47bb1f2bcbd16daadf052fda89c792eec"
+     },
+     "qualified": "no_record",
+     "reasons": [],
+     "record_sha256": "829772f2fa875b3b888fe220257ca6436ec8934eea74d63e53cc9e5bc884ff2d",
+     "route_states": {
+      "b-1_0_0": "matches"
+     },
+     "routed": [
+      "b-1_0_0"
+     ],
+     "schemas": {},
+     "state": "complete",
+     "studies": [],
+     "version": "b-1.0.0",
+     "version_chosen_by": "routed"
+    },
+    "GF-c": {
+     "aliases": {
+      "slug": "c"
+     },
+     "api_version": "c-1_0_0",
+     "citations": [
+      {
+       "blob": "a93739a066fbb14996209fecbb64823cd6bcbe14",
+       "line_end": 1,
+       "line_start": 1,
+       "path": "platform/docs/financial/model-evidence-register.json",
+       "what": "register"
+      },
+      {
+       "blob": "bb53d47a16a1213c17f57121d3822291784957d3",
+       "line_end": 14,
+       "line_start": 3,
+       "path": "platform/services/quant-engine/declarations/c-1.0.0.json",
+       "what": "declaration"
+      },
+      {
+       "blob": "344210a030c9a945cf122c4acae44e0b788db46f",
+       "line_end": 12,
+       "line_start": 12,
+       "path": "platform/apps/api/src/valuation-producer.ts",
+       "what": "route"
+      }
+     ],
+     "declaration": {
+      "path": "platform/services/quant-engine/declarations/c-1.0.0.json",
+      "sha256": "d3febaec6801901bf5f0eeddba5201bfa4e717a7aca13bfaad1c2ec54b1167e1",
+      "state": "verified",
+      "terms_sha256": "71806e21875a0efa5d89524191ae2a63ac2bdaafeb7d1f65ca4dfc60d7aba5ae"
+     },
+     "declared_versions": {
+      "c-1.0.0": {
+       "relation": "admitted_version",
+       "routed": true,
+       "sha256": "d3febaec6801901bf5f0eeddba5201bfa4e717a7aca13bfaad1c2ec54b1167e1"
+      }
+     },
+     "definition_id": "model-c",
+     "entry": "gefi_quant.c.c",
+     "experiment": "passed",
+     "experiment_id": "GF-c",
+     "imports": [
+      {
+       "path": "platform/services/quant-engine/gefi_quant/__init__.py",
+       "pinned": null,
+       "runs_sha256": "3543b4693a36a1098850b8bc928887694ed59a6deb7d3dfd0339de01f55a77b6",
+       "sha256": "6c8e9363fc82a4507dda3bca3d9ee8a4e4f1fd371e4c6aae69eacf18d3eb0106"
+      },
+      {
+       "path": "platform/services/quant-engine/gefi_quant/cash.py",
+       "pinned": "1dfbc36b6d9b3a36dd0aac8d8abe675b653c3688449c7801d0352f50cd786a10",
+       "runs_sha256": "e05d735a52b9f9978563c923f6dba2e23b70561faedcd26bef85ba09827567b0",
+       "sha256": "1dfbc36b6d9b3a36dd0aac8d8abe675b653c3688449c7801d0352f50cd786a10"
+      }
+     ],
+     "kernel": {
+      "path": "platform/services/quant-engine/gefi_quant/c.py",
+      "runs_sha256": "272174726758dd1e0219515d9a975ce6cff47491c6baa186e00cb757875068b2",
+      "sha256": "e9048022936c0731a46cc0fc92c9b61f218bbd23e414c58a4ec27750eb700e4d",
+      "state": "verified",
+      "stated": "e9048022936c0731a46cc0fc92c9b61f218bbd23e414c58a4ec27750eb700e4d"
+     },
+     "not_pinned": [
+      "platform/services/quant-engine/gefi_quant/__init__.py"
+     ],
+     "protocol": {
+      "path": "platform/evaluation/gfm_protocols/c.json",
+      "sha256": "df91a6e681fbd11eb9b005de78bc82d8c3a68fae73db2766cdb7fd4fc2d00b6f",
+      "state": "verified",
+      "stated": "df91a6e681fbd11eb9b005de78bc82d8c3a68fae73db2766cdb7fd4fc2d00b6f"
+     },
+     "qualified": "no_record",
+     "reasons": [
+      "import_closure_incomplete"
+     ],
+     "record_sha256": "c359350df232519bd608025375aae30f84ae64b1ca6cf4b27d5c42eb247644cb",
+     "route_states": {
+      "c-1_0_0": "matches"
+     },
+     "routed": [
+      "c-1_0_0"
+     ],
+     "schemas": {},
+     "state": "incomplete",
+     "studies": [],
+     "version": "c-1.0.0",
+     "version_chosen_by": "routed"
+    }
+   },
+   "dependents": {
+    "platform/services/quant-engine/gefi_quant/__init__.py": [
+     "a-1.0.0",
+     "b-1.0.0",
+     "c-1.0.0"
+    ],
+    "platform/services/quant-engine/gefi_quant/a.py": [
+     "a-1.0.0"
+    ],
+    "platform/services/quant-engine/gefi_quant/b.py": [
+     "b-1.0.0"
+    ],
+    "platform/services/quant-engine/gefi_quant/c.py": [
+     "c-1.0.0"
+    ],
+    "platform/services/quant-engine/gefi_quant/cash.py": [
+     "c-1.0.0"
+    ],
+    "platform/services/quant-engine/gefi_quant/money.py": [
+     "a-1.0.0",
+     "b-1.0.0"
+    ]
+   },
+   "read_with": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "commit": "477f53f4971115baf2c6f1f1432c810da5ad1da4",
+   "components": {
+    "GF-a": {
+     "aliases": {
+      "slug": "a"
+     },
+     "api_version": "a-1_0_0",
+     "citations": [
+      {
+       "blob": "de0eebf23349bcc450f89945bcc479ae634b7706",
+       "line_end": 1,
+       "line_start": 1,
+       "path": "platform/docs/financial/model-evidence-register.json",
+       "what": "register"
+      },
+      {
+       "blob": "b4c51af12d92617e2a6403faf7bd502a49f1e4b8",
+       "line_end": 18,
+       "line_start": 3,
+       "path": "platform/services/quant-engine/declarations/a-1.0.0.json",
+       "what": "declaration"
+      },
+      {
+       "blob": "8bf5a96563ea61b65efc6cee723ef78932d7e1a4",
+       "line_end": 2,
+       "line_start": 2,
+       "path": "platform/apps/api/src/valuation-producer.ts",
+       "what": "route"
+      }
+     ],
+     "declaration": {
+      "path": "platform/services/quant-engine/declarations/a-1.0.0.json",
+      "sha256": "ba73f9967bea78a703f304ec12f8f47f5b8459ca397946243ea455307f50233a",
+      "state": "verified",
+      "terms_sha256": "74a62c58a68e3a98db65d2830befea9d3d0bb5c0def4c33fd3b1e59954d203e1"
+     },
+     "declared_versions": {
+      "a-1.0.0": {
+       "relation": "admitted_version",
+       "routed": true,
+       "sha256": "ba73f9967bea78a703f304ec12f8f47f5b8459ca397946243ea455307f50233a"
+      }
+     },
+     "definition_id": "model-a",
+     "entry": "gefi_quant.a.a",
+     "experiment": "passed",
+     "experiment_id": "GF-a",
+     "imports": [
+      {
+       "path": "platform/services/quant-engine/gefi_quant/__init__.py",
+       "pinned": "6c8e9363fc82a4507dda3bca3d9ee8a4e4f1fd371e4c6aae69eacf18d3eb0106",
+       "runs_sha256": "3543b4693a36a1098850b8bc928887694ed59a6deb7d3dfd0339de01f55a77b6",
+       "sha256": "6c8e9363fc82a4507dda3bca3d9ee8a4e4f1fd371e4c6aae69eacf18d3eb0106"
+      },
+      {
+       "path": "platform/services/quant-engine/gefi_quant/money.py",
+       "pinned": "ea7bb062d04bb76f9f595822842b2504360346597050e0acd6cfc788a278e5f3",
+       "runs_sha256": "b9f696bf137c2aebcec8dc6c38f007883b11feb72e67046cbbac75262df06a2e",
+       "sha256": "ea7bb062d04bb76f9f595822842b2504360346597050e0acd6cfc788a278e5f3"
+      }
+     ],
+     "kernel": {
+      "path": "platform/services/quant-engine/gefi_quant/a.py",
+      "runs_sha256": "ee5994eb702bf949e30f6f4525a31e6ad0078937627cfd2620499ff4adbe102a",
+      "sha256": "b5949f07e2fd3a2abef4b6de31b2d9bd360a2812955a95678c598c3b153166f1",
+      "state": "verified",
+      "stated": "b5949f07e2fd3a2abef4b6de31b2d9bd360a2812955a95678c598c3b153166f1"
+     },
+     "not_pinned": [],
+     "protocol": {
+      "path": "platform/evaluation/gfm_protocols/a.json",
+      "sha256": "c99ea889175b23df330b2a22916a5c41452764dfcae31582a87931600b89e149",
+      "state": "verified",
+      "stated": "c99ea889175b23df330b2a22916a5c41452764dfcae31582a87931600b89e149"
+     },
+     "qualified": "no_record",
+     "reasons": [],
+     "record_sha256": "078bbcf056c6c4ab88657bf28c9b2b8a7455f4c041a8bd9e70f43e0af1547ce7",
+     "route_states": {
+      "a-1_0_0": "matches"
+     },
+     "routed": [
+      "a-1_0_0"
+     ],
+     "schemas": {},
+     "state": "complete",
+     "studies": [],
+     "version": "a-1.0.0",
+     "version_chosen_by": "routed"
+    },
+    "GF-b": {
+     "aliases": {
+      "slug": "b"
+     },
+     "api_version": "b-1_0_0",
+     "citations": [
+      {
+       "blob": "de0eebf23349bcc450f89945bcc479ae634b7706",
+       "line_end": 1,
+       "line_start": 1,
+       "path": "platform/docs/financial/model-evidence-register.json",
+       "what": "register"
+      },
+      {
+       "blob": "5c0a2d25b19ccad1d17c29d544cf5ebaab7340fd",
+       "line_end": 18,
+       "line_start": 3,
+       "path": "platform/services/quant-engine/declarations/b-1.0.0.json",
+       "what": "declaration"
+      },
+      {
+       "blob": "8bf5a96563ea61b65efc6cee723ef78932d7e1a4",
+       "line_end": 7,
+       "line_start": 7,
+       "path": "platform/apps/api/src/valuation-producer.ts",
+       "what": "route"
+      }
+     ],
+     "declaration": {
+      "path": "platform/services/quant-engine/declarations/b-1.0.0.json",
+      "sha256": "9207660c6353ad280887577e436bcde9abdb296e2702d41c20bb24b70101dffa",
+      "state": "verified",
+      "terms_sha256": "69d2f77e836a0a7cd239468bb019d4a2ffd6c09fd03e2c826bd4b61eb46ca26f"
+     },
+     "declared_versions": {
+      "b-1.0.0": {
+       "relation": "admitted_version",
+       "routed": true,
+       "sha256": "9207660c6353ad280887577e436bcde9abdb296e2702d41c20bb24b70101dffa"
+      },
+      "b-1.1.0": {
+       "relation": "other",
+       "routed": false,
+       "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+     },
+     "definition_id": "model-b",
+     "entry": "gefi_quant.b.b",
+     "experiment": "passed",
+     "experiment_id": "GF-b",
+     "imports": [
+      {
+       "path": "platform/services/quant-engine/gefi_quant/__init__.py",
+       "pinned": "6c8e9363fc82a4507dda3bca3d9ee8a4e4f1fd371e4c6aae69eacf18d3eb0106",
+       "runs_sha256": "3543b4693a36a1098850b8bc928887694ed59a6deb7d3dfd0339de01f55a77b6",
+       "sha256": "6c8e9363fc82a4507dda3bca3d9ee8a4e4f1fd371e4c6aae69eacf18d3eb0106"
+      },
+      {
+       "path": "platform/services/quant-engine/gefi_quant/money.py",
+       "pinned": "ea7bb062d04bb76f9f595822842b2504360346597050e0acd6cfc788a278e5f3",
+       "runs_sha256": "b9f696bf137c2aebcec8dc6c38f007883b11feb72e67046cbbac75262df06a2e",
+       "sha256": "ea7bb062d04bb76f9f595822842b2504360346597050e0acd6cfc788a278e5f3"
+      }
+     ],
+     "kernel": {
+      "path": "platform/services/quant-engine/gefi_quant/b.py",
+      "runs_sha256": "aab0d12272d94721ce413a3a4d1dfbd21f38717959e5bf1a53acee890c209fc7",
+      "sha256": "f68a7d1b529fb5e2a5133b9eee15dc60f258986f8c990169967aeabbf617fdb8",
+      "state": "verified",
+      "stated": "f68a7d1b529fb5e2a5133b9eee15dc60f258986f8c990169967aeabbf617fdb8"
+     },
+     "not_pinned": [],
+     "protocol": {
+      "path": "platform/evaluation/gfm_protocols/b.json",
+      "sha256": "44ccc00c1d47ccffc2e9eb09af0fe1b47bb1f2bcbd16daadf052fda89c792eec",
+      "state": "verified",
+      "stated": "44ccc00c1d47ccffc2e9eb09af0fe1b47bb1f2bcbd16daadf052fda89c792eec"
+     },
+     "qualified": "no_record",
+     "reasons": [],
+     "record_sha256": "7e4824797c790fe0864ced3d0671935e3b6b461eb31979ca070fb38bb13dde62",
+     "route_states": {
+      "b-1_0_0": "matches"
+     },
+     "routed": [
+      "b-1_0_0"
+     ],
+     "schemas": {},
+     "state": "complete",
+     "studies": [],
+     "version": "b-1.0.0",
+     "version_chosen_by": "routed"
+    },
+    "GF-c": {
+     "aliases": {
+      "slug": "c"
+     },
+     "api_version": "c-1_0_0",
+     "citations": [
+      {
+       "blob": "de0eebf23349bcc450f89945bcc479ae634b7706",
+       "line_end": 1,
+       "line_start": 1,
+       "path": "platform/docs/financial/model-evidence-register.json",
+       "what": "register"
+      },
+      {
+       "blob": "d264fbe65e83e219d74178c5e00c83ca0f767383",
+       "line_end": 18,
+       "line_start": 3,
+       "path": "platform/services/quant-engine/declarations/c-1.0.0.json",
+       "what": "declaration"
+      },
+      {
+       "blob": "8bf5a96563ea61b65efc6cee723ef78932d7e1a4",
+       "line_end": 12,
+       "line_start": 12,
+       "path": "platform/apps/api/src/valuation-producer.ts",
+       "what": "route"
+      }
+     ],
+     "declaration": {
+      "path": "platform/services/quant-engine/declarations/c-1.0.0.json",
+      "sha256": "7fc66baa8f79f5b38e32a6f2432a545e53a3d895c3ba130bc5c715f9e0046d78",
+      "state": "verified",
+      "terms_sha256": "55a200752d60c244070a048da2ce2e3612d9f382b4a8fea26a1e0f43749bba70"
+     },
+     "declared_versions": {
+      "c-1.0.0": {
+       "relation": "admitted_version",
+       "routed": true,
+       "sha256": "7fc66baa8f79f5b38e32a6f2432a545e53a3d895c3ba130bc5c715f9e0046d78"
+      }
+     },
+     "definition_id": "model-c",
+     "entry": "gefi_quant.c.c",
+     "experiment": "passed",
+     "experiment_id": "GF-c",
+     "imports": [
+      {
+       "path": "platform/services/quant-engine/gefi_quant/__init__.py",
+       "pinned": "6c8e9363fc82a4507dda3bca3d9ee8a4e4f1fd371e4c6aae69eacf18d3eb0106",
+       "runs_sha256": "3543b4693a36a1098850b8bc928887694ed59a6deb7d3dfd0339de01f55a77b6",
+       "sha256": "6c8e9363fc82a4507dda3bca3d9ee8a4e4f1fd371e4c6aae69eacf18d3eb0106"
+      },
+      {
+       "path": "platform/services/quant-engine/gefi_quant/cash.py",
+       "pinned": "1dfbc36b6d9b3a36dd0aac8d8abe675b653c3688449c7801d0352f50cd786a10",
+       "runs_sha256": "e05d735a52b9f9978563c923f6dba2e23b70561faedcd26bef85ba09827567b0",
+       "sha256": "1dfbc36b6d9b3a36dd0aac8d8abe675b653c3688449c7801d0352f50cd786a10"
+      }
+     ],
+     "kernel": {
+      "path": "platform/services/quant-engine/gefi_quant/c.py",
+      "runs_sha256": "272174726758dd1e0219515d9a975ce6cff47491c6baa186e00cb757875068b2",
+      "sha256": "e9048022936c0731a46cc0fc92c9b61f218bbd23e414c58a4ec27750eb700e4d",
+      "state": "verified",
+      "stated": "e9048022936c0731a46cc0fc92c9b61f218bbd23e414c58a4ec27750eb700e4d"
+     },
+     "not_pinned": [],
+     "protocol": {
+      "path": "platform/evaluation/gfm_protocols/c.json",
+      "sha256": "df91a6e681fbd11eb9b005de78bc82d8c3a68fae73db2766cdb7fd4fc2d00b6f",
+      "state": "verified",
+      "stated": "df91a6e681fbd11eb9b005de78bc82d8c3a68fae73db2766cdb7fd4fc2d00b6f"
+     },
+     "qualified": "no_record",
+     "reasons": [],
+     "record_sha256": "396631cf7d998f30aad421883539e77da903f3d0b62572112372f9d82599c262",
+     "route_states": {
+      "c-1_0_0": "matches"
+     },
+     "routed": [
+      "c-1_0_0"
+     ],
+     "schemas": {},
+     "state": "complete",
+     "studies": [],
+     "version": "c-1.0.0",
+     "version_chosen_by": "routed"
+    }
+   },
+   "dependents": {
+    "platform/services/quant-engine/gefi_quant/__init__.py": [
+     "a-1.0.0",
+     "b-1.0.0",
+     "c-1.0.0"
+    ],
+    "platform/services/quant-engine/gefi_quant/a.py": [
+     "a-1.0.0"
+    ],
+    "platform/services/quant-engine/gefi_quant/b.py": [
+     "b-1.0.0"
+    ],
+    "platform/services/quant-engine/gefi_quant/c.py": [
+     "c-1.0.0"
+    ],
+    "platform/services/quant-engine/gefi_quant/cash.py": [
+     "c-1.0.0"
+    ],
+    "platform/services/quant-engine/gefi_quant/money.py": [
+     "a-1.0.0",
+     "b-1.0.0"
+    ]
+   },
+   "read_with": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+ ],
+ "repository": "GenerativeFinance/gefi",
+ "roles": [
+  {
+   "commit": "e0cabb4e71bd8e35c37537e7308a669f9fceac80",
+   "role": "old"
+  },
+  {
+   "commit": "477f53f4971115baf2c6f1f1432c810da5ad1da4",
+   "role": "new"
+  }
+ ],
+ "selected": {
+  "new": {
+   "commit": "477f53f4971115baf2c6f1f1432c810da5ad1da4",
+   "other_gates": "not_evaluated",
+   "reasons": [],
+   "replay": "may_be_tried"
+  },
+  "old": {
+   "commit": "e0cabb4e71bd8e35c37537e7308a669f9fceac80",
+   "other_gates": "not_evaluated",
+   "reasons": [
+    "GF-c:import_closure_incomplete"
+   ],
+   "replay": "denied"
+  }
+ },
+ "sha256": "a136d724f6b128383afa138a71ee237936239a5fa00165ffd57b191f31b6cb52",
+ "standing": "compares records at fixed commits; it approves no model and changes no lock",
+ "version": 1
+}
