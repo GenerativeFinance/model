@@ -30,6 +30,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("GEFI_MODEL_STATE_DIR", str(tmp_path / "state"))
     folder = tmp_path / "state" / "knowledge"
     (folder / "scopes").mkdir(parents=True)
+    folder.chmod(0o700)
     (folder / "policy.json").write_text(json.dumps(POLICY))
     (folder / "guard.json").write_text(GUARD.dump())
     scope = {"alias": "notes", "root": "fixture-root", "folders": {"fixture-root": "all"}}

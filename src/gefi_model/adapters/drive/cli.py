@@ -22,9 +22,10 @@ from gefi_model.knowledge.contracts import RightsDecision
 from gefi_model.knowledge.encryption import encryption
 from gefi_model.knowledge.holdout import HoldoutGuard
 from gefi_model.knowledge.policy import AdmissionPolicy, Refused, identifier, require
+from gefi_model.knowledge.private import private_directory
 from gefi_model.knowledge.research import ResearchStore
 from gefi_model.knowledge.status import report, separation
-from gefi_model.knowledge.storage import private_location, utc_now
+from gefi_model.knowledge.storage import utc_now
 from gefi_model.plugins import Command
 
 
@@ -33,9 +34,9 @@ def _emit(value: Any) -> None:
 
 
 def _home(settings: Settings) -> Path:
-    home = private_location(settings.state_dir / "knowledge")
+    home = settings.state_dir / "knowledge"
     require(home.is_dir(), "knowledge_not_configured")
-    return home
+    return private_directory(home, create=False)
 
 
 def _configure_sync(parser: argparse.ArgumentParser) -> None:

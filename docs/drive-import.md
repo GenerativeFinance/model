@@ -20,10 +20,15 @@ filled from a fixture refuses a live reader. Use a new alias.
 
 ## Try it
 
-State must be outside any Git worktree, and the command refuses a location inside one.
+State must be outside any Git worktree, in a directory that only you can enter. Anything else is refused and left as it
+is. See [private files](data-policy.md#private-files).
 
 ```bash
 export GEFI_MODEL_STATE_DIR="$HOME/.local/state/gefi-model"
+```
+
+```bash
+(umask 077 && mkdir -p "$GEFI_MODEL_STATE_DIR/knowledge/scopes")
 ```
 
 Create `knowledge/policy.json`, `knowledge/guard.json` and `knowledge/scopes/notes.json` below that directory.
@@ -119,7 +124,7 @@ file, and this SQLite has no encryption built in.
 
 | Option | Covers | Cost | Assessment |
 |---|---|---|---|
-| Encrypted volume (LUKS, FileVault) | All files, journals and swap on that volume | None in code | **Required for live imports** |
+| Encrypted volume (LUKS, FileVault) | All files and journals on that volume, and swap if it lies there | None in code | **Required for live imports** |
 | Encrypted directory (gocryptfs) | Files in the directory | A mount per session | Accepted as well |
 | SQLCipher | Database and journal | A native dependency and a key to keep | Only if several users share a machine |
 | Encrypt columns in Python | Text columns | Breaks full-text search, which needs the words | Rejected |
