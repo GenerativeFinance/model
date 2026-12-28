@@ -10,8 +10,9 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
-from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -97,7 +98,13 @@ CREATE TABLE accepted_scopes (
 ) STRICT;
 """
 """Text and search row share one number, so that one file can be replaced without reading the others."""
+BY_CONTENT = """
+CREATE INDEX chunk_content ON chunks (sha256, chunk_id, alias);
+"""
 BATCH = 200
+FIRST_PAGE, LAST_PAGE = 200, 4_000
+"""Matches fetched at once. Pages grow, because every page ranks all matches again."""
+MAX_PLACES = 100
 MAX_FILES = 10_000
 MAX_DEPTH = 16
 
@@ -193,6 +200,9 @@ class Hit:
     source_node: str
     flags: tuple[str, ...]
     also_at: tuple[str, ...]
+    """Other usable places with the same text."""
+    more_places: bool = False
+    """There are more such places than `MAX_PLACES`. They are left out here, but not forgotten silently."""
 
 
 UNREADABLE = "metadata-invalid"
@@ -218,7 +228,7 @@ class DriveIndex(Store):
     """Implements `gefi_model.ports.KnowledgeStore` for approved Drive research."""
 
     system = "drive_index"
-    migrations = (SCHEMA, GENERATIONS)
+    migrations = (SCHEMA, GENERATIONS, BY_CONTENT)
 
     def __init__(
         self,
@@ -761,33 +771,92 @@ class DriveIndex(Store):
         return tuple(hit.source for hit in self.find(query, limit))
 
     def find(self, query: str, limit: int = 10) -> list[Hit]:
-        """Best matches that may be used for retrieval now. Words are matched literally; there is no query syntax."""
+        """Best matches that may be used for retrieval now. Words are matched literally; there is no query syntax.
+
+        All text comes from one import generation. If a right, a claim or a source changes while the search runs, the
+        search starts again.
+        """
         require(1 <= limit <= 50, "limit_invalid")
         words = list(dict.fromkeys(re.findall(r"\w+", query.casefold())))[:32]
         require(words, "query_empty")
-        rows = self.db.execute(
-            "SELECT c.alias, c.chunk_id FROM chunk_text t JOIN chunks c ON c.id = t.rowid WHERE chunk_text MATCH ?"
-            " ORDER BY t.rank, c.chunk_id",
-            (" OR ".join(f'"{word}"' for word in words),),
-        ).fetchall()
-        hits: dict[str, Hit] = {}
-        also: dict[str, list[str]] = defaultdict(list)
-        usable: dict[tuple[str, str], bool] = {}
-        for row in rows:
-            key = (row["alias"], row["chunk_id"])
-            data = self._chunk(*key)
-            source = (data["alias"], data["file_id"])
-            if source not in usable:
-                usable[source] = not self._chunk_problems(data)
-            if not usable[source]:
+        for _ in range(3):
+            before = self._research.audit_head()
+            with self._snapshot():
+                hits = self._search(" OR ".join(f'"{word}"' for word in words), limit)
+            if self._research.audit_head() == before:
+                return hits
+        raise Refused("rights_changed_during_search")
+
+    @contextmanager
+    def _snapshot(self) -> Iterator[None]:
+        """Read one state of the index. An import may work meanwhile and waits only to finish its transaction."""
+        if self.db.in_transaction:
+            yield
+            return
+        self.db.execute("BEGIN")
+        try:
+            yield
+        finally:
+            self.db.execute("ROLLBACK")
+
+    def _ranked(self, match: str, denied: set[str]) -> Iterator[Any]:
+        """Matches from best to worst, one page in memory. `denied` grows while the caller reads, and is left out."""
+        size, last = FIRST_PAGE, None
+        while True:
+            after = "" if last is None else " AND (t.rank, c.chunk_id, c.alias) > (?, ?, ?)"
+            page = self.db.execute(
+                "SELECT c.id, c.alias, c.file_id, c.chunk_id, c.sha256, t.rank FROM chunk_text t"  # noqa: S608
+                " JOIN chunks c ON c.id = t.rowid WHERE chunk_text MATCH ?"
+                f" AND c.alias || char(31) || c.file_id NOT IN (SELECT value FROM json_each(?)){after}"
+                " ORDER BY t.rank, c.chunk_id, c.alias LIMIT ?",
+                (match, json.dumps(sorted(denied)), *(last or ()), size),
+            ).fetchall()
+            yield from page
+            if len(page) < size:
+                return
+            last = (page[-1]["rank"], page[-1]["chunk_id"], page[-1]["alias"])
+            size = min(size * 4, LAST_PAGE)
+
+    def _search(self, match: str, limit: int) -> list[Hit]:
+        sources: dict[str, bool] = {}
+        denied: set[str] = set()
+
+        def usable(row: Any) -> bool:
+            key = f"{row['alias']}\x1f{row['file_id']}"
+            if key not in sources:
+                sources[key] = not self._chunk_problems(self._chunk(row["alias"], row["chunk_id"]))
+                if not sources[key]:
+                    denied.add(key)
+            return sources[key]
+
+        hits: dict[str, tuple[int, Hit]] = {}
+        for row in self._ranked(match, denied):
+            # Rights come first and the limit counts only what passed them.
+            if row["sha256"] in hits or not usable(row):
                 continue
-            if self._protected(data):
-                continue
-            if data["sha256"] in hits:
-                also[data["sha256"]].append(f"{data['title']}: {data['section']}"[:500])
-            elif len(hits) < limit:
-                hits[data["sha256"]] = self._hit(data)
-        return [Hit(**{**hit.__dict__, "also_at": tuple(also[key])}) for key, hit in hits.items()]
+            data = self._chunk(row["alias"], row["chunk_id"])
+            if not self._protected(data):
+                hits[row["sha256"]] = (row["id"], self._hit(data))
+                if len(hits) == limit:
+                    break
+        return [self._with_places(number, sha256, hit, usable) for sha256, (number, hit) in hits.items()]
+
+    def _with_places(self, number: int, sha256: str, hit: Hit, usable: Callable[[Any], bool]) -> Hit:
+        """Add where else the same text lies. The same text has the same rank, so every such place is a match too."""
+        places: list[str] = []
+        same = self.db.execute(
+            "SELECT id, alias, file_id, chunk_id FROM chunks WHERE sha256 = ? AND quarantined = 0 AND id <> ?"
+            " ORDER BY chunk_id, alias",
+            (sha256, number),
+        )
+        for row in same:
+            if usable(row):
+                data = self._chunk(row["alias"], row["chunk_id"])
+                if not self._protected(data):
+                    if len(places) == MAX_PLACES:
+                        return replace(hit, also_at=tuple(places), more_places=True)
+                    places.append(f"{data['title']}: {data['section']}"[:500])
+        return replace(hit, also_at=tuple(places))
 
     def trace(self, chunk_id: str) -> Hit:
         """The exact source behind an earlier citation. Refused as soon as that source may no longer be used."""
