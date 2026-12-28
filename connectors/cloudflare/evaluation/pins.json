@@ -36,34 +36,10 @@
   {
    "id": "B",
    "session": "B",
-   "branch": "claude/w9-b-private-state",
-   "sha": "758c7120f904cef6595a087285dc9c66ee322ebc",
-   "reviewed_sha": "758c7120f904cef6595a087285dc9c66ee322ebc",
-   "review": "AI agents of Session F read the production difference whole and searched the tests before it ran. It contains pull requests 193 and 201. No open defect found. Not an independent acceptance."
-  },
-  {
-   "id": "B-connector",
-   "session": "B",
-   "branch": "claude/w9-b-connector-time",
-   "sha": "68b31e99dd3c767bbfe8cbbe897409d11414e924",
-   "reviewed_sha": "68b31e99dd3c767bbfe8cbbe897409d11414e924",
-   "review": "AI agents of Session F read the production difference whole and searched the tests before it ran. A reported defect is repaired here. Not an independent acceptance."
-  },
-  {
-   "id": "B-host",
-   "session": "B",
-   "branch": "claude/w9-b-host-observation",
-   "sha": "c2b3777e5100cafdb30b7069374d855c38f1dac3",
-   "reviewed_sha": "c2b3777e5100cafdb30b7069374d855c38f1dac3",
-   "review": "AI agents of Session F read the production difference whole and searched the tests before it ran. No open defect found. Not an independent acceptance."
-  },
-  {
-   "id": "B-owner",
-   "session": "B",
-   "branch": "claude/w9-b-run-ownership",
-   "sha": "abbe9446438d986ac1ba945d86f0349d45562fc3",
-   "reviewed_sha": "abbe9446438d986ac1ba945d86f0349d45562fc3",
-   "review": "AI agents of Session F read the production difference whole and searched the tests before it ran. Two reported defects are repaired or explained here. Not an independent acceptance."
+   "branch": "claude/w9-b-combined",
+   "sha": "24ba44e1794b5822eb926f6aa8fb1403ad9c7670",
+   "reviewed_sha": "24ba44e1794b5822eb926f6aa8fb1403ad9c7670",
+   "review": "AI agents of Session F read the production difference before it ran, except the older end of supervisor.py. It joins pull requests 156, 193, 194, 201, 207, 212 and 224 to 228. Of three reported ways past the verdict on independent tests, the one through SQLite is closed and those through helpers are closed in part. Not an independent acceptance."
   },
   {
    "id": "C",
@@ -117,9 +93,9 @@
    "id": "E-knowledge",
    "session": "E",
    "branch": "cf/w9-e-dependency-evidence",
-   "sha": "02e99cd9842b44ee17e0302710ff94032f6081d9",
-   "reviewed_sha": "02e99cd9842b44ee17e0302710ff94032f6081d9",
-   "review": "AI agents of Session F read the production difference whole and searched the tests before it ran. It contains pull requests 196, 211, 213, 217, 219 and 222. One small gap was reported. Not an independent acceptance."
+   "sha": "43bc96b528bde92bc9c59d997e8384a05cb7f4af",
+   "reviewed_sha": "43bc96b528bde92bc9c59d997e8384a05cb7f4af",
+   "review": "AI agents of Session F read the production difference whole and searched the tests before it ran. It contains pull requests 196, 211, 213, 217, 219 and 222. The reported gap is repaired here. Not an independent acceptance."
   },
   {
    "id": "E-monitoring",
