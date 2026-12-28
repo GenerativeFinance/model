@@ -364,7 +364,9 @@ def test_the_journal_is_private_from_its_first_byte(tmp_path: Path, monkeypatch:
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
 
 
-@pytest.mark.parametrize("case", ["readable", "link", "second name", "folder", "side file", "open folder"])
+@pytest.mark.parametrize(
+    "case", ["readable", "link", "second name", "folder", "side file", "left over", "open folder", "open parent"]
+)
 def test_an_unsafe_place_is_refused_and_left_alone(harness: Harness, tmp_path: Path, case: str) -> None:
     harness.controller.submit(make_task())
     harness.journal.close()
@@ -383,8 +385,16 @@ def test_an_unsafe_place_is_refused_and_left_alone(harness: Harness, tmp_path: P
         target.chmod(0o640)
     if case == "side file":
         (place / "journal.sqlite3-journal").symlink_to(path)
+    if case == "left over":
+        target.rename(place / "journal.sqlite3-journal")
     if case == "open folder":
+        place.chmod(0o755)
+    if case == "open parent":
+        place.rename(tmp_path / "inner")
+        place.mkdir()
+        (tmp_path / "inner").rename(place / "inner")
         place.chmod(0o777)
+        target = place / "inner" / "journal.sqlite3"
     before = path.read_bytes()
     refused("private_state_unsafe", Journal, target)
     assert path.read_bytes() == before
