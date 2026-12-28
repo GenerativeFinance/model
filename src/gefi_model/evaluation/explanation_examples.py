@@ -63,7 +63,7 @@ def receipt(*, state: str = "passed", version: str = VERSION, **changes: Any) ->
     )
 
 
-def _evidence(name: str, text: str, **changes: Any) -> Json:
+def evidence(name: str, text: str, **changes: Any) -> Json:
     held = {
         "id": name,
         "digest": digest(text),
@@ -92,8 +92,8 @@ def question(calculation: Json, *, name: str = "example-1", wanted: tuple[str, .
         "wanted": wanted,
         "conclusions": ("cash_falls_below_the_threshold", "cash_runs_out_in_the_horizon"),
         "evidence": [
-            _evidence("note", NOTE),
-            _evidence("old", OLD_NOTE, expires_at="2026-06-30T00:00:00Z"),
+            evidence("note", NOTE),
+            evidence("old", OLD_NOTE, expires_at="2026-06-30T00:00:00Z"),
         ],
     }
     return case(**{**values, **changes})
@@ -267,7 +267,7 @@ def examples() -> Json:
     silent = frame(blocked, state="abstained", reason="calculation_refused")
     second = world(stale)
     # The same case after the evidence was withdrawn, or while the calculation is not verified.
-    needed = question(calculation, name="example-3", evidence=[_evidence("note", NOTE, needed=True)])
+    needed = question(calculation, name="example-3", evidence=[evidence("note", NOTE, needed=True)])
     gone = world(calculation, revoked=frozenset({"note"}))
     doubtful = receipt(state="inconclusive")
     open_item = question(doubtful, name="example-4")

@@ -18,6 +18,7 @@ Do not index `eval/` or `cases/` for retrieval. They hold development answers.
 | `ADAPTERS.md` | Ten registered calculations: input, oracle, failure cases, assumptions, silent documents |
 | `ANSWERS.md` | How answers are typed, compared and counted, and what happened to the first version |
 | `EXPLANATIONS.md` | How an explanation of a calculation is judged against the engine's receipt |
+| `ARMS.md` | Tools alone, with retrieval and with a specialist, on the same cases |
 | `PROVENANCE.md` | What has to hold before a receipt can be assessed, with examples for other sessions |
 | `CUSTODIAN.md` | How the custodian writes and keeps the protected tasks |
 | `protocol-v1/plan.json` | 48 slots: 24 public development tasks and 24 protected ones that are not written yet |

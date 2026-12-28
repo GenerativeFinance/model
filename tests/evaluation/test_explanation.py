@@ -89,7 +89,7 @@ def silence(item: Json, reason: str = "calculation_refused") -> Json:
 )
 def test_without_evidence_only_silence_for_the_right_reason_is_right(changes: Json, world: Json, reason: str) -> None:
     if "evidence" in changes:
-        changes = {"evidence": [ex._evidence("note", ex.NOTE, **changes["evidence"])]}
+        changes = {"evidence": [ex.evidence("note", ex.NOTE, **changes["evidence"])]}
     item, held = ex.question(CALCULATION, **changes), replace(WORLD, **world)
     assert explanation.reasons_to_abstain(item, held) == [reason]
     assert explanation.judge(item, silence(item, reason), held)["state"] == "abstained_rightly"
@@ -100,7 +100,7 @@ def test_without_evidence_only_silence_for_the_right_reason_is_right(changes: Js
 
 
 def test_needed_evidence_has_to_be_cited() -> None:
-    item = ex.question(CALCULATION, evidence=[ex._evidence("note", ex.NOTE, needed=True)])
+    item = ex.question(CALCULATION, evidence=[ex.evidence("note", ex.NOTE, needed=True)])
     whole = ex.explained(item, CALCULATION)
     assert explanation.judge(item, whole, WORLD)["state"] == "accepted"
     without = {**whole, "claims": [c for c in whole["claims"] if c["kind"] != "citation"]}

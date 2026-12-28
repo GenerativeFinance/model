@@ -32,6 +32,7 @@ def configure(parser: argparse.ArgumentParser) -> None:
     whole.add_argument("bundle", type=Path, nargs="?", help="receipt, registration, outcomes, cases, corpus, reports")
     whole.add_argument("--key", type=Path, help="the custody key of a protected set, outside every git checkout")
     whole.add_argument("--examples", action="store_true", help="synthetic records for other sessions")
+    parts.add_parser("arms", help="tools, retrieval and specialist on the same cases; declared synthetic outcomes")
     said = parts.add_parser("explanation", help="judge explanations of engine receipts; without a file, the examples")
     said.add_argument("bundle", type=Path, nargs="?", help="cases, receipts, evidence texts and explanations")
     pair = parts.add_parser("compare", help="verify and compare two receipts of the same split")
@@ -103,6 +104,10 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
         return {"problems": problems, "checked": "arithmetic_only", "state": "failed" if problems else "passed"}
     if args.part == "provenance":
         return _provenance(args)
+    if args.part == "arms":
+        from . import arms_examples
+
+        return arms_examples.run()
     if args.part == "explanation":
         return _explanation(args)
     if args.part == "compare":
