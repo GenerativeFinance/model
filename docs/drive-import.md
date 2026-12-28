@@ -11,6 +11,7 @@ only reads: the client has no method that could change a file, a folder or a per
 | Check | State |
 |---|---|
 | Synthetic Drive: scope, rights, refresh, interruption, withdrawal, hostile files | Tested in CI |
+| Speed and memory of an import, up to 100,000 generated pieces | Measured in one container, see [What an import costs](#what-an-import-costs) |
 | Live client: request shape, errors, paging, redirects | Tested in CI against recorded shapes only |
 | PDF parsing | Tested locally with `pypdf` 6. Skipped in CI until `pypdf` is an optional dependency |
 | Import from the live GeFi folder | `not_run`. No Drive API credential with `drive.readonly` is available |
@@ -66,17 +67,75 @@ A scope file names one root and every folder that may be opened.
 - Shortcuts are never followed. The manifest says whether the target was already in scope.
 - `excluded` comes from the evaluation custodian and wins over everything else.
 
+Each import remembers the scope that it used. A narrower scope takes effect at the next import without further steps. A
+scope that allows anything more is refused with `scope_widened` before Drive is asked, until a rights officer accepts it:
+
+```bash
+uv run gefi-model drive-scope --source notes
+```
+
+This shows the digest of the new scope and in which way it allows more. After the officer has read the scope file:
+
+```bash
+uv run gefi-model drive-scope --source notes --accept <digest> --officer <rights officer>
+```
+
+The decision holds for one import, from the last scope to exactly this one. After an upgrade from a version that did not
+record scopes, the first import asks for the same decision (`scope_not_recorded`).
+
 ## One import
 
-1. **Discover.** List the allowed folders and record each file's metadata.
-2. **Check rights.** Storage and indexing must both be granted for this exact revision. If not, no bytes are read.
+1. **Discover.** List the allowed folders and record each file's metadata. A file that is gone or no longer allowed stops
+   being served now, before anything else is read.
+2. **Check rights.** Storage and indexing must both be granted for this exact revision. If not, no bytes are read. This is
+   decided again at every import, also for files that did not change.
 3. **Read and parse.** Compare size and digest with the metadata, parse in a separate process, and refuse the whole file
-   if it overlaps protected evaluation content. Finished files are staged, so a retry does not read them again.
+   if it overlaps protected evaluation content. Finished files are staged, so a retry does not read them again. Text of
+   an unchanged revision is kept. It is compared with the guard again if the custodian has a new one.
 4. **Check again.** Ask for the metadata of every accepted file. Anything that changed is left out.
-5. **Publish.** Replace the previous generation in one transaction. An interruption before this point changes nothing.
+5. **Publish.** In one transaction, remove and add only the files that differ. An interruption before this point leaves
+   the previous generation, without the files that step 1 stopped.
 
 A repeat with the same result keeps the same generation and manifest. Two imports at once cannot overwrite each other:
-the second one to finish gets `concurrent_import`.
+the second one to finish gets `concurrent_import`. So does an import whose text was purged or cleared meanwhile. Run it
+again.
+
+`DriveIndex.generation(alias)` names what answers now. Its `identity` differs when the content, the scope, the admission
+policy, the guard or the previous generation differs. It is private, like the scope, and never part of a public manifest.
+
+The index and the research store are two databases. The research store is always written first, so a crash between them
+makes less available, never more. The index also remembers the state of the research store at its import. If an older
+copy of that store is put back, answers stop with `research_store_older_than_import` until the next import. **A withdrawal
+recorded after the last import and lost with such a copy cannot be noticed.**
+
+### What an import costs
+
+Measured on 2026-12-28 in one container with generated files of 100 pieces each. Before means the version that replaced
+the whole alias. The largest lock is how long other programs had to wait for the index.
+
+| Pieces | What changed | Time, before | Time, now | Largest lock, before | Largest lock, now | Rows written, before | Rows written, now |
+|---|---|---|---|---|---|---|---|
+| 1,000 | Nothing | 0.25 s | 0.01 s | 3 ms | 3 ms | 1 | 1 |
+| 1,000 | One file edited | 0.39 s | 0.09 s | 96 ms | 22 ms | 16,087 | 1,614 |
+| 10,000 | Nothing | 4.8 s | 0.05 s | 21 ms | 21 ms | 1 | 1 |
+| 10,000 | One file edited | 7.0 s | 0.17 s | 2.7 s | 62 ms | 160,574 | 1,613 |
+| 10,000 | One file revoked | 6.9 s | 0.09 s | 2.6 s | 49 ms | 160,169 | 1,206 |
+| 100,000 | Nothing | not finished | 0.45 s | not finished | 142 ms | not finished | 1 |
+| 100,000 | One file edited | not finished | 0.77 s | not finished | 357 ms | not finished | 1,616 |
+| 100,000 | One file revoked | not finished | 0.65 s | not finished | 289 ms | not finished | 1,206 |
+
+Not finished: the old version was stopped after 27 minutes, before it had printed its result for 100,000 pieces.
+
+A first import of 10,000 pieces took 6.1 s (before 6.8 s) and of 100,000 pieces 70 s, with one lock of 5.5 s at its end.
+Memory peaked at 54 MB for 10,000 pieces (before 62 MB) and at 88 MB for 100,000. The text of one file is in memory at
+a time, but the metadata of all files is.
+
+Drive calls are the same as before: one per folder, one per accepted file to check it again, and two per file that is
+read. Repeat it with:
+
+```bash
+uv run python tests/drive/benchmark_import.py 1000 10000 100000
+```
 
 ## Locations and formats
 
@@ -103,6 +162,42 @@ Drive cannot be reached, the last import keeps answering until it is older than 
 
 Callers that cache an answer must register it with `ResearchStore.register_derivative`, using the hit's `source_node` as
 parent. The cache is then invalid as soon as the source is.
+
+### How a search works
+
+A search reads matches from best to worst in pages of 200 to 4,000 and stops when it has enough. Rights come first: the
+limit counts only what may be used now. A source that was denied once is left out of the later pages. Two searches of the
+same state give the same order.
+
+- **One state.** All text comes from one import. An import that finishes meanwhile waits for the search. If a right, a claim
+  or a source changes while a search runs, the search starts again, and after three times it refuses with
+  `rights_changed_during_search`.
+- **Other places.** When the same text lies in several places, the hit names up to 100 more in `also_at`. If there are
+  still more, `more_places` is true. Show that to the reader. A place that may not be used is neither named nor counted.
+- **Memory.** Only one page of matches is held, and one entry for each source that was looked at. No text is cached.
+
+Measured on 2026-12-28 with generated files of 100 pieces each and ten results. Before means the search that visited every
+match. Times are the 95th percentile of ten repeated searches, or of two for those marked *.
+
+| Pieces | Search | Time, before | Time, now | SQL statements, before | SQL statements, now | Python memory, before | Python memory, now |
+|---|---|---|---|---|---|---|---|
+| 1,000 | Broad | 303 ms | 10 ms | 1,001 | 29 | 0.3 MB | 0.1 MB |
+| 1,000 | Broad, everything denied | 30 ms | 8 ms | 1,001 | 14 | 0.2 MB | 0.1 MB |
+| 10,000 | Broad | 3.5 s* | 31 ms | 10,001 | 33 | 2.5 MB | 0.1 MB |
+| 10,000 | Broad, everything denied | 371 ms | 81 ms | 10,001 | 105 | 2.5 MB | 0.4 MB |
+| 100,000 | Broad | 35.8 s* | 0.3 s | 100,001 | 33 | 26 MB | 0.1 MB |
+| 100,000 | Broad, everything denied | 4.2 s* | 1.4 s | 100,001 | 1,006 | 26 MB | 1.9 MB |
+| 100,000 | One word that one file has | 32 ms | 5 ms | 101 | 24 | 0.1 MB | 0.1 MB |
+
+The first search after opening took about as long as the repeated ones. The process grew by 2 MB at 100,000 pieces, before
+by 51 MB. Repeat it with:
+
+```bash
+uv run python tests/drive/benchmark_search.py 1000 10000
+```
+
+To go back to the search that visits every match, put the body of `tests/drive/search_reference.py` into
+`DriveIndex.find`. The stored data stays as it is. The tests compare both on random collections.
 
 ### Erase withdrawn text
 
@@ -160,6 +255,9 @@ statement, so it guards against forgetting, not against an attacker.
 - A file deleted before it had any right leaves no trace here; claims citing it last until `fresh_hours` pass.
 
 ## Undo
+
+An older version of this code refuses a newer `drive.db` with `store_schema_newer_than_code`. To go back, delete `drive.db`
+and import again.
 
 Delete the state directory's `drive.db` to remove all imported text. `research.db` holds decisions and the audit trail,
 so keep it. To withdraw one source, call `ResearchStore.revoke` with `source:<file id>`.

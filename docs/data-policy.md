@@ -156,6 +156,30 @@ workspace, so that field is null and must not be read as shared.
   Without them the answer is `version_terms_missing`. `offer.evidence` collects the facts for a marketplace review. It
   cannot say approved or published. `users_of` names what depends on a dataset that was withdrawn.
 
+### What the product records about each version
+
+`gefi-model register --crosswalk` of session C exports the names and states of every version at one product commit. This
+command joins them to the catalogue:
+
+```bash
+uv run gefi-model specialist-versions --map /tmp/map.json --crosswalk /tmp/crosswalk.json --repo ../gefi
+```
+
+- Names are joined only when they are equal. A proposal or extension with the name of a product model is reported as
+  `proposal_uses_product_name` and does not become one.
+- A version is `recorded` only when its declaration was verified, its experiment passed, all its files are there and its
+  name stands for nothing else. Otherwise it is `unavailable`, with every reason. A route does not replace a record.
+- **`recorded` is not an approval.** No file of the product records one, and an export that claims one is refused.
+- `--previous` takes the export of an earlier commit and says what was added, is gone or changed.
+- Counts go to stdout. The rows go to `<state dir>/library/versions.json`, because registers can name unpublished models.
+
+On 2026-12-28, at product commit `1d9fd970`, it found 92 models and 151 versions. 17 versions are `recorded` and 134
+`unavailable`: 121 have no passed experiment, 26 lack files and 2 share a name. **Of the 10 versions that the product
+routes, 8 are `unavailable`.** Since `a81d2693`, 38 versions were added and none is gone.
+
+The export is still a draft of session C ([pull request 160](https://github.com/GenerativeFinance/model/pull/160)). Another
+format is refused.
+
 ### Specialist library
 
 `knowledge/library.py` turns the product's records into one card for each definition. Run it again whenever the product

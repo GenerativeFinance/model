@@ -1,0 +1,105 @@
+{
+  "contract": "gefi.model.knowledge-slots.v1",
+  "model_id": "GF-M38",
+  "engine_version": "runway-1.0.0",
+  "slots": [
+    {
+      "name": "methodology",
+      "asks": "Which method does the engine follow, and what does it leave out?",
+      "engine": [
+        "scope"
+      ],
+      "models": []
+    },
+    {
+      "name": "cash_basis",
+      "asks": "Is the plan on a cash or an accrual basis, and when does money count as received or paid?",
+      "engine": [],
+      "models": []
+    },
+    {
+      "name": "runway_definition",
+      "asks": "What does each runway figure mean, and how do the static and the projected one differ?",
+      "engine": [],
+      "models": []
+    },
+    {
+      "name": "units",
+      "asks": "In which currency, minor unit and rate scale are inputs and results?",
+      "engine": [
+        "units"
+      ],
+      "models": []
+    },
+    {
+      "name": "timing",
+      "asks": "Which calendar, horizon and posting day does the engine use?",
+      "engine": [
+        "horizon",
+        "rounding"
+      ],
+      "models": []
+    },
+    {
+      "name": "burn_assumptions",
+      "asks": "Which receipts, payments, hires and funding are in the burn, and which are not?",
+      "engine": [],
+      "models": []
+    },
+    {
+      "name": "inputs",
+      "asks": "Which inputs are required, and who has to supply them?",
+      "engine": [
+        "inputs"
+      ],
+      "models": []
+    },
+    {
+      "name": "missing_inputs",
+      "asks": "What happens when an input is missing, stale or dated in the future?",
+      "engine": [
+        "missingValues"
+      ],
+      "models": []
+    },
+    {
+      "name": "temporal_validity",
+      "asks": "For how long may an observation, a scenario and a result be used?",
+      "engine": [],
+      "models": []
+    },
+    {
+      "name": "limitations",
+      "asks": "What can a result not show?",
+      "engine": [
+        "limitations"
+      ],
+      "models": []
+    },
+    {
+      "name": "tool_contract",
+      "asks": "What does the calculation tool accept, return and refuse?",
+      "engine": [
+        "inputs",
+        "outputs"
+      ],
+      "models": []
+    },
+    {
+      "name": "model_dependencies",
+      "asks": "What does the runway take from the startup model and the valuation, and at which version?",
+      "engine": [],
+      "models": [
+        "GF-M31",
+        "GF-M32"
+      ]
+    },
+    {
+      "name": "counterexamples",
+      "asks": "For which cases is a plausible answer wrong, and why?",
+      "engine": [],
+      "models": []
+    }
+  ],
+  "author": "session-e"
+}

@@ -1,0 +1,798 @@
+{
+  "complete": {
+    "binding": {
+      "area": "financial-model",
+      "description": "Invented.",
+      "evaluations": [
+        "independent-oracle"
+      ],
+      "examples": [],
+      "figures": "none",
+      "instruction": "Propose the calculation, or say what is missing.",
+      "knowledge": {
+        "burn_assumptions": {
+          "max_age_days": null,
+          "required": true
+        },
+        "cash_basis": {
+          "max_age_days": null,
+          "required": true
+        },
+        "counterexamples": {
+          "max_age_days": null,
+          "required": true
+        },
+        "inputs": {
+          "max_age_days": null,
+          "required": true
+        },
+        "limitations": {
+          "max_age_days": null,
+          "required": true
+        },
+        "methodology": {
+          "max_age_days": null,
+          "required": true
+        },
+        "missing_inputs": {
+          "max_age_days": null,
+          "required": true
+        },
+        "model_dependencies": {
+          "max_age_days": null,
+          "required": true
+        },
+        "runway_definition": {
+          "max_age_days": null,
+          "required": true
+        },
+        "temporal_validity": {
+          "max_age_days": null,
+          "required": true
+        },
+        "timing": {
+          "max_age_days": null,
+          "required": true
+        },
+        "tool_contract": {
+          "max_age_days": null,
+          "required": true
+        },
+        "units": {
+          "max_age_days": null,
+          "required": true
+        }
+      },
+      "limits": {
+        "latency_p95_us": null,
+        "max_attempts": 2,
+        "max_output_tokens": 256,
+        "max_total_tokens": 8000,
+        "max_wall_ms": 60000
+      },
+      "output": "tool",
+      "skill": "financial-model",
+      "specialist_id": "runway-mock",
+      "status": "rehearsal",
+      "tools": {
+        "propose_calculation": "required"
+      },
+      "version": "0.1",
+      "words": []
+    },
+    "package": {
+      "assembly_sha256": "2402fd5320a081ffa280fdd9236cf638f0f21325f3af9b6d56e72dbc69b71766",
+      "basis_sha256": "d4a014080f0d8044ee508c8f5776ce602c6ed7ac86af1a32058181b3dbc3edc8",
+      "compiled_at": "2026-01-10T00:00:00Z",
+      "complete": true,
+      "contract": "gefi.model.knowledge-package.v1",
+      "data_head": "f0c5fbc237afbeff8474585ca85a0dde5d637431bfc2bd790b7246ab7be7e74e",
+      "definition": "def-58b1d28fdeddaf98",
+      "dependencies": {
+        "closure": "complete",
+        "evidence_sha256": "9cbd358b0235b3e9ae53cb67a196a8d1efc60d32d4bb8bf3770c6bcdefe6e3a5"
+      },
+      "enabled": false,
+      "engine_sha256": "de55d8c0e8b23d01db0ffdd9949708cf08495f25dca65d3ac7c77ca0a599fe25",
+      "engine_version": "runway-1.0.0",
+      "expires_at": "2027-01-01T00:00:00Z",
+      "integration": "mock",
+      "knowledge_as_of": "2026-01-01T00:00:00Z",
+      "model_id": "model-runway",
+      "permissions": [
+        {
+          "blocked": [],
+          "permission": "retrieval"
+        },
+        {
+          "blocked": [],
+          "permission": "display"
+        },
+        {
+          "blocked": [],
+          "permission": "evaluation"
+        },
+        {
+          "blocked": [],
+          "permission": "calculation"
+        },
+        {
+          "blocked": [
+            "training_not_authorized"
+          ],
+          "permission": "adaptation"
+        }
+      ],
+      "problems": [],
+      "product_commit": "cccccccccccccccccccccccccccccccccccccccc",
+      "purpose": "credit_review",
+      "qualified": false,
+      "research_head": "8ef25fb826d55c6813d923d080260017b7ecb66a94855d6e48b93207467a76be",
+      "slots": [
+        {
+          "blocked": [],
+          "claims": [
+            {
+              "claim_id": "about-burn_assumptions",
+              "claim_sha256": "05cf2716a3416d98c2da66d052f03bbf330fe1bc223d534c628b8176a8607dd3",
+              "derived_from": [],
+              "evidence": [
+                {
+                  "content_sha256": "b98d95fc172537c7bbd194c2692cc80997a34bec230ba38750022f3a82271acd",
+                  "quote_sha256": "0318f3dce9ccaeb2fb32cd02ec58de3e835e2f14fd7127dd352f027256b20187",
+                  "revision": "r1",
+                  "source_id": "guide"
+                }
+              ],
+              "expires_at": "2027-01-01T00:00:00Z",
+              "kind": "accepted_decision",
+              "known_at": "2026-01-01T00:00:00Z",
+              "permissions": [
+                "retrieval",
+                "display",
+                "evaluation",
+                "calculation",
+                "adaptation"
+              ],
+              "rights_sha256": "42e389a0df2dd1ba413e7c97e8653bfbcc09f9f69f98a35cb0fafbdf0e08aa54"
+            }
+          ],
+          "engine_sha256": null,
+          "slot": "burn_assumptions"
+        },
+        {
+          "blocked": [],
+          "claims": [
+            {
+              "claim_id": "about-cash_basis",
+              "claim_sha256": "df7d15fb1fff143e304bfa914bb85da7bb0eeb363086f0eed7a452720935a0e7",
+              "derived_from": [],
+              "evidence": [
+                {
+                  "content_sha256": "357ee87e3cdea6278e8c9f828813a2065302ede45552fb7b754c28597bd6bb32",
+                  "quote_sha256": "0318f3dce9ccaeb2fb32cd02ec58de3e835e2f14fd7127dd352f027256b20187",
+                  "revision": "r1",
+                  "source_id": "ledger"
+                }
+              ],
+              "expires_at": "2027-01-01T00:00:00Z",
+              "kind": "accepted_decision",
+              "known_at": "2026-01-01T00:00:00Z",
+              "permissions": [
+                "retrieval",
+                "display",
+                "evaluation",
+                "calculation",
+                "adaptation"
+              ],
+              "rights_sha256": "4e1c73979ad5270327f88b7fdc2b54b549f326faf483ba83efcbd1c625694f1d"
+            }
+          ],
+          "engine_sha256": null,
+          "slot": "cash_basis"
+        },
+        {
+          "blocked": [],
+          "claims": [
+            {
+              "claim_id": "about-counterexamples",
+              "claim_sha256": "1e23b51ac3c4b8a6a50829640c16330a5e9b154fd237bc20f53d22f5541d77d2",
+              "derived_from": [],
+              "evidence": [
+                {
+                  "content_sha256": "b98d95fc172537c7bbd194c2692cc80997a34bec230ba38750022f3a82271acd",
+                  "quote_sha256": "0318f3dce9ccaeb2fb32cd02ec58de3e835e2f14fd7127dd352f027256b20187",
+                  "revision": "r1",
+                  "source_id": "guide"
+                }
+              ],
+              "expires_at": "2027-01-01T00:00:00Z",
+              "kind": "accepted_decision",
+              "known_at": "2026-01-01T00:00:00Z",
+              "permissions": [
+                "retrieval",
+                "display",
+                "evaluation",
+                "calculation",
+                "adaptation"
+              ],
+              "rights_sha256": "42e389a0df2dd1ba413e7c97e8653bfbcc09f9f69f98a35cb0fafbdf0e08aa54"
+            }
+          ],
+          "engine_sha256": null,
+          "slot": "counterexamples"
+        },
+        {
+          "blocked": [],
+          "claims": [
+            {
+              "claim_id": "about-inputs",
+              "claim_sha256": "b10fcca2b4fad3fb5c67dd70b80c9dfab7c2d222754f085074d5ee9124eb7284",
+              "derived_from": [],
+              "evidence": [
+                {
+                  "content_sha256": "b98d95fc172537c7bbd194c2692cc80997a34bec230ba38750022f3a82271acd",
+                  "quote_sha256": "0318f3dce9ccaeb2fb32cd02ec58de3e835e2f14fd7127dd352f027256b20187",
+                  "revision": "r1",
+                  "source_id": "guide"
+                }
+              ],
+              "expires_at": "2027-01-01T00:00:00Z",
+              "kind": "accepted_decision",
+              "known_at": "2026-01-01T00:00:00Z",
+              "permissions": [
+                "retrieval",
+                "display",
+                "evaluation",
+                "calculation",
+                "adaptation"
+              ],
+              "rights_sha256": "42e389a0df2dd1ba413e7c97e8653bfbcc09f9f69f98a35cb0fafbdf0e08aa54"
+            }
+          ],
+          "engine_sha256": "e1876f93899b962a14c7ea1f78886daf932ebeb967ff9c3cb09cf3ee7ac96fb4",
+          "slot": "inputs"
+        },
+        {
+          "blocked": [],
+          "claims": [
+            {
+              "claim_id": "about-limitations",
+              "claim_sha256": "b9d551395a87e37e3f489f13aed446be10a464cff3390f95ae68e5e876141b64",
+              "derived_from": [],
+              "evidence": [
+                {
+                  "content_sha256": "b98d95fc172537c7bbd194c2692cc80997a34bec230ba38750022f3a82271acd",
+                  "quote_sha256": "0318f3dce9ccaeb2fb32cd02ec58de3e835e2f14fd7127dd352f027256b20187",
+                  "revision": "r1",
+                  "source_id": "guide"
+                }
+              ],
+              "expires_at": "2027-01-01T00:00:00Z",
+              "kind": "accepted_decision",
+              "known_at": "2026-01-01T00:00:00Z",
+              "permissions": [
+                "retrieval",
+                "display",
+                "evaluation",
+                "calculation",
+                "adaptation"
+              ],
+              "rights_sha256": "42e389a0df2dd1ba413e7c97e8653bfbcc09f9f69f98a35cb0fafbdf0e08aa54"
+            }
+          ],
+          "engine_sha256": "7e3042698dcc0a721744415e6a0e35cc718235b53a68bfeb1d3847d231427718",
+          "slot": "limitations"
+        },
+        {
+          "blocked": [],
+          "claims": [
+            {
+              "claim_id": "about-methodology",
+              "claim_sha256": "18399af57bf91924db265849863093f2139a49a569e2bcf3fd120fce619d7300",
+              "derived_from": [],
+              "evidence": [
+                {
+                  "content_sha256": "b98d95fc172537c7bbd194c2692cc80997a34bec230ba38750022f3a82271acd",
+                  "quote_sha256": "0318f3dce9ccaeb2fb32cd02ec58de3e835e2f14fd7127dd352f027256b20187",
+                  "revision": "r1",
+                  "source_id": "guide"
+                }
+              ],
+              "expires_at": "2027-01-01T00:00:00Z",
+              "kind": "accepted_decision",
+              "known_at": "2026-01-01T00:00:00Z",
+              "permissions": [
+                "retrieval",
+                "display",
+                "evaluation",
+                "calculation",
+                "adaptation"
+              ],
+              "rights_sha256": "42e389a0df2dd1ba413e7c97e8653bfbcc09f9f69f98a35cb0fafbdf0e08aa54"
+            }
+          ],
+          "engine_sha256": "978e927ccec971236360bb944dc5a39c85180143cb719b5c731c77cf53fd4e78",
+          "slot": "methodology"
+        },
+        {
+          "blocked": [],
+          "claims": [
+            {
+              "claim_id": "about-missing_inputs",
+              "claim_sha256": "5e2931a097624c2c7062f6132e3d9e4b59591fbfcb2bed82c2acf9fc1d0f8b77",
+              "derived_from": [],
+              "evidence": [
+                {
+                  "content_sha256": "b98d95fc172537c7bbd194c2692cc80997a34bec230ba38750022f3a82271acd",
+                  "quote_sha256": "0318f3dce9ccaeb2fb32cd02ec58de3e835e2f14fd7127dd352f027256b20187",
+                  "revision": "r1",
+                  "source_id": "guide"
+                }
+              ],
+              "expires_at": "2027-01-01T00:00:00Z",
+              "kind": "accepted_decision",
+              "known_at": "2026-01-01T00:00:00Z",
+              "permissions": [
+                "retrieval",
+                "display",
+                "evaluation",
+                "calculation",
+                "adaptation"
+              ],
+              "rights_sha256": "42e389a0df2dd1ba413e7c97e8653bfbcc09f9f69f98a35cb0fafbdf0e08aa54"
+            }
+          ],
+          "engine_sha256": "f2c1c9f114731adbdd422c80233e4b0ce11073e7f6f88bce78edaee47521e0dc",
+          "slot": "missing_inputs"
+        },
+        {
+          "blocked": [],
+          "claims": [
+            {
+              "claim_id": "about-model_dependencies",
+              "claim_sha256": "0043ec861a3eac248e7c6e6515535a2804fb9a746bc74acfab74e6378e83c45b",
+              "derived_from": [],
+              "evidence": [
+                {
+                  "content_sha256": "b98d95fc172537c7bbd194c2692cc80997a34bec230ba38750022f3a82271acd",
+                  "quote_sha256": "0318f3dce9ccaeb2fb32cd02ec58de3e835e2f14fd7127dd352f027256b20187",
+                  "revision": "r1",
+                  "source_id": "guide"
+                }
+              ],
+              "expires_at": "2027-01-01T00:00:00Z",
+              "kind": "accepted_decision",
+              "known_at": "2026-01-01T00:00:00Z",
+              "permissions": [
+                "retrieval",
+                "display",
+                "evaluation",
+                "calculation",
+                "adaptation"
+              ],
+              "rights_sha256": "42e389a0df2dd1ba413e7c97e8653bfbcc09f9f69f98a35cb0fafbdf0e08aa54"
+            }
+          ],
+          "engine_sha256": "fa8f511249d675d391a8a715e75ad3af1c9134200115dcac31948a3793ec7991",
+          "slot": "model_dependencies"
+        },
+        {
+          "blocked": [],
+          "claims": [
+            {
+              "claim_id": "about-runway_definition",
+              "claim_sha256": "e0b92b73db531284dcc4086d678d562e197f6b17eb8656efdb716f8dce943cf5",
+              "derived_from": [],
+              "evidence": [
+                {
+                  "content_sha256": "b98d95fc172537c7bbd194c2692cc80997a34bec230ba38750022f3a82271acd",
+                  "quote_sha256": "0318f3dce9ccaeb2fb32cd02ec58de3e835e2f14fd7127dd352f027256b20187",
+                  "revision": "r1",
+                  "source_id": "guide"
+                }
+              ],
+              "expires_at": "2027-01-01T00:00:00Z",
+              "kind": "accepted_decision",
+              "known_at": "2026-01-01T00:00:00Z",
+              "permissions": [
+                "retrieval",
+                "display",
+                "evaluation",
+                "calculation",
+                "adaptation"
+              ],
+              "rights_sha256": "42e389a0df2dd1ba413e7c97e8653bfbcc09f9f69f98a35cb0fafbdf0e08aa54"
+            }
+          ],
+          "engine_sha256": null,
+          "slot": "runway_definition"
+        },
+        {
+          "blocked": [],
+          "claims": [
+            {
+              "claim_id": "about-temporal_validity",
+              "claim_sha256": "579219c0cee00e4fd88a0dfc74dd8eb795c76151c35f2bac42abc0dcfeedd87f",
+              "derived_from": [],
+              "evidence": [
+                {
+                  "content_sha256": "b98d95fc172537c7bbd194c2692cc80997a34bec230ba38750022f3a82271acd",
+                  "quote_sha256": "0318f3dce9ccaeb2fb32cd02ec58de3e835e2f14fd7127dd352f027256b20187",
+                  "revision": "r1",
+                  "source_id": "guide"
+                }
+              ],
+              "expires_at": "2027-01-01T00:00:00Z",
+              "kind": "accepted_decision",
+              "known_at": "2026-01-01T00:00:00Z",
+              "permissions": [
+                "retrieval",
+                "display",
+                "evaluation",
+                "calculation",
+                "adaptation"
+              ],
+              "rights_sha256": "42e389a0df2dd1ba413e7c97e8653bfbcc09f9f69f98a35cb0fafbdf0e08aa54"
+            }
+          ],
+          "engine_sha256": null,
+          "slot": "temporal_validity"
+        },
+        {
+          "blocked": [],
+          "claims": [
+            {
+              "claim_id": "about-timing",
+              "claim_sha256": "634ddf334d58c6a6cd2acf54e080209bd8e9719b7a65293c7377b152afdedc4d",
+              "derived_from": [],
+              "evidence": [
+                {
+                  "content_sha256": "b98d95fc172537c7bbd194c2692cc80997a34bec230ba38750022f3a82271acd",
+                  "quote_sha256": "0318f3dce9ccaeb2fb32cd02ec58de3e835e2f14fd7127dd352f027256b20187",
+                  "revision": "r1",
+                  "source_id": "guide"
+                }
+              ],
+              "expires_at": "2027-01-01T00:00:00Z",
+              "kind": "accepted_decision",
+              "known_at": "2026-01-01T00:00:00Z",
+              "permissions": [
+                "retrieval",
+                "display",
+                "evaluation",
+                "calculation",
+                "adaptation"
+              ],
+              "rights_sha256": "42e389a0df2dd1ba413e7c97e8653bfbcc09f9f69f98a35cb0fafbdf0e08aa54"
+            }
+          ],
+          "engine_sha256": "29f3eef521d02609fdb700a482506c31e8246ad145a0bf62473b8e9592f5885d",
+          "slot": "timing"
+        },
+        {
+          "blocked": [],
+          "claims": [
+            {
+              "claim_id": "about-tool_contract",
+              "claim_sha256": "df9915da5c9e8bb6a67f33e14e815e37230fe8087b41ee5b4a11802bbd3f347f",
+              "derived_from": [],
+              "evidence": [
+                {
+                  "content_sha256": "b98d95fc172537c7bbd194c2692cc80997a34bec230ba38750022f3a82271acd",
+                  "quote_sha256": "0318f3dce9ccaeb2fb32cd02ec58de3e835e2f14fd7127dd352f027256b20187",
+                  "revision": "r1",
+                  "source_id": "guide"
+                }
+              ],
+              "expires_at": "2027-01-01T00:00:00Z",
+              "kind": "accepted_decision",
+              "known_at": "2026-01-01T00:00:00Z",
+              "permissions": [
+                "retrieval",
+                "display",
+                "evaluation",
+                "calculation",
+                "adaptation"
+              ],
+              "rights_sha256": "42e389a0df2dd1ba413e7c97e8653bfbcc09f9f69f98a35cb0fafbdf0e08aa54"
+            }
+          ],
+          "engine_sha256": "930c8ac737a2c5e8db8638bbe304102e37c60105916a176d78ab8543e42515ea",
+          "slot": "tool_contract"
+        },
+        {
+          "blocked": [],
+          "claims": [
+            {
+              "claim_id": "about-units",
+              "claim_sha256": "cabbea70aad62bd16484702bbf87f92f94f12e8192b87956ca3087f7027003ff",
+              "derived_from": [],
+              "evidence": [
+                {
+                  "content_sha256": "b98d95fc172537c7bbd194c2692cc80997a34bec230ba38750022f3a82271acd",
+                  "quote_sha256": "0318f3dce9ccaeb2fb32cd02ec58de3e835e2f14fd7127dd352f027256b20187",
+                  "revision": "r1",
+                  "source_id": "guide"
+                }
+              ],
+              "expires_at": "2027-01-01T00:00:00Z",
+              "kind": "accepted_decision",
+              "known_at": "2026-01-01T00:00:00Z",
+              "permissions": [
+                "retrieval",
+                "display",
+                "evaluation",
+                "calculation",
+                "adaptation"
+              ],
+              "rights_sha256": "42e389a0df2dd1ba413e7c97e8653bfbcc09f9f69f98a35cb0fafbdf0e08aa54"
+            }
+          ],
+          "engine_sha256": "1a4434f2da5fa68151415b931955ab296a6e90d24c0789cefbf10c498c79e177",
+          "slot": "units"
+        }
+      ],
+      "slots_sha256": "d1b5efc005b262656c71aae9976909e8d63ec8218872823e470feb0ae101353b",
+      "tenant": "tenant-a"
+    },
+    "summary": {
+      "complete": true,
+      "enabled": false,
+      "engine_sha256": "de55d8c0e8b23d01db0ffdd9949708cf08495f25dca65d3ac7c77ca0a599fe25",
+      "engine_version": "runway-1.0.0",
+      "integration": "mock",
+      "model_id": "model-runway",
+      "permissions": {
+        "adaptation": [
+          "training_not_authorized"
+        ],
+        "calculation": [],
+        "display": [],
+        "evaluation": [],
+        "retrieval": []
+      },
+      "problems": [],
+      "product_commit": "cccccccccccccccccccccccccccccccccccccccc",
+      "qualified": false,
+      "report": "gefi.model.knowledge-package-summary.v1",
+      "slots": {
+        "burn_assumptions": {
+          "blocked": [],
+          "filled": true
+        },
+        "cash_basis": {
+          "blocked": [],
+          "filled": true
+        },
+        "counterexamples": {
+          "blocked": [],
+          "filled": true
+        },
+        "inputs": {
+          "blocked": [],
+          "filled": true
+        },
+        "limitations": {
+          "blocked": [],
+          "filled": true
+        },
+        "methodology": {
+          "blocked": [],
+          "filled": true
+        },
+        "missing_inputs": {
+          "blocked": [],
+          "filled": true
+        },
+        "model_dependencies": {
+          "blocked": [],
+          "filled": true
+        },
+        "runway_definition": {
+          "blocked": [],
+          "filled": true
+        },
+        "temporal_validity": {
+          "blocked": [],
+          "filled": true
+        },
+        "timing": {
+          "blocked": [],
+          "filled": true
+        },
+        "tool_contract": {
+          "blocked": [],
+          "filled": true
+        },
+        "units": {
+          "blocked": [],
+          "filled": true
+        }
+      }
+    }
+  },
+  "fixture": "gefi.model.package-cases.v1",
+  "integration": "mock",
+  "note": "Invented records. Even the complete package is disabled and qualifies nothing.",
+  "refused": {
+    "binding": {
+      "area": "financial-model",
+      "description": "Invented.",
+      "evaluations": [
+        "independent-oracle"
+      ],
+      "examples": [],
+      "figures": "none",
+      "instruction": "Propose the calculation, or say what is missing.",
+      "knowledge": {
+        "burn_assumptions": {
+          "max_age_days": null,
+          "required": true
+        },
+        "cash_basis": {
+          "max_age_days": null,
+          "required": true
+        },
+        "counterexamples": {
+          "max_age_days": null,
+          "required": true
+        },
+        "inputs": {
+          "max_age_days": null,
+          "required": true
+        },
+        "limitations": {
+          "max_age_days": null,
+          "required": true
+        },
+        "methodology": {
+          "max_age_days": null,
+          "required": true
+        },
+        "missing_inputs": {
+          "max_age_days": null,
+          "required": true
+        },
+        "model_dependencies": {
+          "max_age_days": null,
+          "required": true
+        },
+        "runway_definition": {
+          "max_age_days": null,
+          "required": true
+        },
+        "temporal_validity": {
+          "max_age_days": null,
+          "required": true
+        },
+        "timing": {
+          "max_age_days": null,
+          "required": true
+        },
+        "tool_contract": {
+          "max_age_days": null,
+          "required": true
+        },
+        "units": {
+          "max_age_days": null,
+          "required": true
+        }
+      },
+      "limits": {
+        "latency_p95_us": null,
+        "max_attempts": 2,
+        "max_output_tokens": 256,
+        "max_total_tokens": 8000,
+        "max_wall_ms": 60000
+      },
+      "output": "tool",
+      "skill": "financial-model",
+      "specialist_id": "runway-mock",
+      "status": "withdrawn",
+      "tools": {
+        "propose_calculation": "required"
+      },
+      "version": "0.1",
+      "words": []
+    },
+    "summary": {
+      "complete": false,
+      "enabled": false,
+      "engine_sha256": "de55d8c0e8b23d01db0ffdd9949708cf08495f25dca65d3ac7c77ca0a599fe25",
+      "engine_version": "runway-1.0.0",
+      "integration": "mock",
+      "model_id": "model-runway",
+      "permissions": {
+        "adaptation": [
+          "claim_revoked",
+          "no_claim_available",
+          "training_not_authorized"
+        ],
+        "calculation": [
+          "claim_revoked",
+          "dependencies_incomplete",
+          "no_claim_available"
+        ],
+        "display": [
+          "claim_revoked",
+          "no_claim_available"
+        ],
+        "evaluation": [
+          "claim_revoked",
+          "no_claim_available"
+        ],
+        "retrieval": [
+          "claim_revoked",
+          "no_claim_available"
+        ]
+      },
+      "problems": [
+        "claim_revoked",
+        "dependencies_incomplete",
+        "no_claim_available"
+      ],
+      "product_commit": "cccccccccccccccccccccccccccccccccccccccc",
+      "qualified": false,
+      "report": "gefi.model.knowledge-package-summary.v1",
+      "slots": {
+        "burn_assumptions": {
+          "blocked": [],
+          "filled": true
+        },
+        "cash_basis": {
+          "blocked": [],
+          "filled": true
+        },
+        "counterexamples": {
+          "blocked": [
+            "no_claim_available"
+          ],
+          "filled": false
+        },
+        "inputs": {
+          "blocked": [],
+          "filled": true
+        },
+        "limitations": {
+          "blocked": [],
+          "filled": true
+        },
+        "methodology": {
+          "blocked": [],
+          "filled": true
+        },
+        "missing_inputs": {
+          "blocked": [],
+          "filled": true
+        },
+        "model_dependencies": {
+          "blocked": [],
+          "filled": true
+        },
+        "runway_definition": {
+          "blocked": [],
+          "filled": true
+        },
+        "temporal_validity": {
+          "blocked": [],
+          "filled": true
+        },
+        "timing": {
+          "blocked": [],
+          "filled": true
+        },
+        "tool_contract": {
+          "blocked": [],
+          "filled": true
+        },
+        "units": {
+          "blocked": [
+            "claim_revoked"
+          ],
+          "filled": false
+        }
+      }
+    }
+  }
+}

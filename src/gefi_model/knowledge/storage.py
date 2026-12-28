@@ -194,6 +194,10 @@ class Store:
         row = self.db.execute("SELECT digest FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
         return str(row[0]) if row else GENESIS
 
+    def has_event(self, head: str) -> bool:
+        """Whether an earlier `audit_head` is part of this trail. It does not check the trail itself."""
+        return head == GENESIS or self.row("SELECT 1 FROM audit WHERE digest = ?", head) is not None
+
     def verify_audit(self, *, includes: str | None = None) -> int:
         """Recompute the chain. `includes` is an earlier `audit_head`, which must still be part of it."""
         previous, seen, count = GENESIS, {GENESIS}, 0
