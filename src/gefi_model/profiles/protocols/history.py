@@ -11,7 +11,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from gefi_model.canonical import digest
-from gefi_model.ops.common import CHAIN, ChainStore, Clock, stamp
+from gefi_model.ops.common import CHAIN, Clock, stamp
+from gefi_model.profiles.protocols.book import TimedBook
 from gefi_model.profiles.protocols.eligibility import StudyRefused, commitment, seconds
 from gefi_model.profiles.protocols.study import Consent, StudyAuthority, StudyEvidence
 from gefi_model.profiles.protocols.terms import AssuranceDecision, RoundRecord, StudyTerms
@@ -150,7 +151,7 @@ class History:
         return Affected(tuple(hit), tuple(later), tuple(item["round_id"] for item in rounds[:first]), tuple(tried))
 
 
-class StudyBook(ChainStore):
+class StudyBook(TimedBook):
     schema = (
         CHAIN + "CREATE TABLE decided (study_id TEXT, round_id TEXT, evidence TEXT NOT NULL, "
         "PRIMARY KEY (study_id, round_id));"
@@ -172,7 +173,7 @@ class StudyBook(ChainStore):
         with self.write() as conn:
             history = History(tuple(self.entries(self.noted_head)))
             newest = history.newest_authority(study)
-            if as_of > self.clock() or (newest is not None and as_of < newest):
+            if as_of > self._now(conn) or (newest is not None and as_of < newest):
                 return False
             known, seen = history.consent_versions(study), history.withdrawn(study)
             gone = sorted({tag(key, study, item.consent_id) for item in authority.withdrawals} - seen)
@@ -195,7 +196,7 @@ class StudyBook(ChainStore):
 
     def _append(self, conn: Any, body: Json) -> None:
         seq, previous = self.last(conn)
-        self.add(conn, body | {"seq": seq + 1, "previous": previous, "at": stamp(self.clock())})
+        self.add(conn, body | {"seq": seq + 1, "previous": previous, "at": stamp(self._now(conn))})
 
     def enter(
         self,

@@ -84,6 +84,8 @@ def _with_terms(
     record = _load(RoundRecord, args.record)
     exchange = None if args.exchange is None else _load(ProtocolExchange, args.exchange)
     book = None if args.book is None else StudyBook(args.book, clock=lambda: now, noted_head=args.book_head)
+    if book is not None:  # A book that saw a later time keeps to it.
+        now = book.now()
     if args.reproduce is not None:
         decision, history = _load(AssuranceDecision, args.reproduce), None if book is None else book.history()
         reproduce(decision, authority, evidence, terms, record, exchange, key=key, now=now, history=history)
