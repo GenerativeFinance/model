@@ -11,6 +11,7 @@ way in which a request can end and gives the request with its result, as a fixtu
 from __future__ import annotations
 
 import hashlib
+import itertools
 import os
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -46,13 +47,13 @@ class Clock:
         return self.us
 
 
-def _entry(name: str) -> Record:
+def _entry(name: str, task: str = "chat") -> Record:
     grants = dict.fromkeys(("commercial_use", "redistribution", "training", "fine_tuning"), False)
     return {
         "schema": "gefi.model.entry.v1",
         "model_id": f"rehearsal-{name}",
         "revision": "0" * 40,
-        "task": "chat",
+        "task": task,
         "format": "gguf",
         "quantization": {"scheme": "none", "bits_per_weight_milli": 4500},
         "files": [{"path": "rehearsal.gguf", "sha256": _sha(name), "bytes": 4 * GIB}],
@@ -72,8 +73,10 @@ def _entry(name: str) -> Record:
     }
 
 
-def _session(folder: Path, name: str, backend: MockBackend, clock: Clock) -> InferenceSession:
-    model = _entry(name)
+def scripted_session(
+    folder: Path, name: str, backend: MockBackend, clock: Clock, task: str = "chat", budget: Budget | None = None
+) -> InferenceSession:
+    model = _entry(name, task)
     machine = hardware.declared(
         label="rehearsal",
         system_bytes=64 * GIB,
@@ -117,7 +120,7 @@ def _session(folder: Path, name: str, backend: MockBackend, clock: Clock) -> Inf
         hardware=machine,
         revocations=lambda: {"schema": approval.REVOCATIONS_SCHEMA, "epoch": 1, "revoked": []},
         backend=backend,
-        budget=Budget(calls=10**6, tokens=10**9, time_us=10**15),
+        budget=budget or Budget(calls=10**6, tokens=10**9, time_us=10**15),
         state_dir=places[0],
         lock_dir=places[1],
         sample=lambda: hardware.pressure("normal", 40 * GIB, 0, 100),
@@ -142,7 +145,7 @@ class RehearsalHost:
     ) -> None:
         self.clock, self.calculations = Clock(), list(calculations)
         self.sessions = {
-            name: _session(
+            name: scripted_session(
                 Path(state_dir),
                 name,
                 script if isinstance(script, MockBackend) else MockBackend(script, clock=self.clock),
@@ -150,13 +153,14 @@ class RehearsalHost:
             )
             for name, script in scripts.items()
         }
+        count = itertools.count(1)
         self.runtime = runtime.SpecialistRuntime(
             bindings,
             choose=self._choose,
             connect=self._connect,
             now=lambda: NOW,
             rehearsal=True,
-            **{"clock_us": self.clock, **options},
+            **{"clock_us": self.clock, "new_name": lambda: f"rehearsal-{next(count)}", **options},
         )
 
     def _choose(self, job: Record, demand: Record, latency: int | None) -> Record:
