@@ -17,6 +17,7 @@ paths = [
   "src/gefi_model/plugins/typescript.py", "src/gefi_model/plugins/repair01.py",
   "src/gefi_model/plugins/rehearsal.py", "src/gefi_model/plugins/marketplace.py", "src/gefi_model/marketplace",
   "src/gefi_model/plugins/science.py", "src/gefi_model/science", "src/gefi_model/plugins/specialists.py",
+  "src/gefi_model/plugins/specialist_rehearsal.py", "src/gefi_model/plugins/specialist_readiness.py",
   "docs/marketplace.md",
   "src/gefi_model/adapters/__init__.py", "src/gefi_model/adapters/github", "src/gefi_model/adapters/mocks",
   "src/gefi_model/controller", "src/gefi_model/profiles/__init__.py", "src/gefi_model/profiles/typescript",
