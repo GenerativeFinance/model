@@ -465,6 +465,7 @@ def _context_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--inventory", type=Path, help="records that the Cloudflare connector wrote for this caller")
     parser.add_argument("--library", type=Path, help="admitted research, read as --workspace")
     parser.add_argument("--workspace")
+    parser.add_argument("--project", help="whose research --library holds; a specialist request takes no other")
     _sha_option(parser)
 
 
@@ -473,9 +474,11 @@ def _context(args: argparse.Namespace, settings: Settings) -> int:
     inventory = None if args.inventory is None else records(args.inventory.read_bytes())
     papers = None
     if args.library is not None:
+        if not args.project:
+            raise context.ContextError("project_missing", "--library needs --project")
         now = format_timestamp(datetime.now(UTC))
         scope = Scope(args.workspace or "", now, now)
-        papers = context.research(Library.load(strict_loads(args.library.read_bytes())), scope)
+        papers = context.research(Library.load(strict_loads(args.library.read_bytes())), scope, project=args.project)
     desk = Desk(opened(args, settings))
     found = Assembler(desk, inventory=inventory, research=papers).package(
         args.profile, args.task, args.target, max_bytes=args.max_bytes

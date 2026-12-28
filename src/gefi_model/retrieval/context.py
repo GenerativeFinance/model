@@ -555,8 +555,8 @@ def sources(index: Index, package: Mapping[str, Any], *, project: str, kinds: It
         kind = _KIND.get(item["role"], "code")
         if kind not in allowed:
             continue
-        if item["path"] is None and item["project"] != project:
-            code = "evidence_without_project" if item["project"] is None else "evidence_of_another_project"
+        if item["path"] is None and item.get("project") != project:
+            code = "evidence_without_project" if item.get("project") is None else "evidence_of_another_project"
             raise ContextError(code, item["id"])
         text = content_of(index, item).decode("utf-8", "strict")
         where = f"{item['path']}:{item['line_start']}-{item['line_end']}\n" if item["path"] else ""

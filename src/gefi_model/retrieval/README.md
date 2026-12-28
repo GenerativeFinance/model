@@ -157,7 +157,7 @@ come from their owners and are checked by digest. A subject that the
 inventory did not record or calls not usable keeps the package `incomplete`. `research(library, scope)` brings a cited brief,
 `restricted` by default. The package carries `data_class` and does not check it: the caller decides who may see an item. 
 Evidence from outside also carries the `project` that its owner recorded. `sources` refuses it for another project, or without
-one. `recheck` compares a package with a newer commit.
+one. On the command line, `--library` needs `--project`. `recheck` compares a package with a newer commit.
 
 **27 engineering questions** (`tests/repo/data/engineering.json`, GeFi at `61d787a`): 22 were right in the first run, with
 no wrong link and no answer without ground. All 27 are right after repairs on the same questions. p50 26 ms, p95 0.62 s.

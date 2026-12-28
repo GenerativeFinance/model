@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -14,6 +15,7 @@ from repo.test_questions import API, CODE, ENGINE, product
 
 from gefi_model.adapters.repo.questions import Desk
 from gefi_model.canonical import digest
+from gefi_model.cli import main
 from gefi_model.retrieval.context import (
     PROFILES,
     RECORDS,
@@ -175,6 +177,34 @@ def test_evidence_of_another_project_is_not_relabelled(desk: Desk) -> None:
             rows(kind, "acme")
         with pytest.raises(ContextError, match="evidence_without_project: inv-1"):
             rows(kind, "gefi", project=None)
+
+
+def test_a_package_that_was_saved_before_projects_were_recorded(desk: Desk) -> None:
+    """Its evidence has no such field, which ended in a KeyError (found by session F in review)."""
+    made = Assembler(desk, inventory=lambda *_: [outside()]).package("cloudflare", "x", now=NOW)
+    body = {k: v for k, v in made.items() if k != "package_sha256"}
+    body["items"] = [{k: v for k, v in item.items() if k != "project"} for item in body["items"]]
+    old = {**body, "package_sha256": digest(body)}
+    check(old)
+    with pytest.raises(ContextError, match="evidence_without_project: inv-1"):
+        sources(desk.index, old, project="gefi", kinds=["inventory"])
+
+
+def test_the_command_names_the_project_of_its_research(
+    desk: Desk, world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Without it, `sources` refused everything that `--library` brought (found by session F in review)."""
+    monkeypatch.setenv("GEFI_MODEL_STATE_DIR", str(world.store.root.parent))
+    (tmp_path / "library.json").write_text(json.dumps(library_document()))
+    ask = ["context", "What was Harbor revenue for fiscal 2025?", "--profile", "financial_research"]
+    ask += ["--repo", str(world.repo.path), "--library", str(tmp_path / "library.json"), "--workspace", "desk"]
+    assert main([*ask, "--project", "gefi"]) == 0
+    made = json.loads(capsys.readouterr().out)
+    rows = sources(desk.index, made, project="gefi", kinds=["research"])
+    assert rows
+    assert {row["project"] for row in rows} == {"gefi"}
+    assert main(ask) != 0
+    assert "project_missing" in capsys.readouterr().err
 
 
 def test_an_older_package_names_what_changed(desk: Desk, world: World) -> None:
