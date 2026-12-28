@@ -73,6 +73,8 @@ paths = [
   "schemas/machine-qualification.v1.schema.json", "schemas/run-verification.v1.schema.json",
   "schemas/federated-assurance-decision.v1.schema.json", "schemas/federated-round-record.v1.schema.json",
   "schemas/federated-terms.v1.schema.json",
+  "schemas/host-observation.v1.schema.json", "schemas/host-run-authorization.v1.schema.json",
+  "schemas/host-verification.v1.schema.json",
 ]
 
 [sessions.evaluation]

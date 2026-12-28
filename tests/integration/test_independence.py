@@ -148,6 +148,28 @@ def test_a_task_that_moves_on_during_the_question_is_not_handed_over(harness: Ha
     assert harness.controller.view("task-1").packet_digest is None
 
 
+def test_a_new_candidate_during_the_question_does_not_get_the_old_ones_answer(harness: Harness) -> None:
+    runner = with_runner(harness, Runner(harness))
+    lease = harness.to_authorized()
+
+    def reviewed(patch: bytes) -> None:
+        harness.controller.propose(lease, patch, FIXTURE_AUTHOR)
+        harness.controller.run_tests(lease, harness.executor)
+        harness.controller.review("task-1", harness.evaluator)
+
+    def another() -> None:
+        runner.then = lambda: None
+        harness.controller.revise(lease, "Found a simpler patch")
+        reviewed(diff(new="bankers(x)"))
+
+    reviewed(diff())
+    runner.then = another
+    with pytest.raises(GefiModelError, match="changed in the meantime"):
+        harness.controller.hand_off("task-1")
+    assert harness.controller.view("task-1").packet_digest is None
+    assert harness.controller.hand_off("task-1").state is State.AWAITING_HUMAN
+
+
 def test_a_crash_right_before_the_handoff_leaves_no_half_note(harness: Harness) -> None:
     with_runner(harness, Runner(harness))
     harness.crash_at = "before-commit:hand_off"
