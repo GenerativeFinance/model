@@ -85,8 +85,9 @@ read, import, look for and list. `runner/independence.py` compares that with the
 | `undetermined` | The tests do not run on the base commit, or their setup starts a program that nobody can look into |
 | `unsupported` | `node-test` and `rust-libtest`. Vitest has no harness here at all |
 
-Only `independent` may pass without a person. A receipt without a verdict counts as none. The two runs share one budget: the
-first gets at most half. Its notes are used again for the same base, scopes, command and tests, in memory only.
+Only `independent` may pass without a person. A receipt without a verdict counts as none. The two runs share one budget, and
+the first gets at most half. `usage` in the receipt is what both used. The notes are used again for the same base, scopes,
+command and tests, in memory only.
 
 What it does **not** cover: the code under test runs in the process of its test and can forge the outcome of that one test.
 What the setup does only under a condition that the base run did not meet, nobody saw. A C extension that looks for files by

@@ -272,14 +272,15 @@ class Supervisor:
             return self._backend.run(spec, stop), None
         notes, base = self._look(checked, folder, scopes, spec, stop)
         if base is not None:  # Both runs share what was granted.
-            left = replace(
-                spec.limits,
-                wall_seconds=max(spec.limits.wall_seconds - (base.wall_ms or 0) / 1000, 0.01),
-                cpu_seconds=max(spec.limits.cpu_seconds - (base.cpu_ms or 0) / 1000, 0.01),
-            )
+            wall, cpu = spec.limits.wall_seconds, spec.limits.cpu_seconds
+            # What nobody measured counts with all that it could have used.
+            wall -= wall / 2 if base.wall_ms is None else base.wall_ms / 1000
+            cpu -= cpu / 2 if base.cpu_ms is None else base.cpu_ms / 1000
+            left = replace(spec.limits, wall_seconds=max(wall, 0.01), cpu_seconds=max(cpu, 0.01))
             spec = replace(spec, limits=left)
         result = self._backend.run(spec, stop)
-        return result, self._independent(checked, notes, base, result, scopes, spec.limits.storage_bytes)
+        verdict = self._independent(checked, notes, base, result, scopes, spec.limits.storage_bytes)
+        return (result if base is None else _both(base, result)), verdict
 
     def _spec(
         self,
@@ -463,6 +464,21 @@ class Supervisor:
 
 def _stamp(moment: int) -> str:
     return format_timestamp(datetime.fromtimestamp(moment, UTC))
+
+
+def _both(base: GuestResult, result: GuestResult) -> GuestResult:
+    """What the two guests used together. A part that nobody measured leaves the sum unknown."""
+
+    def sum_of(one: int | None, other: int | None) -> int | None:
+        return None if one is None or other is None else one + other
+
+    peaks = (base.peak_memory_bytes, result.peak_memory_bytes)
+    return replace(
+        result,
+        wall_ms=sum_of(base.wall_ms, result.wall_ms),
+        cpu_ms=sum_of(base.cpu_ms, result.cpu_ms),
+        peak_memory_bytes=None if None in peaks else max(peak or 0 for peak in peaks),
+    )
 
 
 def _outcomes(test_ids: Sequence[str], result: GuestResult) -> list[dict[str, str]]:

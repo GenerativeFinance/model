@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -462,17 +463,40 @@ def test_a_run_that_is_cancelled_on_the_base_never_starts_the_candidate(
 
 def test_both_runs_share_one_budget(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
     limits: list[tuple[float, float]] = []
+    results: list[Any] = []
     original: Callable[..., Any] = bench.backend.run
 
     def watch(spec: Any, stop: Any) -> Any:
         limits.append((spec.limits.wall_seconds, spec.limits.cpu_seconds))
-        return original(spec, stop)
+        results.append(original(spec, stop))
+        return results[-1]
 
     monkeypatch.setattr(bench.backend, "run", watch)
-    used = run(bench, "good", {"app/calc.py": FIXED})["independence"]["base_run_ms"]
+    receipt = run(bench, "good", {"app/calc.py": FIXED})
+    used = receipt["independence"]["base_run_ms"]
+    assert receipt["usage"] == {  # The receipt names what both used, or nobody would see the first one.
+        "wall_ms": sum(result.wall_ms for result in results),
+        "cpu_ms": sum(result.cpu_ms for result in results),
+        "peak_memory_bytes": max(result.peak_memory_bytes for result in results),
+    }
     assert limits[0] == (10, 10)
     assert limits[1][0] == pytest.approx(20 - used / 1000)
     assert limits[1][1] < 20
+
+
+def test_a_use_that_nobody_measured_counts_in_full(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
+    limits: list[tuple[float, float]] = []
+    original: Callable[..., Any] = bench.backend.run
+
+    def blind(spec: Any, stop: Any) -> Any:
+        limits.append((spec.limits.wall_seconds, spec.limits.cpu_seconds))
+        found = original(spec, stop)
+        return found if len(limits) > 1 else replace(found, wall_ms=None, cpu_ms=None, peak_memory_bytes=None)
+
+    monkeypatch.setattr(bench.backend, "run", blind)
+    receipt = run(bench, "good", {"app/calc.py": FIXED})
+    assert limits == [(10, 10), (10, 10)]
+    assert set(receipt["usage"].values()) == {None}
 
 
 def test_a_harness_without_support_says_so_and_starts_no_second_guest(
