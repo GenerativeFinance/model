@@ -29,6 +29,7 @@ def test_full_run_with_mocks_is_accepted_but_labelled_mock(harness: Harness, tmp
     assert packet.integration is Integration.MOCK
     assert {b.code for b in packet.qualification_blockers} == {
         "identity_not_authenticated", "mock_component", "no_model", "isolation_not_enforced",
+        "independence_unknown",
     }  # fmt: skip
     export_packet(packet, patch, tmp_path / "out")
     text = (tmp_path / "out" / "summary.md").read_text()

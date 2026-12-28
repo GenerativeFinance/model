@@ -15,7 +15,7 @@ from pathlib import Path
 
 from gefi_model.contracts import Integration
 from gefi_model.errors import GefiModelError, PolicyError, ReasonCode
-from gefi_model.ports import CheckRun, CommitInfo, Pull, PullReview
+from gefi_model.ports import CheckRun, CommitInfo, Pull, PullReview, PullState, Seen
 
 _FIXED_TIME = "2026-01-01T00:00:00Z"
 _ZERO = "0" * 40
@@ -109,13 +109,22 @@ class LocalForge:
         self._mine(repo)
         return tuple(body for author, body in self._comments.get(number, []) if author == self.identity)
 
-    def checks(self, repo: str, commit_sha: str) -> tuple[CheckRun, ...]:
+    def pull_state(self, repo: str, number: int) -> PullState:
         self._mine(repo)
-        return self._checks.get(commit_sha, ())
+        found = self._pulls.get(number)
+        if found is None:
+            return PullState(False, "", "", "")
+        now = self._as_now(found)
+        return PullState(True, now.branch, now.base, now.head_sha)
 
-    def reviews(self, repo: str, number: int) -> tuple[PullReview, ...]:
+    def checks(self, repo: str, commit_sha: str) -> Seen[CheckRun]:
         self._mine(repo)
-        return tuple(self._reviews.get(number, ()))
+        found = self._checks.get(commit_sha, ())
+        return Seen(tuple(replace(run, commit_sha=run.commit_sha or commit_sha) for run in found))
+
+    def reviews(self, repo: str, number: int) -> Seen[PullReview]:
+        self._mine(repo)
+        return Seen(tuple(self._reviews.get(number, ())))
 
     def create_branch(self, repo: str, branch: str, commit_sha: str) -> None:
         with self._write(repo, "create_branch"):

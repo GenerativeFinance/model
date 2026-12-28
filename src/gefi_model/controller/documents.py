@@ -32,6 +32,7 @@ from gefi_model.contracts.common import (
     RepoPath,
     ShortText,
     Timestamp,
+    inconsistent,
     require_order,
     require_unique,
 )
@@ -169,20 +170,77 @@ class PublicationPermit(Contract):
     expires_at: Timestamp
 
 
-class Feedback(Contract):
-    """What reviewers and checks said about one published commit. The words of others are counted, never obeyed."""
+class RequiredCheck(Model):
+    """One check that has to pass, and who may report it. Without the source, any app could use the same name."""
 
-    CONTRACT: ClassVar[str] = "gefi.model.pull-feedback.v1"
-    contract: Literal["gefi.model.pull-feedback.v1"] = "gefi.model.pull-feedback.v1"
+    name: ShortText
+    source: Annotated[str, Field(pattern=r"^(app|account):[1-9][0-9]{0,18}$")]
+    workflow: RepoPath | None = None
+    event: Annotated[str, Field(pattern=r"^[a-z_]{1,64}$")] | None = None
+
+
+class CheckPolicy(Contract):
+    """The checks that an owner wants to see for one branch of one repository. It is written by a person and compared
+    with nothing: whether the settings at the forge say the same is not known here."""
+
+    CONTRACT: ClassVar[str] = "gefi.model.check-policy.v1"
+    contract: Literal["gefi.model.check-policy.v1"] = "gefi.model.check-policy.v1"
+
+    repo: RepoName
+    base_branch: Identifier
+    revision: Positive
+    required: Annotated[tuple[RequiredCheck, ...], Field(min_length=1, max_length=100)]
+    set_by: Principal
+    identity_assurance: Literal["claimed"] = "claimed"
+    set_at: Timestamp
+
+    @model_validator(mode="after")
+    def _by_a_person(self) -> Self:
+        if self.set_by.kind != "human":
+            raise inconsistent("a person sets the required checks")
+        require_unique([f"{c.name}|{c.source}|{c.workflow}|{c.event}" for c in self.required], "required check")
+        return self
+
+
+class CheckResult(Model):
+    """What is known about one required check. Only `passed` is a pass."""
+
+    name: ShortText
+    source: ShortText
+    status: Literal["passed", "failed", "pending", "skipped", "canceled", "unavailable", "missing", "ambiguous"]
+    reason: Identifier
+    check_id: Count
+    workflow: ShortText | None
+    run_id: Count
+    attempt: Count
+
+
+class Feedback(Contract):
+    """What reviewers and checks said about one published commit. The words of others are counted, never obeyed.
+
+    It informs a person. No outcome approves, merges or releases anything."""
+
+    CONTRACT: ClassVar[str] = "gefi.model.pull-feedback.v2"
+    contract: Literal["gefi.model.pull-feedback.v2"] = "gefi.model.pull-feedback.v2"
 
     task_id: Identifier
+    repo: RepoName
+    base_branch: Identifier
     pull_number: Positive
     head_sha: GitSha
     outcome: Literal["waiting", "revise", "person_decides"]
+    policy_digest: Digest | None
+    checks: Annotated[tuple[CheckResult, ...], Field(max_length=100)]
+    """One for each required check, in the order of the policy."""
+    other_failures: Annotated[tuple[ShortText, ...], Field(max_length=100)]
+    """Checks that failed and that nobody requires. They are shown and lead to nothing."""
+    unread: Annotated[tuple[Identifier, ...], Field(max_length=10)]
+    """What could not be read to its end, and why."""
+    requests: Count
     failed_checks: Annotated[tuple[FailureReason, ...], Field(max_length=100)]
-    pending_checks: Annotated[tuple[ShortText, ...], Field(max_length=100)]
     changes_requested_by: Annotated[tuple[ShortText, ...], Field(max_length=100)]
     independent_approvals: Annotated[int, Field(ge=0)]
+    approved_by: Annotated[tuple[ShortText, ...], Field(max_length=100)]
     integration: Integration
     read_at: Timestamp
 
@@ -449,6 +507,7 @@ CONTROLLER_CONTRACTS: tuple[type[Contract], ...] = (
     Decision,
     InfrastructureGrant,
     PublicationPermit,
+    CheckPolicy,
     Feedback,
     SpecialistAgent,
     SpecialistRoster,

@@ -1,0 +1,302 @@
+{
+  "$defs": {
+    "Consumed": {
+      "additionalProperties": false,
+      "properties": {
+        "engine_calls": {
+          "default": 0,
+          "maximum": 10000000,
+          "minimum": 0,
+          "title": "Engine Calls",
+          "type": "integer"
+        },
+        "model_calls": {
+          "default": 0,
+          "maximum": 10000000,
+          "minimum": 0,
+          "title": "Model Calls",
+          "type": "integer"
+        },
+        "model_tokens": {
+          "default": 0,
+          "maximum": 10000000,
+          "minimum": 0,
+          "title": "Model Tokens",
+          "type": "integer"
+        },
+        "unknown_calls": {
+          "default": 0,
+          "description": "Calls that were begun and never answered. Counted as made.",
+          "maximum": 10000000,
+          "minimum": 0,
+          "title": "Unknown Calls",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "engine_calls",
+        "model_calls",
+        "model_tokens",
+        "unknown_calls"
+      ],
+      "title": "Consumed",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "NamedDigest": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "digest"
+      ],
+      "title": "NamedDigest",
+      "type": "object"
+    },
+    "RunStep": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/NamedDigest"
+          },
+          "maxItems": 32,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "integration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Integration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "refused": {
+          "default": [],
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*(:[\\x21-\\x7e]+)?$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Refused",
+          "type": "array"
+        },
+        "state": {
+          "enum": [
+            "held",
+            "open",
+            "refused",
+            "not_reached"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "step": {
+          "enum": [
+            "identity",
+            "rights",
+            "selection",
+            "calculation",
+            "inference",
+            "explanation",
+            "delivery"
+          ],
+          "title": "Step",
+          "type": "string"
+        },
+        "unavailable": {
+          "default": [],
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*(:[\\x21-\\x7e]+)?$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Unavailable",
+          "type": "array"
+        }
+      },
+      "required": [
+        "step",
+        "state",
+        "evidence",
+        "refused",
+        "unavailable",
+        "integration"
+      ],
+      "title": "RunStep",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "description": "Who asks for what, and as of when. The query is an opaque name: it never holds the question.",
+      "properties": {
+        "as_of": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "As Of",
+          "type": "string"
+        },
+        "model_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "model_version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Version",
+          "type": "string"
+        },
+        "principal": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Principal",
+          "type": "string"
+        },
+        "purpose": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "query_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Query Id",
+          "type": "string"
+        },
+        "tenant": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query_id",
+        "tenant",
+        "principal",
+        "purpose",
+        "model_id",
+        "model_version",
+        "as_of"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:specialist-run:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The end of one run. It names no amount and no text, and no outcome lets anybody use the specialist.",
+  "properties": {
+    "consumed": {
+      "$ref": "#/$defs/Consumed"
+    },
+    "contract": {
+      "const": "gefi.model.specialist-run.v1",
+      "default": "gefi.model.specialist-run.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "delivered": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Digest of the private answer that was handed over.",
+      "title": "Delivered"
+    },
+    "integration": {
+      "$ref": "#/$defs/Integration"
+    },
+    "outcome": {
+      "enum": [
+        "refused",
+        "calculation_only",
+        "explained"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "product_sha": {
+      "description": "Full Git object ID.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Product Sha",
+      "type": "string"
+    },
+    "qualifies": {
+      "const": "nothing",
+      "default": "nothing",
+      "title": "Qualifies",
+      "type": "string"
+    },
+    "run_key": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Run Key",
+      "type": "string"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/RunStep"
+      },
+      "maxItems": 7,
+      "minItems": 7,
+      "title": "Steps",
+      "type": "array"
+    },
+    "task_digest": {
+      "description": "SHA-256, lower-case hex.",
+      "pattern": "^[0-9a-f]{64}$(?!\\n)",
+      "title": "Task Digest",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "run_key",
+    "task_digest",
+    "scope",
+    "product_sha",
+    "steps",
+    "consumed",
+    "outcome",
+    "delivered",
+    "integration",
+    "qualifies"
+  ],
+  "title": "SpecialistRun",
+  "type": "object"
+}

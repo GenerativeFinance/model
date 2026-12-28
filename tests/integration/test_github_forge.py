@@ -11,7 +11,7 @@ from typing import Any
 import factories
 import pytest
 from harness import Crash, diff
-from publication_support import SANDBOX, SOURCE, Workflow, forge_grant, refused
+from publication_support import SANDBOX, SOURCE, Workflow, forge_grant, refused, unit
 from pydantic import ValidationError
 
 from gefi_model.adapters.github import forge as module
@@ -21,7 +21,7 @@ from gefi_model.adapters.mocks.github_api import REPOSITORY_ID
 from gefi_model.controller.attention import attention
 from gefi_model.controller.publication import branch_of
 from gefi_model.errors import GefiModelError
-from gefi_model.ports import CheckRun, PullReview
+from gefi_model.ports import PullReview
 
 SHA = "a" * 40
 
@@ -257,10 +257,10 @@ def test_only_a_named_person_reviews(flow: Workflow) -> None:
     done = flow.publish(flow.ready())
     for author in ("reader", "stranger", "Reader[bot]"):
         flow.forge.simulate_review(done.number, PullReview(author, "approved", done.head_sha))
-    assert [review.named for review in flow.port.reviews(SANDBOX, done.number)] == [True, False, False]
+    assert [review.named for review in flow.port.reviews(SANDBOX, done.number).items] == [True, False, False]
     flow.github.accounts = {"reader": 42}
     assert not any(
-        review.named for review in flow.port.reviews(SANDBOX, done.number)
+        review.named for review in flow.port.reviews(SANDBOX, done.number).items
     )  # Somebody else has the login now.
 
 
@@ -276,23 +276,45 @@ def test_a_write_is_sent_once_and_reads_are_repeated(flow: Workflow) -> None:
     assert seen == ["GET workflow-sandbox", "GET workflow-sandbox", "GET user", "GET user", "POST refs"]
 
 
-def test_skipped_checks_prove_nothing_and_statuses_count(flow: Workflow) -> None:
+def test_every_conclusion_has_its_own_word(flow: Workflow) -> None:
+    words = {
+        "skipped": "skipped", "neutral": "skipped", "cancelled": "canceled", "success": "passed", "failure": "failed",
+        "timed_out": "failed", "action_required": "pending", "stale": "unavailable", "a new word": "unavailable",
+    }  # fmt: skip
     runs = [
-        {"name": name, "status": status, "conclusion": conclusion, "output": None}
-        for name, status, conclusion in (
-            ("a", "completed", "skipped"), ("b", "completed", "neutral"), ("c", "completed", "cancelled"),
-            ("d", "queued", None), ("e", "completed", "success"), ("f", "completed", "timed_out"),
-        )
-    ]  # fmt: skip
+        {
+            "id": n,
+            "name": word,
+            "head_sha": SHA,
+            "status": "completed",
+            "conclusion": word,
+            "output": None,
+            "app": {"id": 7},
+        }
+        for n, word in enumerate(words)
+    ]
+    runs.append({**runs[0], "id": 99, "name": "queued", "status": "queued", "conclusion": None})
 
     def fail(method: str, path: str) -> Response | None:
-        found = {"check_runs": runs}
+        found = {"total_count": len(runs), "check_runs": runs}
         return Response(200, {}, json.dumps(found).encode()) if path.endswith("check-runs") else None
 
     flow.github.fail = fail
-    flow.github.statuses[SHA] = [{"context": "x", "state": "error"}, {"context": "y", "state": "success"}]
-    found = {check.name: check.status for check in flow.port.checks(SANDBOX, SHA)}
-    assert found == {"c": "failed", "d": "pending", "e": "passed", "f": "failed", "x": "failed", "y": "passed"}
+    flow.github.statuses[SHA] = [
+        {"id": n, "context": name, "state": state, "creator": {"id": who}, "created_at": f"2026-01-01T00:00:0{n}Z"}
+        for n, name, state, who in (
+            (1, "x", "success", 5),
+            (2, "x", "error", 5),
+            (3, "x", "success", 6),
+            (4, "y", "pending", 5),
+        )
+    ]
+    seen = flow.port.checks(SANDBOX, SHA)
+    assert seen.problem == ""
+    assert {c.name: c.status for c in seen.items if c.source == "app:7"} == words | {"queued": "pending"}
+    assert {(c.name, c.source): c.status for c in seen.items if c.source != "app:7"} == {
+        ("x", "account:5"): "failed", ("x", "account:6"): "passed", ("y", "account:5"): "pending",
+    }  # fmt: skip
 
 
 def test_a_forks_branch_of_the_same_name_is_not_ours(flow: Workflow) -> None:
@@ -340,7 +362,7 @@ def test_a_branch_left_behind_is_reported(flow: Workflow) -> None:
 
 def test_the_published_commit_carries_the_check_output_as_data(flow: Workflow) -> None:
     done = flow.publish(flow.ready())
-    flow.forge.simulate_checks(done.head_sha, CheckRun("unit", "failed", b"not ok 3 - x"))
+    flow.forge.simulate_checks(done.head_sha, unit("failed", b"not ok 3 - x"))
     _, feedback = flow.desk.intake("task-1")
     assert feedback.failed_checks[0].message == "The check unit failed in test 3"
 
