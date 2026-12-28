@@ -162,6 +162,8 @@ documents, not false documents.
   knowledge, institutions that work together, or other studies.
 - With `StudyBook`, a refused round is remembered. Its privacy cost counts as spent, and as unknown until a usable receipt
   lists it. While it is unknown, no later round of the study or its scope supports a bound. `RoundBook` does not do this.
+- Both books keep the latest time at which time alone changed an answer, and judge no earlier. So a wrong `--at` in the far
+  future ends every study in that book. Go back to a copy of the book from before, and compare it with the noted head.
 - A round that nobody submitted is in no book.
 - References and commitments need different keys. Nothing shows whether a host really uses two.
 - Tags of withdrawn participants stay in the book, because privacy accounting needs them.
