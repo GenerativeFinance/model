@@ -127,7 +127,10 @@ def test_the_peak_is_known_only_when_every_run_measured_it() -> None:
         old = evidence.summarize(made["dataset"]["cases"], made["runs"], measured_peak_only=True)
         assert old["all"]["peak_memory_mb"] == 1 + len(CASES)
         body = {key: value for key, value in made.items() if key != "digest"}
-        assert evidence.validate(seal({**body, "summary": old}))["summary"] == old
+        earlier = evidence.validate(seal({**body, "summary": old}))
+        assert earlier["summary"] == old
+        assert "evidence_peak_of_measured_runs_only" in evidence.problems(earlier, NOW)
+        assert "evidence_peak_of_measured_runs_only" not in evidence.problems(made, NOW)
         wrong = {**body, "summary": {**old, "all": {**old["all"], "peak_memory_mb": 1}}}
         refuses("evidence_summary_differs", evidence.validate, seal(wrong))
 

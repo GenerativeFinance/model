@@ -299,6 +299,8 @@ def validate(raw: Any) -> Record:
 def problems(record: Record, now: str) -> list[str]:
     """Why this evidence cannot support a decision, whatever its numbers are. Empty is no approval."""
     data, found = record["dataset"], []
+    if record["summary"] != summarize(data["cases"], record["runs"]):
+        found.append("evidence_peak_of_measured_runs_only")  # an earlier record: its peak of memory can be too low
     if record["integration"] == "mock":
         found.append("evidence_is_mock")
     if data["evidence_class"] != "independent_holdout":
