@@ -128,8 +128,8 @@ def test_an_explanation_with_one_wrong_cent_is_not_shown(tmp_path: Path) -> None
     assert done.answer["explanation"] is None
 
 
-@pytest.mark.skipif(CHECKER, reason="session D's check of explanations is in this tree")
-def test_without_the_check_the_calculation_stands_alone(room: Room) -> None:
+def test_without_the_check_the_calculation_stands_alone(room: Room, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(command.FixtureParts, "_checker", lambda _: None)
     done = room.run()
     assert (done.record.outcome, reasons(done)) == ("calculation_only", ["validator_missing"])
     assert done.answer is not None
