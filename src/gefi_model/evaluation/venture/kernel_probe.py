@@ -15,6 +15,8 @@ CALLS = {
     "GF-M47/lease-or-buy": ("lease_buy", "lease_vs_buy"),
     "GF-M19/liquidation": ("liquidation", "liquidation"),
     "GF-M02/portfolio": ("portfolio_optimiser", "portfolio_optimiser"),
+    "GF-M81/expected-loss": ("ecl", "ecl"),
+    "GF-M48/schedule": ("debt", "debt_schedule"),
     "GF-M79/comparison": ("scenario_comparison", "scenario_comparison"),
 }
 answers = []
