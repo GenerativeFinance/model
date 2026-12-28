@@ -322,6 +322,78 @@ In each one the first candidate looks right and passes the frozen tests, and a c
 `uv run gefi-model rehearse --team` runs four more tasks from [pilots/team](../pilots/team/README.md), each with three or
 four specialists.
 
+## One question to the GF-M38 specialist
+
+`specialist-rehearsal` takes one read-only question from its task to an answer. Company, amounts, rights, model and its
+reply are invented and come from a file in the package. The data store, the router, the reference engine and the check of
+explanations are the real components of the other sessions. Every record says `mock`, and none qualifies anything.
+
+```bash
+uv run gefi-model specialist-rehearsal example run-1 > task.json
+uv run gefi-model specialist-rehearsal authorize task.json --operator you
+uv run gefi-model specialist-rehearsal run task.json --backend fixture --grant <digest> --answer answer.json --timings times.json
+uv run gefi-model specialist-rehearsal show run-1
+uv run gefi-model specialist-readiness timings run-1 times.json
+```
+
+The steps are identity, rights, selection, calculation, inference, explanation and delivery.
+
+- **No backend is the default.** `--backend local` is for a real model. It has no parts yet, so it names what is missing and
+  ends. Nothing falls back to the fixture.
+- **One authorization, one start.** It names one task and ends after 15 minutes unless you say otherwise. Whoever asks cannot
+  authorize. Going on after an interruption needs a new one. Operator names are claims, not a login.
+- **Looked up again.** Identity, rights, clearance, budget and authorization are checked right before each of the two calls
+  and right before the answer is handed over.
+- **No call twice.** A call is written down before it is made. If the process ends before the answer is written down as well,
+  the run ends with `call_outcome_unknown`, and the call counts as made.
+- **The engine gives the amounts.** The explanation is shown only when session D's check accepted all of it and it holds no
+  free text. Otherwise the outcome is `calculation_only`.
+- **The record is public, the answer is not.** The record holds digests, codes and counts. Question, amounts and texts stay in
+  `specialist-runs.sqlite3` in the state folder and in the answer file, both with mode 0600.
+
+To switch all runs off, use `specialist-rehearsal disable`. `cancel` ends one run and `revoke` takes one authorization back.
+All three also stop a run that is under way, before its next step.
+
+| Code | What it means | What to do |
+|---|---|---|
+| `specialist_backend_disabled` | No backend was chosen | Add `--backend fixture` for a rehearsal |
+| `specialist_backend_unavailable` | A real run has no parts yet | See `missing` in the output |
+| `grant_expired`, `grant_used` | The authorization is over | Authorize again. The run goes on where it stopped |
+| `grant_of_another_task` | The task was edited after it was authorized | Authorize the task as it is now |
+| `call_outcome_unknown:...` | The run stopped during a call | Look at the backend, then use a new run key |
+| `engine_changed`, `model_changed`, `profile_changed`, `policy_changed` | What is installed is not what was pinned | Look at the change, then make a new task |
+| `evidence_changed:...` | Something changed since the run began | Look at the change, then make a new task |
+| `evidence_withdrawn:...`, `evidence_expired:...` | The right to use it has ended | Ask its owner |
+| `budget_exceeded:...` | A limit of the task was reached | Authorize a task with another budget |
+| `validator_missing` | Session D's check is not installed | Use the calculation alone |
+| `run_record_altered` | The stored run is not what was written | Keep the file, use a new run key |
+| `package_asset_missing` | The installation is incomplete | Install the wheel again |
+
+**Limits.** The time budget is checked between steps and does not stop a call that hangs. If the process ends after the last
+write and before the answer file is there, the run counts as delivered, and the answer is only in the private store. Session
+A's runtime is not joined yet, so tokens and time of a model are those of a script.
+
+### What is missing before a real one
+
+```bash
+uv run gefi-model specialist-readiness check rehearse
+uv run gefi-model specialist-readiness check benchmark --subject subject.json --evidence clearance.json
+```
+
+There are three separate questions: may it be rehearsed, may it be measured, may its result be used. Each has its own list, and
+a yes to one is no yes to the next. A measurement does not ask for a qualified model, because the measurement comes first. No
+report is a permission: `permits` is always `nothing`. The command only reads and opens no connection.
+
+Evidence counts for one exact model, host, tenant, protocol and commit. It is refused when it is a mock, expired, from the
+future, about another subject, of a class too weak, or when a newer decision says no. Even then it counts only if the producer's
+own check confirms it now. None of these checks is joined yet, so today every piece of real evidence ends as
+`evidence_not_verified`, and `benchmark` and `use` are always blocked. Withdraw a decision at its producer. A newer document with
+`"verdict": "no"` also ends an older yes here. The receipts stay with their producers; hand over documents that point to them.
+
+`timings` joins what several components measured about one run. Stages that overlap count once in `busy_ms`. Estimates stay
+apart, a stage that nobody measured is unknown and not zero, and there is no price per task without prices or without an
+accepted task.
+
 ## Commands
 
 ```bash

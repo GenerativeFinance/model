@@ -1,0 +1,214 @@
+{
+  "$defs": {
+    "NamedDigest": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "digest"
+      ],
+      "title": "NamedDigest",
+      "type": "object"
+    },
+    "RunBudget": {
+      "additionalProperties": false,
+      "description": "Ceilings of the whole run, over all its starts.",
+      "properties": {
+        "engine_calls": {
+          "maximum": 8,
+          "minimum": 0,
+          "title": "Engine Calls",
+          "type": "integer"
+        },
+        "model_calls": {
+          "maximum": 8,
+          "minimum": 0,
+          "title": "Model Calls",
+          "type": "integer"
+        },
+        "model_tokens": {
+          "maximum": 200000,
+          "minimum": 0,
+          "title": "Model Tokens",
+          "type": "integer"
+        },
+        "output_bytes": {
+          "maximum": 1048576,
+          "minimum": 1,
+          "title": "Output Bytes",
+          "type": "integer"
+        },
+        "wall_ms": {
+          "maximum": 3600000,
+          "minimum": 1,
+          "title": "Wall Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "engine_calls",
+        "model_calls",
+        "model_tokens",
+        "output_bytes",
+        "wall_ms"
+      ],
+      "title": "RunBudget",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "description": "Who asks for what, and as of when. The query is an opaque name: it never holds the question.",
+      "properties": {
+        "as_of": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "As Of",
+          "type": "string"
+        },
+        "model_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "model_version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Version",
+          "type": "string"
+        },
+        "principal": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Principal",
+          "type": "string"
+        },
+        "purpose": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "query_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Query Id",
+          "type": "string"
+        },
+        "tenant": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query_id",
+        "tenant",
+        "principal",
+        "purpose",
+        "model_id",
+        "model_version",
+        "as_of"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:specialist-task:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What an operator is asked to authorize. It holds the question, so it is private.",
+  "properties": {
+    "budget": {
+      "$ref": "#/$defs/RunBudget"
+    },
+    "contract": {
+      "const": "gefi.model.specialist-task.v1",
+      "default": "gefi.model.specialist-task.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "currency": {
+      "pattern": "^[A-Z]{3}$",
+      "title": "Currency",
+      "type": "string"
+    },
+    "entity": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Entity",
+      "type": "string"
+    },
+    "evidence": {
+      "default": [],
+      "description": "Opaque references. The texts are not part of the task.",
+      "items": {
+        "$ref": "#/$defs/NamedDigest"
+      },
+      "maxItems": 32,
+      "title": "Evidence",
+      "type": "array"
+    },
+    "period": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Period",
+      "type": "string"
+    },
+    "pins": {
+      "description": "Digests of profile, engine, policy and model that the operator has seen.",
+      "items": {
+        "$ref": "#/$defs/NamedDigest"
+      },
+      "maxItems": 32,
+      "title": "Pins",
+      "type": "array"
+    },
+    "product_sha": {
+      "description": "The product commit whose register entry the task rests on.",
+      "pattern": "^[0-9a-f]{40}$(?!\\n)",
+      "title": "Product Sha",
+      "type": "string"
+    },
+    "question": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Question",
+      "type": "string"
+    },
+    "run_key": {
+      "description": "Names this run. The same key with another task is refused.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Run Key",
+      "type": "string"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "specialist": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Specialist",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "run_key",
+    "scope",
+    "product_sha",
+    "question",
+    "entity",
+    "period",
+    "currency",
+    "specialist",
+    "pins",
+    "evidence",
+    "budget"
+  ],
+  "title": "SpecialistTask",
+  "type": "object"
+}
