@@ -21,6 +21,8 @@ from typing import Any
 
 WORK = "/work"
 NOTES, REPORT = "/tmp/notes.json", "/out/setup.json"  # noqa: S108 - private to this guest
+KINDS = ("import", "read", "stat", "shown")
+"""`stat` asks about a file without its content. `shown` reads the lines of a failure for its message."""
 _STARTS = {
     "subprocess.Popen", "os.system", "os.exec", "os.fork", "os.forkpty", "os.posix_spawn", "os.spawn", "pty.spawn",
 }  # fmt: skip
@@ -29,7 +31,7 @@ _NAMES = {90: "passed", 1: "failed", 91: "skipped", 92: "not_run"}
 
 class Recorder:
     def __init__(self) -> None:
-        self.files: set[tuple[str | None, str, str, bool]] = set()  # who, "import" or "data", path, whether it is there
+        self.files: set[tuple[str | None, str, str, bool]] = set()  # who, KIND, path, whether it is there
         self.names: set[tuple[str | None, str, str]] = set()  # who, module, "tree", "outside" or "missing"
         self.folders: set[tuple[str | None, str, str]] = set()  # who, "any" or "metadata", folder
         self.started: set[tuple[str | None, str]] = set()
@@ -84,7 +86,7 @@ class Recorder:
     def _looking(self, function: Any) -> Any:
         def look(path: Any, *more: Any, **named: Any) -> Any:
             if named.get("dir_fd") is None:
-                self._file(path)
+                self._file(path, "stat")
             return function(path, *more, **named)
 
         return look
@@ -93,13 +95,15 @@ class Recorder:
         if not self._on:
             return
         if event == "open":
-            self._file(arguments[0])
+            self._file(arguments[0], "read")
+        elif event == "exec":
+            self._file(getattr(arguments[0], "co_filename", None), "import")
         elif event in ("os.listdir", "os.scandir"):
             self._folder("." if arguments[0] is None else arguments[0])
         elif event in _STARTS or (event == "ctypes.dlopen" and _below(arguments[0]) is not None):
             self.started.add((self._who()[0], event))
 
-    def _file(self, path: Any) -> None:
+    def _file(self, path: Any, kind: str) -> None:
         place = _below(path) if self._on else None
         if place is None:
             return
@@ -107,7 +111,11 @@ class Recorder:
         try:
             who, passed = self._who()
             there = os.path.lexists(f"{WORK}/{place}")
-            self.files.add((who, "import" if "importlib" in passed else "data", place, there))
+            if "importlib" in passed:
+                kind = "import"
+            elif kind == "read" and "linecache" in passed:
+                kind = "shown"
+            self.files.add((who, kind, place, there))
         finally:
             self._on = True
 
@@ -159,6 +167,8 @@ class Recorder:
                 passed.add("importlib")
             elif "/importlib/metadata/" in name:
                 passed.add("metadata")
+            elif name.endswith("/linecache.py"):
+                passed.add("linecache")
             elif "/_pytest/" in name:
                 passed.add("pytest")
             frame = frame.f_back  # type: ignore[assignment]

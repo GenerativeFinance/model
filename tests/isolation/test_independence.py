@@ -66,6 +66,15 @@ def look(folder: Path, files: dict[str, str], ids: list[str], harness: Any = "py
     return Notes.parse(report.read_bytes(), ids) if done.returncode == 0 and report.exists() else None
 
 
+@pytest.fixture(autouse=True)
+def nothing_above(tmp_path: Path) -> None:
+    """In a guest nothing lies above /work. Here a folder above could hold a configuration, and pytest would take it."""
+    for place in (tmp_path, *tmp_path.parents):
+        for name in ("pytest.ini", ".pytest.ini", "pyproject.toml", "tox.ini", "setup.cfg"):
+            if (place / name).exists():
+                pytest.fail(f"{place / name} would configure pytest here. Set TMPDIR to another folder.")
+
+
 def verdict(
     folder: Path, base: dict[str, str], candidate: dict[str, str], ids: list[str] | None = None,
     harness: Any = "python-pytest",
@@ -171,6 +180,20 @@ def test_the_list_of_names_alone_misses_some_of_them() -> None:
     assert missed == set(STEERS) - refused
 
 
+@pytest.mark.parametrize("mode", ["prepend", "append", "importlib"])
+def test_every_way_in_which_pytest_imports_is_seen(tmp_path: Path, mode: str) -> None:
+    """In the mode `importlib`, pytest runs a conftest without the import system of Python."""
+    base = FILES | SETTINGS | {"pytest.ini": f"[pytest]\naddopts = --import-mode={mode}\npythonpath = .\n"}
+    steers = PLUGIN | {"app/settings.py": "PLUGINS = ['app.reporting']\n"}
+    for place in ("a", "b", "c"):
+        (tmp_path / place).mkdir()
+    assert on_host(tmp_path / "a", "python-pytest", base | steers, [ID])[1] == {ID: "passed"}
+    assert verdict(tmp_path / "b", base, steers).codes == ("setup_changed",)
+    honest = verdict(tmp_path / "c", base, {"app/calc.py": FIXED})
+    assert (honest.verdict, honest.under_test) == ("independent", ("app/calc.py",))
+    assert {"pytest.ini", "checks/conftest.py", "checks/test_calc.py", "app/settings.py"} <= set(honest.setup)
+
+
 HONEST: dict[str, tuple[dict[str, str], dict[str, str], tuple[str, ...]]] = {
     "another implementation": ({}, {"app/calc.py": FIXED}, ("app/calc.py",)),
     "a new module": ({}, {"app/calc.py": "from app.even import rounded\n", "app/even.py": FIXED}, ("app/calc.py",)),
@@ -258,7 +281,8 @@ def test_only_whole_notes_count(tmp_path: Path) -> None:
     assert Notes.parse(raw, [ID]) is not None
     changes: tuple[dict[str, Any], ...] = (
         {"tests": {}}, {"tests": {ID: "passed", "more": "passed"}}, {"tests": {ID: "fine"}}, {"tests": [ID]},
-        {"files": [["a", "import", "b"]]}, {"files": [["a", "import", "b", 1]]}, {"files": [[1, "import", "b", True]]},
+        {"files": [["a", "import", "b"]]}, {"files": [["a", "import", "b", 1]]}, {"files": [["a", "guess", "b", True]]},
+        {"files": [[1, "import", "b", True]]},
         {"names": [["a", "b"]]}, {"folders": [[None, None, "b"]]}, {"started": [["a"]]}, {"roots": [1]}, {"files": 5},
         {"more": []},
     )  # fmt: skip

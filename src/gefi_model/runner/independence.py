@@ -20,6 +20,7 @@ from gefi_model.canonical import canonical_bytes, sha256_hex, strict_loads
 from gefi_model.contracts import Contract, Integration
 from gefi_model.contracts.common import Count, Digest, GitSha, Identifier, Model, RepoPath, ShortText
 from gefi_model.errors import ContractError
+from gefi_model.runner.recorder import KINDS
 
 Verdict = Literal["independent", "not_independent", "undetermined", "unsupported"]
 Outcome = Literal["passed", "failed", "skipped", "not_run"]
@@ -128,7 +129,10 @@ class Notes:
                 set(body) == {"tests", "files", "names", "folders", "started", "roots"}
                 and set(made.tests) == set(test_ids)
                 and set(made.tests.values()) <= {"passed", "failed", "skipped", "not_run"}
-                and all(len(item) == 4 and _texts(item[:3]) and type(item[3]) is bool for item in made.files)
+                and all(
+                    len(item) == 4 and _texts(item[:3]) and item[1] in KINDS and type(item[3]) is bool
+                    for item in made.files
+                )
                 and all(len(item) == 3 and _texts(item) for item in made.names | made.folders)
                 and all(len(item) == 2 and _texts(item) for item in made.started)
                 and all(isinstance(item, str) for item in made.roots)
@@ -153,20 +157,18 @@ class Finding:
 def deciders(notes: Notes, tests: frozenset[str]) -> frozenset[str | None]:
     """Who sets the tests up: the harness (None), and what it reads or imports, and what that reads or imports.
 
-    What a test file *imports* is the code under test. What it reads in any other way is what it judges by. If the
-    harness itself reads Python code without importing it, it shows the code of a failure.
+    What a test file *imports* is the code under test. What it reads in any other way is what it judges by. The harness
+    asks about many files that it never opens. That matters only for a file that is absent, and `judge` looks at those.
     """
 
-    def counts(who: str | None, kind: str, path: str) -> bool:
-        if who is None:
-            return kind == "import" or not path.endswith(".py")
+    def counts(who: str | None, kind: str) -> bool:
+        if kind == "shown" or (who is None and kind == "stat"):
+            return False
         return kind != "import" or who not in tests
 
     found: set[str | None] = {None}
     while True:
-        new = {
-            path for who, kind, path, there in notes.files if there and who in found and counts(who, kind, path)
-        } - found
+        new = {path for who, kind, path, there in notes.files if there and who in found and counts(who, kind)} - found
         if not new:
             return frozenset(found)
         found |= new
