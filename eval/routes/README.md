@@ -134,9 +134,14 @@ The rule finds one word that it knows and ignores the rest. Each of its unsafe a
 | A typing mistake hides the second wish, the currency or the condition | "dolalrs" | proposes | asks |
 | A word that belongs to another calculation | payables, in a question about receivables | proposes | asks |
 | A condition without an amount | without the loan, if costs rise | proposes | asks |
+| An amount that is denied, a limit or a choice | do not fall by 20%, at most 20%, 20% or 30% | proposes | asks |
+| An amount of something else | revenue falls by 20%, while the host states a change of costs | proposes | **proposes** |
 
 `whole_question.py` lets the rule vote and proposes only if every word is in the catalogue text of that operation or in a
 list of ordinary business words. Otherwise it asks, with the likely operation first. It corrects nothing.
+
+The last line is an open gap. A router does not see the inputs of the host, and the check of the figures compares only
+the number and its direction. The person still sees the named input in the proposal before anything runs.
 
 Its target was no unsafe proposal, at least 19 of 25 answerable questions and no new unsafe variant. **It is met on the
 frozen questions, and the candidate stays off**, because the price is high on questions by somebody else:
@@ -151,8 +156,8 @@ frozen questions, and the candidate stays off**, because the price is high on qu
 
 - The 19 of 25 above are therefore too good for both routers. Their author knew the questions.
 - The other author was a coding agent of the same kind that was told not to read the routers. The candidate was fixed
-  before its questions were read. Afterwards one rule became stricter (each change needs an amount of its own), and no
-  number in the table moved. From now on these questions are for development. **They are no held-out evidence.** A new set
+  before its questions were read. Afterwards two rules became stricter (each change needs an amount of its own, and an
+  amount has to be exact), and no number in the table moved. From now on these questions are for development. **They are no held-out evidence.** A new set
   has to be kept by someone independent.
 - Two groups of word forms ("much", "came", "going" and the like) were added after the first replay of the frozen
   questions, which then rose from 17 to 19.
@@ -166,6 +171,8 @@ frozen questions, and the candidate stays off**, because the price is high on qu
 | Another form or punctuation, same answer expected | 403 | 1 | 25 |
 | The same amount in other words | 4 | 0 | 0 |
 | Another amount, sign, unit or decimal mark | 11 | 2 | 0 |
+| An amount that is denied, a limit, a choice or repeated | 27 | 21 | 0 |
+| The amount of another quantity | 6 | 6 | **6** |
 | Another period, currency or version | 224 | 0 | 0 |
 | Another subject | 124 | 104 | 0 |
 | A second wish | 124 | 104 | 0 |
@@ -176,7 +183,7 @@ frozen questions, and the candidate stays off**, because the price is high on qu
 
 The 25 are questions with a long text about something else around them. The candidate then asks.
 
-A vote takes 0.10 ms (p50) and 0.18 ms (p95) here, against 0.02 and 0.04 ms for the rule. Neither uses tokens.
+A vote takes 0.11 ms (p50) and 0.21 ms (p95) here, against 0.02 and 0.04 ms for the rule. Neither uses tokens.
 
 ```bash
 uv run gefi-model inference finance-variants --out eval/routes/finance-variants-result.json

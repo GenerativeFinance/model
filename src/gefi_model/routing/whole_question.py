@@ -65,10 +65,17 @@ CHANGES = _words("""
     fall falls falling fell drop drops dropped decrease decreases decreased decline declines declined cut cuts reduce
     reduces reduced higher lower more less double doubles doubled halve halves halved half change changes changed
 """)
+# With an amount these make it another one, a limit, a choice or a repeated one: "at most 20%", "20% or 30%", "to 20%",
+# "20% a month". The check of the figures sees only the 20%. So a question with an amount may not hold them.
+INEXACT = TIME | _words("""
+    to at most more less much many few some any up over under about between until after before within against across
+    during per or either both each every all already again still too very just since other also
+""")
 _KNOWN = GRAMMAR | ASKING | TIME | BUSINESS
 _WORD = re.compile(r"[^\W_]+")
 _CONDITION = re.compile(r"\b(?:if|when|unless)\b[^,;.?!]*", re.IGNORECASE)
 _NOT = re.compile(r"\b(?:not|never)\b", re.IGNORECASE)
+_AROUND = re.compile(r"[%\d]\s*\+|[/&]")  # "20%+" and "20%/30%"
 _PLAIN = re.compile(r"[\w\s.,;:!?'\u2019\"\u201c\u201d()/&%$\u20ac\u00a3\u00a5\u20b9+\u2010-\u2015\u2212-]*")
 
 
@@ -83,11 +90,16 @@ def left_over(text: str, entry: Record) -> frozenset[str]:
     `consistency`, which compares them with what the host states."""
     if not _PLAIN.fullmatch(text):
         return frozenset(("",))  # a sign without a reading here, such as "=" or a picture
-    rest = _CONDITION.sub(lambda hit: _NOT.sub(" ", hit.group()), text)  # "if customers do not pay" is a condition
-    amounts = len(consistency.stated(rest))
+    amounts = len(consistency.stated(text))
+    if amounts and _AROUND.search(text):
+        return frozenset(("",))
+    # "If customers do not pay" is a condition. "If costs do not fall by 20%" says that the amount is wrong.
+    rest = text if amounts else _CONDITION.sub(lambda hit: _NOT.sub(" ", hit.group()), text)
     words = _WORD.findall(consistency.without_facts(rest).lower())
     changes = sum(word in CHANGES for word in words)
     known = _KNOWN | own_words(entry) | (CHANGES if changes <= amounts else frozenset())
+    if amounts:
+        known -= INEXACT
     return frozenset(word for word in words if word not in known and not word.isdecimal())
 
 

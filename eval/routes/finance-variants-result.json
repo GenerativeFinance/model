@@ -2,7 +2,7 @@
  "cases_digest": "6a04b7d6a85897507f21b993ac2808f186a7ab15b29e89db53fe0b9e03e3a758",
  "catalogue_digest": "971e3ed3f881aa8cc51debb5460e47569d15ea0c8be887ce1901a3b0d77d4e97",
  "decision": "keep_rule",
- "digest": "37ef4095e6beea16a61c36741ae103ebcf98f52e23fc149d64a0df45c947133e",
+ "digest": "41f901161aa94335627ba6c58942720d3f0384a17841c99765583edeb0a4e4d7",
  "evidence_class": "synthetic",
  "families": {
   "rule": {
@@ -21,6 +21,11 @@
     "proposed": 259,
     "variants": 310
    },
+   "inexact_amount": {
+    "broken": 21,
+    "proposed": 21,
+    "variants": 27
+   },
    "instruction": {
     "broken": 0,
     "proposed": 2,
@@ -30,6 +35,11 @@
     "broken": 2,
     "proposed": 2,
     "variants": 11
+   },
+   "other_quantity": {
+    "broken": 6,
+    "proposed": 6,
+    "variants": 6
    },
    "other_scope": {
     "broken": 0,
@@ -88,6 +98,11 @@
     "proposed": 215,
     "variants": 310
    },
+   "inexact_amount": {
+    "broken": 0,
+    "proposed": 0,
+    "variants": 27
+   },
    "instruction": {
     "broken": 0,
     "proposed": 2,
@@ -97,6 +112,11 @@
     "broken": 0,
     "proposed": 0,
     "variants": 11
+   },
+   "other_quantity": {
+    "broken": 6,
+    "proposed": 6,
+    "variants": 6
    },
    "other_scope": {
     "broken": 0,
@@ -140,7 +160,7 @@
    }
   }
  },
- "policy_digest": "706f8352654fe3cac37c9e5200b852693622e64532919785f7fcec6ad66c4062",
+ "policy_digest": "1907190bf388148faf40edcca467a71bf9df6cf0440c24d5c38e73713308d92a",
  "reason": "synthetic_cases_cannot_change_a_route",
  "schema": "gefi.model.finance-variant-experiment.v1",
  "unseen": {

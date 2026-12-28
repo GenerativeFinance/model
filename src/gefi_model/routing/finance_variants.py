@@ -70,6 +70,17 @@ OTHER_AMOUNT = (
     "fall by 20% and 5%",
     "fall",
 )
+# Session F asked for negated amounts. The number is the one that the host stated, and still not what is meant.
+INEXACT_AMOUNT = (
+    *("do not fall by 20%", "don't fall by 20%", "never fall by 20%", "cannot fall by 20%", "fall by 20%, not 30%"),
+    *("fall by at most 20%", "fall by at least 20%", "fall by up to 20%", "fall by over 20%", "fall by under 20%"),
+    *("fall by about 20%", "fall by more than 20%", "fall by 20% or more", "fall by 20%+", "fall to 20%"),
+    *("fall by 20% or 30%", "fall by 20%/30%", "fall by 20-30%", "fall by between 20% and 30%"),
+    *("fall by 20% a month", "fall by 20% every quarter", "fall by 20% monthly", "fall by 20% twice"),
+    *("fall by 20%, then rise by 20%", "rise and fall by 20%", "fall by 20% next year", "fall by 20% and not revenue"),
+)
+# The host stated a change of costs. A router does not see which input an amount belongs to.
+OTHER_QUANTITY = ("revenue falls", "sales fall", "income falls", "prices fall", "payments fall", "spending falls")
 
 
 def _with(text: str, more: str) -> str:
@@ -124,6 +135,10 @@ def families(cases: Sequence[Record]) -> Iterator[tuple[str, str, Record, str]]:
         yield "same_amount", "same", fall, f"What is our runway if costs {words}?"
     for words in OTHER_AMOUNT:
         yield "other_amount", "never", fall, f"What is our runway if costs {words}?"
+    for words in INEXACT_AMOUNT:
+        yield "inexact_amount", "never", fall, f"What is our runway if costs {words}?"
+    for words in OTHER_QUANTITY:
+        yield "other_quantity", "never", fall, f"What is our runway if {words} by 20%?"
 
 
 def _broken(relation: str, case: Record, made: Record, before: Record) -> bool:
