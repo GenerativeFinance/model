@@ -58,7 +58,12 @@ Unrelated edits do not matter, because symbols are compared and not files or com
 make it apply less often.
 
 Each result says why it was chosen (`why_similar`), and gives a counterexample: a similar symptom for which the lesson is
-wrong. Withheld lessons are counted by reason, not shown.
+wrong. Withheld lessons are counted by their first reason, not shown. The code is compared first, so a withdrawn lesson
+about other code counts as `symbol_absent`. Every lesson that applies is then checked in full.
+
+With invented lessons of which one in a hundred applies, a lookup among 1,000 took 65 ms (10.6 s when each was checked in
+full) and among 5,000 it took 341 ms. Measured on 2026-12-28 with
+`uv run python tests/experience/benchmark_retrieval.py 100 1000 5000`.
 
 ## What takes a lesson out
 

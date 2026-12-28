@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -55,6 +55,11 @@ CREATE TABLE regressions (
   outcome TEXT NOT NULL CHECK (outcome IN ('passed', 'failed')), recorded_by TEXT NOT NULL, at TEXT NOT NULL
 ) STRICT;
 """
+LOOKUP = """
+CREATE INDEX lesson_failure ON lessons (failure_key);
+CREATE INDEX lesson_checks ON checks (lesson_id);
+CREATE INDEX negative_failure ON negatives (failure_key);
+"""
 
 
 @dataclass(frozen=True)
@@ -94,7 +99,7 @@ def _words(text: str) -> set[str]:
 
 class ExperienceLibrary(Store):
     system = "experience"
-    migrations = (SCHEMA, REGRESSIONS)
+    migrations = (SCHEMA, REGRESSIONS, LOOKUP)
 
     def __init__(
         self, path: Path | str, research: ResearchStore, *, guard: HoldoutGuard | None, clock: Clock = utc_now
@@ -433,38 +438,48 @@ class ExperienceLibrary(Store):
         return found
 
     @staticmethod
-    def _applies(lesson: Lesson, code: CodeState) -> tuple[str | None, Literal["defect_present", "already_repaired"]]:
+    def _applies(
+        affected: Iterable[Mapping[str, str]], dependencies: Iterable[Mapping[str, str]], code: CodeState
+    ) -> tuple[str | None, Literal["defect_present", "already_repaired"]]:
         """Compare content, not commit order. A changed symbol or version means the lesson says nothing about it."""
         states = set()
-        for item in lesson.affected:
-            found = code.symbols.get((item.path, item.symbol))
+        for item in affected:
+            found = code.symbols.get((item["path"], item["symbol"]))
             if found is None:
                 return "symbol_absent", "defect_present"
-            if item.defective_sha256 == item.repaired_sha256 == found:
+            if item["defective_sha256"] == item["repaired_sha256"] == found:
                 continue  # Needed as context, and unchanged by the repair.
-            if found not in (item.defective_sha256, item.repaired_sha256):
+            if found not in (item["defective_sha256"], item["repaired_sha256"]):
                 return "symbol_changed", "defect_present"
-            states.add(found == item.repaired_sha256)
-        if any(code.dependencies.get(d.name) != d.version for d in lesson.dependencies):
+            states.add(found == item["repaired_sha256"])
+        if any(code.dependencies.get(d["name"]) != d["version"] for d in dependencies):
             return "dependency_changed", "defect_present"
         if len(states) != 1:
             return "partly_repaired", "defect_present"
         return None, "already_repaired" if states == {True} else "defect_present"
 
     def retrieve(self, code: CodeState, *, symptom: str = "", limit: int = 5) -> Retrieval:
-        """Lessons that apply to exactly this code. The rest are only counted, by reason."""
+        """Lessons that apply to exactly this code. The rest are only counted, by their first reason.
+
+        The code comes first, because it is quick to compare and most lessons are about something else. Whatever
+        applies is then checked in full, and nothing else is returned.
+        """
         require(1 <= limit <= 20, "limit_invalid")
         withheld: Counter[str] = Counter()
         found: list[tuple[int, Match]] = []
         asked = _words(symptom)
-        for row in self.db.execute("SELECT lesson_id FROM lessons ORDER BY lesson_id").fetchall():
+        rows = self.db.execute(
+            "SELECT lesson_id, body -> '$.affected' AS affected, body -> '$.dependencies' AS dependencies FROM lessons"
+            " ORDER BY lesson_id"
+        )
+        for row in rows.fetchall():
             lesson_id = row["lesson_id"]
-            problems = self.problems(lesson_id)
-            lesson = self._lesson(lesson_id)[1]
-            reason, relation = self._applies(lesson, code)
-            if problems or reason:
-                withheld[problems[0] if problems else str(reason)] += 1
+            reason, relation = self._applies(json.loads(row["affected"]), json.loads(row["dependencies"]), code)
+            problems = [reason] if reason else self.problems(lesson_id)
+            if problems:
+                withheld[problems[0]] += 1
                 continue
+            stored, lesson, _ = self._lesson(lesson_id)
             shared = sorted(asked & _words(f"{lesson.symptom} {lesson.conditions}"))
             why = [f"same content: {item.path} {item.symbol}" for item in lesson.affected]
             why += [f"same version: {item.name} {item.version}" for item in lesson.dependencies]
@@ -475,7 +490,7 @@ class ExperienceLibrary(Store):
                 why_similar=tuple(why),
                 counterexample=lesson.counterexample,
                 node=f"lesson:{lesson_id}",
-                decision=AdmissionDecision.model_validate_json(self._lesson(lesson_id)[0]["decision"]),
+                decision=AdmissionDecision.model_validate_json(stored["decision"]),
             )
             found.append((-len(shared), match))
         found.sort(key=lambda item: (item[1].relation != "defect_present", item[0], item[1].lesson.lesson_id))
