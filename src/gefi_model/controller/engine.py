@@ -366,6 +366,7 @@ class Controller:
 
     def run_tests(self, lease: Lease, executor: Executor) -> TaskView:
         """Run the planned tests once for this candidate."""
+        self._journal.require_sound()
         with self._journal.transaction() as tx:
             row = self._begin(tx, lease.task_id)
             self._check_lease(tx, lease)
@@ -600,6 +601,11 @@ class Controller:
             rows = tx.sql.execute("SELECT * FROM tasks ORDER BY task_id").fetchall()
             return tuple(self._view(row) for row in rows if row["state"] != before[row["task_id"]])
 
+    def void(self, operator: Principal, reason: str) -> None:
+        """After a restored backup: every grant, lease and authorization that was given until now stops counting."""
+        self._require_operator(operator)
+        self._journal.void(operator.to_wire(), reason[:500])
+
     # Internals: rows and events ----------------------------------------------------------------------------------
 
     @staticmethod
@@ -759,6 +765,10 @@ class Controller:
             raise PolicyError(ReasonCode.IDENTITY_MISMATCH, "the authorization covers another plan")
         if tx.moment >= parse_timestamp(document.expires_at):
             raise PolicyError(ReasonCode.EXPIRED, "the authorization has expired")
+        if parse_timestamp(document.authorized_at).timestamp() <= tx.epoch:
+            raise PolicyError(
+                "authority_voided", "the authorization is from before the journal was restored or upgraded"
+            )
         return document
 
     @staticmethod

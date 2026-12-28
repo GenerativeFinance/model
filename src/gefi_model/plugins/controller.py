@@ -76,7 +76,10 @@ def _task_arguments(parser: argparse.ArgumentParser) -> None:
     decide.add_argument("--reason", required=True)
     decide.add_argument("verdict", choices=["accept", "reject"])
     add("recover", "apply expired leases and deadlines")
-    add("verify", "check the journal's integrity")
+    add("verify", "check the journal's integrity and print its head").add_argument(
+        "--head", help="a head that you noted earlier; refuses a journal that does not contain it"
+    )
+    add("void", "end every permission given until now, for example after a restored backup", "--operator", "--reason")
     add("log", "print a task's events", "task_id")
 
 
@@ -156,6 +159,9 @@ def _dispatch(args: argparse.Namespace, controller: Controller, journal: Journal
         case "recover":
             emit([asdict(view) for view in controller.recover()])
         case "verify":
+            emit({"ok": True, **journal.verify(args.head)})
+        case "void":
+            controller.void(_human(args.operator), args.reason)
             emit({"ok": True, **journal.verify()})
         case "log":
             controller.view(args.task_id)

@@ -278,6 +278,7 @@ def test_who_may_ask_what(room: Room) -> None:
     room.desk.withdraw(room.permit, HUMAN)
     refused("permit_withdrawn", room.desk.run, key)
     refused("permit_withdrawn", room.ask)
+    assert room.h.journal.verify()["history"] == "complete"
     assert room.service.asked == []
 
 

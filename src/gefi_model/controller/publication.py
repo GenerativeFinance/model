@@ -103,6 +103,7 @@ class PublicationDesk:
 
     def publish(self, permit_digest: str) -> Published:
         """Make the draft, or bring the existing one up to date. Safe to repeat until it returns."""
+        self._c._journal.require_sound()
         with self._c._journal.transaction() as tx:
             permit, packet = self._live(tx, permit_digest)
             patch = tx.get(packet.proposal.candidate.patch_digest)

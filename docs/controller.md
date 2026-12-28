@@ -32,7 +32,8 @@ From any active state a task can also end as `cancelled`, `timed_out`, `supersed
 | Approvals bind exact bytes | Authorization names the plan and test manifest. The decision names the packet, and through it the patch and base |
 | No self-review | Writer, evaluator and operator must have different names |
 | No patch steers its own tests | A protected test, or a file that decides how tests run (`conftest.py`, `package.json`, `vitest.config.ts`), is refused. The authorized plan can name such a file exactly; a folder is not enough |
-| Tamper evidence | Events form a hash chain. Documents are stored under their digest |
+| Tamper evidence | Events form a hash chain, and so do all changes of rows. Documents are stored under their digest |
+| Nothing leaves on unexplained state | Tests, model questions, connector calls and forge calls need one successful check of the whole journal in this process |
 | No GitHub writes by any command | What the commands use can only send GET requests to one host, and accepts no credential |
 | No duplicate effects | A branch, commit, draft or notice has a key made of the task and the packet. It is recorded before it is sent, and the forge is asked before it is sent again |
 | No merge or approval | `ports.Forge` has no method for it, nor for marking ready, deleting or rewriting history |
@@ -42,11 +43,64 @@ From any active state a task can also end as `cancelled`, `timed_out`, `supersed
 
 - **Identity.** Names are claims. Anyone who can run the tool as you can name an operator. Every decision records
   `identity_assurance: claimed`.
-- **Tamper proofing.** Someone who can edit the journal could rebuild the whole chain. Keep the digest of a packet
-  somewhere else if that matters.
+- **Tamper proofing.** Someone who can edit the journal could rebuild every chain, or put an old copy in its place. Only a
+  head that you keep somewhere else shows that.
+- **Changes while it runs.** A process checks the whole journal once before its first effect, not before each one. It
+  trusts the file in between, which only this user can write.
 - **Exactly-once effects.** A command that was running during a crash may have finished. The controller does not know, so
   it reports the attempt as interrupted and does not count it as a pass.
 - **Containment.** The controller trusts the executor's report about isolation and shows it. It does not check it.
+
+## The journal and its history
+
+Tasks, leases, operations, permits and effects are rows that change. Each commit that changes one of them, or adds an event
+or a document, also appends one record to the table `changes`: which rows, their new values, the time and the newest event.
+SQLite triggers collect the rows, so no code path can forget one. The records form a hash chain.
+
+`task verify` reads one snapshot, builds all rows again from this chain and compares them with the tables. A commit by another
+process meanwhile belongs to the next answer. It also refuses a history that the controller could not have made: a permit
+that is valid again, a counter that went back, a fencing token used twice, a finished effect that changed, a step that the
+state machine does not have, a named document that is missing, or a changed trigger.
+
+```bash
+uv run gefi-model task verify
+```
+
+| Result | Meaning |
+|---|---|
+| `"history": "complete"` | Every row is explained from the first commit |
+| `"history": "since_baseline"` | The journal is older than version 3. Its rows were taken over as they were, and nothing vouches for how they came about |
+| `journal_corrupt` | A row, document, event or record does not fit. Nothing is repaired. Restore a backup |
+| `journal_behind` | The journal does not contain the head that you noted: records were cut off, or it is another or older copy |
+| `private_state_unsafe` | The file or its folder is a link, belongs to somebody else, or is open to others. It is left as it is |
+
+**Note the head.** The output names the `head`. Keep the newest one outside this machine, and pass it later as `--head HEAD`.
+A backup is a sound journal of an earlier time, so without a noted head nobody can tell.
+
+**After you restored a backup**, end what it still permits before you do anything else:
+
+```bash
+uv run gefi-model task void --operator alice --reason "restored the backup of Monday"
+```
+
+This withdraws every permit, removes every lease, makes every authorization too old to count, and moves the fencing tokens
+past any that the lost part gave out. Teams, handoffs and opinions stay, because they limit a task. Each open task gets an
+event that says so. Authorize a plan again to go on. An effect that was `started` or `unknown` stays so and is never sent
+again by itself. Taking over an older journal does the same.
+
+**Time.** The latest time that the journal saw is kept even if the request is refused. So a clock that steps back does not
+revive what expired.
+
+**Cost**, measured by `tests/integration/journal_benchmark.py` in a cloud container with 4 cores, on invented tasks with six
+events each. A commit is held up while a check reads, and waits up to 10 seconds.
+
+| Events | Check p50 | Check p95 | Runs | Commit p95 (synced) | Longest wait of a writer | File | Memory |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | 25 ms | 42 ms | 20 | 1.1 ms | 20 ms | 1.8 MB | 37 MB |
+| 10,000 | 193 ms | 226 ms | 6 | 1.5 ms | 352 ms | 17 MB | 44 MB |
+| 100,000 | 2.1 s | 2.4 s | 3 | 2.4 ms | 2.7 s | 170 MB | 107 MB |
+
+Other tests ran on the same machine, and with so few runs p95 is the slowest run. Beyond some 300,000 events a writer could run into its limit during a check.
 
 ## From a reviewed packet to a draft
 
@@ -265,5 +319,5 @@ other sessions, and are available through the Python API. Use `task export`, `ta
 
 Once a mock takes part, the task is marked `mock` for good, and its packet lists that as a qualification blocker.
 
-The journal has schema version 2. Opening a journal of version 1 adds the new tables and changes nothing in it. An older program
-then refuses it. Any other version is refused.
+The journal has schema version 3, see [the journal and its history](#the-journal-and-its-history). An older program refuses
+it. Opening a journal of version 1 or 2 takes it over and ends every permission in it.
