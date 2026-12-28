@@ -10,10 +10,8 @@ import json
 import shutil
 import threading
 from collections import Counter
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
-from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -68,6 +66,8 @@ def _at_work(request_digest: str) -> Iterator[None]:
             _active[request_digest] -= 1
             if not _active[request_digest]:
                 del _active[request_digest]
+
+
 RECORDER, SETUP = Path(__file__).with_name("recorder.py"), "setup.json"
 _PASSED_LIMITS = {
     "wall_exceeded", "cpu_exceeded", "memory_exceeded", "output_exceeded", "artifact_kind_forbidden",
