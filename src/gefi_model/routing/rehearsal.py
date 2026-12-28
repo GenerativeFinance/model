@@ -11,7 +11,6 @@ way in which a request can end and gives the request with its result, as a fixtu
 from __future__ import annotations
 
 import hashlib
-import itertools
 import os
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -153,14 +152,13 @@ class RehearsalHost:
             )
             for name, script in scripts.items()
         }
-        count = itertools.count(1)
         self.runtime = runtime.SpecialistRuntime(
             bindings,
             choose=self._choose,
             connect=self._connect,
             now=lambda: NOW,
             rehearsal=True,
-            **{"clock_us": self.clock, "new_name": lambda: f"rehearsal-{next(count)}", **options},
+            **{"clock_us": self.clock, **options},
         )
 
     def _choose(self, job: Record, demand: Record, latency: int | None) -> Record:

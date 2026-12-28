@@ -18,6 +18,7 @@ on a simulated session only, so it can never answer a real question with an unqu
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 import threading
@@ -167,14 +168,17 @@ class SpecialistRuntime:
         rehearsal: bool = False,
         clock_us: Callable[[], int] = lambda: time.monotonic_ns() // 1000,
         retries: int = 0,
-        new_name: Callable[[], str] = lambda: uuid.uuid4().hex,
+        new_name: Callable[[], str] | None = None,
     ) -> None:
         """`retries` is how often one route may be asked again after its runtime broke. Every attempt counts against
         the limits of the specialist, and `connect` has to lend a session that is loaded again. `new_name` names each
-        attempt for its session. No name may come twice, or a stop could reach the request of someone else."""
+        attempt for its session. No name may come twice, or a stop could reach the request of someone else. So names are
+        random, except in a rehearsal, which counts them so that it gives the same record every time."""
+        count = itertools.count(1)
+        self.new_name = new_name or ((lambda: f"rehearsal-{next(count)}") if rehearsal else (lambda: uuid.uuid4().hex))
         self.retries = need_int(retries, "retries", 0, MAX_RETRIES)
         self.bindings, self.choose, self.connect, self.now = bindings, choose, connect, now
-        self.receipts, self.rehearsal, self.clock_us, self.new_name = receipts, rehearsal, clock_us, new_name
+        self.receipts, self.rehearsal, self.clock_us = receipts, rehearsal, clock_us
 
     def run(self, asked: Record, *, cancel: Cancel | None = None, within: Mapping[str, int] | None = None) -> Record:
         """`within` narrows the limits of the specialist for this request, for a caller with an allowance of its own."""

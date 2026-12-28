@@ -195,7 +195,7 @@ Fields may be added to `gefi.model.specialist-result.v1`; none is renamed or rem
 known and unknown, and one result with the receipts of its two attempts. They are `simulated` and hold no text. Rebuild
 it with `uv run gefi-model inference rehearse --receipts --out eval/routes/receipt-examples.json`.
 
-- Join them by name: `session_request_id` of an attempt is `request_id` in the receipts. It is random and says nothing
+- Join them by name: `session_request_id` of an attempt is `request_id` in the receipts. It is random, or counted in a rehearsal, and says nothing
   about the task. It is null when the attempt never got as far as asking a session.
 - One attempt has several receipts, because the session also counts the tokens of the request (`completed:count`).
 - `tokens` in `budget_spent` counts from the start of the session. For one attempt use `model_tokens` of the result.
