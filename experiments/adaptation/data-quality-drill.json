@@ -1,4 +1,106 @@
 {
+  "beside_history": {
+    "alarm_without_defect": [
+      "financial_statements:merger_forty_times_the_size"
+    ],
+    "deliveries": {
+      "financial_statements:all_a_million_too_large": {
+        "defect": true,
+        "deliveries": 5,
+        "found": 5,
+        "other_alarms": 0
+      },
+      "financial_statements:all_in_thousands": {
+        "defect": true,
+        "deliveries": 5,
+        "found": 5,
+        "other_alarms": 0
+      },
+      "financial_statements:first_delivery_all_in_thousands": {
+        "defect": true,
+        "deliveries": 1,
+        "found": 0,
+        "other_alarms": 0
+      },
+      "financial_statements:growth_by_two_fifths": {
+        "defect": false,
+        "deliveries": 5,
+        "found": 0,
+        "other_alarms": 0
+      },
+      "financial_statements:merger_forty_times_the_size": {
+        "defect": false,
+        "deliveries": 5,
+        "found": 0,
+        "other_alarms": 4
+      },
+      "financial_statements:no_defect": {
+        "defect": false,
+        "deliveries": 5,
+        "found": 0,
+        "other_alarms": 0
+      },
+      "financial_statements:one_field_left_out": {
+        "defect": true,
+        "deliveries": 5,
+        "found": 5,
+        "other_alarms": 0
+      },
+      "financial_statements:only_the_total_corrected": {
+        "defect": true,
+        "deliveries": 5,
+        "found": 5,
+        "other_alarms": 0
+      },
+      "financial_statements:other_currency_under_the_same_unit": {
+        "defect": true,
+        "deliveries": 5,
+        "found": 0,
+        "other_alarms": 0
+      },
+      "market_observations:close_corrected_within_its_bounds": {
+        "defect": false,
+        "deliveries": 5,
+        "found": 0,
+        "other_alarms": 0
+      },
+      "market_observations:first_delivery_all_in_thousands": {
+        "defect": true,
+        "deliveries": 1,
+        "found": 0,
+        "other_alarms": 0
+      },
+      "market_observations:no_defect": {
+        "defect": false,
+        "deliveries": 5,
+        "found": 0,
+        "other_alarms": 0
+      },
+      "market_observations:only_the_close_corrected": {
+        "defect": true,
+        "deliveries": 5,
+        "found": 5,
+        "other_alarms": 0
+      },
+      "market_observations:prices_in_cents": {
+        "defect": true,
+        "deliveries": 5,
+        "found": 5,
+        "other_alarms": 0
+      },
+      "market_observations:split_one_to_four": {
+        "defect": true,
+        "deliveries": 5,
+        "found": 5,
+        "other_alarms": 0
+      }
+    },
+    "not_seen": [
+      "financial_statements:first_delivery_all_in_thousands",
+      "financial_statements:other_currency_under_the_same_unit",
+      "market_observations:first_delivery_all_in_thousands"
+    ]
+  },
   "defects": {
     "all_values_in_thousands": {
       "found": 0,

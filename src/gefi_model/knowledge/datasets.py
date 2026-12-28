@@ -20,6 +20,7 @@ from gefi_model.knowledge.catalogue import DatasetNeed
 from gefi_model.knowledge.lineage import DatasetMeaning, SourceFamily
 from gefi_model.knowledge.policy import Refused, identifier, require, same
 from gefi_model.knowledge.products import DERIVED, DataUse, ProductTerms
+from gefi_model.knowledge.quality import Inspection, inspect
 from gefi_model.knowledge.research import ResearchStore
 from gefi_model.knowledge.storage import Clock, Store
 from gefi_model.knowledge.tabular import (
@@ -253,8 +254,9 @@ class DatasetStore(Store):
         reviewer: str,
         decision: Literal["admit", "reject"],
         quarantine_digest: str | None = None,
+        findings_digest: str | None = None,
     ) -> None:
-        """Admit or reject once. Whoever admits a delivery with bad rows names exactly the set that was left out."""
+        """Admit or reject once. Whoever admits names exactly the rows that were left out and the open findings."""
         self.research.policy.check("reviewers", reviewer)
         require(decision in ("admit", "reject"), "decision_unknown")
         with self.transaction():
@@ -263,17 +265,82 @@ class DatasetStore(Store):
                 raise Refused("delivery_unknown")
             require(row["state"] == "candidate", "transition_refused")
             require(not same(row["loaded_by"], reviewer), "reviewer_is_author")
+            detail: dict[str, Any] = {"quarantine": quarantine_digest}
             if decision == "admit":
                 require(row["quarantine_digest"] == quarantine_digest, "quarantine_not_acknowledged")
                 require(row["row_count"], "delivery_empty")
                 problems = self.research.node_problems(f"dataset:{delivery_id}")
                 if problems:
                     raise Refused(problems[0])
+                seen = self._inspect(row)
+                require(seen.digest == findings_digest, "findings_not_acknowledged")
+                detail["findings"] = seen.digest
+                detail["codes"] = seen.counts()
             state = "admitted" if decision == "admit" else "rejected"
             self.db.execute(
                 "UPDATE deliveries SET state = ?, admitted_at = ? WHERE id = ?", (state, self.now, delivery_id)
             )
-            self._audit(reviewer, f"delivery_{state}", delivery_id, {"quarantine": quarantine_digest})
+            self._audit(reviewer, f"delivery_{state}", delivery_id, detail)
+
+    def inspect(self, access: Access, delivery_id: str) -> Inspection:
+        """What a waiting delivery looks like beside the history. The answer changes when the history does."""
+        row = self.row(
+            "SELECT v.* FROM deliveries v JOIN datasets d ON d.id = v.dataset WHERE v.id = ? AND d.tenant = ?",
+            delivery_id,
+            access.tenant,
+        )
+        if row is None:
+            raise Refused("delivery_unknown")
+        require(row["state"] == "candidate", "transition_refused")
+        return self._inspect(row)
+
+    def waiting(self, access: Access, dataset_id: str) -> list[dict[str, Any]]:
+        """The worklist of a reviewer: what waits, what was set aside, and what to acknowledge. No value."""
+        self._dataset(access, dataset_id)
+        found = []
+        for row in self.db.execute(
+            "SELECT * FROM deliveries WHERE dataset = ? AND state = 'candidate' ORDER BY received_at, id", (dataset_id,)
+        ).fetchall():
+            seen = self._inspect(row)
+            found.append(
+                {
+                    "delivery": row["id"],
+                    "received_at": row["received_at"],
+                    "accepted": row["row_count"],
+                    "set_aside": strict_loads(row["quarantine"]),
+                    "quarantine_digest": row["quarantine_digest"],
+                    "findings": seen.counts(),
+                    "findings_digest": seen.digest,
+                    "compared_with": seen.compared_with,
+                    "problems": self.research.node_problems(f"dataset:{row['id']}"),
+                }
+            )
+        return found
+
+    def _inspect(self, row: Any) -> Inspection:
+        terms = self.terms(row["dataset"])
+        rule = self.row("SELECT rule FROM datasets WHERE id = ?", row["dataset"])["rule"]
+        admitted = self.db.execute(
+            "SELECT id FROM deliveries WHERE dataset = ? AND state = 'admitted' AND rows IS NOT NULL ORDER BY id",
+            (row["dataset"],),
+        ).fetchall()
+        history = [r for d in admitted if not self.research.node_problems(f"dataset:{d['id']}", "storage")
+                   for r in self.delivery(d["id"]).rows]  # fmt: skip
+        units = None
+        if origins := self.origins(row["id"]):
+            stored = [self.row("SELECT body FROM views WHERE id = ?", v)["body"] for v in origins]
+            behind = [DatedView.model_validate_json(body) for body in stored]
+            # Only what each view selected. A delivery can hold other currencies that the view never took.
+            chosen = [select([self.delivery(d) for d in body.deliveries], body.request)[0] for body in behind]
+            units = frozenset(r.unit for rows in chosen for r in rows)
+        return inspect(
+            _stored(row),
+            history,
+            TableRule.model_validate_json(rule),
+            received_at=row["received_at"],
+            max_age_days=terms.max_age_days if terms else None,
+            origin_units=units,
+        )
 
     # Access
 
@@ -374,13 +441,11 @@ class DatasetStore(Store):
 
     def delivery(self, delivery_id: str) -> Delivery:
         row = self.row("SELECT * FROM deliveries WHERE id = ?", delivery_id)
-        require(row["rows"] is not None, "delivery_purged")
-        require(sha256_hex(row["rows"].encode()) == row["content_sha256"], "delivery_altered")
         return Delivery(
             delivery_id=delivery_id,
             available_from=row["admitted_at"],
             content_sha256=row["content_sha256"],
-            rows=tuple(Observation.model_validate(item) for item in strict_loads(row["rows"])),
+            rows=_stored(row),
         )
 
     def view(self, access: Access, view_id: str) -> tuple[DatedView, DataUse]:
@@ -636,6 +701,12 @@ class DatasetStore(Store):
             if real and (asked.basis, asked.role) == ("received", "input") and not self.problems(access, row["id"]):
                 return True
         return False
+
+
+def _stored(row: Any) -> tuple[Observation, ...]:
+    require(row["rows"] is not None, "delivery_purged")
+    require(sha256_hex(row["rows"].encode()) == row["content_sha256"], "delivery_altered")
+    return tuple(Observation.model_validate(item) for item in strict_loads(row["rows"]))
 
 
 def _expiry(received_at: str, terms: ProductTerms) -> str:
