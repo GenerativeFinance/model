@@ -343,7 +343,7 @@ def test_the_report_lists_everybody_and_changes_nothing(
         name = f"gefi-run-{run_id}"
         count = len(members(run_id))
         assert residue.Residue("group", name, "unclear", count) in residue.report()
-        assert residue.main(["--state", str(folder / "neighbour/state")]) == 0
+        residue.main(["--state", str(folder / "neighbour/state")])
         said = json.loads(capsys.readouterr().out)
         assert {"kind": "group", "name": name, "verdict": "in_use", "processes": count} in said
         assert {"kind": "run", "name": run_id, "verdict": "in_use", "processes": 0} in said
@@ -352,6 +352,15 @@ def test_the_report_lists_everybody_and_changes_nothing(
         try:
             assert residue.Residue("group", dead.name, "abandoned") in residue.report()
             assert residue.main([]) == 1
+            capsys.readouterr()
             assert dead.exists()
         finally:
             dead.rmdir()
+
+
+def test_the_exit_code_says_whether_a_person_is_needed(monkeypatch: pytest.MonkeyPatch) -> None:
+    for verdict, code in (("in_use", 0), ("abandoned", 1), ("unclear", 1)):
+        monkeypatch.setattr(residue, "report", lambda *_, v=verdict: [residue.Residue("group", "gefi-run-a", v)])
+        assert residue.main([]) == code
+    monkeypatch.setattr(residue, "report", lambda *_: [])
+    assert residue.main([]) == 0
