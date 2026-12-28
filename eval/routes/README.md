@@ -286,8 +286,9 @@ The second command measures nothing. It computes the receipt again from stored r
 | `measurement.*.review_microusd` | Always null: no run knows what people's time cost | separate statement of a person |
 | `opportunities` | What the rule got wrong, and which route got those families right | none, a reading aid |
 
-An unknown value is null, and one unknown part makes a total unknown. This also holds for the peak of memory, which the
-summary of `routing-evidence.v1` still takes over the measured runs only. An arm that did not run counts in the correction.
+An unknown value is null, and one unknown part makes a total unknown. This also holds for the peak of memory, here and in
+the summary of `routing-evidence.v1`. Earlier evidence records give the peak of the measured runs, which can be too low.
+They stay readable. An arm that did not run counts in the correction.
 
 Result on the 82 synthetic test questions in 32 families, each asked three times:
 
