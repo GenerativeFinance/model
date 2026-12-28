@@ -326,8 +326,21 @@ Otherwise the packet gets a reason under "Not proven", for a person to judge:
 | `tests_changed_by_candidate` | The candidate changes a test or a file beside tests, whatever the runner says |
 | `harness_changed_by_plan` | The authorized plan allows such a change, whatever the runner says |
 
-A good statement takes away one reason. It approves nothing. No runner gives one yet, so every packet says
-`independence_unknown`.
+A good statement takes away one reason. It approves nothing. It is about the tests and not about the code under test: code
+that ends the test process in a clever way can still fool a runner. A helper that a test imports from a
+folder that is not named after tests can also pass as code under test. So a person still reads the patch.
+
+To join a runner, wrap it once and give the same object to `run_tests`, to the evaluator that replays, and to the
+controller:
+
+```python
+witness = Witness(runner, Principal(kind="service", id="runner-1"))
+controller = Controller(journal, settings, independence=witness)
+controller.run_tests(lease, witness)
+```
+
+The runner needs `statement(request, result, issued_by)`. Session B's isolated runner has it from pull request 224 on. The
+witness knows only the runs of its own process, so after a restart the packet says `independence_unknown`.
 
 ## Rehearsal
 
