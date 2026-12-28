@@ -163,6 +163,42 @@ Drive cannot be reached, the last import keeps answering until it is older than 
 Callers that cache an answer must register it with `ResearchStore.register_derivative`, using the hit's `source_node` as
 parent. The cache is then invalid as soon as the source is.
 
+### How a search works
+
+A search reads matches from best to worst in pages of 200 to 4,000 and stops when it has enough. Rights come first: the
+limit counts only what may be used now. A source that was denied once is left out of the later pages. Two searches of the
+same state give the same order.
+
+- **One state.** All text comes from one import. An import that finishes meanwhile waits for the search. If a right, a claim
+  or a source changes while a search runs, the search starts again, and after three times it refuses with
+  `rights_changed_during_search`.
+- **Other places.** When the same text lies in several places, the hit names up to 100 more in `also_at`. If there are
+  still more, `more_places` is true. Show that to the reader. A place that may not be used is neither named nor counted.
+- **Memory.** Only one page of matches is held, and one entry for each source that was looked at. No text is cached.
+
+Measured on 2026-12-28 with generated files of 100 pieces each and ten results. Before means the search that visited every
+match. Times are the 95th percentile of ten repeated searches, or of two for those marked *.
+
+| Pieces | Search | Time, before | Time, now | SQL statements, before | SQL statements, now | Python memory, before | Python memory, now |
+|---|---|---|---|---|---|---|---|
+| 1,000 | Broad | 303 ms | 10 ms | 1,001 | 29 | 0.3 MB | 0.1 MB |
+| 1,000 | Broad, everything denied | 30 ms | 8 ms | 1,001 | 14 | 0.2 MB | 0.1 MB |
+| 10,000 | Broad | 3.5 s* | 31 ms | 10,001 | 33 | 2.5 MB | 0.1 MB |
+| 10,000 | Broad, everything denied | 371 ms | 81 ms | 10,001 | 105 | 2.5 MB | 0.4 MB |
+| 100,000 | Broad | 35.8 s* | 0.3 s | 100,001 | 33 | 26 MB | 0.1 MB |
+| 100,000 | Broad, everything denied | 4.2 s* | 1.4 s | 100,001 | 1,006 | 26 MB | 1.9 MB |
+| 100,000 | One word that one file has | 32 ms | 5 ms | 101 | 24 | 0.1 MB | 0.1 MB |
+
+The first search after opening took about as long as the repeated ones. The process grew by 2 MB at 100,000 pieces, before
+by 51 MB. Repeat it with:
+
+```bash
+uv run python tests/drive/benchmark_search.py 1000 10000
+```
+
+To go back to the search that visits every match, put the body of `tests/drive/search_reference.py` into
+`DriveIndex.find`. The stored data stays as it is. The tests compare both on random collections.
+
 ### Erase withdrawn text
 
 ```bash
