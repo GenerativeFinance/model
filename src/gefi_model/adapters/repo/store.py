@@ -1,97 +1,338 @@
-"""Generations of the index: built aside, checked, published in one rename, and kept for rollback.
+"""Generations of the index: built aside, checked, published in one rename, and kept while somebody reads them.
 
     <root>/generations/<commit>-<digest>/index.sqlite, upstream.json, receipt.json
-    <root>/CURRENT      the published generation's name
-    <root>/HISTORY      names in the order they were published
+    <root>/CATALOGUE.json   the published generation, the earlier ones that are kept, and the digest of each receipt
+    <root>/lock             held by the one writer
 
-A crash leaves either the old CURRENT or the new one. Readers open a generation read-only and check its bytes against
-the receipt, so a damaged file is refused. Readers never lock.
+The catalogue is the only pointer. It is replaced in one rename, so a crash leaves the old state or the new one, and
+nothing in between can be read. A reader holds a shared lock on the folder of its generation from before the check until
+its connection is closed. The writer removes a folder only under an exclusive lock, so it never takes one away from a
+reader. Both locks end with the process, also after a crash.
 """
 
 from __future__ import annotations
 
+import errno
 import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from gefi_model.adapters.repo import members
 from gefi_model.adapters.repo.build import PYTHON_ROOTS, VERSION, Builder
-from gefi_model.adapters.repo.files import is_sealed, pretty, seal, write_atomic
-from gefi_model.adapters.repo.git import Git
+from gefi_model.adapters.repo.files import is_sealed, pretty, seal, sync_folder, write_atomic
+from gefi_model.adapters.repo.git import SHA, Git
 from gefi_model.adapters.repo.upstream.bridge import Bridge
 from gefi_model.errors import GefiModelError
+
+FORMAT = "gefi-model-index-catalogue/1"
+CATALOGUE = "CATALOGUE.json"
+OLD_POINTERS = ("CURRENT", "HISTORY")
+FILES = ("index.sqlite", "upstream.json")
+NAME = re.compile(r"[0-9a-f]{40}-[0-9a-f]{16}")
+DIGEST = re.compile(r"[0-9a-f]{64}")
+STEPS = (
+    "locked", "swept", "indexed", "written", "receipt", "placed", "published", "old_pointers_removed", "pruned",
+)  # fmt: skip
+"""The points of a build at which a test stops it. Before `published` the old state holds, from there on the new one."""
+TRIES, PAUSE = 40, 0.01
 
 
 class IndexStoreError(GefiModelError):
     """The requested generation is absent, damaged, stale or being written by another process."""
 
 
-def _sha256(path: Path) -> str:
-    with path.open("rb") as handle:
+class Lease:
+    """A lock on the folder of one generation, for as long as the descriptor is open."""
+
+    def __init__(self, descriptor: int) -> None:
+        self._descriptor: int | None = descriptor
+
+    @property
+    def descriptor(self) -> int:
+        if self._descriptor is None:
+            raise IndexStoreError("index_lease_ended", "the generation was given back")
+        return self._descriptor
+
+    def close(self) -> None:
+        if self._descriptor is not None:
+            os.close(self._descriptor)
+            self._descriptor = None
+
+    def __enter__(self) -> Lease:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        self.close()
+
+
+class Snapshot(sqlite3.Connection):
+    """A read-only connection that keeps its generation from being removed until it is closed.
+
+    Close it. Python's own statement cache otherwise holds it until the next garbage collection.
+    """
+
+    lease: Lease | None = None
+
+    def close(self) -> None:
+        super().close()
+        if self.lease is not None:
+            self.lease.close()
+
+
+@dataclass(frozen=True)
+class Catalogue:
+    """`kept` is in the order of publication and holds `current`. A receipt is None if an older format named it."""
+
+    current: str | None = None
+    kept: tuple[tuple[str, str | None], ...] = ()
+    sequence: int = 0
+
+    @property
+    def names(self) -> list[str]:
+        return [name for name, _ in self.kept]
+
+    def with_current(self, name: str, receipt: str, keep: int) -> Catalogue:
+        kept = (*(row for row in self.kept if row[0] != name), (name, receipt))
+        return Catalogue(name, kept[-keep:], self.sequence + 1)
+
+    def back_to(self, name: str) -> Catalogue:
+        return replace(
+            self, current=name, kept=self.kept[: self.names.index(name) + 1], sequence=self.sequence + 1
+        )  # fmt: skip
+
+
+def _sha256(path: str | Path, folder: int | None = None) -> str:
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=folder), "rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
 class Store:
-    def __init__(self, root: Path, keep: int = 3) -> None:
-        self.root, self.keep = root.resolve(), keep
+    def __init__(self, root: Path, keep: int = 3, wait: float = 0.0) -> None:
+        """`keep` generations stay for rollback. `wait` is how long a writer waits for another one, in seconds."""
+        if keep < 1:
+            raise IndexStoreError("index_keep_invalid", str(keep))
+        self.root, self.keep, self.wait = root.resolve(), keep, wait
         self.generations = self.root / "generations"
 
-    @contextmanager
-    def _writer(self) -> Iterator[None]:
-        self.generations.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with (self.root / "lock").open("a") as handle:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError as error:
-                raise IndexStoreError("index_busy", str(self.root)) from error
-            yield
+    def _at(self, step: str) -> None:
+        """Does nothing. Tests stop a build here."""
+
+    # -- reading ---------------------------------------------------------------------------------------------------
+
+    def catalogue(self) -> Catalogue:
+        """What is published. A damaged catalogue is refused, never guessed."""
+        try:
+            data = json.loads((self.root / CATALOGUE).read_bytes())
+        except FileNotFoundError:
+            return self._old_pointers()
+        except OSError as error:
+            raise IndexStoreError("index_unreadable", CATALOGUE) from error
+        except ValueError as error:
+            raise IndexStoreError("index_corrupt", CATALOGUE) from error
+        try:
+            found = Catalogue(
+                data["current"], tuple((row["name"], row["receipt"]) for row in data["kept"]), data["sequence"]
+            )
+            names = found.names
+            sound = (
+                is_sealed(data)
+                and data["format"] == FORMAT
+                and type(found.sequence) is int
+                and all(NAME.fullmatch(name) for name in names)
+                and all(receipt is None or DIGEST.fullmatch(receipt) for _, receipt in found.kept)
+                and len(set(names)) == len(names)
+                and found.current in names
+            )
+        except (KeyError, TypeError) as error:
+            raise IndexStoreError("index_corrupt", CATALOGUE) from error
+        if not sound:
+            raise IndexStoreError("index_corrupt", CATALOGUE)
+        return found
+
+    def _old_pointers(self) -> Catalogue:
+        """The two files of the older format. What stands after CURRENT was never published."""
+        try:
+            current, history = (
+                (self.root / name).read_text().split() if (self.root / name).is_file() else [] for name in OLD_POINTERS
+            )
+        except (OSError, UnicodeDecodeError) as error:
+            raise IndexStoreError("index_unreadable", "CURRENT or HISTORY") from error
+        if not current:
+            return Catalogue()
+        name = current[0]
+        names = history[: history.index(name) + 1] if name in history else [name]
+        if not all(NAME.fullmatch(n) for n in names) or len(set(names)) != len(names):
+            raise IndexStoreError("index_corrupt", "CURRENT or HISTORY")
+        return Catalogue(name, tuple((n, None) for n in names))
 
     def history(self) -> list[str]:
-        file = self.root / "HISTORY"
-        return file.read_text().split() if file.is_file() else []
+        return self.catalogue().names
 
     def current(self) -> str | None:
-        file = self.root / "CURRENT"
-        return file.read_text().strip() if file.is_file() else None
+        return self.catalogue().current
 
-    def receipt(self, name: str) -> dict[str, Any]:
-        """The checked receipt of a generation. Any byte that differs from it is refused."""
+    def _lease(self, name: str, how: int = fcntl.LOCK_SH) -> Lease | None:
+        """The folder of a generation, locked. None if it is gone, being removed, or in use when `how` is exclusive."""
         folder = self.generations / name
         try:
-            receipt: dict[str, Any] = json.loads((folder / "receipt.json").read_bytes())
+            lease = Lease(os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC))
+        except OSError as error:
+            if error.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
+                return None
+            raise IndexStoreError("index_unreadable", name) from error
+        try:
+            fcntl.flock(lease.descriptor, how | fcntl.LOCK_NB)
+            mine, there = os.fstat(lease.descriptor), os.stat(folder, follow_symlinks=False)
+        except (BlockingIOError, FileNotFoundError):
+            lease.close()
+            return None
+        except OSError as error:
+            lease.close()
+            raise IndexStoreError("index_unreadable", name) from error
+        if (mine.st_dev, mine.st_ino) != (there.st_dev, there.st_ino):  # Removed and made anew in between.
+            lease.close()
+            return None
+        return lease
+
+    @staticmethod
+    def _checked(lease: Lease, name: str, expected: str | None = None) -> dict[str, Any]:
+        """The receipt, after a comparison of every file with it and, if given, of itself with the catalogue."""
+        try:
+            with os.fdopen(
+                os.open("receipt.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=lease.descriptor), "rb"
+            ) as handle:
+                receipt: dict[str, Any] = json.loads(handle.read())
         except (OSError, ValueError) as error:
-            raise IndexStoreError("index_generation_missing", name) from error
-        if not is_sealed(receipt) or f"{receipt['commit']}-{receipt['logical_digest'][:16]}" != name:
+            raise IndexStoreError("index_generation_missing", f"{name}: receipt") from error
+        try:
+            sound = (
+                is_sealed(receipt)
+                and SHA.fullmatch(receipt["commit"])
+                and f"{receipt['commit']}-{receipt['logical_digest'][:16]}" == name
+                and set(receipt["files"]) == set(FILES)
+            )
+        except (KeyError, TypeError):
+            sound = False
+        if not sound:
             raise IndexStoreError("index_corrupt", f"{name}: receipt")
-        for file, expected in receipt["files"].items():
-            path = folder / file
-            if path.is_symlink() or not path.is_file() or _sha256(path) != expected:
+        if expected is not None and receipt["digest"] != expected:
+            raise IndexStoreError("index_corrupt", f"{name}: not the receipt that was published")
+        for file, digest in receipt["files"].items():
+            try:
+                same = _sha256(file, lease.descriptor) == digest
+            except OSError:
+                same = False
+            if not same:
                 raise IndexStoreError("index_corrupt", f"{name}: {file}")
         return receipt
 
-    def open(self, commit: str | None = None) -> tuple[sqlite3.Connection, dict[str, Any]]:
-        """The published index. With `commit`, an index of any other commit is refused as stale."""
-        name = self.current()
-        if name is None:
+    def receipt(self, name: str, expected: str | None = None) -> dict[str, Any]:
+        """The checked receipt of a generation. Any byte that differs from it is refused."""
+        lease = self._lease(name) if NAME.fullmatch(name) else None
+        if lease is None:
+            raise IndexStoreError("index_generation_missing", name[:80])
+        with lease:
+            return self._checked(lease, name, expected)
+
+    @staticmethod
+    def _wanted(state: Catalogue, commit: str | None) -> tuple[str, str | None]:
+        if state.current is None:
             raise IndexStoreError("index_missing", "run `gefi-model index build`")
-        if commit is not None and not name.startswith(commit + "-"):
-            older = next((n for n in reversed(self.history()) if n.startswith(commit + "-")), None)
-            if older is None or not (self.generations / older).is_dir():
-                raise IndexStoreError("index_stale", f"published {name[:40]}, wanted {commit}")
-            name = older
-        receipt = self.receipt(name)
-        if receipt["version"] != VERSION:
-            raise IndexStoreError("index_version", f"{receipt['version']}, this code reads {VERSION}")
+        rows = dict(state.kept)
+        if commit is None or state.current.startswith(commit + "-"):
+            return state.current, rows[state.current]
+        name = next((n for n in reversed(state.names) if n.startswith(commit + "-")), None)
+        if name is None:
+            raise IndexStoreError("index_stale", f"published {state.current[:40]}, wanted {commit}")
+        return name, rows[name]
+
+    def open(self, commit: str | None = None) -> tuple[Snapshot, dict[str, Any]]:
+        """The published index. With `commit`, an index of any other commit is refused as stale.
+
+        The answer is one whole generation, and it stays readable until the connection is closed, whatever is published
+        meanwhile. If a build removes a generation between the look at the catalogue and the lock, it looks again.
+        """
+        for turn in range(TRIES):
+            name, expected = self._wanted(self.catalogue(), commit)
+            self._at("chosen")
+            if (lease := self._lease(name)) is not None:
+                break
+            time.sleep(PAUSE if turn else 0)
+        else:
+            code = "index_busy" if (self.generations / name).is_dir() else "index_generation_missing"
+            raise IndexStoreError(code, name)
+        try:
+            receipt = self._checked(lease, name, expected)
+            if receipt["version"] != VERSION:
+                raise IndexStoreError("index_version", f"{receipt['version']}, this code reads {VERSION}")
+            self._at("checked")
+            return self._connect(lease, name, receipt), receipt
+        except BaseException:
+            lease.close()
+            raise
+
+    def _connect(self, lease: Lease, name: str, receipt: dict[str, Any]) -> Snapshot:
         uri = f"file:{self.generations / name / 'index.sqlite'}?mode=ro&immutable=1"
-        return sqlite3.connect(uri, uri=True), receipt
+        try:
+            db = sqlite3.connect(uri, uri=True, factory=Snapshot)
+            meta = dict(db.execute("SELECT key, value FROM meta WHERE key IN ('commit', 'digest', 'version')"))
+        except sqlite3.Error as error:
+            raise IndexStoreError("index_corrupt", f"{name}: index.sqlite") from error
+        if meta != {"commit": receipt["commit"], "digest": receipt["logical_digest"], "version": receipt["version"]}:
+            db.close()
+            raise IndexStoreError("index_corrupt", f"{name}: the database is of another generation")
+        db.lease = lease
+        return db
+
+    def usage(self) -> list[dict[str, Any]]:
+        """Every generation on disk: its size, whether it is in the catalogue, and whether somebody reads it."""
+        kept, out = set(self.history()), []
+        for name in self._folders():
+            free = self._lease(name, fcntl.LOCK_EX)
+            if free is not None:
+                free.close()
+            try:
+                size = sum(f.stat().st_size for f in (self.generations / name).iterdir())
+            except FileNotFoundError:
+                continue
+            out.append({"name": name, "bytes": size, "kept": name in kept, "in_use": free is None})
+        return out
+
+    # -- writing ---------------------------------------------------------------------------------------------------
+
+    @contextmanager
+    def _writer(self) -> Iterator[None]:
+        """The only writer. A full disk or a refused write ends as one stable refusal, and what was published stays."""
+        until = time.monotonic() + self.wait
+        try:
+            self.generations.mkdir(parents=True, exist_ok=True, mode=0o700)
+            with (self.root / "lock").open("a") as handle:
+                while True:
+                    try:
+                        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError as error:
+                        if time.monotonic() >= until:
+                            raise IndexStoreError("index_busy", str(self.root)) from error
+                        time.sleep(0.05)
+                self._at("locked")
+                yield
+        except (OSError, sqlite3.Error) as error:
+            raise IndexStoreError("index_write_failed", f"{type(error).__name__}: {error}"[:200]) from error
 
     def build(
         self, git: Git, bridge: Bridge, commit: str, *, incremental: bool = True, use_members: bool = True
@@ -99,14 +340,14 @@ class Store:
         """Build and publish `commit`. Upstream records are reused by blob id; the graph is always rebuilt."""
         commit = git.commit(commit)
         with self._writer():
+            began = time.monotonic()
+            state, sound = self._state()
             self._sweep()
-            previous, before = self.current(), None
-            if incremental and previous:
-                try:
-                    self.receipt(previous)
-                    before = self.generations / previous / "upstream.json"
-                except IndexStoreError:
-                    previous = None  # a damaged generation is never a source for the next one
+            self._at("swept")
+            source, before = None, None
+            if incremental and state.current:
+                source = self._source(state)
+                before = self.generations / source / "upstream.json" if source else None
             tree = git.ls_tree(commit)
             roots = [r for r in PYTHON_ROOTS if any(p.startswith(r + "/") for p in tree)]
             answer = bridge.call(
@@ -116,11 +357,13 @@ class Store:
                     "previous": str(before) if before else None,
                 },
             )  # fmt: skip
+            self._at("indexed")
             work = Path(tempfile.mkdtemp(prefix=".work-", dir=self.generations))
             try:
                 logical = Builder(git, commit, answer, work / "index.sqlite", use_members).build()
                 (work / "upstream.json").write_text(json.dumps(answer["index"]))
                 self._check(work / "index.sqlite")
+                self._at("written")
                 name = f"{commit}-{logical[:16]}"
                 receipt = seal(
                     {
@@ -129,25 +372,57 @@ class Store:
                         "logical_digest": logical,
                         "upstream": answer["upstream"],
                         "class_members": members.load()[1] if use_members else "off",
-                        "built_from": previous if before else None,
-                        "files": {f: _sha256(work / f) for f in ("index.sqlite", "upstream.json")},
+                        "built_from": source,
+                        "files": {f: _synced_sha256(work / f) for f in FILES},
                     }
                 )
                 write_atomic(work / "receipt.json", pretty(receipt))
-                target = self.generations / name
-                if target.exists():
-                    try:
-                        self.receipt(name)
-                    except IndexStoreError:
-                        shutil.rmtree(target)
-                if not target.exists():
-                    os.rename(work, target)
-                self._publish(name)
+                self._at("receipt")
+                receipt = self._place(work, name, receipt)
+                self._at("placed")
+                publishing = time.monotonic()
+                self._publish(state.with_current(name, receipt["digest"], self.keep))
+                published = time.monotonic()
             finally:
                 shutil.rmtree(work, ignore_errors=True)
-            self._prune()
-        reused = self._reused(before, answer["index"])
-        return {**self.receipt(name), "generation": name, "records": reused}
+            reused = self._reused(before, answer["index"])
+            in_use = self._prune() if sound else []
+            self._at("pruned")
+            seconds = {"locked": time.monotonic() - began, "publishing": published - publishing}
+        return {
+            **receipt, "generation": name, "records": reused, "in_use": in_use,
+            "catalogue": "ok" if sound else "damaged_and_replaced",
+            "seconds": {k: round(v, 4) for k, v in seconds.items()},
+        }  # fmt: skip
+
+    def _state(self) -> tuple[Catalogue, bool]:
+        """(what is published, whether it could be read). A build may replace a damaged catalogue, a reader may not."""
+        try:
+            return self.catalogue(), True
+        except IndexStoreError as error:
+            if error.code != "index_corrupt":
+                raise
+            return Catalogue(), False
+
+    def _source(self, state: Catalogue) -> str | None:
+        """The published generation, if it is sound. A damaged one is never the source of the next."""
+        try:
+            self.receipt(str(state.current), dict(state.kept)[str(state.current)])
+        except IndexStoreError:
+            return None
+        return state.current
+
+    def _place(self, work: Path, name: str, receipt: dict[str, Any]) -> dict[str, Any]:
+        """Give the finished folder its name. A sound generation with that name stays, and its receipt counts."""
+        target = self.generations / name
+        if os.path.lexists(target):
+            try:
+                return self.receipt(name)
+            except IndexStoreError:
+                self._discard(name)  # Also while somebody reads it: an open file outlives its name.
+        os.rename(work, target)
+        sync_folder(self.generations)
+        return receipt
 
     @staticmethod
     def _reused(before: Path | None, index: dict[str, Any]) -> dict[str, int]:
@@ -166,34 +441,84 @@ class Store:
         if result != "ok":
             raise IndexStoreError("index_corrupt", str(result)[:200])
 
-    def _publish(self, name: str) -> None:
-        history = [n for n in self.history() if n != name] + [name]
-        write_atomic(self.root / "HISTORY", ("\n".join(history) + "\n").encode())
-        write_atomic(self.root / "CURRENT", (name + "\n").encode())
+    def _publish(self, state: Catalogue) -> None:
+        document = {
+            "format": FORMAT, "sequence": state.sequence, "current": state.current,
+            "kept": [{"name": name, "receipt": receipt} for name, receipt in state.kept],
+        }  # fmt: skip
+        write_atomic(self.root / CATALOGUE, pretty(seal(document)))
+        self._at("published")
+        for name in OLD_POINTERS:  # Older code then finds no index, instead of one that is out of date.
+            (self.root / name).unlink(missing_ok=True)
+        self._at("old_pointers_removed")
 
-    def rollback(self) -> str:
-        """Publish the newest earlier generation that still passes its checks, and drop the present one from history."""
+    def rollback(self, to: str | None = None) -> str:
+        """Publish an earlier generation that still passes its checks, and drop the later ones from the catalogue.
+
+        Without `to` it is the newest sound one before the present. With a commit it is that commit or a refusal, and to
+        ask twice changes nothing.
+        """
         with self._writer():
-            now, history = self.current(), self.history()
-            earlier = history[: history.index(now)] if now in history else history
-            for name in reversed(earlier):
+            state = self.catalogue()
+            if to is not None:
+                name, expected = self._wanted(state, to)
+                self._usable(name, expected)
+                if name != state.current:
+                    self._publish(state.back_to(name))
+                return name
+            earlier = state.kept[: state.names.index(state.current)] if state.current else ()
+            for name, expected in reversed(earlier):
                 try:
-                    self.receipt(name)
+                    self._usable(name, expected)
                 except IndexStoreError:
                     continue
-                write_atomic(self.root / "CURRENT", (name + "\n").encode())
-                write_atomic(self.root / "HISTORY", ("\n".join(earlier[: earlier.index(name) + 1]) + "\n").encode())
+                self._publish(state.back_to(name))
                 return name
-            raise IndexStoreError("index_no_earlier_generation", now or "nothing published")
+            raise IndexStoreError("index_no_earlier_generation", state.current or "nothing published")
+
+    def _usable(self, name: str, expected: str | None) -> dict[str, Any]:
+        receipt = self.receipt(name, expected)
+        if receipt["version"] != VERSION:
+            raise IndexStoreError("index_version", f"{receipt['version']}, this code reads {VERSION}")
+        return receipt
+
+    def _folders(self) -> list[str]:
+        """The folders that this store made. Whatever else somebody put here is left alone."""
+        if not self.generations.is_dir():
+            return []
+        return sorted(
+            f.name for f in self.generations.iterdir() if NAME.fullmatch(f.name) and f.is_dir() and not f.is_symlink()
+        )
+
+    def _remove(self, name: str) -> bool:
+        """Remove a generation, unless somebody reads it."""
+        lease = self._lease(name, fcntl.LOCK_EX)
+        if lease is None:
+            return False
+        with lease:
+            self._discard(name)
+        return True
+
+    def _discard(self, name: str) -> None:
+        gone = self.generations / f".gone-{name}-{time.time_ns()}"
+        os.rename(self.generations / name, gone)
+        shutil.rmtree(gone, ignore_errors=True)
 
     def _sweep(self) -> None:
-        """Remove what a crashed build left behind. Only the writer runs this."""
-        for folder in self.generations.glob(".work-*"):
-            shutil.rmtree(folder, ignore_errors=True)
+        """Remove what a stopped build left behind. Only the writer runs this."""
+        for pattern in (".work-*", ".gone-*"):
+            for folder in self.generations.glob(pattern):
+                if not folder.is_symlink():
+                    shutil.rmtree(folder, ignore_errors=True)
 
-    def _prune(self) -> None:
-        kept = self.history()[-self.keep :]
-        for folder in self.generations.iterdir():
-            if folder.name not in kept and not folder.name.startswith("."):
-                shutil.rmtree(folder, ignore_errors=True)
-        write_atomic(self.root / "HISTORY", ("\n".join(kept) + "\n").encode())
+    def _prune(self) -> list[str]:
+        """Remove what the catalogue no longer names. Returns those that stay because somebody reads them."""
+        kept = set(self.history())
+        return [name for name in self._folders() if name not in kept and not self._remove(name)]
+
+
+def _synced_sha256(path: Path) -> str:
+    """The digest of a file that is on the disk, and not only in memory, when this returns."""
+    with path.open("rb") as handle:
+        os.fsync(handle.fileno())
+    return _sha256(path)

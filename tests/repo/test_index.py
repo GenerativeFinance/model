@@ -222,7 +222,7 @@ def test_rebuilding_the_same_commit_keeps_one_generation(world: World) -> None:
     assert len(world.store.history()) == 1
 
 
-@pytest.mark.parametrize("point", ["CURRENT", "HISTORY", "receipt.json"])
+@pytest.mark.parametrize("point", ["CATALOGUE.json", "receipt.json"])
 def test_a_crash_while_publishing_keeps_the_old_index(
     world: World, monkeypatch: pytest.MonkeyPatch, point: str
 ) -> None:

@@ -88,10 +88,29 @@ GeFi at `61d787a315a1883012273075efe56de12951be94`, 2026-12-27, one build on fou
 
 ## Generations
 
-A build goes to a private directory, is checked, and is published by one rename of `CURRENT`. A crash leaves the old
-index in place. The last three generations are kept. Each has a receipt with file digests, and a damaged one is refused
-and never used as the base of the next build. An incremental build reuses upstream records by blob id and rebuilds all
-edges, so its logical digest equals that of a clean build.
+A build goes to a private directory, is checked, and is published by one rename of `CATALOGUE.json`. That file is the only
+pointer. It names the published generation, the earlier ones that are kept (three by default) and the digest of each
+receipt. A stop at any moment leaves the old state or the new one.
+
+| Question | Answer |
+|---|---|
+| Can a reader lose its index? | No. A connection holds a shared lock on the folder of its generation until it is closed. A build removes a folder only under an exclusive lock, and names those that have to stay in `in_use`. The next build removes them. |
+| What if the generation goes while a reader opens it? | The reader looks at the catalogue again. Without a wanted commit it gets the new one. With one it gets `index_stale`, never another commit. |
+| What does a reader check? | The seal of the catalogue, that the receipt is the published one, the digest of each file, and that the database itself names the same commit and digest. |
+| What after a stopped build? | Nothing to do. The next build removes the unfinished folder. A finished folder that was not published is not offered. |
+| What with a damaged catalogue? | Readers and `rollback` refuse it (`index_corrupt`). A build of the wanted commit replaces it and removes nothing in that run. |
+| Two builds at once? | The second is refused with `index_busy`, or waits as long as `Store(wait=…)` says. |
+| A full disk? | `index_write_failed`. What was published stays. |
+
+`index rollback` publishes the newest earlier generation that passes its checks. `index rollback --sha <commit>` publishes
+exactly that commit or refuses, and changes nothing when it is asked twice. `index status` lists the size of each
+generation and whether somebody reads it. Folders that the store did not make are never touched.
+
+**Older stores.** `CURRENT` and `HISTORY` are still read. The first build or rollback replaces them. Code from before this
+change then answers `index_missing` and builds anew; its readers hold no lock, so do not run both versions on one store.
+
+**Limits.** The locks are `flock` on a local disk. Network file systems are not supported. A process that ignores the locks,
+or a person who deletes a folder, is not stopped, but what is left is refused and not served.
 
 ## Measured on GeFi
 

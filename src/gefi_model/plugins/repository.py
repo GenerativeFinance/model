@@ -120,7 +120,7 @@ def opened(args: argparse.Namespace, settings: Settings) -> Index:
 def _index_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("action", choices=("build", "status", "rollback"))
     _repo_option(parser)
-    parser.add_argument("--sha", help="full commit id to index (default: the commit in the lock)")
+    parser.add_argument("--sha", help="full commit id to index (default: the commit in the lock) or to return to")
     parser.add_argument("--lock", type=Path, default=LOCK)
     parser.add_argument("--clean", action="store_true", help="do not reuse records of the previous generation")
     parser.add_argument("--no-members", action="store_true", help="skip the optional Tree-sitter pass")
@@ -134,7 +134,7 @@ def _index(args: argparse.Namespace, settings: Settings) -> int:
         sha = args.sha or lock["base"]["commit"]
         emit(store.build(git, bridge, sha, incremental=not args.clean, use_members=not args.no_members))
     elif args.action == "rollback":
-        emit({"published": store.rollback()})
+        emit({"published": store.rollback(args.sha)})
     else:
         db, receipt = store.open()
         count = {t: db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in CONTENT}  # noqa: S608 - fixed names
@@ -147,6 +147,7 @@ def _index(args: argparse.Namespace, settings: Settings) -> int:
                 **receipt,
                 "published": store.current(),
                 "history": store.history(),
+                "generations": store.usage(),
                 "rows": count,
                 "edges": edges,
                 "meta": meta,

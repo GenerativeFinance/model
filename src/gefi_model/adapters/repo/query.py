@@ -100,6 +100,16 @@ class Index:
         self._rows: dict[str, tuple[Any, ...]] = {}
         self._routes: list[dict[str, Any]] | None = None
 
+    def close(self) -> None:
+        """Give the generation back. Without this it stays on the disk until Python collects the connection."""
+        self.db.close()
+
+    def __enter__(self) -> Index:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
     @property
     def integration(self) -> Integration:
         return Integration.INTEGRATED
