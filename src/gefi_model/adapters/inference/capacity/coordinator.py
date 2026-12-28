@@ -90,6 +90,16 @@ _ADDED = (
     ("workers", "rest_until_ms", "INTEGER NOT NULL DEFAULT 0"),
     ("workers", "seen_ms", "INTEGER"),
 )
+# What a claim and an estimate read from the finished jobs. The kind of a job is read from its manifest, so there is no
+# second copy that could disagree. SQLite changes an index together with its row. Without the indexes every answer is
+# the same and only takes longer, and an earlier version of this file can go on using the queue.
+_KIND = "json_extract(manifest, '$.kind')"
+INDEXES = {
+    "jobs_history": f"{_KIND}, state, finished_ms, position, started_ms",
+    "jobs_tenant_turn": "tenant, started_ms",
+    "jobs_project_turn": "tenant, project, started_ms",
+}
+MAX_SAMPLES = 1000
 
 
 @dataclass(frozen=True)
@@ -210,6 +220,29 @@ class Coordinator:
         for table, column, kind in _ADDED:
             if column not in {row["name"] for row in self.db.execute(f"PRAGMA table_info({table})")}:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+        self._index()
+
+    def _index(self) -> None:
+        """Each index is built whole or not at all, so an interrupted start leaves nothing half done."""
+        try:
+            for name, columns in INDEXES.items():
+                self.db.execute(f"CREATE INDEX IF NOT EXISTS {name} ON jobs ({columns})")
+        except sqlite3.OperationalError as error:
+            if "malformed JSON" not in str(error):
+                raise
+            raise Refusal("queue_manifest_damaged") from error
+
+    def check(self) -> list[str]:
+        """What is wrong between the jobs and their indexes, as SQLite finds it. Reads the whole file; empty is good."""
+        found = [str(row[0]) for row in self.db.execute("PRAGMA integrity_check(20)")]
+        return [] if found == ["ok"] else found
+
+    def rebuild(self) -> None:
+        """Make the indexes again from the jobs, which are not changed."""
+        with self._transaction():
+            for name in INDEXES:
+                self.db.execute(f"DROP INDEX IF EXISTS {name}")
+            self._index()
 
     def close(self) -> None:
         self.db.close()
@@ -318,20 +351,16 @@ class Coordinator:
         still decide not to queue. It ignores turns, models and sizes, and it is null when too little is known."""
         if kind not in KINDS:
             raise Refusal("job_kind_unknown")
+        need_int(last, "outlook_samples", 1, MAX_SAMPLES)
         with self._transaction():
             self._expire()
-            jobs = [row for row in self.db.execute("SELECT * FROM jobs") if json.loads(row["manifest"])["kind"] == kind]
-        spent = sorted(
-            row["finished_ms"] - row["started_ms"]
-            for row in sorted((r for r in jobs if r["state"] == "done"), key=lambda r: r["finished_ms"])[-last:]
-        )
+            spent, ahead = self._history(kind, last)
         states = {name: item["state"] for name, item in self.health().items()}
         slots = sum(
             1 if states[name] == "probation" else w["slots"]
             for name, w in self.workers.items()
             if kind in w["kinds"] and states[name] not in ("resting", "unseen")
         )
-        ahead = sum(row["state"] in ("queued", "leased") for row in jobs)
         typical = spent[len(spent) // 2] if len(spent) >= 5 else None
         wait = None if typical is None or not slots else max(0, ahead - slots + 1) * typical // slots
         return {
@@ -342,6 +371,36 @@ class Coordinator:
             "jobs_ahead": ahead,
             "estimated_wait_ms": wait,
         }
+
+    def _history(self, kind: str, last: int) -> tuple[list[int], int]:
+        """The sorted times of the last finished jobs, and how many are waiting or running."""
+        rows = self.db.execute(
+            f"SELECT finished_ms - started_ms FROM jobs WHERE {_KIND} = ? AND state = 'done' "  # noqa: S608
+            "ORDER BY finished_ms DESC, position DESC LIMIT ?",
+            (kind, last),
+        )
+        spent = sorted(row[0] for row in rows)
+        ahead = self.db.execute(
+            f"SELECT COUNT(*) FROM jobs WHERE {_KIND} = ? AND state IN ('queued', 'leased')",  # noqa: S608
+            (kind,),
+        ).fetchone()[0]
+        return spent, ahead
+
+    def _served(self, places: set[tuple[str, str]]) -> tuple[dict[str, int], dict[tuple[str, str], int]]:
+        """When each tenant and each project that waits now was last served. Who never was is left out."""
+        tenants, projects = {}, {}
+        for tenant in {tenant for tenant, _ in places}:
+            tenants[tenant] = self.db.execute(
+                "SELECT MAX(started_ms) FROM jobs WHERE tenant = ?", (tenant,)
+            ).fetchone()[0]
+        for place in places:
+            projects[place] = self.db.execute(
+                "SELECT MAX(started_ms) FROM jobs WHERE tenant = ? AND project = ?", place
+            ).fetchone()[0]
+        return (
+            {name: at for name, at in tenants.items() if at is not None},
+            {place: at for place, at in projects.items() if at is not None},
+        )
 
     def health(self) -> Record:
         """Each worker as the coordinator sees it: `unseen`, `healthy`, `failing`, `resting` or `probation`."""
@@ -531,18 +590,7 @@ class Coordinator:
         ]
         # What failed here comes last, or one job would spend all its attempts on one broken worker.
         queued.sort(key=lambda item: item["failed_here"])
-        served_within = {
-            (row["tenant"], row["project"]): row["at"]
-            for row in self.db.execute(
-                "SELECT tenant, project, MAX(started_ms) AS at FROM jobs GROUP BY tenant, project"
-            )
-            if row["at"] is not None
-        }
-        served = {
-            row["tenant"]: row["at"]
-            for row in self.db.execute("SELECT tenant, MAX(started_ms) AS at FROM jobs GROUP BY tenant")
-            if row["at"] is not None
-        }
+        served, served_within = self._served({(item["tenant"], item["project"]) for item in queued})
         free = self.hosts[worker["host_id"]] - self._others(body["worker_id"], worker, leases)
         picked = choose(
             worker=worker,
