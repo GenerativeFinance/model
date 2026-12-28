@@ -323,6 +323,7 @@ Otherwise the packet gets a reason under "Not proven", for a person to judge:
 | `tests_not_independent` | The candidate changed something that the tests use to run |
 | `independence_of_another_run`, `independence_stale` | The statement does not fit this run, or not now |
 | `independence_claimed_by_author`, `independence_is_mock` | It is no evidence |
+| `tests_changed_by_candidate` | The candidate changes a test or a file beside tests, whatever the runner says |
 | `harness_changed_by_plan` | The authorized plan allows such a change, whatever the runner says |
 
 A good statement takes away one reason. It approves nothing. No runner gives one yet, so every packet says

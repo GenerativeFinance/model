@@ -55,6 +55,8 @@ paths = [
   "schemas/specialist-assembly.v1.schema.json", "schemas/specialist-card.v1.schema.json",
   "schemas/version-terms.v1.schema.json", "schemas/pair-decision.v1.schema.json",
   "schemas/rights-state.v1.schema.json", "schemas/routing-import.v1.schema.json",
+  "schemas/knowledge-package.v1.schema.json", "schemas/knowledge-slots.v1.schema.json",
+  "schemas/project-grant.v1.schema.json",
   "src/gefi_model/adapters/drive", "src/gefi_model/knowledge", "src/gefi_model/experience",
   "src/gefi_model/adaptation", "src/gefi_model/plugins/knowledge.py",
   "tests/knowledge_support.py", "tests/drive_support.py", "tests/knowledge", "tests/drive", "tests/experience", "tests/adaptation",
@@ -74,7 +76,7 @@ paths = [
   "schemas/federated-assurance-decision.v1.schema.json", "schemas/federated-round-record.v1.schema.json",
   "schemas/federated-terms.v1.schema.json",
   "schemas/host-observation.v1.schema.json", "schemas/host-run-authorization.v1.schema.json",
-  "schemas/host-verification.v1.schema.json",
+  "schemas/host-verification.v1.schema.json", "schemas/run-independence.v1.schema.json",
 ]
 
 [sessions.evaluation]

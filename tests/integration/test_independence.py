@@ -139,6 +139,21 @@ def test_a_file_that_steers_tests_stays_a_reason_when_the_plan_names_it(harness:
     assert reasons(harness) == {"harness_changed_by_plan"}
 
 
+@pytest.mark.parametrize(
+    ("path", "among"),
+    [
+        ("tests/knowledge_support.py", True), ("src/calc.test.ts", True), ("pkg/test_calc.py", True),
+        ("pkg/calc_test.go", True), ("a/__snapshots__/x.snap", True), ("a/Fixtures/gold.sqlite", True),
+        ("a/b.spec.tsx", True), ("src/calc.ts", False), ("src/latest/contest.py", False), ("src/attestation.py", False),
+    ],
+)  # fmt: skip
+def test_a_change_among_the_tests_stays_a_reason(path: str, among: bool) -> None:
+    receipt: ExecutionReceipt = factories.execution()
+    good = statement(receipt.request_digest, receipt.result_digest, receipt.candidate)
+    found = objections([(good, receipt)], [path], parse_timestamp(at(60)))
+    assert [reason.code for reason in found] == (["tests_changed_by_candidate"] if among else [])
+
+
 def test_a_task_that_moves_on_during_the_question_is_not_handed_over(harness: Harness) -> None:
     runner = Runner(harness)
     runner.then = lambda: harness.controller.cancel("task-1", HUMAN, "changed my mind")
