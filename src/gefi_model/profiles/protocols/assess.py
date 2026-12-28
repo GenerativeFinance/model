@@ -56,8 +56,8 @@ from gefi_model.profiles.protocols.terms import (
 Json = dict[str, Any]
 DAY = 24 * 3600
 RULES = (
-    "assess.py", "eligibility.py", "history.py", "overlap.py", "review.py", "expected.py", "shapes.py", "study.py",
-    "terms.py", "assurance.v1.json", "capabilities.v1.json", "terms.v1.json",
+    "assess.py", "book.py", "eligibility.py", "history.py", "overlap.py", "review.py", "expected.py", "shapes.py",
+    "study.py", "terms.py", "assurance.v1.json", "capabilities.v1.json", "terms.v1.json",
 )  # fmt: skip
 
 
@@ -424,7 +424,8 @@ def decide(
     """
     book.note(authority, terms, key)
     history = book.history()
-    decision = assess(authority, evidence, terms, record, exchange, key=key, now=book.clock(), history=history)
+    now = book.now()
+    decision = assess(authority, evidence, terms, record, exchange, key=key, now=now, history=history)
     open_accounting = {item.code for item in decision.unmet if item.group == "accounting"}
     accounted, asked = open_accounting <= {"privacy_budget_exceeded"}, limits(authority, terms)
     if decision.strongest_claim is not None:
@@ -433,6 +434,12 @@ def decide(
         plan = _plan(terms, evidence.round_id)
         number = plan.number if plan else None
         book.attempt(decision, authority, evidence, number, key, accounted=accounted, limits=asked)
+
+    def answer(at: int) -> object:
+        then = assess(authority, evidence, terms, record, exchange, key=key, now=at, history=history)
+        return then.supported_claims, then.unmet
+
+    book.decided(answer, now)
     return decision
 
 
