@@ -58,6 +58,9 @@ UNLOAD_AFTER = (
     "request_timeout",
     "runtime_error",
     "internal_error",
+    # Another model answers than the one that was approved.
+    "runtime_serves_other_model",
+    "embedding_dimensions_changed",
 )
 
 
@@ -568,7 +571,7 @@ class InferenceSession:
         except Refusal as refusal:
             size = refusal  # raised after the checks of the model and of the data, which come first
         seen: Record = {
-            "items": len(texts),
+            "items": len(texts) if isinstance(texts, list | tuple) else None,
             "done": 0,
             "batches": 0,
             "bytes": plan and plan.bytes,

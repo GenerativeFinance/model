@@ -16,6 +16,7 @@ from inference import support as s
 
 from gefi_model.adapters.inference import batches
 from gefi_model.adapters.inference.batches import Rows
+from gefi_model.adapters.inference.faults import classify
 from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
 from gefi_model.adapters.inference.mock import MockBackend
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal
@@ -128,6 +129,33 @@ def test_limits_hold_before_anything_is_sent(tmp_path: Path, name: str) -> None:
     assert (receipt["outcome"], receipt["batch"]["done"], receipt["batch"]["batches"]) == (f"refused:{reason}", 0, 0)
     assert session.loaded is not None
     session.unload()
+
+
+@pytest.mark.parametrize("texts", [None, 7, "text", b"text", {"a": 1}, {"a"}, iter(["a"]), [], ()])
+def test_what_is_no_list_of_texts_is_refused_with_a_receipt(tmp_path: Path, texts: Any) -> None:
+    for task, call in (
+        ("embedding", lambda session: session.embed(texts)),
+        ("reranking", lambda session: session.rerank("q", texts)),
+    ):
+        folder = tmp_path / task
+        folder.mkdir()
+        session = opened(folder, task=task)
+        assert refusal(call, session) == "batch_malformed"
+        assert last(folder)["outcome"] == "refused:batch_malformed"
+        session.unload()
+
+
+@pytest.mark.parametrize("reason", ["runtime_serves_other_model", "embedding_dimensions_changed"])
+def test_a_runtime_with_another_model_is_stopped_and_not_asked_again(tmp_path: Path, reason: str) -> None:
+    class Other(MockBackend):
+        def embed(self, texts: Sequence[str], timeout: float) -> Rows:
+            raise Refusal(reason)
+
+    session = opened(tmp_path, Other())
+    assert refusal(session.embed, ["a"]) == reason
+    assert (session.loaded, session.backend.opened) == (None, False)  # type: ignore[attr-defined]
+    assert refusal(session.embed, ["a"]) == "model_not_loaded"
+    assert not classify(reason).retry, "a person has to look at it first"
 
 
 def test_the_whole_operation_has_a_limit_too() -> None:
