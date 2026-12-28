@@ -20,7 +20,7 @@ paths = [
   "docs/marketplace.md",
   "src/gefi_model/adapters/__init__.py", "src/gefi_model/adapters/github", "src/gefi_model/adapters/mocks",
   "src/gefi_model/controller", "src/gefi_model/profiles/__init__.py", "src/gefi_model/profiles/typescript",
-  "src/gefi_model/pilots", "src/gefi_model/policy/__init__.py", "src/gefi_model/policy/checks.py",
+  "src/gefi_model/pilots", "src/gefi_model/private.py", "src/gefi_model/policy/__init__.py", "src/gefi_model/policy/checks.py",
   "cases/ts", "pilots/repair-01", "pilots/rehearsal", "pilots/team", "pilots/families",
   "tests",
 ]

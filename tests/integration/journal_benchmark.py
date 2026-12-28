@@ -1,7 +1,7 @@
 """How long a check of the controller's journal takes. Not a test.
 
-Run `python tests/integration/journal_benchmark.py 10000`. Invented tasks with six events each go through the journal's own
-transactions. Syncing to disk is off only while it fills.
+Run `python tests/integration/journal_benchmark.py 10000`. Invented tasks with six events each go through the journal's
+own transactions. Syncing to disk is off only while it fills.
 """
 
 from __future__ import annotations
