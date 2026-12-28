@@ -13,14 +13,17 @@ cache, automatic slot count, the web UI and open CORS. Router mode, `-hf` downlo
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import math
 import subprocess
 import time
+from array import array
 from collections.abc import Generator, Sequence
 from pathlib import Path
 from typing import Any
 
+from gefi_model.adapters.inference.batches import Rows, in_order
 from gefi_model.adapters.inference.contract import wire_message, wire_tools
 from gefi_model.adapters.inference.launch import RuntimeProcess
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal
@@ -54,6 +57,13 @@ def _scaled(value: Any) -> int:
     return scaled
 
 
+def _vector(value: Any) -> list[int]:
+    """32-bit numbers in the byte order of this machine, which is also that of the server."""
+    numbers = array("f")
+    numbers.frombytes(base64.b64decode(value, validate=True))
+    return [_scaled(number) for number in numbers]
+
+
 class LlamaCppBackend:
     def __init__(
         self,
@@ -72,12 +82,19 @@ class LlamaCppBackend:
         self.hold: tuple[int, ...] = ()
         self.process: RuntimeProcess | None = None
         self.child: subprocess.Popen[bytes] | None = None
+        self.answers_as: Any = None  # the name of the model in its first reply
 
     def arguments(
         self, profile: Record, entry: Record, model_path: str | Path, socket_path: str | Path, key_path: str | Path
     ) -> Any:
         limits = profile["limits"]
-        mode = {"chat": ["--jinja"], "embedding": ["--embedding"], "reranking": ["--reranking"]}[entry["task"]]
+        # A text for a vector or a score is read in one piece. The server's default of 512 tokens refuses longer ones.
+        whole = ["--batch-size", str(limits["context_tokens"]), "--ubatch-size", str(limits["context_tokens"])]
+        mode = {
+            "chat": ["--jinja"],
+            "embedding": ["--embedding", *whole],
+            "reranking": ["--reranking", *whole],
+        }[entry["task"]]
         return [
             "--model",
             str(model_path),
@@ -110,7 +127,7 @@ class LlamaCppBackend:
         return self.transport
 
     def open(self, profile: Record, entry: Record, timeout: float) -> Record:
-        deadline = time.monotonic() + timeout
+        self.answers_as, deadline = None, time.monotonic() + timeout
         shards = [item["path"] for item in entry["files"] if item["path"].endswith(".gguf")]
         if not shards:
             raise Refusal("gguf_file_missing")
@@ -218,27 +235,35 @@ class LlamaCppBackend:
             "completion_tokens": usage.get("completion_tokens"),
         }
 
-    def embed(self, texts: Sequence[str], timeout: float) -> list[list[int]]:
+    def _items(self, path: str, body: Record, name: str, count: int, timeout: float) -> tuple[list[Any], int | None]:
+        """The items of a reply in the order of the texts, and the tokens that the server counted for them."""
+        status, reply = self._link().call("POST", path, body, timeout=timeout)
+        if 400 <= status < 500:  # the server is well and does not take this input
+            raise Refusal(f"batch_refused_by_runtime:{status}")
+        if status != 200:
+            raise Refusal(f"transport_status:{status}")
+        # The name proves nothing, but one that changes means that another model answers.
+        self.answers_as = self.answers_as or reply.get("model")
+        if reply.get("model") != self.answers_as:
+            raise Refusal("runtime_serves_other_model")
+        usage = reply.get("usage")
+        return list(in_order(reply[name], count)), usage.get("prompt_tokens") if isinstance(usage, dict) else None
+
+    def embed(self, texts: Sequence[str], timeout: float) -> Rows:
         """One vector per text, as scaled integers so that results can be digested."""
-        status, reply = self._link().call("POST", "/v1/embeddings", {"input": list(texts)}, timeout=timeout)
+        body = {"input": list(texts), "encoding_format": "base64"}  # a quarter of the size of decimal numbers
         try:
-            found = {row["index"]: [_scaled(v) for v in row["embedding"]] for row in reply["data"]}
-            if status != 200 or len(reply["data"]) != len(texts) or len({len(v) for v in found.values()}) > 1:
-                raise ValueError
-            return [found[index] for index in range(len(texts))]
-        except (KeyError, TypeError, ValueError) as error:
+            items, counted = self._items("/v1/embeddings", body, "data", len(texts), timeout)
+            return Rows([_vector(item["embedding"]) for item in items], counted)
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
             raise Refusal("embedding_response_malformed") from error
 
-    def rerank(self, query: str, documents: Sequence[str], timeout: float) -> list[int]:
-        status, reply = self._link().call(
-            "POST", "/v1/rerank", {"query": query, "documents": list(documents)}, timeout=timeout
-        )
+    def rerank(self, query: str, documents: Sequence[str], timeout: float) -> Rows:
+        body = {"query": query, "documents": list(documents)}
         try:
-            found = {row["index"]: _scaled(row["relevance_score"]) for row in reply["results"]}
-            if status != 200 or len(reply["results"]) != len(documents):
-                raise ValueError
-            return [found[index] for index in range(len(documents))]
-        except (KeyError, TypeError, ValueError) as error:
+            items, counted = self._items("/v1/rerank", body, "results", len(documents), timeout)
+            return Rows([_scaled(item["relevance_score"]) for item in items], counted)
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
             raise Refusal("rerank_response_malformed") from error
 
     def cancel(self) -> None:

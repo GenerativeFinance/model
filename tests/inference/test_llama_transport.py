@@ -69,8 +69,8 @@ class LlamaCpp(unittest.TestCase):
         assert (reply["result"]["text"], reply["usage"]["prompt_tokens"]) == ("Hello there", 1)
         proposal = session.generate(s.ask("tool", tools=[s.READ_FILE]))["result"]
         assert proposal["arguments"] == {"path": "src/a.py"}
-        assert session.backend.embed(["abc", "a"], 5) == [[300000, -500000], [100000, -500000]]
-        assert session.backend.rerank("q", ["a", "b"], 5) == [0, -1000000]
+        assert session.backend.embed(["abc", "a"], 5).rows == [[300000, -500000], [100000, -500000]]
+        assert session.backend.rerank("q", ["a", "b"], 5).rows == [0, -1000000]
         child, work = session.backend.process.process, session.backend.process.dir
         assert work.stat().st_mode & 511 == 448
         session.unload()
