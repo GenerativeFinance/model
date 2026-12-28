@@ -47,6 +47,7 @@ from gefi_model.plugins import Command, Plugin
 from gefi_model.retrieval import context, evaluate
 from gefi_model.retrieval.answer import Answer, ask, render
 from gefi_model.retrieval.context import PROFILES, Assembler, records
+from gefi_model.retrieval.rerank import NearWords
 from gefi_model.retrieval.research import Library, Scope
 from gefi_model.retrieval.research import render as render_brief
 
@@ -249,11 +250,12 @@ def _plan(args: argparse.Namespace, settings: Settings) -> int:
 
 def _evaluate_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("labels", type=Path, help="development questions, or a GeFi gefi.repo-*-tasks file")
+    parser.add_argument("--compare", action="store_true", help="also without the graph, and reranked at 1, 2 and 4 k")
     _sha_option(parser)
 
 
 def _evaluate(args: argparse.Namespace, settings: Settings) -> int:
-    emit(evaluate.run(opened(args, settings), args.labels))
+    emit(evaluate.run(opened(args, settings), args.labels, NearWords() if args.compare else None))
     return 0
 
 

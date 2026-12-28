@@ -10,7 +10,7 @@ import hashlib
 import re
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Annotated, ClassVar, Literal, Self
+from typing import Annotated, Any, ClassVar, Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -263,11 +263,15 @@ def ask(
         failure = FailureReason(code=code, message=(found.detail or "every match seems to instruct the reader")[:500])
     elif found.status != "ok":
         unknowns.append(f"repository: {found.status}: {found.detail}"[:500])
+    if found.ranking is not None and found.ranking["status"] == "fallback":
+        unknowns.append(f"The ranker was not used: {found.ranking['reason']}. The order is the one without it.")
     if any("names_a_missing_file" in c.warnings for c in claims):
         unknowns.append("A cited document names files that do not exist at this commit. It may be out of date.")
     if claims and not any(c.source_class in ("implementation", "migration", "workflow", "test") for c in claims):
         unknowns.append("No implementation is cited. Documents state intent, not behaviour.")
-    body = {"question": question, "index": index.meta["digest"], "limit": limit}
+    body: dict[str, Any] = {"question": question, "index": index.meta["digest"], "limit": limit}
+    if found.ranking is not None:
+        body["ranking"] = {k: v for k, v in found.ranking.items() if k != "ms"}
     answer = Answer(
         answer_id="answer-" + digest(body)[:32],
         question=question,
