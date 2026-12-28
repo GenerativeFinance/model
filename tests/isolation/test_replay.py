@@ -24,6 +24,7 @@ from isolation.world import COMMANDS, KEYS, NOW, World
 
 from gefi_model.canonical import canonical_bytes, digest, sha256_hex
 from gefi_model.errors import GefiModelError
+from gefi_model.ops.backup import attempt
 from gefi_model.policy.common import Denied
 from gefi_model.policy.ledger import Ledger
 from gefi_model.policy.replay import verify
@@ -39,6 +40,7 @@ def whole(tmp_path_factory: pytest.TempPathFactory) -> bytes:
 
 @pytest.fixture
 def path(tmp_path: Path, whole: bytes) -> Path:
+    (tmp_path / "ledger.sqlite3").touch(0o600)
     (tmp_path / "ledger.sqlite3").write_bytes(whole)
     return tmp_path / "ledger.sqlite3"
 
@@ -445,3 +447,27 @@ def test_a_file_that_no_longer_opens_is_a_refusal_like_any_other(tmp_path: Path)
     with pytest.raises(Denied) as caught:
         world.ledger.verify_audit()
     assert caught.value.code == "ledger_integrity_failed"
+    with pytest.raises(Denied) as caught:  # The next start says the same.
+        world.open()
+    assert caught.value.code == "ledger_integrity_failed"
+
+
+def test_a_busy_file_is_not_called_damaged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Damage makes a person restore a backup. Another program that holds the file for long is no reason for that."""
+    world = World(tmp_path)
+    world.start()
+    connect = sqlite3.connect
+    monkeypatch.setattr(
+        "gefi_model.policy.ledger.sqlite3.connect", lambda path, **how: connect(path, **(how | {"timeout": 0}))
+    )
+    with closing(connect(world.ledger.path)) as other:
+        other.execute("BEGIN EXCLUSIVE")
+        for look in (world.ledger.verify_audit, world.open):
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                look()
+        assert attempt("authority_audit", world.ledger.verify_audit).to_wire() == {
+            "name": "authority_audit",
+            "status": "unknown",
+            "code": "check_failed_to_run",
+        }
+    assert attempt("authority_audit", world.ledger.verify_audit).status == "ok"

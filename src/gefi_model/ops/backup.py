@@ -317,4 +317,6 @@ def attempt(name: str, call: Callable[[], Any]) -> Check:
         call()
     except GefiModelError as error:
         return verdict(name, error.code)
+    except sqlite3.Error:  # Busy or out of reach. A check that cannot run has not passed.
+        return Check(name=name, status="unknown", code="check_failed_to_run")
     return verdict(name, None)

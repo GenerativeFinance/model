@@ -46,7 +46,7 @@ class _OneConnection(Ledger):
 
 
 def make(folder: Path, rows: int) -> Path:
-    folder.mkdir(parents=True)
+    folder.mkdir(parents=True, mode=0o700)
     world = World(folder)
     fast = world.ledger = _OneConnection(world.path, Keyring(KEYS), clock=lambda: world.now)
     world.broker = Broker(fast, world.source, command_digest=COMMANDS.get)

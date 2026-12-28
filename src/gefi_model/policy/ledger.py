@@ -25,7 +25,7 @@ from gefi_model.policy import private
 from gefi_model.policy.common import SHA256, Denied, exact_keys, matching
 from gefi_model.policy.common import seconds as seconds
 from gefi_model.policy.grants import Approval, Grant, parse_as, parse_grant
-from gefi_model.policy.replay import approved, verify
+from gefi_model.policy.replay import approved, passing, verify
 from gefi_model.policy.signing import Keyring
 
 AUDIT = "gefi.model.audit-event.v1"
@@ -78,7 +78,7 @@ class Ledger:
         self._seen = 0  # the latest time of this object, for when the file could not take it
         self._reading = threading.Lock()
         private.database(path)
-        with self.connect() as conn:
+        with _naming_damage(), self.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             if not conn.execute("SELECT count(*) FROM sqlite_master").fetchone()[0]:
                 for statement in _statements(_SCHEMA):
@@ -375,12 +375,20 @@ class Ledger:
 
         A chain alone cannot show a cut tail, so pass a head recorded elsewhere when you have one.
         """
-        try:
-            with self.connect() as conn:
-                conn.execute("BEGIN")  # One moment for all reads, or a writer in between would look like an edit.
-                return verify(conn, expected_head)
-        except sqlite3.DatabaseError:  # The file does not even open.
-            raise Denied("ledger_integrity_failed") from None
+        with _naming_damage(), self.connect() as conn:
+            conn.execute("BEGIN")  # One moment for all reads, or a writer in between would look like an edit.
+            return verify(conn, expected_head)
+
+
+@contextmanager
+def _naming_damage() -> Iterator[None]:
+    """A file that SQLite cannot read as a database is a damaged ledger. One that is only busy is not."""
+    try:
+        yield
+    except sqlite3.DatabaseError as error:
+        if passing(error):
+            raise
+        raise Denied("ledger_integrity_failed") from None
 
 
 def _raise_floor(conn: sqlite3.Connection, seen: int) -> int:
