@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from . import PROTOCOL
-from .canonical import EvalError, digest, sha256_hex
+from .canonical import EvalError, digest, identical, sha256_hex
 from .contamination import check_report
 from .plan import instant, plan_digest, schema
 from .schema import require
@@ -193,7 +193,7 @@ def verify(
         )
     except EvalError as error:
         return [f"score_not_reproducible:{error.code}"]
-    return [] if again == receipt["score"] else ["score_mismatch"]
+    return [] if identical(again, receipt["score"]) else ["score_mismatch"]
 
 
 def to_qualification_receipt(receipt: dict[str, Any], *, valid_until: str) -> dict[str, Any]:

@@ -32,7 +32,7 @@ public.
 
 ## Practise first
 
-`eval/practice/tasks.v1.json` holds twelve easy tasks. An AI session wrote them, and their questions, answers, reasons and
+`eval/practice/tasks.v2.json` holds fourteen easy tasks. An AI session wrote them, and their questions, answers, reasons and
 key are public. They exist to try the steps. A result on them says nothing about a model, and the tools refuse them for a
 protected slot.
 
@@ -47,6 +47,7 @@ in a folder that is not inside any git checkout. The tools refuse such a folder,
 shared or synchronised.
 
 Write one file `tasks.json` with the fields `set_id` and `tasks`. Each task has the same fields as in the practice file.
+[ANSWERS.md](ANSWERS.md) says how `form` and `answer` are written.
 Make one key, once, and keep it with the tasks:
 
 ```bash
@@ -89,5 +90,5 @@ uv run --project /path/to/model gefi-model eval custody score --tasks tasks.json
 
 3. Name every subject that the set was opened for before with `--used`. The result is then blocked.
 
-This compares exact answers. A repair or a review in free words needs the judges. The result shows how many answers were
-right, not which. It names no threshold, because nobody has approved one, and it always says `qualified: false`.
+This compares typed answers exactly, by the rule in [ANSWERS.md](ANSWERS.md). A repair or a review in free words needs
+the judges. The result shows how many answers were right, wrong, of an invalid type, missing or abstained, not which. It names no threshold, because nobody has approved one, and it always says `qualified: false`.

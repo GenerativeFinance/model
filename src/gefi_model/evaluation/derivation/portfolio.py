@@ -14,6 +14,8 @@ from fractions import Fraction
 from itertools import combinations, product
 from typing import Any
 
+from ..canonical import identical
+
 Vector = tuple[Fraction, ...]
 Row = tuple[Vector, Fraction]
 """One statement a.x <= b (or a.x = b, where a list of equations is meant)."""
@@ -505,7 +507,7 @@ def _echo_violations(config: dict[str, Any], output: dict[str, Any]) -> list[str
         "weightTiePolicy": "lexicographically_smallest_enumerated_optimum",
         "assurance": "unsupported_complete_workload",
     }
-    return [f"echo_{name}" for name, value in wanted.items() if name in output and output[name] != value]
+    return [f"echo_{name}" for name, value in wanted.items() if name in output and not identical(output[name], value)]
 
 
 _FIGURES = {"expectedReturn", "variance", "effectiveVariance", "volatility", "budgetResidual", "oneWayTurnover"}
@@ -562,7 +564,7 @@ def _optimal_violations(problem: _Problem, output: dict[str, Any]) -> list[str]:
     lines = output.get("weights")
     if not isinstance(lines, list) or not all(isinstance(line, dict) for line in lines):
         return ["weights_malformed"]
-    if [line.get("assetId") for line in lines] != problem.assets:
+    if not identical([line.get("assetId") for line in lines], list(problem.assets)):
         return ["weights_assets"]
     parsed = [_ratio(line.get("weight")) for line in lines]
     weights = tuple(item for item in parsed if item is not None)

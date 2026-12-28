@@ -16,6 +16,7 @@ Do not index `eval/` or `cases/` for retrieval. They hold development answers.
 | Path | Contents |
 |---|---|
 | `ADAPTERS.md` | Ten registered calculations: input, oracle, failure cases, assumptions, silent documents |
+| `ANSWERS.md` | How answers are typed, compared and counted, and what happened to the first version |
 | `CUSTODIAN.md` | How the custodian writes and keeps the protected tasks |
 | `protocol-v1/plan.json` | 48 slots: 24 public development tasks and 24 protected ones that are not written yet |
 | `protocol-v1/protocol.json` | Arms, rules, judges and what the custodian's slots must cover |
