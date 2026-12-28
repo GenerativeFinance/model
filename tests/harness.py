@@ -14,6 +14,7 @@ from gefi_model.config import Settings
 from gefi_model.contracts import Capability, Integration, ModelIdentity, Task, parse_timestamp
 from gefi_model.controller import Controller, Journal, Lease, Provenance, TaskView
 from gefi_model.controller.documents import SpecialistRoster
+from gefi_model.controller.independence import IndependenceSource
 from gefi_model.controller.states import State
 from gefi_model.errors import GefiModelError
 from gefi_model.ports import ProtectedFile, TestManifest
@@ -64,6 +65,7 @@ class Harness:
         self.settings = settings or Settings(lease_seconds=900)
         self.crash_at: str | None = None
         self.specialists: SpecialistRoster | None = None
+        self.independence: IndependenceSource | None = None
         self.open()
 
     def open(self) -> None:
@@ -75,6 +77,7 @@ class Harness:
             operators=frozenset({factories.HUMAN.id}),
             fault=self._fault,
             specialists=self.specialists,
+            independence=self.independence,
         )
 
     def restart(self) -> None:

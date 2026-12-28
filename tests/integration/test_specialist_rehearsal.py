@@ -12,12 +12,15 @@ import importlib.util
 import json
 import sqlite3
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from gefi_model.adapters.inference.mock import MockBackend
+from gefi_model.adapters.inference.profiling.canon import Refusal
 from gefi_model.canonical import digest
 from gefi_model.cli import main
 from gefi_model.contracts import ContractRegistry
@@ -101,7 +104,7 @@ def test_two_clean_runs_give_the_same_record(tmp_path: Path) -> None:
     assert done.record.outcome == ("explained" if CHECKER else "calculation_only"), reasons(done)
     assert first.calls == (1, 1)
     assert done.record.consumed.model_dump() == {
-        "engine_calls": 1, "model_calls": 1, "model_tokens": 412, "unknown_calls": 0,
+        "engine_calls": 1, "model_calls": 1, "model_tokens": 39, "unknown_calls": 0,
     }  # fmt: skip
     assert (done.record.qualifies, done.record.integration) == ("nothing", "mock")
 
@@ -158,7 +161,7 @@ def test_a_check_that_fails_costs_the_explanation_and_not_the_calculation(room: 
 
 def test_a_check_of_another_version_is_not_believed(room: Room, monkeypatch: pytest.MonkeyPatch) -> None:
     class Other:
-        RULE = "gefi.model.explanation-score.v2"
+        RULE = "gefi.model.explanation-score.v3"
 
     monkeypatch.setattr("importlib.import_module", lambda name: Other)
     refuses("validator_version_unknown", room.parts._checker)
@@ -281,13 +284,67 @@ def test_a_known_result_that_differs_ends_the_run_before_the_model(tmp_path: Pat
         ({"engine_calls": 0}, "engine_calls", (0, 0)),
         ({"model_calls": 0}, "model_calls", (1, 0)),
         ({"model_tokens": 0}, "model_tokens", (1, 0)),
-        ({"model_tokens": 411}, "model_tokens", (1, 1)),
+        ({"model_tokens": 1_024}, "model_tokens", (1, 1)),  # The answer may take that much, and there is a question.
         ({"output_bytes": 100}, "output_bytes", (1, 0)),
     ],
 )
 def test_a_budget_ends_the_run(room: Room, budget: Json, reason: str, calls: tuple[int, int]) -> None:
     done = room.run(changed(room.task, budget={**room.task.budget.model_dump(), **budget}))
     assert (reasons(done), done.answer, room.calls) == ([f"budget_exceeded:{reason}"], None, calls)
+
+
+class Hangs(MockBackend):
+    """A model that begins to answer and then says nothing more until somebody stops it."""
+
+    def stream(self, req: Any, tools: Any, timeout: float) -> Any:
+        self.cancelled = False
+        self.requests.append(req)
+        yield {"type": "text", "text": "{"}
+        while not self.cancelled:
+            time.sleep(0.005)
+        raise Refusal("transport_interrupted")
+
+
+def test_a_model_that_hangs_is_stopped_and_its_whole_reserve_counts(room: Room) -> None:
+    parts = command.FixtureParts(room.held, Hangs())
+    task = changed(room.task, budget={**room.task.budget.model_dump(), "wall_ms": 1_000})
+    began = time.monotonic()
+    done = room.run(task, parts=parts)
+    assert time.monotonic() - began < 10
+    assert (reasons(done), done.answer) == (["request_timeout"], None)
+    assert 1_024 < done.record.consumed.model_tokens <= task.budget.model_tokens
+    assert room.run(task, parts=parts).repeated
+    assert parts.model_calls == 1
+
+
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [
+        ({"text": "The runway is five months."}, "model_reply_malformed"),
+        ({"text": '{"claims":[],"claims":[]}'}, "model_reply_malformed"),
+        ({"text": '{"claims":[],"advice":"buy"}'}, "model_reply_malformed"),
+        ({"text": '{"claims":"none"}'}, "model_reply_malformed"),
+        ({"refuse": "transport_interrupted"}, "transport_interrupted"),
+        ({"calls": [{"name": "send_money", "arguments": {}}]}, "tool_call_without_tools"),
+        ({"text": "word " * 2_000}, "model_reply_malformed"),
+    ],
+)
+def test_a_reply_that_is_no_list_of_claims_is_not_used(room: Room, reply: Json, reason: str) -> None:
+    done = room.run(parts=command.FixtureParts(room.held, MockBackend([reply])))
+    assert (reasons(done), done.answer) == ([reason], None)
+    assert done.record.consumed.model_tokens > 0
+
+
+def test_the_model_sees_the_question_the_answer_and_the_named_evidence_and_no_name(room: Room) -> None:
+    model = MockBackend([{"text": '{"claims":[]}'}])
+    room.run(parts=command.FixtureParts(room.held, model))
+    (asked,) = model.requests
+    text = json.dumps(asked["messages"])
+    for part in (room.held["question"], "-220000", "plans no hire"):
+        assert part in text
+    for private in ("operator-1", room.task.scope.principal, room.task.scope.tenant):
+        assert private not in text
+    assert asked["tools"] == []
 
 
 def test_the_time_of_all_starts_counts(room: Room) -> None:
@@ -476,7 +533,7 @@ def test_a_run_whose_last_steps_were_cut_off_does_not_call_again(room: Room) -> 
 
 
 def test_an_answer_over_its_budget_is_not_kept(room: Room) -> None:
-    room.run(changed(room.task, budget={**room.task.budget.model_dump(), "model_tokens": 411}))
+    room.run(changed(room.task, budget={**room.task.budget.model_dump(), "model_tokens": 1_024}))
     (last,) = [e for e in room.store.events("run-1") if (e.step, e.state) == ("inference", "done")]
     assert last.body["output"] is None
 

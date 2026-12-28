@@ -31,7 +31,7 @@ From any active state a task can also end as `cancelled`, `timed_out`, `supersed
 | No command runs twice | An operation is committed as started before it runs. After a crash it becomes `interrupted`. A retry is a new, counted attempt |
 | Approvals bind exact bytes | Authorization names the plan and test manifest. The decision names the packet, and through it the patch and base |
 | No self-review | Writer, evaluator and operator must have different names |
-| No patch steers its own tests | A protected test, or a file that decides how tests run (`conftest.py`, `package.json`, `vitest.config.ts`), is refused. The authorized plan can name such a file exactly; a folder is not enough |
+| No patch steers its own tests | A protected test, or a file that decides how tests run (`conftest.py`, `package.json`, `vitest.config.ts`), is refused. The authorized plan can name such a file exactly; a folder is not enough. The list has gaps, see [independent tests](#independent-tests) |
 | Tamper evidence | Events form a hash chain, and so do all changes of rows. Documents are stored under their digest |
 | Nothing leaves on unexplained state | Tests, model questions, connector calls and forge calls need one successful check of the whole journal in this process |
 | No GitHub writes by any command | What the commands use can only send GET requests to one host, and accepts no credential |
@@ -305,6 +305,43 @@ E's pairing for that (issue 133). It is skipped until that part is in `main`.
 One link is missing between real parts. The catalogue identifies a specialist by its profile, and the runtime by its
 binding. No document says that the two belong together, so the shelf answers `runtime_lacks_this_version`.
 
+## Independent tests
+
+A list of file names cannot know every way in which a patch steers the tests that judge it (issue 162). Only the runner
+knows which configuration, setup files and imports it took from the base commit. It can say so in one
+`gefi.model.independence-answer.v1` for the writer's run and one for the replay. The controller asks for both at the handoff,
+through the `independence` argument, and keeps what it got in the journal.
+
+A run counts as independent only if the statement is about exactly this run, valid now, no mock and not made by the author.
+Otherwise the packet gets a reason under "Not proven", for a person to judge:
+
+| Reason | Meaning |
+|---|---|
+| `independence_unknown` | Nobody answered |
+| `independence_undetermined` | The runner could not resolve something |
+| `independence_unsupported` | Nobody can tell for this test runner, today for example Vitest |
+| `tests_not_independent` | The candidate changed something that the tests use to run |
+| `independence_of_another_run`, `independence_stale` | The statement does not fit this run, or not now |
+| `independence_claimed_by_author`, `independence_is_mock` | It is no evidence |
+| `tests_changed_by_candidate` | The candidate changes a test or a file beside tests, whatever the runner says |
+| `harness_changed_by_plan` | The authorized plan allows such a change, whatever the runner says |
+
+A good statement takes away one reason. It approves nothing. It is about the tests and not about the code under test: code
+that ends the test process in a clever way can still fool a runner. A helper that a test imports from a
+folder that is not named after tests can also pass as code under test. So a person still reads the patch.
+
+To join a runner, wrap it once and give the same object to `run_tests`, to the evaluator that replays, and to the
+controller:
+
+```python
+witness = Witness(runner, Principal(kind="service", id="runner-1"))
+controller = Controller(journal, settings, independence=witness)
+controller.run_tests(lease, witness)
+```
+
+The runner needs `statement(request, result, issued_by)`. Session B's isolated runner has it from pull request 224 on. The
+witness knows only the runs of its own process, so after a restart the packet says `independence_unknown`.
+
 ## Rehearsal
 
 ```bash
@@ -325,8 +362,8 @@ four specialists.
 ## One question to the GF-M38 specialist
 
 `specialist-rehearsal` takes one read-only question from its task to an answer. Company, amounts, rights, model and its
-reply are invented and come from a file in the package. The data store, the router, the reference engine and the check of
-explanations are the real components of the other sessions. Every record says `mock`, and none qualifies anything.
+reply are invented and come from a file in the package. The data store, the router, the guarded inference session, the
+reference engine and the check of explanations are the real components of the other sessions. Every record says `mock`, and none qualifies anything.
 
 ```bash
 uv run gefi-model specialist-rehearsal example run-1 > task.json
@@ -365,13 +402,16 @@ All three also stop a run that is under way, before its next step.
 | `evidence_changed:...` | Something changed since the run began | Look at the change, then make a new task |
 | `evidence_withdrawn:...`, `evidence_expired:...` | The right to use it has ended | Ask its owner |
 | `budget_exceeded:...` | A limit of the task was reached | Authorize a task with another budget |
-| `validator_missing` | Session D's check is not installed | Use the calculation alone |
+| `request_timeout`, `transport_interrupted` | The model was stopped or broke off | Look at the backend, then use a new run key |
+| `model_reply_malformed`, `tool_call_without_tools` | The reply is no list of claims | Nothing was shown. Use a new run key |
+| `validator_missing` | Session D's check is not installed, or not in version 2 | Use the calculation alone |
 | `run_record_altered` | The stored run is not what was written | Keep the file, use a new run key |
 | `package_asset_missing` | The installation is incomplete | Install the wheel again |
 
-**Limits.** The time budget is checked between steps and does not stop a call that hangs. If the process ends after the last
-write and before the answer file is there, the run counts as delivered, and the answer is only in the private store. Session
-A's runtime is not joined yet, so tokens and time of a model are those of a script.
+**Limits.** A model that hangs is stopped after the time budget of the task, at most 30 seconds, and all tokens that were
+reserved for it count. The engine has no such limit. If the process ends after the last
+write and before the answer file is there, the run counts as delivered, and the answer is only in the private store. The
+guarded session runs a script, so its tokens and times say nothing about a model, and its own receipts are not kept.
 
 ### What is missing before a real one
 
