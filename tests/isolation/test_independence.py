@@ -257,6 +257,8 @@ MIXED = {"app/__init__.py": "", "app/calc.py": SOURCE, "app/help.py": FLAT["help
         (MIXED, {"app/other.py": FIXED}, ()),
         ({**MIXED, "tests/app/test_calc.py": MIXED["app/unit/test_calc.py"], "app/unit/test_calc.py": ""},
          {"app/calc.py": FIXED}, ()),
+        ({**MIXED, "app/tests/test_calc.py": MIXED["app/unit/test_calc.py"], "app/unit/test_calc.py": ""},
+         {"app/calc.py": FIXED}, ()),
     ],
 )  # fmt: skip
 def test_where_names_cannot_tell_a_helper_from_the_code_nobody_decides(
