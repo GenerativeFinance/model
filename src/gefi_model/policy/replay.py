@@ -22,6 +22,10 @@ _BEFORE_THE_CHARGE = {
     "grant_revoked", "grant_stale_epoch", "grant_not_yet_valid", "grant_expired", "principal_mismatch",
     "call_budget_exhausted",
 }  # fmt: skip
+_OUT_OF_REACH = {
+    sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_NOMEM, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_CANTOPEN,
+    sqlite3.SQLITE_FULL, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_PERM, sqlite3.SQLITE_AUTH, sqlite3.SQLITE_INTERRUPT,
+}  # fmt: skip
 _NAMED = {"record_approval": 0, "test_execute": 1, "redeem_ticket": 2}
 _encode = json.JSONEncoder(sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode
 
@@ -34,11 +38,20 @@ def verify(conn: sqlite3.Connection, expected_head: str | None) -> str | None:
             chain.add(*row)
         if not chain.agrees(conn):
             raise Denied("ledger_integrity_failed")
-    except (sqlite3.DatabaseError, ContractError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+    except sqlite3.DatabaseError as error:
+        if passing(error):
+            raise
+        raise Denied("ledger_integrity_failed") from None
+    except (ContractError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         raise Denied("ledger_integrity_failed") from None
     if not chain.seen:
         raise Denied("ledger_integrity_failed")
     return chain.head
+
+
+def passing(error: sqlite3.DatabaseError) -> bool:
+    """Whether the file was busy or out of reach. That says nothing about its content, and may be over soon."""
+    return error.sqlite_errorcode & 0xFF in _OUT_OF_REACH if hasattr(error, "sqlite_errorcode") else False
 
 
 def _no_float(text: str) -> Any:

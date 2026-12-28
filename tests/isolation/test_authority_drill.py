@@ -13,6 +13,7 @@ from gefi_model.cli import main
 from gefi_model.ops.authority_drill import run_authority_drill
 from gefi_model.ops.backup import AUTHORITY, EVENTS, file_of
 from gefi_model.ops.drill import Site
+from gefi_model.ops.service import Operations
 
 
 def test_the_drill_passes_and_says_that_it_is_a_mock(tmp_path: Path) -> None:
@@ -60,3 +61,38 @@ def test_a_restored_state_needs_a_new_note(tmp_path: Path) -> None:
     site.release(first)
     assert first.health().mode == "ready"
     assert site.operations(first.noted_trust_head, noted_audit_head="0" * 64).health().mode == "stopped"
+
+
+@pytest.mark.parametrize("component", [AUTHORITY, EVENTS])
+def test_the_status_names_a_damaged_ledger(tmp_path: Path, capsys: pytest.CaptureFixture[str], component: str) -> None:
+    state, trust = tmp_path / "state", tmp_path / "trust"
+    main(["ops", "init", "--state", str(state), "--trust", str(trust)])
+    capsys.readouterr()
+    path = file_of(state, component)
+    raw = bytearray(path.read_bytes())
+    raw[:32] = bytes(32)
+    path.write_bytes(raw)
+    assert main(["ops", "status", "--state", str(state), "--trust", str(trust), "--trust-head", "none"]) == 1
+    wanted = "ledger_integrity_failed" if component == AUTHORITY else "chain_broken"
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == wanted
+
+
+def test_damage_during_the_status_does_not_prevent_the_report(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state, trust = tmp_path / "state", tmp_path / "trust"
+    main(["ops", "init", "--state", str(state), "--trust", str(trust)])
+    capsys.readouterr()
+    health = Operations.health
+
+    def damaged_first(operations: Operations) -> Any:
+        path = file_of(state, AUTHORITY)
+        path.write_bytes(bytes(32) + path.read_bytes()[32:])
+        return health(operations)
+
+    monkeypatch.setattr(Operations, "health", damaged_first)
+    assert main(["ops", "status", "--state", str(state), "--trust", str(trust), "--trust-head", "none"]) == 1
+    answer = json.loads(capsys.readouterr().out)
+    assert (answer["health"]["mode"], answer["note_elsewhere"], answer["open_runs"]) == ("stopped", None, None)
+    (check,) = [item for item in answer["health"]["checks"] if item["name"] == "authority_audit"]
+    assert check["code"] == "ledger_integrity_failed"
