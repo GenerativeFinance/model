@@ -363,6 +363,8 @@ synthetic, the result says `integration: mock`.
   `nonce_reused`. A corrected observation is refused as well, even if it only repairs a typing error: a second signed
   account of one run is what this check looks for. Read the observation before you sign it. Keep the file with the
   operator, outside the runner. Whoever deletes it makes a second use possible.
+- **One end.** The same file remembers the time at which an authorization was found expired, and nothing is judged by an earlier
+  time later. If the clock was wrong and far ahead, go on with a copy of the file from before.
 - **Withdraw** a record by its digest, which is the digest of the signed body. The digest of the receipt, machine, launcher
   or image works as well. From then on, each comparison gives `authorization_withdrawn`:
 

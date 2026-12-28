@@ -11,6 +11,7 @@ import multiprocessing
 import subprocess
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -290,14 +291,34 @@ def test_one_person_cannot_hold_the_keys_of_operator_and_observer() -> None:
 # Withdrawal, expiry and use
 
 
+def test_an_end_is_remembered_once_and_only_for_a_signed_record(tmp_path: Path) -> None:
+    nonces = NonceLog(tmp_path / "nonces.sqlite3", clock=lambda: NOW)
+
+    def look(given: Documents, now: int) -> set[str]:
+        return codes(verify_host(given, keyring=Keyring(KEYS), withdrawn=(), nonces=nonces, now=now))
+
+    whole = documents()
+    assert whole.authorization is not None
+    broken = replace(whole, authorization=whole.authorization.replace(b"builder-1", b"builder-2"))
+    assert "signature_invalid" in look(broken, NOW + 9 * 86_400)
+    assert nonces.head()[0] == 0, "whoever can sign nothing cannot end anything"
+    for now in (NOW + 7200, NOW + 7300, NOW, NOW + 7200):
+        assert "authorization_expired" in look(replace(whole, observation=None), now)
+        assert nonces.head()[0] == 1
+    reopened = NonceLog(nonces.path, clock=lambda: NOW)
+    assert (reopened.later(NOW), reopened.later(NOW + 8000)) == (NOW + 7200, NOW + 8000)
+    assert reopened.use("n", "d")
+    assert not reopened.use("n", "other")
+
+
 def test_a_withdrawn_or_expired_result_never_agrees_again(
     check: Callable[..., HostVerification], tmp_path: Path
 ) -> None:
     whole = documents()
     assert check(whole).verdict == "consistent"
     assert check(whole) == check(whole)  # The same documents give the same bytes.
-    assert codes(check(whole, now=NOW + 3600)) == {"authorization_expired"}
     assert codes(check(whole, now=NOW - 1)) == {"authorization_expired", "observation_stale"}
+    assert check(whole).verdict == "consistent"  # Too early is no end.
     register = TrustRegister(tmp_path / "register.sqlite3", clock=lambda: NOW)
     for raw in (whole.authorization, whole.observation):
         identity = digest(json.loads(raw or b"")["body"])
@@ -308,6 +329,8 @@ def test_a_withdrawn_or_expired_result_never_agrees_again(
     for identity in ("1" * 64, "2" * 64, "3" * 64, digest(RECEIPT)):
         assert codes(check(whole, withdrawn=(identity,))) == {"authorization_withdrawn"}
     assert check(whole, withdrawn=("9" * 64,)).verdict == "consistent"
+    assert codes(check(whole, now=NOW + 3600)) == {"authorization_expired"}
+    assert codes(check(whole)) == {"authorization_expired"}, "the clock went back"
 
 
 def test_an_authorization_works_for_one_run(check: Callable[..., HostVerification]) -> None:
