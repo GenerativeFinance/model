@@ -32,7 +32,7 @@ from gefi_model.profiles.protocols.terms import AssuranceDecision, RoundRecord, 
 from gefi_model.runner.configuration import review_configuration
 from gefi_model.runner.evidence import RunVerification
 from gefi_model.runner.images import ImageContract
-from gefi_model.runner.independence import TestIndependence
+from gefi_model.runner.independence import RunIndependence
 from gefi_model.runner.machine import MachineContract, MachineQualification
 
 
@@ -109,7 +109,7 @@ PLUGIN = Plugin(
         RunVerification,
         MachineContract,
         MachineQualification,
-        TestIndependence,
+        RunIndependence,
     ),
     commands=(
         Command("protocol-review", "Review one recorded protocol exchange.", _configure, _review),

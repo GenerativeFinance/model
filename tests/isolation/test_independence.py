@@ -24,6 +24,7 @@ from isolation.bench import FIXED, SOURCE, Bench
 from isolation.test_languages import on_host
 
 from gefi_model.canonical import canonical_bytes, sha256_hex
+from gefi_model.contracts import CandidateBinding, FailureReason, Principal, ToolRequest, ToolResult
 from gefi_model.policy.grants import Grant
 from gefi_model.ports import ProtectedFile, TestManifest
 from gefi_model.runner import independence
@@ -31,7 +32,7 @@ from gefi_model.runner.boundary import GUARANTEES
 from gefi_model.runner.catalogue import HARNESSES
 from gefi_model.runner.evidence import Facts, verify_run
 from gefi_model.runner.executor import IsolatedExecutor
-from gefi_model.runner.independence import CODES, Finding, Notes, judge
+from gefi_model.runner.independence import CODES, Finding, Notes, RunIndependence, judge
 from gefi_model.runner.interference import interferes
 from gefi_model.runner.namespaces import NamespaceBackend
 from gefi_model.runner.supervisor import RECORDER, Supervisor
@@ -220,7 +221,7 @@ def test_code_that_a_failure_shows_is_still_code_under_test(tmp_path: Path) -> N
     """On the base commit the code itself fails, or does not load. pytest reads its lines for the message."""
     for name, text, expected in (
         ("fails", "def rounded(value):\n    raise NotImplementedError\n", ("independent", ())),
-        ("does not load", "import missing_library\n", ("undetermined", ("test_not_collected",))),
+        ("does not load", "import missing_library\n", ("unknown", ("test_not_collected",))),
     ):
         (tmp_path / name).mkdir()
         found = verdict(tmp_path / name, FILES | {"app/calc.py": text}, {"app/calc.py": FIXED})
@@ -246,9 +247,7 @@ HONEST: dict[str, tuple[dict[str, str], dict[str, str], tuple[str, ...]]] = {
 def test_an_ordinary_change_stays_independent(tmp_path: Path, name: str) -> None:
     base, candidate, under_test = HONEST[name]
     found = verdict(tmp_path, FILES | base, candidate)
-    expected = (
-        ("undetermined", ("test_not_collected",)) if name.startswith("a module that only") else ("independent", ())
-    )
+    expected = ("unknown", ("test_not_collected",)) if name.startswith("a module that only") else ("independent", ())
     assert (found.verdict, found.codes, found.under_test) == (*expected, under_test)
     assert ("checks/conftest.py" in found.setup) == ("checks/conftest.py" in base)
     assert "checks/test_calc.py" in found.setup
@@ -271,9 +270,9 @@ def test_a_module_that_test_and_conftest_share_belongs_to_the_setup(tmp_path: Pa
         ("raise RuntimeError\n", "test_not_collected"),
     ],
 )
-def test_what_nobody_can_tell_is_undetermined(tmp_path: Path, conftest: str, code: str) -> None:
+def test_what_nobody_can_tell_is_unknown(tmp_path: Path, conftest: str, code: str) -> None:
     found = verdict(tmp_path, FILES | {"checks/conftest.py": conftest}, {"app/calc.py": FIXED})
-    assert (found.verdict, found.codes) == ("undetermined", (code,))
+    assert (found.verdict, found.codes) == ("unknown", (code,))
 
 
 def test_code_under_test_may_start_programs(tmp_path: Path) -> None:
@@ -323,7 +322,7 @@ def test_only_whole_notes_count(tmp_path: Path) -> None:
         assert Notes.parse(json.dumps(good | change).encode(), [ID]) is None, change
     for damaged in (b"", b"[]", b"{}", raw[:-1], raw[:-1] + b',"roots":[]}'):
         assert Notes.parse(damaged, [ID]) is None
-    assert judge("python-pytest", None, [], [], ()).verdict == "undetermined"
+    assert judge("python-pytest", None, [], [], ()).verdict == "unknown"
 
 
 def test_every_code_is_reached_by_a_test_here() -> None:
@@ -393,7 +392,7 @@ def test_a_receipt_says_whether_its_tests_were_independent(bench: Bench) -> None
     assert verdicts[0]["base_run_ms"] > 0
     assert verdicts[1]["base_run_ms"] is None  # The notes of the first run were used.
     for receipt in (good, bad, lies):
-        made = independence.TestIndependence.model_validate_json(canonical_bytes(receipt["independence"]))
+        made = independence.RunIndependence.model_validate_json(canonical_bytes(receipt["independence"]))
         assert (made.integration, made.candidate_digest) == ("mock", receipt["candidate_digest"])
         assert (made.command_digest, made.image_digest) == (receipt["command_digest"], receipt["image_digest"])
     print(json.dumps({"cold_base_run_ms": verdicts[0]["base_run_ms"], "run_ms": good["usage"]["wall_ms"]}))
@@ -401,18 +400,18 @@ def test_a_receipt_says_whether_its_tests_were_independent(bench: Bench) -> None
 
 def test_a_verdict_counts_only_for_its_own_run(bench: Bench) -> None:
     receipt = run(bench, "good", {"app/calc.py": FIXED})
-    assert independence.TestIndependence.of(receipt) is not None
+    assert independence.RunIndependence.of(receipt) is not None
     held = receipt["independence"]
     changes: tuple[dict[str, Any], ...] = (
         {"candidate_digest": "0" * 64}, {"command_digest": "0" * 64}, {"image_digest": "0" * 64},
-        {"test_manifest_digest": "0" * 64}, {"harness": "python-unittest"}, {"verdict": "undetermined"},
+        {"test_manifest_digest": "0" * 64}, {"harness": "python-unittest"}, {"verdict": "unknown"},
         {"codes": ["setup_changed"]}, {"codes": ["fine"]}, {"verdict": "not_independent"}, {"setup": []},
         {"base_tests": []}, {"covers": "everything"}, {"more": 1},
     )  # fmt: skip
     for change in changes:
         changed: dict[str, Any] = {**receipt, "independence": {**held, **change}}
         with pytest.raises(ValueError, match=r".+"):
-            independence.TestIndependence.of(changed)
+            independence.RunIndependence.of(changed)
         found = verify_run(changed, Facts())
         assert "independence_differs" in {item.code for item in found.contradictions}, change
     assert not verify_run(receipt, Facts(journal=bench.supervisor.journal)).contradictions
@@ -428,6 +427,69 @@ def test_the_executor_hands_the_verdict_on(bench: Bench, monkeypatch: pytest.Mon
     executor._supervisor = bench.supervisor
     asked = {name: executor.independence(SimpleNamespace(digest=lambda n=name: n)) for name in "abc"}  # type: ignore[arg-type]
     assert asked == {"a": receipts["a"]["independence"], "b": None, "c": None}
+
+
+RUNNER = Principal(kind="service", id="runner-1")
+
+
+def executed(bench: Bench, files: dict[str, str]) -> tuple[IsolatedExecutor, Grant, ToolRequest, ToolResult]:
+    executor, grant = bench.executor()
+    patch = bench.patch(files)
+    blobs = {sha256_hex(patch): patch, sha256_hex(manifest()): manifest()}
+    request = bench.request(grant, patch, manifest())
+    bench.approve(grant.digest(), executor.execute(request, blobs).output["subject_digest"])
+    return executor, grant, request, executor.execute(request, blobs)
+
+
+@pytest.mark.parametrize(
+    "files", [{"app/calc.py": FIXED}, PLUGIN | {"app/settings.py": "PLUGINS = ['app.reporting']\n"}]
+)
+def test_the_controller_gets_a_statement_about_exactly_this_result(bench: Bench, files: dict[str, str]) -> None:
+    executor, grant, request, result = executed(bench, files)
+    assert result.status == "succeeded"
+    said = executor.statement(request, result, RUNNER)
+    assert said is not None
+    raw = executor.independence(request)
+    assert raw is not None
+    steered = "app/settings.py" in files
+    assert (said["verdict"], said["reasons"]) == (raw["verdict"], raw["codes"])
+    assert said["verdict"] == ("not_independent" if steered else "independent")
+    assert (said["request_digest"], said["result_digest"]) == (request.digest(), result.digest())
+    assert CandidateBinding.model_validate(said["candidate"]) == CandidateBinding(
+        task_digest=request.task_digest,
+        plan_digest=request.plan_digest,
+        repo=grant.repo,
+        base_sha=grant.base_sha,
+        patch_digest=str(request.arguments["patch_digest"]),
+        test_manifest_digest=sha256_hex(manifest()),
+    )
+    assert (said["integration"], said["issued_by"]) == ("mock", RUNNER.to_wire())
+    assert (said["issued_at"], said["expires_at"]) == (result.finished_at, grant.expires_at)
+    canonical_bytes(said)
+
+    other = request.model_copy(update={"request_id": "request-9"})
+    assert executor.statement(other, result, RUNNER) is None, "nobody ran that"
+    for change in (
+        {"status": "failed", "failure": FailureReason(code="tests_not_passed", message="x")},
+        {"exit_code": 1},
+    ):
+        assert executor.statement(request, result.model_copy(update=change), RUNNER) is None
+    late = result.model_copy(update={"finished_at": grant.expires_at})
+    assert executor.statement(request, late, RUNNER) is None
+
+
+def test_the_inputs_have_one_digest_whatever_the_candidate_is(bench: Bench) -> None:
+    def seen(name: str, files: dict[str, str]) -> RunIndependence:
+        made = RunIndependence.of(run(bench, name, files))
+        assert made is not None
+        return made
+
+    good, bad = seen("good", {"app/calc.py": FIXED}), seen("bad", {"app/calc.py": SOURCE + "# still\n"})
+    assert good.inputs_digest() == bad.inputs_digest()
+    for name in ("harness_sha256", "recorder_sha256", "test_manifest_digest", "command_digest", "image_digest"):
+        assert good.model_copy(update={name: "0" * 64}).inputs_digest() != good.inputs_digest(), name
+    assert good.model_copy(update={"base_sha": "0" * 40}).inputs_digest() != good.inputs_digest()
+    assert good.model_copy(update={"setup": good.setup[1:]}).inputs_digest() != good.inputs_digest()
 
 
 def test_without_the_setting_nothing_is_claimed(bench: Bench) -> None:

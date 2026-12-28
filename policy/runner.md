@@ -76,14 +76,17 @@ announces an installed package (`*.dist-info`, `*.egg-info`, `*.pth`), because s
 any file and list any folder. With `Supervisor(independence=True)` the tests first run once on the base commit, in a guest
 that holds no file of the candidate. `runner/recorder.py` notes what the harness, the configuration and the test files
 read, import, look for and list. `runner/independence.py` compares that with the candidate, and the receipt gets a
-`gefi.model.test-independence.v1`:
+`gefi.model.run-independence.v1`:
 
 | Verdict | Meaning |
 |---|---|
 | `independent` | The candidate meets nothing that selects or sets up the tests |
 | `not_independent` | It changes, adds or hides something that does. `codes` says what |
-| `undetermined` | The tests do not run on the base commit, or their setup starts a program that nobody can look into |
+| `unknown` | The tests do not run on the base commit, or their setup starts a program that nobody can look into |
 | `unsupported` | `node-test` and `rust-libtest`. Vitest has no harness here at all |
+
+`IsolatedExecutor.statement` gives the controller the same verdict in the form `gefi.model.test-independence.v1`, bound to the
+request, the result and the candidate. A changed result gets no statement.
 
 Only `independent` may pass without a person. A receipt without a verdict counts as none. The two runs share one budget, and
 the first gets at most half. `usage` in the receipt is what both used. The notes are used again for the same base, scopes,

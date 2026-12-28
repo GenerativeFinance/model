@@ -39,7 +39,7 @@ from gefi_model.runner.independence import (
     BaseOutcome,
     Notes,
     Outcome,
-    TestIndependence,
+    RunIndependence,
     identify,
     judge,
 )
@@ -227,7 +227,7 @@ class Supervisor:
 
     def _execute(
         self, run_id: str, checked: Checked, budget: ResourceBudget
-    ) -> tuple[GuestResult, TestIndependence | None]:
+    ) -> tuple[GuestResult, RunIndependence | None]:
         run, granted = checked.run, checked.run.grant.budget
         folder = self._folder(run_id)
         folder.mkdir(mode=0o711)
@@ -359,7 +359,7 @@ class Supervisor:
         result: GuestResult,
         scopes: tuple[str, ...],
         storage: int,
-    ) -> TestIndependence:
+    ) -> RunIndependence:
         run, harness = checked.run, checked.command.harness
         files = [item.path for item in checked.manifest.protected if item.path.endswith(".py")]
         tree = {item.path: item.data for item in self._source.tree(scopes, storage)}
@@ -373,7 +373,7 @@ class Supervisor:
             codes.add("discovery_changed")
             verdict = "not_independent"
         certified = self.boundary is Boundary.CERTIFIED_VM
-        return TestIndependence(
+        return RunIndependence(
             verdict=verdict,
             codes=tuple(sorted(codes)),
             harness=harness,
@@ -399,7 +399,7 @@ class Supervisor:
         result: GuestResult,
         proven: frozenset[str],
         started: int,
-        verdict: TestIndependence | None,
+        verdict: RunIndependence | None,
     ) -> RunRecord:
         for name, content in result.artifacts.items():
             path_key(name)

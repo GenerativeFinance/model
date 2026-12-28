@@ -23,7 +23,7 @@ from gefi_model.ports import TestManifest
 from gefi_model.runner.artifacts import artifacts_match
 from gefi_model.runner.boundary import ENDED, GUARANTEES, SLACK_MS, Boundary
 from gefi_model.runner.images import ImageContract
-from gefi_model.runner.independence import TestIndependence
+from gefi_model.runner.independence import RunIndependence
 from gefi_model.runner.journal import Journal
 
 RECEIPT = "gefi.model.run-receipt.v1"
@@ -193,7 +193,7 @@ def _result(check: _Check, facts: Facts) -> None:
     elif outcomes != {"not_run"} and receipt["exit_code"] != int(not outcomes <= {"passed", "skipped"}):
         check.wrong["outcome_differs"] = "The outcomes and the exit code disagree."
     try:
-        about = TestIndependence.of(receipt)
+        about = RunIndependence.of(receipt)
     except ValueError:
         check.wrong["independence_differs"] = (
             "The verdict on the tests does not belong to this run, or contradicts itself."

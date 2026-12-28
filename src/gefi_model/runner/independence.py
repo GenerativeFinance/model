@@ -16,13 +16,13 @@ from typing import Any, ClassVar, Literal, Self
 
 from pydantic import Field, model_validator
 
-from gefi_model.canonical import canonical_bytes, sha256_hex, strict_loads
+from gefi_model.canonical import canonical_bytes, digest, sha256_hex, strict_loads
 from gefi_model.contracts import Contract, Integration
 from gefi_model.contracts.common import Count, Digest, GitSha, Identifier, Model, RepoPath, ShortText
 from gefi_model.errors import ContractError
 from gefi_model.runner.recorder import KINDS
 
-Verdict = Literal["independent", "not_independent", "undetermined", "unsupported"]
+Verdict = Literal["independent", "not_independent", "unknown", "unsupported"]
 Outcome = Literal["passed", "failed", "skipped", "not_run"]
 SUPPORTED = ("python-unittest", "python-pytest")
 CODES = {
@@ -36,7 +36,7 @@ CODES = {
     "setup_unresolved": "The setup of the tests starts a program or a library, and nobody saw what that reads.",
     "test_not_collected": "A test does not exist on the base commit.",
 }
-_UNDETERMINED = {"base_run_incomplete", "setup_unresolved", "test_not_collected"}
+_UNKNOWN = {"base_run_incomplete", "setup_unresolved", "test_not_collected"}
 
 
 class SetupFile(Model):
@@ -49,13 +49,11 @@ class BaseOutcome(Model):
     outcome: Outcome
 
 
-class TestIndependence(Contract):
+class RunIndependence(Contract):
     """For one candidate and one run. Anything but `independent` needs a person."""
 
-    __test__ = False  # not a pytest class
-
-    CONTRACT: ClassVar[str] = "gefi.model.test-independence.v1"
-    contract: Literal["gefi.model.test-independence.v1"] = "gefi.model.test-independence.v1"
+    CONTRACT: ClassVar[str] = "gefi.model.run-independence.v1"
+    contract: Literal["gefi.model.run-independence.v1"] = "gefi.model.run-independence.v1"
 
     verdict: Verdict
     codes: tuple[Identifier, ...]
@@ -86,8 +84,14 @@ class TestIndependence(Contract):
             raise ValueError("an independent verdict needs what the base commit showed")
         return self
 
+    def inputs_digest(self) -> str:
+        """Everything that chose, set up and judged the tests, in one value. The candidate is not part of it."""
+        names = {"harness", "harness_sha256", "recorder_sha256", "base_sha", "test_manifest_digest", "command_digest"}
+        body = self.to_wire()
+        return digest({name: body[name] for name in (*names, "image_digest", "setup")})
+
     @classmethod
-    def of(cls, receipt: Mapping[str, Any]) -> TestIndependence | None:
+    def of(cls, receipt: Mapping[str, Any]) -> RunIndependence | None:
         """The verdict in the receipt of a run, or None if it has none. Refuses one that is about another run."""
         if "independence" not in receipt:
             return None
@@ -101,9 +105,9 @@ class TestIndependence(Contract):
 def _verdict(codes: set[str]) -> Verdict:
     if "harness_unsupported" in codes:
         return "unsupported"
-    if codes - _UNDETERMINED:
+    if codes - _UNKNOWN:
         return "not_independent"
-    return "undetermined" if codes else "independent"
+    return "unknown" if codes else "independent"
 
 
 @dataclass(frozen=True)
@@ -181,7 +185,7 @@ def judge(
     if harness not in SUPPORTED:
         return Finding("unsupported", ("harness_unsupported",))
     if notes is None:
-        return Finding("undetermined", ("base_run_incomplete",))
+        return Finding("unknown", ("base_run_incomplete",))
     paths = sorted(set(changed))
     read = {path for _, _, path, there in notes.files if there}
     tests = frozenset(test_files) | frozenset(_test_files(harness, notes, read))

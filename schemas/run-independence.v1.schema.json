@@ -61,7 +61,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:gefi:model:test-independence:v1",
+  "$id": "urn:gefi:model:run-independence:v1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "For one candidate and one run. Anything but `independent` needs a person.",
@@ -114,8 +114,8 @@
       "type": "string"
     },
     "contract": {
-      "const": "gefi.model.test-independence.v1",
-      "default": "gefi.model.test-independence.v1",
+      "const": "gefi.model.run-independence.v1",
+      "default": "gefi.model.run-independence.v1",
       "title": "Contract",
       "type": "string"
     },
@@ -181,7 +181,7 @@
       "enum": [
         "independent",
         "not_independent",
-        "undetermined",
+        "unknown",
         "unsupported"
       ],
       "title": "Verdict",
@@ -207,6 +207,6 @@
     "base_run_ms",
     "integration"
   ],
-  "title": "TestIndependence",
+  "title": "RunIndependence",
   "type": "object"
 }
