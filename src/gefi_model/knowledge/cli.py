@@ -27,6 +27,7 @@ from gefi_model.knowledge.policy import Refused, require
 from gefi_model.knowledge.private import private_directory, write_private
 from gefi_model.knowledge.storage import private_location, utc_now
 from gefi_model.knowledge.tabular import read_csv
+from gefi_model.knowledge.versions import drift, join, read_crosswalk, summary
 from gefi_model.plugins import Command
 
 _COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -140,6 +141,42 @@ def _coverage(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _versions_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--map", type=Path, required=True, help="output of `gefi-model map models` for one commit")
+    parser.add_argument("--crosswalk", type=Path, required=True, help="output of `gefi-model register --crosswalk`")
+    parser.add_argument("--previous", type=Path, help="the crosswalk of an earlier commit")
+    parser.add_argument("--repo", type=Path, help="local GeFi clone, read only (default: GEFI_MODEL_PRODUCT_REPO)")
+    parser.add_argument("--registers", type=Path, help="JSON list of register exports beside it")
+
+
+def _bytes(path: Path, code: str) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError:
+        raise Refused(code) from None
+
+
+def _versions(args: argparse.Namespace, settings: Settings) -> int:
+    """Rows go to the private state directory, because registers may name unpublished models. Counts go to stdout."""
+    document = _document(args.map, "product_map_malformed")
+    require(isinstance(document, dict), "product_map_malformed")
+    repo = args.repo or settings.product_repo
+    if repo is None:
+        raise Refused("product_clone_missing")
+    crosswalk = read_crosswalk(_bytes(args.crosswalk, "crosswalk_unreadable"))
+    previous = read_crosswalk(_bytes(args.previous, "crosswalk_unreadable")) if args.previous else None
+    require(crosswalk.commit == document.get("commit"), "commits_differ")
+    library = read_product(document, git_reader(repo, crosswalk.commit))
+    catalogue = compile_catalogue([library.export, *(read_registers(args.registers) if args.registers else [])])
+    joined = join(catalogue, crosswalk)
+    changed = drift(previous, crosswalk) if previous else None
+    home = private_directory(settings.state_dir / "library")
+    kept = {"commit": crosswalk.commit, "entries": joined, "drift": changed}
+    write_private(home / "versions.json", (json.dumps(kept, indent=1, sort_keys=True) + "\n").encode())
+    sys.stdout.write(json.dumps(summary(crosswalk, joined, previous), indent=2, sort_keys=True) + "\n")
+    return 0
+
+
 def _drill_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--each", type=int, default=5, help="groups with each defect in each kind of table")
@@ -199,6 +236,8 @@ COMMANDS = (
     Command("specialist-library", "compile specialist cards and reconcile the registers", _configure, _run),
     Command("specialist-coverage", "say for every definition what a knowledge package lacks",
             _coverage_options, _coverage),
+    Command("specialist-versions", "join each definition with what the product records about its versions",
+            _versions_options, _versions),
     Command("data-quality-drill", "plant known defects in invented tables and count what the checks find",
             _drill_options, _drill),
     Command("register-intake", "check exported registers against their statement and the last package",

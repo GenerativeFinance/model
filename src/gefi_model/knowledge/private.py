@@ -44,7 +44,11 @@ def private_directory(path: Path | str, *, create: bool = True) -> Path:
     """The real path of a directory that only this user can enter. Missing ones are made with mode 0700."""
     me, links = _user(), 0
     waiting, here = list(Path(os.path.abspath(path)).parts[1:]), Path("/")
-    while waiting:
+    while True:
+        # State holds research text, which must not end up in a commit. Asked before anything is made below.
+        require(_look(here / ".git") is None, "state_inside_git_worktree")
+        if not waiting:
+            break
         name = waiting.pop(0)
         step = here / name
         found = _look(step)
@@ -77,8 +81,6 @@ def private_directory(path: Path | str, *, create: bool = True) -> Path:
             require(found.st_uid == me, "state_directory_foreign")
             require(not found.st_mode & 0o077, "state_directory_not_private")
         here = step
-        # State holds research text, which must not end up in a commit. Asked before anything is made below.
-        require(_look(here / ".git") is None, "state_inside_git_worktree")
     require(here != Path("/"), "state_directory_not_private")
     return here
 
