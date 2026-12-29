@@ -104,10 +104,10 @@ async function compose(scenario: Scenario) {
   const refs = (p: any): Record<string, string> => Object.fromEntries(references.all(parseProfile(p)).map((t: any) => [t.type === 'scope' ? t.alias : t.resource.alias, t.ref]));
 
   const last = (): any => ledger.journal.events('demo-gefi').at(-1) ?? ledger.journal.events('_host').at(-1);
-  const envelope = (call: CallContext, input: any, outcome: JsonRecord, cost = 0): JsonRecord => {
+  const envelope = (call: CallContext, tool: string, input: any, outcome: JsonRecord, cost = 0): JsonRecord => {
     const event = last();
     return {
-      requestId: input?.requestId ?? null, ...outcome, observedAt: new Date(simulated.now()).toISOString(), sourceRevision: null, coverage: { complete: outcome['status'] === 'ok', gaps: [] },
+      contract: 'cf.reference.result.v1', tool, requestId: input?.requestId ?? null, ...outcome, observedAt: new Date(simulated.now()).toISOString(), sourceRevision: null, coverage: { complete: outcome['status'] === 'ok', gaps: [] },
       evidence: event?.response_digest ? [`ev_${event.response_digest.slice(0, 40)}`] : [], policyRevision: call.policyRevision, auditId: `au_${digest(event).slice(0, 40)}`, cost: { calls: cost, units: cost },
     };
   };
@@ -116,7 +116,7 @@ async function compose(scenario: Scenario) {
   const host: Host = {
     grant: () => ({ principal: 'demo-gefi-agent', policyRevision: `epoch-${ledger.status().epoch}`, tools: new Set(['cf_list', 'cf_inspect', 'cf_deploy']) }),
     log() {},
-    refuse(call, _tool, input, code, detail) { ledger.refuse('demo-gefi-agent', 'request_malformed'); return envelope(call, input, failure(code, detail)); },
+    refuse(call, tool, input, code, detail) { ledger.refuse('demo-gefi-agent', 'request_malformed'); return envelope(call, tool, input, failure(code, detail)); },
     async invoke(call, tool, input: any) {
       const target = tool === 'cf_list' ? { operation: 'list', kind: KIND[input.kind] ?? 'unknown', ref: refs(profile)['acct-a'], limit: input.page.limit, cursor: null }
         : tool === 'cf_inspect' ? { operation: 'inspect', kind: 'worker', ref: input.ref.replace(/^ref_/, 'ref_'), limit: 1, cursor: null }
@@ -124,11 +124,11 @@ async function compose(scenario: Scenario) {
       const before = simulated.calls.length;
       const result = await gate.invoke(context, JSON.stringify({ contract: 'gefi.cloudflare.request.v1', request_id: input.requestId, profile: input.profile, environment: input.env, deadline_ms: input.deadlineMs, ...target }));
       const cost = simulated.calls.length - before;
-      if (result.status !== 'ok') return envelope(call, input, failure(result.status === 'unknown_effect' ? 'unknown_effect' : (CODE[result.reason] ?? 'denied'), result.reason), cost);
+      if (result.status !== 'ok') return envelope(call, tool, input, failure(result.status === 'unknown_effect' ? 'unknown_effect' : (CODE[result.reason] ?? 'denied'), result.reason), cost);
       const data = tool === 'cf_list' ? { resources: result.data.map((r: any) => ({ ref: r.ref, kind: input.kind, label: 'unlabelled', revision: r.revision ?? null })), nextCursor: null }
         : tool === 'cf_inspect' ? { kind: 'worker', view: input.view, fields: { compatibility_date: result.data.compatibility_date }, items: result.data.bindings.map(({ name, type }: any) => ({ name, type })), edges: [], gaps: [], nextCursor: null }
           : { jobRef: `jb_${result.attempt}`, targetVersion: desired.get(input.planDigest)! };
-      return envelope(call, input, { status: 'ok', data }, cost);
+      return envelope(call, tool, input, { status: 'ok', data }, cost);
     },
   };
 

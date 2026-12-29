@@ -111,6 +111,30 @@ export async function drill(): Promise<{ contract: string; integration: 'mock'; 
     step('its chain', 'intact', refused(() => w.ledger.journal.verify('demo-gefi')) === 'accepted' ? 'intact' : 'broken');
   });
 
+  await exercise('interrupted-client', async (step) => {
+    const [{ McpServer }, { ReferenceConnector, common }, { CATALOGUE }, fixtures] = await Promise.all(
+      ['mcp/server.ts', 'tests/F/harness/connector.ts', 'tests/F/harness/catalogue.ts', 'simulator/fixtures.ts'].map(load));
+    const connector = new ReferenceConnector(fixtures.SCENARIOS.healthy);
+    const listen = async () => {
+      const sent: any[] = [];
+      const server = new McpServer(CATALOGUE, connector, (message: unknown) => sent.push(message));
+      await server.receive({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } });
+      await server.receive({ jsonrpc: '2.0', method: 'notifications/initialized' });
+      return { server, sent };
+    };
+    const gone = await listen();
+    gone.server.close();
+    const call = { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'cf_list', arguments: common({ kind: 'worker', page: { limit: 1 } }) } };
+    await gone.server.receive(call);
+    step('provider calls on the closed session', '0', connector.provider.calls.length);
+    const resumed = await listen();
+    await resumed.server.receive(call);
+    step('read through the fresh session', 'ok', resumed.sent.at(-1)?.result?.structuredContent?.status);
+    resumed.server.close();
+    const lost = certify(SCENARIOS.filter((scenario: any) => scenario.id === 'rollback-answer-lost'));
+    step('read back an unknown outcome without repeating the effect', 'as stated', lost.scenarios[0]?.passed ? 'as stated' : 'not as stated');
+  });
+
   // The release rehearsals are Session D's. A runbook uses exactly the ones that show its steps.
   const rehearsals = (runbook: string, wanted: Readonly<Record<string, string>>) => exercise(runbook, (step) => {
     const chosen = SCENARIOS.filter((s: any) => s.id in wanted);

@@ -53,7 +53,12 @@ test('the Python examples run as printed', present('transport/invoke.ts'), () =>
   const run = (code: string) => spawnSync('python3', ['-c', code], { cwd: fileURLToPath(root), env: { PATH: process.env['PATH'] ?? '', PYTHONPATH: 'clients', PYTHONDONTWRITEBYTECODE: '1' }, encoding: 'utf8' });
   const first = run(local!);
   assert.equal(first.stdout, 'worker\n', first.stderr);
-  assert.equal(run(direct!).stdout, "ok ['JOBS', 'SIGNING_KEY']\nerror resource_not_assigned\n");
+  const second = run(direct!);
+  assert.equal(second.status, 0, second.stderr);
+  const [discovery, answer, denied] = second.stdout.trim().split('\n');
+  assert.match(discovery!, /^2025-11-25 \[.*'cf_list'/);
+  assert.equal(answer, "ok ['worker']");
+  assert.equal(denied, 'error resource_not_assigned');
 });
 
 test('the offline server refuses unknown options and any capability that changes something', present('transport/invoke.ts'), () => {

@@ -80,9 +80,10 @@ from cf_mcp import Binding, McpClient
 
 binding = Binding("demo-dev", "dev")
 with McpClient([which("node"), "--no-warnings", "mcp/offline.ts"], {}) as client:
-    answer = client.call("cf_inspect", binding.fill({"ref": "worker-a", "view": "bindings"}))
-    print(answer["status"], [item["label"] for item in answer["data"]["items"]])
-    refused = client.call("cf_inspect", binding.fill({"ref": "worker-b", "view": "summary"}))
+    print(client.protocol_version, [tool["name"] for tool in client.tools()])
+    answer = client.call("cf_list", binding.fill({"kind": "worker", "page": {"limit": 1}}))
+    print(answer["status"], [item["label"] for item in answer["data"]["resources"]])
+    refused = client.call("cf_inspect", binding.fill({"ref": "not-in-this-project", "view": "summary"}))
     print(refused["status"], refused["error"]["reason"])
 ```
 
@@ -113,6 +114,10 @@ Four separate things stop it. Each one alone is enough.
 | A tool is missing in the client | No handler or no capability | See the table in [README.md](README.md) |
 | `capability_missing` for a tool that is not listed | You may not use it. The answer is the same for any input, and nothing was sent | Ask the owner of the project |
 | `connector_busy` | Too many calls at once. A cancelled call counts until it has really ended | Wait, then repeat |
+| `client_busy` | The Python stdio connection already has a request in flight | Wait for that request or use a separate authorized session |
+| `protocol_version_unsupported` or `connector_version_unsupported` | The server negotiated an unsupported MCP protocol or advertised another connector version | Check the pinned CLI and server revisions, then start a new session |
+| `discovery_malformed`, `cursor_repeated` or `envelope_malformed` | The response failed discovery or result validation | Stop the affected session and keep only the sanitized error code for diagnosis |
+| `client_write_timeout`, `client_timeout` or `server_closed` | The peer stopped reading, timed out or disconnected | Follow the [interrupted session runbook](../runbooks/interrupted-client.md) |
 | `request_malformed` | A field is missing, extra or wrong | Compare with the card in [tools.md](tools.md) |
 | `resource_not_assigned` | Another project's handle, or an invented one. The two look the same on purpose | Use a handle from `cf_list` |
 | `cursor_invalid` or `cursor_expired` | The filter changed, or the cursor is old | Start again without a cursor |

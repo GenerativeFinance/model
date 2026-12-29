@@ -36,8 +36,9 @@ const COMMON: S = {
   version: { const: 1 },
   deadlineMs: { type: 'integer', minimum: 1, maximum: 30_000 },
 };
-const envelope = (data: S): S => ({
+const envelope = (name: string, data: S): S => ({
   ...object({
+    contract: { const: 'cf.reference.result.v1' }, tool: { const: name },
     requestId: nullable({ type: 'string', format: 'uuid' }), status: pick('ok', 'error'), data,
     error: object({ code: pick(...CODES), message: text(300), retryable: { type: 'boolean' } }),
     observedAt: time, sourceRevision: nullable(text(128)), coverage: object({ complete: { type: 'boolean' }, gaps: list(text(100)) }),
@@ -52,7 +53,7 @@ type Extra = { input?: S; optional?: readonly string[]; data: S; mutating?: bool
 const tool = (name: string, title: string, description: string, { input = {}, optional = [], data, mutating = false, destructive = false }: Extra): ToolDefinition => ({
   name, title, description, mutating, destructive,
   inputSchema: { $schema: 'https://json-schema.org/draft/2020-12/schema', ...object({ ...COMMON, ...input }, optional) },
-  outputSchema: { $schema: 'https://json-schema.org/draft/2020-12/schema', ...envelope(data) },
+  outputSchema: { $schema: 'https://json-schema.org/draft/2020-12/schema', ...envelope(name, data) },
 });
 const change = { planDigest: digest, approvalRef: handle('ap'), idempotencyKey: { type: 'string', pattern: '^[A-Za-z0-9_-]{16,64}$' } };
 

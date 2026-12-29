@@ -10,6 +10,7 @@ Before real use, an owner has to name the people, and a second person has to pas
 | A secret or private data may have leaked | [suspected-disclosure.md](suspected-disclosure.md) |
 | Switch the connector off | [disable-connector.md](disable-connector.md) |
 | The audit ledger is lost or damaged | [recover-audit-evidence.md](recover-audit-evidence.md) |
+| An MCP client lost its reply or stopped taking requests | [interrupted-client.md](interrupted-client.md) |
 | Go back to a safe version | [restore-safe-version.md](restore-safe-version.md) |
 | A rollback does not fit the data | [data-incompatibility.md](data-incompatibility.md) |
 

@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
-from cf_mcp import Binding, McpClient
+from cf_mcp import CF_RESULT_CONTRACT, REFERENCE_RESULT_CONTRACT, Binding, McpClient
 from scripted_api import ScriptedApi, text
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -61,13 +61,15 @@ def clean_env(home: str) -> dict[str, str]:
 
 def python_bridge(server: list[str]) -> Json:
     binding = Binding(TRANSCRIPT["profile"], "dev")
-    with McpClient(server, {}) as client:
+    with McpClient(server, {}, result_contract=CF_RESULT_CONTRACT if CORE else REFERENCE_RESULT_CONTRACT) as client:
         results = [outcome(client.call(s["tool"], binding.fill(s["arguments"]))) for s in TRANSCRIPT["steps"]]
         tools = len(client.tools())
+        protocol = client.protocol_version
     return {
         "kind": "real_client",
         "version": platform.python_version(),
         "tools": tools,
+        "protocol": protocol,
         "transcript": judged(results),
         "results": results,
     }
@@ -279,13 +281,18 @@ def main() -> int:
             "reason": "No MLX runtime or model here. tests/F/clients_test.py runs the host with scripted model output.",
         },
     }
-    same = {json.dumps(c["results"], sort_keys=True) for c in clients.values() if "results" in c}
+    compared = sorted(
+        name for name, result in clients.items() if result.get("transcript") == "passed" and "results" in result
+    )
+    same = {json.dumps(clients[name]["results"], sort_keys=True) for name in compared}
     report = {
         "contract": "cf.client.compatibility.v1",
         "integration": "mock",
         "server": f"{SERVER} (simulated provider)",
         "platform": f"{platform.system()} {platform.machine()}",
-        "identical_results": len(same) == 1,
+        "compared_clients": compared,
+        "identical_results": len(same) == 1 if len(compared) >= 2 else None,
+        "qualifies": False,
         "clients": clients,
     }
     printed = json.dumps(report, indent=2, sort_keys=True) + "\n"
@@ -293,7 +300,7 @@ def main() -> int:
         Path(options.out).write_text(printed)
     print(printed, end="")
     bad = any("failed" in (c.get("transcript"), c.get("connect")) for c in clients.values())
-    return 1 if bad or not report["identical_results"] else 0
+    return 1 if bad or report["identical_results"] is False else 0
 
 
 if __name__ == "__main__":

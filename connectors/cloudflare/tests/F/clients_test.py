@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import sys
+import threading
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "clients"))
 from cf_mcp import (  # noqa: E402
     CAPABILITIES,
+    REFERENCE_RESULT_CONTRACT,
     STATUS,
     Binding,
     ConnectorError,
@@ -34,6 +36,15 @@ NODE = shutil.which("node")
 SERVER = [NODE or "node", "--no-warnings", str(ROOT / "tests/F/harness/serve.ts")]
 BINDING = Binding("demo-gefi", "dev", 5000)
 STEPS = json.loads((ROOT / "clients/transcript.json").read_text())["steps"]
+HANDSHAKE = """
+import json, sys
+hello = json.loads(sys.stdin.readline())
+print(json.dumps({"jsonrpc": "2.0", "id": hello["id"], "result": {
+    "protocolVersion": hello["params"]["protocolVersion"],
+    "serverInfo": {"name": "cloudflare-connector", "version": "1"},
+}}), flush=True)
+sys.stdin.readline()
+"""
 
 
 def request(tool: str = "cf_list", arguments: dict | None = None, **changes: object) -> dict:
@@ -75,7 +86,7 @@ def request(tool: str = "cf_list", arguments: dict | None = None, **changes: obj
 
 class ClientsTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.client = McpClient(SERVER, {})
+        self.client = McpClient(SERVER, {}, result_contract=REFERENCE_RESULT_CONTRACT)
         self.addCleanup(self.client.close)
 
     def bridge(self, *tools: str) -> ControllerBridge:
@@ -204,6 +215,7 @@ class ClientsTest(unittest.TestCase):
             '{"name":"cf_list","name":"cf_list","arguments":{}}',
             '{"name":"cf_list"}',
             '{"name":"cf_list","arguments":[]}',
+            '{"name":[],"arguments":{}}',
             '{"name":"cf_list","arguments":{"x":NaN}}',
             "[" * 100_000,
         ):
@@ -232,8 +244,22 @@ class ClientsTest(unittest.TestCase):
             self.assertLessEqual(len(asked), 3)
 
     def test_a_partial_answer_is_an_answer(self) -> None:
-        partial = {"status": "partial", "data": {}, "coverage": {"complete": False, "gaps": ["health_not_checked"]}}
-        for envelope, accepted in ((partial, True), ({"status": "done"}, False), (None, False)):
+        base = {"contract": REFERENCE_RESULT_CONTRACT, "tool": "cf_deploy"}
+        partial = {
+            **base,
+            "status": "partial",
+            "data": {},
+            "coverage": {"complete": False, "gaps": ["health_not_checked"]},
+        }
+        for envelope, accepted in (
+            (partial, True),
+            ({**partial, "coverage": {"complete": True, "gaps": []}}, False),
+            ({**base, "status": "error", "data": {}, "error": {"code": "denied", "retryable": False}}, False),
+            ({**base, "status": "ok"}, False),
+            ({**partial, "tool": "cf_list"}, False),
+            ({"status": "done"}, False),
+            (None, False),
+        ):
             with mock.patch.object(self.client, "request", return_value={"structuredContent": envelope}):
                 if accepted:
                     self.assertEqual(self.client.call("cf_deploy", {}), partial)
@@ -258,6 +284,22 @@ class ClientsTest(unittest.TestCase):
         with McpClient([*SERVER, "--profile=restricted"], {}) as client:
             self.assertEqual({t["name"] for t in client.tools()}, {"cf_capabilities", "cf_list", "cf_job"})
 
+    def test_discovery_checks_schema_shapes_and_cursor_progress(self) -> None:
+        tool = self.client.tools()[0]
+        for pages, code in (
+            ([{"tools": [None]}], "discovery_malformed"),
+            ([{"tools": [{**tool, "inputSchema": []}]}], "discovery_malformed"),
+            ([{"tools": [{**tool, "inputSchema": {"type": "object"}}]}], "discovery_malformed"),
+            ([{"tools": [{**tool, "annotations": {"readOnlyHint": "false"}}]}], "discovery_malformed"),
+            ([{"tools": [tool, tool]}], "discovery_malformed"),
+            ([{"tools": [], "nextCursor": 7}], "discovery_malformed"),
+            ([{"tools": [], "nextCursor": "again"}] * 2, "cursor_repeated"),
+        ):
+            with mock.patch.object(self.client, "request", side_effect=pages):
+                with self.assertRaises(ConnectorError) as caught:
+                    self.client.tools()
+                self.assertEqual(caught.exception.code, code)
+
     def test_the_server_refuses_to_start_beside_credentials(self) -> None:
         with self.assertRaises(ConnectorError) as caught:
             McpClient(SERVER, {"CLOUDFLARE_API_TOKEN": "synthetic"})
@@ -266,9 +308,24 @@ class ClientsTest(unittest.TestCase):
     def test_a_server_that_answers_badly_gives_a_code_and_never_a_crash(self) -> None:
         """Each answer is what a broken server could say to the first request."""
         answers = {
-            "server_output_malformed": ["[]", "1", "null", "{nope", '{"id":1}', '{"id":1,"result":[]}', "[" * 5000],
-            "protocol_version_unsupported": ['{"id":1,"result":{}}'],
-            "protocol_error": ['{"id":1,"error":{"code":-32001}}'],
+            "server_output_malformed": [
+                "[]",
+                "1",
+                "null",
+                "{nope",
+                '{"jsonrpc":"2.0","id":1}',
+                '{"jsonrpc":"2.0","id":1,"result":[]}',
+                '{"jsonrpc":"2.0","id":true,"result":{}}',
+                '{"jsonrpc":"2.0","id":1,"id":2,"result":{}}',
+                '{"jsonrpc":"1.0","id":1,"result":{}}',
+                '{"jsonrpc":"2.0","id":1,"result":{},"error":{"code":-1,"message":"discarded"}}',
+                "[" * 5000,
+            ],
+            "protocol_version_unsupported": ['{"jsonrpc":"2.0","id":1,"result":{}}'],
+            "connector_version_unsupported": [
+                '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","serverInfo":{"name":"cloudflare-connector","version":"2"}}}'
+            ],
+            "protocol_error": ['{"jsonrpc":"2.0","id":1,"error":{"code":-32001,"message":"discarded"}}'],
             "server_closed": [""],
         }
         script = (
@@ -279,6 +336,75 @@ class ClientsTest(unittest.TestCase):
                 with self.subTest(line=line[:30]), self.assertRaises(ConnectorError) as caught:
                     McpClient([sys.executable, "-c", script, line], {}, timeout=5)
                 self.assertEqual(caught.exception.code, code)
+
+    def test_supported_older_protocol_and_new_session(self) -> None:
+        with McpClient(SERVER, {}, protocol_version="2025-06-18", result_contract=REFERENCE_RESULT_CONTRACT) as client:
+            self.assertEqual(client.protocol_version, "2025-06-18")
+            self.assertTrue(client.tools())
+
+    def test_overlapping_calls_cancel_and_late_reply(self) -> None:
+        script = (
+            HANDSHAKE
+            + """
+old = json.loads(sys.stdin.readline())
+cancel = json.loads(sys.stdin.readline())
+assert cancel["method"] == "notifications/cancelled" and cancel["params"]["requestId"] == old["id"]
+new = json.loads(sys.stdin.readline())
+for request in (old, new):
+    print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": {"method":request["method"]}}), flush=True)
+"""
+        )
+        with McpClient([sys.executable, "-c", script], {}, timeout=2) as client:
+            waiting = threading.Event()
+            write = client._write
+            errors: list[str] = []
+
+            def observed(message: dict, until: float) -> None:
+                write(message, until)
+                if message["method"] == "first":
+                    waiting.set()
+
+            def first() -> None:
+                try:
+                    client.request("first", {})
+                except ConnectorError as error:
+                    errors.append(error.code)
+
+            with mock.patch.object(client, "_write", side_effect=observed):
+                worker = threading.Thread(target=first)
+                worker.start()
+                self.assertTrue(waiting.wait(1))
+                with self.assertRaises(ConnectorError) as caught:
+                    client.request("competing", {})
+                self.assertEqual(caught.exception.code, "client_busy")
+                client.cancel()
+                worker.join(1)
+                self.assertEqual(errors, ["cancelled"])
+                self.assertEqual(client.request("after", {}), {"method": "after"})
+
+    def test_busy_peer_cannot_extend_the_answer_deadline(self) -> None:
+        script = (
+            HANDSHAKE
+            + """
+sys.stdin.readline()
+for _ in range(500000):
+    print('{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}', flush=True)
+"""
+        )
+        with McpClient([sys.executable, "-c", script], {}, timeout=0.3) as client:
+            with self.assertRaises(ConnectorError) as caught:
+                client.request("ping", {})
+            self.assertEqual(caught.exception.code, "client_timeout")
+            # The reader is deliberately backpressured. Stop the synthetic peer without waiting for it to drain.
+            client._process.terminate()
+
+    @unittest.skipUnless(os.name == "posix", "requires POSIX pipe polling")
+    def test_peer_that_stops_reading_cannot_extend_the_write_deadline(self) -> None:
+        with McpClient([sys.executable, "-c", HANDSHAKE + "\nimport time; time.sleep(20)"], {}, timeout=0.3) as client:
+            with self.assertRaises(ConnectorError) as caught:
+                client.request("ping", {"large": "x" * 250_000})
+            self.assertEqual(caught.exception.code, "client_write_timeout")
+            client._process.terminate()
 
     def test_a_silent_server_times_out(self) -> None:
         with self.assertRaises(ConnectorError) as caught:

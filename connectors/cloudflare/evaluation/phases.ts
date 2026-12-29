@@ -23,7 +23,7 @@ const EvidenceRecord = z.strictObject({
   criticalMisses: Count.nullable(),
   /** Digest of the cases and their results. */
   set: Sha, from: Time, until: Time, source: z.string().trim().min(1).max(500), producedBy: Id,
-}).refine((e) => e.good <= e.cases && e.from < e.until);
+}).refine((e) => e.good <= e.cases && (e.criticalMisses === null || e.criticalMisses <= e.cases) && e.from < e.until);
 export type EvidenceRecord = z.infer<typeof EvidenceRecord>;
 const Body = z.strictObject({
   contract: z.literal('cf.qualification.phase.v1'), gate: z.enum(ORDER),
@@ -41,9 +41,12 @@ const PhaseReview = z.strictObject({
 const PhaseRecord = z.strictObject({ body: Body, reviews: z.array(PhaseReview).max(20) });
 export type PhaseRecord = z.infer<typeof PhaseRecord>;
 
-const sorted = <T>(rows: readonly T[]): T[] => [...rows].sort((a, b) => (canonical(a) < canonical(b) ? -1 : 1));
+const sorted = <T>(rows: readonly T[]): T[] => rows.map((row) => ({ row, key: canonical(row) }))
+  .sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0).map(({ row }) => row);
 /** The order of the evidence makes no difference. Everything else in the body does. */
 export const recordDigest = (body: PhaseBody): string => digest({ ...body, evidence: sorted(body.evidence) });
+/** A host-controlled review register stores this identity after authenticating the reviewer and their decision. */
+export const reviewDigest = (review: z.infer<typeof PhaseReview>): string => digest(review);
 
 export interface Question {
   readonly candidate: string;
@@ -54,6 +57,8 @@ export interface Question {
   /** Commits of the evaluation code whose answers somebody still trusts. */
   readonly evaluators: readonly string[];
   readonly now: string;
+  /** From the trusted review register, outside of the documents being judged. An absent register gives no credit. */
+  readonly trustedReviews?: readonly string[];
   /** Digests of candidates, records or evidence sets that count no more. */
   readonly withdrawn?: readonly string[];
 }
@@ -101,6 +106,7 @@ export function advance(question: Question, documents: readonly unknown[]): Phas
   if (!Time.safeParse(question.now).success) throw new RangeError('the time is not a UTC timestamp');
   const { now } = question;
   const gone = new Set(question.withdrawn ?? []);
+  const trusted = new Set(question.trustedReviews ?? []);
   const problems = new Set<string>();
   const records = new Map<string, PhaseRecord>();
   for (const document of documents) {
@@ -114,7 +120,7 @@ export function advance(question: Question, documents: readonly unknown[]): Phas
   if (question.criteria !== CRITERIA) problems.add('criteria_changed');
 
   const phases: PhaseState[] = [];
-  let before: { id: string; accepted: string } | null = null;
+  let before: { id: string; accepted: string; until: string } | null = null;
   let open = problems.size === 0;
   for (const [at, gate] of ORDER.entries()) {
     const own = [...records].filter(([, r]) => r.body.gate === gate);
@@ -152,17 +158,22 @@ export function advance(question: Question, documents: readonly unknown[]): Phas
     const makers = new Set(body.evidence.map((e) => principal(e.producedBy)));
     const fit = reviews.filter((r) => r.record === id && r.reviewerKind === 'human' && !makers.has(principal(r.reviewer))
       && r.reviewedAt <= now && now < r.expiresAt && !body.evidence.some((e) => r.reviewedAt < e.until));
+    const acceptances = fit.filter((r) => {
+      if (r.decision !== 'accept') return false;
+      const approval = reviewDigest(r);
+      return trusted.has(approval) && !gone.has(approval);
+    });
     // A rejection counts even after it would have expired, and even beside an acceptance.
     const refused = reviews.some((r) => r.record === id && r.decision === 'reject');
-    const accepted = fit.filter((r) => r.decision === 'accept').map((r) => r.reviewedAt).sort();
+    const accepted = acceptances.map((r) => r.reviewedAt).sort();
     const review = refused ? 'rejected' : accepted.length ? 'accepted' : reviews.length ? 'unusable' : 'none';
     if (review !== 'accepted') why.add(`review_${review}`);
 
     const complete: boolean = open && why.size === 0;
     if (!open) why.add('earlier_phase_open');
-    const until = complete ? [body.validUntil, ...fit.filter((r) => r.decision === 'accept').map((r) => r.expiresAt)].sort()[0]! : null;
+    const until: string | null = complete ? [body.validUntil, ...(before ? [before.until] : []), ...acceptances.map((r) => r.expiresAt)].sort()[0]! : null;
     phases.push({ gate, observed: verdict.requirements, missing, review, problems: [...why].sort(), complete, record: id, until });
-    [open, before] = [complete, complete ? { id, accepted: accepted[0]! } : null];
+    [open, before] = [complete, until !== null ? { id, accepted: accepted[0]!, until } : null];
   }
   return {
     contract: 'cf.qualification.phases.v1', candidate: question.candidate, project: question.project, criteria: CRITERIA, asked: now,

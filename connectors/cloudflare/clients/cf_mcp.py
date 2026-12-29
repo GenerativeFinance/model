@@ -8,7 +8,11 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import math
+import os
 import queue
+import re
+import select
 import subprocess
 import threading
 import time
@@ -18,8 +22,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, NoReturn
 
-PROTOCOL_VERSION = "2025-11-25"
+PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18")
+PROTOCOL_VERSION = PROTOCOL_VERSIONS[0]
+CF_RESULT_CONTRACT = "gefi.cloudflare.result.v1"
+REFERENCE_RESULT_CONTRACT = "cf.reference.result.v1"
 MAX_LINE_BYTES = 1024 * 1024
+MAX_PENDING_LINES = 16
+POLL_SECONDS = 0.05
 Json = dict[str, Any]
 
 
@@ -31,35 +40,77 @@ class ConnectorError(Exception):
         self.code, self.message, self.retryable = code, message or code, retryable
 
 
+def _strict_json(data: str | bytes) -> Any:
+    def pairs(items: list[tuple[str, Any]]) -> Json:
+        if len({key for key, _ in items}) != len(items):
+            raise ValueError
+        return dict(items)
+
+    def constant(_: str) -> NoReturn:
+        raise ValueError
+
+    return json.loads(data, object_pairs_hook=pairs, parse_constant=constant)
+
+
 class McpClient:
     """One session with a local server. The child gets exactly the environment that is passed, and nothing else."""
 
     def __init__(
-        self, command: Sequence[str], env: Mapping[str, str], *, name: str = "gefi-python", timeout: float = 35
+        self,
+        command: Sequence[str],
+        env: Mapping[str, str],
+        *,
+        name: str = "gefi-python",
+        timeout: float = 35,
+        protocol_version: str = PROTOCOL_VERSION,
+        result_contract: str = CF_RESULT_CONTRACT,
     ) -> None:
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("the MCP timeout must be positive and finite")
+        if protocol_version not in PROTOCOL_VERSIONS:
+            raise ConnectorError("protocol_version_unsupported")
+        if result_contract not in (CF_RESULT_CONTRACT, REFERENCE_RESULT_CONTRACT):
+            raise ConnectorError("connector_version_unsupported")
+        self._result_contract = result_contract
         self._timeout, self._next = timeout, 0
-        self._lines: queue.Queue[bytes | None] = queue.Queue()
-        self._writing, self._waiting, self._cancelled = threading.Lock(), 0, 0
-        self._process = subprocess.Popen(
-            list(command), env=dict(env), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
-        )
+        self._lines: queue.Queue[bytes] = queue.Queue(MAX_PENDING_LINES)
+        self._writing, self._requesting, self._state = threading.Lock(), threading.Lock(), threading.Lock()
+        self._waiting = False
+        self._closed, self._cancelled, self._ended = threading.Event(), threading.Event(), threading.Event()
+        self._terminal = "server_closed"
+        try:
+            self._process = subprocess.Popen(
+                list(command), env=dict(env), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+            )
+        except OSError:
+            raise ConnectorError("server_unavailable") from None
         if self._process.stdin is None or self._process.stdout is None:
             raise ConnectorError("server_closed")
         self._in, self._out = self._process.stdin, self._process.stdout
-        threading.Thread(target=self._read, daemon=True).start()
         try:
+            if os.name == "posix":
+                os.set_blocking(self._in.fileno(), False)
+            threading.Thread(target=self._read, daemon=True).start()
             info = self.request(
                 "initialize",
                 {
-                    "protocolVersion": PROTOCOL_VERSION,
+                    "protocolVersion": protocol_version,
                     "capabilities": {},
                     "clientInfo": {"name": name, "version": "1"},
                 },
             )
-            if info.get("protocolVersion") != PROTOCOL_VERSION:
+            if info.get("protocolVersion") not in PROTOCOL_VERSIONS:
                 raise ConnectorError("protocol_version_unsupported")
-            self.server = info.get("serverInfo", {})
-            self._write({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            server = info.get("serverInfo")
+            if (
+                not isinstance(server, dict)
+                or server.get("name") != "cloudflare-connector"
+                or server.get("version") != "1"
+            ):
+                raise ConnectorError("connector_version_unsupported")
+            self.protocol_version = info["protocolVersion"]
+            self.server = server
+            self._write({"jsonrpc": "2.0", "method": "notifications/initialized"}, time.monotonic() + timeout)
         except BaseException:
             self.close()
             raise
@@ -71,8 +122,9 @@ class McpClient:
         self.close()
 
     def close(self) -> None:
+        self._closed.set()
         process = self._process
-        with contextlib.suppress(OSError):
+        with self._writing, contextlib.suppress(OSError):
             self._in.close()
         try:
             process.wait(5)
@@ -81,79 +133,181 @@ class McpClient:
             process.wait()
 
     def _read(self) -> None:
-        while line := self._out.readline(MAX_LINE_BYTES + 1):
-            if len(line) > MAX_LINE_BYTES:
-                break
-            self._lines.put(line)
-        self._lines.put(None)
-        self._out.close()
+        try:
+            while not self._closed.is_set() and (line := self._out.readline(MAX_LINE_BYTES + 1)):
+                if len(line) > MAX_LINE_BYTES or not line.endswith(b"\n"):
+                    self._terminal = "server_output_malformed"
+                    break
+                while not self._closed.is_set():
+                    try:
+                        self._lines.put(line, timeout=POLL_SECONDS)
+                        break
+                    except queue.Full:
+                        continue
+        finally:
+            self._ended.set()
+            self._out.close()
 
-    def _write(self, message: Json) -> None:
-        line = json.dumps(message, allow_nan=False).encode() + b"\n"
+    def _write(self, message: Json, until: float) -> None:
+        try:
+            line = json.dumps(message, allow_nan=False).encode() + b"\n"
+        except (ValueError, TypeError, RecursionError):
+            raise ConnectorError("request_malformed") from None
+        if len(line) > MAX_LINE_BYTES:
+            raise ConnectorError("request_too_large")
         try:
             with self._writing:
-                self._in.write(line)
-                self._in.flush()
+                if self._closed.is_set():
+                    raise ConnectorError("server_closed")
+                if os.name == "posix":
+                    self._write_pipe(line, until)
+                else:
+                    self._in.write(line)
+                    self._in.flush()
         except (OSError, ValueError):
             raise ConnectorError("server_closed", retryable=True) from None
 
+    def _write_pipe(self, line: bytes, until: float) -> None:
+        fd = self._in.fileno()
+        ready = select.poll()
+        ready.register(fd, select.POLLOUT)
+        rest = memoryview(line)
+        while rest:
+            if self._closed.is_set():
+                raise ConnectorError("server_closed")
+            left = until - time.monotonic()
+            if left <= 0:
+                # The peer may have received only a prefix. A new frame on this pipe would be ambiguous.
+                self._closed.set()
+                raise ConnectorError("client_write_timeout")
+            if ready.poll(math.ceil(min(left, POLL_SECONDS) * 1000)):
+                with contextlib.suppress(BlockingIOError):
+                    rest = rest[os.write(fd, rest) :]
+
     def cancel(self) -> None:
         """Give up the call that is running, from another thread. What it already changed stays changed."""
-        if waiting := self._waiting:
-            self._cancelled = waiting
-            self._lines.put(b"")  # wakes the waiting thread, which tells the server
+        with self._state:
+            if self._waiting:
+                self._cancelled.set()
 
     def request(self, method: str, params: Json) -> Json:
-        self._next += 1
-        wanted, until = self._next, time.monotonic() + self._timeout
-        self._waiting = wanted
+        if not self._requesting.acquire(blocking=False):
+            raise ConnectorError("client_busy")
+        with self._state:
+            self._next += 1
+            wanted, until = self._next, time.monotonic() + self._timeout
+            self._cancelled.clear()
+            self._waiting = True
         try:
-            self._write({"jsonrpc": "2.0", "id": wanted, "method": method, "params": params})
+            self._write({"jsonrpc": "2.0", "id": wanted, "method": method, "params": params}, until)
             return self._answer(wanted, until)
         finally:
-            self._waiting = 0
+            with self._state:
+                self._waiting = False
+            self._requesting.release()
 
     def _answer(self, wanted: int, until: float) -> Json:
         while True:
-            try:
-                line = self._lines.get(timeout=max(0, until - time.monotonic()))
-            except queue.Empty:
-                self._give_up(wanted, "client_timeout")
-            if line is None:
-                raise ConnectorError("server_closed", retryable=True)
-            if self._cancelled == wanted:
+            if self._closed.is_set():
+                raise ConnectorError("server_closed")
+            if self._cancelled.is_set():
                 self._give_up(wanted, "cancelled")
-            if not line:
-                continue  # the wake-up of a call that had already ended
+            left = until - time.monotonic()
+            if left <= 0:
+                self._give_up(wanted, "client_timeout")
             try:
-                message = json.loads(line)
+                line = self._lines.get(timeout=min(POLL_SECONDS, left))
+            except queue.Empty:
+                if self._ended.is_set():
+                    raise ConnectorError(self._terminal, retryable=self._terminal == "server_closed") from None
+                continue
+            if self._cancelled.is_set():
+                self._give_up(wanted, "cancelled")
+            if time.monotonic() >= until:
+                self._give_up(wanted, "client_timeout")
+            try:
+                message = _strict_json(line)
             except (ValueError, RecursionError):
                 raise ConnectorError("server_output_malformed") from None
-            if not isinstance(message, dict):
+            if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
                 raise ConnectorError("server_output_malformed")
-            if message.get("id") != wanted:
-                continue  # a notification, or the late answer to an abandoned request
-            if isinstance(error := message.get("error"), dict):
-                raise ConnectorError("protocol_error", str(error.get("code")))
-            if not isinstance(message.get("result"), dict):
+            if (
+                "id" not in message
+                and isinstance(message.get("method"), str)
+                and not {"result", "error"} & message.keys()
+            ):
+                continue
+            reply = message.get("id")
+            if type(reply) is not int or not 1 <= reply <= wanted or "method" in message:
+                raise ConnectorError("server_output_malformed")
+            if reply < wanted:
+                continue  # a delayed reply to a finished request can never satisfy this one
+            if ("result" in message) == ("error" in message):
+                raise ConnectorError("server_output_malformed")
+            if "error" in message:
+                error = message["error"]
+                if (
+                    not isinstance(error, dict)
+                    or type(error.get("code")) is not int
+                    or not isinstance(error.get("message"), str)
+                ):
+                    raise ConnectorError("server_output_malformed")
+                raise ConnectorError("protocol_error", str(error["code"]))
+            if not isinstance(message["result"], dict):
                 raise ConnectorError("server_output_malformed")
             return dict(message["result"])
 
     def _give_up(self, wanted: int, code: str) -> NoReturn:
-        self._write({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": wanted}})
+        with contextlib.suppress(ConnectorError):
+            self._write(
+                {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": wanted}},
+                time.monotonic() + POLL_SECONDS,
+            )
         raise ConnectorError(code) from None
 
     def tools(self) -> list[Json]:
         found: list[Json] = []
+        names: set[str] = set()
+        cursors: set[str] = set()
         cursor: str | None = None
         for _ in range(20):
             page = self.request("tools/list", {"cursor": cursor} if cursor else {})
-            if not isinstance(page.get("tools"), list):
-                raise ConnectorError("server_output_malformed")
-            found += page["tools"]
-            cursor = page.get("nextCursor")
-            if not cursor:
+            tools = page.get("tools")
+            if not isinstance(tools, list):
+                raise ConnectorError("discovery_malformed")
+            for tool in tools:
+                if not isinstance(tool, dict):
+                    raise ConnectorError("discovery_malformed")
+                name = tool.get("name")
+                annotations = tool.get("annotations")
+                inputs = tool.get("inputSchema")
+                if (
+                    not isinstance(name, str)
+                    or not re.fullmatch(r"cf_[a-z]+(?:_[a-z]+)*", name)
+                    or name in names
+                    or not isinstance(tool.get("description"), str)
+                    or not isinstance(annotations, dict)
+                    or type(annotations.get("readOnlyHint")) is not bool
+                    or not isinstance(inputs, dict)
+                    or not isinstance(inputs.get("properties"), dict)
+                    or not isinstance(inputs.get("required", []), list)
+                    or not all(isinstance(field, str) for field in inputs.get("required", []))
+                    or not all(
+                        isinstance(tool.get(key), dict) and tool[key].get("type") == "object"
+                        for key in ("inputSchema", "outputSchema")
+                    )
+                ):
+                    raise ConnectorError("discovery_malformed")
+                names.add(name)
+                found.append(tool)
+            if "nextCursor" not in page:
                 return found
+            cursor = page["nextCursor"]
+            if not isinstance(cursor, str) or not cursor or len(cursor) > 1024:
+                raise ConnectorError("discovery_malformed")
+            if cursor in cursors:
+                raise ConnectorError("cursor_repeated")
+            cursors.add(cursor)
         raise ConnectorError("too_many_pages")
 
     def call(self, name: str, arguments: Json) -> Json:
@@ -161,8 +315,44 @@ class McpClient:
 
         `partial` is a success that says in `coverage.gaps` what it leaves open, such as an unchecked release.
         """
-        envelope = self.request("tools/call", {"name": name, "arguments": arguments}).get("structuredContent")
-        if not isinstance(envelope, dict) or envelope.get("status") not in ("ok", "partial", "error"):
+        result = self.request("tools/call", {"name": name, "arguments": arguments})
+        envelope = result.get("structuredContent")
+        if (
+            not isinstance(envelope, dict)
+            or envelope.get("contract") != self._result_contract
+            or envelope.get("tool") != name
+        ):
+            raise ConnectorError("envelope_malformed")
+        status = envelope.get("status")
+        if "isError" in result and result["isError"] is not (status == "error"):
+            raise ConnectorError("envelope_malformed")
+        requested = arguments.get("requestId")
+        observed = envelope.get("requestId")
+        if requested is not None and observed != requested and (status != "error" or observed is not None):
+            raise ConnectorError("envelope_malformed")
+        if status == "error":
+            error = envelope.get("error")
+            if (
+                "data" in envelope
+                or not isinstance(error, dict)
+                or not isinstance(error.get("code"), str)
+                or type(error.get("retryable")) is not bool
+            ):
+                raise ConnectorError("envelope_malformed")
+        elif status in ("ok", "partial"):
+            if "error" in envelope or not isinstance(envelope.get("data"), dict):
+                raise ConnectorError("envelope_malformed")
+            if status == "partial":
+                coverage = envelope.get("coverage")
+                if (
+                    not isinstance(coverage, dict)
+                    or coverage.get("complete") is not False
+                    or not isinstance(coverage.get("gaps"), list)
+                    or not coverage["gaps"]
+                    or not all(isinstance(gap, str) and gap for gap in coverage["gaps"])
+                ):
+                    raise ConnectorError("envelope_malformed")
+        else:
             raise ConnectorError("envelope_malformed")
         return envelope
 
@@ -215,19 +405,16 @@ def model_tools(tools: Sequence[Json]) -> list[Json]:
 def parse_call(text: str, names: frozenset[str]) -> tuple[str, Json]:
     """Read exactly `{"name": ..., "arguments": {...}}`. Prose around it, repeated keys and unknown tools fail."""
 
-    def pairs(items: list[tuple[str, Any]]) -> Json:
-        if len({key for key, _ in items}) != len(items):
-            raise ValueError
-        return dict(items)
-
-    def constant(_: str) -> None:
-        raise ValueError
-
     try:
-        call = json.loads(text, object_pairs_hook=pairs, parse_constant=constant)
+        call = _strict_json(text)
     except (ValueError, RecursionError):
         raise ConnectorError("call_malformed") from None
-    if not isinstance(call, dict) or set(call) != {"name", "arguments"} or not isinstance(call["arguments"], dict):
+    if (
+        not isinstance(call, dict)
+        or set(call) != {"name", "arguments"}
+        or not isinstance(call["arguments"], dict)
+        or not isinstance(call["name"], str)
+    ):
         raise ConnectorError("call_malformed")
     if call["name"] not in names:
         raise ConnectorError("tool_unknown")

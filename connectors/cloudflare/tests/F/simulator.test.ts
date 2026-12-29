@@ -19,7 +19,7 @@ const ALL = OPERATIONS.map((o) => o.id);
 test('all 85 mappings answer, refuse a foreign account and fail unusably', async () => {
   assert.equal(OPERATIONS.length, 85);
   assert.equal(new Set(ALL).size, 85);
-  const runs: { provider: SimulatedProvider; unusable: boolean }[] = [];
+  const runs: SimulatedProvider[] = [];
   for (const row of OPERATIONS) {
     // The two D1 query rows share a path, so the token must hold only the matching role.
     const only = (provider: SimulatedProvider): string => provider.issueToken('one', {
@@ -37,12 +37,35 @@ test('all 85 mappings answer, refuse a foreign account and fail unusably', async
     const broken = new SimulatedProvider(SCENARIOS['malformed']!);
     const garbled = await broken.send(requestFor(row, only(broken)));
     if (row.behaviour !== 'source') assert.throws(() => parse(garbled));
-    runs.push({ provider: good, unusable: false }, { provider: denied, unusable: false }, { provider: broken, unusable: true });
+    runs.push(good, denied, broken);
   }
+  for (const request of [graphqlRequest, objectsRequest]) {
+    const good = make('healthy'), broken = make('malformed');
+    assert.equal((await good.provider.send(request(good.token))).status, 200);
+    assert.equal((await good.provider.send(request('sim-token-unknown'))).status, 401);
+    await broken.provider.send(request(broken.token));
+    runs.push(good.provider, broken.provider);
+  }
+  const bill = (token: string) => ({ method: 'GET', url: `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT.a}/billable/usage`, token });
+  const billing = make('healthy'), unavailable = make('server_error');
+  assert.equal((await billing.provider.send(bill(billing.token))).status, 403);
+  assert.equal((await unavailable.provider.send(bill(unavailable.token))).status, 503);
+  runs.push(billing.provider, unavailable.provider);
   const report = coverage(runs);
-  assert.deepEqual(Object.keys(report.gaps), ['protocol.graphql', 'protocol.s3_list', 'protocol.billable_usage']);
+  assert.deepEqual(report, { operations: 88, complete: 87, gaps: { 'protocol.billable_usage': ['allowed'] }, unregistered: 0 });
 });
 
+test('one provider can give usable, refused and corrupted replies in the same run', async () => {
+  const row = operation('worker.get.scripts');
+  const provider = new SimulatedProvider({ name: 'mixed', seed: 1, faults: [{ operation: row.id, kind: 'malformed', from: 3 }] });
+  const token = coverageToken(provider);
+  assert.equal((await provider.send(requestFor(row, token))).status, 200);
+  assert.equal((await provider.send(requestFor(row, 'sim-token-unknown'))).status, 401);
+  const garbled = await provider.send(requestFor(row, token));
+  assert.throws(() => parse(garbled), SyntaxError);
+  assert.deepEqual(provider.calls.map((call) => call.unusable), [false, false, true]);
+  assert.equal(coverage([provider]).complete, 1);
+});
 test('an unconfirmed permission is not granted by any ordinary role', async () => {
   const provider = new SimulatedProvider(SCENARIOS['healthy']!);
   const token = provider.issueToken('ordinary', { permissions: OPERATIONS.map((o) => o.permission).filter((p) => p !== null), accounts: [ACCOUNT.a], zones: [ZONE.a] });
