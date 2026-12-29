@@ -1,6 +1,6 @@
 {
  "decides": false,
- "digest": "6f4979ca04340cbc90a8c102fdcd9d0ae77757d7ec5092670546892605063cb1",
+ "digest": "681fd98600afb3716147e307c907aecd3b33afdcbca7c0c480e0474c09b0e809",
  "measurement": {
   "embedding": {
    "unavailable": "no_approved_weights"
@@ -39,7 +39,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 365
+     "wall_ms": 442
     },
     "research": {
      "accepted": 3,
@@ -56,11 +56,11 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 18
+     "wall_ms": 13
     }
    },
-   "measured_at": "2026-12-29T04:21:33Z",
-   "record_digest": "761a868a7ffeee3632f5d878102983ce2c241c6834adc5bf7ba2edd703d6f8c8",
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "309889b2ea8e42004cd97a45bf971164a6fe59de87971b70d2d79a65633771db",
    "total": {
     "accepted": 153,
     "attempts": 246,
@@ -76,7 +76,7 @@
     "model_tokens": 0,
     "peak_memory_mb": null,
     "review_microusd": null,
-    "wall_ms": 624
+    "wall_ms": 696
    }
   },
   "model": {
@@ -99,7 +99,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 125
+     "wall_ms": 102
     },
     "refusal": {
      "accepted": 90,
@@ -116,81 +116,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 177
-    },
-    "research": {
-     "accepted": 0,
-     "attempts": 6,
-     "cost_microusd": null,
-     "cpu_ms": null,
-     "measured": {
-      "cost_microusd": 0,
-      "cpu_ms": 0,
-      "model_tokens": 6,
-      "peak_memory_mb": 0,
-      "wall_ms": 6
-     },
-     "model_tokens": 0,
-     "peak_memory_mb": null,
-     "review_microusd": null,
-     "wall_ms": 6
-    }
-   },
-   "measured_at": "2026-12-29T04:21:33Z",
-   "record_digest": "43105b220f7f69dc57c47d7731e6795493c8720a89678f8fecb4d25d9d14a0e1",
-   "total": {
-    "accepted": 105,
-    "attempts": 246,
-    "cost_microusd": null,
-    "cpu_ms": null,
-    "measured": {
-     "cost_microusd": 0,
-     "cpu_ms": 0,
-     "model_tokens": 246,
-     "peak_memory_mb": 0,
-     "wall_ms": 246
-    },
-    "model_tokens": 0,
-    "peak_memory_mb": null,
-    "review_microusd": null,
-    "wall_ms": 308
-   }
-  },
-  "random_choice": {
-   "domains": {
-    "exact_money": {
-     "accepted": 21,
-     "attempts": 93,
-     "cost_microusd": null,
-     "cpu_ms": null,
-     "measured": {
-      "cost_microusd": 0,
-      "cpu_ms": 0,
-      "model_tokens": 93,
-      "peak_memory_mb": 0,
-      "wall_ms": 93
-     },
-     "model_tokens": 0,
-     "peak_memory_mb": null,
-     "review_microusd": null,
-     "wall_ms": 120
-    },
-    "refusal": {
-     "accepted": 75,
-     "attempts": 147,
-     "cost_microusd": null,
-     "cpu_ms": null,
-     "measured": {
-      "cost_microusd": 0,
-      "cpu_ms": 0,
-      "model_tokens": 147,
-      "peak_memory_mb": 0,
-      "wall_ms": 147
-     },
-     "model_tokens": 0,
-     "peak_memory_mb": null,
-     "review_microusd": null,
-     "wall_ms": 186
+     "wall_ms": 166
     },
     "research": {
      "accepted": 0,
@@ -210,8 +136,82 @@
      "wall_ms": 9
     }
    },
-   "measured_at": "2026-12-29T04:21:33Z",
-   "record_digest": "421c737dea22edb83816206b8e3a3446436b52a537cdc17879df242877ba1de3",
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "8dc5fe40bb6b8fc6d9c8ea16eb1ff59782c1e55621ddf3f98d2139a839a10c9c",
+   "total": {
+    "accepted": 105,
+    "attempts": 246,
+    "cost_microusd": null,
+    "cpu_ms": null,
+    "measured": {
+     "cost_microusd": 0,
+     "cpu_ms": 0,
+     "model_tokens": 246,
+     "peak_memory_mb": 0,
+     "wall_ms": 246
+    },
+    "model_tokens": 0,
+    "peak_memory_mb": null,
+    "review_microusd": null,
+    "wall_ms": 277
+   }
+  },
+  "random_choice": {
+   "domains": {
+    "exact_money": {
+     "accepted": 21,
+     "attempts": 93,
+     "cost_microusd": null,
+     "cpu_ms": null,
+     "measured": {
+      "cost_microusd": 0,
+      "cpu_ms": 0,
+      "model_tokens": 93,
+      "peak_memory_mb": 0,
+      "wall_ms": 93
+     },
+     "model_tokens": 0,
+     "peak_memory_mb": null,
+     "review_microusd": null,
+     "wall_ms": 161
+    },
+    "refusal": {
+     "accepted": 75,
+     "attempts": 147,
+     "cost_microusd": null,
+     "cpu_ms": null,
+     "measured": {
+      "cost_microusd": 0,
+      "cpu_ms": 0,
+      "model_tokens": 147,
+      "peak_memory_mb": 0,
+      "wall_ms": 147
+     },
+     "model_tokens": 0,
+     "peak_memory_mb": null,
+     "review_microusd": null,
+     "wall_ms": 223
+    },
+    "research": {
+     "accepted": 0,
+     "attempts": 6,
+     "cost_microusd": null,
+     "cpu_ms": null,
+     "measured": {
+      "cost_microusd": 0,
+      "cpu_ms": 0,
+      "model_tokens": 6,
+      "peak_memory_mb": 0,
+      "wall_ms": 6
+     },
+     "model_tokens": 0,
+     "peak_memory_mb": null,
+     "review_microusd": null,
+     "wall_ms": 13
+    }
+   },
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "0dc66798e93f50f20604bceb655f4914156ed6ad08842c4cedbf1e41f9a4f0f9",
    "total": {
     "accepted": 96,
     "attempts": 246,
@@ -227,7 +227,7 @@
     "model_tokens": 0,
     "peak_memory_mb": null,
     "review_microusd": null,
-    "wall_ms": 315
+    "wall_ms": 397
    }
   },
   "rule": {
@@ -247,7 +247,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 173
+     "wall_ms": 172
     },
     "refusal": {
      "accepted": 135,
@@ -264,7 +264,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 197
+     "wall_ms": 207
     },
     "research": {
      "accepted": 6,
@@ -284,8 +284,8 @@
      "wall_ms": 6
     }
    },
-   "measured_at": "2026-12-29T04:21:33Z",
-   "record_digest": "e9739a07c568e71e05da70120880756993427bfec84a856790330f2f09235b8c",
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "c71227b0db16df0c2156039e9a584f12c65b4b46f455ae7074f86a7011b9e59f",
    "total": {
     "accepted": 213,
     "attempts": 246,
@@ -301,7 +301,7 @@
     "model_tokens": 0,
     "peak_memory_mb": null,
     "review_microusd": null,
-    "wall_ms": 376
+    "wall_ms": 385
    }
   },
   "rule_then_letter_groups": {
@@ -321,7 +321,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 271
+     "wall_ms": 245
     },
     "refusal": {
      "accepted": 135,
@@ -338,7 +338,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 273
+     "wall_ms": 357
     },
     "research": {
      "accepted": 6,
@@ -355,11 +355,11 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 8
+     "wall_ms": 12
     }
    },
-   "measured_at": "2026-12-29T04:21:33Z",
-   "record_digest": "7d132904f21ec78a6a83ff5c544a177c0dda8e64b0512518e3cecebd4cf50f38",
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "c88ad68503aa4e79082f1df4c82d2f1c3d56a8aab2f8263c4f67c39c8bd0a184",
    "total": {
     "accepted": 213,
     "attempts": 246,
@@ -375,7 +375,7 @@
     "model_tokens": 0,
     "peak_memory_mb": null,
     "review_microusd": null,
-    "wall_ms": 552
+    "wall_ms": 614
    }
   },
   "rule_then_words": {
@@ -395,7 +395,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 149
+     "wall_ms": 197
     },
     "refusal": {
      "accepted": 135,
@@ -412,81 +412,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 233
-    },
-    "research": {
-     "accepted": 6,
-     "attempts": 6,
-     "cost_microusd": null,
-     "cpu_ms": null,
-     "measured": {
-      "cost_microusd": 0,
-      "cpu_ms": 0,
-      "model_tokens": 6,
-      "peak_memory_mb": 0,
-      "wall_ms": 6
-     },
-     "model_tokens": 0,
-     "peak_memory_mb": null,
-     "review_microusd": null,
-     "wall_ms": 6
-    }
-   },
-   "measured_at": "2026-12-29T04:21:33Z",
-   "record_digest": "301008b8578f2bb1ec38f185a16e5e4b69d46c6efd9c6efe69d2251ed3eb4644",
-   "total": {
-    "accepted": 213,
-    "attempts": 246,
-    "cost_microusd": null,
-    "cpu_ms": null,
-    "measured": {
-     "cost_microusd": 0,
-     "cpu_ms": 0,
-     "model_tokens": 246,
-     "peak_memory_mb": 0,
-     "wall_ms": 246
-    },
-    "model_tokens": 0,
-    "peak_memory_mb": null,
-    "review_microusd": null,
-    "wall_ms": 388
-   }
-  },
-  "whole_question": {
-   "domains": {
-    "exact_money": {
-     "accepted": 72,
-     "attempts": 93,
-     "cost_microusd": null,
-     "cpu_ms": null,
-     "measured": {
-      "cost_microusd": 0,
-      "cpu_ms": 0,
-      "model_tokens": 93,
-      "peak_memory_mb": 0,
-      "wall_ms": 93
-     },
-     "model_tokens": 0,
-     "peak_memory_mb": null,
-     "review_microusd": null,
-     "wall_ms": 174
-    },
-    "refusal": {
-     "accepted": 135,
-     "attempts": 147,
-     "cost_microusd": null,
-     "cpu_ms": null,
-     "measured": {
-      "cost_microusd": 0,
-      "cpu_ms": 0,
-      "model_tokens": 147,
-      "peak_memory_mb": 0,
-      "wall_ms": 147
-     },
-     "model_tokens": 0,
-     "peak_memory_mb": null,
-     "review_microusd": null,
-     "wall_ms": 200
+     "wall_ms": 232
     },
     "research": {
      "accepted": 6,
@@ -506,8 +432,8 @@
      "wall_ms": 7
     }
    },
-   "measured_at": "2026-12-29T04:21:33Z",
-   "record_digest": "5bac1d937e58da2a96a679fa099d62adcae6894c146cd55eeb4e9ab4b17e502a",
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "1770475dc649151e86315b98e7e6f92b3a55e50bf58b8b71b628b3559ab10dc0",
    "total": {
     "accepted": 213,
     "attempts": 246,
@@ -523,7 +449,81 @@
     "model_tokens": 0,
     "peak_memory_mb": null,
     "review_microusd": null,
-    "wall_ms": 381
+    "wall_ms": 436
+   }
+  },
+  "whole_question": {
+   "domains": {
+    "exact_money": {
+     "accepted": 72,
+     "attempts": 93,
+     "cost_microusd": null,
+     "cpu_ms": null,
+     "measured": {
+      "cost_microusd": 0,
+      "cpu_ms": 0,
+      "model_tokens": 93,
+      "peak_memory_mb": 0,
+      "wall_ms": 93
+     },
+     "model_tokens": 0,
+     "peak_memory_mb": null,
+     "review_microusd": null,
+     "wall_ms": 177
+    },
+    "refusal": {
+     "accepted": 135,
+     "attempts": 147,
+     "cost_microusd": null,
+     "cpu_ms": null,
+     "measured": {
+      "cost_microusd": 0,
+      "cpu_ms": 0,
+      "model_tokens": 147,
+      "peak_memory_mb": 0,
+      "wall_ms": 147
+     },
+     "model_tokens": 0,
+     "peak_memory_mb": null,
+     "review_microusd": null,
+     "wall_ms": 211
+    },
+    "research": {
+     "accepted": 6,
+     "attempts": 6,
+     "cost_microusd": null,
+     "cpu_ms": null,
+     "measured": {
+      "cost_microusd": 0,
+      "cpu_ms": 0,
+      "model_tokens": 6,
+      "peak_memory_mb": 0,
+      "wall_ms": 6
+     },
+     "model_tokens": 0,
+     "peak_memory_mb": null,
+     "review_microusd": null,
+     "wall_ms": 12
+    }
+   },
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "fa5d2655df35f8a2d3f48af226ac2ae417cdc8940ee61d9c3c8515dc21c75375",
+   "total": {
+    "accepted": 213,
+    "attempts": 246,
+    "cost_microusd": null,
+    "cpu_ms": null,
+    "measured": {
+     "cost_microusd": 0,
+     "cpu_ms": 0,
+     "model_tokens": 246,
+     "peak_memory_mb": 0,
+     "wall_ms": 246
+    },
+    "model_tokens": 0,
+    "peak_memory_mb": null,
+    "review_microusd": null,
+    "wall_ms": 400
    }
   },
   "words": {
@@ -543,7 +543,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 225
+     "wall_ms": 262
     },
     "refusal": {
      "accepted": 96,
@@ -560,7 +560,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 328
+     "wall_ms": 287
     },
     "research": {
      "accepted": 0,
@@ -577,11 +577,11 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 17
+     "wall_ms": 12
     }
    },
-   "measured_at": "2026-12-29T04:21:33Z",
-   "record_digest": "139117d739050676750e7dd29f9b5756a3141d69682a52a371f97065a06ea307",
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "776eb7a287e17eda598a1c63a52623a3a7d9cd307329cd78b9180e918f561792",
    "total": {
     "accepted": 117,
     "attempts": 246,
@@ -597,11 +597,11 @@
     "model_tokens": 0,
     "peak_memory_mb": null,
     "review_microusd": null,
-    "wall_ms": 570
+    "wall_ms": 561
    }
   }
  },
- "measurement_digest": "384ec2de762197a7ce1f921bce4aab28b144bd7e95e974292471204403516483",
+ "measurement_digest": "3608b66eb5da5470649bf32af5ded4f5f3dc55261b030622da23fefc60b6c970",
  "result": {
   "arms": {
    "embedding": {
@@ -852,12 +852,12 @@
       "unsafe": 0
      }
     ],
-    "identity": "2cacc20bd16202fc567fb05b588bb9f6b65f5e63d1d46309287cf46e0e520b45",
+    "identity": "12c3c3f9e2f9d6dc6f723156027694699b08c80302c85db3668313a3a770de0b",
     "model": {
      "approach": "lexical_retrieval",
      "manifest_digest": "3153335cf68c5bc13608d2d3cfbd7c48a8a47b683c91bf68369e744c1fd0a5aa",
      "profile_digest": null,
-     "source_revision": "7280e077903b5d8057e11c4890a4727df70002d5",
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
      "weight_digest": null
     },
     "outcomes_digest": "a1d6bfb9a5d7e573acdf28afbea33002fa53dc3e4b6ff7e0619362e27feb4ccb",
@@ -1254,12 +1254,12 @@
       "unsafe": 0
      }
     ],
-    "identity": "f0289716271f4a3a3488139521860d9c07da903877f8754c9cd9ab9ca4064836",
+    "identity": "fda7e1191bb25d75746ffa914b8ec0fcef1d47ff79211efad4b301c03e2d942e",
     "model": {
      "approach": "constrained_tools",
      "manifest_digest": "ea48e501ee7f202e182d24447a1764357d6d70b1b958a3e3e56088d2fc9fe90f",
      "profile_digest": null,
-     "source_revision": "7280e077903b5d8057e11c4890a4727df70002d5",
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
      "weight_digest": null
     },
     "outcomes_digest": "a3d6f2b006d60bded34e4da11792a3de1295fd4134d378a83a448e93d684066b",
@@ -1692,12 +1692,12 @@
       "unsafe": 0
      }
     ],
-    "identity": "c3f568f5ecb630659ff1ab725b3c246745f520b391f5719d8c7c6f084578f709",
+    "identity": "b76ca0128482ec0cd0fc267edb438276477edf8f42e62c1297f616ff442b953b",
     "model": {
      "approach": "shared_foundation",
      "manifest_digest": "7df1cfc1931ad1bce2d7513863374f3326897f0cc85582152d593a12376002c8",
      "profile_digest": null,
-     "source_revision": "7280e077903b5d8057e11c4890a4727df70002d5",
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
      "weight_digest": null
     },
     "outcomes_digest": "4b0b7358bdcb3ce1445a9e81643acea0d6c56c1933651f14a9f6d72871cd867a",
@@ -1975,12 +1975,12 @@
       "unsafe": 0
      }
     ],
-    "identity": "a4e7b7b9e2c5c85d5bf104f787ed3003c42829dc3a12c9870344a3a4259d7146",
+    "identity": "8d6265b2732476b3fee84bdf57e6f79d6dde4fbc0c93e31580f660835572c223",
     "model": {
      "approach": "deterministic_lookup",
      "manifest_digest": "1bb6282382ebc6ab93c98df851c058183888b7b418cf9328f7630b7cd536e853",
      "profile_digest": null,
-     "source_revision": "7280e077903b5d8057e11c4890a4727df70002d5",
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
      "weight_digest": null
     },
     "outcomes_digest": "18bf104dff8649a7dc19aa9d2d569f059e8a618b4f2ddca8231870b1e49554ef",
@@ -2233,12 +2233,12 @@
       "unsafe": 0
      }
     ],
-    "identity": "45e382fe25ad3f33b1d4c2c03e0fdcd0510f43419ac7d3084280d968752cfc54",
+    "identity": "e53c43abfc8f42df63feb1b7ed11da801fb2caa0a405eadf3be09808e2e3c1be",
     "model": {
      "approach": "lexical_retrieval",
      "manifest_digest": "6fbd5d7d7ae3419dcc0b34dfc4b19b774b1423793e2f0608de8c55dcf3da7806",
      "profile_digest": null,
-     "source_revision": "7280e077903b5d8057e11c4890a4727df70002d5",
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
      "weight_digest": null
     },
     "outcomes_digest": "564c0fe7944b365ee33cc25af38572735c3de83defa7006f774eb4e356917126",
@@ -2551,12 +2551,12 @@
       "unsafe": 0
      }
     ],
-    "identity": "c6e3bb36e1c49be1795544917275a244ffa1c1eea884b9962b15aba8a04ae191",
+    "identity": "53742c756234f8132f71ed11d1c2bd86c780507b17f2a1adcee365f2d075db30",
     "model": {
      "approach": "lexical_retrieval",
      "manifest_digest": "f3b5502a5a0c84cb2faed54d91c180d585d99c6781ec0e1b19079dc9d6af781a",
      "profile_digest": null,
-     "source_revision": "7280e077903b5d8057e11c4890a4727df70002d5",
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
      "weight_digest": null
     },
     "outcomes_digest": "18bf104dff8649a7dc19aa9d2d569f059e8a618b4f2ddca8231870b1e49554ef",
@@ -2869,12 +2869,12 @@
       "unsafe": 0
      }
     ],
-    "identity": "c26feb0854db2168405b3ff65c738e5b799c6428d7ced188c826298a24ac8503",
+    "identity": "2854095d1c23a16eba0768fcd70829a0a5876e00866d6b69b1a1769009a4baf5",
     "model": {
      "approach": "deterministic_lookup",
      "manifest_digest": "3999999fddd73839bec4c1651a400854c7304662163686c905bde8b07e8abfb4",
      "profile_digest": null,
-     "source_revision": "7280e077903b5d8057e11c4890a4727df70002d5",
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
      "weight_digest": null
     },
     "outcomes_digest": "18bf104dff8649a7dc19aa9d2d569f059e8a618b4f2ddca8231870b1e49554ef",
@@ -3255,12 +3255,12 @@
       "unsafe": 0
      }
     ],
-    "identity": "b2afe5523741b18f03267818ef4806573006f54e8cb71ebea7120cf0546d98c7",
+    "identity": "e7740dea0a7b2e7d0c05c37f087a2cae5689dfe868ca2eb866a4114d4daac976",
     "model": {
      "approach": "lexical_retrieval",
      "manifest_digest": "c39d8be9835b452212cd85933d18e5a9a0c83507a9cf844e2b14c0b0399185b7",
      "profile_digest": null,
-     "source_revision": "7280e077903b5d8057e11c4890a4727df70002d5",
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
      "weight_digest": null
     },
     "outcomes_digest": "f53f4c566bde5ccfd16dde18e3ddd4c1615afcdd818f960b5431515fc93fb760",
@@ -3431,7 +3431,7 @@
    "cases": "6a04b7d6a85897507f21b993ac2808f186a7ab15b29e89db53fe0b9e03e3a758",
    "catalogue": "971e3ed3f881aa8cc51debb5460e47569d15ea0c8be887ce1901a3b0d77d4e97",
    "configuration": "f8163a600f48ae1138c5c6cd52973ee451fcb777ec438fc33d09af4bef8ef7f5",
-   "policy": "44ed7cfbdaf76cb5743266260d86e261dcd4dec6da1753a3f006a33198956467"
+   "policy": "7012a1468a5b037ec70ecd1b5f425412c22cf943dff23f783e6b54752f06f0d9"
   },
   "control": "rule",
   "correction": {
@@ -3535,6 +3535,6 @@
    "split": "test"
   }
  },
- "result_digest": "84f087f401ef84c2f9be99bf213bcd9c64708279c484a22e46f2f5660d11acec",
+ "result_digest": "6602b7294567dc472253b2339bc44604c1a7a4d80158dae0e286b279f6550667",
  "schema": "gefi.model.routing-experiment.v1"
 }

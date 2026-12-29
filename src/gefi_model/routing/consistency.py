@@ -131,22 +131,69 @@ _AS_ALTERNATIVES = re.compile(
 )
 
 # Labels used in the reviewed finance catalogues. Unknown labels can only match the host input's exact words.
+# The first alternative that fits wins, so the longer one stands first: "growth rate" is no "rate".
 _QUANTITY_WORDS = {
+    "discount_rate": r"discount(?: rates?)?|wacc|cost of capital",
     "cost_change": r"costs?|expenses?",
     "funding": r"funding|capital raised|proceeds",
     "minimum_balance": r"minimum (?:cash )?balance|cash floor",
     "change": r"revenue|sales",
-    "growth": r"growth|growth rate",
-    "shift": r"interest rates?|rates?|rate shock",
+    "growth": r"growth rates?|rates? of growth|growth",
     "tax_rate": r"tax(?: rates?)?",
-    "discount_rate": r"discount(?: rates?)?",
-    "target_return": r"target return|required return",
+    "target_return": r"(?:target|required) (?:rates? of )?returns?",
+    "other_return": r"rates? of returns?",
+    "shift": r"interest rates?|rate shock|rates?|yield curve|yields|(?:parallel )?shift",
     "dilution": r"dilution",
     # These are other quantities. They must not be accepted as synonyms for an expense assumption.
     "other_quantity": r"income|prices?|payments?|spending|receivables?|inventory|payables?",
 }
 _QUANTITY = re.compile(
     "|".join(rf"(?P<{name}>\b(?:{words})\b)" for name, words in _QUANTITY_WORDS.items()), re.IGNORECASE
+)
+_FALLS = r"falls?|drops?|declines?|decreases?|reductions?|cuts?|shrinkage|dips?|slumps?|savings?"
+_RISES = r"rises?|increases?|raises?|gains?|growth(?: rates?)?|hikes?|uplifts?|jumps?|upticks?|improvements?"
+_MOVES = (
+    rf"{_FALLS}|{_RISES}|fell|falling|dropp\w+|declin\w+|decreas\w+|reduc\w+|shr[iau]nk\w*|rose|rising|increas\w+"
+    r"|raised|gr[eo]w\w*|climb\w*|up|down|higher|lower|jumped|dipped|slumped"
+)
+_OF = r"\s+(?:in|of|for|to)\s+"
+_BESIDE = r"\s*(?:(?:annual|yearly|quarterly|monthly)\s+)?"
+_ARTICLE = r"(?:(?:the|our|their|its|a|an|all|total)\s+)*"
+# "12% growth in wages" and "a 12% tax rate": what stands behind the amount
+_MOVED_BEHIND = re.compile(
+    rf"{_BESIDE}(?P<how>(?P<down>{_FALLS})|{_RISES})\b(?:{_OF}{_ARTICLE}(?P<what>[a-z][\w-]*))?", re.IGNORECASE
+)
+_COMPARED_BEHIND = re.compile(
+    r"\s*(?P<how>(?P<down>lower|fewer|smaller)|higher|bigger)\b(?:\s+(?P<what>[a-z][\w-]*))?", re.IGNORECASE
+)
+_PART_OF = re.compile(rf"(?:\s*(?-i:[A-Z]{{3}}))?\s+(?P<how>of)\s+{_ARTICLE}(?P<what>[a-z][\w-]*)", re.IGNORECASE)
+_NEXT_TO_IT = re.compile(rf"{_BESIDE}", re.IGNORECASE)
+_GROWTH_OF = re.compile(rf"{_OF}{_ARTICLE}", re.IGNORECASE)
+# Words that can say what moves, when the text has no name of the list above
+_SUBJECT = re.compile(
+    rf"\b(?P<what>[a-z][\w-]*)\s+(?:(?:\w+ly|would|will|should|could|may|might|were|was|is|are|to|then|also|have|has)\s+)*"
+    rf"(?:{_MOVES})\b",
+    re.IGNORECASE,
+)
+_OBJECT = re.compile(rf"\b(?:{_MOVES})\s+(?:(?:in|of|for)\s+)?{_ARTICLE}(?P<what>[a-z][\w-]*)", re.IGNORECASE)
+_LAST_WORD = re.compile(r"\b(?P<what>[a-z][\w-]*)\s*$", re.IGNORECASE)
+_SET = re.compile(r"\b(?P<what>[a-z][\w-]*)\s+(?:of|at|is|are|equals|=)\s*$", re.IGNORECASE)
+_BEHIND = re.compile(rf"{_BESIDE}(?P<what>[a-z][\w-]*)", re.IGNORECASE)
+# These say nothing about what the amount measures. Any other word is taken for a quantity, and the person is asked.
+_PLAIN = frozenset(
+    re.findall(
+        r"\S+",
+        "a an the this that these those our their its his her my your all total overall any some no "
+        "i we us they it you he she one company business firm startup group "
+        "if when with at by of in for to from on over under after before until during per as than and or but then so "
+        "is are was were be been has have had do does did would will should could may might can must not "
+        "what how show give forecast calculate run assume assuming assumption suppose expect see get value use using "
+        "case scenario plan budget round runway npv return level change difference "
+        "annual yearly quarterly monthly strong weak steady constant expected projected planned assumed stated "
+        "further additional extra single flat sudden top-line topline organic about around roughly nearly exactly "
+        "only just next last current coming each every year years month months quarter quarters period periods week "
+        "day today now tomorrow overnight please rate rates",
+    )
 )
 
 
@@ -213,8 +260,11 @@ def _with_context(text: str) -> list[tuple[Figure, str, str]]:
             before = prefix[-60:]
         spoken = -1 if _DOWN.search(before) else 1 if _UP.search(before) else 0
         sign_conflicts = (value < 0 and spoken > 0) or (before.rstrip().endswith("+") and spoken < 0)
-        direction = -1 if value < 0 else spoken
         after = rest[end:]
+        moved = _MOVED_BEHIND.match(after) or _COMPARED_BEHIND.match(after)
+        if moved:  # "a 20% cut in costs" says it closer to the amount than any word before
+            spoken = -1 if moved["down"] else 1
+        direction = -1 if value < 0 else spoken
         named = _TIME_OR_COUNT.match(after)
         if not scale and named:
             unit = named[1].lower().rstrip("s")
@@ -233,13 +283,71 @@ def _same(figure: Figure, given: Mapping[str, str]) -> bool:
     return figure.unit == unit and figure.amount == abs(Decimal(given["amount"]))
 
 
-def _quantity(before: str, inputs: Mapping[str, Mapping[str, str]]) -> set[str]:
-    named = list(_QUANTITY.finditer(before))
+def _pair(first: re.Match[str], second: re.Match[str]) -> str | None:
+    """What grows in "cost growth" and in "growth in costs", or None when the two words do not belong together."""
+    between = first.string[first.end() : second.start()]
+    if second.lastgroup == "growth" and not between.strip():
+        return first.lastgroup
+    if first.lastgroup == "growth" and _GROWTH_OF.fullmatch(between):
+        return second.lastgroup
+    return None
+
+
+def _strange(hit: re.Match[str] | None) -> bool:
+    what = hit["what"] if hit else None
+    return what is not None and not (
+        what.lower() in _PLAIN or what.lower().endswith("ly") or re.fullmatch(_MOVES, what, re.IGNORECASE)
+    )
+
+
+def _last(pattern: re.Pattern[str], text: str) -> re.Match[str] | None:
+    return next(reversed(list(pattern.finditer(text))), None)
+
+
+def _quantity(unit: str, before: str, after: str, inputs: Mapping[str, Mapping[str, str]]) -> set[str]:
+    """The inputs that the words beside an amount can mean. The words right behind it ("a 12% tax rate", "a 12% rise
+    in costs") say it best. A quantity that nobody knows here is `other_quantity`, so that a rate alone never
+    decides. Without any such word the set is empty. For money an unknown word is not enough to ask, because a sum
+    has many names ("a seed round of 500,000 EUR")."""
+    rate = unit in ("percent", "bps", "fraction")
+    moved = _MOVED_BEHIND.match(after) or _COMPARED_BEHIND.match(after) or _PART_OF.match(after)
+    named = list(_QUANTITY.finditer(after))
+    if moved and moved["what"]:
+        about = _QUANTITY.match(after, moved.start("what"))
+        if about:
+            named, moves = [about], True
+        elif rate and _strange(moved):
+            return {"other_quantity"}
+        else:
+            named, moves = named[:1] if moved["how"].lower().startswith("growth") else [], True
+    elif named and _NEXT_TO_IT.fullmatch(after[: named[0].start()]):
+        named, moves = named[:2], False
+    else:
+        named, moves = [], bool(moved)
+    if not named:
+        named = list(_QUANTITY.finditer(before))[-2:]
+        moves = moves or bool(_UP.search(before) or _DOWN.search(before))
     if named:
         # In "discount rates", the specific label wins. A generic name cannot override it.
-        last = named[-1].lastgroup
-        return {last} if last is not None else set()
-    return {name for name in inputs if re.search(rf"\b{re.escape(name.replace('_', ' '))}\b", before, re.IGNORECASE)}
+        name = named[-1].lastgroup if named[0].string is before else named[0].lastgroup
+        grown = _pair(named[0], named[1]) if len(named) == 2 else None
+        bare = rate and name == "growth" and not grown and named[0].string is before
+        if bare and (_strange(_last(_SUBJECT, before)) or _strange(_last(_OBJECT, before))):
+            return {"other_quantity"}
+        name = grown or name
+        # The forecast calls the growth of revenue `growth`, and other calculations call it `change`.
+        return {"change", "growth"} if name == "change" and (grown or moves) else {name or "other_quantity"}
+    exact = {n for n in inputs if re.search(rf"\b{re.escape(n.replace('_', ' '))}\b", before, re.IGNORECASE)}
+    if exact:
+        return exact
+    if not rate:
+        return set()
+    beside = [_last(_SUBJECT, before), _last(_OBJECT, before), _SET.search(before)]
+    if _COMPARED_BEHIND.match(after):  # "headcount 20% lower"
+        beside.append(_LAST_WORD.search(before))
+    elif not moves:
+        beside.append(_BEHIND.match(after))
+    return {"other_quantity"} if any(map(_strange, beside)) else set()
 
 
 def conflicts(
@@ -269,7 +377,7 @@ def conflicts(
             found.add("figure_binding_ambiguous")
         for figure, before, after in _with_context(text):
             fits = [name for name, given in inputs.items() if _same(figure, given)]
-            roles = _quantity(before, inputs)
+            roles = _quantity(figure.unit, before, after, inputs)
             if roles:
                 if fits and not roles.intersection(fits):
                     found.add("figure_quantity")

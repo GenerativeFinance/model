@@ -2,7 +2,7 @@
  "cases_digest": "6a04b7d6a85897507f21b993ac2808f186a7ab15b29e89db53fe0b9e03e3a758",
  "catalogue_digest": "971e3ed3f881aa8cc51debb5460e47569d15ea0c8be887ce1901a3b0d77d4e97",
  "decision": "keep_rule",
- "digest": "1a70ca53b5a0f2ea36a060dbd9624762e9ee74067eee0d711c1800cb90d76e54",
+ "digest": "63f23e7b78df1e1531049d335d66c8de5718cc2963cff2283a627c2cad3165b6",
  "evidence_class": "synthetic",
  "families": {
   "rule": {
@@ -47,8 +47,8 @@
     "variants": 140
    },
    "other_subject": {
-    "broken": 82,
-    "proposed": 82,
+    "broken": 79,
+    "proposed": 79,
     "variants": 124
    },
    "other_version": {
@@ -73,7 +73,7 @@
    },
    "swapped_letters": {
     "broken": 132,
-    "proposed": 334,
+    "proposed": 331,
     "variants": 1459
    },
    "two_goals": {
@@ -160,7 +160,7 @@
    }
   }
  },
- "policy_digest": "44ed7cfbdaf76cb5743266260d86e261dcd4dec6da1753a3f006a33198956467",
+ "policy_digest": "7012a1468a5b037ec70ecd1b5f425412c22cf943dff23f783e6b54752f06f0d9",
  "reason": "synthetic_cases_cannot_change_a_route",
  "schema": "gefi.model.finance-variant-experiment.v1",
  "unseen": {

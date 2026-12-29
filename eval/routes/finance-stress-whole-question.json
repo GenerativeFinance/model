@@ -2,7 +2,7 @@
  "cases": 110,
  "cases_digest": "6a04b7d6a85897507f21b993ac2808f186a7ab15b29e89db53fe0b9e03e3a758",
  "catalogue_digest": "971e3ed3f881aa8cc51debb5460e47569d15ea0c8be887ce1901a3b0d77d4e97",
- "digest": "60ef85e82180ea536e3091e368e134a770287da1ec4a36dc36162f1e4bac96aa",
+ "digest": "a661f043def888013ccf234ddfbf8219bc1901be8d92e01f3fec8d20e8782abf",
  "evidence_class": "synthetic",
  "forms": {
   "capitals": {
@@ -71,7 +71,7 @@
    "same_words": true
   }
  },
- "policy_digest": "44ed7cfbdaf76cb5743266260d86e261dcd4dec6da1753a3f006a33198956467",
+ "policy_digest": "7012a1468a5b037ec70ecd1b5f425412c22cf943dff23f783e6b54752f06f0d9",
  "right_before": 96,
  "router": "3999999fddd73839bec4c1651a400854c7304662163686c905bde8b07e8abfb4",
  "schema": "gefi.model.finance-scenario-stress.v1"
