@@ -16,6 +16,7 @@ import resource
 import sqlite3
 import tempfile
 import time
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
@@ -183,14 +184,24 @@ def measure(finished: int, plain: bool, rounds: int = ROUNDS) -> Record:
             return found
 
         resident = None
+        waits = []
+        served: Counter[str] = Counter()
+        begun = time.perf_counter_ns()
         for _ in range(rounds):
             clock[0] += 250
             answers.append(timed("outlook", lambda: queue.outlook("inference")))
             lease = timed("claim", partial(client.claim, resident))
             answers.append([lease["manifest"]["job_id"], lease["load"], lease["fence"]])
+            row = queue.job(lease["manifest"]["job_id"])
+            if row is None:
+                raise RuntimeError("claimed job missing")
+            waits.append(row["started_ms"] - row["submitted_ms"])
+            served[row["tenant"]] += 1
             resident = MODEL if lease["load"] != "none" or resident else None
             clock[0] += 250
             client.complete(lease, "f" * 64)
+        run_ns = time.perf_counter_ns() - begun
+        waits.sort()
         counts = {}
         queue.db.set_progress_handler(step, 100)
         setattr(json, "loads", loads)  # noqa: B010 - a type checker would refuse the assignment
@@ -211,6 +222,11 @@ def measure(finished: int, plain: bool, rounds: int = ROUNDS) -> Record:
         "way": "whole_history" if plain else "indexed",
         "outlook": {**_spread(cases["outlook"]), "lock": _spread(locks["outlook"]), **counts["outlook"]},
         "claim": {**_spread(cases["claim"]), "lock": _spread(locks["claim"]), **counts["claim"]},
+        "queue_wait_p95_ms": waits[(rounds * 95 - 1) // 100],
+        "jobs_per_second_milli": rounds * 10**12 // run_ns,
+        "completed_attempts": rounds,
+        "history_failed": (finished + 19) // 20,
+        "service_fairness_milli": rounds**2 * 1000 // (TENANTS * sum(count**2 for count in served.values())),
         "open_us": opened,
         "file_bytes": before,
         "index_bytes": added,

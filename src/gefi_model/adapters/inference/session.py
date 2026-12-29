@@ -571,7 +571,7 @@ class InferenceSession:
         except Refusal as refusal:
             size = refusal  # raised after the checks of the model and of the data, which come first
         seen: Record = {
-            "items": len(texts) if isinstance(texts, list | tuple) else None,
+            "items": len(plan.texts) if plan is not None else len(texts) if isinstance(texts, list | tuple) else None,
             "done": 0,
             "batches": 0,
             "bytes": plan and plan.bytes,
@@ -584,15 +584,19 @@ class InferenceSession:
         }
 
         def call(timeout: float) -> list[Any]:
+            if plan is None:
+                raise Refusal("batch_malformed")
             deadline, rows = time.monotonic() + timeout, []
-            for start, end, tokens in plan.parts if plan else ():
+            batches.check_output_size(len(plan.texts), self._dimensions)
+            for start, end, tokens in plan.parts:
                 if start:  # what was withdrawn since the last batch counts
                     self._go_on()
                     self._admit()
                     self._permit(data_class)
-                left, begun, part = deadline - time.monotonic(), self.clock_us(), texts[start:end]
+                left, begun, part = deadline - time.monotonic(), self.clock_us(), plan.texts[start:end]
                 if left <= 0:
                     raise Refusal("request_timeout")
+                self.budget.reserve(seen["charged_tokens"] + tokens, 0)
                 seen["batches"] += 1
                 seen["charged_tokens"] += tokens  # before it is sent, so that one that fails is paid for
                 backend = self.backend
@@ -606,8 +610,12 @@ class InferenceSession:
                     if seen["measured_tokens"] is not None:
                         seen["measured_tokens"] += counted
                 self._dimensions = seen["dimensions"] = batches.check(task, found, len(part), self._dimensions)
-                rows += found.rows
                 seen["done"] = end
+                batches.check_output_size(len(plan.texts), self._dimensions)
+                # The runtime can report more than the estimate. Charge that attempt and stop
+                # before another request would exceed the remaining allowance.
+                self.budget.reserve(seen["charged_tokens"], 0)
+                rows += found.rows
             return rows
 
         done: list[Any] = self._short(task, task, data_class, size, call, request_id, seen)

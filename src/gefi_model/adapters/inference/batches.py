@@ -14,6 +14,7 @@ from gefi_model.adapters.inference.profiling.canon import Refusal
 MAX_ITEMS, MAX_BYTES = 4096, 16 << 20  # of one operation
 BATCH_BYTES = 256 << 10  # of text in one request. As JSON it can take six times as much
 MAX_DIMENSIONS = 4096
+MAX_OUTPUT_VALUES = 1 << 20  # aggregate result kept in memory across embedding batches
 # 64 vectors of 4,096 numbers are 1.4 MiB in base64, and `transport` reads up to 4 MiB.
 BATCH_ITEMS = {"embedding": 64, "reranking": 256}
 MAX_VALUE = 10**6  # of one number as the runtime gives it. Rows hold it times 10^6
@@ -29,6 +30,7 @@ class Rows(NamedTuple):
 
 
 class Plan(NamedTuple):
+    texts: tuple[str, ...]  # the exact inputs checked by this plan
     parts: list[tuple[int, int, int]]  # start, end and estimated tokens of each batch
     bytes: int
     tokens: int  # an upper estimate, to reserve before anything is sent
@@ -38,9 +40,16 @@ class Plan(NamedTuple):
 def plan(task: str, texts: Sequence[str], context_tokens: int, query: str | None = None) -> Plan:
     """A token covers at least one byte, so bytes bound tokens without asking the runtime. The query of a reranking is
     read again with every document, and so it counts for every one."""
+    if task not in BATCH_ITEMS or (task == "reranking") != (query is not None):
+        raise Refusal("batch_malformed")
     if not isinstance(texts, list | tuple) or not texts:
         raise Refusal("batch_malformed")
     if len(texts) > MAX_ITEMS:
+        raise Refusal("batch_too_many_items")
+    snapshot = tuple(texts[: MAX_ITEMS + 1])
+    if not snapshot:
+        raise Refusal("batch_malformed")
+    if len(snapshot) > MAX_ITEMS:
         raise Refusal("batch_too_many_items")
     asked = 0 if query is None else _size(query)
     parts: list[tuple[int, int, int]] = []
@@ -49,11 +58,11 @@ def plan(task: str, texts: Sequence[str], context_tokens: int, query: str | None
     def close(end: int, upto: int) -> None:
         parts.append((start, end, upto - before + SPARE_TOKENS * (end - start)))
 
-    for at, text in enumerate(texts):
+    for at, text in enumerate(snapshot):
         size = _size(text)
         if asked + size > context_tokens:
             raise Refusal("context_exceeded")
-        if total + asked + size > MAX_BYTES:
+        if asked + size > BATCH_BYTES or total + asked + size > MAX_BYTES:
             raise Refusal("batch_too_large")
         if at > start and (at - start == BATCH_ITEMS[task] or held + size > BATCH_BYTES):
             close(at, total)
@@ -61,8 +70,8 @@ def plan(task: str, texts: Sequence[str], context_tokens: int, query: str | None
         total += asked + size
         held += size
         largest = max(largest, held)
-    close(len(texts), total)
-    return Plan(parts, total, total + SPARE_TOKENS * len(texts), largest)
+    close(len(snapshot), total)
+    return Plan(snapshot, parts, total, total + SPARE_TOKENS * len(snapshot), largest)
 
 
 def _size(text: Any) -> int:
@@ -93,6 +102,11 @@ def check(task: str, found: Rows, count: int, dimensions: int | None) -> int | N
         if not any(row):  # it is near to nothing and to everything
             raise Refusal(reason)
     return dimensions
+
+
+def check_output_size(count: int, dimensions: int | None) -> None:
+    if dimensions is not None and count * dimensions > MAX_OUTPUT_VALUES:
+        raise Refusal("batch_output_too_large")
 
 
 def _numbers(row: list[Any], reason: str) -> None:
