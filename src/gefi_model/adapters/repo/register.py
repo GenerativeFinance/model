@@ -279,11 +279,24 @@ class _Engine:
     def defines(self, module: str, name: str) -> bool:
         return self._read(module) is not None and name in self._defined[module]
 
-    def closure(self, module: str) -> tuple[set[str], set[str], set[str]]:
+    def closure(self, module: str, *, initializers: bool = False) -> tuple[set[str], set[str], set[str]]:
         """(all modules it needs, imports that lead nowhere, modules that could not be read)"""
         seen, lost, unread, open_ = {module}, set[str](), set[str](), [module]
         while open_:
-            here = self._read(at := open_.pop())
+            at = open_.pop()
+            if initializers:
+                # Importing a nested module executes each package initializer first.
+                package = at.rpartition(".")[0]
+                while package:
+                    if (
+                        package in self.modules
+                        and package not in seen
+                        and self.modules[package].endswith("/__init__.py")
+                    ):
+                        seen.add(package)
+                        open_.append(package)
+                    package = package.rpartition(".")[0]
+            here = self._read(at)
             if here is None:
                 unread.add(at)
                 continue
@@ -463,13 +476,12 @@ def _version(tree: _Tree, engine: _Engine, model: str, row: dict[str, Any], poin
         owner=owner if isinstance(owner, str) and owner and not owner.lower().startswith("unassigned") else None,
     )  # fmt: skip
     for kind, found in (("module", [module]), ("dependency", out["dependencies"]), ("evidence", out["evidence"])):
-        problems += sorted({f"{kind}_{f['state']}" for f in found if f["state"] in ("missing", "drifted")})
+        problems += sorted({f"{kind}_{f['state']}" for f in found if f["state"] != "verified"})
     at, _, function = (out["entry"] or "").rpartition(".")
     if at in engine.modules:
-        closure, lost, unread = engine.closure(at)
+        closure, lost, unread = engine.closure(at, initializers=True)
         named = {module["path"], *(d["path"] for d in out["dependencies"])}
-        # `__init__` runs before every import of the package, so it belongs to the closure like any other file.
-        needed = {engine.modules[m] for m in closure | ({PACKAGE} & set(engine.modules))}
+        needed = {engine.modules[m] for m in closure}
         out["imports"] = {
             "needed": len(needed), "not_declared": sorted(needed - named), "lead_nowhere": sorted(lost),
             "unreadable": sorted(engine.modules[m] for m in unread),
@@ -491,8 +503,9 @@ def _version(tree: _Tree, engine: _Engine, model: str, row: dict[str, Any], poin
 
 _BLOCKS = (
     "version_ambiguous",
-    "declaration_missing", "declaration_drifted", "declares_another_model", "declares_another_version",
-    "module_missing", "module_drifted", "dependency_missing", "dependency_drifted", "import_missing",
+    "declaration_missing", "declaration_drifted", "declaration_no_digest_stated", "declares_another_model",
+    "declares_another_version", "module_not_named", "module_missing", "module_drifted", "module_no_digest_stated",
+    "dependency_not_named", "dependency_missing", "dependency_drifted", "dependency_no_digest_stated", "import_missing",
     "module_unreadable", "import_closure_not_complete", "entry_not_defined", "entry_module_missing", "entry_not_named",
 )  # fmt: skip
 

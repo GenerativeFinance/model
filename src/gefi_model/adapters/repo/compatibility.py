@@ -22,7 +22,7 @@ from typing import Any, cast
 from gefi_model.adapters.repo import register
 from gefi_model.adapters.repo.git import Entry, Git, GitError
 from gefi_model.adapters.repo.query import REPOSITORY
-from gefi_model.adapters.repo.register import DECLARATIONS, PACKAGE, PRODUCER, REGISTER, RegisterError
+from gefi_model.adapters.repo.register import DECLARATIONS, PRODUCER, REGISTER, RegisterError
 from gefi_model.canonical import digest
 
 CONTRACT = "gefi.model.component-compatibility.draft"
@@ -36,6 +36,7 @@ CHECKS: dict[str, tuple[str, ...]] = {
     "moved": ("declaration_digest", "import_closure", "route_pins"),
     "declaration": ("declaration_digest", "declared_terms", "route_pins"),
     "protocol": ("exact_reproduction", "protocol_digest"),
+    "study": ("registered_studies",),
     "route": ("route_pins",),
     "identity": ("register_join",),
     "record": ("register_join",),
@@ -156,7 +157,7 @@ def _needed(engine: register._Engine, entry: str | None) -> set[str]:
     module = (entry or "").rpartition(".")[0]
     if module not in engine.modules:
         return set()
-    return {engine.modules[m] for m in engine.closure(module)[0] | ({PACKAGE} & set(engine.modules))}
+    return {engine.modules[m] for m in engine.closure(module, initializers=True)[0]}
 
 
 def _component(tree: register._Tree, engine: register._Engine, name: str, model: dict[str, Any]) -> dict[str, Any]:
@@ -231,6 +232,9 @@ def _component(tree: register._Tree, engine: register._Engine, name: str, model:
         "schemas": version["schemas"],
         "experiment": (row.get("experiment") or {}).get("status"),
         "studies": sorted(str(s.get("studyId")) for s in row.get("registeredStudies") or [] if isinstance(s, dict)),
+        "study_records_sha256": digest({
+            k: model["record"][k] for k in ("registered_studies", "reference_studies", "disagreements")
+        }),
         "record_sha256": model["record_sha256"],
         "qualified": "no_record",
         "citations": cited,
@@ -289,6 +293,8 @@ def _differences(a: dict[str, Any], b: dict[str, Any]) -> list[dict[str, Any]]:
         add("schemas", "declaration", a["schemas"], b["schemas"])
     if a["not_pinned"] != b["not_pinned"]:
         add("not_pinned", "declaration", a["not_pinned"], b["not_pinned"])
+    if a["study_records_sha256"] != b["study_records_sha256"]:
+        add("study_records", "study", a["study_records_sha256"], b["study_records_sha256"], REGISTER)
     if a["record_sha256"] != b["record_sha256"] and not any(d["kind"] == "record" for d in out):
         add("register_row", "record", a["record_sha256"], b["record_sha256"], REGISTER)
     return out
@@ -339,8 +345,17 @@ def _between(component: str, a: dict[str, Any], b: dict[str, Any]) -> dict[str, 
         affected.add(str(y["version"]))
     incomplete = sorted({*x["reasons"], *y["reasons"]})
     checks = {c for kind in kinds for c in CHECKS[kind]}
-    if incomplete:
-        checks.add("import_closure" if "import_closure_incomplete" in incomplete else "declaration_digest")
+    if "protocol_not_verified" in incomplete:
+        checks.add("protocol_digest")
+    if set(incomplete) & {"import_closure_incomplete", "import_closure_not_complete", "import_missing"}:
+        checks.add("import_closure")
+    if set(incomplete) - {
+        "protocol_not_verified",
+        "import_closure_incomplete",
+        "import_closure_not_complete",
+        "import_missing",
+    }:
+        checks.add("declaration_digest")
     return {
         **head,
         # Incomplete evidence cannot become compatible by not changing.
@@ -375,16 +390,34 @@ def compatibility(
         raise RegisterError("roles_repeated", ", ".join(role for role, _ in commits))
     once = git if isinstance(git, Once) else Once(git)
     held: dict[str, dict[str, Any]] = {}
-    body = {k: v for k, v in (previous or {}).items() if k != "sha256"}
-    if previous and previous.get("sha256") == digest(body) and body.get("version") == VERSION:
+    body = {k: v for k, v in previous.items() if k != "sha256"} if isinstance(previous, Mapping) else {}
+    if (
+        isinstance(previous, Mapping)
+        and previous.get("sha256") == digest(body)
+        and body.get("contract") == CONTRACT
+        and body.get("repository") == REPOSITORY
+        and body.get("version") == VERSION
+        and isinstance(body.get("positions"), list)
+    ):
         for p in body["positions"]:
-            available = all(c["state"] != "unavailable" for c in p["components"].values())
-            if p["read_with"] == rules() and tuple(p["components"]) == tuple(components) and available:
+            if not isinstance(p, dict) or p.get("read_with") != rules() or not isinstance(p.get("components"), dict):
+                continue
+            available = all(
+                isinstance(c, dict) and c.get("state") in ("complete", "incomplete") for c in p["components"].values()
+            )
+            if tuple(p["components"]) == tuple(components) and available and isinstance(p.get("commit"), str):
                 held[p["commit"]] = p
     positions = {}
     for _, commit in commits:
         if commit not in positions:
-            positions[commit] = held.get(commit) or position(once, commit, components)
+            cached = held.get(commit)
+            if cached:
+                try:
+                    if once.commit(commit) != commit:
+                        cached = None
+                except GitError:
+                    cached = None
+            positions[commit] = cached or position(once, commit, components)
     order = [commit for _, commit in commits]
     pairs = list(pairwise(order)) + ([(order[0], order[-1])] if len(order) > 2 else [])
     return _sealed(
@@ -431,8 +464,25 @@ def lock_diff(git: Git | Once, lock: Mapping[str, Any], commit: str) -> dict[str
     """What the lock would name at another commit. A proposal for a person to read: nothing is written."""
     entries, base = git.ls_tree(commit), lock["base"]
     rows = {str(a["path"]): a["blob"] for a in lock["authorities"]}
+    affected = []
     for component in lock["components"]:
-        rows |= {str(f["path"]): f["base_blob"] for f in component["files"]}
+        tracked = {str(f["path"]): f["base_blob"] for f in (*component["files"], *component["tests"])}
+        rows.update(tracked)
+        changed = sorted(
+            path for path, old in tracked.items() if old != (entries[path][1] if path in entries else None)
+        )
+        if changed:
+            affected.append(
+                {
+                    "issue": component["issue"],
+                    "consumers": component["consumers"],
+                    "changed_paths": changed,
+                    "validation": [
+                        {"path": test["path"], "state": "not_run" if test["path"] in entries else "unavailable"}
+                        for test in sorted(component["tests"], key=lambda test: test["path"])
+                    ],
+                }
+            )
     changes = [
         {"path": path, "old": blob, "new": entries[path][1] if path in entries else None}
         for path, blob in sorted(rows.items())
@@ -441,6 +491,7 @@ def lock_diff(git: Git | Once, lock: Mapping[str, Any], commit: str) -> dict[str
     return {
         "proposal": "not_applied", "base": {"old": base["commit"], "new": git.commit(commit)},
         "examined": len(rows), "changes": changes,
+        "affected_components": sorted(affected, key=lambda row: row["issue"]),
         "not_covered": "pull request heads, interfaces and review states; `upstream build` derives those",
     }  # fmt: skip
 

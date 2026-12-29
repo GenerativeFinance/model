@@ -21,6 +21,7 @@ from gefi_model.adapters.ci.contracts import (
     Outcome,
     RunBinding,
 )
+from gefi_model.adapters.ci.evidence import comparable
 from gefi_model.adapters.ci.replay import DOTTED, command, exists, python_file
 from gefi_model.adapters.repo.extract import workflow_jobs
 from gefi_model.adapters.repo.git import Git, GitError
@@ -202,8 +203,7 @@ def explain(
     conflicts: list[str] = []
     if note := _workflow(git or (index.git if index else None), receipt):
         unknowns.append(note)
-    same = [o for o in others if o["evidence"].get("source_sha256") == evidence.get("source_sha256")]
-    elsewhere = [c for o in same for c in o["evidence"]["checks"]] if state == "verified" else []
+    elsewhere = [c for o in others if comparable(record, o) for c in o["evidence"]["checks"]]
     bad = [c for c in checks if c["status"] != "passed"]
     found = [_check(c, elsewhere) for c in bad]
     job = _job(receipt, state)
