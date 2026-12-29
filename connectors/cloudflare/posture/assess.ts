@@ -36,6 +36,8 @@ export interface Judgment {
   readonly state: "pass" | "fail" | "excepted" | "not_assessed";
   readonly checked: number;
   readonly unknown: readonly string[];
+  /** Finding identities affirmatively checked and observed to pass. Older records lack this evidence. */
+  readonly passed?: readonly string[];
 }
 export interface Assessment {
   readonly contract: "gefi.cloudflare.posture-assessment.v2";
@@ -43,6 +45,7 @@ export interface Assessment {
   readonly environment: string;
   readonly snapshot_digest: string;
   readonly policy_digest: string;
+  readonly profile_digest?: string;
   readonly assessed_at: string;
   readonly expires_at: string;
   /** How much of the rule set could be answered at all. Few findings with little coverage are not good news. */
@@ -67,13 +70,20 @@ export function assess(profile: Profile, references: References, rawSnapshot: un
   const findings: Finding[] = [];
   const context = { expected, snapshot, environment: profile.environment, now, kinds };
   const snapshot_digest = digest(snapshot);
+  const policy_digest = digest(expected);
   const digests = new Map<string, string>();
+  const bySection = new Map<Section, Map<string, { readonly ref: string }[]>>();
   const evidence = (section: Section, ref: string | null) => {
     const key = `${section} ${ref ?? "*"}`;
     let items_digest = digests.get(key);
     if (items_digest === undefined) {
       const { items } = snapshot.sections[section];
-      const mine = ref === null ? items : (items as readonly { readonly ref: string }[]).filter((i) => i.ref === ref);
+      let mine: readonly { readonly ref: string }[] = items;
+      if (ref !== null) {
+        let grouped = bySection.get(section);
+        if (!grouped) bySection.set(section, (grouped = Map.groupBy(items as readonly { readonly ref: string }[], (i) => i.ref)));
+        mine = grouped.get(ref) ?? [];
+      }
       digests.set(key, (items_digest = digest(mine as unknown as Json)));
     }
     return { section, items_digest, snapshot_digest, taken_at: snapshot.taken_at };
@@ -90,29 +100,37 @@ export function assess(profile: Profile, references: References, rawSnapshot: un
     // Two records of one name and type give the same finding twice. One that observed something else is kept.
     const failed = [...new Map(verdicts.filter((v) => v.state === "fail").map((v) => [digest([v.ref, v.subject, v.observed]), v])).values()];
     const unknown = verdicts.filter((v) => v.state === "unknown");
-    const live = failed.map((v) => ({ ...finding(rule, v, coverage, expected, profile, now), evidence: [evidence(rule.section, v.ref), ...uses.map((s) => evidence(s, null))] }));
+    const live = failed.map((v) => ({ ...finding(rule, v, coverage, expected, profile, now,
+      { snapshot_digest, policy_digest, profile_digest: snapshot.profile_digest }), evidence: [evidence(rule.section, v.ref), ...uses.map((s) => evidence(s, null))] }));
     findings.push(...live);
     const open = live.filter((f) => f.exception.state !== "active");
+    const passed = complete ? [...new Set(verdicts.filter((v) => v.state === "ok").map((v) => findingId(profile, rule, v)))].sort() : [];
     judgments.push({
       rule: rule.id, rule_version: rule.version, section: rule.section, coverage, checked: verdicts.length,
       state: open.length > 0 ? "fail" : !complete || unknown.length > 0 ? "not_assessed" : live.length > 0 ? "excepted" : "pass",
       unknown: readable ? unknown.map((v) => `${v.ref ?? "-"} ${v.subject}`).sort() : ["section"],
+      ...(passed.length && { passed }),
     }); // prettier-ignore
   }
   findings.sort((a, b) => (a.id < b.id ? -1 : 1));
   return {
-    contract: "gefi.cloudflare.posture-assessment.v2", project: profile.project, environment: profile.environment, snapshot_digest, policy_digest: digest(expected),
+    contract: "gefi.cloudflare.posture-assessment.v2", project: profile.project, environment: profile.environment, snapshot_digest, policy_digest, profile_digest: snapshot.profile_digest,
     assessed_at: stamp(now), expires_at: stamp(expires),
     coverage: { rules: judgments.length, assessed: judgments.filter((j) => j.state !== "not_assessed").length, sections: Object.fromEntries(SECTIONS.map((s) => [s, snapshot.sections[s].coverage])) as Record<Section, Coverage> }, judgments, findings,
   }; // prettier-ignore
 }
 
-function finding(rule: Rule, v: Verdict, coverage: Coverage, expected: Expected, profile: Profile, now: number): Omit<Finding, "evidence"> {
-  const id = digest({ project: profile.project, environment: profile.environment, rule: rule.id, ref: v.ref, subject: v.subject });
+function findingId(profile: Profile, rule: Rule, v: Verdict): string {
+  return digest({ project: profile.project, environment: profile.environment, rule: rule.id, ref: v.ref, subject: v.subject });
+}
+
+function finding(rule: Rule, v: Verdict, coverage: Coverage, expected: Expected, profile: Profile, now: number,
+  basis: { snapshot_digest: string; policy_digest: string; profile_digest: string }): Omit<Finding, "evidence"> {
+  const id = findingId(profile, rule, v);
   const allowed = expected.exceptions.filter((e) => e.rule === rule.id && e.ref === v.ref && e.subject === v.subject);
   const active = allowed.find((e) => seconds(e.expires_at) > now);
   const latest = active ?? allowed.at(-1);
-  const proposal = { finding: id, rule: rule.id, rule_version: rule.version, resource: v.ref, subject: v.subject, observed: v.observed, action: v.fix, prerequisites: rule.needs };
+  const proposal = { ...basis, finding: id, rule: rule.id, rule_version: rule.version, resource: v.ref, subject: v.subject, observed: v.observed, expected: v.expected, action: v.fix, prerequisites: rule.needs };
   return {
     id, rule: rule.id, rule_version: rule.version, resource: v.ref, subject: v.subject, observed: v.observed, expected: v.expected, severity: v.severity,
     confidence: v.confidence, coverage, owner: expected.owner,
@@ -132,15 +150,19 @@ export type Change = "new" | "persisting" | "fixed" | "reopened" | "unverified";
  * Otherwise its absence means nothing, and it stays `unverified`.
  */
 export function compare(earlier: Assessment, later: Assessment, history: ReadonlySet<string> = new Set()): ReadonlyMap<string, Change> {
-  if (earlier.project !== later.project || earlier.environment !== later.environment || later.assessed_at < earlier.assessed_at) throw new Denied("profile_conflict");
+  if (earlier.project !== later.project || earlier.environment !== later.environment || later.assessed_at < earlier.assessed_at ||
+      (earlier.profile_digest !== undefined && later.profile_digest !== undefined && earlier.profile_digest !== later.profile_digest)) throw new Denied("profile_conflict");
   const was = new Map(earlier.findings.map((f) => [f.id, f]));
   const is = new Set(later.findings.map((f) => f.id));
+  const judgments = new Map(later.judgments.map((j) => [j.rule, { ...j, passed: new Set(j.passed) }]));
   const out = new Map<string, Change>();
   for (const id of is) out.set(id, was.has(id) ? "persisting" : history.has(id) ? "reopened" : "new");
   for (const [id, f] of was) {
     if (is.has(id)) continue;
-    const j = later.judgments.find((x) => x.rule === f.rule);
-    const comparable = j !== undefined && j.rule_version === f.rule_version && j.coverage === "complete" && j.unknown.length === 0 && later.policy_digest === earlier.policy_digest;
+    const j = judgments.get(f.rule);
+    const comparable = j !== undefined && j.rule_version === f.rule_version && j.coverage === "complete" && j.unknown.length === 0 && j.passed.has(id)
+      && later.policy_digest === earlier.policy_digest && earlier.profile_digest !== undefined && later.profile_digest === earlier.profile_digest
+      && later.snapshot_digest !== earlier.snapshot_digest;
     out.set(id, comparable ? "fixed" : "unverified");
   }
   return out;

@@ -158,3 +158,8 @@ two hosts were not reviewed.
 Revert the commits of this branch. Before that, three things to know. A connector or authority ledger that the new comparison
 refuses would be accepted by older code, so look at it first. Approvals bound to a test command are void either way, because the
 harness files have new digests. A run journal opened by this version has one more table, `cancelled_early`.
+
+## Cloudflare defensive follow-up
+
+Refs #62, #63, #64, #70, #119 and #120. The [operator and regression guide](defensive-assessment.md) describes the
+credential deadline checks, provider observation boundary, scoped posture comparison and commit-bound offline matrix.

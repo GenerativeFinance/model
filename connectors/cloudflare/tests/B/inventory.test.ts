@@ -197,6 +197,8 @@ test("the inventory of another project, plane, environment or time is refused, a
   assert.throws(convert(inventory, profile, { account: "main", zones: {} }), { code: "profile_conflict" });
   assert.throws(convert(inventory, profile, { account: "main", zones: { "zone-a": "shop", "zone-b": "shop" } }), { code: "profile_conflict" }, "one zone under two names");
   const trusting = { ...rules, verifySnapshot: (v: unknown) => v as Inventory };
+  const mixed = copy((i) => void (i.accounts[0].zoneEnvs[0] = "prod"));
+  assert.throws(() => fromInventory(profile, references, names, mixed, trusting), { code: "profile_conflict" });
   for (const edit of [(i: any) => void (i.plane = "intended"), (i: any) => void (i.integration = "repository")]) assert.throws(() => fromInventory(profile, references, names, copy(edit), trusting), { code: "observation_missing" });
   // The oldest read decides the age, not the time at which the snapshot was put together.
   const old = copy((i) => void (i.cells[0].observedAt = new Date((NOW - 25 * 3600) * 1000).toISOString()));

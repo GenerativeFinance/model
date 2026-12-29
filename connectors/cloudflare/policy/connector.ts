@@ -193,7 +193,7 @@ export class ConnectorAuthority {
       verify: f.verification.join(" "),
     })); // prettier-ignore
     const page = scope.slice(findings, input.page, digest([a.snapshot_digest, a.policy_digest]));
-    const gaps = a.judgments.filter((j) => j.state === "not_assessed").map((j) => `not_assessed_${j.rule.replaceAll("-", "_")}`);
+    const gaps = a.judgments.filter((j) => j.coverage !== "complete" || j.unknown.length > 0).map((j) => `not_assessed_${j.rule.replaceAll("-", "_")}`);
     const coverage = { ...page.coverage, complete: page.coverage.complete && gaps.length === 0, gaps: [...new Set([...page.coverage.gaps, ...gaps])].sort() };
     return { data: { findings: [...page.items] }, coverage, revision: a.snapshot_digest };
   }
@@ -244,7 +244,12 @@ export class ConnectorAuthority {
   }
 
   /** Pass the body on, and look at it once it is complete. The reader gets its end only after the policy has looked. */
-  async *#read({ body }: ProviderResponse, look: (answer: Json) => void): AsyncGenerator<Uint8Array> {
+  async *#read({ body, status, headers }: ProviderResponse, look: (answer: Json) => void): AsyncGenerator<Uint8Array> {
+    const fields = new Map(Object.entries(headers).map(([key, value]) => [key.toLowerCase(), value]));
+    if (status < 200 || status >= 300 || status === 206 || fields.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
+      yield* body;
+      return;
+    }
     const parts: Uint8Array[] = [];
     let size = 0;
     for await (const part of body) {
@@ -253,13 +258,17 @@ export class ConnectorAuthority {
       yield part;
     }
     if (size > MAX_ANSWER_BYTES) return;
+    const length = fields.get("content-length");
+    if (length !== undefined && !fields.get("content-encoding") && (!/^\d{1,15}$/.test(length) || Number(length) !== size)) return;
     let answer: unknown;
     try {
-      answer = JSON.parse(Buffer.concat(parts).toString("utf8"));
+      answer = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(parts)));
     } catch {
       return; // Session A's gateway refuses it. To the policy it is a look that showed nothing.
     }
-    if (typeof answer === "object" && answer !== null && (answer as { success?: unknown }).success === true) look((answer as { result?: Json }).result ?? null);
+    if (typeof answer === "object" && answer !== null && Object.hasOwn(answer, "result") && (answer as { success?: unknown }).success === true) {
+      look((answer as { result: Json }).result);
+    }
   }
 
   #answered(open: Open, request: ProviderRequest, step: StepRow | null, result: Json): void {

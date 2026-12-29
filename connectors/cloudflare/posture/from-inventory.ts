@@ -124,10 +124,11 @@ export function fromInventory(profile: Profile, references: References, names: I
   const scope = inventory.accounts.find((a) => a.alias === names.account);
   if (inventory.project !== profile.project || !scope || scope.env !== profile.environment) throw new Denied("profile_conflict");
   const zones = new Map(Object.entries(names.zones));
-  if (!profile.zones.every((z) => scope.zones.includes(zones.get(z.alias) ?? "")) || new Set(zones.values()).size !== zones.size) throw new Denied("profile_conflict");
+  const env = (zone: string | null): string => (zone === null ? scope.env! : (scope.zoneEnvs[scope.zones.indexOf(zone)] ?? ""));
+  if (zones.size !== profile.zones.length || new Set(zones.values()).size !== zones.size ||
+      !profile.zones.every((z) => env(zones.get(z.alias) ?? "") === profile.environment)) throw new Denied("profile_conflict");
 
   // Both sides derive their references from the provider's ID, and neither shows it. Only here do they meet.
-  const env = (zone: string | null): string => (zone === null ? scope.env! : (scope.zoneEnvs[scope.zones.indexOf(zone)] ?? ""));
   const theirs = (kind: Kind, id: string, zone: string | null): string | null => {
     const theirKind = THEIRS[kind];
     return theirKind ? rules.refFor({ project: profile.project, env: env(zone), account: names.account, zone, kind: theirKind, identity: "provider", id }) : null;
