@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import dataclasses
+import email.message
+import io
+import json
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +17,7 @@ from knowledge_support import LATER, READ, SEALED, H, admit, claim, refuses, rig
 
 import gefi_model.adapters.drive.index as index_module
 from gefi_model.adapters.drive.index import DriveIndex, DriveScope, public_manifest
-from gefi_model.adapters.drive.source import CSV, DOCUMENT, FOLDER, SHORTCUT, DriveUnavailable, FileMeta
+from gefi_model.adapters.drive.source import CSV, DOCUMENT, FOLDER, SHORTCUT, DriveUnavailable, FileMeta, GoogleDrive
 from gefi_model.contracts.common import Integration
 from gefi_model.contracts.evidence import DriveLocator
 from gefi_model.knowledge.contracts import ImportManifest
@@ -562,3 +567,63 @@ def test_a_dry_run_reports_an_inaccessible_root_without_withdrawing_citations(wo
     assert reasons(preview) == {"Unavailable root": "folder_inaccessible"}
     assert world.index.generation("research") == before
     assert world.index.find("index")
+
+
+# One file that Google refuses, next to files it serves
+
+
+def refuse_download(world: World, monkeypatch: pytest.MonkeyPatch, file_id: str, reason: str) -> None:
+    """Google's client asks for this one file and gets a scripted 403. The fixture serves the others."""
+
+    def forbid(request: urllib.request.Request) -> io.BytesIO:
+        answer = json.dumps({"error": {"errors": [{"reason": reason}]}}).encode()
+        raise urllib.error.HTTPError(request.full_url, 403, "no", email.message.Message(), io.BytesIO(answer))
+
+    served, google = world.drive.content, GoogleDrive(lambda: "synthetic", fetch=forbid)
+    monkeypatch.setattr(
+        world.drive, "content", lambda meta: google.content(meta) if meta.file_id == file_id else served(meta)
+    )
+
+
+@pytest.mark.parametrize(
+    ("reason", "code"),
+    [
+        ("cannotDownloadAbusiveFile", "source_flagged_by_drive"),
+        ("exportSizeLimitExceeded", "source_too_large"),
+        ("fileNotDownloadable", "source_not_downloadable"),
+        ("appNotAuthorizedToFile", "source_gone"),
+    ],
+)
+def test_a_file_google_refuses_does_not_stop_the_others(
+    world: World, monkeypatch: pytest.MonkeyPatch, reason: str, code: str
+) -> None:
+    other = world.add("file-zeta", "Later", b"# Later\n\nQueue depth.\n")
+    world.approve(NOTE)
+    world.approve(other)
+    before = world.sync().generation
+    assert world.index.find("parsed index")
+    refuse_download(world, monkeypatch, NOTE, reason)
+    for file_id, text in ((NOTE, b"# Caching\n\nReplaced.\n"), (other, b"# Later\n\nStack height.\n")):
+        world.change(file_id, text)
+        world.approve(file_id, "rev-2")
+    manifest = world.sync()
+    assert manifest.generation > before
+    assert (reasons(manifest)["Caching note"], reasons(manifest)["Later"]) == (code, None)
+    assert world.index.find("stack height")
+    assert world.index.find("parsed index") == world.index.find("replaced") == []  # Nothing older stands in for it.
+
+
+@pytest.mark.parametrize("reason", ["downloadQuotaExceeded", "userRateLimitExceeded", "somethingNew"])
+def test_a_quota_or_unknown_refusal_still_stops_the_import(
+    world: World, monkeypatch: pytest.MonkeyPatch, reason: str
+) -> None:
+    world.approve(NOTE)
+    before = world.sync().generation
+    other = world.add("file-zeta", "Later", b"# Later\n\nQueue depth.\n")
+    refuse_download(world, monkeypatch, other, reason)
+    world.approve(other)
+    with pytest.raises(DriveUnavailable):
+        world.sync()
+    assert world.index.manifest("research").generation >= before
+    assert world.index.find("parsed index")
+    assert world.index.find("queue depth") == []
