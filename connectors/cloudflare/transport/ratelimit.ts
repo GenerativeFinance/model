@@ -1,6 +1,6 @@
 /**
- * Shared accounting of Cloudflare's published limits: 1,200 REST requests per 5 minutes and token, and 300 GraphQL
- * queries per 5 minutes. The provider's own `Ratelimit` headers and `Retry-After` take precedence when they are tighter.
+ * Local defaults per credential and audience: 1,200 REST requests and a conservative 300 GraphQL requests per five
+ * minutes. Cloudflare's GraphQL limit also depends on query cost. Provider headers may impose tighter limits.
  */
 import type { Audience, Clock } from "../contracts/v1/ports.ts";
 
@@ -13,18 +13,22 @@ export const MAX_WAIT_MS = 60 * 60 * 1000;
  */
 const STRIKE_MS = 500;
 const MAX_STRIKE_MS = 60_000;
+const MAX_TRACKED_WINDOWS = 32;
 export const PUBLISHED_LIMITS: Readonly<Record<Audience, number>> = { rest: 1200, graphql: 300, "r2-s3": 1200, wrangler: 1200 };
+
+interface RateWindow { readonly name: string; readonly remaining: number; readonly resetMs: number }
 
 export interface RateHeaders {
   readonly remaining: number | null;
   readonly resetMs: number | null;
   readonly retryAfterMs: number | null;
+  readonly windows?: readonly RateWindow[];
 }
 
 /** `Ratelimit: "default";r=50;t=30`, `Ratelimit-Policy: "burst";q=100;w=60` and `Retry-After`. */
 export function readRateHeaders(headers: Readonly<Record<string, string>>, nowMs: number): RateHeaders {
-  const items = [...(headers["ratelimit"] ?? "").matchAll(/"[^"]{0,64}"\s*;\s*r=(\d{1,9})\s*;\s*t=(\d{1,9})/g)].map(
-    ([, r, t]) => ({ remaining: Number(r), resetMs: Math.min(MAX_WAIT_MS, Number(t) * 1000) }),
+  const items = [...(headers["ratelimit"] ?? "").matchAll(/"([^"]{0,64})"\s*;\s*r=(\d{1,9})\s*;\s*t=(\d{1,9})/g)].map(
+    ([, name, r, t]) => ({ name: name!, remaining: Number(r), resetMs: Math.min(MAX_WAIT_MS, Number(t) * 1000) }),
   );
   // Several limits can apply. The one with the least left decides, and among equals the one that resets last.
   const tightest = items.sort((a, b) => a.remaining - b.remaining || b.resetMs - a.resetMs)[0];
@@ -32,6 +36,7 @@ export function readRateHeaders(headers: Readonly<Record<string, string>>, nowMs
     remaining: tightest?.remaining ?? null,
     resetMs: tightest?.resetMs ?? null,
     retryAfterMs: readRetryAfter(headers["retry-after"], nowMs),
+    windows: items,
   };
 }
 
@@ -46,8 +51,8 @@ export function readRetryAfter(value: string | undefined, nowMs: number): number
 interface Bucket {
   sent: number[];
   blockedUntil: number;
-  /** What the provider said is left until a time, less what was sent since. */
-  left: { count: number; until: number } | null;
+  /** What the provider said is left under each named policy, less what was sent since. */
+  left: Map<string, { count: number; until: number }> | null;
   /** Refusals in a row that named no time. */
   strikes: number;
 }
@@ -73,12 +78,22 @@ export class RateAccountant {
     const now = clock.now();
     const bucket = this.#bucket(credential, audience);
     if (bucket.blockedUntil > now) return bucket.blockedUntil - now;
-    const firstLive = bucket.sent.findIndex((at) => at > now - WINDOW_MS);
-    bucket.sent = firstLive < 0 ? [] : bucket.sent.slice(firstLive);
+    const cutoff = now - WINDOW_MS;
+    if (bucket.sent.length && bucket.sent[0]! <= cutoff) {
+      const firstLive = bucket.sent.findIndex((at) => at > cutoff);
+      bucket.sent = firstLive < 0 ? [] : bucket.sent.slice(firstLive);
+    }
     if (bucket.sent.length >= this.#limits[audience]) return (bucket.sent[0] ?? now) + WINDOW_MS - now;
-    if (bucket.left && bucket.left.until <= now) bucket.left = null;
-    if (bucket.left && bucket.left.count <= 0) return bucket.left.until - now;
-    if (bucket.left) bucket.left.count -= 1;
+    if (bucket.left) {
+      let wait = 0;
+      for (const [name, window] of bucket.left) {
+        if (window.until <= now) bucket.left.delete(name);
+        else if (window.count <= 0) wait = Math.max(wait, window.until - now);
+      }
+      if (wait) return wait;
+      for (const window of bucket.left.values()) window.count -= 1;
+      if (bucket.left.size === 0) bucket.left = null;
+    }
     bucket.sent.push(now);
     return 0;
   }
@@ -93,13 +108,23 @@ export class RateAccountant {
     const hint = rate.retryAfterMs ?? rate.resetMs;
     if (status === 429 && hint === null) bucket.strikes += 1;
     else if (status < 400) bucket.strikes = 0;
-    if (rate.remaining !== null && rate.resetMs !== null) {
-      const live = bucket.left && bucket.left.until > now ? bucket.left : null;
-      // Answers arrive in any order, so inside one period the lowest number holds.
-      bucket.left = live ? { ...live, count: Math.min(live.count, rate.remaining) } : { count: rate.remaining, until: now + rate.resetMs };
+    const windows = rate.windows ?? (rate.remaining !== null && rate.resetMs !== null
+      ? [{ name: "", remaining: rate.remaining, resetMs: rate.resetMs }] : []);
+    if (windows.length) {
+      const left = bucket.left ??= new Map();
+      for (const [name, window] of left) if (window.until <= now) left.delete(name);
+      for (const { name, remaining, resetMs } of windows) {
+        const until = now + resetMs;
+        const live = left.get(name);
+        // Answers arrive in any order. An overlapping observation does not give requests back.
+        if (live) left.set(name, { count: Math.min(live.count, remaining), until: Math.max(live.until, until) });
+        else if (left.size < MAX_TRACKED_WINDOWS) left.set(name, { count: remaining, until });
+        else bucket.blockedUntil = Math.max(bucket.blockedUntil, until);
+      }
     }
     const wait = Math.max(
       status === 429 ? (hint ?? (bucket.strikes < 2 ? 0 : Math.min(MAX_STRIKE_MS, STRIKE_MS * 2 ** Math.min(bucket.strikes - 2, 10)))) : 0,
+      status === 503 ? rate.retryAfterMs ?? 0 : 0,
       rate.remaining === 0 ? (rate.resetMs ?? 0) : 0,
     );
     bucket.blockedUntil = Math.max(bucket.blockedUntil, now + wait);

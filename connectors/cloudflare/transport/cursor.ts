@@ -18,6 +18,8 @@ export interface Position {
   readonly read: number;
   /** Total or revision reported at the start, to notice that the list changed. */
   readonly mark: string | null;
+  /** Digest of a provider page that will be read again before applying an intra-page offset. */
+  readonly pageMark?: string | null;
 }
 export const START: Position = { at: null, skip: 0, seen: [], read: 0, mark: null };
 

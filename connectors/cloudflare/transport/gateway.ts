@@ -34,6 +34,7 @@ export const MAX_CALL_RETRIES = 6;
 const MAX_ERROR_BYTES = 16 * 1024;
 const ERROR_BODY_MS = 1_000;
 export const MAX_PAGES = 10;
+const MAX_SCANNED_RECORDS = 1000;
 export const MAX_REQUESTS = 64;
 export const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 const BACKOFF_MS = 250;
@@ -111,6 +112,7 @@ export class Gateway implements GatewayPort {
   readonly #o: GatewayOptions;
   readonly #sentMutations = new Set<string>();
   readonly #used = new Set<string>();
+  readonly #pendingReads = new Map<string, { answer: Promise<Answer>; shared: boolean }>();
   readonly #digests: string[] = [];
   #requests = 0;
   #retries = 0;
@@ -178,7 +180,7 @@ export class Gateway implements GatewayPort {
     // Asked here as well as in the transport, so that no credential is fetched for a request that cannot be sent.
     if (operation.audience !== "wrangler" && ports.transport) {
       if (ports.transport.integration !== "mock" && ports.transport !== remote) throw new ConnectorError("remote_disabled");
-      const reason = remote && ports.transport === remote ? remote.refusal(id) : null;
+      const reason = remote && ports.transport === remote ? remote.refusal(id, true) : null;
       if (reason) throw new ConnectorError(reason);
     }
     return operation;
@@ -208,13 +210,18 @@ export class Gateway implements GatewayPort {
     return { operation, target, path, query, body: input.body, page };
   }
 
-  async #checkAuthorization(): Promise<void> {
-    const { context, authorization, clock, deadline, ports } = this.#o;
+  #checkCall(): void {
+    const { context, authorization, clock, deadline } = this.#o;
     if (this.#closed) throw new ConnectorError("cancelled");
     if (this.#denied) throw this.#denied;
     if (deadline.signal.aborted) throw deadline.signal.reason;
     if (clock.now() >= context.lease.expiresAtMs) throw this.#refused(new ConnectorError("context_expired"));
     if (clock.now() >= authorization.expiresAtMs) throw this.#refused(new ConnectorError("scope_revoked"));
+  }
+
+  async #checkAuthorization(): Promise<void> {
+    const { context, authorization, deadline, ports } = this.#o;
+    this.#checkCall();
     if (!ports.policy) throw new ConnectorError("dependency_missing");
     let current = false;
     try {
@@ -223,6 +230,8 @@ export class Gateway implements GatewayPort {
       throw asConnectorError(error, "dependency_failed");
     }
     if (current !== true) throw this.#refused(new ConnectorError("scope_revoked"));
+    // The policy port can yield while another read is refused or the handler is closed.
+    this.#checkCall();
   }
 
   async #compareState(change: PendingChange): Promise<void> {
@@ -236,9 +245,14 @@ export class Gateway implements GatewayPort {
     if (!same) throw new ConnectorError("source_changed");
   }
 
-  async #admit(operation: Operation): Promise<void> {
-    const { authorization, context, rates, clock, deadline } = this.#o;
+  #checkBudget(): void {
+    const { authorization } = this.#o;
     if (this.#requests >= Math.min(MAX_REQUESTS, authorization.maxCostUnits)) throw new ConnectorError("budget_exhausted");
+  }
+
+  async #admit(operation: Operation): Promise<void> {
+    const { context, rates, clock, deadline } = this.#o;
+    this.#checkBudget();
     const wait = rates.admit(context.vaultBinding, operation.audience, clock);
     if (wait === 0) return;
     if (wait >= deadline.remainingMs) throw new ConnectorError("rate_limited", { retryAfterMs: Math.ceil(wait) });
@@ -274,8 +288,10 @@ export class Gateway implements GatewayPort {
       headers[name.toLowerCase()] = value;
     }
     await lastCheck();
-    // Policy may have changed while the credential was fetched. Nothing else happens between this check and the request.
     await this.#checkAuthorization();
+    // These are synchronous with sending. Other reads may have spent the budget while policy or credentials were pending.
+    this.#checkCall();
+    this.#checkBudget();
     onSend();
     this.#requests += 1;
     try {
@@ -344,10 +360,29 @@ export class Gateway implements GatewayPort {
     }
   }
 
+  /** Share only an outstanding read within the same invocation, including its retry and budget accounting. */
+  async #readShared(input: BuildInput): Promise<Answer> {
+    this.#checkCall();
+    const key = digest([input.operation.id, input.target.ref, input.path, input.query, input.page, JSON.stringify(input.body) ?? null]);
+    const pending = this.#pendingReads.get(key);
+    if (pending) {
+      pending.shared = true;
+      return structuredClone(await pending.answer);
+    }
+    const current = { answer: this.#readWithRetries(input), shared: false };
+    this.#pendingReads.set(key, current);
+    try {
+      const answer = await current.answer;
+      return current.shared ? structuredClone(answer) : answer;
+    } finally {
+      this.#pendingReads.delete(key);
+    }
+  }
+
   async read(operationId: string, input: OperationInput): Promise<OperationAnswer> {
     const operation = this.#operation(operationId);
     if (operation.mutates) throw new ConnectorError("unsupported_operation");
-    const { value, revision, gaps } = await this.#readWithRetries(this.#input(operation, copyOf(input), null));
+    const { value, revision, gaps } = await this.#readShared(this.#input(operation, copyOf(input), null));
     return { value, revision, gaps };
   }
 
@@ -420,24 +455,32 @@ export class Gateway implements GatewayPort {
     if (operation.mutates) throw new ConnectorError("unsupported_operation");
     const input = copyOf(given);
     const { paging } = operation;
-    const binding = digest([this.#o.cursorBinding, operationId, input.target.ref, { ...input.query }]);
+    const size = paging.mode === "none" ? 0 : Math.min(paging.max, Math.max(paging.min, page.limit));
+    const binding = digest([this.#o.cursorBinding, operationId, input.target.ref, input.path ?? {}, input.query ?? {},
+      JSON.stringify(input.body) ?? null, size]);
     if (paging.mode === "none") {
       // `slice` opens it again. A cursor that is not valid should cost no request.
       if (page.cursor !== undefined) this.#o.sealer.open(page.cursor, binding, this.#o.clock.now());
-      const answer = await this.#readWithRetries(this.#input(operation, input, { size: 0, at: null }));
-      const kept = (answer.items ?? []).flatMap((item) => project(item) ?? []);
-      const { items, coverage } = this.slice(kept.map((each) => each.value), page, digest(kept.map((each) => each.key)), binding);
-      const missing = [...new Set(answer.gaps)].sort();
-      return { items, coverage: { ...coverage, gaps: missing, complete: coverage.complete && missing.length === 0 } };
+      const answer = await this.#readShared(this.#input(operation, input, { size, at: null }));
+      const kept = new Map<string, T>();
+      const gaps = new Set(answer.gaps);
+      for (const item of answer.items ?? []) {
+        const each = project(item);
+        if (!each) continue;
+        if (kept.has(each.key)) gaps.add("source_changed");
+        else kept.set(each.key, each.value);
+      }
+      const { items, coverage } = this.slice([...kept.values()], page, digest([...kept.keys()]), binding);
+      return { items, coverage: { ...coverage, gaps: [...gaps].sort(), complete: coverage.complete && gaps.size === 0 } };
     }
 
     const { sealer, clock } = this.#o;
-    const size = Math.min(paging.max, Math.max(paging.min, page.limit));
     let position: Position = page.cursor === undefined ? START : sealer.open(page.cursor, binding, clock.now());
     const items: T[] = [];
     const keys = new Set<string>();
     const gaps = new Set<string>();
     let next: Position | null = null;
+    let scanned = 0;
 
     for (let pages = 0; ; pages += 1) {
       if (pages >= MAX_PAGES) {
@@ -445,9 +488,14 @@ export class Gateway implements GatewayPort {
         next = position;
         break;
       }
+      if (scanned >= MAX_SCANNED_RECORDS) {
+        gaps.add("record_limit");
+        next = position;
+        break;
+      }
       let answer: Answer;
       try {
-        answer = await this.#readWithRetries(this.#input(operation, input, { size, at: position.at }));
+        answer = await this.#readShared(this.#input(operation, input, { size, at: position.at }));
       } catch (caught) {
         const error = asConnectorError(caught, "internal");
         // What was already read is still true. Only a passing fault may shorten a list; a refusal may not.
@@ -458,12 +506,14 @@ export class Gateway implements GatewayPort {
       }
       answer.gaps.forEach((gap) => gaps.add(gap));
       const list = answer.items ?? [];
+      if (position.skip > 0 && position.pageMark !== sha256(JSON.stringify(list))) throw new ConnectorError("source_changed");
       const mark = answer.total === null ? null : String(answer.total);
       if (position.mark !== null && mark !== null && position.mark !== mark) gaps.add("source_changed");
       position = { ...position, mark: position.mark ?? mark };
 
       let index = position.skip;
-      for (; index < list.length && items.length < page.limit; index += 1) {
+      for (; index < list.length && items.length < page.limit && scanned < MAX_SCANNED_RECORDS; index += 1) {
+        scanned += 1;
         const each = project(list[index] ?? null);
         if (!each) continue;
         if (keys.has(each.key)) gaps.add("source_changed");
@@ -473,7 +523,8 @@ export class Gateway implements GatewayPort {
         }
       }
       if (index < list.length) {
-        next = { ...position, skip: index };
+        if (scanned >= MAX_SCANNED_RECORDS) gaps.add("record_limit");
+        next = { ...position, skip: index, pageMark: sha256(JSON.stringify(list)) };
         break;
       }
 
@@ -496,7 +547,7 @@ export class Gateway implements GatewayPort {
         // The list keeps the size of our own cursor bounded. Loops longer than this still end at the page limit.
         position = { ...position, seen: seen.slice(-64) };
       }
-      position = { ...position, at, skip: 0, read };
+      position = { ...position, at, skip: 0, read, pageMark: null };
       if (items.length >= page.limit) {
         next = position;
         break;

@@ -71,6 +71,7 @@ function paging(operation: OperationSnapshot): Paging {
 function restOperation([id, family, privilege, method, path, permission, sdkMethod]: (typeof REST_ROWS)[number]): Operation {
   const reviewed = snapshot.operations.find((operation) => operation.id === id);
   if (!reviewed) throw new Error(`no reviewed schema for ${id}`);
+  if (reviewed.method !== method || reviewed.path !== path) throw new Error(`the reviewed route differs for ${id}`);
   const mutates = method !== "GET" && privilege !== "S";
   const self = permission === "self verify";
   const [state, stateReason] = ((): readonly [State, string | null] => {
