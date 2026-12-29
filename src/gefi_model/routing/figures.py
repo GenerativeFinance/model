@@ -71,16 +71,28 @@ def _sign(hit: re.Match[str], plain: str) -> str:
     return "-" if minus or (hit["open"] and hit["close"]) else ""
 
 
-def each(text: str) -> Iterator[tuple[int, Decimal, str]]:
-    """Every figure that has one reading: where it starts, its value and `percent`, `bps` or nothing as its unit."""
-    plain = _plain(text)
+def each(plain: str) -> Iterator[tuple[int, int, Decimal, str]]:
+    """Positions and values in text already normalized by `readable`. Keep rates and scales distinct."""
+    plain = plain.translate(_DASHES)
     for hit in _NUMBER.finditer(plain):
         scale = " ".join((hit["scale"] or "").lower().split())
-        unit = "percent" if scale in _PERCENT else "bps" if scale in _BPS else ""
+        if scale in ("percentage point", "percentage points"):
+            unit = "percentage_points"
+        elif scale in _PERCENT:
+            unit = "percent"
+        elif scale in _BPS:
+            unit = "bps"
+        else:
+            unit = {"x": "multiple", "‰": "per_mille"}.get(scale, "")
         digits = hit["digits"].replace(",", "") if _GROUPED.fullmatch(hit["digits"]) else None
         # A spelling with two readings, such as `12,5`, agrees with no amount, so it is given as one that none can be.
-        value = Decimal(_sign(hit, plain) + digits) * _TIMES.get(scale, 1) if digits else Decimal("-Infinity")
-        yield hit.start("digits"), value, unit
+        # A long literal cannot equal an accepted host amount. Bound it before Decimal arithmetic as well.
+        value = (
+            Decimal(_sign(hit, plain) + digits) * _TIMES.get(scale, 1)
+            if digits and len(digits) <= 27
+            else Decimal("-Infinity")
+        )
+        yield hit.start("digits"), hit.end(), value, unit
 
 
 def without(text: str) -> str:

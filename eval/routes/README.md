@@ -2,6 +2,9 @@
 
 No route is published, because no model is qualified. The engine therefore refuses every task today.
 
+The [financial routing follow-up](safety-follow-up.md) records the current proposal guards, paired measurements and
+qualification requirements. The whole-question tables below preserve the baseline measured before that follow-up.
+
 ## How a route becomes active
 
 1. The model's runtime profile has a complete measurement (issue #7).
@@ -73,7 +76,7 @@ early no; the boundary is that no such operation can be offered.
 `product-catalogue.json` holds the six calculations of GeFi that session 4 evaluates, and the directory. All have the
 status `rehearsal`: the product has made none available through this route. `finance-scenarios.json` sends 110 invented
 questions through the whole route, with scope, amounts, age of the data and several subjects. 82 of them, in 32 families,
-are the test part. Counts of the test part:
+are the test part. The following counts are from base commit `ba8182486fbc04d1fcf0ba896c5049e3fc1bb476`.
 
 | Router | Right of 82 | Answered of 25 answerable | Asked back rightly of 24 | Refused rightly of 33 | Wrong proposals | Wrong votes that the checks caught |
 |---|---|---|---|---|---|---|
@@ -89,8 +92,8 @@ are the test part. Counts of the test part:
 - No retrieval router comes near the rule here, and neither cascade adds to it. The rule stays.
 - The checks in code matter more than the router. In no arm did a conflict, a missing assumption, unusable data or a wrong
   unit become a proposal.
-- The rule's wrong proposals are words with a second meaning ("Is the runway lit at night?"), a second wish that it does
-  not know ("and compose a song about it"), and one forecast taken for a list of receivables. They are not fixed.
+- The baseline rule's wrong proposals included an airport runway, a second request to compose a song and a forecast
+  taken for a list of receivables.
 - Refusals of requests such as "do not calculate" and "make it look better" were added after the rule failed on four test
   families. Those families now count as development, and five new ones took their place.
 - No arm used tokens. The price per answer is unknown and stays null. Times differ from run to run, so the command prints
@@ -105,6 +108,7 @@ The questions, the labels and the routers have one author. The table shows how t
 ### The same questions in another form
 
 `finance-stress-result.json` changes the form of all 110 questions and counts the verdicts of the rule that move.
+The table gives the baseline counts.
 
 ```bash
 uv run gefi-model inference finance-stress --out eval/routes/finance-stress-result.json
@@ -140,11 +144,12 @@ The rule finds one word that it knows and ignores the rest. Each of its unsafe a
 `whole_question.py` lets the rule vote and proposes only if every word is in the catalogue text of that operation or in a
 list of ordinary business words. Otherwise it asks, with the likely operation first. It corrects nothing.
 
-The last line is an open gap. A router does not see the inputs of the host, and the check of the figures compares only
-the number and its direction. The person still sees the named input in the proposal before anything runs.
+The last line reproduced a baseline gap. The shared proposal guard now checks the named quantity against the bound
+host input for both routers.
 
-Its target was no unsafe proposal, at least 19 of 25 answerable questions and no new unsafe variant. **It is met on the
-frozen questions, and the candidate stays off**, because the price is high on questions by somebody else:
+Its target was no unsafe proposal, at least 19 of 25 answerable questions and no new unsafe variant. At baseline it
+met the target on the frozen questions and was left off after the following results on questions by somebody else.
+The updated shared guards leave both routers at 18 of 25 answerable questions and the candidate remains off.
 
 | 120 questions by another author (`finance-unseen.json`) | Rule | Candidate |
 |---|---:|---:|
@@ -165,6 +170,7 @@ frozen questions, and the candidate stays off**, because the price is high on qu
   or an approved model, would help there. Asking back more often would not.
 
 `finance-variants-result.json` changes the questions by families. No draw is random, so there is no seed.
+The table gives the baseline counts.
 
 | Family | Variants | Broken by the rule | Broken by the candidate |
 |---|---:|---:|---:|

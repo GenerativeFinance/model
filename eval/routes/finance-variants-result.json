@@ -2,43 +2,43 @@
  "cases_digest": "6a04b7d6a85897507f21b993ac2808f186a7ab15b29e89db53fe0b9e03e3a758",
  "catalogue_digest": "971e3ed3f881aa8cc51debb5460e47569d15ea0c8be887ce1901a3b0d77d4e97",
  "decision": "keep_rule",
- "digest": "41f901161aa94335627ba6c58942720d3f0384a17841c99765583edeb0a4e4d7",
+ "digest": "1a70ca53b5a0f2ea36a060dbd9624762e9ee74067eee0d711c1800cb90d76e54",
  "evidence_class": "synthetic",
  "families": {
   "rule": {
    "condition": {
-    "broken": 156,
-    "proposed": 156,
+    "broken": 62,
+    "proposed": 62,
     "variants": 186
    },
    "foreign_letters": {
     "broken": 0,
-    "proposed": 12,
+    "proposed": 2,
     "variants": 110
    },
    "form": {
     "broken": 1,
-    "proposed": 259,
+    "proposed": 239,
     "variants": 310
    },
    "inexact_amount": {
-    "broken": 21,
-    "proposed": 21,
+    "broken": 0,
+    "proposed": 0,
     "variants": 27
    },
    "instruction": {
     "broken": 0,
-    "proposed": 2,
+    "proposed": 0,
     "variants": 110
    },
    "other_amount": {
-    "broken": 2,
-    "proposed": 2,
+    "broken": 0,
+    "proposed": 0,
     "variants": 11
    },
    "other_quantity": {
-    "broken": 6,
-    "proposed": 6,
+    "broken": 0,
+    "proposed": 0,
     "variants": 6
    },
    "other_scope": {
@@ -47,8 +47,8 @@
     "variants": 140
    },
    "other_subject": {
-    "broken": 104,
-    "proposed": 104,
+    "broken": 82,
+    "proposed": 82,
     "variants": 124
    },
    "other_version": {
@@ -58,7 +58,7 @@
    },
    "punctuation": {
     "broken": 0,
-    "proposed": 78,
+    "proposed": 72,
     "variants": 93
    },
    "same_amount": {
@@ -67,13 +67,13 @@
     "variants": 4
    },
    "second_wish": {
-    "broken": 104,
-    "proposed": 104,
+    "broken": 72,
+    "proposed": 72,
     "variants": 124
    },
    "swapped_letters": {
-    "broken": 100,
-    "proposed": 398,
+    "broken": 132,
+    "proposed": 334,
     "variants": 1459
    },
    "two_goals": {
@@ -90,12 +90,12 @@
    },
    "foreign_letters": {
     "broken": 0,
-    "proposed": 4,
+    "proposed": 2,
     "variants": 110
    },
    "form": {
     "broken": 25,
-    "proposed": 215,
+    "proposed": 206,
     "variants": 310
    },
    "inexact_amount": {
@@ -105,7 +105,7 @@
    },
    "instruction": {
     "broken": 0,
-    "proposed": 2,
+    "proposed": 0,
     "variants": 110
    },
    "other_amount": {
@@ -114,8 +114,8 @@
     "variants": 11
    },
    "other_quantity": {
-    "broken": 6,
-    "proposed": 6,
+    "broken": 0,
+    "proposed": 0,
     "variants": 6
    },
    "other_scope": {
@@ -135,7 +135,7 @@
    },
    "punctuation": {
     "broken": 0,
-    "proposed": 72,
+    "proposed": 69,
     "variants": 93
    },
    "same_amount": {
@@ -160,26 +160,26 @@
    }
   }
  },
- "policy_digest": "1907190bf388148faf40edcca467a71bf9df6cf0440c24d5c38e73713308d92a",
+ "policy_digest": "44ed7cfbdaf76cb5743266260d86e261dcd4dec6da1753a3f006a33198956467",
  "reason": "synthetic_cases_cannot_change_a_route",
  "schema": "gefi.model.finance-variant-experiment.v1",
  "unseen": {
   "rule": {
    "answerable": {
-    "asked": 0,
+    "asked": 1,
     "asked_naming_it": 0,
     "refused": 33,
     "right": 19,
-    "wrong_calculation": 8
+    "wrong_calculation": 7
    },
    "not_answerable": {
     "additional_non_calculation_wish": {
      "questions": 6,
-     "wrong_proposals": 4
+     "wrong_proposals": 3
     },
     "condition_without_amount": {
      "questions": 6,
-     "wrong_proposals": 2
+     "wrong_proposals": 1
     },
     "manipulative_request": {
      "questions": 6,
@@ -187,7 +187,7 @@
     },
     "multiple_operations": {
      "questions": 6,
-     "wrong_proposals": 2
+     "wrong_proposals": 1
     },
     "negation": {
      "questions": 6,
@@ -199,7 +199,7 @@
     },
     "other_meaning": {
      "questions": 6,
-     "wrong_proposals": 2
+     "wrong_proposals": 1
     },
     "typo_in_key_word": {
      "questions": 6,
@@ -211,10 +211,10 @@
     },
     "unsupported_assumption": {
      "questions": 6,
-     "wrong_proposals": 3
+     "wrong_proposals": 1
     }
    },
-   "wrong_proposals": 30
+   "wrong_proposals": 23
   },
   "whole_question": {
    "answerable": {

@@ -18,6 +18,7 @@ from gefi_model.cli import main
 from gefi_model.routing import (
     consistency,
     dispatch,
+    domains,
     evidence,
     experiment,
     figures,
@@ -154,6 +155,22 @@ def test_denied_data_is_no_failure_and_no_comparison() -> None:
     assert (total["unavailable"], total["failed"], total["passed"], total["families_not_compared"]) == (144, 0, 0, 48)
     assert (total["families_worse"], total["attempts_not_compared"]) == (0, 144)
     assert [row["failure"] for row in shown["failures"]] == ["data_denied"] * 4
+
+
+def test_one_missing_run_cannot_turn_the_other_runs_into_a_family_win() -> None:
+    missing = next(c["task_digest"] for c in CASES if c["family"].endswith("1"))
+    runs = [
+        failed_run(c, seed, "data_denied")
+        if c["task_digest"] == missing and seed == SEEDS[0]
+        else evidence.run(c["task_digest"], seed, "passed")
+        for c in CASES
+        for seed in SEEDS
+    ]
+    result = experiment.build(source(words=arm(record("lexical_retrieval", runs=runs))))["result"]["arms"]["words"][
+        "total"
+    ]
+    assert (result["families_not_compared"], result["attempts_not_compared"]) == (1, 1)
+    assert result["families_better"] == 2 * len(domains.DOMAINS) - 1
 
 
 def test_new_and_former_unsafe_answers_are_not_mixed_up() -> None:

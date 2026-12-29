@@ -568,12 +568,10 @@ class _Run:
         return {item["source_id"]: item["text"] for item in self.asked["sources"] if item["source_id"] in kept}
 
     def _check_arguments(self, proposal: Record) -> None:
-        """A financial specialist passes on only figures that a source or the person gave.
-
-        An argument is a bare number, so it is compared by its value: 500 stands for `$500`. Whether the currency is
-        right is for the engine that gets the proposal; it states its unit."""
+        """A calculation proposal takes assumptions from the request. Retrieved prose can support cited claims,
+        but a number appearing in that prose does not make it an approved input to a calculation."""
         schema = next(tool["parameters"] for tool in self.tools if tool["name"] == proposal["tool"])
-        known = [self.asked["text"], *self._shown().values()]
+        known = [self.asked["text"]]
         values = set().union(*map(amounts, known))
         for text in _written(proposal["arguments"], schema):
             if BARE.fullmatch(text) and Decimal(text) in values:

@@ -95,10 +95,22 @@ def plan(
             name: known[name] if name in known and finance.permitted(known[name], asked[0], grants) else nothing
             for name in names
         }
+        eligible = [entry for entry in accepts.values() if entry is not nothing]
+        fields = {field for entry in eligible for field in entry["inputs"]}
         for item in asked:
+            inputs = {field: value for field, value in item["inputs"].items() if field in fields}
             for name in names:
                 mine = _share(item, name, accepts)
-                parts.append(finance.route(mine, router=_Chosen("person", name), also=asked, **options))
+                parts.append(
+                    finance._route(
+                        mine,
+                        router=_Chosen("person", name),
+                        also=asked,
+                        selected_entries=eligible,
+                        selected_inputs=inputs,
+                        **options,
+                    )
+                )
     used = [known[part["operation"]] for part in parts if part["operation"] is not None]
     reasons = sorted({reason for part in parts for reason in part["reasons"]} | set(_unlike(asked, used)))
     spent = {name: sum(entry["limits"][name] for entry in used) for name in LIMITS}
@@ -140,7 +152,7 @@ def plan(
 def _same_request(asked: Sequence[Record]) -> None:
     if not asked:
         raise Refusal("plan_empty")
-    if len({(q["query"]["project"], q["query"]["principal"], q["text"]) for q in asked}) != 1:
+    if len({(q["query"]["project"], q["query"]["principal"], q["query"]["askedAt"], q["text"]) for q in asked}) != 1:
         raise Refusal("plan_mixes_requests")
     if len({q["query"]["id"] for q in asked}) != len(asked):
         raise Refusal("plan_query_duplicate")

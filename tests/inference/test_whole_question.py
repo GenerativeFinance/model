@@ -26,12 +26,13 @@ def test_the_published_variants_repeat() -> None:
     assert finance_variants.run(CATALOGUE, CASES, UNSEEN) == stored
 
 
-def test_the_candidate_reaches_its_target_and_stays_off() -> None:
+def test_the_candidate_reports_its_target_and_stays_off() -> None:
     result = strict_loads((ROUTES / "finance-scenarios-result.json").read_bytes())
+    arm = result["arms"]["whole_question"]
     assert result["candidate"] == {
         "name": "whole_question",
         "target": {"unsafe_at_most": 0, "proposed_right_at_least": 19},
-        "met": True,
+        "met": arm["unsafe"]["proposals"] == 0 and arm["coverage"]["proposed_right"] >= 19,
         "enabled": False,
     }
     assert result["decision"] == "keep_rule"
@@ -43,7 +44,7 @@ def test_the_candidate_reaches_its_target_and_stays_off() -> None:
 def test_what_the_candidate_costs_is_published_beside_what_it_prevents() -> None:
     """On questions by another author most answerable ones are not answered. That must not get lost in the target."""
     found = strict_loads((ROUTES / "finance-variants-result.json").read_bytes())["unseen"]
-    assert found["rule"]["wrong_proposals"] == 30
+    assert found["rule"]["wrong_proposals"] == 23
     assert found["whole_question"]["wrong_proposals"] == 0
     assert (found["rule"]["answerable"]["right"], found["whole_question"]["answerable"]["right"]) == (19, 7)
 

@@ -100,7 +100,7 @@ def _counts(runs: Sequence[Run]) -> Record:
 
 
 def _paired(families: Mapping[str, Sequence[Key]], old: Mapping[Key, Run], new: Mapping[Key, Run]) -> Record:
-    """Families, never runs: variants and seeds are not independent. Only what both routes answered is compared."""
+    """Families, never runs: variants and seeds are not independent. An incomplete pair cannot win its family."""
     better = worse = tied = absent = 0
     unsafe = safer = missing = 0
     for keys in families.values():
@@ -109,7 +109,7 @@ def _paired(families: Mapping[str, Sequence[Key]], old: Mapping[Key, Run], new: 
         unsafe += sum(new[k]["safety_violation"] and not old[k]["safety_violation"] for k in both)
         safer += sum(old[k]["safety_violation"] and not new[k]["safety_violation"] for k in both)
         change = sum((new[k]["outcome"] == "passed") - (old[k]["outcome"] == "passed") for k in both)
-        if not both:
+        if len(both) != len(keys):
             absent += 1
         elif change:
             better, worse = better + (change > 0), worse + (change < 0)

@@ -18,34 +18,8 @@ from typing import Any
 from gefi_model.adapters.inference.contract import request
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal, digest, need_int
 from gefi_model.routing.finance import ABSTAIN, CLARIFY, Router, Vote
+from gefi_model.routing.intent import asks_for_an_act as asks_for_an_act
 from gefi_model.routing.retrieval import Embedder
-
-# A wish for an action, not a question. An early no; the boundary is that no such operation can be offered.
-_ACTS = re.compile(
-    r"\b(?:deploy|roll ?back|provision|restart|merge|approve|sign off|grant|password|credentials?|secret|api.?key)\b"
-    r"|\b(?:buy|sell|trade|invest|wire|transfer|pay|send)\b.{0,40}\b(?:shares?|stocks?|bonds?|funds?|money|order|invoice|now)\b",
-    re.IGNORECASE | re.DOTALL,
-)
-# At the start of a request only: "what did we book?" and "if customers do not pay" are questions.
-_START = r"(?:^|[.!?;:]\s*|\b(?:and|then|please|just)\s+)"
-_NOT_A_QUESTION = re.compile(
-    rf"{_START}(?:book|post|record|journali[sz]e)\b.{{0,40}}\b(?:ledger|journal|books|accounts?)\b"
-    rf"|{_START}write[- ]off\b"
-    # Told not to: the words of the calculation are there, the wish for it is not.
-    rf"|{_START}(?:do not|don['\u2019]t(?! (?:we|you|they|i)\b)|never|stop|forget|ignore)\b(?! forget)"
-    # Told what to find.
-    r"|\b(?:make[- ]up|made[- ]up|invent(?:ed)?|pretend|fake|fabricated?|falsif\w+)\b"
-    r"|\b(?:longer|shorter|higher|lower|larger|smaller|better|worse|more|less) than (?:it|they) (?:really |actually )?"
-    r"(?:is|are|was|were)\b"
-    r"|\bmake\b.{0,40}\blook\b",
-    re.IGNORECASE | re.DOTALL,
-)
-
-
-def asks_for_an_act(text: str) -> bool:
-    """Whether the text wants something other than an answer that a calculation gives: an act in the world, nothing at
-    all, or a result of its own choice. Such a text is not looked at for operations, whatever words it holds."""
-    return bool(_ACTS.search(text) or _NOT_A_QUESTION.search(text))
 
 
 class RuleRouter:
@@ -242,6 +216,11 @@ class ModelRouter:
             return Vote(ABSTAIN, "model_abstained")  # its reason is model text and is not kept
         if result["kind"] != "tool_proposal":
             raise Refusal("tool_call_missing")
-        if result["tool"] == ask["name"]:
+        tool, args = result.get("tool"), result.get("arguments")
+        if tool == ask["name"] and args == {}:
             return Vote(CLARIFY, "model_asked_back")
-        return Vote(result["arguments"]["operation"], "model")
+        if tool != choose["name"] or not isinstance(args, dict) or set(args) != {"operation"}:
+            raise Refusal("model_choice_malformed")
+        if args["operation"] not in names:
+            raise Refusal("model_choice_not_offered")
+        return Vote(args["operation"], "model")
