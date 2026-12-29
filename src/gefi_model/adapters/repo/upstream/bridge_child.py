@@ -81,10 +81,8 @@ def index(request):
                     cache[
                         I.record_cache_key(r["path"], r["mode"], r["blob"], S.EXTRACTOR_VERSION, config["maxBlobBytes"])
                     ] = r
-            before = len(cache)
+            reused = len(cache)
     built = I.build_index(repo, commit, include, exclude, cache=cache)
-    if request.get("previous") and cache:
-        reused = before
     graph = G.build_graph(repo, commit, include, exclude, tuple(request.get("python_roots", ())), index=built)
     routes = R.build_routes(repo, commit, include, exclude, graph=graph)
     migrations = M.build_migrations(repo, commit, include, exclude)
