@@ -66,12 +66,22 @@ def propose(
     library.policy.check("producers", author)
     if residual.remedy == "consider_adaptation":
         raise Refused("training_disabled")
-    require(residual.remedy in FITS and residual.failures, "remedy_not_measured")
+    evidence = {
+        "improve_prompt": residual.fixed_by_prompt,
+        "improve_retrieval": residual.fixed_by_context,
+        "add_retry_or_check": residual.unstable,
+    }
+    require(
+        residual.remedy in FITS and evidence.get(residual.remedy) and not (residual.unavailable or residual.unmeasured),
+        "remedy_not_measured",
+    )
     names = sorted(set(lesson_ids))
     lessons = [library.lesson(name) for name in names]
     links = library.regressions()
     require(len({lesson.family for lesson in lessons}) > 1, "incident_not_recurring")
     for name in names:
+        state = links.get(name, {}).get("state")
+        require(state not in ("failed", "unstable"), f"regression_{state}")
         # Two lessons about one change are one observation, even when a reviewer admitted both.
         twins = {n for n, why in library.similar(name).items() if n in names and "same_change" in why}
         require(not twins, "support_counted_twice")

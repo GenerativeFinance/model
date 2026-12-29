@@ -38,6 +38,8 @@ directory may lie on a disk that is not encrypted.
 | It is outside any Git worktree | `state_inside_git_worktree` |
 | It is a database, and not locked for longer than five seconds | `store_unreadable`, `store_busy` |
 
+- Drive previews use read-only connections for existing databases. They verify the migration ledger without
+  applying changes and refuse sidecars before opening a preview. An absent database is represented in memory.
 - **A refusal changes nothing.** There is no automatic `chmod`: who could read a file until now is for you to judge.
 - State from an earlier version usually passes. If `state_directory_not_private` appears, look at what lies there, then
   run `chmod 700` on that directory yourself.

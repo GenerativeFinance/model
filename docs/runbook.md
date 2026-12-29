@@ -169,6 +169,12 @@ A run has three control groups named `gefi-run-<run id>` and one folder of that 
 start of the run until its receipt is written. Proofs use `gefi-run-proof…` and `/tmp/gefi-proof-…`, and the next proof sweeps
 those of dead supervisors. A folder from an earlier version stays, because its name does not say enough about its owner.
 
+If cleanup returns `containment_unproven` with an open run, keep the journal and scratch together. Stop the supervisor,
+inspect the resources and their recorded owner, then restart that supervisor so it can finish cleanup before issuing a
+receipt. The spent ticket stays spent. An unreadable process record is `unclear`. Linux group cleanup binds the process
+reference and verifies membership again before signalling it. The machine prototype recovers proof machines only while
+holding a matching proof directory lock. A machine with no matching proof directory needs operator inspection.
+
 If only the workers are the problem, `Operations.sweep()` closes silent runs. A late result from them is refused.
 `Operations.shutdown()` takes no new work, waits for open runs, and halts last.
 
@@ -244,8 +250,9 @@ is the exception, see below.
 ### Leftovers and uncertain results
 
 Backup and restore work in a private folder beside the target, such as `.b1.partial-x7k2` or `.state-2.restoring-x7k2`.
-A run deletes only its own. After a kill its folder and an empty `.TARGET.lock` stay. Neither blocks the next run, and
-nothing deletes them by itself, because they may be evidence.
+A run holds its staging directory open and checks its identity before publishing or cleaning it. A directory that
+appeared under a vacated name stays in place. After a kill its folder and an empty `.TARGET.lock` stay. The next run can
+take the lock, and the leftovers stay available for inspection.
 
 1. Make sure that no backup or restore is running.
 2. After `publication_uncertain`: note the `manifest_digest` from the message. For a backup, restore it into a trial folder
@@ -296,6 +303,26 @@ authorized operator, the evidence for each, and who may sign.
 
 Give the reviewer the exact commits, the commands, expected and observed results, and receipt digests. Say what is mock and
 what was not run. The author of a change does not review it.
+
+## Repeat the local recovery checks
+
+```bash
+uv run python tests/isolation/benchmark_supervised_ops.py
+uv run pytest -q -s tests/isolation/test_publish.py -k 'competing or twenty_five or staging_cleanup'
+uv run gefi-model ops drill
+uv run gefi-model ops authority-drill
+```
+
+In 25 simulated overlaps on the shared Linux host, the healthy run stayed active while its peer recovered. The median
+for an uninterrupted serial pair was 364.4 ms. An overlapping pair with an injected cleanup interruption and restart
+took 379.4 ms median. Restart cleanup took 29.7 ms median and 103.6 ms maximum. The two journals retained 417,792 bytes
+with zero simulated machines and zero scratch directories left. These timings include local fixture setup and exclude
+real guest execution.
+
+Two sets of 25 publication races each elected one publisher per target and left no orphan staging directories. A
+concurrent restore test published one halted state and replayed the recorded withdrawal. The synthetic operator drill
+recovered in 98 ms, replayed two withdrawals and lost one event written after the backup. These measurements establish
+no recovery SLA or machine qualification.
 
 ## Roll back
 
@@ -371,11 +398,12 @@ The output holds digests and reason codes, and nothing else of the documents. If
 synthetic, the result says `integration: mock`.
 
 - **One use.** The nonce file remembers which documents an authorization was used for. Other documents are refused with
-  `nonce_reused`. A corrected observation is refused as well, even if it only repairs a typing error: a second signed
-  account of one run is what this check looks for. Read the observation before you sign it. Keep the file with the
-  operator, outside the runner. Whoever deletes it makes a second use possible.
+  `nonce_reused`. The binding covers the signed authorization body as well as the receipt and observation. Extending
+  the authorization or correcting an observation requires a new authorization and run. Older nonce entries stay spent.
+  If they cannot be matched to the authorization under this rule, preserve the old result and use a fresh nonce for the
+  next run. Keep the file with the operator, outside the runner.
 - **One end.** The same file remembers the time at which an authorization was found expired, and nothing is judged by an earlier
-  time later. If the clock was wrong and far ahead, go on with a copy of the file from before.
+  time later. If the clock was wrong, preserve the recorder and ask the operator to retire the affected authorizations.
 - **Withdraw** a record by its digest, which is the digest of the signed body. The digest of the receipt, machine, launcher
   or image works as well. From then on, each comparison gives `authorization_withdrawn`:
 
@@ -386,3 +414,24 @@ uv run gefi-model ops withdraw authority host-record <digest> --state ~/gefi-mod
 
 - An expired authorization is refused also for a run that was fine at its time. Keep the output of the first comparison.
 - After a restart of the host, the boot is another one. Sign a new authorization.
+
+Run `uv run pytest -q -s tests/isolation/test_observation.py::test_a_thousand_records_give_the_same_answers_again` for
+the 1,000-record synthetic comparison. On the shared Linux host, the median fell from 21.63 ms on
+`ba8182486fbc04d1fcf0ba896c5049e3fc1bb476` to 11.41 ms. The p99 fell from 140.05 ms to 61.67 ms. The recorder now
+checks the time floor and the nonce in one verified walk under its transaction lock. Both revisions reproduced the
+same expected verdict counts.
+
+## Verify federated study readiness
+
+Use the offline study authority, terms, round record and protocol exchange described in the study contracts. A repeated
+round uses the original history for reproducibility and checks the latest consent versions and withdrawals before
+returning a current result. The book checks the same head under its write lock. If another operator changed it during
+review, reload the book and its current authority record. Do not retry with the previous consent snapshot.
+
+Use `uv run pytest tests/isolation/test_assurance.py` to reproduce the synthetic withdrawal and parallel-review cases.
+A matching synthetic exchange supplies contract evidence. An approved real backend, real participant authorizations,
+and independent protocol review are still required for real-study assurance.
+
+The `assurance()` measurement in `tests/isolation/timing.py` checks synthetic cohorts at four sizes. On the shared
+Linux host, recomputing after a withdrawal took a median 5.2 ms for 10 participants, 335 ms for 1,000 and 3.97 s
+for 10,000. These runs measure the decision code's overhead and leave protocol qualification to independent review.

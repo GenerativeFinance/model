@@ -30,14 +30,19 @@ _DENIED = (errno.EACCES, errno.EPERM, errno.EROFS, errno.ENOSPC, errno.EDQUOT)
 _UNSUPPORTED = (errno.EINVAL, errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP)
 
 
-@dataclass(frozen=True)
+@dataclass
 class Staging:
     folder: Path
     target: Path
+    _descriptor: int
+    _published: bool = False
 
     def publish(self, **noted: str) -> None:
         """Rename the folder to its target. `noted` is what the operator has to know when only the last sync failed."""
+        if self._published or not _is(self.folder, self._descriptor):
+            raise Refused("target_busy")
         rename_new(self.folder, self.target)
+        self._published = True
         try:
             sync(self.target.parent)
         except OSError:
@@ -51,10 +56,16 @@ def staged(target: Path, purpose: str) -> Iterator[Staging]:
     with _named_refusals(), _alone(target):
         must_be_absent(target)
         folder = Path(tempfile.mkdtemp(prefix=f".{target.name}.{purpose}-", dir=target.parent))
+        handle = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        stage = Staging(folder, target, handle)
         try:
-            yield Staging(folder, target)
+            yield stage
         finally:
-            shutil.rmtree(folder, ignore_errors=True)  # After the rename there is nothing under this name.
+            try:
+                if not stage._published and _is(folder, handle):
+                    shutil.rmtree(folder, ignore_errors=True)
+            finally:
+                os.close(handle)
 
 
 def must_be_absent(target: Path) -> None:

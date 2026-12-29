@@ -18,20 +18,16 @@ SHINGLE = 13
 CONTAINMENT_LIMIT_BPS = 2000
 
 
-def _shingles(text: str) -> set[tuple[str, ...]]:
-    tokens = words(text)
-    return {tuple(tokens[i : i + SHINGLE]) for i in range(len(tokens) - SHINGLE + 1)} or (
-        {tuple(tokens)} if tokens else set()
-    )
-
-
 class _Text:
     """One text in the two forms that a comparison needs."""
 
     def __init__(self, text: str) -> None:
-        self.shingles = frozenset(_shingles(text))
-        self.phrase = f" {' '.join(words(text))} "
-        self.short = bool(self.shingles) and len(next(iter(self.shingles))) < SHINGLE
+        tokens = words(text)
+        self.shingles = frozenset(tuple(tokens[i : i + SHINGLE]) for i in range(len(tokens) - SHINGLE + 1)) or (
+            frozenset({tuple(tokens)}) if tokens else frozenset()
+        )
+        self.phrase = f" {' '.join(tokens)} "
+        self.short = 0 < len(tokens) < SHINGLE
 
 
 def _contained_bps(needle: _Text, haystack: _Text) -> int:
@@ -79,11 +75,13 @@ def scan(
 
     held = corpus if isinstance(corpus, Corpus) else Corpus(corpus)
     wanted, cutoff = _Text(answer), instant(slot["cutoff"])
-    fix = slot.get("fix_sha")
+    fix = (slot.get("fix_sha") or "")[:7].casefold()
     if _contained_bps(wanted, _Text(prompt)) >= CONTAINMENT_LIMIT_BPS:
         add("answer_in_prompt", "prompt")
-    if fix and fix[:7] in prompt:
+    if fix and fix in prompt.casefold():
         add("fix_identity_in_prompt", "prompt")
+    if any(token and token in prompt for token in canaries):
+        add("canary_in_prompt", "prompt")
     for document, body_text, available in held.read:
         text, where = document["text"], document["id"]
         if available is None:
@@ -92,7 +90,7 @@ def scan(
             add("document_after_cutoff", where)
         if document["lineage"] is not None and document["lineage"] == slot["lineage"]:
             add("same_lineage_in_corpus", where)
-        if fix and fix[:7] in text:
+        if fix and fix in text.casefold():
             add("fix_identity_in_corpus", where)
         if _contained_bps(wanted, body_text) >= CONTAINMENT_LIMIT_BPS:
             add("answer_in_corpus", where)

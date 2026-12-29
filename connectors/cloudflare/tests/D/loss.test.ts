@@ -200,7 +200,7 @@ test("a store that came back without the owner lines is not accepted as whole", 
   assert.equal(note.holder, broken.planDigest, "the witness knows the owner");
   // The backup copied `claims` before the job began and `jobs` after it ended.
   const copy = new Map([...disk.copy()].filter(([key]) => !key.startsWith("claims/")));
-  assert.equal(gate.watch(new Journal({ ...new Disk(), putOnce: () => false, get: (k) => copy.get(k) ?? null, list: (f) => [...copy.keys()].filter((k) => k.startsWith(`${f}/`)).map((k) => k.slice(f.length + 1)).sort() }), w.now), false);
+  assert.equal(gate.watch(new Journal({ ...new Disk(), putOnce: () => false, get: (k) => copy.get(k) ?? null, list: (f) => [...copy.keys()].filter((k) => k.startsWith(`${f}/`)).map((k) => k.slice(f.length + 1)).sort() }), w.now), true);
   const opened = open(putBack(copy));
   assert.deepEqual([opened.state, opened.reason, opened.reconciliation!.findings.map((f) => f.code)], ["closed", "evidence_insufficient", ["journal_damaged"]]);
 });

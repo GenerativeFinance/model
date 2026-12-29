@@ -7,7 +7,9 @@ before anything starts. Whatever happens next, the guest is gone and its folder 
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import stat
 import threading
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -28,6 +30,7 @@ from gefi_model.runner.boundary import (
     GUARANTEES,
     Backend,
     Boundary,
+    CleanupIncomplete,
     GuestLimits,
     GuestResult,
     GuestSpec,
@@ -128,6 +131,7 @@ class Supervisor:
         self._backend, self._scratch, self._clock, self._synthetic = backend, scratch, clock, synthetic_fixtures
         self.journal = Journal(state)
         self._proven: frozenset[str] | None = None
+        self._needs_recovery = False
         self._independence = independence
         self._notes: dict[str, Notes] = {}  # of this process only, so nobody can place notes for it
         try:
@@ -175,10 +179,19 @@ class Supervisor:
     def _folder(self, run_id: str) -> Path:
         return self._scratch / f"gefi-run-{run_id}"
 
-    def _discard(self, run_id: str) -> None:
+    def _discard(self, run_id: str, owned: os.stat_result | None = None) -> None:
         folder = self._folder(run_id)
-        if folder.exists():
-            shutil.rmtree(folder)
+        try:
+            found = folder.lstat()
+        except FileNotFoundError:
+            return
+        if (
+            found.st_uid != os.geteuid()
+            or not stat.S_ISDIR(found.st_mode)
+            or (owned is not None and not os.path.samestat(owned, found))
+        ):
+            raise CleanupIncomplete()
+        shutil.rmtree(folder)
 
     def check_boundary(self) -> frozenset[str]:
         """Refuse unless this host contains a guest well enough for this work. Needs no ticket."""
@@ -196,11 +209,15 @@ class Supervisor:
             return self._run(key, ticket_id, manifest, budget)
 
     def _run(self, key: RunKey, ticket_id: str, manifest: bytes, budget: ResourceBudget | None) -> RunRecord:
+        if self._needs_recovery:
+            raise CleanupIncomplete()
         run_id, earlier = self.journal.begin(key)
         if earlier is not None:
             return RunRecord(earlier)
         started = self._clock()
         record: RunRecord | None = None
+        owned: os.stat_result | None = None
+        leave_open = False
         try:
             try:
                 if self.journal.cancelled(run_id):  # before a ticket is spent
@@ -208,6 +225,13 @@ class Supervisor:
                 proven = self.check_boundary()
                 run = self._ledger.redeem_ticket(ticket_id, command_digest=self._catalogue.digest)
                 checked = self._check(run, manifest)
+                folder = self._folder(run_id)
+                try:
+                    folder.mkdir(mode=0o711)
+                except FileExistsError:
+                    raise Denied("containment_unproven") from None
+                owned = folder.lstat()
+                folder.chmod(0o711)
                 result, verdict = self._execute(run_id, checked, budget or run.grant.budget)
                 if fingerprint(checked.root) != checked.seen:
                     raise Denied("image_not_approved")  # Nobody knows which bytes the guest had.
@@ -215,13 +239,23 @@ class Supervisor:
                 if result.state == "exited" and (reason := self._stop_reason(run_id, run.grant_digest)):
                     raise Denied(reason)
             except Denied as error:
+                if isinstance(error, CleanupIncomplete):
+                    self._needs_recovery = True
+                    leave_open = True
+                    raise
                 record = RunRecord(self._receipt(run_id, key.request_digest, "refused", error.code, started=started))
         finally:
-            self._discard(run_id)
-            if record is None:  # Something unforeseen was raised. The run still gets an end.
-                interrupted = self._receipt(run_id, key.request_digest, "refused", "run_interrupted", started=started)
-                self.journal.finish(run_id, interrupted)
-            else:
+            if not leave_open:
+                try:
+                    if owned is not None:
+                        self._discard(run_id, owned)
+                except (CleanupIncomplete, OSError) as error:
+                    self._needs_recovery = True
+                    raise CleanupIncomplete() from error
+                if record is None:  # Something unforeseen was raised, but cleanup completed.
+                    record = RunRecord(
+                        self._receipt(run_id, key.request_digest, "refused", "run_interrupted", started=started)
+                    )
                 self.journal.finish(run_id, record.receipt)
         return record
 
@@ -269,8 +303,6 @@ class Supervisor:
     ) -> tuple[GuestResult, RunIndependence | None]:
         run, granted = checked.run, checked.run.grant.budget
         folder = self._folder(run_id)
-        folder.mkdir(mode=0o711)
-        folder.chmod(0o711)
         scopes = tuple(
             sorted({*run.grant.read_paths, *run.grant.write_paths, *(p.path for p in checked.manifest.protected)})
         )

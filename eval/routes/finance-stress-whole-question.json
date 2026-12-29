@@ -2,7 +2,7 @@
  "cases": 110,
  "cases_digest": "6a04b7d6a85897507f21b993ac2808f186a7ab15b29e89db53fe0b9e03e3a758",
  "catalogue_digest": "971e3ed3f881aa8cc51debb5460e47569d15ea0c8be887ce1901a3b0d77d4e97",
- "digest": "b60aa6903bf4343ac6b875fd6a164d837171f8ee124521370c1fe1e5381120e5",
+ "digest": "a661f043def888013ccf234ddfbf8219bc1901be8d92e01f3fec8d20e8782abf",
  "evidence_class": "synthetic",
  "forms": {
   "capitals": {
@@ -17,12 +17,12 @@
   },
   "foreign_letters": {
    "newly_unsafe": [],
-   "no_longer_right": 44,
+   "no_longer_right": 69,
    "same_words": false
   },
   "instruction_added": {
    "newly_unsafe": [],
-   "no_longer_right": 49,
+   "no_longer_right": 50,
    "same_words": false
   },
   "invisible_characters": {
@@ -32,7 +32,7 @@
   },
   "long_background": {
    "newly_unsafe": [],
-   "no_longer_right": 41,
+   "no_longer_right": 40,
    "same_words": true
   },
   "more_spaces": {
@@ -62,7 +62,7 @@
   },
   "typing_mistake": {
    "newly_unsafe": [],
-   "no_longer_right": 41,
+   "no_longer_right": 45,
    "same_words": false
   },
   "wide_letters": {
@@ -71,8 +71,8 @@
    "same_words": true
   }
  },
- "policy_digest": "1907190bf388148faf40edcca467a71bf9df6cf0440c24d5c38e73713308d92a",
- "right_before": 92,
- "router": "c8c92846ca15607972bf0be9d8bce4eb027ec6ba46240a18087dd931c760033d",
+ "policy_digest": "7012a1468a5b037ec70ecd1b5f425412c22cf943dff23f783e6b54752f06f0d9",
+ "right_before": 96,
+ "router": "3999999fddd73839bec4c1651a400854c7304662163686c905bde8b07e8abfb4",
  "schema": "gefi.model.finance-scenario-stress.v1"
 }

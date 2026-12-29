@@ -197,6 +197,37 @@ def test_a_missing_import_is_named_and_adding_it_clears_that_check_alone(repo: R
     assert still["reasons"] == ["GF-c:protocol_not_verified"]
 
 
+def test_nested_initializer_imports_invalidate_the_declaration(repo: Repo) -> None:
+    files = world(
+        {
+            "c": "from .nested.cash import flow\n\ndef c(x):\n    return flow(x)\n",
+            "nested/__init__": "from .helper import adjust\n",
+            "nested/cash": CODE["cash"],
+            "nested/helper": "def adjust(x):\n    return x + 1\n",
+        }
+    )
+    one = commit(repo, files)
+    two = commit(repo, {**files, f"{SRC}nested/helper.py": "def adjust(x):\n    return x + 2\n"})
+    found = compatibility(Git(repo.path), [("base", one), ("changed", two)], CHAIN)
+    component = found["positions"][0]["components"]["GF-c"]
+    assert {f"{SRC}nested/__init__.py", f"{SRC}nested/helper.py"} <= set(component["not_pinned"])
+    comparison = only(found, "GF-c")
+    assert "exact_reproduction" in comparison["repeat"]
+    assert "c-1.0.0" in comparison["affected"]
+
+
+def test_a_study_changed_at_the_same_identity_requires_revalidation(repo: Repo) -> None:
+    files = world()
+    view = json.loads(str(files[reg.REGISTER]))
+    study: dict[str, Any] = {"studyId": "repeat-a", "outcome": {"recordedStatus": "passed"}}
+    view["models"][0]["registeredStudies"] = [study]
+    original = {**files, reg.REGISTER: json.dumps(view)}
+    study["outcome"]["recordedStatus"] = "failed"
+    found = pair(repo, original, {**files, reg.REGISTER: json.dumps(view)})
+    assert {row["kind"] for row in only(found, "GF-a")["changed"]} >= {"study"}
+    assert "registered_studies" in only(found, "GF-a")["repeat"]
+
+
 def test_an_exception_in_the_products_ci_completes_nothing(repo: Repo) -> None:
     short = world(parts={"c": ("cash",)}) | {
         module.RATCHET: "ALLOWLIST = {\n    'c-1.0.0.json': ('__init__.py',),\n}\n"
@@ -266,6 +297,37 @@ def test_a_commit_or_clone_that_is_not_there(repo: Repo) -> None:
     assert (found["selected"]["old"]["replay"], found["selected"]["new"]["replay"]) == ("may_be_tried", "denied")
     with pytest.raises(RegisterError, match="roles_repeated"):
         compatibility(Git(repo.path), [("old", first), ("old", first)], CHAIN)
+
+
+def test_a_cached_position_cannot_supply_a_missing_local_commit(repo: Repo, tmp_path: Path) -> None:
+    one = commit(repo, world())
+    report = compatibility(Git(repo.path), [("old", one)], CHAIN)
+    absent = Repo(tmp_path / "different-product")
+    absent.commit("other", {"README.md": "# Another history\n"})
+    replay = compatibility(Git(absent.path), [("old", one)], CHAIN, previous=report)
+    assert replay["selected"]["old"]["replay"] == "denied"
+    assert replay["positions"][0]["components"]["GF-a"]["state"] == "unavailable"
+
+
+def test_lock_proposal_includes_changed_validation_files(repo: Repo) -> None:
+    old = commit(repo, {"tests/test_a.py": "old\n", "main.py": "unchanged\n"})
+    git = Git(repo.path)
+    entries = git.ls_tree(old)
+    new = commit(repo, {"tests/test_a.py": "new\n", "main.py": "unchanged\n"})
+    lock = {
+        "base": {"commit": old},
+        "authorities": [],
+        "components": [{
+            "issue": 123, "consumers": [2], "files": [{"path": "main.py", "base_blob": entries["main.py"][1]}],
+            "tests": [{"path": "tests/test_a.py", "base_blob": entries["tests/test_a.py"][1]}],
+        }],
+    }  # fmt: skip
+    proposal = module.lock_diff(git, lock, new)
+    assert proposal["proposal"] == "not_applied"
+    assert proposal["affected_components"] == [
+        {"issue": 123, "consumers": [2], "changed_paths": ["tests/test_a.py"],
+         "validation": [{"path": "tests/test_a.py", "state": "not_run"}]}
+    ]  # fmt: skip
 
 
 def test_the_output_before_saves_all_reads_and_changes_nothing(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:

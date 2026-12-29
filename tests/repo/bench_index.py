@@ -32,12 +32,13 @@ from gefi_model.adapters.repo.store import Store
 
 OWNERS = "platform/docs/architecture/service-ownership.csv"
 HEAD = "source_path,decision,owner,authority_path\n"
+CHANGES = ("start", "same_commit", "same", "edit", "rename", "remove", "owner")
 PLACES = 40  # folders that own files
 
 
 def text(number: int) -> tuple[str, str]:
     """(path, content) of one synthetic file. One in twenty has the bytes of its neighbour."""
-    body = number - 1 if number % 20 == 1 else number
+    body = number - 1 if number % 20 == 7 else number
     folder = f"platform/packages/p{number % PLACES}"
     words = " ".join(f"ledger{(body * k) % 997}" for k in range(1, 25))
     if number % 5 == 0:
@@ -47,6 +48,8 @@ def text(number: int) -> tuple[str, str]:
             f"# Note {body}\n\n{words}\n\nSee {link} and ADR-0001.\n\n## More\n\n{words}\n",
         )
     lines = "\n".join(f"  const v{k} = value * {body + k};" for k in range(12))
+    if number % 20 in (6, 7):
+        return f"{folder}/src/f{number}.ts", f"export function compute{body}(value: number) {{ return value; }}\n"
     near = number - PLACES
     load = f'import {{ compute{near} }} from "./f{near}.js";\n' if near > 0 and near % 5 else ""
     use = f"compute{near}(value)" if load else "value"
@@ -128,9 +131,10 @@ def one(repo: str, root: str, commit: str, incremental: bool) -> dict[str, Any]:
     }  # fmt: skip
 
 
-def measure(files: int, rounds: int, folder: Path) -> list[dict[str, Any]]:
+def measure(files: int, rounds: int, folder: Path, changes: tuple[str, ...] = CHANGES) -> list[dict[str, Any]]:
     repo, commits = history(folder / f"repo{files}", files)
-    rows = []
+    commits["same_commit"] = commits["start"]
+    rows: list[dict[str, Any]] = []
 
     def run(root: Path, commit: str, incremental: bool) -> dict[str, Any]:
         order = [sys.executable, __file__, "--one", str(repo), str(root), commit, str(int(incremental))]
@@ -138,9 +142,11 @@ def measure(files: int, rounds: int, folder: Path) -> list[dict[str, Any]]:
         found: dict[str, Any] = json.loads(done.stdout)
         return found
 
-    for name, commit in commits.items():
+    for name in changes:
+        commit = commits[name]
         times: dict[str, list[float]] = {"total": [], "parser_double": [], "builder": [], "open": []}
         last: dict[str, Any] = {}
+        memory = []
         for number in range(rounds):
             root = folder / f"i{files}-{name}-{number}"
             if name != "start":
@@ -148,9 +154,17 @@ def measure(files: int, rounds: int, folder: Path) -> list[dict[str, Any]]:
             last = run(root, commit, name != "start")
             for key, value in last["seconds"].items():
                 times[key].append(value)
-        if name != "start":
-            clean = run(folder / f"c{files}-{name}", commit, False)
+            memory.append(last["peak_mib"])
+            if name != "start" or number != 0:
+                shutil.rmtree(root)
+        if name == "same_commit":
+            last["same_as_clean"] = last["digest"] == rows[0]["digest"]
+        elif name != "start":
+            clean_root = folder / f"c{files}-{name}"
+            clean = run(clean_root, commit, False)
             last["same_as_clean"] = clean["digest"] == last["digest"]
+            shutil.rmtree(clean_root)
+        last["peak_mib"] = max(memory)
         middle = {key: round(statistics.median(value), 3) for key, value in times.items()}
         worst = {key: round(max(value), 3) for key, value in times.items()}
         rows.append({"files": files, "change": name, "rounds": rounds, **last, "seconds": middle, "slowest": worst})
@@ -161,6 +175,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--files", type=int, nargs="+", default=[1000])
     parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--changes", nargs="+", choices=CHANGES[1:], default=CHANGES[1:])
     parser.add_argument("--one", nargs=4)
     args = parser.parse_args()
     if args.one:
@@ -169,7 +184,7 @@ def main() -> None:
         return
     with tempfile.TemporaryDirectory() as folder:
         for files in args.files:
-            for row in measure(files, args.rounds, Path(folder)):
+            for row in measure(files, args.rounds, Path(folder), ("start", *args.changes)):
                 print(json.dumps({"integration": "mock", **row}, sort_keys=True), flush=True)
 
 

@@ -130,7 +130,7 @@ export const isAnswer = (r: Result | undefined): r is Result => r?.outcome === "
 
 const sealed = (body: object): string => `${canonical({ ...body, digest: sha256(canonical(body)) })}\n`;
 /** Null when the file is missing, was cut short or was changed afterwards. */
-function opened(path: string): Record<string, unknown> | null {
+export function opened(path: string): Record<string, unknown> | null {
   try {
     const { digest, ...body } = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
     return digest === sha256(canonical(body)) ? body : null;

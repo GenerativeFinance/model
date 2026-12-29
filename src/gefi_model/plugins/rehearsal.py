@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import argparse
 import tempfile
+import time
 from dataclasses import dataclass, field
+from importlib.resources import as_file, files
 from pathlib import Path
 from typing import Literal
 
@@ -56,14 +58,26 @@ class OperationsGate:
 def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("case", nargs="?", help="one case (default: all)")
     parser.add_argument("--team", action="store_true", help="tasks that several specialists do together")
-    parser.add_argument("--dir", type=Path, help="folder with the cases (default: pilots/rehearsal or pilots/team)")
+    parser.add_argument("--dir", type=Path, help="override the bundled synthetic cases")
     parser.add_argument(
         "--no-isolation", action="store_true", help="run the invented product's own tests without namespaces"
     )
 
 
 def _run(args: argparse.Namespace, settings: Settings) -> int:
-    directory = args.dir or Path("pilots/team" if args.team else "pilots/rehearsal")
+    if args.dir is not None:
+        return _rehearse(args, args.dir)
+    name = "team" if args.team else "rehearsal"
+    bundled = files("gefi_model.pilots").joinpath("assets", name)
+    if bundled.is_dir():
+        with as_file(bundled) as directory:
+            return _rehearse(args, directory)
+    # Editable installs use the tracked fixtures from their own checkout.
+    return _rehearse(args, Path(__file__).resolve().parents[3] / "pilots" / name)
+
+
+def _rehearse(args: argparse.Namespace, directory: Path) -> int:
+    started = time.monotonic()
     cases = load_team(directory) if args.team else load(directory)
     sandbox = Sandbox(require_isolation=not args.no_isolation)
     reports = []
@@ -75,15 +89,16 @@ def _run(args: argparse.Namespace, settings: Settings) -> int:
         operations = site.operations(None)
         site.release(operations)
         gate = OperationsGate(operations, BUILD)
+        setup_ms = round((time.monotonic() - started) * 1000)
         for case in cases.cases:
             if args.case in (None, case.case_id):
                 place = folder / case.case_id
-                place.mkdir()
+                place.mkdir(mode=0o700)
                 where = (cases.repo, folder / "product", base_sha, place, sandbox, gate)
                 reports.append(rehearse_team(case, *where) if isinstance(case, TeamCase) else rehearse(case, *where))
     good = "ended_as_planned" if args.team else "stopped_at_the_human_decision"
     ok = bool(reports) and all(report[good] for report in reports)
-    emit({"ok": ok, "integration": "mock", "isolated": sandbox.isolated, "rehearsals": reports})
+    emit({"ok": ok, "integration": "mock", "isolated": sandbox.isolated, "setup_ms": setup_ms, "rehearsals": reports})
     return 0 if ok else 1
 
 

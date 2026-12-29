@@ -48,9 +48,21 @@ Refusals are `GefiModelError`s with a stable code, for example `profile_not_appr
   is no token. If the runtime never said when it generated something, the time is null, and then so is every percentile
   that needs it.
 - `cancel(request_id)` stops only the request of that name. Without a name it stops whatever runs, which is for the
-  person at the machine. A stop that comes before the answer was handed over wins.
+  person at the machine. A stop that comes before validation commits the response wins.
 - The MLX worker numbers every command, repeats the number in each answer and stops only the command that a cancel names.
   A line with another number unloads the model (`transport_reply_of_other_request`).
+
+The wire boundary also has to close. For llama.cpp the HTTP body must contain one `[DONE]` and no data frames after it.
+For MLX the worker sends a closing frame with the same command ID after `end`. The client checks both before accepting
+the result. The pipe queue holds at most eight frames and a frame can be at most 1 MiB. On cancellation or iterator close
+the worker is reusable only after the remaining reply is drained through its closing frame. An incomplete drain discards
+the runtime. A successor can then load through the approval and memory checks again. Use the private worker and client
+from the same checkout.
+
+Prompt counting, generation and final validation share one request deadline. The response is committed under the same
+lock that orders cancellation. A refusal before that point withholds final output. If generation already started, the
+attempt charges reported usage when usable, or the reserved worst case otherwise. The supervisor skips a reload when the
+caller's entire token allowance has already been spent.
 
 A receipt has two fields for this. `request_id` is the name that the caller gave. `stream` holds what was
 counted here: `events`, `bytes`, `first_token_us`, `first_text_us` (the first text that a person could see) and `stop_us`

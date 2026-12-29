@@ -98,6 +98,73 @@ class Rig(unittest.TestCase):
 
 
 class Leases(Rig):
+    def test_priority_is_idempotent_and_stays_within_a_project_turn(self) -> None:
+        self.queue.submit(inference("low"), tenant="a", project="one")
+        self.queue.submit(inference("high"), tenant="a", project="one", priority=2)
+        assert self.queue.submit(inference("high"), tenant="a", project="one", priority=2) == "known"
+        with self.refused("job_id_reused"):
+            self.queue.submit(inference("high"), tenant="a", project="one", priority=1)
+        with self.refused("job_priority_invalid"):
+            self.queue.submit(inference("bad"), priority=3)
+        self.queue.submit(inference("other-project"), tenant="a", project="two")
+        self.queue.submit(inference("other-tenant"), tenant="b", project="one")
+        self.queue.submit(inference("cancelled"), tenant="b", project="one", priority=2)
+        assert self.queue.cancel("cancelled") == "cancelled"
+        worker = self.worker()
+        resident = None
+        for expected in ("high", "other-tenant", "other-project", "low"):
+            self.now += 1
+            lease = worker.claim(resident)
+            assert lease is not None
+            assert lease["manifest"]["job_id"] == expected
+            assert "priority" not in lease["manifest"]
+            resident = SMALL
+            worker.complete(lease, sha("result"))
+
+    def test_a_waiting_job_ages_past_priority_and_sets_the_wake_time(self) -> None:
+        self.queue.submit(inference("expires"), start_within_ms=5, priority=2)
+        self.queue.submit(inference("old"))
+        assert self.queue.next_due_ms() == 5
+        self.now = MAX_WAIT_MS
+        self.queue.submit(inference("new"), priority=2)
+        worker = self.worker()
+        assert self.queue.next_due_ms() is None
+        assert self.stored("expires")["state"] == "expired"
+        lease = worker.claim()
+        assert lease is not None
+        assert lease["manifest"]["job_id"] == "old"
+
+    def test_a_smaller_estimate_cannot_shrink_a_resident_model(self) -> None:
+        self.build(hosts={"a": 11 * GIB, "b": 24 * GIB})
+        worker = self.worker()
+        self.queue.submit(inference("heavy", weight=8 * GIB))
+        heavy = worker.claim()
+        self.queue.submit(inference("light", weight=4 * GIB))
+        assert worker.claim(SMALL) is None
+        worker.complete(heavy, sha("result"))
+        light = worker.claim(SMALL)
+        assert light is not None
+        assert light["load"] == "resident"
+
+    def test_a_neighbour_cannot_spend_memory_still_booked_to_a_restarted_process(self) -> None:
+        self.build(hosts={"a": 16 * GIB, "b": 24 * GIB}, policy="fifo")
+        old = self.worker()
+        self.queue.submit(inference("heavy", weight=8 * GIB))
+        heavy = old.claim()
+        self.queue.submit(inference("light", weight=4 * GIB))
+        light = old.claim(SMALL)
+        assert light is not None
+        old.complete(heavy, sha("result"))
+        self.queue.submit(execution("tests", run_bytes=7 * GIB))
+        self.queue.submit(inference("replacement", weight=4 * GIB))
+        new = self.worker(instance="i2", seq=old.seq + 1)
+        assert new.claim() is None
+        assert self.worker(name="tests").claim() is None
+        self.now = 60_000
+        next_lease = new.claim()
+        assert next_lease is not None
+        assert next_lease["load"] == "cold"
+
     def test_normal_run_and_duplicate_completion(self) -> None:
         assert self.queue.submit(inference("j1")) == "queued"
         assert self.queue.submit(inference("j1")) == "known"
@@ -494,6 +561,22 @@ CREATE TABLE jobs (position INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT UNIQU
 
 
 class Fleet(unittest.TestCase):
+    def test_economics_counts_costs_of_attempts_that_were_never_accepted(self) -> None:
+        runs = [
+            {"tasks": {"accepted": 3}, "cost_microusd": {"hardware": 15, "energy": 3, "review": 72, "delay": 6}},
+            {"tasks": {"accepted": 0}, "cost_microusd": {"hardware": 5, "energy": 1, "review": 10, "delay": 0}},
+        ]
+        assert fleet._economics(runs) == {
+            "accepted_tasks": 3,
+            "compute_microusd_per_accepted_task": 8,
+            "total_microusd_per_accepted_task": 38,
+        }
+        assert fleet._economics(runs[1:]) == {
+            "accepted_tasks": 0,
+            "compute_microusd_per_accepted_task": None,
+            "total_microusd_per_accepted_task": None,
+        }
+
     def test_requests_on_one_host_slow_each_other_down_across_workers(self) -> None:
         done = {name: run(fleet.build(name, seed=1, count=20)) for name in ("one-48", "one-64-two-workers")}
         alone, shared = (done[n]["end_ms"] for n in ("one-48", "one-64-two-workers"))

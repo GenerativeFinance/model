@@ -100,3 +100,15 @@ outside tests and examples.
 1,000 compact cases of nine claims each, one process, shared container with 4 cores, Python 3.12, 2026-12-28, three
 runs: 0.82 to 0.86 s for all, about 1,200 a second, 95th percentile
 0.7 to 1.0 ms for one, 1.4 MiB extra memory.
+
+
+A calculation receipt must match the exact digest named in the case. A different receipt with a valid seal under
+another digest counts as unavailable. Verify who supplied the engine receipt before using it as evidence. A valid
+digest alone cannot authenticate its producer or show that the engine ran.
+
+For a bundle, the explanation command checks at the verifier's current UTC time. Use `--at` for an explicitly
+historical replay. Integrated bundles require `--revocations` with the custodian's private list of withdrawn source
+IDs or digests, including an explicit empty list when the custodian confirms no withdrawals. A source
+that was published later on the same UTC day is unavailable before its publication time. If a necessary receipt or
+source is unavailable, the appropriate result is abstention. Calculation fidelity and support for conclusions and
+citations remain separate measurements.

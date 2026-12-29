@@ -146,6 +146,13 @@ def test_a_pass_on_other_bytes_is_not_a_flake(ci: Ci) -> None:
     assert ci.explain("code").outcome == "code_failure"
 
 
+def test_a_pass_from_another_workflow_revision_is_not_a_flake(ci: Ci) -> None:
+    other = ci.add("rerun-passes", conclusion="success", workflow_sha="b" * 40, **SECOND)["record"]
+    failed = ci.add("code")["record"]
+    assert ci.store.attempts(failed) == []
+    assert explain(failed, [other]).outcome == "code_failure"
+
+
 def test_the_same_failure_twice_is_supported(ci: Ci) -> None:
     ci.add("code-again", **SECOND)
     result = ci.explain("code")

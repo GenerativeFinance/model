@@ -249,3 +249,77 @@ def test_scenarios_meet_hand_values_and_keep_obligations() -> None:
     a, b = scenarios.reference(spec), scenarios.reference(worse)
     assert a["obligations"] == b["obligations"]
     assert int(b["paths"]["base"]["closing"][-1]) < int(a["paths"]["base"]["closing"][-1])
+
+
+def test_a_forecaster_cannot_mutate_releases_used_for_scoring() -> None:
+    sample = rows()
+    expected = run(sample=deepcopy(sample))
+
+    def overwrites_requests(requests: list[methods.Request]) -> list[methods.Answer]:
+        answers = methods.bridge(requests)
+        for request in requests:
+            for row in request["rows"]:
+                row["value"] = "0"
+            request["training"].clear()
+            request["origin"] = "2099-01-01T00:00:00Z"
+        return answers
+
+    found = run(overwrites_requests, sample)
+    assert found["result_digest"] == expected["result_digest"]
+    assert sample == rows()
+
+
+def test_audit_checks_answers_even_for_unscored_requests() -> None:
+    def invalid_challenge(requests: list[methods.Request]) -> list[methods.Answer]:
+        if any(r["published_at"] > q["origin"] for q in requests for r in q["rows"]):
+            return [{"estimate": "0", "lower": "1.01", "upper": "1.00"} for _ in requests]
+        return methods.bridge(requests)
+
+    with pytest.raises(EvalError, match="interval_reversed"):
+        run(invalid_challenge)
+
+
+@pytest.mark.parametrize("length", [0, -1, True, "4"])
+def test_a_study_needs_a_positive_integer_training_window(length: Any) -> None:
+    with pytest.raises(EvalError, match="training_quarters"):
+        run(training_quarters=length)
+
+
+def test_synthetic_correction_is_after_origin_and_all_existing_vintages() -> None:
+    origin = "2099-11-15T00:00:00Z"
+    sample = [
+        {"series": data.TARGET, "period": "2099Q3", "value": "1", "published_at": origin, "vintage": 1},
+        {
+            "series": data.TARGET,
+            "period": "2099Q3",
+            "value": "2",
+            "published_at": "2100-01-01T00:00:00Z",
+            "vintage": 99,
+        },
+    ]
+    corrected = dict(harness.futures(sample, origin))["late_correction"]
+    data.check_rows(corrected)
+    assert corrected[-1]["vintage"] == 100
+    assert corrected[-1]["published_at"] == "2100-01-01T00:00:01Z"
+    assert data.as_of(corrected, origin) == data.as_of(sample, origin)
+
+
+def test_future_audit_batches_only_one_origin() -> None:
+    checked = []
+
+    def tracks_batches(requests: list[methods.Request]) -> list[methods.Answer]:
+        if any(r["published_at"] > q["origin"] for q in requests for r in q["rows"]):
+            checked.append(len(requests))
+            assert len({q["origin"] for q in requests}) == 1
+        return methods.bridge(requests)
+
+    assert run(tracks_batches)["future"]["state"] == "invariant"
+    assert max(checked, default=0) == 8
+
+
+def test_a_missing_outcome_has_the_same_reason_for_an_abstaining_forecaster() -> None:
+    period = STUDY["target_periods"][-1]
+    sample = [r for r in rows() if (r["series"], r["period"], r["vintage"]) != (data.TARGET, period, 1)]
+    abstain = methods.each(lambda _: {"unavailable": "no_training_data"})
+    for cells in harness.trace(STUDY, sample, abstain).values():
+        assert {c["missing"] for c in cells if c["period"] == period} == {"outcome_missing"}

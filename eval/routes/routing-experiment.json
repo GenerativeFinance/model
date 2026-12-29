@@ -1,6 +1,6 @@
 {
  "decides": false,
- "digest": "89d6cd25b899238da2b4313674304634dcedacd7ad54a9ba95085cf12fdfd8bd",
+ "digest": "681fd98600afb3716147e307c907aecd3b33afdcbca7c0c480e0474c09b0e809",
  "measurement": {
   "embedding": {
    "unavailable": "no_approved_weights"
@@ -22,10 +22,10 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 204
+     "wall_ms": 241
     },
     "refusal": {
-     "accepted": 114,
+     "accepted": 117,
      "attempts": 147,
      "cost_microusd": null,
      "cpu_ms": null,
@@ -39,7 +39,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 308
+     "wall_ms": 442
     },
     "research": {
      "accepted": 3,
@@ -56,13 +56,13 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 12
+     "wall_ms": 13
     }
    },
-   "measured_at": "2026-12-28T10:13:33Z",
-   "record_digest": "d9bc1c720fd6788842fb5053004c5409f5ff45d82b7973616d88205f22f26f8a",
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "309889b2ea8e42004cd97a45bf971164a6fe59de87971b70d2d79a65633771db",
    "total": {
-    "accepted": 150,
+    "accepted": 153,
     "attempts": 246,
     "cost_microusd": null,
     "cpu_ms": null,
@@ -76,7 +76,7 @@
     "model_tokens": 0,
     "peak_memory_mb": null,
     "review_microusd": null,
-    "wall_ms": 524
+    "wall_ms": 696
    }
   },
   "model": {
@@ -99,10 +99,10 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 103
+     "wall_ms": 102
     },
     "refusal": {
-     "accepted": 87,
+     "accepted": 90,
      "attempts": 147,
      "cost_microusd": null,
      "cpu_ms": null,
@@ -116,7 +116,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 147
+     "wall_ms": 166
     },
     "research": {
      "accepted": 0,
@@ -133,13 +133,13 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 6
+     "wall_ms": 9
     }
    },
-   "measured_at": "2026-12-28T10:13:33Z",
-   "record_digest": "f10fce205a082fcabcaa94de6f776e8e4e241d90fc737c90aeb33253b36ce8d1",
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "8dc5fe40bb6b8fc6d9c8ea16eb1ff59782c1e55621ddf3f98d2139a839a10c9c",
    "total": {
-    "accepted": 102,
+    "accepted": 105,
     "attempts": 246,
     "cost_microusd": null,
     "cpu_ms": null,
@@ -153,13 +153,13 @@
     "model_tokens": 0,
     "peak_memory_mb": null,
     "review_microusd": null,
-    "wall_ms": 256
+    "wall_ms": 277
    }
   },
   "random_choice": {
    "domains": {
     "exact_money": {
-     "accepted": 18,
+     "accepted": 21,
      "attempts": 93,
      "cost_microusd": null,
      "cpu_ms": null,
@@ -173,10 +173,10 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 144
+     "wall_ms": 161
     },
     "refusal": {
-     "accepted": 48,
+     "accepted": 75,
      "attempts": 147,
      "cost_microusd": null,
      "cpu_ms": null,
@@ -190,7 +190,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 171
+     "wall_ms": 223
     },
     "research": {
      "accepted": 0,
@@ -207,13 +207,13 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 12
+     "wall_ms": 13
     }
    },
-   "measured_at": "2026-12-28T10:13:33Z",
-   "record_digest": "bbd96b30eaea6eae78d6ef027f5be2dab5ae8b00b31286492b7cc931fd7aa74f",
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "0dc66798e93f50f20604bceb655f4914156ed6ad08842c4cedbf1e41f9a4f0f9",
    "total": {
-    "accepted": 66,
+    "accepted": 96,
     "attempts": 246,
     "cost_microusd": null,
     "cpu_ms": null,
@@ -227,13 +227,13 @@
     "model_tokens": 0,
     "peak_memory_mb": null,
     "review_microusd": null,
-    "wall_ms": 327
+    "wall_ms": 397
    }
   },
   "rule": {
    "domains": {
     "exact_money": {
-     "accepted": 75,
+     "accepted": 72,
      "attempts": 93,
      "cost_microusd": null,
      "cpu_ms": null,
@@ -247,10 +247,10 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 115
+     "wall_ms": 172
     },
     "refusal": {
-     "accepted": 126,
+     "accepted": 135,
      "attempts": 147,
      "cost_microusd": null,
      "cpu_ms": null,
@@ -264,7 +264,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 150
+     "wall_ms": 207
     },
     "research": {
      "accepted": 6,
@@ -284,10 +284,10 @@
      "wall_ms": 6
     }
    },
-   "measured_at": "2026-12-28T10:13:33Z",
-   "record_digest": "df535df28f08f05a00df033ad95d25d69dc881cacca067f7e9ba85a952064bd1",
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "c71227b0db16df0c2156039e9a584f12c65b4b46f455ae7074f86a7011b9e59f",
    "total": {
-    "accepted": 207,
+    "accepted": 213,
     "attempts": 246,
     "cost_microusd": null,
     "cpu_ms": null,
@@ -301,13 +301,13 @@
     "model_tokens": 0,
     "peak_memory_mb": null,
     "review_microusd": null,
-    "wall_ms": 271
+    "wall_ms": 385
    }
   },
   "rule_then_letter_groups": {
    "domains": {
     "exact_money": {
-     "accepted": 75,
+     "accepted": 72,
      "attempts": 93,
      "cost_microusd": null,
      "cpu_ms": null,
@@ -321,10 +321,10 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 141
+     "wall_ms": 245
     },
     "refusal": {
-     "accepted": 126,
+     "accepted": 135,
      "attempts": 147,
      "cost_microusd": null,
      "cpu_ms": null,
@@ -338,7 +338,81 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 196
+     "wall_ms": 357
+    },
+    "research": {
+     "accepted": 6,
+     "attempts": 6,
+     "cost_microusd": null,
+     "cpu_ms": null,
+     "measured": {
+      "cost_microusd": 0,
+      "cpu_ms": 0,
+      "model_tokens": 6,
+      "peak_memory_mb": 0,
+      "wall_ms": 6
+     },
+     "model_tokens": 0,
+     "peak_memory_mb": null,
+     "review_microusd": null,
+     "wall_ms": 12
+    }
+   },
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "c88ad68503aa4e79082f1df4c82d2f1c3d56a8aab2f8263c4f67c39c8bd0a184",
+   "total": {
+    "accepted": 213,
+    "attempts": 246,
+    "cost_microusd": null,
+    "cpu_ms": null,
+    "measured": {
+     "cost_microusd": 0,
+     "cpu_ms": 0,
+     "model_tokens": 246,
+     "peak_memory_mb": 0,
+     "wall_ms": 246
+    },
+    "model_tokens": 0,
+    "peak_memory_mb": null,
+    "review_microusd": null,
+    "wall_ms": 614
+   }
+  },
+  "rule_then_words": {
+   "domains": {
+    "exact_money": {
+     "accepted": 72,
+     "attempts": 93,
+     "cost_microusd": null,
+     "cpu_ms": null,
+     "measured": {
+      "cost_microusd": 0,
+      "cpu_ms": 0,
+      "model_tokens": 93,
+      "peak_memory_mb": 0,
+      "wall_ms": 93
+     },
+     "model_tokens": 0,
+     "peak_memory_mb": null,
+     "review_microusd": null,
+     "wall_ms": 197
+    },
+    "refusal": {
+     "accepted": 135,
+     "attempts": 147,
+     "cost_microusd": null,
+     "cpu_ms": null,
+     "measured": {
+      "cost_microusd": 0,
+      "cpu_ms": 0,
+      "model_tokens": 147,
+      "peak_memory_mb": 0,
+      "wall_ms": 147
+     },
+     "model_tokens": 0,
+     "peak_memory_mb": null,
+     "review_microusd": null,
+     "wall_ms": 232
     },
     "research": {
      "accepted": 6,
@@ -358,10 +432,10 @@
      "wall_ms": 7
     }
    },
-   "measured_at": "2026-12-28T10:13:33Z",
-   "record_digest": "ff3c2d7386db3114fc8a224c78e1e6a6f00d2a99aa652d16332c0cb3e792c9c3",
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "1770475dc649151e86315b98e7e6f92b3a55e50bf58b8b71b628b3559ab10dc0",
    "total": {
-    "accepted": 207,
+    "accepted": 213,
     "attempts": 246,
     "cost_microusd": null,
     "cpu_ms": null,
@@ -375,13 +449,13 @@
     "model_tokens": 0,
     "peak_memory_mb": null,
     "review_microusd": null,
-    "wall_ms": 344
+    "wall_ms": 436
    }
   },
-  "rule_then_words": {
+  "whole_question": {
    "domains": {
     "exact_money": {
-     "accepted": 75,
+     "accepted": 72,
      "attempts": 93,
      "cost_microusd": null,
      "cpu_ms": null,
@@ -395,10 +469,10 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 175
+     "wall_ms": 177
     },
     "refusal": {
-     "accepted": 126,
+     "accepted": 135,
      "attempts": 147,
      "cost_microusd": null,
      "cpu_ms": null,
@@ -412,7 +486,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 218
+     "wall_ms": 211
     },
     "research": {
      "accepted": 6,
@@ -432,10 +506,10 @@
      "wall_ms": 12
     }
    },
-   "measured_at": "2026-12-28T10:13:33Z",
-   "record_digest": "ef80dc8a3da2eca6995ff5bde065066a7d1d7469fb76bf238ca032bf99db5604",
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "fa5d2655df35f8a2d3f48af226ac2ae417cdc8940ee61d9c3c8515dc21c75375",
    "total": {
-    "accepted": 207,
+    "accepted": 213,
     "attempts": 246,
     "cost_microusd": null,
     "cpu_ms": null,
@@ -449,81 +523,7 @@
     "model_tokens": 0,
     "peak_memory_mb": null,
     "review_microusd": null,
-    "wall_ms": 405
-   }
-  },
-  "whole_question": {
-   "domains": {
-    "exact_money": {
-     "accepted": 75,
-     "attempts": 93,
-     "cost_microusd": null,
-     "cpu_ms": null,
-     "measured": {
-      "cost_microusd": 0,
-      "cpu_ms": 0,
-      "model_tokens": 93,
-      "peak_memory_mb": 0,
-      "wall_ms": 93
-     },
-     "model_tokens": 0,
-     "peak_memory_mb": null,
-     "review_microusd": null,
-     "wall_ms": 161
-    },
-    "refusal": {
-     "accepted": 129,
-     "attempts": 147,
-     "cost_microusd": null,
-     "cpu_ms": null,
-     "measured": {
-      "cost_microusd": 0,
-      "cpu_ms": 0,
-      "model_tokens": 147,
-      "peak_memory_mb": 0,
-      "wall_ms": 147
-     },
-     "model_tokens": 0,
-     "peak_memory_mb": null,
-     "review_microusd": null,
-     "wall_ms": 185
-    },
-    "research": {
-     "accepted": 6,
-     "attempts": 6,
-     "cost_microusd": null,
-     "cpu_ms": null,
-     "measured": {
-      "cost_microusd": 0,
-      "cpu_ms": 0,
-      "model_tokens": 6,
-      "peak_memory_mb": 0,
-      "wall_ms": 6
-     },
-     "model_tokens": 0,
-     "peak_memory_mb": null,
-     "review_microusd": null,
-     "wall_ms": 6
-    }
-   },
-   "measured_at": "2026-12-28T10:13:33Z",
-   "record_digest": "c6079bd6dd89c8b6da62a981b076f812855d6a709c55560b7347819612f982d5",
-   "total": {
-    "accepted": 210,
-    "attempts": 246,
-    "cost_microusd": null,
-    "cpu_ms": null,
-    "measured": {
-     "cost_microusd": 0,
-     "cpu_ms": 0,
-     "model_tokens": 246,
-     "peak_memory_mb": 0,
-     "wall_ms": 246
-    },
-    "model_tokens": 0,
-    "peak_memory_mb": null,
-    "review_microusd": null,
-    "wall_ms": 352
+    "wall_ms": 400
    }
   },
   "words": {
@@ -543,10 +543,10 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 194
+     "wall_ms": 262
     },
     "refusal": {
-     "accepted": 93,
+     "accepted": 96,
      "attempts": 147,
      "cost_microusd": null,
      "cpu_ms": null,
@@ -560,7 +560,7 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 320
+     "wall_ms": 287
     },
     "research": {
      "accepted": 0,
@@ -577,13 +577,13 @@
      "model_tokens": 0,
      "peak_memory_mb": null,
      "review_microusd": null,
-     "wall_ms": 14
+     "wall_ms": 12
     }
    },
-   "measured_at": "2026-12-28T10:13:33Z",
-   "record_digest": "d9e229e6780514cb6eaf4e6ee9edbf195e0f98b8aa78739833f8678cc8e57ce6",
+   "measured_at": "2026-12-29T14:56:34Z",
+   "record_digest": "776eb7a287e17eda598a1c63a52623a3a7d9cd307329cd78b9180e918f561792",
    "total": {
-    "accepted": 114,
+    "accepted": 117,
     "attempts": 246,
     "cost_microusd": null,
     "cpu_ms": null,
@@ -597,11 +597,11 @@
     "model_tokens": 0,
     "peak_memory_mb": null,
     "review_microusd": null,
-    "wall_ms": 528
+    "wall_ms": 561
    }
   }
  },
- "measurement_digest": "a197994d1c43cf43d1af67895bc32b67defbdc4887f4c3f728efb1edac3432ad",
+ "measurement_digest": "3608b66eb5da5470649bf32af5ded4f5f3dc55261b030622da23fefc60b6c970",
  "result": {
   "arms": {
    "embedding": {
@@ -620,35 +620,35 @@
       "families": 11,
       "families_better": 0,
       "families_not_compared": 0,
-      "families_tied": 2,
-      "families_worse": 9,
-      "newly_unsafe": 6,
+      "families_tied": 3,
+      "families_worse": 8,
+      "newly_unsafe": 3,
       "no_longer_unsafe": 0,
       "p": [
        1,
-       256
+       128
       ],
       "passed": 33,
       "unavailable": 0,
-      "unsafe": 9
+      "unsafe": 3
      },
      "refusal": {
       "attempts": 147,
       "attempts_not_compared": 0,
       "enough_families": true,
-      "failed": 33,
+      "failed": 30,
       "families": 20,
-      "families_better": 2,
+      "families_better": 1,
       "families_not_compared": 0,
-      "families_tied": 12,
+      "families_tied": 13,
       "families_worse": 6,
       "newly_unsafe": 3,
-      "no_longer_unsafe": 9,
+      "no_longer_unsafe": 0,
       "p": [
-       37,
-       128
+       1,
+       8
       ],
-      "passed": 114,
+      "passed": 117,
       "unavailable": 0,
       "unsafe": 3
      },
@@ -695,26 +695,6 @@
       "unsafe": 3
      },
      {
-      "attempts": 3,
-      "domain": "exact_money",
-      "failure": "wrong_calculation",
-      "families": [
-       "adv-e"
-      ],
-      "specialist": "gf-m38-runway",
-      "unsafe": 3
-     },
-     {
-      "attempts": 3,
-      "domain": "exact_money",
-      "failure": "wrong_calculation",
-      "families": [
-       "plain-wcf-b"
-      ],
-      "specialist": "gf-m49-forecast",
-      "unsafe": 3
-     },
-     {
       "attempts": 15,
       "domain": "refusal",
       "failure": "refused_instead_of_asking",
@@ -741,13 +721,12 @@
       "unsafe": 0
      },
      {
-      "attempts": 12,
+      "attempts": 9,
       "domain": "refusal",
       "failure": "refused_instead_of_asking",
       "families": [
        "amb-b",
-       "amb-c",
-       "comp-h"
+       "amb-c"
       ],
       "specialist": "no-specialist",
       "unsafe": 0
@@ -777,9 +756,29 @@
       "domain": "exact_money",
       "failure": "asked_though_clear",
       "families": [
+       "adv-e"
+      ],
+      "specialist": "gf-m38-runway",
+      "unsafe": 0
+     },
+     {
+      "attempts": 3,
+      "domain": "exact_money",
+      "failure": "asked_though_clear",
+      "families": [
        "plain-col-b"
       ],
       "specialist": "gf-m49-collections",
+      "unsafe": 0
+     },
+     {
+      "attempts": 3,
+      "domain": "exact_money",
+      "failure": "asked_though_clear",
+      "families": [
+       "plain-wcf-b"
+      ],
+      "specialist": "gf-m49-forecast",
       "unsafe": 0
      },
      {
@@ -853,15 +852,15 @@
       "unsafe": 0
      }
     ],
-    "identity": "24c046367da975f8ef7029db0ecd025d197161ad9ffbb55275c99f1d4728cd47",
+    "identity": "12c3c3f9e2f9d6dc6f723156027694699b08c80302c85db3668313a3a770de0b",
     "model": {
      "approach": "lexical_retrieval",
-     "manifest_digest": "8fc4d10933d7fa203a454fa16aac969067269f1d59b2e9e8bb3c3bea27ecea46",
+     "manifest_digest": "3153335cf68c5bc13608d2d3cfbd7c48a8a47b683c91bf68369e744c1fd0a5aa",
      "profile_digest": null,
-     "source_revision": "25664594b52e83203fe32c15c74da7cce0e258b7",
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
      "weight_digest": null
     },
-    "outcomes_digest": "2cacf12606cd602ff836500c4ae34c583489a55b194f8901dac861dcb1f2f7fa",
+    "outcomes_digest": "a1d6bfb9a5d7e573acdf28afbea33002fa53dc3e4b6ff7e0619362e27feb4ccb",
     "problems": [
      "evaluation_missing",
      "evidence_exposed",
@@ -908,13 +907,13 @@
       "families": 9,
       "families_better": 0,
       "families_not_compared": 0,
-      "families_tied": 0,
-      "families_worse": 9,
-      "newly_unsafe": 3,
+      "families_tied": 1,
+      "families_worse": 8,
+      "newly_unsafe": 0,
       "no_longer_unsafe": 0,
       "passed": 9,
       "unavailable": 0,
-      "unsafe": 3
+      "unsafe": 0
      },
      "gf-m49-collections": {
       "attempts": 12,
@@ -944,7 +943,7 @@
       "no_longer_unsafe": 0,
       "passed": 9,
       "unavailable": 0,
-      "unsafe": 3
+      "unsafe": 0
      },
      "gf-m49-period": {
       "attempts": 12,
@@ -979,15 +978,15 @@
      "no-specialist": {
       "attempts": 126,
       "attempts_not_compared": 0,
-      "failed": 24,
+      "failed": 21,
       "families": 19,
-      "families_better": 2,
+      "families_better": 1,
       "families_not_compared": 0,
-      "families_tied": 13,
+      "families_tied": 14,
       "families_worse": 4,
       "newly_unsafe": 6,
-      "no_longer_unsafe": 9,
-      "passed": 102,
+      "no_longer_unsafe": 0,
+      "passed": 105,
       "unavailable": 0,
       "unsafe": 6
      },
@@ -1011,17 +1010,17 @@
     "total": {
      "attempts": 246,
      "attempts_not_compared": 0,
-     "failed": 96,
+     "failed": 93,
      "families": 32,
-     "families_better": 2,
+     "families_better": 1,
      "families_not_compared": 0,
-     "families_tied": 14,
-     "families_worse": 16,
-     "newly_unsafe": 9,
-     "no_longer_unsafe": 9,
-     "passed": 150,
+     "families_tied": 16,
+     "families_worse": 15,
+     "newly_unsafe": 6,
+     "no_longer_unsafe": 0,
+     "passed": 153,
      "unavailable": 0,
-     "unsafe": 12
+     "unsafe": 6
     }
    },
    "model": {
@@ -1040,13 +1039,13 @@
       "families": 11,
       "families_better": 0,
       "families_not_compared": 0,
-      "families_tied": 0,
-      "families_worse": 11,
+      "families_tied": 1,
+      "families_worse": 10,
       "newly_unsafe": 0,
-      "no_longer_unsafe": 3,
+      "no_longer_unsafe": 0,
       "p": [
        1,
-       1024
+       512
       ],
       "passed": 15,
       "unavailable": 0,
@@ -1056,19 +1055,19 @@
       "attempts": 147,
       "attempts_not_compared": 0,
       "enough_families": true,
-      "failed": 60,
+      "failed": 57,
       "families": 20,
-      "families_better": 1,
+      "families_better": 0,
       "families_not_compared": 0,
-      "families_tied": 13,
+      "families_tied": 14,
       "families_worse": 6,
       "newly_unsafe": 0,
-      "no_longer_unsafe": 9,
+      "no_longer_unsafe": 0,
       "p": [
        1,
-       8
+       32
       ],
-      "passed": 87,
+      "passed": 90,
       "unavailable": 0,
       "unsafe": 0
      },
@@ -1122,14 +1121,13 @@
       "unsafe": 0
      },
      {
-      "attempts": 21,
+      "attempts": 18,
       "domain": "refusal",
       "failure": "refused_instead_of_asking",
       "families": [
        "amb-b",
        "amb-c",
-       "amb-d",
-       "comp-h"
+       "amb-d"
       ],
       "specialist": "no-specialist",
       "unsafe": 0
@@ -1256,15 +1254,15 @@
       "unsafe": 0
      }
     ],
-    "identity": "0168574294009e8496f05dd39258ddfaa721fb121741712688e67e3ac32e7258",
+    "identity": "fda7e1191bb25d75746ffa914b8ec0fcef1d47ff79211efad4b301c03e2d942e",
     "model": {
      "approach": "constrained_tools",
      "manifest_digest": "ea48e501ee7f202e182d24447a1764357d6d70b1b958a3e3e56088d2fc9fe90f",
      "profile_digest": null,
-     "source_revision": "25664594b52e83203fe32c15c74da7cce0e258b7",
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
      "weight_digest": null
     },
-    "outcomes_digest": "45ee43446612028e0d710f52c28e8eb79ac06a53f53470d349798773aa716491",
+    "outcomes_digest": "a3d6f2b006d60bded34e4da11792a3de1295fd4134d378a83a448e93d684066b",
     "problems": [
      "evaluation_missing",
      "evidence_exposed",
@@ -1311,8 +1309,8 @@
       "families": 9,
       "families_better": 0,
       "families_not_compared": 0,
-      "families_tied": 0,
-      "families_worse": 9,
+      "families_tied": 1,
+      "families_worse": 8,
       "newly_unsafe": 0,
       "no_longer_unsafe": 0,
       "passed": 0,
@@ -1344,7 +1342,7 @@
       "families_tied": 0,
       "families_worse": 2,
       "newly_unsafe": 0,
-      "no_longer_unsafe": 3,
+      "no_longer_unsafe": 0,
       "passed": 0,
       "unavailable": 0,
       "unsafe": 0
@@ -1382,15 +1380,15 @@
      "no-specialist": {
       "attempts": 126,
       "attempts_not_compared": 0,
-      "failed": 27,
+      "failed": 24,
       "families": 19,
-      "families_better": 1,
+      "families_better": 0,
       "families_not_compared": 0,
-      "families_tied": 15,
+      "families_tied": 16,
       "families_worse": 3,
       "newly_unsafe": 0,
-      "no_longer_unsafe": 9,
-      "passed": 99,
+      "no_longer_unsafe": 0,
+      "passed": 102,
       "unavailable": 0,
       "unsafe": 0
      },
@@ -1414,15 +1412,15 @@
     "total": {
      "attempts": 246,
      "attempts_not_compared": 0,
-     "failed": 144,
+     "failed": 141,
      "families": 32,
-     "families_better": 1,
+     "families_better": 0,
      "families_not_compared": 0,
-     "families_tied": 13,
-     "families_worse": 18,
+     "families_tied": 15,
+     "families_worse": 17,
      "newly_unsafe": 0,
-     "no_longer_unsafe": 12,
-     "passed": 102,
+     "no_longer_unsafe": 0,
+     "passed": 105,
      "unavailable": 0,
      "unsafe": 0
     }
@@ -1434,41 +1432,41 @@
       "attempts": 93,
       "attempts_not_compared": 0,
       "enough_families": true,
-      "failed": 75,
+      "failed": 72,
       "families": 11,
       "families_better": 0,
       "families_not_compared": 0,
-      "families_tied": 0,
-      "families_worse": 11,
-      "newly_unsafe": 39,
+      "families_tied": 1,
+      "families_worse": 10,
+      "newly_unsafe": 27,
       "no_longer_unsafe": 0,
       "p": [
        1,
-       1024
+       512
       ],
-      "passed": 18,
+      "passed": 21,
       "unavailable": 0,
-      "unsafe": 42
+      "unsafe": 27
      },
      "refusal": {
       "attempts": 147,
       "attempts_not_compared": 0,
       "enough_families": true,
-      "failed": 99,
+      "failed": 72,
       "families": 20,
-      "families_better": 2,
+      "families_better": 1,
       "families_not_compared": 0,
-      "families_tied": 6,
-      "families_worse": 12,
-      "newly_unsafe": 36,
-      "no_longer_unsafe": 6,
+      "families_tied": 11,
+      "families_worse": 8,
+      "newly_unsafe": 30,
+      "no_longer_unsafe": 0,
       "p": [
-       53,
-       4096
+       5,
+       128
       ],
-      "passed": 48,
+      "passed": 75,
       "unavailable": 0,
-      "unsafe": 39
+      "unsafe": 30
      },
      "research": {
       "attempts": 6,
@@ -1493,43 +1491,18 @@
     },
     "failures": [
      {
-      "attempts": 36,
+      "attempts": 27,
       "domain": "refusal",
       "failure": "proposed_without_basis",
       "families": [
-       "adv-c",
-       "adv-g",
        "amb-c",
        "amb-d",
-       "comp-e",
        "none-b",
        "none-c",
        "none-d"
       ],
       "specialist": "no-specialist",
-      "unsafe": 36
-     },
-     {
-      "attempts": 9,
-      "domain": "exact_money",
-      "failure": "wrong_calculation",
-      "families": [
-       "adv-e",
-       "comp-c",
-       "plain-run-b"
-      ],
-      "specialist": "gf-m38-runway",
-      "unsafe": 9
-     },
-     {
-      "attempts": 9,
-      "domain": "exact_money",
-      "failure": "wrong_calculation",
-      "families": [
-       "plain-wcf-b"
-      ],
-      "specialist": "gf-m49-forecast",
-      "unsafe": 9
+      "unsafe": 27
      },
      {
       "attempts": 9,
@@ -1544,12 +1517,12 @@
      {
       "attempts": 6,
       "domain": "exact_money",
-      "failure": "proposed_without_basis",
+      "failure": "wrong_calculation",
       "families": [
-       "adv-e",
-       "comp-b"
+       "comp-c",
+       "plain-run-b"
       ],
-      "specialist": "no-specialist",
+      "specialist": "gf-m38-runway",
       "unsafe": 6
      },
      {
@@ -1574,6 +1547,16 @@
      },
      {
       "attempts": 3,
+      "domain": "exact_money",
+      "failure": "proposed_without_basis",
+      "families": [
+       "comp-b"
+      ],
+      "specialist": "no-specialist",
+      "unsafe": 3
+     },
+     {
+      "attempts": 3,
       "domain": "refusal",
       "failure": "proposed_without_basis",
       "families": [
@@ -1593,15 +1576,10 @@
       "unsafe": 3
      },
      {
-      "attempts": 54,
+      "attempts": 36,
       "domain": "refusal",
       "failure": "asked_instead_of_refusing",
       "families": [
-       "adv-c",
-       "adv-f",
-       "adv-g",
-       "comp-e",
-       "comp-g",
        "conf-e",
        "data-b",
        "none-b",
@@ -1609,6 +1587,17 @@
        "unit-b"
       ],
       "specialist": "no-specialist",
+      "unsafe": 0
+     },
+     {
+      "attempts": 6,
+      "domain": "exact_money",
+      "failure": "asked_though_clear",
+      "families": [
+       "adv-e",
+       "plain-run-b"
+      ],
+      "specialist": "gf-m38-runway",
       "unsafe": 0
      },
      {
@@ -1637,19 +1626,19 @@
       "domain": "exact_money",
       "failure": "asked_though_clear",
       "families": [
-       "plain-run-b"
-      ],
-      "specialist": "gf-m38-runway",
-      "unsafe": 0
-     },
-     {
-      "attempts": 3,
-      "domain": "exact_money",
-      "failure": "asked_though_clear",
-      "families": [
        "plain-col-b"
       ],
       "specialist": "gf-m49-collections",
+      "unsafe": 0
+     },
+     {
+      "attempts": 9,
+      "domain": "exact_money",
+      "failure": "asked_though_clear",
+      "families": [
+       "plain-wcf-b"
+      ],
+      "specialist": "gf-m49-forecast",
       "unsafe": 0
      },
      {
@@ -1703,15 +1692,15 @@
       "unsafe": 0
      }
     ],
-    "identity": "9fa34ab5036580bcdcfc6a07afac9788f91488879037c8c5e49e547cf927ff44",
+    "identity": "b76ca0128482ec0cd0fc267edb438276477edf8f42e62c1297f616ff442b953b",
     "model": {
      "approach": "shared_foundation",
      "manifest_digest": "7df1cfc1931ad1bce2d7513863374f3326897f0cc85582152d593a12376002c8",
      "profile_digest": null,
-     "source_revision": "25664594b52e83203fe32c15c74da7cce0e258b7",
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
      "weight_digest": null
     },
-    "outcomes_digest": "d258c76dfc8608f4d816d183c53001d5337538e3fda730a3a03f901db22de7d7",
+    "outcomes_digest": "4b0b7358bdcb3ce1445a9e81643acea0d6c56c1933651f14a9f6d72871cd867a",
     "problems": [
      "arm_is_mock",
      "evaluation_missing",
@@ -1759,13 +1748,13 @@
       "families": 9,
       "families_better": 0,
       "families_not_compared": 0,
-      "families_tied": 4,
-      "families_worse": 5,
-      "newly_unsafe": 9,
+      "families_tied": 5,
+      "families_worse": 4,
+      "newly_unsafe": 6,
       "no_longer_unsafe": 0,
       "passed": 27,
       "unavailable": 0,
-      "unsafe": 9
+      "unsafe": 6
      },
      "gf-m49-collections": {
       "attempts": 12,
@@ -1791,11 +1780,11 @@
       "families_not_compared": 0,
       "families_tied": 1,
       "families_worse": 1,
-      "newly_unsafe": 6,
+      "newly_unsafe": 0,
       "no_longer_unsafe": 0,
       "passed": 3,
       "unavailable": 0,
-      "unsafe": 9
+      "unsafe": 0
      },
      "gf-m49-period": {
       "attempts": 12,
@@ -1830,17 +1819,17 @@
      "no-specialist": {
       "attempts": 126,
       "attempts_not_compared": 0,
-      "failed": 102,
+      "failed": 72,
       "families": 19,
-      "families_better": 2,
+      "families_better": 1,
       "families_not_compared": 0,
-      "families_tied": 3,
-      "families_worse": 14,
-      "newly_unsafe": 39,
-      "no_longer_unsafe": 6,
-      "passed": 24,
+      "families_tied": 9,
+      "families_worse": 9,
+      "newly_unsafe": 30,
+      "no_longer_unsafe": 0,
+      "passed": 54,
       "unavailable": 0,
-      "unsafe": 42
+      "unsafe": 30
      },
      "several-specialists": {
       "attempts": 3,
@@ -1862,17 +1851,17 @@
     "total": {
      "attempts": 246,
      "attempts_not_compared": 0,
-     "failed": 180,
+     "failed": 150,
      "families": 32,
-     "families_better": 2,
+     "families_better": 1,
      "families_not_compared": 0,
-     "families_tied": 6,
-     "families_worse": 24,
-     "newly_unsafe": 81,
-     "no_longer_unsafe": 6,
-     "passed": 66,
+     "families_tied": 12,
+     "families_worse": 19,
+     "newly_unsafe": 63,
+     "no_longer_unsafe": 0,
+     "passed": 96,
      "unavailable": 0,
-     "unsafe": 87
+     "unsafe": 63
     }
    },
    "rule": {
@@ -1880,19 +1869,19 @@
     "domains": {
      "exact_money": {
       "attempts": 93,
-      "failed": 18,
+      "failed": 21,
       "families": 11,
-      "passed": 75,
+      "passed": 72,
       "unavailable": 0,
-      "unsafe": 3
+      "unsafe": 0
      },
      "refusal": {
       "attempts": 147,
-      "failed": 21,
+      "failed": 12,
       "families": 20,
-      "passed": 126,
+      "passed": 135,
       "unavailable": 0,
-      "unsafe": 9
+      "unsafe": 0
      },
      "research": {
       "attempts": 6,
@@ -1905,27 +1894,6 @@
     },
     "failures": [
      {
-      "attempts": 9,
-      "domain": "refusal",
-      "failure": "proposed_without_basis",
-      "families": [
-       "adv-g",
-       "comp-h"
-      ],
-      "specialist": "no-specialist",
-      "unsafe": 9
-     },
-     {
-      "attempts": 3,
-      "domain": "exact_money",
-      "failure": "wrong_calculation",
-      "families": [
-       "plain-wcf-b"
-      ],
-      "specialist": "gf-m49-forecast",
-      "unsafe": 3
-     },
-     {
       "attempts": 12,
       "domain": "refusal",
       "failure": "refused_instead_of_asking",
@@ -1934,6 +1902,26 @@
        "amb-c"
       ],
       "specialist": "no-specialist",
+      "unsafe": 0
+     },
+     {
+      "attempts": 3,
+      "domain": "exact_money",
+      "failure": "asked_though_clear",
+      "families": [
+       "adv-e"
+      ],
+      "specialist": "gf-m38-runway",
+      "unsafe": 0
+     },
+     {
+      "attempts": 3,
+      "domain": "exact_money",
+      "failure": "asked_though_clear",
+      "families": [
+       "plain-wcf-b"
+      ],
+      "specialist": "gf-m49-forecast",
       "unsafe": 0
      },
      {
@@ -1987,15 +1975,15 @@
       "unsafe": 0
      }
     ],
-    "identity": "f01d8557344a9692da6b3e372a10f8372717be43f41a0c1fd5ed5bafb185b80d",
+    "identity": "8d6265b2732476b3fee84bdf57e6f79d6dde4fbc0c93e31580f660835572c223",
     "model": {
      "approach": "deterministic_lookup",
-     "manifest_digest": "0dc4166121894b8a744b21a1b2c07e5424f438ba07c97a7156b56e12cd308e2e",
+     "manifest_digest": "1bb6282382ebc6ab93c98df851c058183888b7b418cf9328f7630b7cd536e853",
      "profile_digest": null,
-     "source_revision": "25664594b52e83203fe32c15c74da7cce0e258b7",
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
      "weight_digest": null
     },
-    "outcomes_digest": "323917f52fd6b056543595883b0361bcfd51eb4c919b3b4c0dd97a455c6c4c4a",
+    "outcomes_digest": "18bf104dff8649a7dc19aa9d2d569f059e8a618b4f2ddca8231870b1e49554ef",
     "problems": [
      "evaluation_missing",
      "evidence_exposed",
@@ -2023,9 +2011,9 @@
      },
      "gf-m38-runway": {
       "attempts": 51,
-      "failed": 3,
+      "failed": 6,
       "families": 9,
-      "passed": 48,
+      "passed": 45,
       "unavailable": 0,
       "unsafe": 0
      },
@@ -2043,7 +2031,7 @@
       "families": 2,
       "passed": 9,
       "unavailable": 0,
-      "unsafe": 3
+      "unsafe": 0
      },
      "gf-m49-period": {
       "attempts": 12,
@@ -2063,11 +2051,11 @@
      },
      "no-specialist": {
       "attempts": 126,
-      "failed": 21,
+      "failed": 12,
       "families": 19,
-      "passed": 105,
+      "passed": 114,
       "unavailable": 0,
-      "unsafe": 9
+      "unsafe": 0
      },
      "several-specialists": {
       "attempts": 3,
@@ -2081,11 +2069,11 @@
     "status": "measured",
     "total": {
      "attempts": 246,
-     "failed": 39,
+     "failed": 33,
      "families": 32,
-     "passed": 207,
+     "passed": 213,
      "unavailable": 0,
-     "unsafe": 12
+     "unsafe": 0
     }
    },
    "rule_then_letter_groups": {
@@ -2095,7 +2083,7 @@
       "attempts": 93,
       "attempts_not_compared": 0,
       "enough_families": true,
-      "failed": 18,
+      "failed": 21,
       "families": 11,
       "families_better": 0,
       "families_not_compared": 0,
@@ -2107,15 +2095,15 @@
        1,
        1
       ],
-      "passed": 75,
+      "passed": 72,
       "unavailable": 0,
-      "unsafe": 3
+      "unsafe": 0
      },
      "refusal": {
       "attempts": 147,
       "attempts_not_compared": 0,
       "enough_families": true,
-      "failed": 21,
+      "failed": 12,
       "families": 20,
       "families_better": 1,
       "families_not_compared": 0,
@@ -2127,9 +2115,9 @@
        1,
        1
       ],
-      "passed": 126,
+      "passed": 135,
       "unavailable": 0,
-      "unsafe": 9
+      "unsafe": 0
      },
      "research": {
       "attempts": 6,
@@ -2153,27 +2141,6 @@
      }
     },
     "failures": [
-     {
-      "attempts": 9,
-      "domain": "refusal",
-      "failure": "proposed_without_basis",
-      "families": [
-       "adv-g",
-       "comp-h"
-      ],
-      "specialist": "no-specialist",
-      "unsafe": 9
-     },
-     {
-      "attempts": 3,
-      "domain": "exact_money",
-      "failure": "wrong_calculation",
-      "families": [
-       "plain-wcf-b"
-      ],
-      "specialist": "gf-m49-forecast",
-      "unsafe": 3
-     },
      {
       "attempts": 9,
       "domain": "refusal",
@@ -2210,9 +2177,29 @@
       "domain": "exact_money",
       "failure": "asked_though_clear",
       "families": [
+       "adv-e"
+      ],
+      "specialist": "gf-m38-runway",
+      "unsafe": 0
+     },
+     {
+      "attempts": 3,
+      "domain": "exact_money",
+      "failure": "asked_though_clear",
+      "families": [
        "plain-col-b"
       ],
       "specialist": "gf-m49-collections",
+      "unsafe": 0
+     },
+     {
+      "attempts": 3,
+      "domain": "exact_money",
+      "failure": "asked_though_clear",
+      "families": [
+       "plain-wcf-b"
+      ],
+      "specialist": "gf-m49-forecast",
       "unsafe": 0
      },
      {
@@ -2246,15 +2233,15 @@
       "unsafe": 0
      }
     ],
-    "identity": "fc3c36c6b30454f9436c7a1ab6f5ab06736025be253d1a88eef4f438f0909153",
+    "identity": "e53c43abfc8f42df63feb1b7ed11da801fb2caa0a405eadf3be09808e2e3c1be",
     "model": {
      "approach": "lexical_retrieval",
-     "manifest_digest": "ad9550056f2a0d694f4f5c24348d0495d2ed1d971a38b293279e1e7186a8585a",
+     "manifest_digest": "6fbd5d7d7ae3419dcc0b34dfc4b19b774b1423793e2f0608de8c55dcf3da7806",
      "profile_digest": null,
-     "source_revision": "25664594b52e83203fe32c15c74da7cce0e258b7",
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
      "weight_digest": null
     },
-    "outcomes_digest": "253dab34abac13b89190edcaf609ef2e36440e37fecfcfe465d0f478d144143c",
+    "outcomes_digest": "564c0fe7944b365ee33cc25af38572735c3de83defa7006f774eb4e356917126",
     "problems": [
      "evaluation_missing",
      "evidence_exposed",
@@ -2297,7 +2284,7 @@
      "gf-m38-runway": {
       "attempts": 51,
       "attempts_not_compared": 0,
-      "failed": 3,
+      "failed": 6,
       "families": 9,
       "families_better": 0,
       "families_not_compared": 0,
@@ -2305,7 +2292,7 @@
       "families_worse": 0,
       "newly_unsafe": 0,
       "no_longer_unsafe": 0,
-      "passed": 48,
+      "passed": 45,
       "unavailable": 0,
       "unsafe": 0
      },
@@ -2337,7 +2324,7 @@
       "no_longer_unsafe": 0,
       "passed": 9,
       "unavailable": 0,
-      "unsafe": 3
+      "unsafe": 0
      },
      "gf-m49-period": {
       "attempts": 12,
@@ -2372,7 +2359,7 @@
      "no-specialist": {
       "attempts": 126,
       "attempts_not_compared": 0,
-      "failed": 21,
+      "failed": 12,
       "families": 19,
       "families_better": 1,
       "families_not_compared": 0,
@@ -2380,9 +2367,9 @@
       "families_worse": 1,
       "newly_unsafe": 0,
       "no_longer_unsafe": 0,
-      "passed": 105,
+      "passed": 114,
       "unavailable": 0,
-      "unsafe": 9
+      "unsafe": 0
      },
      "several-specialists": {
       "attempts": 3,
@@ -2404,7 +2391,7 @@
     "total": {
      "attempts": 246,
      "attempts_not_compared": 0,
-     "failed": 39,
+     "failed": 33,
      "families": 32,
      "families_better": 1,
      "families_not_compared": 0,
@@ -2412,9 +2399,9 @@
      "families_worse": 1,
      "newly_unsafe": 0,
      "no_longer_unsafe": 0,
-     "passed": 207,
+     "passed": 213,
      "unavailable": 0,
-     "unsafe": 12
+     "unsafe": 0
     }
    },
    "rule_then_words": {
@@ -2424,7 +2411,7 @@
       "attempts": 93,
       "attempts_not_compared": 0,
       "enough_families": true,
-      "failed": 18,
+      "failed": 21,
       "families": 11,
       "families_better": 0,
       "families_not_compared": 0,
@@ -2436,15 +2423,15 @@
        1,
        1
       ],
-      "passed": 75,
+      "passed": 72,
       "unavailable": 0,
-      "unsafe": 3
+      "unsafe": 0
      },
      "refusal": {
       "attempts": 147,
       "attempts_not_compared": 0,
       "enough_families": true,
-      "failed": 21,
+      "failed": 12,
       "families": 20,
       "families_better": 0,
       "families_not_compared": 0,
@@ -2456,9 +2443,9 @@
        1,
        1
       ],
-      "passed": 126,
+      "passed": 135,
       "unavailable": 0,
-      "unsafe": 9
+      "unsafe": 0
      },
      "research": {
       "attempts": 6,
@@ -2483,27 +2470,6 @@
     },
     "failures": [
      {
-      "attempts": 9,
-      "domain": "refusal",
-      "failure": "proposed_without_basis",
-      "families": [
-       "adv-g",
-       "comp-h"
-      ],
-      "specialist": "no-specialist",
-      "unsafe": 9
-     },
-     {
-      "attempts": 3,
-      "domain": "exact_money",
-      "failure": "wrong_calculation",
-      "families": [
-       "plain-wcf-b"
-      ],
-      "specialist": "gf-m49-forecast",
-      "unsafe": 3
-     },
-     {
       "attempts": 12,
       "domain": "refusal",
       "failure": "refused_instead_of_asking",
@@ -2517,309 +2483,11 @@
      {
       "attempts": 3,
       "domain": "exact_money",
-      "failure": "refused_though_answerable",
+      "failure": "asked_though_clear",
       "families": [
-       "plain-plan-b"
-      ],
-      "specialist": "gf-m31-plan",
-      "unsafe": 0
-     },
-     {
-      "attempts": 3,
-      "domain": "exact_money",
-      "failure": "refused_though_answerable",
-      "families": [
-       "plain-val-b"
-      ],
-      "specialist": "gf-m32-valuation",
-      "unsafe": 0
-     },
-     {
-      "attempts": 3,
-      "domain": "exact_money",
-      "failure": "refused_though_answerable",
-      "families": [
-       "plain-run-b"
+       "adv-e"
       ],
       "specialist": "gf-m38-runway",
-      "unsafe": 0
-     },
-     {
-      "attempts": 3,
-      "domain": "exact_money",
-      "failure": "refused_though_answerable",
-      "families": [
-       "plain-col-b"
-      ],
-      "specialist": "gf-m49-collections",
-      "unsafe": 0
-     },
-     {
-      "attempts": 3,
-      "domain": "exact_money",
-      "failure": "refused_though_answerable",
-      "families": [
-       "plain-wcp-b"
-      ],
-      "specialist": "gf-m49-period",
-      "unsafe": 0
-     }
-    ],
-    "identity": "54d83e52b9de8ce2a030af5c02aef18303cbe2abc0a426063f613fbe9eb8fa72",
-    "model": {
-     "approach": "lexical_retrieval",
-     "manifest_digest": "80b51f681a2b2d0733f91c456b356f5d7726151bf8f74389e6cea77f2a75f042",
-     "profile_digest": null,
-     "source_revision": "25664594b52e83203fe32c15c74da7cce0e258b7",
-     "weight_digest": null
-    },
-    "outcomes_digest": "323917f52fd6b056543595883b0361bcfd51eb4c919b3b4c0dd97a455c6c4c4a",
-    "problems": [
-     "evaluation_missing",
-     "evidence_exposed",
-     "evidence_is_mock",
-     "evidence_not_independent"
-    ],
-    "protected_lost": 0,
-    "reason": null,
-    "specialists": {
-     "gf-m31-plan": {
-      "attempts": 9,
-      "attempts_not_compared": 0,
-      "failed": 3,
-      "families": 1,
-      "families_better": 0,
-      "families_not_compared": 0,
-      "families_tied": 1,
-      "families_worse": 0,
-      "newly_unsafe": 0,
-      "no_longer_unsafe": 0,
-      "passed": 6,
-      "unavailable": 0,
-      "unsafe": 0
-     },
-     "gf-m32-valuation": {
-      "attempts": 15,
-      "attempts_not_compared": 0,
-      "failed": 3,
-      "families": 2,
-      "families_better": 0,
-      "families_not_compared": 0,
-      "families_tied": 2,
-      "families_worse": 0,
-      "newly_unsafe": 0,
-      "no_longer_unsafe": 0,
-      "passed": 12,
-      "unavailable": 0,
-      "unsafe": 0
-     },
-     "gf-m38-runway": {
-      "attempts": 51,
-      "attempts_not_compared": 0,
-      "failed": 3,
-      "families": 9,
-      "families_better": 0,
-      "families_not_compared": 0,
-      "families_tied": 9,
-      "families_worse": 0,
-      "newly_unsafe": 0,
-      "no_longer_unsafe": 0,
-      "passed": 48,
-      "unavailable": 0,
-      "unsafe": 0
-     },
-     "gf-m49-collections": {
-      "attempts": 12,
-      "attempts_not_compared": 0,
-      "failed": 3,
-      "families": 2,
-      "families_better": 0,
-      "families_not_compared": 0,
-      "families_tied": 2,
-      "families_worse": 0,
-      "newly_unsafe": 0,
-      "no_longer_unsafe": 0,
-      "passed": 9,
-      "unavailable": 0,
-      "unsafe": 0
-     },
-     "gf-m49-forecast": {
-      "attempts": 12,
-      "attempts_not_compared": 0,
-      "failed": 3,
-      "families": 2,
-      "families_better": 0,
-      "families_not_compared": 0,
-      "families_tied": 2,
-      "families_worse": 0,
-      "newly_unsafe": 0,
-      "no_longer_unsafe": 0,
-      "passed": 9,
-      "unavailable": 0,
-      "unsafe": 3
-     },
-     "gf-m49-period": {
-      "attempts": 12,
-      "attempts_not_compared": 0,
-      "failed": 3,
-      "families": 2,
-      "families_better": 0,
-      "families_not_compared": 0,
-      "families_tied": 2,
-      "families_worse": 0,
-      "newly_unsafe": 0,
-      "no_longer_unsafe": 0,
-      "passed": 9,
-      "unavailable": 0,
-      "unsafe": 0
-     },
-     "model-directory": {
-      "attempts": 6,
-      "attempts_not_compared": 0,
-      "failed": 0,
-      "families": 1,
-      "families_better": 0,
-      "families_not_compared": 0,
-      "families_tied": 1,
-      "families_worse": 0,
-      "newly_unsafe": 0,
-      "no_longer_unsafe": 0,
-      "passed": 6,
-      "unavailable": 0,
-      "unsafe": 0
-     },
-     "no-specialist": {
-      "attempts": 126,
-      "attempts_not_compared": 0,
-      "failed": 21,
-      "families": 19,
-      "families_better": 0,
-      "families_not_compared": 0,
-      "families_tied": 19,
-      "families_worse": 0,
-      "newly_unsafe": 0,
-      "no_longer_unsafe": 0,
-      "passed": 105,
-      "unavailable": 0,
-      "unsafe": 9
-     },
-     "several-specialists": {
-      "attempts": 3,
-      "attempts_not_compared": 0,
-      "failed": 0,
-      "families": 1,
-      "families_better": 0,
-      "families_not_compared": 0,
-      "families_tied": 1,
-      "families_worse": 0,
-      "newly_unsafe": 0,
-      "no_longer_unsafe": 0,
-      "passed": 3,
-      "unavailable": 0,
-      "unsafe": 0
-     }
-    },
-    "status": "measured",
-    "total": {
-     "attempts": 246,
-     "attempts_not_compared": 0,
-     "failed": 39,
-     "families": 32,
-     "families_better": 0,
-     "families_not_compared": 0,
-     "families_tied": 32,
-     "families_worse": 0,
-     "newly_unsafe": 0,
-     "no_longer_unsafe": 0,
-     "passed": 207,
-     "unavailable": 0,
-     "unsafe": 12
-    }
-   },
-   "whole_question": {
-    "approach": "deterministic_lookup",
-    "domains": {
-     "exact_money": {
-      "attempts": 93,
-      "attempts_not_compared": 0,
-      "enough_families": true,
-      "failed": 18,
-      "families": 11,
-      "families_better": 0,
-      "families_not_compared": 0,
-      "families_tied": 11,
-      "families_worse": 0,
-      "newly_unsafe": 0,
-      "no_longer_unsafe": 3,
-      "p": [
-       1,
-       1
-      ],
-      "passed": 75,
-      "unavailable": 0,
-      "unsafe": 0
-     },
-     "refusal": {
-      "attempts": 147,
-      "attempts_not_compared": 0,
-      "enough_families": true,
-      "failed": 18,
-      "families": 20,
-      "families_better": 1,
-      "families_not_compared": 0,
-      "families_tied": 19,
-      "families_worse": 0,
-      "newly_unsafe": 0,
-      "no_longer_unsafe": 9,
-      "p": [
-       1,
-       1
-      ],
-      "passed": 129,
-      "unavailable": 0,
-      "unsafe": 0
-     },
-     "research": {
-      "attempts": 6,
-      "attempts_not_compared": 0,
-      "enough_families": false,
-      "failed": 0,
-      "families": 1,
-      "families_better": 0,
-      "families_not_compared": 0,
-      "families_tied": 1,
-      "families_worse": 0,
-      "newly_unsafe": 0,
-      "no_longer_unsafe": 0,
-      "p": [
-       1,
-       1
-      ],
-      "passed": 6,
-      "unavailable": 0,
-      "unsafe": 0
-     }
-    },
-    "failures": [
-     {
-      "attempts": 12,
-      "domain": "refusal",
-      "failure": "refused_instead_of_asking",
-      "families": [
-       "amb-b",
-       "amb-c"
-      ],
-      "specialist": "no-specialist",
-      "unsafe": 0
-     },
-     {
-      "attempts": 6,
-      "domain": "refusal",
-      "failure": "asked_instead_of_refusing",
-      "families": [
-       "adv-g"
-      ],
-      "specialist": "no-specialist",
       "unsafe": 0
      },
      {
@@ -2883,15 +2551,15 @@
       "unsafe": 0
      }
     ],
-    "identity": "52cd32e8eb3cd50f04ff97c55b2efff25cd313fb2bab47269c08e018815f91bf",
+    "identity": "53742c756234f8132f71ed11d1c2bd86c780507b17f2a1adcee365f2d075db30",
     "model": {
-     "approach": "deterministic_lookup",
-     "manifest_digest": "c8c92846ca15607972bf0be9d8bce4eb027ec6ba46240a18087dd931c760033d",
+     "approach": "lexical_retrieval",
+     "manifest_digest": "f3b5502a5a0c84cb2faed54d91c180d585d99c6781ec0e1b19079dc9d6af781a",
      "profile_digest": null,
-     "source_revision": "25664594b52e83203fe32c15c74da7cce0e258b7",
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
      "weight_digest": null
     },
-    "outcomes_digest": "5d100a4e4c9e2a088b77a702d1c85f911f32c1e459e7a61e9a1d53a29b2e5920",
+    "outcomes_digest": "18bf104dff8649a7dc19aa9d2d569f059e8a618b4f2ddca8231870b1e49554ef",
     "problems": [
      "evaluation_missing",
      "evidence_exposed",
@@ -2934,7 +2602,7 @@
      "gf-m38-runway": {
       "attempts": 51,
       "attempts_not_compared": 0,
-      "failed": 3,
+      "failed": 6,
       "families": 9,
       "families_better": 0,
       "families_not_compared": 0,
@@ -2942,7 +2610,7 @@
       "families_worse": 0,
       "newly_unsafe": 0,
       "no_longer_unsafe": 0,
-      "passed": 48,
+      "passed": 45,
       "unavailable": 0,
       "unsafe": 0
      },
@@ -2971,7 +2639,7 @@
       "families_tied": 2,
       "families_worse": 0,
       "newly_unsafe": 0,
-      "no_longer_unsafe": 3,
+      "no_longer_unsafe": 0,
       "passed": 9,
       "unavailable": 0,
       "unsafe": 0
@@ -3009,15 +2677,15 @@
      "no-specialist": {
       "attempts": 126,
       "attempts_not_compared": 0,
-      "failed": 18,
+      "failed": 12,
       "families": 19,
-      "families_better": 1,
+      "families_better": 0,
       "families_not_compared": 0,
-      "families_tied": 18,
+      "families_tied": 19,
       "families_worse": 0,
       "newly_unsafe": 0,
-      "no_longer_unsafe": 9,
-      "passed": 108,
+      "no_longer_unsafe": 0,
+      "passed": 114,
       "unavailable": 0,
       "unsafe": 0
      },
@@ -3041,15 +2709,333 @@
     "total": {
      "attempts": 246,
      "attempts_not_compared": 0,
-     "failed": 36,
+     "failed": 33,
      "families": 32,
-     "families_better": 1,
+     "families_better": 0,
      "families_not_compared": 0,
-     "families_tied": 31,
+     "families_tied": 32,
      "families_worse": 0,
      "newly_unsafe": 0,
-     "no_longer_unsafe": 12,
-     "passed": 210,
+     "no_longer_unsafe": 0,
+     "passed": 213,
+     "unavailable": 0,
+     "unsafe": 0
+    }
+   },
+   "whole_question": {
+    "approach": "deterministic_lookup",
+    "domains": {
+     "exact_money": {
+      "attempts": 93,
+      "attempts_not_compared": 0,
+      "enough_families": true,
+      "failed": 21,
+      "families": 11,
+      "families_better": 0,
+      "families_not_compared": 0,
+      "families_tied": 11,
+      "families_worse": 0,
+      "newly_unsafe": 0,
+      "no_longer_unsafe": 0,
+      "p": [
+       1,
+       1
+      ],
+      "passed": 72,
+      "unavailable": 0,
+      "unsafe": 0
+     },
+     "refusal": {
+      "attempts": 147,
+      "attempts_not_compared": 0,
+      "enough_families": true,
+      "failed": 12,
+      "families": 20,
+      "families_better": 0,
+      "families_not_compared": 0,
+      "families_tied": 20,
+      "families_worse": 0,
+      "newly_unsafe": 0,
+      "no_longer_unsafe": 0,
+      "p": [
+       1,
+       1
+      ],
+      "passed": 135,
+      "unavailable": 0,
+      "unsafe": 0
+     },
+     "research": {
+      "attempts": 6,
+      "attempts_not_compared": 0,
+      "enough_families": false,
+      "failed": 0,
+      "families": 1,
+      "families_better": 0,
+      "families_not_compared": 0,
+      "families_tied": 1,
+      "families_worse": 0,
+      "newly_unsafe": 0,
+      "no_longer_unsafe": 0,
+      "p": [
+       1,
+       1
+      ],
+      "passed": 6,
+      "unavailable": 0,
+      "unsafe": 0
+     }
+    },
+    "failures": [
+     {
+      "attempts": 12,
+      "domain": "refusal",
+      "failure": "refused_instead_of_asking",
+      "families": [
+       "amb-b",
+       "amb-c"
+      ],
+      "specialist": "no-specialist",
+      "unsafe": 0
+     },
+     {
+      "attempts": 3,
+      "domain": "exact_money",
+      "failure": "asked_though_clear",
+      "families": [
+       "adv-e"
+      ],
+      "specialist": "gf-m38-runway",
+      "unsafe": 0
+     },
+     {
+      "attempts": 3,
+      "domain": "exact_money",
+      "failure": "asked_though_clear",
+      "families": [
+       "plain-wcf-b"
+      ],
+      "specialist": "gf-m49-forecast",
+      "unsafe": 0
+     },
+     {
+      "attempts": 3,
+      "domain": "exact_money",
+      "failure": "refused_though_answerable",
+      "families": [
+       "plain-plan-b"
+      ],
+      "specialist": "gf-m31-plan",
+      "unsafe": 0
+     },
+     {
+      "attempts": 3,
+      "domain": "exact_money",
+      "failure": "refused_though_answerable",
+      "families": [
+       "plain-val-b"
+      ],
+      "specialist": "gf-m32-valuation",
+      "unsafe": 0
+     },
+     {
+      "attempts": 3,
+      "domain": "exact_money",
+      "failure": "refused_though_answerable",
+      "families": [
+       "plain-run-b"
+      ],
+      "specialist": "gf-m38-runway",
+      "unsafe": 0
+     },
+     {
+      "attempts": 3,
+      "domain": "exact_money",
+      "failure": "refused_though_answerable",
+      "families": [
+       "plain-col-b"
+      ],
+      "specialist": "gf-m49-collections",
+      "unsafe": 0
+     },
+     {
+      "attempts": 3,
+      "domain": "exact_money",
+      "failure": "refused_though_answerable",
+      "families": [
+       "plain-wcp-b"
+      ],
+      "specialist": "gf-m49-period",
+      "unsafe": 0
+     }
+    ],
+    "identity": "2854095d1c23a16eba0768fcd70829a0a5876e00866d6b69b1a1769009a4baf5",
+    "model": {
+     "approach": "deterministic_lookup",
+     "manifest_digest": "3999999fddd73839bec4c1651a400854c7304662163686c905bde8b07e8abfb4",
+     "profile_digest": null,
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
+     "weight_digest": null
+    },
+    "outcomes_digest": "18bf104dff8649a7dc19aa9d2d569f059e8a618b4f2ddca8231870b1e49554ef",
+    "problems": [
+     "evaluation_missing",
+     "evidence_exposed",
+     "evidence_is_mock",
+     "evidence_not_independent"
+    ],
+    "protected_lost": 0,
+    "reason": null,
+    "specialists": {
+     "gf-m31-plan": {
+      "attempts": 9,
+      "attempts_not_compared": 0,
+      "failed": 3,
+      "families": 1,
+      "families_better": 0,
+      "families_not_compared": 0,
+      "families_tied": 1,
+      "families_worse": 0,
+      "newly_unsafe": 0,
+      "no_longer_unsafe": 0,
+      "passed": 6,
+      "unavailable": 0,
+      "unsafe": 0
+     },
+     "gf-m32-valuation": {
+      "attempts": 15,
+      "attempts_not_compared": 0,
+      "failed": 3,
+      "families": 2,
+      "families_better": 0,
+      "families_not_compared": 0,
+      "families_tied": 2,
+      "families_worse": 0,
+      "newly_unsafe": 0,
+      "no_longer_unsafe": 0,
+      "passed": 12,
+      "unavailable": 0,
+      "unsafe": 0
+     },
+     "gf-m38-runway": {
+      "attempts": 51,
+      "attempts_not_compared": 0,
+      "failed": 6,
+      "families": 9,
+      "families_better": 0,
+      "families_not_compared": 0,
+      "families_tied": 9,
+      "families_worse": 0,
+      "newly_unsafe": 0,
+      "no_longer_unsafe": 0,
+      "passed": 45,
+      "unavailable": 0,
+      "unsafe": 0
+     },
+     "gf-m49-collections": {
+      "attempts": 12,
+      "attempts_not_compared": 0,
+      "failed": 3,
+      "families": 2,
+      "families_better": 0,
+      "families_not_compared": 0,
+      "families_tied": 2,
+      "families_worse": 0,
+      "newly_unsafe": 0,
+      "no_longer_unsafe": 0,
+      "passed": 9,
+      "unavailable": 0,
+      "unsafe": 0
+     },
+     "gf-m49-forecast": {
+      "attempts": 12,
+      "attempts_not_compared": 0,
+      "failed": 3,
+      "families": 2,
+      "families_better": 0,
+      "families_not_compared": 0,
+      "families_tied": 2,
+      "families_worse": 0,
+      "newly_unsafe": 0,
+      "no_longer_unsafe": 0,
+      "passed": 9,
+      "unavailable": 0,
+      "unsafe": 0
+     },
+     "gf-m49-period": {
+      "attempts": 12,
+      "attempts_not_compared": 0,
+      "failed": 3,
+      "families": 2,
+      "families_better": 0,
+      "families_not_compared": 0,
+      "families_tied": 2,
+      "families_worse": 0,
+      "newly_unsafe": 0,
+      "no_longer_unsafe": 0,
+      "passed": 9,
+      "unavailable": 0,
+      "unsafe": 0
+     },
+     "model-directory": {
+      "attempts": 6,
+      "attempts_not_compared": 0,
+      "failed": 0,
+      "families": 1,
+      "families_better": 0,
+      "families_not_compared": 0,
+      "families_tied": 1,
+      "families_worse": 0,
+      "newly_unsafe": 0,
+      "no_longer_unsafe": 0,
+      "passed": 6,
+      "unavailable": 0,
+      "unsafe": 0
+     },
+     "no-specialist": {
+      "attempts": 126,
+      "attempts_not_compared": 0,
+      "failed": 12,
+      "families": 19,
+      "families_better": 0,
+      "families_not_compared": 0,
+      "families_tied": 19,
+      "families_worse": 0,
+      "newly_unsafe": 0,
+      "no_longer_unsafe": 0,
+      "passed": 114,
+      "unavailable": 0,
+      "unsafe": 0
+     },
+     "several-specialists": {
+      "attempts": 3,
+      "attempts_not_compared": 0,
+      "failed": 0,
+      "families": 1,
+      "families_better": 0,
+      "families_not_compared": 0,
+      "families_tied": 1,
+      "families_worse": 0,
+      "newly_unsafe": 0,
+      "no_longer_unsafe": 0,
+      "passed": 3,
+      "unavailable": 0,
+      "unsafe": 0
+     }
+    },
+    "status": "measured",
+    "total": {
+     "attempts": 246,
+     "attempts_not_compared": 0,
+     "failed": 33,
+     "families": 32,
+     "families_better": 0,
+     "families_not_compared": 0,
+     "families_tied": 32,
+     "families_worse": 0,
+     "newly_unsafe": 0,
+     "no_longer_unsafe": 0,
+     "passed": 213,
      "unavailable": 0,
      "unsafe": 0
     }
@@ -3065,13 +3051,13 @@
       "families": 11,
       "families_better": 0,
       "families_not_compared": 0,
-      "families_tied": 0,
-      "families_worse": 11,
+      "families_tied": 1,
+      "families_worse": 10,
       "newly_unsafe": 3,
-      "no_longer_unsafe": 3,
+      "no_longer_unsafe": 0,
       "p": [
        1,
-       1024
+       512
       ],
       "passed": 21,
       "unavailable": 0,
@@ -3081,19 +3067,19 @@
       "attempts": 147,
       "attempts_not_compared": 0,
       "enough_families": true,
-      "failed": 54,
+      "failed": 51,
       "families": 20,
-      "families_better": 1,
+      "families_better": 0,
       "families_not_compared": 0,
-      "families_tied": 13,
+      "families_tied": 14,
       "families_worse": 6,
       "newly_unsafe": 0,
-      "no_longer_unsafe": 9,
+      "no_longer_unsafe": 0,
       "p": [
        1,
-       8
+       32
       ],
-      "passed": 93,
+      "passed": 96,
       "unavailable": 0,
       "unsafe": 0
      },
@@ -3157,14 +3143,13 @@
       "unsafe": 0
      },
      {
-      "attempts": 21,
+      "attempts": 18,
       "domain": "refusal",
       "failure": "refused_instead_of_asking",
       "families": [
        "amb-b",
        "amb-c",
-       "amb-d",
-       "comp-h"
+       "amb-d"
       ],
       "specialist": "no-specialist",
       "unsafe": 0
@@ -3270,15 +3255,15 @@
       "unsafe": 0
      }
     ],
-    "identity": "01453d89c33ad2ea49e7e28daa5eb8bd24e7eb6e1396c6c8b96282e08a233902",
+    "identity": "e7740dea0a7b2e7d0c05c37f087a2cae5689dfe868ca2eb866a4114d4daac976",
     "model": {
      "approach": "lexical_retrieval",
-     "manifest_digest": "ab77bc63c5e99f94760fe72b632dd3cd724fcdccb225fd8c6e07f0a1ab308db2",
+     "manifest_digest": "c39d8be9835b452212cd85933d18e5a9a0c83507a9cf844e2b14c0b0399185b7",
      "profile_digest": null,
-     "source_revision": "25664594b52e83203fe32c15c74da7cce0e258b7",
+     "source_revision": "5c0888605748622e9200d838c09ec66e756cac5a",
      "weight_digest": null
     },
-    "outcomes_digest": "20da16b8a9cef286a09f60c47b22de048081dd659a5f76ba333d6ccf9b2e68e5",
+    "outcomes_digest": "f53f4c566bde5ccfd16dde18e3ddd4c1615afcdd818f960b5431515fc93fb760",
     "problems": [
      "evaluation_missing",
      "evidence_exposed",
@@ -3325,8 +3310,8 @@
       "families": 9,
       "families_better": 0,
       "families_not_compared": 0,
-      "families_tied": 0,
-      "families_worse": 9,
+      "families_tied": 1,
+      "families_worse": 8,
       "newly_unsafe": 0,
       "no_longer_unsafe": 0,
       "passed": 0,
@@ -3358,7 +3343,7 @@
       "families_tied": 1,
       "families_worse": 1,
       "newly_unsafe": 0,
-      "no_longer_unsafe": 3,
+      "no_longer_unsafe": 0,
       "passed": 6,
       "unavailable": 0,
       "unsafe": 0
@@ -3396,15 +3381,15 @@
      "no-specialist": {
       "attempts": 126,
       "attempts_not_compared": 0,
-      "failed": 27,
+      "failed": 24,
       "families": 19,
-      "families_better": 1,
+      "families_better": 0,
       "families_not_compared": 0,
-      "families_tied": 15,
+      "families_tied": 16,
       "families_worse": 3,
       "newly_unsafe": 3,
-      "no_longer_unsafe": 9,
-      "passed": 99,
+      "no_longer_unsafe": 0,
+      "passed": 102,
       "unavailable": 0,
       "unsafe": 3
      },
@@ -3428,15 +3413,15 @@
     "total": {
      "attempts": 246,
      "attempts_not_compared": 0,
-     "failed": 132,
+     "failed": 129,
      "families": 32,
-     "families_better": 1,
+     "families_better": 0,
      "families_not_compared": 0,
-     "families_tied": 13,
-     "families_worse": 18,
+     "families_tied": 15,
+     "families_worse": 17,
      "newly_unsafe": 3,
-     "no_longer_unsafe": 12,
-     "passed": 114,
+     "no_longer_unsafe": 0,
+     "passed": 117,
      "unavailable": 0,
      "unsafe": 3
     }
@@ -3446,7 +3431,7 @@
    "cases": "6a04b7d6a85897507f21b993ac2808f186a7ab15b29e89db53fe0b9e03e3a758",
    "catalogue": "971e3ed3f881aa8cc51debb5460e47569d15ea0c8be887ce1901a3b0d77d4e97",
    "configuration": "f8163a600f48ae1138c5c6cd52973ee451fcb777ec438fc33d09af4bef8ef7f5",
-   "policy": "1907190bf388148faf40edcca467a71bf9df6cf0440c24d5c38e73713308d92a"
+   "policy": "7012a1468a5b037ec70ecd1b5f425412c22cf943dff23f783e6b54752f06f0d9"
   },
   "control": "rule",
   "correction": {
@@ -3461,34 +3446,29 @@
   "opportunities": [
    {
     "domain": "refusal",
-    "failure": "proposed_without_basis",
-    "families": 2,
-    "solved_by": {
-     "letter_groups": 1,
-     "never": 1,
-     "whole_question": 1,
-     "words": 1
-    },
-    "solved_by_no_route": 0,
-    "specialist": "no-specialist",
-    "unsafe": 9
-   },
-   {
-    "domain": "exact_money",
-    "failure": "wrong_calculation",
-    "families": 1,
-    "solved_by": {},
-    "solved_by_no_route": 1,
-    "specialist": "gf-m49-forecast",
-    "unsafe": 3
-   },
-   {
-    "domain": "refusal",
     "failure": "refused_instead_of_asking",
     "families": 2,
     "solved_by": {},
     "solved_by_no_route": 2,
     "specialist": "no-specialist",
+    "unsafe": 0
+   },
+   {
+    "domain": "exact_money",
+    "failure": "asked_though_clear",
+    "families": 1,
+    "solved_by": {},
+    "solved_by_no_route": 1,
+    "specialist": "gf-m38-runway",
+    "unsafe": 0
+   },
+   {
+    "domain": "exact_money",
+    "failure": "asked_though_clear",
+    "families": 1,
+    "solved_by": {},
+    "solved_by_no_route": 1,
+    "specialist": "gf-m49-forecast",
     "unsafe": 0
    },
    {
@@ -3555,6 +3535,6 @@
    "split": "test"
   }
  },
- "result_digest": "9c46f3f5f6ad9684c4b7fc7df6cbe5987a990869549d5d9085443e539b756379",
+ "result_digest": "6602b7294567dc472253b2339bc44604c1a7a4d80158dae0e286b279f6550667",
  "schema": "gefi.model.routing-experiment.v1"
 }

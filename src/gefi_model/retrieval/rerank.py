@@ -10,8 +10,10 @@ from __future__ import annotations
 import re
 import threading
 import time
+from _thread import LockType
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from itertools import islice
 from typing import Any, Protocol
 
 from gefi_model.adapters.repo.query import Index, Span, terms
@@ -44,10 +46,13 @@ class Reranking:
     seconds: float = 2.0
     may_see: Callable[[Span], bool] = _everything
     stopped: bool = field(default=False, init=False)  # after a timeout, because a call in Python cannot be ended
+    _active: LockType = field(default_factory=threading.Lock, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if not (1 <= self.depth <= 16 and 1 <= self.candidates <= 256 and 0 < self.seconds <= 60):
             raise ValueError("depth 1..16, candidates 1..256, seconds up to 60")
+        if not (1 <= self.text_bytes <= 16_384 and 1 <= self.total_bytes <= 262_144):
+            raise ValueError("text_bytes up to 16384, total_bytes up to 262144")
 
     def apply(
         self, index: Index, question: str, ranked: Sequence[Span], limit: int
@@ -57,17 +62,17 @@ class Reranking:
         # What the question names outright is not a matter of ranking.
         asked = [n for n, s in enumerate(head) if not any(w.startswith("named_") for w in s.why) and self.may_see(s)]
         rest = [s for s in ranked if s not in head]
-        slots, texts = [], []
+        slots, texts, sent_bytes = [], [], 0
         index.preload(head[n].path for n in asked)
         for n in asked:
             text = cut(index.lines(head[n].path, head[n].start, head[n].end), self.text_bytes)
             if suspicion(text.decode()) is None:
+                if sent_bytes + len(text) > self.total_bytes:
+                    break
                 slots.append(n)
                 texts.append(text)
-        while sum(map(len, texts)) > self.total_bytes:
-            slots.pop()
-            texts.pop()
-        record = {"candidates": len(head), "sent": len(texts), "bytes": sum(map(len, texts))}
+                sent_bytes += len(text)
+        record = {"candidates": len(head), "sent": len(texts), "bytes": sent_bytes}
         if len(texts) < 2:
             return list(ranked), {"status": "nothing_to_rank", **record}
         began = time.perf_counter()
@@ -81,13 +86,21 @@ class Reranking:
         return out + rest, {"status": "used", **record}
 
     def _order(self, question: str, texts: list[bytes]) -> tuple[list[int] | None, str]:
+        if not self._active.acquire(blocking=False):
+            return None, "ranker_busy"
+        try:
+            return self._ask(question, texts)
+        finally:
+            self._active.release()
+
+    def _ask(self, question: str, texts: list[bytes]) -> tuple[list[int] | None, str]:
         if self.stopped:
             return None, "ranker_stopped"
         answer: list[Any] = []
 
         def ask() -> None:
             try:
-                answer.append(list(self.ranker.order(question, tuple(texts))))
+                answer.append(list(islice(self.ranker.order(question, tuple(texts)), len(texts) + 1)))
             except GefiModelError as error:
                 answer.append(error.code if _CODE.fullmatch(error.code) else "ranker_failed")
             except Exception:  # noqa: BLE001 - whatever a ranker raises, the search goes on without it
@@ -96,7 +109,7 @@ class Reranking:
         thread = threading.Thread(target=ask, name="ranker", daemon=True)
         thread.start()
         thread.join(self.seconds)
-        if not answer:
+        if thread.is_alive() or not answer:
             self.stopped = True
             return None, "ranker_timeout"
         given = answer[0]

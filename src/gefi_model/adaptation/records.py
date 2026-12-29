@@ -218,7 +218,7 @@ def read_record(raw: object) -> Measured:
     pairs = {(run.task_digest, run.seed) for run in record.runs}
     seeds = {run.seed for run in record.runs}
     require(len(pairs) == len(record.runs), "run_repeated")
-    require(pairs == {(task, seed) for task in cases for seed in seeds}, "runs_incomplete")
+    require(len(pairs) == len(cases) * len(seeds) and all(task in cases for task, _ in pairs), "runs_incomplete")
     require(record.measured_at < record.expires_at, "record_dates_impossible")
     runs: dict[Domain, list[Run]] = defaultdict(list)
     errors: dict[Domain, Counter[str]] = defaultdict(Counter)
@@ -237,7 +237,7 @@ def read_record(raw: object) -> Measured:
         measurement=digest([raw["model"], named, listed]),
         record_digest=record.digest,
         route=record.model,
-        dataset=record.dataset,
+        dataset=record.dataset.model_copy(update={"cases": tuple(cases[name] for name in sorted(cases))}),
         runs=ordered,
         errors=errors,
         author=record.author,
@@ -263,7 +263,9 @@ def _agrees_with_summary(summary: Mapping[str, Any], runs: Mapping[Domain, Seque
         }
         stated = summary[name]
         require(isinstance(stated, dict), "record_summary_differs")
-        require(all(stated.get(key) == value for key, value in mine.items()), "record_summary_differs")
+        require(mine.keys() <= stated.keys(), "record_summary_differs")
+        actual = {key: stated[key] for key in mine}
+        require(canonical_bytes(actual) == canonical_bytes(mine), "record_summary_differs")
 
 
 # From records to candidates
@@ -295,6 +297,10 @@ def _weaknesses(item: Measured, stated: ArmStatement, owners: Owners) -> list[st
     """Why this evidence cannot carry a decision, whatever its numbers are."""
     data = item.dataset
     found = [*owners(item)]
+    if item.evaluator is None:
+        found.append("evaluation_missing")
+    elif same(item.evaluator, item.author):
+        found.append("evaluation_not_independent")
     if stated.security_problems is None:
         found.append("security_not_reviewed")
     found += stated.security_problems or ()

@@ -294,23 +294,38 @@ def ask(
 def check(git: Git, answer: Answer) -> int:
     """Read every Git citation again. Returns how many were checked, and refuses an answer with a broken one."""
     parse_timestamp(answer.as_of)
-    count = 0
-    for reference in (*(c.citation for c in answer.claims), *(e.citation for e in answer.excluded)):
-        where = reference.locator
-        if where.kind != "git":
-            continue
-        if where.commit_sha != answer.commit_sha or where.repo != answer.repo:
+    return check_git(
+        git,
+        answer.repo,
+        answer.commit_sha,
+        (*(c.citation for c in answer.claims), *(e.citation for e in answer.excluded)),
+    )
+
+
+def check_git(git: Git, repo: str, commit: str, references: Sequence[EvidenceReference]) -> int:
+    """Verify admitted Git locators in one tree read and one batch of distinct blobs."""
+    located = [(r, r.locator) for r in references if r.locator.kind == "git"]
+    if not located:
+        return 0
+    entries = git.ls_tree(commit)
+    for reference, where in located:
+        if where.commit_sha != commit or where.repo != repo:
             raise GefiModelError("citation_other_revision", reference.reference_id)
-        entry = git.ls_tree(where.commit_sha).get(where.path)
-        if entry is None or entry[1] != where.blob_sha:
+        if entries.get(where.path) not in (("100644", where.blob_sha), ("100755", where.blob_sha)):
             raise GefiModelError("citation_broken", reference.reference_id)
-        data = git.blobs([where.blob_sha])[where.blob_sha]
+    blobs = git.blobs(where.blob_sha for _, where in located)
+    for reference, where in located:
+        data = blobs[where.blob_sha]
         if where.line_start is not None and where.line_end is not None:
-            data = b"\n".join(data.split(b"\n")[where.line_start - 1 : where.line_end])
+            rows = data.split(b"\n")
+            if rows[-1] == b"":
+                rows.pop()
+            if not 1 <= where.line_start <= where.line_end <= len(rows):
+                raise GefiModelError("citation_broken", reference.reference_id)
+            data = b"\n".join(rows[where.line_start - 1 : where.line_end])
         if hashlib.sha256(data).hexdigest() != reference.content_sha256:
             raise GefiModelError("citation_broken", reference.reference_id)
-        count += 1
-    return count
+    return len(located)
 
 
 def render(git: Git, answer: Answer) -> str:

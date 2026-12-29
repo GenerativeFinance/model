@@ -16,12 +16,19 @@ State = Literal["own", "alive", "gone", "unknown"]
 _FORM = re.compile(r"([0-9]{1,10})x([0-9]{1,20})x([0-9]{1,20})x([0-9a-f]{32})")
 
 
-def _began(pid: int) -> int | None:
-    """In clock ticks since boot. None for a process that ended, also if its parent has not noticed yet."""
+def _process_start(pid: int) -> int | None:
     try:
         fields = Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()
         return None if fields[0] in "ZX" else int(fields[19])
-    except (OSError, IndexError):
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+
+
+def _began(pid: int) -> int | None:
+    """The start tick for a readable process, or None when no start tick could be read."""
+    try:
+        return _process_start(pid)
+    except (OSError, IndexError, ValueError):
         return None
 
 
@@ -67,4 +74,7 @@ class Owner:
             return "gone"
         if self.namespace != here.namespace:
             return "unknown"
-        return "alive" if _began(self.pid) == self.began else "gone"
+        try:
+            return "alive" if _process_start(self.pid) == self.began else "gone"
+        except (OSError, IndexError, ValueError):
+            return "unknown"

@@ -5,6 +5,7 @@ Refs #12, #14, #16, #39, #42, #43, #45, #46, #52, #59, #79 to #83, #116, #129, #
 | Read | For |
 | --- | --- |
 | [report.md](report.md) | Revisions, test matrix, skips, findings and the recommended order |
+| [client-qualification.md](client-qualification.md) | Current MCP compatibility, cumulative review evidence, simulator coverage and recovery handoff |
 | [issues.md](issues.md) | All 118 open issues: code, merge, criteria and what is missing |
 | [walkthrough.md](walkthrough.md) | One question through all six sessions, and every way it is refused (#116) |
 | [evidence/59.md](evidence/59.md) | For the reviewer of the tool contract |

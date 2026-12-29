@@ -182,9 +182,10 @@ class Rights:
             kind, _, identity = item.partition(":")
             loaded = None
             if kind == "source":
-                if known := data.delivery_of(identity.rpartition("@")[0]):
-                    loaded, tenant = known
-                    if tenant != access.tenant:
+                source, _, revision = identity.rpartition("@")
+                if known := data.source_delivery(source):
+                    loaded, tenant, imported = known
+                    if tenant != access.tenant or revision != imported:
                         return ["subject_unknown"], set()  # The same answer as for something that does not exist.
             elif kind == "dataset":
                 if not data.owns(access, identity):

@@ -21,6 +21,11 @@ import { SqliteCanaryLedger } from "../../transport/canary-store.ts";
 const OPERATION = "workers.settings.get";
 const AT = "2026-01-01T00:00:01Z";
 const DONE = { outcome: "answered", status: 200, bytes: 1, duration_ms: 1, response_digest: "a".repeat(64), rate_remaining: null } as const;
+const request = {
+  operationId: OPERATION, audience: "rest" as const, method: "GET" as const, body: null,
+  headers: { authorization: "Bearer synthetic-token" },
+  url: `https://api.cloudflare.com/client/v4/accounts/${"0".repeat(32)}/workers/scripts/a/settings`,
+};
 const config = (requests: number, ref = "approval-1") => ({
   contract: "gefi.cloudflare.canary.v1", enabled: true, environment: "dev",
   authorization: { ref, approved_by: "owner", starts_at: "2026-01-01T00:00:00Z", expires_at: "2026-01-01T12:00:00Z" },
@@ -161,10 +166,6 @@ test("an authorization that ends while clients work stops all of them, also in t
       return respond(200, "{}");
     },
   };
-  const request = {
-    operationId: OPERATION, audience: "rest" as const, method: "GET" as const, body: null, headers: { authorization: "Bearer synthetic-token" },
-    url: `https://api.cloudflare.com/client/v4/accounts/${"0".repeat(32)}/workers/scripts/a/settings`,
-  };
   const clients = [0, 1, 2].map(() => new SqliteCanaryLedger(path));
   t.after(() => clients.forEach((ledger) => ledger.close()));
   const seen: string[] = [];
@@ -184,6 +185,50 @@ test("an authorization that ends while clients work stops all of them, also in t
   // The ledger knows the end by itself, whatever the clock of a client says.
   assert.throws(() => clients[0]!.reserve(keyOf(raw), 500, OPERATION, "2026-01-01T12:00:00Z"), ConnectorError);
   assert.equal(clients[1]!.usage(keyOf(raw)).requests.length, 5);
+});
+
+test("an observed expiry survives a restart and an earlier clock", async (t) => {
+  const path = place(t);
+  const raw = config(3);
+  open(path, (ledger) => ledger.open(raw, "mock", () => true));
+  const later = new ManualClock();
+  later.advance(12 * 3_600_000);
+  let sent = 0;
+  const network: NetworkPort = { integration: "mock", fetch: async () => { sent += 1; return respond(200, "{}"); } };
+  const first = new SqliteCanaryLedger(path);
+  try {
+    await assert.rejects(new RemoteReads(raw, network, later, first).send(request, new AbortController().signal), { reason: "remote_disabled" });
+  } finally {
+    first.close();
+  }
+  const restarted = new SqliteCanaryLedger(path);
+  t.after(() => restarted.close());
+  await assert.rejects(new RemoteReads(raw, network, new ManualClock(), restarted).send(request, new AbortController().signal), { reason: "remote_disabled" });
+  assert.deepEqual([sent, restarted.usage(keyOf(raw))], [0, { stopped: "remote_disabled", requests: [] }]);
+});
+
+test("cancellation before reservation spends nothing; expiry during reservation counts without a send", async (t) => {
+  const path = place(t);
+  const raw = config(3);
+  const clock = new ManualClock();
+  clock.advance(12 * 3_600_000 - 100);
+  class DelayedLedger extends SqliteCanaryLedger {
+    override reserve(...args: Parameters<SqliteCanaryLedger["reserve"]>): number {
+      const reserved = super.reserve(...args);
+      clock.advance(100);
+      return reserved;
+    }
+  }
+  const ledger = new DelayedLedger(path);
+  t.after(() => ledger.close());
+  ledger.open(raw, "mock", () => true);
+  let sent = 0;
+  const network: NetworkPort = { integration: "mock", fetch: async () => { sent += 1; return respond(200, "{}"); } };
+  const remote = new RemoteReads(raw, network, clock, ledger);
+  await assert.rejects(remote.send(request, AbortSignal.abort()), { reason: "cancelled" });
+  assert.equal(ledger.usage(keyOf(raw)).requests.length, 0);
+  await assert.rejects(remote.send(request, new AbortController().signal), { reason: "remote_disabled" });
+  assert.deepEqual([sent, remote.evidence.stopped, remote.evidence.requests.map((each) => each.outcome)], [0, "remote_disabled", ["failed"]]);
 });
 
 test("the checklist for the owner names exactly what the template asks for", () => {

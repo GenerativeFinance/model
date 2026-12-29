@@ -1,5 +1,5 @@
-import { SignalError, byText, closed, count, digest, instant, label, type Window } from "../metrics/basics.ts";
-import type { Scope } from "../metrics/scope.ts";
+import { SignalError, byText, closed, count, digest, instant, label, record, requireWindow, type Window } from "../metrics/basics.ts";
+import { permits, type Scope } from "../metrics/scope.ts";
 import { minus, money, scale, split, sum, text, zero, type Money } from "./money.ts";
 
 export interface Rate {
@@ -101,14 +101,16 @@ function covered(rows: readonly UsageRow[], window: Window, expected: readonly S
   const streams = new Map<string, Window[]>(expected.map((e) => [JSON.stringify([e.service, e.unit, e.ref]), []]));
   for (const { service, unit, ref, from, to } of rows) {
     const key = JSON.stringify([service, unit, ref]);
-    streams.set(key, [...(streams.get(key) ?? []), { from, to }]);
+    const parts = streams.get(key);
+    if (parts) parts.push({ from, to });
+    else streams.set(key, [{ from, to }]);
   }
   let whole = true;
-  for (const [key, parts] of streams) {
+  for (const parts of streams.values()) {
     let end = window.from;
     for (const part of parts.sort((a, b) => a.from - b.from || a.to - b.to)) {
       if (part.from >= part.to) throw new SignalError("invalid", "usage_period_malformed");
-      if (part.from < end && !key.endsWith(",null]")) throw new SignalError("conflict", "usage_overlaps");
+      if (part.from < end) throw new SignalError("conflict", "usage_overlaps");
       if (part.from > end) whole = false;
       end = Math.max(end, part.to);
     }
@@ -120,9 +122,17 @@ function covered(rows: readonly UsageRow[], window: Window, expected: readonly S
 /** `expected` names what must have been reported. A stream that is missing altogether cannot be seen from the rows. */
 export function estimate(scope: Scope, usage: readonly UsageRow[], card: RateCard, code: string, window: Window, rules: readonly AllocationRule[] = [], expected: readonly Stream[] = []): CostReport {
   if (scope.revoked) throw new SignalError("denied", "profile_revoked");
-  const { rows, duplicates } = unique(usage);
+  requireWindow(window, Infinity);
+  const rulesByService = new Map<string, AllocationRule>();
+  for (const rule of rules) {
+    if (!rule.weights.has(scope.project)) continue;
+    if (rulesByService.has(rule.service)) throw new SignalError("conflict", "allocation_rule_repeated");
+    rulesByService.set(rule.service, rule);
+  }
+  const shared = usage.some((row) => row.ref === null && !rulesByService.has(row.service) && row.from < window.to && row.to > window.from);
+  const { rows, duplicates } = unique(usage.filter((row) => row.ref === null ? rulesByService.has(row.service) : scope.targets.has(row.ref)));
   const items: Item[] = [], used: UsageRow[] = [], low: Money[] = [], high: Money[] = [];
-  let shared = false, sampled = false;
+  let sampled = false;
   const edges = (row: UsageRow, share: (amount: Money) => Money): void => {
     const least = price({ ...row, quantity: row.sampled?.low ?? row.quantity }, card).amount, most = price({ ...row, quantity: row.sampled?.high ?? row.quantity }, card).amount;
     if (least && most) { low.push(share(least)); high.push(share(most)); }
@@ -132,7 +142,6 @@ export function estimate(scope: Scope, usage: readonly UsageRow[], card: RateCar
     count(row.quantity);
     if (row.sampled && !(count(row.sampled.low) <= row.quantity && row.quantity <= count(row.sampled.high))) throw new SignalError("invalid", "sample_range_malformed");
     if (row.from < window.from || row.to > window.to) throw new SignalError("invalid", "usage_outside_window");
-    if (row.ref !== null && !scope.targets.has(row.ref)) continue;
     const priced = price(row, card);
     if (priced.amount && priced.amount.currency !== code) throw new SignalError("invalid", "currency_mismatch");
     const base = { from: row.from, to: row.to, service: row.service, unit: row.unit, basis: "estimated", unpriced: priced.unpriced } as const;
@@ -141,17 +150,17 @@ export function estimate(scope: Scope, usage: readonly UsageRow[], card: RateCar
       items.push({ ...base, quantity: row.quantity, amount: priced.amount, attribution: "direct", source: `rates:${card.version}`, confidence: !priced.amount ? "none" : row.sampled ? "low" : "medium" });
       continue;
     }
-    const rule = rules.find((r) => r.service === row.service);
-    const names = rule ? [...rule.weights.keys()].sort() : [];
+    const rule = rulesByService.get(row.service)!;
+    const names = [...rule.weights.keys()].sort();
     const at = names.indexOf(scope.project);
-    if (!rule || at < 0) { shared = true; continue; }
     const weights = names.map((name) => rule.weights.get(name) ?? 0);
     used.push(row); edges(row, (amount) => split(amount, weights)[at] ?? zero(code));
-    const share = Math.round((row.quantity * (weights[at] ?? 0)) / weights.reduce((a, b) => a + b, 0));
+    const share = Number(split({ currency: code, pico: BigInt(row.quantity) }, weights)[at]!.pico);
     items.push({ ...base, quantity: share, amount: priced.amount && (split(priced.amount, weights)[at] ?? null), attribution: "allocated", source: `rates:${card.version};rule:${rule.id}`, confidence: priced.amount ? "low" : "none" });
   }
   const whole = covered(used, window, expected.filter((e) => scope.targets.has(e.ref)));
-  const report = finish(scope, window, code, "estimated", items, shared, duplicates, rows.length === 0 ? "no_usage_reported" : whole ? null : "usage_incomplete");
+  const reason = rows.length === 0 ? (shared ? "shared_usage_unattributed" : "no_usage_reported") : whole ? null : "usage_incomplete";
+  const report = finish(scope, window, code, "estimated", items, shared, duplicates, reason);
   return sampled && report.total ? { ...report, range: { low: sum(low, code), high: sum(high, code) } } : report;
 }
 
@@ -199,14 +208,21 @@ export function reported(scope: Scope, source: BillingSource, code: string, wind
   const none = (reason: string): CostReport => finish(scope, window, code, "reported", [], false, 0, reason);
   if (!scope.grants.has("billing")) return none("billing_grant_missing");
   if (source.state !== "authorized") return none(`billing_${source.state}`);
-  const { rows, duplicates } = unique(source.rows.map(charge));
-  const items: Item[] = [];
+  requireWindow(window, Infinity);
+  const visible: Charge[] = [];
   let shared = false;
-  for (const row of rows) {
-    if (row.to <= window.from || row.from >= window.to) continue;
+  for (const raw of source.rows) {
+    const { ref, from, to } = record(raw);
+    if (typeof ref === "string" && !permits(scope, ref, "billing")) continue;
+    if (instant(to) <= window.from || instant(from) >= window.to) continue;
+    if (ref === null) { shared = true; continue; }
+    const row = charge(raw);
     if (row.from < window.from || row.to > window.to) throw new SignalError("invalid", "charge_crosses_window");
-    if (row.ref === null) { shared = true; continue; }
-    if (!scope.targets.has(row.ref)) continue;
+    visible.push(row);
+  }
+  const { rows, duplicates } = unique(visible);
+  const items: Item[] = [];
+  for (const row of rows) {
     if (row.amount.currency !== code) throw new SignalError("invalid", "currency_mismatch");
     items.push({
       from: row.from, to: row.to, service: row.service, unit: row.unit, quantity: row.kind === "credit" ? 0 : row.quantity,
@@ -220,6 +236,7 @@ export function reported(scope: Scope, source: BillingSource, code: string, wind
 
 /** Total of an account. It covers other projects, so it needs its own grant. */
 export function accountTotal(scope: Scope, source: BillingSource, code: string, window: Window): Money | null {
+  if (scope.revoked) throw new SignalError("denied", "profile_revoked");
   if (!scope.grants.has("account_totals") || !scope.grants.has("billing")) throw new SignalError("denied", "grant_missing");
   if (source.state !== "authorized" || source.completeTo < window.to) return null;
   const { rows } = unique(source.rows.map(charge));

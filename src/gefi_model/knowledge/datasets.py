@@ -264,11 +264,17 @@ class DatasetStore(Store):
 
     def delivery_of(self, source_id: str) -> tuple[str, str] | None:
         """The delivery into which a source was loaded, and its tenant. A source is loaded once at most."""
+        loaded = self.source_delivery(source_id)
+        return (loaded[0], loaded[1]) if loaded else None
+
+    def source_delivery(self, source_id: str) -> tuple[str, str, str] | None:
+        """Find the delivery, tenant and exact revision entitled by the recorded import."""
         row = self.row(
-            "SELECT v.id, d.tenant FROM deliveries v JOIN datasets d ON d.id = v.dataset WHERE v.source_id = ?",
+            "SELECT v.id, d.tenant, v.revision FROM deliveries v JOIN datasets d ON d.id = v.dataset "
+            "WHERE v.source_id = ?",
             source_id,
         )
-        return (row["id"], row["tenant"]) if row else None
+        return (row["id"], row["tenant"], row["revision"]) if row else None
 
     def decide(
         self,

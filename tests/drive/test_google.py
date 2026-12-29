@@ -30,6 +30,7 @@ RECORD: dict[str, Any] = {
     "size": "12",
     "capabilities": {"canDownload": True},
 }
+DIRECTORY = {**RECORD, "id": "folder-01", "mimeType": drive.FOLDER}
 Answer = bytes | dict[str, Any] | Exception
 
 
@@ -58,7 +59,7 @@ def http(code: int, body: bytes = b"") -> urllib.error.HTTPError:
 
 
 def test_every_request_is_a_get_to_one_host() -> None:
-    reader, server = client(RECORD, RECORD, {"files": [RECORD]}, b"text", b"export", b"export")
+    reader, server = client(RECORD, DIRECTORY, {"files": [RECORD]}, b"text", b"export", b"export")
     meta = reader.metadata("file-00001")
     assert (meta.revision, meta.size, reader.integration) == ("head-3", 12, Integration.INTEGRATED)
     assert reader.children("folder-01") == [meta]
@@ -79,10 +80,10 @@ def test_a_google_document_without_a_head_revision_uses_its_version() -> None:
 
 def test_listings_follow_pages_and_refuse_a_partial_answer() -> None:
     other = {**RECORD, "id": "file-00002"}
-    reader, server = client(RECORD, {"files": [RECORD], "nextPageToken": "p2"}, {"files": [other]})
+    reader, server = client(DIRECTORY, {"files": [RECORD], "nextPageToken": "p2"}, {"files": [other]})
     assert [m.file_id for m in reader.children("folder-01")] == ["file-00001", "file-00002"]
     assert server.query(2)["pageToken"] == ["p2"]
-    reader, _ = client(RECORD, {"files": [], "incompleteSearch": True})
+    reader, _ = client(DIRECTORY, {"files": [], "incompleteSearch": True})
     with pytest.raises(DriveUnavailable):
         reader.children("folder-01")
 
@@ -99,6 +100,8 @@ def test_a_lost_folder_is_not_an_empty_folder() -> None:
         (http(404), DriveGone),
         (http(403, b'{"reason": "insufficientFilePermissions"}'), DriveGone),
         (http(403, b'{"reason": "userRateLimitExceeded"}'), DriveUnavailable),
+        (http(403, b'{"error":{"errors":[{"reason":"insufficientPermissions"}]}}'), DriveUnavailable),
+        (http(403, b""), DriveUnavailable),
         (http(401), DriveUnavailable),
         (http(302), DriveUnavailable),
         (http(503), DriveUnavailable),
@@ -107,7 +110,20 @@ def test_a_lost_folder_is_not_an_empty_folder() -> None:
         (b"[]", DriveUnavailable),
         ({"id": "file-00001"}, DriveUnavailable),
     ],
-    ids=["missing", "forbidden", "throttled", "token", "redirect", "server", "timeout", "html", "list", "partial"],
+    ids=[
+        "missing",
+        "forbidden",
+        "throttled",
+        "oauth_scope",
+        "unknown_403",
+        "token",
+        "redirect",
+        "server",
+        "timeout",
+        "html",
+        "list",
+        "partial",
+    ],
 )
 def test_failures_are_either_gone_or_unavailable_and_never_show_the_token(
     answer: Answer, expected: type[Exception]
@@ -141,3 +157,82 @@ def test_an_oversized_answer_is_refused(monkeypatch: pytest.MonkeyPatch) -> None
     with pytest.raises(GefiModelError) as caught:
         reader.content(drive.FileMeta("file-00001", "Note", MARKDOWN, "r"))
     assert caught.value.code == "source_too_large"
+
+
+def test_metadata_cannot_substitute_another_file() -> None:
+    reader, _ = client({**RECORD, "id": "file-00099"})
+    with pytest.raises(DriveUnavailable):
+        reader.metadata("file-00001")
+
+
+def test_a_repeated_page_token_aborts_the_listing() -> None:
+    page = {"files": [RECORD], "nextPageToken": "repeat"}
+    reader, server = client(DIRECTORY, page, page)
+    with pytest.raises(DriveUnavailable):
+        reader.children("folder-01")
+    assert len(server.requests) == 3
+
+
+@pytest.mark.parametrize(
+    ("code", "detail", "blocker"),
+    [
+        (401, b"", "drive_credential_rejected"),
+        (403, b'{"error":{"errors":[{"reason":"insufficientPermissions"}]}}', "drive_oauth_scope_missing"),
+    ],
+)
+def test_authorization_failures_have_safe_operator_codes(code: int, detail: bytes, blocker: str) -> None:
+    reader, _ = client(http(code, detail))
+    with pytest.raises(DriveUnavailable) as caught:
+        reader.metadata("file-00001")
+    assert caught.value.readiness == blocker
+
+
+def forbidden(*reasons: str) -> urllib.error.HTTPError:
+    errors = [{"domain": "global", "reason": reason, "message": "synthetic"} for reason in reasons]
+    return http(403, json.dumps({"error": {"code": 403, "message": "synthetic", "errors": errors}}).encode())
+
+
+@pytest.mark.parametrize(
+    ("reason", "code"),
+    [
+        ("appNotAuthorizedToFile", "source_gone"),
+        ("cannotDownloadAbusiveFile", "source_flagged_by_drive"),
+        ("exportSizeLimitExceeded", "source_too_large"),
+        ("fileNotDownloadable", "source_not_downloadable"),
+        ("insufficientFilePermissions", "source_gone"),
+    ],
+)
+def test_a_refused_download_that_is_about_one_file_says_so(reason: str, code: str) -> None:
+    reader, server = client(forbidden(reason))
+    with pytest.raises(GefiModelError) as caught:
+        reader.content(drive.FileMeta("file-00001", "Doc", DOCUMENT, "v7"))
+    assert caught.value.code == code
+    assert not isinstance(caught.value, DriveUnavailable)
+    assert "acknowledgeAbuse" not in server.requests[0].full_url  # Drive's malware warning is never overridden.
+
+
+@pytest.mark.parametrize(
+    "reasons",
+    [
+        ("downloadQuotaExceeded",),
+        ("dailyLimitExceeded",),
+        ("rateLimitExceeded",),
+        ("domainPolicy",),
+        ("insufficientPermissions",),
+        ("somethingNew",),
+        (),
+        ("exportSizeLimitExceeded", "rateLimitExceeded"),
+    ],
+    ids=lambda reasons: "+".join(reasons) or "none",
+)
+def test_a_refused_download_for_any_other_reason_is_an_outage(reasons: tuple[str, ...]) -> None:
+    reader, _ = client(forbidden(*reasons))
+    with pytest.raises(DriveUnavailable):
+        reader.content(drive.FileMeta("file-00001", "Doc", DOCUMENT, "v7"))
+
+
+@pytest.mark.parametrize("reason", ["cannotDownloadAbusiveFile", "exportSizeLimitExceeded", "fileNotDownloadable"])
+def test_a_download_reason_on_a_metadata_request_is_not_understood(reason: str) -> None:
+    reader, _ = client(forbidden(reason))
+    with pytest.raises(DriveUnavailable):
+        reader.metadata("file-00001")

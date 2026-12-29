@@ -8,6 +8,8 @@ an agent that works well with tools has shown nothing about finance.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -229,10 +231,12 @@ def connector_receipt(
     evaluator: Principal,
     valid: tuple[str, str],
     needed: Sequence[str] = CONNECTOR_GATES,
+    verified_report_digest: str | None = None,
 ) -> QualificationReceipt:
     """Puts the output of `evaluation/report.ts` into the repository's contract. It repeats what the phases say.
 
-    The verdicts of single gates in the report are for diagnosis. They do not count here.
+    The verdicts of single gates in the report are for diagnosis. The host must take the expected digest from an
+    independent, trusted register of evaluator outputs. Computing it from the supplied file is not verification.
     """
     found = phase_problems(report.get("phases"), subject, needed, project=project, criteria=criteria, valid=valid)
     blockers = dict.fromkeys(found, "issue 48 asks for it")
@@ -254,13 +258,24 @@ def connector_receipt(
         blockers["mock_integration"] = "the provider was simulated"
     if not cards:
         blockers["nothing_measured"] = "the report has no card with cases"
+    suite_digest = digest(_plain(report))
+    if not blockers:
+        if verified_report_digest is None:
+            blockers["report_unverified"] = "no independently verified evaluation report was supplied"
+        else:
+            try:
+                report_matches = verified_report_digest == qualification_report_digest(report)
+            except (TypeError, ValueError, RecursionError):
+                report_matches = False
+            if not report_matches:
+                blockers["report_changed"] = "the report is not the one the trusted evaluator published"
     return QualificationReceipt(
         receipt_id=receipt_id,
         subject=QualificationSubject(kind="tool", id="gefi.cloudflare.connector", digest=subject),
         owner=owner,
         evaluator=evaluator,
         suite_id="gefi.connector.gates.v1",
-        suite_digest=digest(_plain(report)),
+        suite_digest=suite_digest,
         outcome="not_qualified" if blockers else "qualified",
         metrics=tuple(
             Metric(name=f"connector.{c['dimension']}.{i}", numerator=int(c["good"]), denominator=int(c["cases"]))
@@ -276,10 +291,24 @@ def connector_receipt(
 
 def _readable(card: object) -> bool:
     """A card without cases was not measured. It must not vanish beside the others."""
-    if not isinstance(card, Mapping) or not isinstance(card.get("dimension"), str):
+    if not isinstance(card, Mapping):
+        return False
+    dimension = card.get("dimension")
+    if not isinstance(dimension, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", dimension):
+        return False
+    if card.get("integration") not in ("mock", "live") or card.get("status") not in ("passed", "failed", "ungraded"):
+        return False
+    failures = card.get("failures", [])
+    if not isinstance(failures, list) or not all(isinstance(item, str) and item for item in failures):
         return False
     good, cases = card.get("good"), card.get("cases")
-    return type(good) is int and type(cases) is int and 0 <= good <= cases and cases > 0
+    return type(good) is int and type(cases) is int and 0 <= good <= cases <= 1_000_000 and cases > 0
+
+
+def qualification_report_digest(report: Mapping[str, Any]) -> str:
+    """Content identity for the host's trusted report register, including the JSON types of numeric fields."""
+    data = json.dumps(dict(report), sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
 def _plain(value: Any) -> Any:

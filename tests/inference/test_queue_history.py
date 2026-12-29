@@ -74,12 +74,17 @@ def play(site: Site, seed: int, steps: int = 400) -> list[Any]:
         held = site.leases[name]
         if what < 0.4:
             model = draw.choice((*MODELS, None))
-            place = {"tenant": f"t{draw.randrange(3)}", "project": f"p{draw.randrange(3)}"}
+            tenant, project = f"t{draw.randrange(3)}", f"p{draw.randrange(3)}"
             within = draw.choice((None, None, 20_000))
             number = draw.randrange(step + 1) if draw.random() < 0.05 else step
             try:
                 said.append(
-                    site.queue.submit(manifest(f"j{number}", model, max_attempts=2), start_within_ms=within, **place)
+                    site.queue.submit(
+                        manifest(f"j{number}", model, max_attempts=2),
+                        tenant=tenant,
+                        project=project,
+                        start_within_ms=within,
+                    )
                 )
             except Refusal as error:
                 said.append(error.reason)

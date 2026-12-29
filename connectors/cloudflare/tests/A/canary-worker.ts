@@ -10,17 +10,18 @@ let sent = 0;
  * Two loops without a pause can keep each other from the file for longer than the ledger waits. It then refuses and has
  * written nothing, so the same step may be tried again.
  */
-function patiently<T>(step: () => T): T {
+function patiently<T>(step: () => T, onRetry?: () => void): T {
   for (let left = 20; ; left -= 1) {
     try {
       return step();
     } catch (error) {
       if (left === 0 || !(error instanceof ConnectorError) || error.reason !== "dependency_failed") throw error;
+      onRetry?.();
     }
   }
 }
 // Opening runs schema statements and can hit the same SQLite lock as reserve.
-const ledger = patiently(() => new SqliteCanaryLedger(path));
+const ledger = patiently(() => new SqliteCanaryLedger(path), () => process.send?.("open_retried"));
 let reason = "";
 for (let i = 0; i < Number(tries); i += 1) {
   try {

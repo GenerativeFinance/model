@@ -97,6 +97,32 @@ a result.
 Compare MLX and llama.cpp only with the same model revision, a similar quantization, the same requests and the same context.
 Change the order of the two on a second day, because heat and caches favour whoever runs in better conditions.
 
+For an approved non-Apple local host, use its approved runtime and backend with the same approval, diagnosis, capability
+and measurement steps. Record an unavailable reason for Apple-specific measurements or backends. Compare rows with matching
+model revision, tokenizer, quantization, workload and context. Leave time to first token, RSS or device peak memory unset
+when that signal is unavailable.
+
+Record a separate row for each of the 8K, 16K and 32K contexts and each approved backend.
+
+| Record | What to capture |
+| --- | --- |
+| Identity | Exact model-repo revision, product pin, OS build, accelerator, RAM and free disk, runtime version and artifact digest, tokenizer/template and weight digests, model rights and expiry |
+| Limits | Context and output allowance, concurrency one, estimated resident weights, KV cache, runtime buffers, OS and editor use, and reserve |
+| Observations | Cold load, five warm repeats, first-token and full latency, decode throughput, peak memory and its source, swap, thermal drift and cancellation delay |
+| Outcome | `unavailable`, `refused`, or a measured receipt with the stop reason, digest and independent review decision |
+
+The scripted transport benchmark is separate from this procedure. From a development checkout on a local Unix host
+with the repository's dev dependencies installed, run:
+
+```bash
+PYTHONPATH=tests uv run python tests/inference/benchmark_runtime.py
+```
+
+It creates a temporary process and Unix socket, performs five process startups and 100 requests on the final process,
+then cancels one pending request and verifies reuse with another. It runs a Python fixture with a fixed 200-fragment
+response and prints `integration: mock`. That throughput is scripted event delivery, and the Linux RSS measures the
+fixture process. Neither can populate a hardware qualification row.
+
 ## 7. Hand over
 
 Keep `hardware.json`, `diagnosis.json`, all `capabilities-*.json`, all receipts and `receipts.jsonl`. They contain no prompts,
@@ -111,6 +137,8 @@ matrix keeps the row `unavailable` or `measured`, and the specialist runtime sta
 | `host_busy` | Another session, or its runtime, still runs under this account. End that one; do not delete the lock |
 | `host_changed` | macOS was updated or the label differs. Make a new profile and have it approved |
 | `runtime_changed`, `weight_digest_mismatch` | Files changed. Find out why before anything else |
+| `runtime_absent`, `runtime_version_mismatch` | Check the binary or package environment matches the approved build and rerun diagnosis |
+| `model_directory_missing`, `weight_file_unavailable` | Check the path and the existing files against the approved model entry |
 | `memory_plan_exceeded` | The estimate was too low. Keep the receipt, report it and do not raise the plan by hand |
 | `thermal_throttling`, `memory_pressure:*`, `swap_growth_exceeded` | The machine cannot sustain this profile |
 | The command was killed | The runtime ends with it. Run `diagnose` again; `host_is_free` tells whether it did |

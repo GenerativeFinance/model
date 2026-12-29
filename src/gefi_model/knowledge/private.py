@@ -97,7 +97,7 @@ def _check_file(path: Path) -> os.stat_result | None:
     return found
 
 
-def open_database(path: Path | str) -> tuple[Path, sqlite3.Connection]:
+def open_database(path: Path | str, *, read_only: bool = False) -> tuple[Path, sqlite3.Connection]:
     """Connect to a private database, which is made with mode 0600 before SQLite sees it.
 
     SQLite gives its journal, WAL and shared-memory files the mode of the database. Its temporary files stay in memory,
@@ -105,11 +105,15 @@ def open_database(path: Path | str) -> tuple[Path, sqlite3.Connection]:
     """
     given = Path(os.path.abspath(path))
     require(given.name, "state_file_unexpected")
-    file = private_directory(given.parent) / given.name
+    file = private_directory(given.parent, create=not read_only) / given.name
     with _making:
         # Files beside the database are looked at first: SQLite makes them after the database, never before it.
         beside = [_check_file(file.with_name(file.name + ending)) for ending in SIDECARS]
         before = _check_file(file)
+        if read_only:
+            require(before is not None, "state_file_missing")
+            # A WAL reader can create or change shared-memory files even with mode=ro.
+            require(not any(beside), "state_sidecar_present")
         if before is None:
             # A journal without its database would be played into the new one.
             require(not any(beside), "state_sidecar_without_database")
@@ -124,13 +128,25 @@ def open_database(path: Path | str) -> tuple[Path, sqlite3.Connection]:
         raise Refused("state_path_changed")
     try:
         # `rw` opens what is there and never makes a file.
-        db = sqlite3.connect(f"{file.as_uri()}?mode=rw", uri=True, isolation_level=None)
+        mode = "ro" if read_only else "rw"
+        db = sqlite3.connect(f"{file.as_uri()}?mode={mode}", uri=True, isolation_level=None)
     except sqlite3.Error:
         raise Refused("state_path_unreadable") from None
     try:
         after = _check_file(file)
         require(after is not None and os.path.samestat(before, after), "state_path_changed")
         db.execute("PRAGMA temp_store = MEMORY")
+        if read_only:
+            # Probe before any shared-memory access. Exclusive WAL mode uses no shared-memory file, and a
+            # read-only handle cannot create its WAL. Normal rollback-journal readers continue using shared locks.
+            db.execute("PRAGMA locking_mode = EXCLUSIVE")
+            try:
+                journal = db.execute("PRAGMA journal_mode").fetchone()[0]
+            except sqlite3.Error as error:
+                code = getattr(error, "sqlite_errorcode", sqlite3.SQLITE_ERROR) & 0xFF
+                raise Refused("store_busy" if code == sqlite3.SQLITE_BUSY else "store_unreadable") from None
+            require(journal != "wal", "state_sidecar_present")
+            db.execute("PRAGMA locking_mode = NORMAL")
     except BaseException:
         db.close()
         raise

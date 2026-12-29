@@ -17,7 +17,8 @@ import pytest
 from inference import support as s
 
 from gefi_model.adapters.inference import mlx, protocol
-from gefi_model.adapters.inference.contract import offered_tools
+from gefi_model.adapters.inference import session as session_module
+from gefi_model.adapters.inference.contract import interpret, offered_tools
 from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
 from gefi_model.adapters.inference.mock import MockBackend
 from gefi_model.adapters.inference.profiling import measure
@@ -224,6 +225,72 @@ def test_a_stop_with_the_last_event_still_counts(tmp_path: Path) -> None:
     session.unload()
 
 
+def test_cancel_during_final_validation_withholds_success(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    session = loaded(tmp_path, Sends(text("a"), END))
+
+    def stop_after_validation(*args: Any, **kwargs: Any) -> Record:
+        result = interpret(*args, **kwargs)
+        session.cancel("r1")
+        return result
+
+    monkeypatch.setattr(session_module, "interpret", stop_after_validation)
+    assert refusal(session.generate, s.ask("two words"), request_id="r1") == "cancelled"
+    assert session.budget.spent["tokens"] == 4
+    session.unload()
+
+
+def test_count_and_generation_share_a_deadline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class Time:
+        now = 0.0
+
+        def monotonic(self) -> float:
+            return self.now
+
+    clock = Time()
+    monkeypatch.setattr(session_module, "time", clock)
+
+    class Slow(Sends):
+        def count_prompt(self, req: Record, tools: Any, timeout: float) -> int:
+            clock.now += 3
+            return int(super().count_prompt(req, tools, timeout))
+
+        def stream(self, req: Record, tools: Any, timeout: float) -> Generator[Record]:
+            assert timeout == 2
+            yield text("a")
+            clock.now += 2
+            yield END
+
+    session = loaded(tmp_path, Slow())
+    assert refusal(session.generate, s.ask("two words")) == "request_timeout"
+    assert session.loaded is None
+    assert session.budget.spent["tokens"] == 66
+
+
+def test_load_and_unload_cannot_overlap(tmp_path: Path) -> None:
+    entered, finish = threading.Event(), threading.Event()
+
+    class Loading(MockBackend):
+        def open(self, profile: Record, entry: Record, timeout: float) -> Record:
+            entered.set()
+            assert finish.wait(3)
+            return super().open(profile, entry, timeout)
+
+    session: InferenceSession = s.session(tmp_path, backend=Loading())
+    outcome = []
+    loader = threading.Thread(target=lambda: outcome.append(session.load()))
+    loader.start()
+    try:
+        assert entered.wait(3)
+        assert refusal(session.unload) == "session_busy"
+        assert refusal(session.load) == "session_busy"
+        assert refusal(session.generate, s.ask()) == "session_busy"
+    finally:
+        finish.set()
+        loader.join(3)
+    assert len(outcome) == 1
+    session.unload()
+
+
 def test_a_stop_reaches_only_the_request_that_it_names(tmp_path: Path) -> None:
     session = loaded(tmp_path, Sends(text("a"), text("b"), END))
     first = session.stream(s.ask("two words"), request_id="first")
@@ -306,6 +373,11 @@ WIRE: dict[str, tuple[str | None, list[Record]]] = {
     "a call without a name": (MALFORMED, [part(0, None, "{}")]),
     "a call with two names": (MALFORMED, [part(0, "read", ""), part(0, "_file", "{}")]),
     "a part of an earlier call": (MALFORMED, [part(0, "f", "{"), part(1, "g", "{}"), part(0, None, "}")]),
+    "negative first index": (MALFORMED, [part(-1)]),
+    "a blank non-string argument": (MALFORMED, [part(0, "f", 0)]),
+    "a blank non-string name": (MALFORMED, [part(0, False)]),
+    "non-string text": (MALFORMED, [chunk(content=False)]),
+    "multiple choices": (MALFORMED, [{**STOP, "choices": STOP["choices"] * 2}]),
     "a negative call": (MALFORMED, [part(0, "f"), part(-1, None, "{}")]),
     "a call without a number": (MALFORMED, [part(True, "f")]),
     "arguments that are no text": (MALFORMED, [part(0, "f", {"path": "a"})]),
@@ -394,7 +466,10 @@ class Pipe:
         for line in self.child.stdout:
             found.append(json.loads(line))
             assert found[-1]["id"] == number
-            if "ok" in found[-1] or found[-1]["event"] == "end":
+            if "ok" in found[-1]:
+                break
+            if found[-1]["event"] == "end":
+                assert json.loads(self.child.stdout.readline()) == {"id": number, "event": "done"}
                 break
         return found
 

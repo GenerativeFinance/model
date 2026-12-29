@@ -92,3 +92,28 @@ uv run --project /path/to/model gefi-model eval custody score --tasks tasks.json
 
 This compares typed answers exactly, by the rule in [ANSWERS.md](ANSWERS.md). A repair or a review in free words needs
 the judges. The result shows how many answers were right, wrong, of an invalid type, missing or abstained, not which. It names no threshold, because nobody has approved one, and it always says `qualified: false`.
+
+
+## Check provenance on the custodian's machine
+
+Use the second-version run registration for a protected evaluation. Give `provenance.register` the exact cases,
+corpus, private Boolean abstention expectations, and the declared receipt `code` and `environment`. It records the
+protected rubric as a keyed commitment. Keep expectations, canaries, keys, raw outcomes and receipts in private
+storage. Retain the verified custody book head independently.
+
+From that private directory, check the candidate's bundle using the pinned model checkout:
+
+```bash
+uv run --project /path/to/model gefi-model eval provenance bundle.json \
+  --key custody.key --custody verified-book.json --custody-head "$NOTED_CUSTODY_HEAD" \
+  --abstentions abstentions.json --canaries canaries.json
+```
+
+Record whether the check verified, was unverified, or refused the bundle. Publish only the redacted check or aggregate
+metrics. Provide an explicit empty canary list when the custodian used none. Passing provenance replay checks
+consistency with the independently supplied record. Human judgment, evidence rights, and owner-approved
+qualification thresholds remain required for a release decision.
+
+For a protected arithmetic comparison, pass the private slot-to-family map with `eval compare --families`.
+The command prints aggregate counts in place of slot IDs and private family names. That diagnostic can expose a
+regression. A positive conclusion requires independent provenance review.

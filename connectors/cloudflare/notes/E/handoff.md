@@ -4,6 +4,8 @@ Metrics, health, events, cost, incidents and supervised automation (issues 75, 7
 
 **Everything here ran on invented data. Nothing is qualified, no Cloudflare account was read, and no issue was submitted.**
 
+The [shadow monitoring follow-up](shadow-follow-up.md) records the current evidence rules, concurrent shadow decisions, benchmark method and remaining qualification requirements for issues #75, #76, #77, #78, #84 and #126.
+
 ## Prerequisites
 
 Everything that this branch needs from the other sessions is on `main` (`862463b`).

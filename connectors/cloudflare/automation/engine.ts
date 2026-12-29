@@ -180,10 +180,8 @@ export class Engine {
 
     // The preconditions take time. The request has to be valid when it is acted on, not only when it came in.
     if (clock.now() >= request.expiresAt) return refuse("request_expired");
-    if (mode === "shadow") return this.#receipt(request, mode, "would_run", "shadow_has_no_effect");
-
     let lease;
-    try { lease = await acquire(leases, key, this.#parts.worker, now, book.leaseMs); } catch { return refuse("lease_store_unreachable"); }
+    try { lease = await acquire(leases, key, this.#parts.worker, clock.now(), book.leaseMs); } catch { return refuse("lease_store_unreachable"); }
     if (!lease) return refuse("lease_held");
     try {
       // Another worker may have run it between the first look and the lease.
@@ -193,6 +191,14 @@ export class Engine {
       const late = this.#limit(fresh, request, book, clock.now(), true);
       if (late === "previous_run_unfinished") this.stop("internal");
       if (late) return await refuse(late);
+      if (mode === "shadow") {
+        if ((await autonomy.current(clock.now())) !== "shadow") return await refuse(`halted_${autonomy.haltedBy ?? "mode_changed"}`);
+        if (!(await holds(leases, lease, clock.now()))) { this.stop("lease_lost"); return await refuse("lease_lost"); }
+        if (this.#scopeChanged()) { this.stop("scope_changed"); return await refuse("scope_changed"); }
+        if (controller() !== "ready") return await refuse("controller_not_ready");
+        if (clock.now() >= request.expiresAt) return await refuse("request_expired");
+        return await this.#receipt(request, mode, "would_run", "shadow_has_no_effect", lease.fence);
+      }
       const reserved = budget.reserve(request.id, this.#parts.callCost, book.mostCalls, clock.now());
       if (!reserved.granted) {
         if (reserved.reason === "memory_unavailable") this.stop("ledger");

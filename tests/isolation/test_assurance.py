@@ -452,6 +452,8 @@ def test_an_older_record_of_the_authority_no_longer_counts(book: StudyBook) -> N
     newer = made(GONE, LATER)
     assert book.note(newer.authority, newer.terms, KEY)
     refused("decision_superseded", lambda: reproduce(first, *documents.all, key=KEY, now=NOW, history=book.history()))
+    assert codes(run(book, documents)) >= {"authority_superseded", "withdrawal_undone"}
+    assert len(book.history().rounds()) == 1
     second = run(book, made(*SECOND, previous=first.evidence_commitment))
     assert codes(second) == {"authority_superseded", "withdrawal_undone"}
 
@@ -496,7 +498,15 @@ def test_a_decided_round_is_not_overwritten(book: StudyBook) -> None:
     )
     refused(
         "decision_superseded",
-        lambda: book.enter(forced, documents.authority, documents.evidence, documents.record, KEY, accounted=True),
+        lambda: book.enter(
+            forced,
+            documents.authority,
+            documents.evidence,
+            documents.record,
+            KEY,
+            checked_head=book.history().head,
+            accounted=True,
+        ),
     )
 
 
@@ -758,6 +768,22 @@ def test_a_withdrawal_during_the_decision_stops_it(tmp_path: Path, monkeypatch: 
     monkeypatch.setattr(slow, "history", overtaken)
     refused("decision_superseded", lambda: run(slow, made()))
     assert fast.history().rounds() == []
+
+
+def test_a_withdrawal_during_a_repeat_stops_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    slow, fast = (StudyBook(tmp_path / "book.sqlite3", clock=lambda: NOW) for _ in range(2))
+    run(fast, made())
+    read = slow.history
+
+    def overtaken() -> History:
+        found = read()
+        newer = made(GONE, LATER)
+        fast.note(newer.authority, newer.terms, KEY)
+        return found
+
+    monkeypatch.setattr(slow, "history", overtaken)
+    refused("decision_superseded", lambda: run(slow, made()))
+    assert len(fast.history().rounds()) == 1
 
 
 def test_evidence_that_does_not_fit_leaves_the_round_free(book: StudyBook) -> None:

@@ -25,6 +25,7 @@ from decisions import (  # noqa: E402
     eligibility,
     phase_problems,
     principal,
+    qualification_report_digest,
 )
 from scientific import (  # noqa: E402
     PROPOSED,
@@ -666,7 +667,14 @@ class DecisionTest(unittest.TestCase):
             },
         )
         about |= {"subject": live["phases"]["candidate"], **asked_for(live["phases"])}
-        self.assertEqual(connector_receipt(live, **about).outcome, "qualified")
+        # A summary from a file does not establish provenance, even when it happens to match a good evaluation.
+        self.assertEqual(codes(connector_receipt(live, **about)), {"report_unverified"})
+        trusted = qualification_report_digest(live)
+        self.assertEqual(connector_receipt(live, **about, verified_report_digest=trusted).outcome, "qualified")
+        changed = {**live, "cards": [{**live["cards"][0], "cases": 1, "good": 1}]}
+        self.assertEqual(codes(connector_receipt(changed, **about, verified_report_digest=trusted)), {"report_changed"})
+        retyped = {**live, "cards": [{**live["cards"][0], "rate": "1.0"}]}
+        self.assertEqual(codes(connector_receipt(retyped, **about, verified_report_digest=trusted)), {"report_changed"})
         # The report of another project, of other thresholds or of another time says nothing here.
         began, ends = about["valid"]
         for changes, code in (

@@ -326,13 +326,16 @@ def test_all_problems_are_listed_at_once_with_who_solves_them(tmp_path: Path) ->
     assert problems(made) == {
         "approval_and_plan": ["approval_expired_or_not_yet_valid"],
         "runtime_files": ["runtime_changed"],
-        "weight_files": ["internal_error:FileNotFoundError"],
+        "weight_files": ["model_directory_missing"],
         "private_folder": ["private_path_exposed"],
         "free_memory": ["memory_pressure:warn", "available_memory_below_threshold", "insufficient_available_memory"],
         "may_read:restricted": ["clearance_missing:restricted"],
     }
     assert (made["ready_to_load"], made["expires_in_s"]) == (False, 0)
-    assert all(p["action"] in faults.ACTIONS.values() for c in made["checks"] for p in c["problems"])
+    actions = {p["reason"].split(":", 1)[0]: p["action"] for c in made["checks"] for p in c["problems"]}
+    assert "runtime digest" in actions["runtime_changed"]
+    assert "approved model files" in actions["model_directory_missing"]
+    assert actions["private_path_exposed"] == faults.classify("private_path_exposed").action
 
 
 @pytest.mark.parametrize("name", ["models_dir", "executable", "state_dir", "lock_dir", "sample"])

@@ -61,6 +61,8 @@ const change = (over: Partial<OperationSnapshot>): Snapshot => ({
 test("each kind of schema drift is found, and what breaks is blocked", async (t) => {
   const permissions = snapshot.operations.find((o) => o.id === "workers.scripts.list")!.permissions;
   const cases: readonly [string, Partial<OperationSnapshot>, string, boolean][] = [
+    ["method changed", { method: "POST" }, "route_changed", true],
+    ["path changed", { path: "/accounts/{account_id}/workers/new" }, "route_changed", true],
     ["role removed", { permissions: [] }, "permission_removed", true],
     ["role added", { permissions: [...permissions, "Extra Read"] }, "permission_added", false],
     ["required argument", { query: [{ name: "region", required: true, min: null, max: null, schemaDigest: "0".repeat(64) }] }, "required_argument_added", true],
@@ -76,6 +78,10 @@ test("each kind of schema drift is found, and what breaks is blocked", async (t)
       assert.equal(quarantined(drift).has("workers.scripts.list"), blocks);
     });
   }
+  await t.test("required header removed", () => {
+    const changed = findDrift(change({ requiredHeaders: ["api-version"] }), change({ requiredHeaders: [] }));
+    assert.deepEqual(changed, [{ id: "workers.scripts.list", kind: "argument_removed", detail: "header api-version", blocks: true }]);
+  });
   await t.test("method retired", () => {
     const after = { ...snapshot, operations: snapshot.operations.slice(1) };
     assert.deepEqual([...quarantined(findDrift(snapshot, after))], [snapshot.operations[0]!.id]);

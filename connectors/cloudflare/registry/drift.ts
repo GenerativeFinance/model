@@ -2,7 +2,7 @@
 import type { OperationSnapshot, Snapshot } from "./spec.ts";
 
 export const DRIFT_KINDS = [
-  "operation_removed", "deprecated", "permission_removed", "permission_added", "required_argument_added", "argument_removed",
+  "operation_removed", "route_changed", "deprecated", "permission_removed", "permission_added", "required_argument_added", "argument_removed",
   "argument_changed", "content_type_changed", "request_changed", "response_changed", "paging_changed", "envelope_changed", "availability_changed", "not_reviewed",
 ] as const;
 export type DriftKind = (typeof DRIFT_KINDS)[number];
@@ -19,6 +19,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 function compare(before: OperationSnapshot, after: OperationSnapshot): Drift[] {
   const found: Drift[] = [];
   const add = (kind: DriftKind, detail: string, blocks = true) => found.push({ id: before.id, kind, detail, blocks });
+  if (before.method !== after.method || before.path !== after.path) add("route_changed", `${after.method} ${after.path}`);
   if (after.deprecated && !before.deprecated) add("deprecated", "marked as deprecated");
   const gone = before.permissions.filter((name) => !after.permissions.includes(name));
   const extra = after.permissions.filter((name) => !before.permissions.includes(name));
@@ -35,6 +36,8 @@ function compare(before: OperationSnapshot, after: OperationSnapshot): Drift[] {
   if (before.pathDigest !== after.pathDigest) add("argument_changed", "path");
   const headers = after.requiredHeaders.filter((name) => !before.requiredHeaders.includes(name));
   if (headers.length) add("required_argument_added", `header ${headers.join(", ")}`);
+  const removedHeaders = before.requiredHeaders.filter((name) => !after.requiredHeaders.includes(name));
+  if (removedHeaders.length) add("argument_removed", `header ${removedHeaders.join(", ")}`);
   if (!same(before.requestTypes, after.requestTypes) || !same(before.responseTypes, after.responseTypes)) {
     add("content_type_changed", [...after.requestTypes, ...after.responseTypes].join(", "));
   }

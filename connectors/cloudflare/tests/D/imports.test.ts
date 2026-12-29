@@ -89,6 +89,28 @@ test("Pulumi previews that hide or exceed something are refused", () => {
   assert.equal(pu((step) => Object.assign(step, { op: "create", oldState: null }))().changes[0]!.toolBefore, null);
 });
 
+test("a tool cannot hide a scope change or omit the required before-state", () => {
+  refuses("import_value_unknown", tf((_plan, first) => (first.change.after_unknown = { zone_id: true })));
+  refuses("import_value_unknown", tf((_plan, first) => (first.change.after_unknown = { future_setting: true })));
+  refuses("import_invalid", tf((_plan, first) => (first.change.before = null)));
+  refuses("import_invalid", pu((step) => (step.newState.type = "cloudflare:index/workersRoute:WorkersRoute")));
+  refuses("import_invalid", pu((step) => (step.oldState = null)));
+});
+
+test("an empty collection marks nothing as unknown, and a mark inside one still does", () => {
+  const whole = importTerraform(terraform, scope).source.digest;
+  const unknown = (value: unknown) => tf((_plan, first) => (first.change.after_unknown = value));
+  // Terraform writes a list or an object that is wholly known as an empty one, or with `false` inside.
+  for (const known of [{ id: true, tags: [] }, { settings: {} }, { tags: [], settings: { nested: {}, list: [[], {}] } }, { data: { flags: [false] } }]) {
+    assert.equal(unknown(known)().source.digest, whole);
+  }
+  for (const bad of [
+    { tags: true }, { tags: [true] }, { tags: [false, true] }, { settings: { ipv4_only: true } }, { data: { a: [{}, { b: true }] } },
+    { future_setting: { deep: [true] } }, { content: true, tags: [] }, { tags: [], zone_id: true },
+    { tags: "true" }, { tags: [1] }, { settings: { a: "yes" } }, { content: null, id: true },
+  ]) refuses("import_value_unknown", unknown(bad));
+});
+
 const CONFIG = `{
   // The comment marker in "https://x" is part of the text.
   "name": "core", "main": "index.js", "vars": {"LINK": "https://x.example",},

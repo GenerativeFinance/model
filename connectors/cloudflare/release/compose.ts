@@ -51,7 +51,7 @@ export function composeRelease(input: ReleaseInput): readonly Pick<ChangeRequest
     return {
       ref: refOf(part.worker), kind: "worker", action: "deploy", dependsOn: index === 0 ? [] : [refOf(manifest.components[index - 1]!.worker)],
       desired: {
-        worker: part.worker, bundleDigest: part.bundle_sha256, configDigest: part.config_sha256, bindings: config.bindings,
+        worker: part.worker, sourceSha: manifest.source_sha, bundleDigest: part.bundle_sha256, configDigest: part.config_sha256, bindings: config.bindings,
         lifecycleDigest: config.lifecycleDigest, databases: needs, traffic,
       } as unknown as Json,
     };

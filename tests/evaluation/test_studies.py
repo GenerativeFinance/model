@@ -503,3 +503,26 @@ def test_a_register_with_151_versions_is_quick() -> None:
     assert len(first["affected"]) == 76
     assert len(list(itertools.chain(first["standing"]))) == 151
     assert (took < 5, peak < 20_000_000) == (True, True)
+
+
+def test_pilot_cannot_use_an_experiment_for_a_different_declaration() -> None:
+    view = read(whole())
+    experiment = next(r for r in view["results"] if r["source"]["experiment_id"] == "GF-M31")
+    experiment["key"]["version"] = "startup-1.0.0@" + "0" * 64
+    refused(
+        "component_result_version_mismatch",
+        lambda: runway.assemble(BASE, ENGINE, view, workspace=PLACE, engine_commit=COMMIT),
+    )
+
+
+def test_declaring_product_authority_is_insufficient() -> None:
+    class ClaimsProductAuthority:
+        authority, digest = "product_kernel", ENGINE.digest
+
+        def __call__(self, model: str, value: dict[str, Any]) -> dict[str, Any]:
+            raise AssertionError("an unverified engine was called")
+
+    refused(
+        "product_engine_unverified",
+        lambda: runway.assemble(BASE, ClaimsProductAuthority(), read(), workspace=PLACE, engine_commit=COMMIT),
+    )

@@ -145,6 +145,7 @@ export class ReferenceConnector implements Host {
     });
     const requestId = (input as JsonRecord | null)?.['requestId'];
     return {
+      contract: 'cf.reference.result.v1', tool,
       requestId: typeof requestId === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId) ? requestId : null,
       status: outcome.error ? 'error' : 'ok', ...outcome, observedAt: at, sourceRevision, coverage: { complete: !gaps.length && !outcome.error, gaps },
       evidence: [`ev_${auditId.slice(3)}`], policyRevision: context.policyRevision, auditId, cost: { calls, units: calls },

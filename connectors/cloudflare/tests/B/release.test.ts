@@ -295,6 +295,23 @@ test("a handler that looks again after a lost upload does not make it done", asy
   assert.equal(x.cloud.effects.length, 1);
 });
 
+test("an upload response without complete JSON evidence leaves the step unknown", async (t) => {
+  for (const framing of ["partial status", "short body", "unexpected media type"]) {
+    const x = start(t);
+    const m = x.single();
+    x.cloud.fault = (request, apply) => {
+      if (request.operationId !== UPLOAD) return undefined;
+      const response = answer(apply() as Json);
+      if (framing === "partial status") return { ...response, status: 206 };
+      const headers = framing === "short body" ? { ...response.headers, "content-length": "1000" } : { "content-type": "text/plain" };
+      return { ...response, headers };
+    };
+    assert.equal(why(await x.step(m)), "mutation_outcome_unknown", framing);
+    assert.equal(x.states(m)[0], "unknown", framing);
+    assert.equal(x.cloud.effects.filter((effect) => effect.operation === UPLOAD).length, 1, framing);
+  }
+});
+
 test("an upload without an answer needs a person, and ends the release", async (t) => {
   const x = start(t);
   const m = x.single();

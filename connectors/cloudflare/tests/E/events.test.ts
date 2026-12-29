@@ -24,6 +24,15 @@ test("events are ordered by time and span, and copies count once", async () => {
   assert.equal(found.digest, shuffled.digest);
 });
 
+test("the first valid arrival is retained regardless of delivery order and feeds have separate IDs", async () => {
+  const early = row("same", 10), late = row("same", 10, { observedTime: stamp(NOW) });
+  const audit = row("same", 5, { category: "audit", action: "settings_changed" });
+  const first = await read(port({ log: [late, early], audit: [audit] }));
+  const second = await read(port({ log: [early, late], audit: [audit] }));
+  assert.deepEqual(first, second);
+  assert.deepEqual([first.entries.length, first.duplicates, first.conflicts.length, first.late], [2, 1, 0, 0]);
+});
+
 test("two copies that disagree are both dropped and named", async () => {
   const found = await read(port({ log: [row("a", 5, { status: 200 }), row("a", 5, { status: 500 })] }));
   assert.deepEqual([found.entries.length, found.conflicts.length], [0, 1]);

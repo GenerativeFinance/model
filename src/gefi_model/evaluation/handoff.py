@@ -135,16 +135,20 @@ def bundle() -> Json:
 
 
 # What a bundle may not say about itself. The time, the custodian's book and earlier uses come from whoever checks.
-NOT_FROM_THE_BUNDLE = ("now", "custody", "opened_before", "canaries", "case_key")
+NOT_FROM_THE_BUNDLE = ("now", "custody", "custody_head", "opened_before", "canaries", "case_key")
 
 
 def claimed(held: Json) -> list[str]:
     """Names in a bundle that are left aside."""
-    return [name for name in NOT_FROM_THE_BUNDLE if name in held]
+    protected = held["receipt"].get("split") == "protected"
+    names = (*NOT_FROM_THE_BUNDLE, "abstentions") if protected else NOT_FROM_THE_BUNDLE
+    return [name for name in names if name in held]
 
 
 def context(held: Json, *, now: str, plan: Json | None = None, **known: Any) -> provenance.Context:
-    """`known` is what the caller has from elsewhere: `case_key`, `custody`, `opened_before`, `canaries`."""
+    """The verifier supplies the private labels and custody evidence independently of the bundle."""
+    protected = held["receipt"].get("split") == "protected"
+    labels = known.pop("abstentions", None if protected else held.get("abstentions"))
     return provenance.Context(
         plan=plan or load_plan(),
         outcomes=held["outcomes"],
@@ -153,7 +157,7 @@ def context(held: Json, *, now: str, plan: Json | None = None, **known: Any) -> 
         cases=held.get("cases"),
         corpus=held.get("corpus"),
         reports=held.get("reports"),
-        abstentions=held.get("abstentions"),
+        abstentions=labels,
         **known,
     )
 

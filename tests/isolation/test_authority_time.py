@@ -156,6 +156,8 @@ def test_a_later_observation_only_blocks_work_that_has_not_finished(
     slow.join()
     fast.join()
     assert found == [{"poll": None, "decision": "clock_moved_backwards"}[call]]
+    # On a slow machine the file was busy for the fast thread, and then the next poll stores its time.
+    assert world.ledger.still_authorized(grant) is None
     assert floor(world) == 1
 
 

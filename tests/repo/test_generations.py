@@ -142,6 +142,43 @@ def test_a_killed_build_leaves_the_old_state_or_the_new_one(
     _tidy(world)
 
 
+def test_a_same_commit_replacement_never_moves_the_published_directory(
+    world: World, workers: Callable[..., Worker]
+) -> None:
+    world.bridge.identity = "original-parser"
+    world.store.keep = 1
+    _build(world)
+    original = str(world.store.current())
+    reader, writer = workers(keep=1), workers(keep=1)
+    reader.start("read", world.commit, "checked")
+    assert reader.answer() == ("at", "checked")
+    writer.start("build", world.commit, "placed")
+    assert writer.answer() == ("at", "placed")
+    writer.end()
+    assert world.store.current() == original
+    assert _whole(world, world.commit) == world.commit
+    reader.go()
+    assert reader.answer() == ("done", (world.commit, _blobs(world, world.commit)))
+
+    old, receipt = world.store.open(world.commit)
+    world.bridge.identity = "double"
+    made = world.store.build(world.git, world.bridge, world.commit, use_members=False)
+    assert made["logical_digest"] == receipt["logical_digest"]
+    assert made["generation"] != original
+    assert made["in_use"] == [original]
+    assert _whole(world) == world.commit
+    assert content(old) == _blobs(world, world.commit)
+    old.close()
+    _build(world)
+    _tidy(world)
+
+
+def test_a_store_path_may_contain_uri_metacharacters(world: World, tmp_path: Path) -> None:
+    world.store = Store(tmp_path / "index # 50%?")
+    _build(world)
+    assert _whole(world, world.commit) == world.commit
+
+
 CALLS = ("fsync", "replace", "rename", "unlink")
 
 
@@ -254,12 +291,16 @@ def test_what_the_store_did_not_make_is_left_alone(world: World, tmp_path: Path)
         folder.mkdir()
         (folder / "text").write_text("mine")
     link, work = world.store.generations / f"{'a' * 40}-{'b' * 16}", world.store.generations / ".work-link"
+    lookalike = world.store.generations / f"{'a' * 40}-{'c' * 16}"
+    lookalike.mkdir()
+    (lookalike / "text").write_text("mine")
     link.symlink_to(away)
     work.symlink_to(away)
     _build(world, _next(world, 1))
     assert (notes / "text").read_text() == (away / "text").read_text() == "mine"
     assert link.is_symlink()
     assert work.is_symlink()
+    assert (lookalike / "text").read_text() == "mine"
 
 
 def test_going_back_to_a_commit_is_the_same_twice(world: World) -> None:
@@ -297,7 +338,7 @@ def test_a_catalogue_that_was_changed_is_refused_and_a_build_replaces_it(world: 
     good, file = _catalogue(world), world.store.root / CATALOGUE
     outside: dict[str, Any] = {"name": "../../elsewhere", "receipt": None}
     changes: list[bytes] = [
-        b"", b"[]", b"\xff", pretty({**good, "sequence": 9}),
+        b"", b"[]", b"\xff", pretty({**good, "sequence": 9}), pretty({**good, "sequence": 2.5}),
         pretty(seal({**good, "kept": []})), pretty(seal({**good, "kept": [outside], "current": outside["name"]})),
         pretty(seal({**good, "kept": good["kept"] * 2})), pretty(seal({**good, "format": "x/9"})),
         pretty(seal({**good, "kept": [{**good["kept"][0], "receipt": "x"}]})),
@@ -410,7 +451,9 @@ def test_a_damaged_generation_is_replaced_under_a_reader(world: World) -> None:
     name = str(world.store.current())
     (world.store.generations / name / "upstream.json").write_text("{}")
     _build(world)
-    assert (world.store.current(), _whole(world)) == (name, world.commit)
+    assert world.store.current() != name
+    assert _whole(world) == world.commit
+    assert (world.store.generations / name).is_dir()
     assert content(old.db) == _blobs(world, world.commit)
     old.close()
     _tidy(world)

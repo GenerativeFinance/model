@@ -9,7 +9,7 @@
  * requests back, and no check inside the file can notice it.
  */
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, openSync } from "node:fs";
+import { closeSync, constants, lstatSync, openSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { digest } from "../contracts/v1/canonical.ts";
 import type { Json } from "../contracts/v1/canonical.ts";
@@ -41,6 +41,15 @@ function intact<T extends object>(stored: Record<string, unknown>): T {
   return values as T;
 }
 
+function privateFile(path: string) {
+  const held = lstatSync(path, { throwIfNoEntry: false });
+  if (!held) return undefined;
+  if (!held.isFile() || held.nlink !== 1 || (process.geteuid && (held.uid !== process.geteuid() || (held.mode & 0o077) !== 0))) {
+    throw new ConnectorError("dependency_failed");
+  }
+  return held;
+}
+
 export class SqliteCanaryLedger implements CanaryLedger {
   readonly durable: boolean;
   readonly #db: DatabaseSync;
@@ -50,17 +59,26 @@ export class SqliteCanaryLedger implements CanaryLedger {
     // Only the owner may read or write the file. SQLite gives its journal the same rights. An older file with wider
     // rights is refused and not repaired, because somebody else may have changed it already.
     this.#db = this.#guard(() => {
-      if (this.durable) {
-        const file = openSync(path, constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW, 0o600);
+      if (this.durable && !privateFile(path)) {
         try {
-          if (process.platform !== "win32" && (fstatSync(file).mode & 0o077) !== 0) throw new ConnectorError("dependency_failed");
-        } finally {
-          closeSync(file);
+          closeSync(openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600));
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
         }
       }
-      return new DatabaseSync(path, { timeout: 2000 });
+      const before = this.durable ? privateFile(path) : undefined;
+      if (this.durable && !before) throw new ConnectorError("dependency_failed");
+      const db = new DatabaseSync(path, { timeout: 2000 });
+      try {
+        const after = this.durable ? privateFile(path) : undefined;
+        if (before && (before.dev !== after?.dev || before.ino !== after.ino)) throw new ConnectorError("dependency_failed");
+        db.exec(`PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; ${SCHEMA}`);
+        return db;
+      } catch (error) {
+        db.close();
+        throw error;
+      }
     });
-    this.#guard(() => this.#db.exec(`PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; ${SCHEMA}`));
   }
 
   close(): void {
@@ -91,18 +109,22 @@ export class SqliteCanaryLedger implements CanaryLedger {
   }
 
   usage(key: CanaryKey): CanaryUsage {
-    return this.#transaction(() => this.#usage(key, this.#row(key)));
+    return this.#transaction(() => this.#usage(key, this.#row(key)), "BEGIN");
   }
 
   reserve(key: CanaryKey, limit: number, operation: string, at: string): number {
-    return this.#transaction(() => {
+    const result = this.#transaction(() => {
       const [health] = this.#db.prepare("PRAGMA integrity_check(1)").all();
       if (health?.["integrity_check"] !== "ok") throw new ConnectorError("dependency_failed");
       const row = this.#row(key);
-      const usage = this.#usage(key, row);
       const now = Date.parse(at);
+      if (now >= row.expires_ms) {
+        if (row.stopped === null) this.#update({ ...row, stopped: "remote_disabled" });
+        return null;
+      }
+      if (!(now >= row.starts_ms)) throw new ConnectorError("remote_disabled");
+      const usage = this.#usage(key, row);
       const last = Math.max(0, ...usage.requests.map((each) => Date.parse(each.at)));
-      if (!(now >= row.starts_ms && now < row.expires_ms)) throw new ConnectorError("remote_disabled");
       if (now < last - DRIFT_MS) throw new ConnectorError("dependency_failed");
       const reason = spent(usage, Math.min(limit, row.request_limit), operation);
       if (reason) throw new ConnectorError(reason);
@@ -112,6 +134,8 @@ export class SqliteCanaryLedger implements CanaryLedger {
       this.#update({ ...row, used: reservation });
       return reservation;
     });
+    if (result === null) throw new ConnectorError("remote_disabled");
+    return result;
   }
 
   settle(key: CanaryKey, reservation: number, result: CanaryResult): void {
@@ -167,9 +191,9 @@ export class SqliteCanaryLedger implements CanaryLedger {
     return { requests, stopped: stopped === null ? null : isReason(stopped) ? stopped : "scope_revoked" };
   }
 
-  #transaction<T>(work: () => T): T {
+  #transaction<T>(work: () => T, begin: "BEGIN" | "BEGIN IMMEDIATE" = "BEGIN IMMEDIATE"): T {
     return this.#guard(() => {
-      this.#db.exec("BEGIN IMMEDIATE");
+      this.#db.exec(begin);
       try {
         const value = work();
         this.#db.exec("COMMIT");
