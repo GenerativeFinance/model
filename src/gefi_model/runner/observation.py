@@ -180,12 +180,7 @@ class NonceLog(ChainStore):
 
     def use(self, nonce: str, documents: str) -> bool:
         """False when the authorization was used for other documents. Two callers at once cannot both be first."""
-        with self.write() as conn:
-            known: dict[str, str] = {entry["nonce"]: entry["documents"] for entry in self.entries() if "nonce" in entry}
-            if nonce not in known:
-                seq, previous = self.last(conn)
-                self.add(conn, {"seq": seq + 1, "previous": previous, "nonce": nonce, "documents": documents})
-            return known.get(nonce, documents) == documents
+        return self.review(0, binding=(nonce, documents))[1]
 
     def later(self, now: int) -> int:
         """The time to judge by. A clock that went back makes nothing valid again that this file saw expire."""
@@ -193,10 +188,28 @@ class NonceLog(ChainStore):
 
     def expired(self, end: int, now: int) -> None:
         """Remember that somebody asked after this end. Asking again adds nothing."""
+        self.review(now, end=end)
+
+    def review(self, now: int, *, end: int | None = None, binding: tuple[str, str] | None = None) -> tuple[int, bool]:
+        """Check time and nonce against one verified snapshot and append under the same lock."""
+        if end is None and binding is None:
+            return self.later(now), True
+        nonce, documents = binding or (None, None)
         with self.write() as conn:
-            if self.later(0) < end:
+            expired_by, previous_documents = 0, None
+            for _, entry in self.walk(conn):
+                if "expired_by" in entry:
+                    expired_by = max(expired_by, int(entry["expired_by"]))
+                if nonce is not None and entry.get("nonce") == nonce:
+                    previous_documents = entry["documents"]
+            now = max(now, expired_by)
+            if end is not None and expired_by < end <= now:
                 seq, previous = self.last(conn)
                 self.add(conn, {"seq": seq + 1, "previous": previous, "expired_by": now})
+            if nonce is not None and previous_documents is None:
+                seq, previous = self.last(conn)
+                self.add(conn, {"seq": seq + 1, "previous": previous, "nonce": nonce, "documents": documents})
+            return now, previous_documents is None or previous_documents == documents
 
 
 class _Broken(Exception):
@@ -349,52 +362,61 @@ def verify_host(
 ) -> HostVerification:
     """`withdrawn` holds the digests of the trust register, read with a head that was noted elsewhere."""
     checks: list[HostCheck] = []
-    now = nonces.later(now)
 
     def note(name: str, codes: Collection[str], status: Literal["passed", "failed", "not_run"] | None = None) -> None:
         checks.append(HostCheck(check=name, status=status or ("failed" if codes else "passed"), codes=tuple(codes)))
 
     receipt = allowed = seen = None
-    observer = ""
+    observer, authorization_id = "", ""
+    authorization_error, observation_error = None, None
     try:
         receipt = _receipt(documents.receipt)
         note("receipt", ())
     except _Broken as error:
         note("receipt", (str(error),))
     identities = {digest(receipt)} if receipt else set()
-    if documents.authorization is None:
-        note("authorization", ("authorization_missing",), "not_run")
-    else:
+    if documents.authorization is not None:
         try:
-            _, allowed, identity = _signed(
+            _, allowed, authorization_id = _signed(
                 documents.authorization, HostRunAuthorization, "operator", keyring, "authorization_malformed"
             )
-            identities |= {identity, allowed.machine_digest, allowed.launcher_digest, allowed.image_digest}
-            valid = seconds(allowed.not_before) <= now < seconds(allowed.expires_at)
-            note("authorization", () if valid else ("authorization_expired",))
-            if now >= seconds(allowed.expires_at):
-                nonces.expired(seconds(allowed.expires_at), now)
+            identities |= {authorization_id, allowed.machine_digest, allowed.launcher_digest, allowed.image_digest}
         except _Broken as error:
-            note("authorization", (str(error),))
-    if documents.observation is None:
-        note("observation", ("observation_missing",), "not_run")
-    else:
+            authorization_error = str(error)
+    if documents.observation is not None:
         try:
             observer, seen, identity = _signed(
                 documents.observation, HostObservation, "reviewer", keyring, "observation_malformed"
             )
             identities.add(identity)
-            note("observation", tuple(_contradictions(seen)))
         except _Broken as error:
-            note("observation", (str(error),))
+            observation_error = str(error)
+    binding = None
+    if receipt and allowed and seen:
+        used = digest([authorization_id, sha256_hex(documents.receipt), sha256_hex(documents.observation or b"")])
+        binding = (allowed.nonce, used)
+    end = seconds(allowed.expires_at) if allowed is not None else None
+    now, first_use = nonces.review(now, end=end, binding=binding)
+    if allowed is not None and end is not None:
+        valid = seconds(allowed.not_before) <= now < end
+        note("authorization", () if valid else ("authorization_expired",))
+    elif authorization_error is not None:
+        note("authorization", (authorization_error,))
+    else:
+        note("authorization", ("authorization_missing",), "not_run")
+    if seen is not None:
+        note("observation", tuple(_contradictions(seen)))
+    elif observation_error is not None:
+        note("observation", (observation_error,))
+    else:
+        note("observation", ("observation_missing",), "not_run")
     note("withdrawal", ("authorization_withdrawn",) if identities & set(withdrawn) else ())
     mock = True
     if receipt and allowed and seen:
         mock = receipt["synthetic"] is not False or Integration.MOCK in (allowed.integration, seen.integration)
         for name, codes in _compare(receipt, allowed, seen, observer, now):
             note(name, codes)
-        used = digest([sha256_hex(documents.receipt), sha256_hex(documents.observation or b"")])
-        note("nonce", () if nonces.use(allowed.nonce, used) else ("nonce_reused",))
+        note("nonce", () if first_use else ("nonce_reused",))
     else:
         for name in COMPARED:
             note(name, (), "not_run")

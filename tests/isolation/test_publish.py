@@ -10,8 +10,11 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -96,6 +99,18 @@ def test_what_lies_beside_the_target_survives_success_and_failure(
     again(site, manifest, ops)
     intact()
     assert site.ledger(site.folder / "authority.sqlite3").status()["halted"]
+
+
+def test_staging_cleanup_leaves_a_directory_it_did_not_create(tmp_path: Path) -> None:
+    target = tmp_path / "backup"
+    with publish.staged(target, "partial") as stage:
+        stage.folder.rename(tmp_path / "retained")
+        stage.folder.mkdir()
+        sentinel = stage.folder / "other"
+        sentinel.write_text("retained")
+        refused("target_busy", stage.publish)
+    assert sentinel.read_text() == "retained"
+    assert not target.exists()
 
 
 @pytest.mark.parametrize("kind", ["empty folder", "folder", "file", "link"])
@@ -397,4 +412,31 @@ def test_two_real_backups_at_once_give_one_that_verifies(site: Site, ops: Operat
         for racer in racers:
             racer.kill()
             racer.communicate()
+    assert hidden(site) == set()
+
+
+def test_competing_restores_publish_once_and_keep_the_restored_state_halted(site: Site, ops: Operations) -> None:
+    manifest = site.back_up("b1", ops)
+    item = Withdrawn(system="research", node="lesson", identity="lesson-a")
+    ops.withdraw(item, actor="op", reason="rights")
+    gate = threading.Barrier(2)
+    target_folder = site.root / "restored"
+    request = replace(site.restore_request("b1", manifest, ops.noted_trust_head), target=target_folder)
+
+    def restore_once() -> str:
+        gate.wait(5)
+        try:
+            result = restore(request, open_ledger=site.ledger, open_targets=site.targets, clock=site.clock)
+        except GefiModelError as error:
+            return error.code
+        assert result.withdrawals_replayed == 1
+        return "published"
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        attempts = [workers.submit(restore_once) for _ in range(2)]
+        results = [attempt.result(timeout=10) for attempt in attempts]
+    assert results.count("published") == 1
+    assert set(results) - {"published"} <= {"target_busy", "target_not_empty"}
+    assert site.ledger(target_folder / "authority.sqlite3").status()["halted"]
+    assert all(not target.serves(item) for target in site.targets(target_folder))
     assert hidden(site) == set()

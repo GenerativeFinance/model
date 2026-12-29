@@ -34,6 +34,7 @@ from gefi_model.runner.boundary import (
     GUARANTEES,
     SLACK_MS,
     Boundary,
+    CleanupIncomplete,
     GuestLimits,
     GuestResult,
     GuestSpec,
@@ -154,7 +155,10 @@ class Launcher(Protocol):
         ...
 
     def create(self, run_id: str, machine: MachineContract) -> Observed:
-        """Create a stopped machine and read back what it is. Nothing of the run is given to it yet."""
+        """Reserve an unused name and create a stopped machine.
+
+        If creation fails after reservation, clean up only that reservation or raise CleanupIncomplete.
+        """
         ...
 
     def start(self, run_id: str, spec: GuestSpec, stop: StopReason) -> GuestResult: ...
@@ -214,9 +218,13 @@ class MachineBackend:
             raise Denied("machine_not_qualified")
 
     def reap(self, run_id: str) -> None:
-        self._launcher.destroy(run_id)
-        if self._launcher.exists(run_id):
-            raise Denied("containment_unproven")
+        try:
+            self._launcher.destroy(run_id)
+            still_there = self._launcher.exists(run_id)
+        except (OSError, Denied) as error:
+            raise CleanupIncomplete() from error
+        if still_there:
+            raise CleanupIncomplete()
 
     def run(self, spec: GuestSpec, stop: StopReason) -> GuestResult:
         self._qualified()
@@ -226,10 +234,11 @@ class MachineBackend:
             or limits.storage_bytes > self._machine.scratch_mb * _MIB
         ):
             raise Denied("count_out_of_range")
+        if self._launcher.exists(spec.run_id):
+            raise Denied("containment_unproven")  # Another run owns this name.
+        observed = self._launcher.create(spec.run_id, self._machine)
         try:
-            if self._launcher.exists(spec.run_id):
-                raise Denied("containment_unproven")  # One machine per run, and never one that was used before.
-            if self._launcher.create(spec.run_id, self._machine) != expected(self._machine):
+            if observed != expected(self._machine):
                 raise Denied("machine_mismatch")
             if reason := stop():
                 raise Denied(reason)
@@ -242,13 +251,18 @@ class MachineBackend:
         return _bounded(replace(result, wall_ms=max(took, result.wall_ms or 0), state=ended or result.state), limits)
 
     def _sweep(self) -> None:
-        """End what proofs of dead supervisors left behind. No journal knows about them."""
-        for run_id in self._launcher.machines():
-            named = _PROOF_MACHINE.fullmatch(run_id)
-            if named and not _in_use(_PROOFS.with_name(_PROOFS.name + named[1])):
-                self.reap(run_id)
+        """End only machines backed by a proof directory that this sweep owns."""
         for folder in _PROOFS.parent.glob(f"{_PROOFS.name}*"):
-            if folder.lstat().st_uid == os.geteuid() and not _in_use(folder):
+            proof = folder.name.removeprefix(_PROOFS.name)
+            if not re.fullmatch(r"[a-f0-9]{16}", proof):
+                continue
+            with _claim_proof(folder) as claimed:
+                if not claimed:
+                    continue
+                for run_id in self._launcher.machines():
+                    named = _PROOF_MACHINE.fullmatch(run_id)
+                    if named and named[1] == proof:
+                        self.reap(run_id)
                 shutil.rmtree(folder)
 
     def prove(self) -> frozenset[str]:
@@ -276,21 +290,24 @@ class MachineBackend:
         return self.run(spec, lambda: None)
 
 
-def _in_use(folder: Path) -> bool:
-    """Whether the supervisor that made this folder still lives. The system drops the lock of a dead one."""
+@contextmanager
+def _claim_proof(folder: Path) -> Iterator[bool]:
+    """Hold the proof's lock through cleanup. A missing or unreadable folder proves no ownership."""
     try:
         descriptor = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError:
-        return False
+        yield False
+        return
     try:
-        if os.fstat(descriptor).st_uid != os.geteuid():
-            return False
-        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        return True
+        try:
+            mine = os.fstat(descriptor)
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            claimed = mine.st_uid == os.geteuid() and os.path.samestat(mine, folder.lstat())
+        except OSError:
+            claimed = False
+        yield claimed
     finally:
         os.close(descriptor)
-    return False
 
 
 @contextmanager
@@ -302,14 +319,19 @@ def proof_folder() -> Iterator[Path]:
         descriptor = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except FileNotFoundError:
         raise Denied("supervisor_busy") from None
+    abandoned = False
     try:
         fcntl.flock(descriptor, fcntl.LOCK_EX)
         if not folder.exists():  # Another supervisor swept it before the lock was there.
             raise Denied("supervisor_busy")
         folder.chmod(0o711)
         yield folder
+    except CleanupIncomplete:
+        abandoned = True
+        raise
     finally:
-        shutil.rmtree(folder, ignore_errors=True)
+        if not abandoned:
+            shutil.rmtree(folder, ignore_errors=True)
         os.close(descriptor)
 
 
