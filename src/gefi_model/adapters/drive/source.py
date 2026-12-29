@@ -25,6 +25,7 @@ PDF, MARKDOWN, CSV = "application/pdf", "text/markdown", "text/csv"
 
 # What each accepted type is read as. Google's own formats have no bytes and must be exported.
 READ_AS = {DOCUMENT: MARKDOWN, SHEET: XLSX, DOCX: DOCX, XLSX: XLSX, PDF: PDF, MARKDOWN: MARKDOWN, CSV: CSV}
+MAX_FILES = 10_000
 MAX_BYTES = 20 * 1024 * 1024
 FILE_ID = re.compile(r"[A-Za-z0-9_-]{8,120}")
 
@@ -32,8 +33,9 @@ FILE_ID = re.compile(r"[A-Za-z0-9_-]{8,120}")
 class DriveUnavailable(GefiModelError):
     """Drive cannot answer now. The last import stays in place until it is too old."""
 
-    def __init__(self, message: str) -> None:
+    def __init__(self, message: str, *, readiness: str = "drive_unavailable") -> None:
         super().__init__("drive_unavailable", message)
+        self.readiness = readiness
 
 
 class DriveGone(GefiModelError):
@@ -81,6 +83,7 @@ class FixtureDrive:
     available: bool = True
     calls: list[tuple[str, str]] = field(default_factory=list)
     integration: Integration = Integration.MOCK
+    body_paths: dict[str, Path] = field(default_factory=dict)
 
     @classmethod
     def load(cls, directory: Path) -> FixtureDrive:
@@ -91,7 +94,7 @@ class FixtureDrive:
             meta = FileMeta(**{**values, "parents": tuple(record.get("parents", ()))})
             drive.files[meta.file_id] = meta
             if "body" in record:
-                drive.bodies[meta.file_id] = (directory / Path(record["body"]).name).read_bytes()
+                drive.body_paths[meta.file_id] = directory / Path(record["body"]).name
         return drive
 
     def _record(self, operation: str, file_id: str) -> None:
@@ -106,14 +109,22 @@ class FixtureDrive:
         return self.files[file_id]
 
     def children(self, folder_id: str) -> list[FileMeta]:
-        self.metadata(folder_id)
+        folder = self.metadata(folder_id)
+        if folder.trashed or folder.media_type != FOLDER:
+            raise DriveGone
         return [meta for meta in self.files.values() if folder_id in meta.parents and not meta.trashed]
 
     def content(self, meta: FileMeta) -> bytes:
         self._record("content", meta.file_id)
         if not self.metadata(meta.file_id).can_download:
             raise DriveGone
-        return self.bodies[meta.file_id]
+        if meta.file_id in self.bodies:
+            return self.bodies[meta.file_id]
+        try:
+            with self.body_paths[meta.file_id].open("rb") as stream:
+                return stream.read(MAX_BYTES + 1)
+        except (KeyError, OSError):
+            raise GefiModelError("fixture_body_unavailable", "a synthetic file body is unavailable") from None
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -146,6 +157,18 @@ class GoogleDrive:
     def __init__(self, token: Callable[[], str], *, fetch: Fetch = _open) -> None:
         self._token, self._fetch = token, fetch
 
+    @staticmethod
+    def _forbidden_reasons(error: urllib.error.HTTPError) -> list[str]:
+        if error.code != 403:
+            return []
+        try:
+            body = json.loads(error.read(65_536))
+            detail = body.get("error", body)
+            reasons = [detail.get("reason"), *(item.get("reason") for item in detail.get("errors", ()))]
+        except (OSError, ValueError, TypeError, AttributeError):
+            return []
+        return [reason for reason in reasons if isinstance(reason, str)]
+
     def _get(self, path: str, query: dict[str, str], limit: int) -> bytes:
         url = f"{_HOST}{path}?{urllib.parse.urlencode({**query, 'supportsAllDrives': 'true'})}"
         # The scheme and host are constants above; only the path and query vary.
@@ -154,10 +177,17 @@ class GoogleDrive:
             with self._fetch(request) as response:
                 raw: bytes = response.read(limit + 1)
         except urllib.error.HTTPError as error:
-            throttled = error.code == 403 and b"ateLimitExceeded" in error.read(65_536)
-            if error.code == 404 or (error.code == 403 and not throttled):
-                raise DriveGone from None
-            raise DriveUnavailable(f"HTTP {error.code}") from None
+            with error:
+                reasons = self._forbidden_reasons(error)
+                if error.code == 404 or "insufficientFilePermissions" in reasons:
+                    raise DriveGone from None
+                if error.code == 401:
+                    readiness = "drive_credential_rejected"
+                elif "insufficientPermissions" in reasons:
+                    readiness = "drive_oauth_scope_missing"
+                else:
+                    readiness = "drive_unavailable"
+                raise DriveUnavailable(f"HTTP {error.code}", readiness=readiness) from None
         except OSError as error:
             raise DriveUnavailable(type(error).__name__) from None
         if len(raw) > limit:
@@ -189,7 +219,7 @@ class GoogleDrive:
                 sha256=raw.get("sha256Checksum"),
                 shortcut_target=raw.get("shortcutDetails", {}).get("targetId"),
             )
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError, AttributeError):
             raise DriveUnavailable("the file record is incomplete") from None
 
     @staticmethod
@@ -199,11 +229,16 @@ class GoogleDrive:
         return file_id
 
     def metadata(self, file_id: str) -> FileMeta:
-        return self._meta(self._json(f"/{self._id(file_id)}", {"fields": _FIELDS}))
+        meta = self._meta(self._json(f"/{self._id(file_id)}", {"fields": _FIELDS}))
+        if meta.file_id != file_id:
+            raise DriveUnavailable("the response names a different file")
+        return meta
 
     def children(self, folder_id: str) -> list[FileMeta]:
         # An empty listing looks the same for an empty folder and a lost permission, so ask for the folder first.
-        self.metadata(folder_id)
+        folder = self.metadata(folder_id)
+        if folder.trashed or folder.media_type != FOLDER:
+            raise DriveGone
         found: list[FileMeta] = []
         query = {
             "q": f"'{self._id(folder_id)}' in parents and trashed = false",
@@ -211,14 +246,23 @@ class GoogleDrive:
             "pageSize": "1000",
             "includeItemsFromAllDrives": "true",
         }
-        while True:
+        tokens: set[str] = set()
+        for _ in range(100):
             page = self._json("", query)
-            if page.get("incompleteSearch"):
+            rows = page.get("files")
+            if page.get("incompleteSearch") or not isinstance(rows, list):
                 raise DriveUnavailable("the listing is incomplete")
-            found += [self._meta(item) for item in page.get("files", [])]
-            if not page.get("nextPageToken"):
+            found.extend(self._meta(item) for item in rows)
+            if len(found) > MAX_FILES:
+                raise DriveUnavailable("the listing is too large")
+            token = page.get("nextPageToken")
+            if token is None or token == "":
                 return found
-            query["pageToken"] = page["nextPageToken"]
+            if not isinstance(token, str) or token in tokens:
+                raise DriveUnavailable("the listing cannot be paged")
+            tokens.add(token)
+            query["pageToken"] = token
+        raise DriveUnavailable("the listing has too many pages")
 
     def content(self, meta: FileMeta) -> bytes:
         path = f"/{self._id(meta.file_id)}"

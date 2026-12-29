@@ -180,3 +180,31 @@ def test_a_quarantined_copy_is_not_a_place(world: World) -> None:
     world.index.db.execute("UPDATE chunks SET quarantined = 1 WHERE chunk_id <> ?", (hit.chunk_id,))
     [hit] = world.index.find("cash")
     assert hit.also_at == ()
+
+
+def test_a_withdrawal_while_tracing_a_citation_is_seen(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    name = world.add("file-trace", "Old citation", text("cash runway"))
+    grant(world, [name])
+    world.sync()
+    [hit] = world.index.find("cash")
+    real = world.index._hit
+
+    def withdraw(data: Any) -> Any:
+        world.research.revoke(f"source:{name}", actor="rights-officer", reason="withdrawn")
+        return real(data)
+
+    monkeypatch.setattr(world.index, "_hit", withdraw)
+    refuses("source_revoked", world.index.trace, hit.chunk_id)
+
+
+def test_a_denied_search_never_materializes_its_chunks(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    name = world.add("file-denied", "Denied", text("cash runway"))
+    grant(world, [name])
+    world.sync()
+    world.research.revoke(f"source:{name}", actor="rights-officer", reason="withdrawn")
+
+    def unexpected(*_: object) -> None:
+        pytest.fail("the search loaded text before checking rights")
+
+    monkeypatch.setattr(world.index, "_chunk", unexpected)
+    assert world.index.find("cash") == []

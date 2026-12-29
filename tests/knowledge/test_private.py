@@ -91,6 +91,18 @@ def test_wal_files_are_private_too(home: Path) -> None:
     db.close()
 
 
+def test_read_only_probe_does_not_create_wal_sidecars(home: Path) -> None:
+    file, db = open_database(home / "wal.db")
+    db.execute("PRAGMA journal_mode = WAL")
+    db.execute("CREATE TABLE a (x)")
+    refuses("state_sidecar_present", open_database, file, read_only=True)
+    db.close()
+    before = picture(home)
+    with pytest.raises(Refused):
+        open_database(file, read_only=True)
+    assert picture(home) == before
+
+
 def test_missing_directories_are_made_private(home: Path) -> None:
     RepositoryStore(home / "a" / "b" / "s.db").close()
     assert (mode(home / "a"), mode(home / "a" / "b"), mode(home / "a" / "b" / "s.db")) == (0o700, 0o700, 0o600)

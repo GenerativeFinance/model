@@ -7,6 +7,7 @@ event that can remove something. Expiry and a new policy are not events, so a ca
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -111,16 +112,22 @@ class ResearchStore(Store):
     migrations = (SCHEMA, IDENTITY)
 
     def __init__(
-        self, path: Path | str, policy: AdmissionPolicy, *, guard: HoldoutGuard | None = None, clock: Clock = utc_now
+        self,
+        path: Path | str,
+        policy: AdmissionPolicy,
+        *,
+        guard: HoldoutGuard | None = None,
+        clock: Clock = utc_now,
+        read_only: bool = False,
     ) -> None:
         """Without a guard the store opens, but no claim can be submitted, admitted or served."""
         self.policy, self._guard = policy, guard
         self._attached: dict[str, Attached] = {}
-        super().__init__(path, clock=clock)
+        super().__init__(path, clock=clock, read_only=read_only)
 
     # Sources and rights
 
-    def register_source(self, source: SourceRevision) -> bool:
+    def register_source(self, source: SourceRevision, *, ordered_revision: bool = False) -> bool:
         """Make one exact revision current; False if nothing changed. Claims on an earlier revision stop being usable.
 
         A revision may be registered without a digest, so that rights can be decided before any bytes are read. The
@@ -152,6 +159,14 @@ class ResearchStore(Store):
                 )
             else:
                 require(known_source["system"] == source.system, "source_identity_conflict")
+                prior = known_source["current_revision"]
+                # Google-native files use a monotonically increasing version. Binary Drive revision IDs stay opaque.
+                if (
+                    ordered_revision
+                    and source.system == "drive"
+                    and all(re.fullmatch(r"v[0-9]{1,20}", r) for r in (prior, key[1]))
+                ):
+                    require(int(key[1][1:]) > int(prior[1:]), "revision_not_current")
                 self.db.execute(
                     "UPDATE sources SET current_revision = ?, alias = ? WHERE source_id = ?",
                     (key[1], source.alias, key[0]),

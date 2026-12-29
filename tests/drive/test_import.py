@@ -12,7 +12,7 @@ from knowledge_support import LATER, READ, SEALED, H, admit, claim, refuses, rig
 
 import gefi_model.adapters.drive.index as index_module
 from gefi_model.adapters.drive.index import DriveIndex, DriveScope, public_manifest
-from gefi_model.adapters.drive.source import CSV, FOLDER, SHORTCUT, DriveUnavailable
+from gefi_model.adapters.drive.source import CSV, DOCUMENT, FOLDER, SHORTCUT, DriveUnavailable, FileMeta
 from gefi_model.contracts.common import Integration
 from gefi_model.contracts.evidence import DriveLocator
 from gefi_model.knowledge.contracts import ImportManifest
@@ -124,6 +124,22 @@ def test_an_interrupted_import_keeps_the_last_generation_and_resumes(world: Worl
     world.fail_after_content = None
     assert world.sync().generation == before + 1
     assert sorted(world.read_bytes()) == sorted([NOTE, *added])  # Nothing was read twice.
+
+
+def test_retry_erases_revoked_staging_even_if_another_file_interrupts_it(world: World) -> None:
+    later = world.add("file-zeta", "Later", b"Another file.")
+    world.sync()
+    for file_id in (NOTE, later):
+        for kind in READ:
+            world.research.decide_right(right(kind, file_id, "rev-1"))
+    world.fail_after_content = 1
+    with pytest.raises(DriveUnavailable):
+        world.sync()
+    assert world.index.row("SELECT file_id FROM staged")[0] == NOTE
+    world.research.revoke(f"source:{NOTE}", actor="rights-officer", reason="withdrawn")
+    with pytest.raises(DriveUnavailable):
+        world.sync()
+    assert world.index.row("SELECT file_id FROM staged") is None
 
 
 def test_an_outage_serves_the_last_import_only_until_it_is_too_old(world: World) -> None:
@@ -487,3 +503,62 @@ def test_size_is_checked_when_there_is_no_digest(world: World, monkeypatch: pyte
     world.drive.files[NOTE] = dataclasses.replace(world.drive.files[NOTE], size=None)
     monkeypatch.setattr(index_module, "MAX_BYTES", 10)
     assert reasons(world.sync())["Caching note"] == "source_too_large"
+
+
+@pytest.mark.parametrize("when", ["before_content", "after_content"])
+def test_a_folder_moved_during_import_cannot_publish_its_files(
+    world: World, monkeypatch: pytest.MonkeyPatch, when: str
+) -> None:
+    world.approve(NOTE)
+    folder = world.drive.files[FOLDER_ID]
+
+    def move() -> None:
+        world.drive.files[FOLDER_ID] = dataclasses.replace(folder, parents=(PRIVATE,))
+
+    if when == "after_content":
+        world.after_content = move
+    else:
+        admit = world.index._admit
+
+        def admit_then_move(*args: Any) -> None:
+            admit(*args)
+            move()
+
+        monkeypatch.setattr(world.index, "_admit", admit_then_move)
+    assert reasons(world.sync())["Caching note"] == "folder_scope_changed"
+    assert world.read_bytes() == ([NOTE] if when == "after_content" else [])
+    assert world.index.find("index") == []
+
+
+def test_a_listed_file_must_belong_to_that_folder(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    world.approve(NOTE)
+    children = world.drive.children
+    outside = dataclasses.replace(world.drive.files[NOTE], parents=(PRIVATE,))
+
+    def mismatched(folder: str) -> list[FileMeta]:
+        return [outside] if folder == FOLDER_ID else children(folder)
+
+    monkeypatch.setattr(world.drive, "children", mismatched)
+    assert reasons(world.sync())["Caching note"] == "listing_parent_mismatch"
+    assert not world.read_bytes()
+
+
+def test_a_native_document_cannot_return_to_an_unseen_older_version(world: World) -> None:
+    current = dataclasses.replace(world.drive.files[NOTE], media_type=DOCUMENT, revision="v12")
+    world.drive.files[NOTE] = current
+    world.approve(NOTE, "v12")
+    assert reasons(world.sync())["Caching note"] is None
+    world.drive.files[NOTE] = dataclasses.replace(current, revision="v11")
+    assert reasons(world.sync())["Caching note"] == "revision_not_current"
+    assert world.read_bytes() == [NOTE]
+
+
+def test_a_dry_run_reports_an_inaccessible_root_without_withdrawing_citations(world: World) -> None:
+    world.approve(NOTE)
+    world.sync()
+    del world.drive.files[ROOT]
+    before = world.index.generation("research")
+    preview = world.index.sync(world.drive, world.scope, dry_run=True)
+    assert reasons(preview) == {"Unavailable root": "folder_inaccessible"}
+    assert world.index.generation("research") == before
+    assert world.index.find("index")

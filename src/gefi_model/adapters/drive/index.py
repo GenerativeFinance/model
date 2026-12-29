@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections import defaultdict
+from collections import defaultdict, deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
@@ -19,7 +19,19 @@ from typing import Any, Literal
 
 from gefi_model.adapters.drive.chunks import CHUNKER, Chunk, chunk
 from gefi_model.adapters.drive.parsers import Block, ParseError, parse_isolated
-from gefi_model.adapters.drive.source import FOLDER, MAX_BYTES, READ_AS, SHORTCUT, DriveGone, DriveReader, FileMeta
+from gefi_model.adapters.drive.source import (
+    DOCUMENT,
+    FOLDER,
+    MAX_BYTES,
+    MAX_FILES,
+    READ_AS,
+    SHEET,
+    SHORTCUT,
+    XLSX,
+    DriveGone,
+    DriveReader,
+    FileMeta,
+)
 from gefi_model.canonical import canonical_bytes, digest, sha256_hex
 from gefi_model.contracts import EvidenceReference
 from gefi_model.contracts.common import (
@@ -105,7 +117,6 @@ BATCH = 200
 FIRST_PAGE, LAST_PAGE = 200, 4_000
 """Matches fetched at once. Pages grow, because every page ranks all matches again."""
 MAX_PLACES = 100
-MAX_FILES = 10_000
 MAX_DEPTH = 16
 
 
@@ -170,6 +181,7 @@ class _Item:
     reason: str | None = None
     content_sha256: str | None = None
     retrieved_at: str = ""
+    folder: str | None = None
     kept: bool = False
     """The current generation has this text already. Otherwise it is staged."""
     total: int = 0
@@ -239,9 +251,10 @@ class DriveIndex(Store):
         actor: str = "drive-importer",
         parser: Parser = parse_isolated,
         clock: Clock = utc_now,
+        read_only: bool = False,
     ) -> None:
         self._research, self._guard, self._actor, self._parser = research, guard, actor, parser
-        super().__init__(path, clock=clock)
+        super().__init__(path, clock=clock, read_only=read_only)
 
     @property
     def integration(self) -> Integration:
@@ -258,25 +271,27 @@ class DriveIndex(Store):
         # Text from a fixture must never be shown as if Drive had returned it, so one alias keeps one kind of reader.
         before = self.row("SELECT integration FROM imports WHERE alias = ?", scope.alias)
         require(before is None or before["integration"] == reader.integration, "alias_used_by_other_reader")
-        require(dry_run or self._scope_accepted(scope), "scope_widened")
-        items = self._discover(reader, scope)
+        require(dry_run or self.scope_is_accepted(scope), "scope_widened")
+        items, parents = self._discover(reader, scope)
         if dry_run:
             for item in items:
                 if item.reason is None:
                     item.reason = self._rights_problem(item.meta) or "dry_run"
             return self._manifest(scope, items, started, "private")
-        if self._generation(scope.alias) == started:
-            self._stop(items + self._missing(scope.alias, items))
+        require(self._generation(scope.alias) == started, "concurrent_import")
+        self._stop(items + self._missing(scope.alias, items))
         wanted = [item for item in items if item.reason is None]
         for start in range(0, len(wanted), BATCH):
             # Drive is not asked and nothing is parsed here, so a withdrawal waits for one short batch at most.
             with self._research.transaction():
                 for item in wanted[start : start + BATCH]:
                     self._admit(scope, item)
+        self._prune_staged(scope.alias, wanted, started)
+        confirmed: dict[str, bool] = {}
         for item in wanted:
             if item.reason is None:
-                self._load(reader, scope, item)
-        self._recheck(reader, items)
+                self._load(reader, scope, item, parents, confirmed)
+        self._recheck(reader, items, parents)
         return self._publish(reader, scope, items, started)
 
     def scope_change(self, scope: DriveScope) -> list[str]:
@@ -286,7 +301,7 @@ class DriveIndex(Store):
             return []
         return scope.wider_than(json.loads(row["scope"])) if row["scope"] else ["scope_not_recorded"]
 
-    def _scope_accepted(self, scope: DriveScope) -> bool:
+    def scope_is_accepted(self, scope: DriveScope) -> bool:
         if not self.scope_change(scope):
             return True
         row = self.row("SELECT * FROM accepted_scopes WHERE alias = ?", scope.alias)
@@ -347,32 +362,44 @@ class DriveIndex(Store):
         row = self.row("SELECT generation FROM imports WHERE alias = ?", alias)
         return int(row["generation"]) if row else 0
 
-    def _discover(self, reader: DriveReader, scope: DriveScope) -> list[_Item]:
+    def _discover(self, reader: DriveReader, scope: DriveScope) -> tuple[list[_Item], dict[str, str | None]]:
         """List allowed folders. A folder is opened once, so a cycle ends, and a shortcut is never followed."""
         found: dict[str, _Item] = {}
-        queue, opened = [(scope.root, 0)], {scope.root}
+        queue = deque([(scope.root, 0)])
+        parents: dict[str, str | None] = {scope.root: None}
         while queue:
-            folder, depth = queue.pop(0)
+            folder, depth = queue.popleft()
             require(depth <= MAX_DEPTH, "folder_too_deep")
             try:
                 children = reader.children(folder)
             except DriveGone:
+                if folder in found:
+                    found[folder].reason = "folder_inaccessible"
+                else:
+                    found[folder] = _Item(
+                        FileMeta(folder, "Unavailable root", FOLDER, UNREADABLE), "folder_inaccessible"
+                    )
                 continue  # Its files are missing from this import, so they are withdrawn.
             for meta in map(_safe, children):
                 if meta.file_id in found:
                     continue
                 reason = self._scope_problem(meta, scope, folder)
-                found[meta.file_id] = _Item(meta, reason)
+                found[meta.file_id] = _Item(meta, reason, folder=folder)
                 require(len(found) <= MAX_FILES, "too_many_files")
-                if meta.media_type == FOLDER and reason is None and meta.file_id not in opened:
-                    opened.add(meta.file_id)
+                if meta.media_type == FOLDER and reason is None and meta.file_id not in parents:
+                    parents[meta.file_id] = folder
                     queue.append((meta.file_id, depth + 1))
         included = {key for key, item in found.items() if item.reason is None and item.meta.media_type != FOLDER}
         for item in found.values():
             if item.reason == "shortcut":
                 inside = item.meta.shortcut_target in included
                 item.reason = "shortcut_to_included_file" if inside else "shortcut_outside_scope"
-        return [item for _, item in sorted(found.items()) if item.meta.media_type != FOLDER or item.reason]
+        return [item for _, item in sorted(found.items()) if item.meta.media_type != FOLDER or item.reason], parents
+
+    @staticmethod
+    def _extraction_version(meta: FileMeta) -> str:
+        # Spreadsheet validation changed. Keep existing chunk IDs and other formats' caches.
+        return f"{CHUNKER}-xlsx-2" if READ_AS.get(meta.media_type) == XLSX else CHUNKER
 
     @staticmethod
     def _scope_problem(meta: FileMeta, scope: DriveScope, folder: str) -> str | None:
@@ -380,6 +407,8 @@ class DriveIndex(Store):
             return "excluded_by_custodian"
         if meta.revision == UNREADABLE:
             return "metadata_invalid"
+        if folder not in meta.parents:
+            return "listing_parent_mismatch"
         if meta.trashed:
             return "source_gone"
         if meta.media_type == SHORTCUT:
@@ -412,7 +441,8 @@ class DriveIndex(Store):
                 observed_at=now,
                 fresh_until=until,
                 registered_by=self._actor,
-            )
+            ),
+            ordered_revision=meta.media_type in (DOCUMENT, SHEET),
         )
         self._research.confirm_fresh(meta.file_id, meta.revision, actor=self._actor, fresh_until=until)
 
@@ -424,11 +454,38 @@ class DriveIndex(Store):
         except GefiModelError as error:
             item.reason = error.code
 
-    def _load(self, reader: DriveReader, scope: DriveScope, item: _Item) -> None:
+    def _prune_staged(self, alias: str, items: list[_Item], started: int) -> None:
+        staged = self.db.execute("SELECT file_id, revision, chunker FROM staged WHERE alias = ?", (alias,)).fetchall()
+        if not staged:
+            return
+        current = {
+            (item.meta.file_id, item.meta.revision, self._extraction_version(item.meta))
+            for item in items
+            if item.reason is None
+        }
+        expired = [(alias, *row) for row in staged if tuple(row) not in current]
+        if expired:
+            with self.transaction():
+                require(self._generation(alias) == started, "concurrent_import")
+                self.db.executemany(
+                    "DELETE FROM staged WHERE alias = ? AND file_id = ? AND revision = ? AND chunker = ?", expired
+                )
+
+    def _load(
+        self,
+        reader: DriveReader,
+        scope: DriveScope,
+        item: _Item,
+        parents: dict[str, str | None],
+        confirmed: dict[str, bool],
+    ) -> None:
         """Have one item's text ready, or the reason why not. Each finished file is staged, also for a later retry."""
         meta, chunks = item.meta, []
         try:
             if self._reuse(reader, scope.alias, item):
+                return
+            item.reason = self._metadata_problem(reader, item, parents, confirmed)
+            if item.reason:
                 return
             raw = reader.content(meta)
             require(len(raw) <= MAX_BYTES, "source_too_large")
@@ -459,7 +516,7 @@ class DriveIndex(Store):
                     meta.revision,
                     item.content_sha256,
                     item.retrieved_at,
-                    CHUNKER,
+                    self._extraction_version(meta),
                     self._guard_digest,
                     reader.integration.value,
                     json.dumps([asdict(c) for c in chunks]),
@@ -481,7 +538,7 @@ class DriveIndex(Store):
         the guard again when the custodian has another one.
         """
         meta = item.meta
-        key = (alias, meta.file_id, meta.revision, CHUNKER)
+        key = (alias, meta.file_id, meta.revision, self._extraction_version(meta))
         row = self.row("SELECT * FROM documents WHERE alias = ? AND file_id = ? AND revision = ? AND chunker = ?", *key)
         if row:
             item.kept, item.total = True, row["total"]
@@ -509,32 +566,67 @@ class DriveIndex(Store):
         item.content_sha256, item.retrieved_at = row["content_sha256"], row["retrieved_at"]
         return True
 
-    def _recheck(self, reader: DriveReader, items: list[_Item]) -> None:
-        """Ask again for every accepted file. Anything that changed since discovery is left out of this generation."""
+    @staticmethod
+    def _folder_in_scope(
+        reader: DriveReader, folder: str, parents: dict[str, str | None], confirmed: dict[str, bool]
+    ) -> bool:
+        if folder in confirmed:
+            return confirmed[folder]
+        parent = parents[folder]
+        valid = False
+        if parent is None or DriveIndex._folder_in_scope(reader, parent, parents, confirmed):
+            try:
+                meta = reader.metadata(folder)
+            except DriveGone:
+                pass
+            else:
+                valid = (
+                    meta.file_id == folder
+                    and meta.media_type == FOLDER
+                    and not meta.trashed
+                    and (parent is None or parent in meta.parents)
+                )
+        confirmed[folder] = valid
+        return valid
+
+    def _metadata_problem(
+        self, reader: DriveReader, item: _Item, parents: dict[str, str | None], confirmed: dict[str, bool]
+    ) -> str | None:
+        if item.folder is None or not self._folder_in_scope(reader, item.folder, parents, confirmed):
+            return "folder_scope_changed"
+        try:
+            now = reader.metadata(item.meta.file_id)
+        except DriveGone:
+            return "source_gone"
+        if now != item.meta:
+            return "source_gone" if now.trashed or not now.can_download else "changed_during_import"
+        return None
+
+    def _recheck(self, reader: DriveReader, items: list[_Item], parents: dict[str, str | None]) -> None:
+        """Recheck accepted files and the route from their folders to the approved root."""
+        confirmed: dict[str, bool] = {}
         for item in items:
             if item.reason is None:
-                try:
-                    now = reader.metadata(item.meta.file_id)
-                except DriveGone:
-                    item.reason = "source_gone"
-                    continue
-                if now != item.meta:
-                    lost = now.trashed or not now.can_download
-                    item.reason = "source_gone" if lost else "changed_during_import"
+                item.reason = self._metadata_problem(reader, item, parents, confirmed)
 
     def _publish(self, reader: DriveReader, scope: DriveScope, items: list[_Item], started: int) -> ImportManifest:
         alias = scope.alias
         with self.transaction():
-            require(self._generation(alias) == started and self._scope_accepted(scope), "concurrent_import")
+            require(self._generation(alias) == started and self.scope_is_accepted(scope), "concurrent_import")
             for item in items:
                 if item.reason is None:
                     item.reason = self._rights_problem(item.meta)
                 if item.reason is None:
                     # Another import or a purge may have taken the text away without publishing a generation.
                     table = "documents" if item.kept else "staged"
-                    held = "SELECT 1 FROM {} WHERE alias = ? AND file_id = ? AND revision = ? AND content_sha256 = ?"
+                    held = (
+                        "SELECT 1 FROM {} WHERE alias = ? AND file_id = ? AND revision = ?"
+                        " AND content_sha256 = ? AND chunker = ?"
+                    )
                     values = (alias, item.meta.file_id, item.meta.revision, item.content_sha256)
-                    require(self.row(held.format(table), *values), "concurrent_import")
+                    require(
+                        self.row(held.format(table), *values, self._extraction_version(item.meta)), "concurrent_import"
+                    )
             items += self._missing(alias, items)
             self._stop(items)
             manifest = self._manifest(scope, items, started + 1, "private")
@@ -545,7 +637,7 @@ class DriveIndex(Store):
                 authority,
             ):
                 old = ImportManifest.model_validate_json(previous["manifest"])
-                if self._outcome(old) == self._outcome(manifest):
+                if all(item.kept or item.reason for item in items) and self._outcome(old) == self._outcome(manifest):
                     self.db.execute("DELETE FROM staged WHERE alias = ?", (alias,))
                     self.db.execute(
                         "UPDATE imports SET checked_at = ?, research_head = ? WHERE alias = ?", (self.now, head, alias)
@@ -622,7 +714,7 @@ class DriveIndex(Store):
                 meta.name,
                 meta.url,
                 item.content_sha256,
-                CHUNKER,
+                self._extraction_version(meta),
                 item.retrieved_at,
                 self._guard_digest,
                 item.total,
@@ -824,7 +916,7 @@ class DriveIndex(Store):
         def usable(row: Any) -> bool:
             key = f"{row['alias']}\x1f{row['file_id']}"
             if key not in sources:
-                sources[key] = not self._chunk_problems(self._chunk(row["alias"], row["chunk_id"]))
+                sources[key] = not self._chunk_problems(self._document(row["alias"], row["file_id"]))
                 if not sources[key]:
                     denied.add(key)
             return sources[key]
@@ -859,15 +951,31 @@ class DriveIndex(Store):
         return replace(hit, also_at=tuple(places))
 
     def trace(self, chunk_id: str) -> Hit:
-        """The exact source behind an earlier citation. Refused as soon as that source may no longer be used."""
-        rows = self.db.execute("SELECT alias FROM chunks WHERE chunk_id = ? AND quarantined = 0", (chunk_id,))
-        for row in rows.fetchall():
-            data = self._chunk(row["alias"], chunk_id)
-            problems = self._chunk_problems(data) or (["holdout_content"] if self._protected(data) else [])
-            if problems:
-                raise Refused(problems[0])
-            return self._hit(data)
-        raise Refused("citation_withdrawn")
+        """The exact source behind an earlier citation, from a consistent generation and rights view."""
+        for _ in range(3):
+            before = self._research.audit_head()
+            with self._snapshot():
+                ref = self.row(
+                    "SELECT alias FROM chunks WHERE chunk_id = ? AND quarantined = 0 ORDER BY alias", chunk_id
+                )
+                if ref is None:
+                    raise Refused("citation_withdrawn")
+                data = self._chunk(ref["alias"], chunk_id)
+                problems = self._chunk_problems(data) or (["holdout_content"] if self._protected(data) else [])
+                hit = None if problems else self._hit(data)
+            if self._research.audit_head() == before:
+                if hit is None:
+                    raise Refused(problems[0])
+                return hit
+        raise Refused("rights_changed_during_search")
+
+    def _document(self, alias: str, file_id: str) -> Any:
+        return self.row(
+            "SELECT d.file_id, d.revision, i.checked_at, i.max_age, i.research_head FROM documents d"
+            " JOIN imports i USING (alias) WHERE d.alias = ? AND d.file_id = ?",
+            alias,
+            file_id,
+        )
 
     def _chunk(self, alias: str, chunk_id: str) -> Any:
         return self.row(
