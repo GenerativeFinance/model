@@ -16,7 +16,9 @@ from gefi_model.canonical import digest
 from gefi_model.contracts import Capability, EvidenceReference, Integration, Plan, Principal, ResourceBudget, Task
 from gefi_model.contracts.common import FailureReason, format_timestamp
 from gefi_model.contracts.task import PlanStep
+from gefi_model.errors import GefiModelError
 from gefi_model.ports import RetrievedSource
+from gefi_model.retrieval.answer import check_git
 from gefi_model.retrieval.search import Retriever
 
 # `Platform / Required` and what defines it belong to GeFi's owners. No plan from here touches them.
@@ -91,8 +93,12 @@ class IndexPlanner:
             where = source.reference.locator
             if hashlib.sha256(source.content).hexdigest() != source.reference.content_sha256:
                 return self._abstain(task, revision, "citation_broken", source.reference.reference_id)
-            if where.kind == "git" and where.commit_sha != task.base_sha:
+            if where.kind == "git" and (where.commit_sha != task.base_sha or where.repo != task.repo):
                 return self._abstain(task, revision, "source_stale", source.reference.reference_id)
+        try:
+            check_git(self.index.git, task.repo, task.base_sha, [s.reference for s in sources])
+        except GefiModelError:
+            return self._abstain(task, revision, "citation_broken", "A supplied Git citation does not resolve.")
         guarded = [
             p
             for p in task.allowed_paths

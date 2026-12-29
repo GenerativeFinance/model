@@ -186,7 +186,7 @@ def test_the_owner_is_asked_again_before_anything_is_shown(document: dict[str, A
     again = library.brief(question, DESK)  # the same library object, without a rebuild
     assert again["status"] == "abstained"
     assert "6.4" not in str(again)
-    assert any("cvar-study is not used" in x for x in again["limitations"])
+    assert "cvar-study" not in str(again)
 
 
 def test_an_owner_that_answers_for_another_source_admits_nothing(document: dict[str, Any]) -> None:
@@ -301,7 +301,7 @@ def test_after_a_withdrawal_no_reader_of_the_library_gives_anything_of_the_sourc
     assert told["check_draft"] == ["source_not_available", "quote_not_in_source"]
     after = library.brief(FEE, DESK)
     assert after["conflicts"] == []
-    assert any(x.startswith("secret is not used, because its owner no longer allows it") for x in after["limitations"])
+    assert "secret" not in str(after)
 
 
 def test_a_withdrawn_source_replaces_nothing_and_an_old_conflict_does_not_pass() -> None:

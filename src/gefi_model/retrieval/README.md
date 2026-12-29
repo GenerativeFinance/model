@@ -184,6 +184,70 @@ The author wrote questions, labels and code. All sources are synthetic. One ques
 Only the last row was unseen. Its false support (`z15`) was repaired afterwards, so that set is a development set now too.
 The older 26 questions did not change. With 25,000 sections the first brief took 3.1 s, then p50 132 ms and p95 257 ms.
 
+## Financial evidence follow-up
+
+A research cutoff selects a revision before the current read grant is applied. If that revision is expired, withdrawn
+or refused by the owner, its older revisions do not take its place at the same cutoff. A denied source contributes no
+identifier, count, text or ranking statistic to the brief. The renderer rechecks the citation's heading, line, byte digest,
+freshness, model identity and the underlying conflict records. Explicit GeFi model IDs match exactly. Related sections
+must pass the same formula requirement as the direct results. Engine run fields are kept separate and checked against the
+requested cutoff and recorded version.
+
+Git answer verification batches distinct blobs and checks actual line bounds. The planner also verifies supplied Git
+references against the selected commit. Five synthetic citations went from five Git blob batches to one, with the same
+818 source bytes. CI comparisons require verified evidence on the same repository, workflow revision, event, lane, head
+and tested commit. Skipped and cancelled checks provide no first-failing pin.
+
+The same 68 author-visible research questions retained the following results at `k=5`. Graph and lexical findings remain
+separate. Cold brief attempts start with an empty research ranking cache, and warm attempts repeat the same query. The
+26-question brief benchmark observed p95 of 3.38/1.48 ms cold/warm on base and 3.29/1.95 ms on the candidate. Timing includes
+display-time evidence checks and varies with the shared runner.
+
+| Synthetic set | Lexical Recall@5 | Graph Recall@5 | MRR | Relevance precision of lexical citations | Median section context | False support |
+|---|---:|---:|---:|---:|---:|---:|
+| 26 brief questions | 69.5% | 86.9% | 88.2% | 100% | 71 bytes | 0 |
+| 24 terminology questions | 100% | 100% | 97.0% | 91.6% | 66 bytes | 0 |
+| 18 frozen development questions | 92.8% | 92.8% | 91.6% | 92.8% | 50 bytes | 0 |
+
+On the three-question synthetic repository control, text recall was 50% and graph improved MRR from 25% to 50%. The
+answer-marker test ranker at 4k reached 100% recall, with a 199-token median estimated context. The NearWords proxy kept
+50% recall and reduced MRR to 16.6%. Treat the answer-marker arm as a recovery control for evidence below the cut. For
+normal operations, use the deterministic route. A ranker request has a bounded candidate pool, byte cap and wait limit.
+Concurrent requests fall back while the ranker is busy, and a timed-out ranker instance stops accepting work.
+
+The 33-question repository benchmark uses actual Git objects at the locked GeFi commit and the pinned parser.
+All nine abstention controls were correctly refused in every arm. The quality, SQL counts and context sizes matched
+base for every arm. Citation precision counts returned locations that appear in the development labels.
+
+| Candidate arm | Recall@5 | MRR | Citation precision | SQL queries p50 | Estimated context tokens p50 | Cold p50 / p95 | Warm p50 / p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Lexical | 22/24 | 70.8% | 34.1% | 14 | 1,557 | 74 / 182 ms | 77 / 211 ms |
+| Lexical, symbols and graph | 22/24 | 68.7% | 33.3% | 17 | 1,590 | 76 / 174 ms | 72 / 340 ms |
+| NearWords at 1k | 22/24 | 67.1% | 33.3% | 18 | 1,590 | 80 / 200 ms | 69 / 237 ms |
+| NearWords at 2k | 21/24 | 64.9% | 34.1% | 18 | 1,750 | 83 / 183 ms | 78 / 190 ms |
+| NearWords at 4k | 20/24 | 59.7% | 32.5% | 18 | 1,750 | 84 / 198 ms | 82 / 165 ms |
+
+Warm graph p95 was 214 ms on base and 340 ms in this candidate run. These are shared-runner observations. Cold uses a
+fresh index reader with the system file cache intact. Context tokens are estimated from bytes. The paired quality
+results keep the deterministic default and give no evidence for enabling the NearWords proxy.
+[Machine-readable measurements](../../../tests/repo/data/financial-research-measurements.json)
+
+Reproduce the benchmark in the locked environment. The optional product run builds or opens a local index at the
+committed question set's pin. The ranker is a deterministic proxy, and the development labels are public and
+author-visible. Independent relevance judgments, live admitted research and measured model-ranking evidence remain open.
+
+```bash
+evidence_dir="$(mktemp -d)"
+PYTHONPATH=tests:src uv run python tests/repo/bench_research.py > "$evidence_dir/synthetic.json"
+product=/path/to/local/gefi
+GEFI_MODEL_PRODUCT_REPO="$product" GEFI_MODEL_STATE_DIR="$evidence_dir/state" \
+  uv run gefi-model index build --no-members
+PYTHONPATH=tests:src uv run python tests/repo/bench_research.py --product "$product" \
+  --index "$evidence_dir/state/index" > "$evidence_dir/product.json"
+```
+
+[Product comparison and affected validation](../adapters/repo/financial-evidence-report.md)
+
 # Context for a specialist
 
 ```bash

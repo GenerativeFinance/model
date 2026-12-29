@@ -44,6 +44,22 @@ def _nothing(state: str, code: str | None = None) -> dict[str, Any]:
     return {"state": state, "findings": [{"code": code}] if code else []}
 
 
+def comparable(left: dict[str, Any], right: dict[str, Any]) -> bool:
+    """Verified attempts of the same workflow revision, event, lane and tested source."""
+    a, b = left["receipt"], right["receipt"]
+    x, y = left["evidence"], right["evidence"]
+    return (
+        x["state"] == y["state"] == "verified"
+        and bool(x.get("source_sha256"))
+        and x["source_sha256"] == y.get("source_sha256")
+        and all(
+            a[k] == b[k]
+            for k in ("repo", "lane", "event", "head_sha", "tested_sha", "workflow_path", "workflow_sha", "integration")
+        )
+        and (a["run_id"], a["run_attempt"], a["job_id"]) != (b["run_id"], b["run_attempt"], b["job_id"])
+    )
+
+
 class EvidenceStore:
     def __init__(self, root: Path) -> None:
         self.root = root.resolve() / "ci"
@@ -78,14 +94,8 @@ class EvidenceStore:
         return self._read(path)
 
     def attempts(self, record: dict[str, Any]) -> list[dict[str, Any]]:
-        """Other verified results of the same lane at the same tested commit, from any attempt or run."""
-        mine = record["receipt"]
-        same = ("repo", "lane", "tested_sha", "workflow_path", "integration")
-        return [
-            r for r in self.records()
-            if r["digest"] != record["digest"] and r["evidence"]["state"] == "verified"
-            and all(r["receipt"][k] == mine[k] for k in same)
-        ]  # fmt: skip
+        """Other verified attempts that are comparable to this result."""
+        return [r for r in self.records() if comparable(record, r)]
 
     def _evidence(
         self, receipt: CiReceipt, archive: Path | None, bridge: Upstream, expected_ids: dict[str, list[str]] | None

@@ -291,6 +291,17 @@ def test_a_source_from_another_commit_stops_the_plan(world: World) -> None:
     assert plan.failure.code == "source_stale"
 
 
+def test_a_source_with_invented_line_numbers_stops_the_plan(product: Index) -> None:
+    source = product.cite(CALC)
+    where = source.reference.locator.model_copy(update={"line_start": 100_000, "line_end": 100_001})
+    reference = source.reference.model_copy(
+        update={"locator": where, "content_sha256": hashlib.sha256(b"").hexdigest()}
+    )
+    plan = make_plan(product, (RetrievedSource(reference, b""),))
+    assert plan.failure is not None
+    assert plan.failure.code == "citation_broken"
+
+
 def test_work_in_a_legacy_place_points_to_the_canonical_owner(product: Index) -> None:
     plan = make_plan(product, allowed_paths=("legacy",), title="legacy runway chart", description="cashRunway chart")
     assert any("legacy. New work belongs in platform/packages/calc" in u for u in plan.unknowns)

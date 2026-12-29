@@ -223,6 +223,38 @@ def test_caps_on_places_and_bytes(index: Index) -> None:
     assert cut("\u00e9\u00e9\u00e9".encode(), 3) == "\u00e9".encode()
 
 
+def test_ranker_output_is_read_only_through_the_first_extra_index() -> None:
+    consumed = []
+
+    def too_many(_: Sequence[bytes]) -> Iterator[int]:
+        for n in range(10):
+            consumed.append(n)
+            yield n
+
+    ranking = Reranking(Does(too_many))
+    assert ranking._order(QUESTION, [b"one", b"two"]) == (None, "ranker_invalid")
+    assert consumed == [0, 1, 2]
+
+
+def test_a_second_search_does_not_start_a_parallel_ranker_call() -> None:
+    entered, finish = threading.Event(), threading.Event()
+
+    def pause(texts: Sequence[bytes]) -> list[int]:
+        entered.set()
+        finish.wait(2)
+        return list(range(len(texts)))
+
+    ranking = Reranking(Does(pause))
+    first = threading.Thread(target=ranking._order, args=(QUESTION, [b"one", b"two"]))
+    first.start()
+    try:
+        assert entered.wait(1)
+        assert ranking._order(QUESTION, [b"other", b"documents"]) == (None, "ranker_busy")
+    finally:
+        finish.set()
+        first.join()
+
+
 def test_statements_do_not_grow_with_the_places(tmp_path: Path) -> None:
     """Twelve and 120 places that match: the same number of statements. It was one more for each place."""
     counts = []
