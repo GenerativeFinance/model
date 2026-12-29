@@ -49,17 +49,23 @@ def measure(folder: Path, which: str) -> dict[str, Any]:
             start = time.perf_counter()
             find(query, 10)
             warm.append(time.perf_counter() - start)
-        statements = [0]
+        statements = {"index_statements": 0, "chunk_reads": 0, "research_statements": 0}
 
         def count(statement: str) -> None:
-            statements[0] += not statement.startswith("--")  # Without the inner work of the full-text index.
+            statements["index_statements"] += not statement.startswith("--")  # Exclude internal FTS statements.
+            statements["chunk_reads"] += statement.startswith("SELECT c.*, d.revision")
+
+        def count_research(_: str) -> None:
+            statements["research_statements"] += 1
 
         index.db.set_trace_callback(count)
+        world.research.db.set_trace_callback(count_research)
         tracemalloc.start()
         find(query, 10)
         peak = tracemalloc.get_traced_memory()[1]
         tracemalloc.stop()
         index.db.set_trace_callback(None)
+        world.research.db.set_trace_callback(None)
         warm.sort()
         out[name] = {
             "hits": len(hits),
@@ -67,7 +73,7 @@ def measure(folder: Path, which: str) -> dict[str, Any]:
             "warm_p50_ms": round(statistics.median(warm) * 1000, 1),
             "runs": len(warm),
             "warm_p95_ms": round(warm[int(len(warm) * 0.95)] * 1000, 1),
-            "statements": statements[0],
+            **statements,
             "python_peak_kb": peak // 1024,
         }
 

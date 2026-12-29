@@ -197,20 +197,23 @@ def docx(raw: bytes) -> Iterator[Block]:
 def _cell(cell: Any, shared: list[str]) -> str:
     value = cell.findtext(f"{_S}v") or ""
     if cell.get("t") == "s":
-        try:
-            return shared[int(value)]
-        except (ValueError, IndexError):
-            raise ParseError("malformed_document") from None
+        index = _sheet_integer(value, 0, len(shared) - 1)
+        return shared[index]
     if cell.get("t") == "inlineStr":
         return "".join(node.text or "" for node in cell.iter(f"{_S}t"))
     return value
 
 
+def _sheet_integer(value: str, minimum: int, maximum: int) -> int:
+    if re.fullmatch(r"[0-9]{1,7}", value) and minimum <= (number := int(value)) <= maximum:
+        return number
+    raise ParseError("malformed_document")
+
+
 def _hidden_columns(item: Any) -> range:
-    try:
-        return range(int(item.get("min", "")), int(item.get("max", "")) + 1)
-    except ValueError:
-        raise ParseError("malformed_document") from None
+    first = _sheet_integer(item.get("min", ""), 1, 16_384)
+    last = _sheet_integer(item.get("max", ""), first, 16_384)
+    return range(first, last + 1)
 
 
 def xlsx(raw: bytes) -> Iterator[Block]:
@@ -221,29 +224,40 @@ def xlsx(raw: bytes) -> Iterator[Block]:
         items = _xml(archive, "xl/sharedStrings.xml").iter(f"{_S}si")
         shared = ["".join(node.text or "" for node in item.iter(f"{_S}t")) for item in items]
     targets = {rel.get("Id"): rel for rel in _xml(archive, "xl/_rels/workbook.xml.rels")}
+    names: set[str] = set()
     for sheet in _xml(archive, "xl/workbook.xml").iter(f"{_S}sheet"):
         rel = targets.get(sheet.get(f"{_R}id"))
         if rel is None or rel.get("TargetMode") == "External":
             raise ParseError("malformed_document")
         name = sheet.get("name", "")
+        if not name or name.casefold() in names:
+            raise ParseError("malformed_document")
+        names.add(name.casefold())
         whole = sheet.get("state", "visible") != "visible"
         page = _xml(archive, "xl/" + rel.get("Target", "").removeprefix("/xl/"))
         columns = [_hidden_columns(item) for item in page.iter(f"{_S}col") if item.get("hidden") in _TRUE]
+        seen_rows: set[int] = set()
         for row in page.iter(f"{_S}row"):
+            number = _sheet_integer(row.get("r", ""), 1, 1_048_576)
+            if number in seen_rows:
+                raise ParseError("malformed_document")
+            seen_rows.add(number)
             cells, computed = {}, False
             for cell in row.iter(f"{_S}c"):
-                where = re.fullmatch(r"([A-Z]{1,3})(\d+)", cell.get("r", ""))
+                where = re.fullmatch(r"([A-Z]{1,3})([1-9][0-9]{0,6})", cell.get("r", ""))
                 if where is None or where[2] != row.get("r"):
                     raise ParseError("malformed_document")
                 index = 0
                 for letter in where[1]:
                     index = index * 26 + ord(letter) - 64
+                if index > 16_384 or index - 1 in cells:
+                    raise ParseError("malformed_document")
                 cells[index - 1] = _cell(cell, shared)
                 computed |= cell.find(f"{_S}f") is not None
             covered = any(index + 1 in span for index, text in cells.items() if text.strip() for span in columns)
             unseen = whole or covered or row.get("hidden") in _TRUE
             flags = ("hidden_text",) * unseen + ("saved_formula_result",) * computed
-            yield from _row(name, int(row.get("r", "0")), cells, flags)
+            yield from _row(name, number, cells, flags)
 
 
 def pdf(raw: bytes) -> Iterator[Block]:

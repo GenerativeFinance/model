@@ -54,6 +54,37 @@ uv run gefi-model drive-sync --source notes --fixture tests/drive/fixture
 The output leaves out titles, file IDs and digests. `--private` shows them. For the live service, replace `--fixture`
 with `--live` and give a short-lived `drive.readonly` access token on standard input. The token is not stored or logged.
 
+## Operator readiness
+
+Run the offline check before requesting access to the approved GeFi research collection. It checks private local
+configuration and opens no network connection.
+
+```bash
+uv run gefi-model drive-readiness --source notes
+```
+
+Add `--fixture tests/drive/fixture` for a synthetic metadata report. An authorized operator can use `--live` and supply
+the approved collection's short-lived `drive.readonly` token on standard input. The report lists counts by supported media
+type, unsupported or unavailable formats, eligible documents, eligible documents with retrieval rights, and refusal codes.
+It omits file IDs, names, excerpts, scope identifiers and digests. The process exits 1 if it cannot complete the metadata
+check. After a successful check, inspect `status` and `blockers` even when the process exits 0.
+
+1. Obtain the custodian's approved root, allowed folders and exclusions, and keep the scope file in private state.
+2. Confirm that the token has the read-only Drive scope and can list the approved root. Resolve any
+   `folder_inaccessible` result with the custodian. Check the effective scope if `drive_oauth_scope_missing` is reported.
+3. Confirm encrypted private storage using the volume check or the rights officer's attestation. Install the optional
+   PDF parser on the approved host if the report lists PDF documents.
+4. Record storage and indexing rights for each exact revision and retrieval rights for files meant to answer queries.
+   Review the remaining refusal counts, then rerun the report.
+
+Existing databases are opened read-only. The preview refuses old migrations and existing sidecars, and it does not
+recover a journal or create WAL files. A clean private database opened in the application's rollback-journal mode is
+needed for preview. Confirm the application database state before retrying.
+
+Every readiness report says `ingestion: not_run`. `metadata_ready` means the metadata checks and local preconditions
+passed for the eligible documents. Content parsing, protected-content review, download integrity and import publication
+require a separately authorized import.
+
 ## Scope
 
 A scope file names one root and every folder that may be opened.
@@ -91,8 +122,12 @@ record scopes, the first import asks for the same decision (`scope_not_recorded`
    decided again at every import, also for files that did not change.
 3. **Read and parse.** Compare size and digest with the metadata, parse in a separate process, and refuse the whole file
    if it overlaps protected evaluation content. Finished files are staged, so a retry does not read them again. Text of
-   an unchanged revision is kept. It is compared with the guard again if the custodian has a new one.
-4. **Check again.** Ask for the metadata of every accepted file. Anything that changed is left out.
+   an unchanged revision is kept when the extraction version and any upstream digest still match. It is compared with
+   the guard again if the custodian has a new one. The next sync discards abandoned staged files that lost permission
+   or whose revision, scope or extraction version no longer matches.
+4. **Check again.** Verify the current metadata of accepted files and the path from each folder to the configured
+   root. A file from a listing that names a different parent, or a file whose folder moved out of scope, is refused.
+   Newly read files also get a metadata check before the body is opened. Folder checks are shared within each pass.
 5. **Publish.** In one transaction, remove and add only the files that differ. An interruption before this point leaves
    the previous generation, without the files that step 1 stopped.
 
@@ -130,12 +165,26 @@ A first import of 10,000 pieces took 6.1 s (before 6.8 s) and of 100,000 pieces 
 Memory peaked at 54 MB for 10,000 pieces (before 62 MB) and at 88 MB for 100,000. The text of one file is in memory at
 a time, but the metadata of all files is.
 
-Drive calls are the same as before: one per folder, one per accepted file to check it again, and two per file that is
-read. Repeat it with:
+The current implementation makes additional metadata requests to verify folder ancestry before and after downloads.
+The benchmark reports metadata requests, parser calls, database sizes, peak RSS and index write costs. Repeat it with:
 
 ```bash
 uv run python tests/drive/benchmark_import.py 1000 10000 100000
 ```
+
+The follow-up synthetic run against model revision `ba8182486fbc04d1fcf0ba896c5049e3fc1bb476` measured
+the cost of these extra scope checks on the same generated workload.
+
+| Chunks | First import, main / candidate | Unchanged, main / candidate | One file edited, main / candidate | Candidate first import peak RSS / database size |
+|---|---|---|---|---|
+| 1,000 | 0.435 / 0.764 s | 0.009 / 0.018 s | 0.066 / 0.056 s | 40 MiB / 2.0 MiB |
+| 10,000 | 3.987 / 4.360 s | 0.049 / 0.033 s | 0.130 / 0.086 s | 43 MiB / 18.0 MiB |
+| 100,000 | 38.939 / 47.946 s | 0.309 / 0.303 s | 0.566 / 0.439 s | 73 MiB / 183.1 MiB |
+
+At 100,000 chunks, metadata calls rose from 2,002 to 3,006 for the first import and from 1,002 to 1,004 for an unchanged
+refresh. At each size an unchanged refresh parsed zero files and wrote one index row. Editing one file parsed one file.
+Both implementations wrote the same number of index rows and occupied the same database space in these runs. Single runs
+on a shared cloud instance include timing variation and exclude network latency.
 
 ## Locations and formats
 
@@ -148,7 +197,9 @@ uv run python tests/drive/benchmark_import.py 1000 10000 100000
 | PDF | text layer | page |
 
 Formulas are never evaluated or copied, only their saved results. Dates in XLSX appear as serial numbers. Scanned PDF
-pages have no text and give nothing.
+pages have no text and give nothing. Spreadsheet extraction rejects duplicate cell and row coordinates, invalid shared
+string indexes and coordinates outside Excel's sheet limits. The next sync reparses previously indexed spreadsheet
+revisions to apply these checks. Existing citations keep their IDs when the extracted text and location are unchanged.
 
 ## Refresh and withdrawal
 
@@ -174,7 +225,9 @@ same state give the same order.
   `rights_changed_during_search`.
 - **Other places.** When the same text lies in several places, the hit names up to 100 more in `also_at`. If there are
   still more, `more_places` is true. Show that to the reader. A place that may not be used is neither named nor counted.
-- **Memory.** Only one page of matches is held, and one entry for each source that was looked at. No text is cached.
+- **Memory.** Search keeps one page of matches and one entry for each checked source. A source rights lookup reads only
+  document and import metadata. Search fetches chunk text after that check passes.
+- **Citation lookup.** A trace reads one index snapshot and retries if the research audit head changes before return.
 
 Measured on 2026-12-28 with generated files of 100 pieces each and ten results. Before means the search that visited every
 match. Times are the 95th percentile of ten repeated searches, or of two for those marked *.
@@ -195,6 +248,11 @@ by 51 MB. Repeat it with:
 ```bash
 uv run python tests/drive/benchmark_search.py 1000 10000
 ```
+
+A follow-up against the already-paged search in `ba8182486fbc04d1fcf0ba896c5049e3fc1bb476` measured full chunk
+row reads separately. An all-denied query read 10, 100 and 1,000 chunk rows at 1,000, 10,000 and 100,000 chunks on
+main, and zero at all three sizes after the change. Index SQL statement counts stayed at 14, 105 and 1,006. Working
+memory growth at 100,000 chunks was 9 MiB in both processes. Search latency varied across runs.
 
 To go back to the search that visits every match, put the body of `tests/drive/search_reference.py` into
 `DriveIndex.find`. The stored data stays as it is. The tests compare both on random collections.

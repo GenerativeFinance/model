@@ -83,18 +83,26 @@ class Store:
     recorded: ClassVar[tuple[str, ...]] = ()
     """Tables that are filled by `_append` alone, so that `verify_audit` can compare every row with its event."""
 
-    def __init__(self, path: Path | str, *, clock: Clock = utc_now) -> None:
+    def __init__(self, path: Path | str, *, clock: Clock = utc_now, read_only: bool = False) -> None:
         self.clock = clock
         self.path: Path | None = None
         if str(path) == ":memory:":
             self.db = sqlite3.connect(":memory:", isolation_level=None)
         else:
-            self.path, self.db = open_database(path)
+            self.path, self.db = open_database(path, read_only=True) if read_only else open_database(path)
         self.db.row_factory = sqlite3.Row
         try:
             self.db.execute("PRAGMA foreign_keys = ON")
-            self.db.execute("PRAGMA secure_delete = ON")
-            self._migrate()
+            if read_only and self.path is not None:
+                self.db.execute("PRAGMA query_only = ON")
+                self.db.execute("BEGIN")
+                try:
+                    self._check_read_only()
+                finally:
+                    self.db.execute("ROLLBACK")
+            else:
+                self.db.execute("PRAGMA secure_delete = ON")
+                self._migrate()
         except BaseException as error:
             self.db.close()
             code = getattr(error, "sqlite_errorcode", sqlite3.SQLITE_ERROR) & 0xFF
@@ -118,6 +126,18 @@ class Store:
     def _pragma(self, name: str) -> Any:
         return self.db.execute(f"PRAGMA {name}").fetchone()[0]
 
+    def _applied(self, scripts: tuple[str, ...]) -> int:
+        applied = list(self.db.execute("SELECT version, sha256 FROM schema_migrations ORDER BY version"))
+        require(len(applied) <= len(scripts), "store_schema_newer_than_code")
+        for version, row in enumerate(applied, 1):
+            require(tuple(row) == (version, sha256_hex(scripts[version - 1].encode())), "store_migration_changed")
+        return len(applied)
+
+    def _check_read_only(self) -> None:
+        scripts = (AUDIT, *self.migrations)
+        require(not self._fresh(SYSTEMS[self.system]), "store_migration_required")
+        require(self._applied(scripts) == len(scripts), "store_migration_required")
+
     def _migrate(self) -> None:
         """Apply missing migrations in one transaction. A changed or unknown migration stops the open."""
         expected = SYSTEMS[self.system]
@@ -133,16 +153,11 @@ class Store:
                 self.db.execute(
                     "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, sha256 TEXT NOT NULL) STRICT"
                 )
-            applied = [row[0] for row in self.db.execute("SELECT sha256 FROM schema_migrations ORDER BY version")]
-            require(len(applied) <= len(scripts), "store_schema_newer_than_code")
-            for version, script in enumerate(scripts, 1):
-                checksum = sha256_hex(script.encode())
-                if version <= len(applied):
-                    require(applied[version - 1] == checksum, "store_migration_changed")
-                    continue
+            applied = self._applied(scripts)
+            for version, script in enumerate(scripts[applied:], applied + 1):
                 for statement in _statements(script):
                     self.db.execute(statement)
-                self.db.execute("INSERT INTO schema_migrations VALUES (?, ?)", (version, checksum))
+                self.db.execute("INSERT INTO schema_migrations VALUES (?, ?)", (version, sha256_hex(script.encode())))
 
     def _fresh(self, expected: int) -> bool:
         found = self._pragma("application_id")
