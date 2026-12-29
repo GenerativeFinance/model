@@ -150,11 +150,11 @@ _QUANTITY_WORDS = {
 _QUANTITY = re.compile(
     "|".join(rf"(?P<{name}>\b(?:{words})\b)" for name, words in _QUANTITY_WORDS.items()), re.IGNORECASE
 )
-_FALLS = r"falls?|drops?|declines?|decreases?|reductions?|cuts?|shrinkage"
-_RISES = r"rises?|increases?|raises?|gains?|growth(?: rates?)?|hikes?"
+_FALLS = r"falls?|drops?|declines?|decreases?|reductions?|cuts?|shrinkage|dips?|slumps?|savings?"
+_RISES = r"rises?|increases?|raises?|gains?|growth(?: rates?)?|hikes?|uplifts?|jumps?|upticks?|improvements?"
 _MOVES = (
     rf"{_FALLS}|{_RISES}|fell|falling|dropp\w+|declin\w+|decreas\w+|reduc\w+|shr[iau]nk\w*|rose|rising|increas\w+"
-    r"|raised|gr[eo]w\w*|climb\w*"
+    r"|raised|gr[eo]w\w*|climb\w*|up|down|higher|lower|jumped|dipped|slumped"
 )
 _OF = r"\s+(?:in|of|for|to)\s+"
 _BESIDE = r"\s*(?:(?:annual|yearly|quarterly|monthly)\s+)?"
@@ -176,6 +176,7 @@ _SUBJECT = re.compile(
     re.IGNORECASE,
 )
 _OBJECT = re.compile(rf"\b(?:{_MOVES})\s+(?:(?:in|of|for)\s+)?{_ARTICLE}(?P<what>[a-z][\w-]*)", re.IGNORECASE)
+_LAST_WORD = re.compile(r"\b(?P<what>[a-z][\w-]*)\s*$", re.IGNORECASE)
 _SET = re.compile(r"\b(?P<what>[a-z][\w-]*)\s+(?:of|at|is|are|equals|=)\s*$", re.IGNORECASE)
 _BEHIND = re.compile(rf"{_BESIDE}(?P<what>[a-z][\w-]*)", re.IGNORECASE)
 # These say nothing about what the amount measures. Any other word is taken for a quantity, and the person is asked.
@@ -183,7 +184,7 @@ _PLAIN = frozenset(
     re.findall(
         r"\S+",
         "a an the this that these those our their its his her my your all total overall any some no "
-        "i we they it you he she one company business firm startup group "
+        "i we us they it you he she one company business firm startup group "
         "if when with at by of in for to from on over under after before until during per as than and or but then so "
         "is are was were be been has have had do does did would will should could may might can must not "
         "what how show give forecast calculate run assume assuming assumption suppose expect see get value use using "
@@ -341,12 +342,11 @@ def _quantity(unit: str, before: str, after: str, inputs: Mapping[str, Mapping[s
         return exact
     if not rate:
         return set()
-    beside = (
-        _last(_SUBJECT, before),
-        _last(_OBJECT, before),
-        _SET.search(before),
-        None if moves else _BEHIND.match(after),
-    )
+    beside = [_last(_SUBJECT, before), _last(_OBJECT, before), _SET.search(before)]
+    if _COMPARED_BEHIND.match(after):  # "headcount 20% lower"
+        beside.append(_LAST_WORD.search(before))
+    elif not moves:
+        beside.append(_BEHIND.match(after))
     return {"other_quantity"} if any(map(_strange, beside)) else set()
 
 

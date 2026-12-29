@@ -247,6 +247,12 @@ def test_a_forecast_with_a_growth_rate_reaches_a_proposal(words: str) -> None:
 
 # The same with words that the list of quantities does not have, a direction behind the amount, money and basis points
 KNOWN_BY_ITS_WORDS = [
+    ("forecast with a 12% uplift in revenue", "growth", "12", "percent"),
+    ("forecast with a 12% dip in sales", "growth", "-12", "percent"),
+    ("runway with costs down 20%", "cost_change", "-20", "percent"),
+    ("runway with savings of 20% on costs", "cost_change", "-20", "percent"),
+    ("what if rates are up 100 bps", "shift", "100", "bps"),
+    ("forecast with us up 12%", "growth", "12", "percent"),
     ("forecast 12% growth rate for revenue", "growth", "12", "percent"),
     ("forecast 12% growth for the next quarters", "growth", "12", "percent"),
     ("forecast 12% growth in 2027", "growth", "12", "percent"),
@@ -301,6 +307,12 @@ KNOWN_BY_ITS_WORDS = [
     ("NPV with a WACC of 8%", "discount_rate", "8", "percent"),
 ]
 ANOTHER_BY_ITS_WORDS = [
+    ("runway with payroll down 20%", "cost_change", "-20", "percent"),
+    ("runway with rent up 20%", "cost_change", "20", "percent"),
+    ("runway with headcount 20% lower", "cost_change", "-20", "percent"),
+    ("runway with payroll being down by 20%", "cost_change", "-20", "percent"),
+    ("forecast with a 12% uplift in prices", "growth", "12", "percent"),
+    ("forecast with a 12% dip in revenue", "growth", "12", "percent"),
     ("forecast 12% growth rate for costs", "growth", "12", "percent"),
     ("forecast at 12% wage growth", "growth", "12", "percent"),
     ("forecast with wage growth of 12%", "growth", "12", "percent"),
