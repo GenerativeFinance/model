@@ -206,12 +206,17 @@ class StudyBook(TimedBook):
         record: RoundRecord,
         key: bytes,
         *,
+        checked_head: str | None,
         accounted: bool,
         limits: Limits = (3, 3),
     ) -> None:
         """Nothing may have been written between the look at the history and this."""
         name = (decision.study_id, decision.round_id)
         with self.write() as conn:
+            if self.last(conn)[1] != checked_head:
+                raise StudyRefused("decision_superseded")
+            if decision.valid_until is None or self._now(conn) >= seconds(decision.valid_until):
+                raise StudyRefused("decision_expired")
             row = conn.execute("SELECT evidence FROM decided WHERE study_id = ? AND round_id = ?", name).fetchone()
             if row is not None and row[0] == decision.evidence_commitment:
                 return

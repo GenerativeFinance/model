@@ -115,6 +115,26 @@ def test_a_run_uses_a_fresh_machine_and_a_fresh_tree(lab: Lab) -> None:
     assert lab.bench.repository_state() == before
 
 
+def test_unfinished_machine_cleanup_is_recoverable_before_another_run(lab: Lab) -> None:
+    def fail(step: str, _: Path) -> None:
+        if step == "machine stopped":
+            raise PermissionError("test cleanup interruption")
+
+    lab.at = fail
+    refused("containment_unproven", lab.run)
+    held = lab.bench.supervisor
+    [(run_id, _)] = held.journal.orphans()
+    assert lab.host().machines() == [run_id]
+    assert held.journal.receipts() == []
+    refused("containment_unproven", lambda: lab.bench.run(name="request-2"))
+    lab.at = lambda *_: None
+    assert lab.bench.restart().recovered == [run_id]
+    assert (lab.host().machines(), lab.bench.left_behind()) == ([], [])
+    receipt = held.journal.receipt_of(lab.bench.key().request_digest)
+    assert receipt is not None
+    assert receipt["reason"] == "run_interrupted"
+
+
 def test_the_guest_sees_its_shares_and_nothing_else(lab: Lab) -> None:
     (lab.folder / "secret").write_text("x")
 
