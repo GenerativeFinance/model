@@ -26,6 +26,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from glob import escape
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,7 @@ from gefi_model.adapters.repo import members
 from gefi_model.adapters.repo.build import PYTHON_ROOTS, VERSION, Builder, rules
 from gefi_model.adapters.repo.files import is_sealed, pretty, seal, sync_folder, write_atomic
 from gefi_model.adapters.repo.git import SHA, Git
+from gefi_model.adapters.repo.overlay import withheld
 from gefi_model.adapters.repo.upstream.bridge import Bridge
 from gefi_model.errors import ContractError, GefiModelError
 
@@ -369,18 +371,21 @@ class Store:
             self._at("swept")
             source, before = None, None
             made_by = {"rules": rules(members.load()[1] if use_members else "off"), "upstream": bridge.identity}
-            if incremental and state.current:
-                source = self._source(state)
-                before = self.generations / source / "upstream.json" if source else None
-                if source and (known := self.receipt(source))["commit"] == commit and known.get("made_by") == made_by:
-                    return self._unchanged(state, known, source, time.monotonic() - began)
+            if incremental and state.current and (known := self._source(state)):
+                source = state.current
+                prior_rules = known.get("made_by")
+                if known["version"] == VERSION and prior_rules == made_by and known["commit"] == commit:
+                    return self._unchanged(state, known, source, began)
+                if prior_rules == made_by:
+                    before = self.generations / source / "upstream.json"
             tree = git.ls_tree(commit)
             roots = [r for r in PYTHON_ROOTS if any(p.startswith(r + "/") for p in tree)]
+            excluded = [escape(path) for path in sorted(tree) if withheld(path)]
             answer = bridge.call(
                 "index",
                 {
                     "repo": str(Path(git.repo).resolve()), "commit": commit, "include": [""], "python_roots": roots,
-                    "previous": str(before) if before else None,
+                    "exclude": excluded, "previous": str(before) if before else None,
                 },
             )  # fmt: skip
             self._at("indexed")
@@ -402,6 +407,7 @@ class Store:
                         "class_members": members.load()[1] if use_members else "off",
                         "built_from": source,
                         "made_by": made_by,
+                        "records_total": len(answer["index"]["files"]),
                         "files": {f: _synced_sha256(work / f) for f in FILES},
                     }
                 )
@@ -424,15 +430,18 @@ class Store:
             "seconds": {k: round(v, 4) for k, v in seconds.items()},
         }  # fmt: skip
 
-    def _unchanged(self, state: Catalogue, receipt: dict[str, Any], name: str, seconds: float) -> dict[str, Any]:
+    def _unchanged(self, state: Catalogue, receipt: dict[str, Any], name: str, began: float) -> dict[str, Any]:
         """The answer of a build that had nothing to do. A catalogue of the older format is still replaced."""
         if not (self.root / CATALOGUE).is_file():
             self._publish(state.with_current(name, receipt["digest"], self.keep))
-        total = len(json.loads((self.generations / name / "upstream.json").read_bytes())["files"])
+        total = receipt.get("records_total")
+        if type(total) is not int or total < 0:
+            total = len(json.loads((self.generations / name / "upstream.json").read_bytes())["files"])
+        in_use = self._prune()
         return {
             **receipt, "generation": name, "records": {"total": total, "unchanged": total},
-            "work": {"reuse": "same_commit"}, "in_use": self._prune(), "catalogue": "ok",
-            "seconds": {"locked": round(seconds, 4), "publishing": 0.0},
+            "work": {"reuse": "same_commit"}, "in_use": in_use, "catalogue": "ok",
+            "seconds": {"locked": round(time.monotonic() - began, 4), "publishing": 0.0},
         }  # fmt: skip
 
     def _state(self) -> tuple[Catalogue, bool]:
@@ -444,13 +453,14 @@ class Store:
                 raise
             return Catalogue(), False
 
-    def _source(self, state: Catalogue) -> str | None:
-        """The published generation, if it is sound. A damaged one is never the source of the next."""
+    def _source(self, state: Catalogue) -> dict[str, Any] | None:
+        """Verify and return the source receipt once while the writer lock keeps the generation in place."""
+        if state.current is None:
+            return None
         try:
-            self.receipt(str(state.current), dict(state.kept)[str(state.current)])
+            return self.receipt(state.current, dict(state.kept)[state.current])
         except IndexStoreError:
             return None
-        return state.current
 
     def _place(self, work: Path, name: str, receipt: dict[str, Any], state: Catalogue) -> tuple[str, dict[str, Any]]:
         """Reuse an identical generation or place the replacement under a fresh name before publication."""

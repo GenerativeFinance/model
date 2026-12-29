@@ -23,11 +23,14 @@ import re
 import shutil
 import sqlite3
 import time
+from bisect import bisect_right
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import cache, lru_cache
 from importlib import metadata
+from itertools import batched, groupby
+from operator import attrgetter
 from pathlib import Path
 from typing import Any
 
@@ -128,12 +131,14 @@ def code_units(symbols: list[dict[str, Any]], total: int) -> list[extract.Sectio
     A symbol that contains others ends where its first member starts, so no line is counted twice.
     """
     spans = sorted((s["startLine"], s["endLine"], s["qualname"], s["kind"]) for s in symbols)
+    starts = [span[0] for span in spans]
     out: list[extract.Section] = []
     covered = 0
     for position, (start, end, name, kind) in enumerate(spans):
         if start > covered + 1:
             out += extract.windows("(module)", covered + 1, start - 1, "module")
-        inner = next((s[0] for s in spans[position + 1 :] if start < s[0] <= end), None)
+        following = bisect_right(starts, start, lo=position + 1)
+        inner = starts[following] if following < len(starts) and starts[following] <= end else None
         last = max(start, inner - 1) if inner and kind in ("class", "impl", "mod", "trait", "function") else end
         out += extract.windows(name, start, last, kind)
         covered = max(covered, last if inner else end)
@@ -270,6 +275,8 @@ class Builder:
         for path in sorted(self.paths):
             mode, blob = self.tree[path]
             record = self.records.get(path)
+            if record and mode in ("100644", "100755") and (record["mode"], record["blob"]) != (mode, blob):
+                raise GitError("index_record_mismatch", path)
             language = (record or {}).get("language") or extract.language_of(path)
             made = ""
             if hidden := withheld(path):
@@ -341,18 +348,21 @@ class Builder:
                 numbers[_clean(plan.path)] = following
         todo = [p for p in plans if p.status == "ok" and p.path not in same]
         parsed, units = 0, 0
-        for at in range(0, len(todo), READ_AT_ONCE):
-            batch = todo[at : at + READ_AT_ONCE]
-            contents = self.git.blobs(p.blob for p in batch)
-            for plan in batch:
-                text = extract.text_of(contents[plan.blob])
-                if plan.key not in facts:
-                    facts[plan.key] = _facts(plan, text)
+        by_blob = attrgetter("blob")
+        unique = ((blob, list(group)) for blob, group in groupby(sorted(todo, key=by_blob), key=by_blob))
+        for batch in batched(unique, READ_AT_ONCE):
+            contents = self.git.blobs(blob for blob, _ in batch)
+            for blob, group in batch:
+                data = contents[blob]
+                text = extract.text_of(data)
+                for plan in group:
+                    if plan.key not in facts:
+                        facts[plan.key] = _facts(plan, text)
+                        if text is not None:
+                            self.db.execute("INSERT INTO facts VALUES(?,?,?)", (*plan.key, json.dumps(facts[plan.key])))
+                        parsed += 1
                     if text is not None:
-                        self.db.execute("INSERT INTO facts VALUES(?,?,?)", (*plan.key, json.dumps(facts[plan.key])))
-                    parsed += 1
-                if text is not None:
-                    units += self._text(numbers[_clean(plan.path)], plan, text, contents[plan.blob])
+                        units += self._text(numbers[_clean(plan.path)], plan, text, data)
         self.work = {
             "reuse": self.reused,
             "files": len(plans),
