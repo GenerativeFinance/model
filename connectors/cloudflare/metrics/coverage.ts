@@ -52,6 +52,7 @@ const EVENT_GAP: Readonly<Record<Timeline["gaps"][number]["reason"], readonly [I
   denied: ["not_authorized", "denied"], region_not_allowed: ["not_authorized", "region_not_allowed"], unavailable: ["dataset_unavailable", "unavailable"],
   expired: ["missing_telemetry", "past_retention"], not_yet_ingested: ["delayed", "not_yet_ingested"], sampled: ["sampled", "estimate"],
   sampling_unknown: ["sampled", "sampling_unknown"], rows_rejected: ["partial", "rows_rejected"], row_limit: ["partial", "row_limit"],
+  rows_conflicted: ["partial", "rows_conflicted"], read_budget_exhausted: ["missing_telemetry", "read_budget_exhausted"],
 };
 
 /** `now` is the time of use, not of the reading. An old verdict loses its claim even when it was good. */

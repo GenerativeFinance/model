@@ -22,7 +22,7 @@ export interface EventPort {
 
 export interface StreamGap extends Window {
   readonly category: Category;
-  readonly reason: "denied" | "unavailable" | "expired" | "not_yet_ingested" | "sampled" | "sampling_unknown" | "region_not_allowed" | "rows_rejected" | "row_limit";
+  readonly reason: "denied" | "unavailable" | "expired" | "not_yet_ingested" | "sampled" | "sampling_unknown" | "region_not_allowed" | "rows_rejected" | "rows_conflicted" | "row_limit" | "read_budget_exhausted";
   /** The next read that is permitted and could close the gap. Null when only a person can. */
   readonly next: string | null;
 }
@@ -43,10 +43,10 @@ const LATE = 5 * 60_000;
 const MOST_ROWS = 5_000;
 
 const order = (a: EventRecord, b: EventRecord): number =>
-  a.eventTime - b.eventTime || (a.span ?? 0) - (b.span ?? 0) || byText(a.id, b.id);
+  a.eventTime - b.eventTime || (a.span ?? 0) - (b.span ?? 0) || byText(a.id, b.id) || byText(a.category, b.category) || byText(a.ref, b.ref);
 
 /** Reads every permitted category for one project. A category that cannot be read is a gap in the result, not silence. */
-export async function collectTimeline(scope: Scope, window: Window, port: EventPort, now: number, regions: ReadonlySet<string>): Promise<Timeline> {
+export async function collectTimeline(scope: Scope, window: Window, port: EventPort, now: number, regions: ReadonlySet<string>, takeRead: () => boolean = () => true): Promise<Timeline> {
   requireWindow(window);
   if (scope.revoked) throw new SignalError("denied", "profile_revoked");
   const kept = new Map<string, EventRecord>();
@@ -59,6 +59,7 @@ export async function collectTimeline(scope: Scope, window: Window, port: EventP
     const refused = [...scope.targets.keys()].filter((ref) => !permits(scope, ref, GRANT[category]));
     if (refused.length === scope.targets.size) { gap("denied", null); continue; }
     if (refused.length) gap("denied", null);
+    if (!takeRead()) { gap("read_budget_exhausted", null); continue; }
     let answer;
     try {
       answer = await port.export(category, window);
@@ -77,7 +78,9 @@ export async function collectTimeline(scope: Scope, window: Window, port: EventP
     else if (info.sampleInterval > 1) gap("sampled", null);
     if (rows.length > MOST_ROWS) gap("row_limit", `read_shorter_window:${category}`);
     let rejected = 0;
+    let conflicted = false;
     for (const raw of rows.slice(0, MOST_ROWS)) {
+      if (raw !== null && typeof raw === "object" && "ref" in raw && typeof raw.ref === "string" && !permits(scope, raw.ref, GRANT[category])) continue;
       let event: EventRecord;
       try {
         event = normalizeEvent(scope.project, raw);
@@ -86,18 +89,28 @@ export async function collectTimeline(scope: Scope, window: Window, port: EventP
         continue;
       }
       // A row about a resource outside the project is dropped before it can be counted or named.
-      if (event.category !== category || !permits(scope, event.ref, GRANT[category]) || event.eventTime < Math.max(window.from, oldest) || event.eventTime >= window.to) continue;
-      const known = kept.get(event.id);
-      if (!known) kept.set(event.id, event);
-      else if (digest({ ...known, observedTime: 0 }) === digest({ ...event, observedTime: 0 })) duplicates += 1;
-      else conflicts.add(event.id);
+      if (!permits(scope, event.ref, GRANT[category])) continue;
+      if (event.category !== category) { rejected += 1; continue; }
+      if (event.eventTime < Math.max(window.from, oldest) || event.eventTime >= window.to) continue;
+      const key = `${category}:${event.ref}:${event.id}`;
+      const known = kept.get(key);
+      if (!known) kept.set(key, event);
+      else if (digest({ ...known, observedTime: 0, skewed: false }) === digest({ ...event, observedTime: 0, skewed: false })) {
+        duplicates += 1;
+        if ((known.skewed && !event.skewed) || (known.skewed === event.skewed && event.observedTime < known.observedTime)) kept.set(key, event);
+      } else {
+        conflicts.add(key);
+        conflicted = true;
+      }
     }
     if (rejected) gap("rows_rejected", null);
+    if (conflicted) gap("rows_conflicted", `retry_export:${category}`);
   }
   // Two copies that disagree prove nothing, so neither is used.
   for (const id of conflicts) kept.delete(id);
   const entries = [...kept.values()].sort(order);
-  const body = { window, entries, gaps, duplicates, conflicts: [...conflicts].sort(), late: entries.filter((e) => e.observedTime - e.eventTime > LATE).length };
+  const conflictIds = [...new Set([...conflicts].map((key) => key.slice(key.lastIndexOf(":") + 1)))].sort();
+  const body = { window, entries, gaps, duplicates, conflicts: conflictIds, late: entries.filter((e) => e.observedTime - e.eventTime > LATE).length };
   return { ...body, digest: digest(body) };
 }
 

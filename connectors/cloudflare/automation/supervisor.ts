@@ -51,7 +51,7 @@ export interface SupervisorDecision {
 
 /** Who decides about a case with this supposed cause. */
 export const ownerOf = (cause: Cause | null): Owner =>
-  cause === "release" ? "release_owner" : cause === "permission_failure" ? "security" : cause === "usage_growth" ? "budget_owner" : "operations";
+  cause === "release" ? "release_owner" : cause === "permission_failure" || cause === "security_activity" ? "security" : cause === "usage_growth" ? "budget_owner" : "operations";
 
 const JOB_OWNER = (reason: string): Owner =>
   reason.startsWith("permission") || reason === "future_data" ? "data_owner"

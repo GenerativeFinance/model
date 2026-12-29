@@ -72,9 +72,33 @@ export interface HealthVerdict {
   readonly digest: string;
 }
 
+/** Mismatched buckets cannot be combined into an error share. Missing buckets on both sides still affect coverage. */
+export function pairedCountsProblem(requests: Series, errors: Series): "signals_not_aligned" | "conflicting_counts" | null {
+  if (requests.ref !== errors.ref || requests.bucketMs !== errors.bucketMs ||
+    requests.window.from !== errors.window.from || requests.window.to !== errors.window.to) return "signals_not_aligned";
+  const buckets = (series: Series): Map<number, number | null> => {
+    const totals = new Map<number, number | null>();
+    for (const point of series.points) {
+      const known = totals.get(point.from);
+      const value = point.value;
+      totals.set(point.from, value === null || known === null || point.to - point.from !== series.bucketMs ? null : (known ?? 0) + value);
+    }
+    return totals;
+  };
+  const expected = buckets(requests), actual = buckets(errors);
+  if (expected.size !== actual.size) return "signals_not_aligned";
+  for (const [at, asked] of expected) {
+    const failed = actual.get(at);
+    if (failed === undefined || (asked === null) !== (failed === null)) return "signals_not_aligned";
+    if (asked === null || failed === null) continue;
+    if (!Number.isFinite(asked) || !Number.isFinite(failed) || asked < 0 || failed < 0 || failed > asked) return "conflicting_counts";
+  }
+  return null;
+}
+
 /** 95 % Wilson interval of an error share, in basis points. */
 export function shareInterval(errors: number, counted: number): { readonly low: number; readonly high: number } {
-  if (counted <= 0) return { low: 0, high: 10_000 };
+  if (!Number.isFinite(counted) || !Number.isFinite(errors) || counted <= 0 || errors < 0 || errors > counted) return { low: 0, high: 10_000 };
   const z = 1.96, p = Math.min(1, errors / counted), n = counted;
   const middle = p + (z * z) / (2 * n);
   const spread = z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n));
@@ -88,6 +112,8 @@ function errorShare(name: CheckName, policy: HealthPolicy, requests: Series | nu
   if (!requests || !errors || requests.state === "unavailable" || errors.state === "unavailable") {
     return unknown(name, "signal_unavailable", { requests: requests?.reason ?? null, errors: errors?.reason ?? null });
   }
+  const problem = pairedCountsProblem(requests, errors);
+  if (problem) return unknown(name, problem);
   const all = total(requests), failed = total(errors, bad);
   const asked = must(all.value, "requests"), wrong = must(failed.value, "errors");
   const coverage = Math.min(requests.coverageBps, errors.coverageBps);
@@ -140,13 +166,15 @@ function budgetCheck(policy: HealthPolicy, input: HealthInput): Check {
   const rule = must(policy.errorBudget, "budget_rule");
   const { budgetRequests: requests, budgetErrors: errors } = input;
   if (!requests || !errors || requests.state === "unavailable" || errors.state === "unavailable") return unknown("error_budget", "signal_unavailable");
+  const problem = pairedCountsProblem(requests, errors);
+  if (problem) return unknown("error_budget", problem);
   const asked = must(total(requests).value, "requests"), wrong = must(total(errors).value, "errors");
   const allowed = (asked * (10_000 - policy.availability.targetBps)) / 10_000;
   if (asked === 0) return unknown("error_budget", "no_traffic");
   const used = allowed === 0 ? (wrong > 0 ? 1_000_000 : 0) : Math.min(1_000_000, Math.round((wrong / allowed) * 10_000));
-  const evidence = { requests: asked, errors: wrong, usedBps: used, limitBps: rule.usedMaxBps, coverageBps: requests.coverageBps, estimate: total(requests).estimate };
+  const evidence = { requests: asked, errors: wrong, usedBps: used, limitBps: rule.usedMaxBps, coverageBps: Math.min(requests.coverageBps, errors.coverageBps), estimate: total(requests).estimate || total(errors).estimate };
   if (used > rule.usedMaxBps) return { name: "error_budget", result: "degraded", reason: "budget_used", evidence };
-  if (requests.coverageBps < policy.minimumCoverageBps) return unknown("error_budget", "coverage_too_low", evidence);
+  if (evidence.coverageBps < policy.minimumCoverageBps) return unknown("error_budget", "coverage_too_low", evidence);
   return { name: "error_budget", result: "ok", reason: "budget_left", evidence };
 }
 

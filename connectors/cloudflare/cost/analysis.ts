@@ -1,4 +1,4 @@
-import { DAY, HOUR, SignalError, closed, count, record, type Window } from "../metrics/basics.ts";
+import { DAY, HOUR, SignalError, closed, count, record, requireWindow, type Window } from "../metrics/basics.ts";
 import type { AllocationRule, CostReport } from "./charges.ts";
 import { fromMicro, plus, scale, type Money } from "./money.ts";
 
@@ -56,30 +56,44 @@ const middle = (values: readonly number[]): number => {
   return sorted.length % 2 ? (sorted[half] ?? 0) : ((sorted[half - 1] ?? 0) + (sorted[half] ?? 0)) / 2;
 };
 
+function orderedSamples(samples: readonly Sample[]): Sample[] {
+  const ordered = [...samples].sort((a, b) => a.at - b.at);
+  if (ordered.some((sample, index) => index > 0 && sample.at === ordered[index - 1]!.at)) throw new SignalError("conflict", "sample_repeated");
+  if (ordered.some(({ at, value }) => !Number.isSafeInteger(at) || (value !== null && (!Number.isFinite(value) || value < 0)))) {
+    throw new SignalError("invalid", "sample_malformed");
+  }
+  return ordered;
+}
+
 /**
- * Compares each bucket with the same time of earlier seasons. Too few of them, or a missing value, gives no verdict.
- * Neighbouring buckets become one finding. A median keeps one old spike from hiding a new one.
+ * Compares each bucket with the same time of earlier seasons. Missing periods never enter the baseline.
+ * Index by seasonal position so sparse data does not require walking every interval between observations.
  */
 export function anomalies(samples: readonly Sample[], rule: AnomalyRule, window: Window): { readonly found: readonly Anomaly[]; readonly undecided: number } {
-  if (rule.minimumBaselines < 1 || rule.ratioPercent <= 100 || rule.seasonMs % rule.bucketMs) throw new SignalError("invalid", "anomaly_rule_malformed");
-  const at = new Map(samples.map((s) => [s.at, s.value]));
-  if (at.size !== samples.length) throw new SignalError("conflict", "sample_repeated");
-  const first = Math.min(...at.keys());
+  requireWindow(window, Infinity);
+  if (![rule.seasonMs, rule.bucketMs, rule.minimumBaselines, rule.ratioPercent].every(Number.isSafeInteger) ||
+    rule.minimumBaselines < 1 || rule.ratioPercent <= 100 || rule.bucketMs < 1 || rule.seasonMs < 1 ||
+    rule.seasonMs % rule.bucketMs || (window.to - window.from) % rule.bucketMs ||
+    !Number.isFinite(rule.minimumIncrease) || rule.minimumIncrease < 0) throw new SignalError("invalid", "anomaly_rule_malformed");
+  const history = new Map<number, number[]>();
   const found: Anomaly[] = [];
-  let undecided = 0;
-  for (let time = window.from; time < window.to; time += rule.bucketMs) {
-    const value = at.get(time) ?? null;
-    const past: number[] = [];
-    for (let back = time - rule.seasonMs; back >= first; back -= rule.seasonMs) {
-      const old = at.get(back);
-      if (old !== undefined && old !== null) past.push(old);
+  let undecided = (window.to - window.from) / rule.bucketMs;
+  for (const { at, value } of orderedSamples(samples)) {
+    if (at >= window.to) break;
+    if (value === null || (at - window.from) % rule.bucketMs !== 0) continue;
+    const remainder = at % rule.seasonMs, phase = remainder < 0 ? remainder + rule.seasonMs : remainder;
+    const past = history.get(phase) ?? [];
+    if (at >= window.from && past.length >= rule.minimumBaselines) {
+      undecided -= 1;
+      const baseline = middle(past);
+      if (value * 100 >= baseline * rule.ratioPercent && value - baseline >= rule.minimumIncrease) {
+        const last = found.at(-1);
+        if (last && last.to === at) found[found.length - 1] = { ...last, to: at + rule.bucketMs, buckets: last.buckets + 1, value: Math.max(last.value, value), baseline: Math.max(last.baseline, baseline) };
+        else found.push({ from: at, to: at + rule.bucketMs, value, baseline, baselines: past.length, buckets: 1 });
+      }
     }
-    if (value === null || past.length < rule.minimumBaselines) { undecided += 1; continue; }
-    const baseline = middle(past);
-    if (value * 100 < baseline * rule.ratioPercent || value - baseline < rule.minimumIncrease) continue;
-    const last = found.at(-1);
-    if (last && last.to === time) found[found.length - 1] = { ...last, to: time + rule.bucketMs, buckets: last.buckets + 1, value: Math.max(last.value, value), baseline: Math.max(last.baseline, baseline) };
-    else found.push({ from: time, to: time + rule.bucketMs, value, baseline, baselines: past.length, buckets: 1 });
+    past.push(value);
+    history.set(phase, past);
   }
   return { found, undecided };
 }
@@ -92,7 +106,7 @@ const LEAST_DAYS = 7;
 
 /** Usage over the next `days`, from complete days only. The range is what the past days showed, not a promise. */
 export function forecast(daily: readonly Sample[], days: number): Forecast {
-  const values = daily.flatMap((d) => (d.value === null ? [] : [d.value]));
+  const values = orderedSamples(daily).flatMap((d) => (d.value === null ? [] : [d.value]));
   if (values.length < LEAST_DAYS) return { state: "unavailable", reason: "too_few_complete_days" };
   const sorted = [...values].sort((a, b) => a - b);
   const pick = (share: number): number => sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))] ?? 0;
@@ -108,7 +122,7 @@ export type Capacity =
 /** Days until a limit is reached at the median growth of the past days. Null when usage is not growing. */
 export function capacity(daily: readonly Sample[], limit: number | null): Capacity {
   if (limit === null || limit <= 0) return { state: "unavailable", reason: "limit_unknown" };
-  const known = daily.flatMap((d) => (d.value === null ? [] : [{ at: d.at, value: d.value }]));
+  const known = orderedSamples(daily).flatMap((d) => (d.value === null ? [] : [{ at: d.at, value: d.value }]));
   const last = known.at(-1);
   if (known.length < LEAST_DAYS || !last) return { state: "unavailable", reason: "too_few_complete_days" };
   const slopes: number[] = [];
