@@ -235,7 +235,12 @@ def file_marks(entry: Record, root: str | Path) -> list[tuple[int, ...]]:
 
 def verify_files(entry: Record, root: str | Path) -> Any:
     """Hash every registered file under `root`. Extra weight or code files and links out of it are refused."""
-    root = Path(root).resolve(strict=True)
+    try:
+        root = Path(root).resolve(strict=True)
+    except OSError as error:
+        raise Refusal("model_directory_missing") from error
+    if not root.is_dir():
+        raise Refusal("model_directory_missing")
     known = {item["path"]: item for item in entry["files"]}
     for name, item in known.items():
         path = root / name

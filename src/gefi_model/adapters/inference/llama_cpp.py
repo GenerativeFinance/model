@@ -41,13 +41,20 @@ def _rows(value: Any) -> list[Record]:
 
 
 def _table(value: Any) -> Record:
-    return _rows([value])[0] if value else {}
+    return _rows([value])[0] if value is not None else {}
 
 
 def _text(value: Any) -> str:
     if not isinstance(value, str):
         raise Refusal("transport_event_malformed")
     return value
+
+
+def _remaining(deadline: float, reason: str) -> float:
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise Refusal(reason)
+    return left
 
 
 def _scaled(value: Any) -> int:
@@ -142,27 +149,34 @@ class LlamaCppBackend:
         while True:
             if self.process and not self.process.running:
                 raise Refusal("runtime_exited_during_load")
+            left = _remaining(deadline, "load_timeout")
             try:
-                status, _ = self._link().call("GET", "/health", timeout=2)
+                status, _ = self._link().call("GET", "/health", timeout=min(left, 2))
                 if status == 200:
                     break
             except Refusal as refusal:
                 if not self.process or not refusal.reason.startswith("transport_"):
                     raise
-            if time.monotonic() >= deadline:
-                raise Refusal("load_timeout")
-            time.sleep(0.05)
-        status, props = self._link().call("GET", "/props", timeout=10)
+            time.sleep(min(0.05, _remaining(deadline, "load_timeout")))
+        try:
+            status, props = self._link().call("GET", "/props", timeout=_remaining(deadline, "load_timeout"))
+        except Refusal:
+            _remaining(deadline, "load_timeout")
+            raise
+        _remaining(deadline, "load_timeout")
         if status != 200 or not isinstance(props, dict):
             raise Refusal("runtime_properties_unavailable")
         if Path(str(props.get("model_path"))).resolve() != model_path:
             raise Refusal("runtime_serves_other_model")
         if props.get("total_slots") != 1:
             raise Refusal("runtime_slot_count")
-        template = props.get("chat_template") or ""
+        template = props.get("chat_template")
+        settings = props.get("default_generation_settings")
+        if (template is not None and not isinstance(template, str)) or not isinstance(settings, dict):
+            raise Refusal("runtime_properties_unavailable")
         return {
             "runtime_version": props.get("build_info"),
-            "context_tokens": (props.get("default_generation_settings") or {}).get("n_ctx"),
+            "context_tokens": settings.get("n_ctx"),
             "template_sha256": hashlib.sha256(template.encode()).hexdigest() if template else None,
             "identity": "launched_verified" if self.process else "attached_path_match",
         }
@@ -172,11 +186,15 @@ class LlamaCppBackend:
         body = {"messages": [wire_message(m) for m in req["messages"]]}
         if tools:
             body["tools"] = wire_tools(tools)
+        deadline = time.monotonic() + timeout
         status, rendered = self._link().call("POST", "/apply-template", body, timeout=timeout)
         if status != 200 or not isinstance(rendered, dict) or not isinstance(rendered.get("prompt"), str):
             raise Refusal("prompt_template_failed")
         status, tokens = self._link().call(
-            "POST", "/tokenize", {"content": rendered["prompt"], "add_special": True}, timeout=timeout
+            "POST",
+            "/tokenize",
+            {"content": rendered["prompt"], "add_special": True},
+            timeout=_remaining(deadline, "request_timeout"),
         )
         if status != 200 or not isinstance(tokens, dict) or not isinstance(tokens.get("tokens"), list):
             raise Refusal("prompt_tokenize_failed")
@@ -205,23 +223,38 @@ class LlamaCppBackend:
         for number, event in enumerate(self._link().events("/v1/chat/completions", body, timeout=timeout)):
             if number >= allowed:  # also of events that carry nothing
                 raise Refusal("transport_response_too_large")
+            event_id = event.get("id")
+            if event_id is not None and (not isinstance(event_id, str) or not event_id):
+                raise Refusal("transport_event_malformed")
             if number == 0:
-                reply_id = event.get("id")
-            if event.get("id") != reply_id or usage is not None:  # a part of another reply, or one after the usage
+                reply_id = event_id
+            if event_id != reply_id or usage is not None:  # a part of another reply, or one after the usage
                 raise Refusal("transport_event_malformed")
             usage = event.get("usage")
-            for choice in _rows(event.get("choices")):
+            choices = _rows(event.get("choices"))
+            if len(choices) > 1:
+                raise Refusal("transport_event_malformed")
+            for choice in choices:
                 if finish is not None:
                     raise Refusal("transport_event_after_end")
-                if choice.get("index", 0) != 0:  # one reply was asked for; two would be woven into each other
+                index = choice.get("index", 0)
+                if type(index) is not int or index != 0:  # one reply was asked for; two would be woven into each other
                     raise Refusal("transport_event_malformed")
                 delta = _table(choice.get("delta"))
                 for name, kind in (("reasoning_content", "reasoning"), ("content", "text")):
-                    if delta.get(name):
-                        yield {"type": kind, "text": _text(delta[name])}
+                    text = delta.get(name)
+                    if text is not None:
+                        text = _text(text)
+                        if text:
+                            yield {"type": kind, "text": text}
                 for part in _rows(delta.get("tool_calls")):
                     function = _table(part.get("function"))
-                    calls.add(part.get("index", 0), function.get("name") or "", function.get("arguments") or "")
+                    tool_name, arguments = function.get("name"), function.get("arguments")
+                    calls.add(
+                        part.get("index"),
+                        "" if tool_name is None else tool_name,
+                        "" if arguments is None else arguments,
+                    )
                     yield {"type": "fragment"}
                 finish = choice.get("finish_reason")
         if not isinstance(usage, dict) or not isinstance(finish, str):

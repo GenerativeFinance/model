@@ -16,7 +16,7 @@ import re
 import threading
 import time
 from collections.abc import Callable, Generator, Iterator, Sequence
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -226,6 +226,7 @@ class InferenceSession:
         self.watch_seconds = watch_seconds
         self._active = threading.Lock()
         self._gate = threading.Lock()  # orders interrupts against the end of a request
+        self._cancellable = False
         self._interrupt: str | None = None
         self._stopped_us: int | None = None  # when the interrupt came, to see how long the runtime needs to obey
         self._request: str | None = None  # the name of the request that runs, if its caller gave one
@@ -277,7 +278,12 @@ class InferenceSession:
     def load(self) -> Record:
         started = self.clock_us()
         try:
-            return self._load()
+            if not self._active.acquire(blocking=False):
+                raise Refusal("session_busy")
+            try:
+                return self._load()
+            finally:
+                self._active.release()
         except Exception as error:
             refusal = _named(error)
             self._record(None, False, f"load_refused:{refusal.reason}", None, self.clock_us() - started, None)
@@ -328,9 +334,12 @@ class InferenceSession:
         return dict(self.loaded)
 
     def unload(self) -> None:
-        if self._active.locked():
+        if not self._active.acquire(blocking=False):
             raise Refusal("session_busy")
-        self._drop()
+        try:
+            self._drop()
+        finally:
+            self._active.release()
 
     def _drop(self) -> None:
         self.loaded = None
@@ -345,7 +354,7 @@ class InferenceSession:
         With `request_id` it stops only the request of that name, so a cancel that comes late cannot reach the request
         of someone else. Without one it stops whatever runs."""
         with self._gate:
-            if self._active.locked() and request_id in (None, self._request):
+            if self._cancellable and request_id in (None, self._request):
                 self._stop("cancelled")
 
     def _stop(self, reason: str) -> None:
@@ -361,10 +370,12 @@ class InferenceSession:
             if not self._active.acquire(blocking=False):
                 raise Refusal("session_busy")
             self._request = request_id
+            self._cancellable = True
 
     def _release(self) -> None:
         """End the request. An interrupt that comes later finds the session idle instead of hitting the next request."""
         with self._gate:
+            self._cancellable = False
             self._interrupt = self._stopped_us = self._request = None
             self._active.release()
 
@@ -372,10 +383,25 @@ class InferenceSession:
         if self._interrupt:
             raise Refusal(self._interrupt)
 
+    def _time_left(self, deadline: float) -> float:
+        self._go_on()
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise Refusal("request_timeout")
+        return left
+
+    def _complete(self, finished: threading.Event, deadline: float) -> None:
+        """Order a validated result and cancellation before recording and handing the result over."""
+        with self._gate:
+            self._time_left(deadline)
+            self._cancellable = False
+            finished.set()
+
     def _watch(self, finished: threading.Event, deadline: float) -> None:
         """Interrupt on timeout or pressure, and repeat an interrupt until the request ends: the first may have come
         when the backend had nothing open that it could cancel."""
-        while not finished.wait(self.watch_seconds):
+        wait = min(self.watch_seconds, max(0, deadline - time.monotonic()))
+        while not finished.wait(wait):
             reason = self._interrupt
             if reason is None and time.monotonic() >= deadline:
                 reason = "request_timeout"
@@ -389,6 +415,7 @@ class InferenceSession:
                     if finished.is_set():
                         return
                     self._stop(reason)
+            wait = self.watch_seconds if reason else min(self.watch_seconds, max(0, deadline - time.monotonic()))
 
     def generate(
         self,
@@ -424,6 +451,7 @@ class InferenceSession:
         response: Record | None = None
         reply: Reply | None = None
         sent: int | None = None
+        deadline: float | None = None
         reserved = 0
         finished, unload = threading.Event(), False
         try:
@@ -435,6 +463,8 @@ class InferenceSession:
                 self._permit(data_class)
                 tools, limits = offered_tools(req), self.profile["limits"]
                 timeout = limits["request_timeout_ms"] / 1000
+                if max_total_tokens is not None:
+                    need_int(max_total_tokens, "max_total_tokens")
                 if req["max_output_tokens"] > limits["max_output_tokens"]:
                     raise Refusal("output_limit_exceeded")
                 try:
@@ -442,8 +472,12 @@ class InferenceSession:
                 except Refusal:
                     unload = True
                     raise
-                threading.Thread(target=self._watch, args=(finished, time.monotonic() + timeout), daemon=True).start()
-                prompt = need_int(self.backend.count_prompt(req, tools, timeout), "prompt_token_count", 1)
+                deadline = time.monotonic() + timeout
+                threading.Thread(target=self._watch, args=(finished, deadline), daemon=True).start()
+                prompt = need_int(
+                    self.backend.count_prompt(req, tools, self._time_left(deadline)), "prompt_token_count", 1
+                )
+                remaining = self._time_left(deadline)
                 if prompt + req["max_output_tokens"] > limits["context_tokens"]:
                     raise Refusal("context_exceeded")
                 if max_total_tokens is not None and prompt + req["max_output_tokens"] > max_total_tokens:
@@ -453,17 +487,18 @@ class InferenceSession:
                 self._go_on()
                 reply = Reply(req["max_output_tokens"])
                 sent = self.clock_us()
-                source = self.backend.stream(req, tools, timeout)
+                source = self.backend.stream(req, tools, remaining)
                 try:
                     for event in source:
-                        self._go_on()
+                        self._time_left(deadline)
                         text = reply.take(event, self.clock_us())
                         if text is not None:
                             yield {"provisional": text}
                 finally:
-                    with suppress(Refusal):
+                    try:
                         source.close()
-                finished.set()
+                    except Refusal:
+                        unload = True
                 end = reply.end()
                 peak, peak_source = self._peak()
                 usage = {
@@ -485,6 +520,7 @@ class InferenceSession:
                     raise Refusal("budget_exceeded:model_tokens")
                 self._go_on()  # a stop that came with the last event still counts
                 result = interpret(req, text=reply.text, calls=reply.calls, finish_reason=end["finish_reason"])
+                self._complete(finished, deadline)
                 response = {
                     "schema": RESPONSE_SCHEMA,
                     "result": result,
@@ -500,11 +536,15 @@ class InferenceSession:
                 refusal = _named(error)
                 # A watchdog stop surfaces as a broken stream; report the cause, not the symptom.
                 reason = self._interrupt or refusal.reason
+                if reason == "transport_timeout" and deadline is not None and time.monotonic() >= deadline:
+                    reason = "request_timeout"
                 outcome = f"refused:{reason}"
                 unload = unload or _state_unknown(reason)
                 raise Refusal(reason) from error
         finally:
-            finished.set()
+            with self._gate:
+                self._cancellable = False
+                finished.set()
             if sent is not None and usage is None:
                 # It reached the runtime but did not finish, also when the caller closed it: charge the worst case.
                 self.budget.charge(reserved, self.clock_us() - sent)
@@ -655,8 +695,8 @@ class InferenceSession:
                 result = call(timeout_ms / 1000)
             finally:
                 self.budget.charge(batch["charged_tokens"] if batch else size, self.clock_us() - started)
-            self._go_on()
             peak = self._peak()
+            self._complete(finished, deadline)
             outcome = f"completed:{label}"
             return result
         except Exception as error:
@@ -664,7 +704,9 @@ class InferenceSession:
             outcome, unload = f"refused:{reason}", _state_unknown(reason)
             raise Refusal(reason) from error
         finally:
-            finished.set()
+            with self._gate:
+                self._cancellable = False
+                finished.set()
             try:
                 self._record(
                     None,

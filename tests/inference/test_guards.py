@@ -262,6 +262,16 @@ def test_the_token_limit_holds_for_all_attempts_together(tmp_path: Path) -> None
     session.unload()
 
 
+def test_spent_caller_budget_does_not_restart_the_runtime(tmp_path: Path) -> None:
+    session = s.session(tmp_path, script=[FAULT, {"text": "ok"}])
+    watch = Supervisor(session)
+    request = s.ask("two words", max_output_tokens=100)
+    refuses("budget_exceeded:model_tokens", watch.generate, request, max_total_tokens=102)
+    assert session.budget.spent["tokens"] == 102
+    assert session.loaded is None
+    assert watch.status()["restarts_in_window"] == 0
+
+
 def test_the_breaker_opens_and_closes_with_time(tmp_path: Path) -> None:
     clock = s.Clock()
     session = s.session(tmp_path, script=[FAULT], clock=clock)
@@ -273,6 +283,8 @@ def test_the_breaker_opens_and_closes_with_time(tmp_path: Path) -> None:
     session.backend.script = [{"text": "ok"}]
     refuses("runtime_unstable", watch.generate, s.ask())
     clock.advance(10**9)
+    assert watch.status()["restarts_in_window"] == 0
+    assert not watch.status()["open"]
     assert watch.generate(s.ask())["result"]["text"] == "ok"
     session.unload()
 

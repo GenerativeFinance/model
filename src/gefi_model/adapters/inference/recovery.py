@@ -25,13 +25,16 @@ class Supervisor:
         self.restarts: deque[int] = deque()
         self.started = False
 
+    def _trim(self, now: int) -> None:
+        while self.restarts and self.restarts[0] <= now - self.window_us:
+            self.restarts.popleft()
+
     def _ready(self) -> None:
         if self.session.loaded is not None:
             return
         if self.started:
             now = self.session.clock_us()
-            while self.restarts and self.restarts[0] <= now - self.window_us:
-                self.restarts.popleft()
+            self._trim(now)
             if len(self.restarts) >= self.max_restarts:
                 raise Refusal("runtime_unstable")
             self.restarts.append(now)  # counted before the load, so that a load that fails counts too
@@ -45,11 +48,15 @@ class Supervisor:
 
         `max_total_tokens` holds for all attempts together."""
         need_int(retries, "retries", 0, 3)
+        if max_total_tokens is not None:
+            need_int(max_total_tokens, "max_total_tokens")
         before = self.session.budget.spent["tokens"]
         while True:
-            self._ready()
             spent = self.session.budget.spent["tokens"] - before
-            left = None if max_total_tokens is None else max(0, max_total_tokens - spent)
+            left = None if max_total_tokens is None else max_total_tokens - spent
+            if left is not None and left <= 0:
+                raise Refusal("budget_exceeded:model_tokens")
+            self._ready()
             try:
                 return self.session.generate(raw, data_class=data_class, max_total_tokens=left)
             except Refusal as refusal:
@@ -58,6 +65,7 @@ class Supervisor:
                 retries -= 1
 
     def status(self) -> Record:
+        self._trim(self.session.clock_us())
         return {
             "loaded": self.session.loaded is not None,
             "restarts_in_window": len(self.restarts),

@@ -90,11 +90,29 @@ def inspect_host(host: Record, candidates: Record, *, source_revision: str, load
 # --- one profile ------------------------------------------------------------------------------------------------------
 
 
+_DIAGNOSIS_ACTIONS = {
+    "accelerator_missing": "choose an approved host with the required accelerator and probe it again",
+    "host_changed": "probe this host again and have its new profile approved",
+    "host_busy": "end the existing local session and rerun diagnosis without removing its lock",
+    "runtime_absent": "point diagnosis at the installed approved binary or the Python environment with MLX-LM",
+    "runtime_changed": "compare the installed runtime digest with the approval and verify the build before retrying",
+    "runtime_version_mismatch": "use the approved runtime version and verify its artifact digest",
+    "model_directory_missing": "point diagnosis at the local directory containing the approved model files",
+    "weight_file_unavailable": "check the local model directory for every approved file and verify its digest",
+    "weight_digest_mismatch": "check the local files against the approved model entry before retrying",
+    "insufficient_available_memory": "free memory on this host or obtain approval for a smaller profile",
+    "socket_path_too_long": "choose a shorter private runtime directory and rerun diagnosis",
+}
+
+
 def _finding(check: str, reasons: Sequence[str], *, skipped: bool = False) -> Record:
     return {
         "check": check,
         "status": "not_checked" if skipped else "blocked" if reasons else "ok",
-        "problems": [{"reason": reason, "action": classify(reason).action} for reason in reasons],
+        "problems": [
+            {"reason": reason, "action": _DIAGNOSIS_ACTIONS.get(reason.split(":", 1)[0], classify(reason).action)}
+            for reason in reasons
+        ],
     }
 
 

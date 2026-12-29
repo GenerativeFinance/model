@@ -60,7 +60,11 @@ def main() -> None:
 
         try:
             if command["op"] == "load":
-                version = importlib.metadata.version("mlx-lm")
+                try:
+                    version = importlib.metadata.version("mlx-lm")
+                except importlib.metadata.PackageNotFoundError:
+                    send(ok=False, error="mlx_package_missing")
+                    continue
                 if version not in SUPPORTED:
                     raise ValueError("mlx_version_unsupported")
                 if not os.path.isdir(command["path"]):  # a missing path would be treated as a hub repository
@@ -81,11 +85,18 @@ def main() -> None:
                 send(ok=True, tokens=len(_prompt(tokenizer, command)))
             elif command["op"] == "generate":
                 _generate(model, tokenizer, command, cancelled, send)
+                send(event="done")
             else:
                 raise ValueError("worker_operation_unknown")
         except ValueError as error:
-            text = str(error)
-            send(ok=False, error=text if text.replace("_", "").isalpha() and len(text) < 64 else "worker_value_error")
+            known = {
+                "mlx_version_unsupported",
+                "model_directory_missing",
+                "model_has_no_tool_calling",
+                "worker_operation_unknown",
+            }
+            reason = str(error)
+            send(ok=False, error=reason if reason in known else "worker_value_error")
         except Exception as error:  # noqa: BLE001 - one broken request must not hide behind a hung pipe
             send(ok=False, error=f"worker_{type(error).__name__}")
 
