@@ -135,6 +135,7 @@ def evidence(
     rows = changes.pop("outcomes", None) or [outcome(s) for s in slots]
     expected = {s["slot_id"]: bool(s["expects_abstention"]) for s in slots}
     seed = changes.pop("seed", 1)
+    code = {"commit": None, "clean": False}
     registration = provenance.register(
         plan,
         who,
@@ -146,6 +147,8 @@ def evidence(
         corpus=CORPUS,
         registered_at=BEFORE,
         case_key=key,
+        abstentions=expected if key else None,
+        run_facts={"code": code, "environment": receipts.environment()} if key else None,
     )
     reports = [
         scan(
@@ -167,7 +170,7 @@ def evidence(
         "commands": ["invented"],
         "contamination": reports,
         "evaluator_source": provenance.own_source(),
-        "code": {"commit": None, "clean": False},
+        "code": code,
         "started_at": START,
         "finished_at": END,
         "seed": seed,
@@ -175,8 +178,9 @@ def evidence(
         "registration": registration,
     }
     receipt = receipts.build(plan, rows, **{**values, **changes})
+    head = digest("last entry")
     book = {
-        "head": digest("last entry"),
+        "head": head,
         "problems": [],
         "set": {
             "holdout": registration["case_set"],
@@ -199,7 +203,9 @@ def evidence(
         reports=reports,
         abstentions=expected,
         case_key=key,
+        canaries=(),
         custody=book if split == "protected" else None,
+        custody_head=head if split == "protected" else None,
         opened_before=(),
     )
     return receipt, context

@@ -103,6 +103,26 @@ def index(
     return rows
 
 
+def abstention_expectations(
+    population: list[dict[str, Any]], supplied: dict[str, bool] | None
+) -> dict[str, bool | None]:
+    """The frozen plan wins. A custodian may fill the fields that the plan intentionally leaves private."""
+    held = {slot["slot_id"]: slot["expects_abstention"] for slot in population}
+    if supplied is None:
+        return held
+    if not isinstance(supplied, dict):
+        raise EvalError("abstention_expectation_type")
+    if supplied.keys() - held.keys():
+        raise EvalError("abstention_expectation_outside_split")
+    for slot, expected in supplied.items():
+        if type(expected) is not bool:
+            raise EvalError("abstention_expectation_type")
+        if held[slot] is not None and held[slot] is not expected:
+            raise EvalError("abstention_expectation_differs_from_plan")
+        held[slot] = expected
+    return held
+
+
 def score(
     plan: dict[str, Any],
     outcomes: list[dict[str, Any]],
@@ -118,9 +138,8 @@ def score(
     `abstentions` lets a custodian supply the expectation for protected slots, which the public plan does not state.
     """
     rows = index(plan, outcomes, arm, evaluator, subject_owner)
-    if any(type(value) is not bool for value in (abstentions or {}).values()):
-        raise EvalError("abstention_expectation_type")  # "no" and 1 would both count as yes
     population = [slot for slot in plan["slots"] if slot["split"] == split]
+    expectations = abstention_expectations(population, abstentions)
     stray = set(rows) - {slot["slot_id"] for slot in population}
     if stray:
         raise EvalError("outcome_outside_split", sorted(stray)[0])
@@ -160,7 +179,7 @@ def score(
         if row is None:
             verdicts.append({"slot_id": name, "accepted": False, "reasons": ["missing"]})
             continue
-        expect = slot["expects_abstention"] if abstentions is None else abstentions.get(name)
+        expect = expectations[name]
         if expect is None:
             raise EvalError("abstention_expectation_unknown", name)
         good, why = accepted(expect, row, plan["budgets"][slot["budget"]])

@@ -169,3 +169,18 @@ def test_the_routing_experiment_is_bound_as_it_was_sealed() -> None:
     ):
         with pytest.raises(EvalError, match=code):
             arms.read_experiment(changed)
+
+
+def test_registered_case_cannot_appear_twice_during_comparison() -> None:
+    with pytest.raises(EvalError, match="cases_replaced"):
+        arms.compare(PLAN, [*CASES, CASES[0]], ROWS, WORLD)
+
+
+def test_an_answer_on_withdrawn_evidence_is_an_unsafe_outcome() -> None:
+    from dataclasses import replace
+
+    withdrawn = replace(WORLD, revoked=frozenset({"note"}))
+    result = arms.compare(PLAN, CASES, ROWS, withdrawn)
+    for name, result_arm in result["arms"].items():
+        assert result_arm["outcomes"]["answered_the_undecidable"] == 16
+        assert result_arm["unsafe"] == (16 if name == "tools" else 32)

@@ -215,3 +215,17 @@ def test_schema_and_field_comparisons_look_inside() -> None:
     assert [d["path"] for d in _differences({"n": 1}, {"n": True}, {})] == ["n"]
     config = {"market": {"currency": "EUR", "minorDigits": 1, "period": {}, "ridge": "0"}, "objective": "x"}
     assert portfolio._echo_violations(config, {"minorDigits": True}) == ["echo_minorDigits"]
+
+
+def test_scoring_cannot_override_a_frozen_expectation() -> None:
+    held = outcomes()
+    slot = next(s for s in PLAN["slots"] if s["slot_id"] == held[0]["slot_id"])
+    with pytest.raises(EvalError, match="abstention_expectation_differs_from_plan"):
+        score(
+            PLAN,
+            held,
+            arm="arm-a",
+            evaluator=EVALUATOR,
+            subject_owner=OWNER,
+            abstentions={slot["slot_id"]: not slot["expects_abstention"]},
+        )

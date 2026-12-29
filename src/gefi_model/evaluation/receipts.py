@@ -165,13 +165,12 @@ def build(
     return {**body, "receipt_digest": digest(body)}
 
 
-def verify(
+def binding_findings(
     receipt: dict[str, Any],
     plan: dict[str, Any],
     outcomes: list[dict[str, Any]],
-    abstentions: dict[str, bool] | None = None,
 ) -> list[str]:
-    """Recompute the arithmetic. An empty list means that the score follows from these outcomes, and no more."""
+    """Check receipt identity and outcome bindings without interpreting protected labels."""
     problems = [] if receipt.get("schema") in (SCHEMA, LEGACY) else ["receipt_schema_unknown"]
     body = {k: v for k, v in receipt.items() if k != "receipt_digest"}
     if digest(body) != receipt.get("receipt_digest"):
@@ -186,12 +185,32 @@ def verify(
         problems.append("receipt_claims_human_acceptance")
     if problems:
         return problems
+    if receipt.get("protocol") != PROTOCOL:
+        problems.append("receipt_protocol_mismatch")
+    if receipt["split"] not in ("development", "protected"):
+        problems.append("receipt_split_unknown")
+    if receipt["integration"] not in ("mock", "integrated"):
+        problems.append("integration_unknown")
+    if receipt["integration"] == "mock" and receipt["evidence_class"] == "reproduced":
+        problems.append("mock_cannot_reproduce")
+    if receipt["evidence_class"] not in ("synthetic_benchmark", "reproduced", "demo"):
+        problems.append("evidence_class_not_supported")
     if receipt["integration"] == "integrated" and any(o.get("integration") != "integrated" for o in outcomes):
         problems.append("outcome_is_mock")
     exposed = {o["slot_id"] for o in outcomes if o.get("exposed_to_fix") is not False}
     if exposed - set(receipt["contamination"]["exposed"]):
         problems.append("exposure_not_reported")
-    if problems:
+    return problems
+
+
+def verify(
+    receipt: dict[str, Any],
+    plan: dict[str, Any],
+    outcomes: list[dict[str, Any]],
+    abstentions: dict[str, bool] | None = None,
+) -> list[str]:
+    """Recompute the arithmetic. An empty list means that the score follows from these outcomes, and no more."""
+    if problems := binding_findings(receipt, plan, outcomes):
         return problems
     try:
         again = score(

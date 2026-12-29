@@ -179,6 +179,27 @@ def test_downgrades_happen_without_a_human() -> None:
     assert state([other])["ignored"] == ["assessment_for_other_configuration"]
 
 
+def test_new_evidence_cannot_extend_the_previous_approvals_expiry() -> None:
+    initial = assessed(expires=LATER)
+    renewed = assessed(name="new-evidence", expires="2199-01-01T00:00:00Z")
+    history = [
+        {"type": "assessed", "assessment": initial},
+        decided(initial),
+        {"type": "assessed", "assessment": renewed},
+    ]
+    assert state(history)["level"] == 2
+    found = state(history, now=LATER)
+    assert (found["state"], found["level"]) == ("criteria_met_for_review", None)
+    assert found["downgrades"] == ["human_decision_expired"]
+
+
+def test_decision_level_must_be_an_exact_integer() -> None:
+    item = assessed()
+    history = [{"type": "assessed", "assessment": item}, {**decided(item), "level": True}]
+    assert state(history)["ignored"] == ["decision_level_invalid"]
+    assert state(history)["level"] is None
+
+
 def test_development_results_are_never_reviewable_for_a_level() -> None:
     receipt, context = evidence("development", integration="mock")
     item = assessment(receipt, context, issued_at=context.now, expires_at=LATER)
@@ -363,3 +384,33 @@ def test_a_report_without_a_verdict_does_not_pass(monkeypatch: pytest.MonkeyPatc
     assert main(["eval", "forecast", "reference"]) == 0
     monkeypatch.setattr(harness, "audit", lambda *_: {"state": "leaked"})
     assert main(["eval", "forecast", "reference"]) == 1
+
+
+def test_protected_comparison_keeps_slot_ids_and_private_family_names_off_stdout(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    labels, families = tmp_path / "labels", tmp_path / "families"
+    labels.write_bytes(canonical_bytes(EXPECTED))
+    groups = {s["slot_id"]: f"synthetic-private-family-{i}" for i, s in enumerate(PROTECTED)}
+    families.write_bytes(canonical_bytes(groups))
+    words = ["eval", "compare", "--seed", "3", "--abstentions", str(labels), "--families", str(families)]
+    for side, arm in (("baseline", "arm-a"), ("candidate", "arm-b")):
+        rows = [outcome(slot, arm, good=(side == "baseline" or i > 0)) for i, slot in enumerate(PROTECTED)]
+        receipt = build(
+            rows,
+            identity=identity(arm),
+            split="protected",
+            abstentions=EXPECTED,
+            integration="integrated",
+            contamination=[scanned(slot, arm) for slot in EXPECTED],
+        )
+        path, outcomes_path = tmp_path / side, tmp_path / f"{side}-outcomes"
+        path.write_bytes(canonical_bytes(receipt))
+        outcomes_path.write_bytes(canonical_bytes(rows))
+        words.extend((str(path), f"--{side}-outcomes", str(outcomes_path)))
+    assert main(words) == 1
+    raw = capsys.readouterr().out
+    result = json.loads(raw)
+    assert (result["reading"], result["lost_protected"], result["lost"]) == ("regression", 1, 1)
+    assert "protected_provenance_required" in result["blockers"]["candidate"]
+    assert not any(name in raw for name in (*EXPECTED, *groups.values()))
